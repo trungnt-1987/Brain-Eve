@@ -3,7 +3,7 @@
 The Zalo Bot API is shaped like Telegram's: ``/bot<token>/<method>``, a ``setWebhook`` with a
 ``secret_token`` that Zalo returns in ``X-Bot-Api-Secret-Token``. Payload field names follow
 the public documentation at the time of writing; parsing is defensive and the adapter must be
-checked against a real bot (owner task EVE-067) before release.
+checked against a real bot (owner task EVE-069) before release.
 
 Secrets: ``channel.zalo_bot.bot_token`` (owner) and ``channel.zalo_bot.webhook_secret`` (Eve).
 """

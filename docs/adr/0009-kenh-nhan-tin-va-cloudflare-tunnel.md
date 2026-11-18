@@ -52,7 +52,7 @@ không mở port trên FortiGate/MikroTik. Mỗi nền tảng xác thực webhoo
 - Thêm lệnh `eve channel list|enable|disable|pair|unpair|webhook|url|rotate-path` và API
   `/api/channels`.
 - Định dạng payload của Zalo Bot viết theo tài liệu công khai, **[Chưa xác minh]** với bot thật;
-  phải thử khi có token (EVE-067).
+  phải thử khi có token (EVE-069).
 - Messenger chỉ trả lời trong cửa sổ 24 giờ sau tin của chủ (chính sách Meta).
 - Eve trả lời qua API nền tảng sau khi đã trả 200 cho webhook, nên lỗi gửi chỉ ghi log/audit,
   không làm nền tảng gửi lại.

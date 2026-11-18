@@ -25,7 +25,7 @@ lên màn hình), Eve lưu mã hoá Fernet:
 eve secret set channel.telegram.bot_token
 ```
 
-## 1. Telegram (EVE-047, việc của anh: EVE-066)
+## 1. Telegram (EVE-047, việc của anh: EVE-068)
 
 1. Trên Telegram, chat với **@BotFather** > `/newbot` > đặt tên > nhận token.
    Nên thêm: `/setjoingroups` > **Disable** (bot không vào nhóm được).
@@ -37,7 +37,7 @@ eve secret set channel.telegram.bot_token
    dòng đó cho bot. Bot trả lời "Đã ghép tài khoản này với Eve".
 6. Thử: nhắn "Xin chào". `/new` bắt đầu hội thoại mới, `/help` xem hướng dẫn.
 
-## 2. Zalo Bot (EVE-048, việc của anh: EVE-067)
+## 2. Zalo Bot (EVE-048, việc của anh: EVE-069)
 
 1. Tạo bot trên Zalo Bot Platform (ứng dụng Zalo > tìm **Zalo Bot Manager**, hoặc trang
    Zalo Bot Platform), nhận **Bot Token**.
@@ -49,7 +49,7 @@ eve secret set channel.telegram.bot_token
 Nếu bot không trả lời sau bước 4, gửi em kết quả `eve channel list` (cột received/rejected)
 và log `docker compose logs --tail=50 eve-server` (không chứa token).
 
-## 3. Zalo OA (EVE-049, việc của anh: EVE-068)
+## 3. Zalo OA (EVE-049, việc của anh: EVE-066)
 
 Cần: Zalo OA đã xác thực + ứng dụng trên **Zalo for Developers** liên kết với OA.
 
@@ -71,7 +71,7 @@ Cần: Zalo OA đã xác thực + ứng dụng trên **Zalo for Developers** li�
 Eve tự làm mới access token khi hết hạn và lưu ngay refresh token mới (refresh token của Zalo
 chỉ dùng được một lần). Nếu báo "authorize the OA again", làm lại bước 2 và 3.
 
-## 4. Messenger (EVE-050, việc của anh: EVE-069)
+## 4. Messenger (EVE-050, việc của anh: EVE-067)
 
 Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger**.
 
@@ -88,7 +88,7 @@ Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger**
 
 Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App nhắn được: đủ cho Eve vì
 Eve chỉ phục vụ anh. [Nhận định] Có thể không cần App Review nếu chỉ anh dùng; xác nhận khi làm
-EVE-069.
+EVE-067.
 
 ## 5. Zalo cá nhân (EVE-051)
 
