@@ -89,5 +89,99 @@
       "save": "Could not save the note.",
       "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
     }
+  },
+  "learning": {
+    "title": "Self-learning",
+    "open": "Learning and improvement",
+    "tab": {
+      "memories": "Learned memories",
+      "proposals": "Improvement proposals",
+      "status": "Status"
+    },
+    "memoriesHelp": "Eve extracted these memories from conversations (Level 1). Each one is a git commit in the vault: edit, delete or undo it.",
+    "noMemories": "Nothing learned yet.",
+    "noProposals": "No proposals yet.",
+    "missing": "(file no longer in the vault)",
+    "body": "Memory text",
+    "confidence": "confidence {{value}}%",
+    "edit": "Edit",
+    "save": "Save",
+    "undo": "Undo",
+    "delete": "Delete",
+    "confirmDelete": "Delete memory \"{{title}}\"? Git history keeps the old version.",
+    "confirmApprove": "Apply this change to the real vault? Rollback can undo it.",
+    "saved": "Memory saved.",
+    "undone": "Undone (revert commit).",
+    "deleted": "Memory deleted.",
+    "created": "Proposal created. Press Test to check it in the sandbox.",
+    "category": {
+      "preference": "Preference",
+      "profile": "Profile",
+      "project": "Project",
+      "fact": "Fact",
+      "instruction": "Instruction"
+    },
+    "memoryStatus": {
+      "active": "new",
+      "edited": "edited",
+      "deleted": "deleted",
+      "reverted": "undone",
+      "missing": "file missing"
+    },
+    "proposalStatus": {
+      "draft": "Draft",
+      "passed": "Passed test",
+      "failed": "Failed",
+      "applied": "Applied",
+      "rejected": "Rejected",
+      "rolled_back": "Rolled back"
+    },
+    "action": {
+      "write": "Write or edit note",
+      "delete": "Delete note"
+    },
+    "do": {
+      "test": "Test (sandbox)",
+      "approve": "Approve and apply",
+      "reject": "Reject",
+      "rollback": "Roll back"
+    },
+    "check": {
+      "base_unchanged": "Original note unchanged",
+      "parses": "Frontmatter parses",
+      "no_secrets": "No secrets",
+      "no_injection": "No injected instructions",
+      "no_regression": "No evaluation regressions"
+    },
+    "report": {
+      "cases": "Evaluation cases passing: before {{before}}, after {{after}} / {{total}}"
+    },
+    "form": {
+      "title": "Proposal title",
+      "path": "Target note",
+      "action": "Action",
+      "body": "New content (Markdown)",
+      "rationale": "Reason",
+      "submit": "Create proposal"
+    },
+    "status": {
+      "enabled": "Learning enabled",
+      "level": "Level",
+      "vault": "Vault is git",
+      "noGit": "No: Eve will not write memories",
+      "engine": "Extraction engine",
+      "sameEngine": "the conversation's own engine",
+      "idle": "Wait for idle conversation (minutes)",
+      "counts": "Counters",
+      "countsValue": "{{memories}} memories, {{runs}} runs"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "error": {
+      "load": "Could not load learning data.",
+      "conflict": "State changed (note edited elsewhere or proposal no longer passes). Reload to see it.",
+      "invalid": "Invalid proposal (path, contains a secret, or changes nothing).",
+      "generic": "The action failed."
+    }
   }
 }

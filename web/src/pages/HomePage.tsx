@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import type { SessionInfo } from '../api';
 import { BrainPage } from './BrainPage';
 import { ChatPage } from './ChatPage';
+import { LearningPage } from './LearningPage';
 
 interface Props {
   session: SessionInfo;
   onSignOut: () => void;
 }
 
-type View = 'home' | 'brain';
+type View = 'home' | 'brain' | 'learning';
 
 export function HomePage({ session, onSignOut }: Props) {
   const { t } = useTranslation();
@@ -21,8 +22,8 @@ export function HomePage({ session, onSignOut }: Props) {
         <button type="button" className="secondary" onClick={() => setView('home')}>
           {t('brain.back')}
         </button>
-        <h1>{t('brain.title')}</h1>
-        <BrainPage />
+        <h1>{view === 'brain' ? t('brain.title') : t('learning.title')}</h1>
+        {view === 'brain' ? <BrainPage /> : <LearningPage />}
       </main>
     );
   }
@@ -32,6 +33,9 @@ export function HomePage({ session, onSignOut }: Props) {
         <h1>{t('home.welcome', { username: session.username })}</h1>
         <button type="button" className="secondary" onClick={() => setView('brain')}>
           {t('brain.open')}
+        </button>
+        <button type="button" className="secondary" onClick={() => setView('learning')}>
+          {t('learning.open')}
         </button>
         <button type="button" onClick={onSignOut}>
           {t('home.logout')}
