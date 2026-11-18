@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from eve.auth.service import AuthService
+from eve.brain.context import BrainContext
+from eve.brain.store import BrainStore
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.security.audit import AuditLog
@@ -27,11 +29,14 @@ class AppState:
     auth: AuthService
     api_limiter: RateLimiter
     login_limiter: RateLimiter
+    brain: BrainStore
+    brain_context: BrainContext
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
         """Wire services together."""
         audit = AuditLog(db)
+        brain = BrainStore(settings.resolved_brain_dir)
         return cls(
             settings=settings,
             db=db,
@@ -41,6 +46,8 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
+            brain=brain,
+            brain_context=BrainContext(brain),
         )
 
 

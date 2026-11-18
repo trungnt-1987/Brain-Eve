@@ -12,9 +12,10 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.brain.routes import router as brain_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
-from eve.core.errors import install_error_handlers
+from eve.core.errors import EveError, install_error_handlers
 from eve.core.log import configure_logging, request_id_var
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
@@ -30,6 +31,11 @@ def create_fastapi(state: AppState) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("eve started", extra={"version": __version__, "env": settings.env.value})
+        try:
+            if state.brain.init():
+                logger.info("vault initialised", extra={"path": str(state.brain.root)})
+        except EveError as exc:
+            logger.warning("vault not ready: %s", exc.message)
         yield
         state.db.dispose()
 
@@ -64,6 +70,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
+    app.include_router(brain_router)
     return app
 
 

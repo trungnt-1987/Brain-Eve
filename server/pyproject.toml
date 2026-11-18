@@ -27,6 +27,7 @@ dependencies = [
   "argon2-cffi>=23.1",
   "pyotp>=2.9,<3",
   "cryptography>=44",
+  "pyyaml>=6.0.2,<7",
 ]
 
 [project.optional-dependencies]
@@ -38,6 +39,7 @@ dev = [
   "mypy>=1.13",
   "bandit[toml]>=1.8",
   "pip-licenses>=5.0",
+  "types-PyYAML>=6.0",
 ]
 
 [project.scripts]
