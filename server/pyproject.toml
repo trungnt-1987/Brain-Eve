@@ -29,6 +29,8 @@ dependencies = [
   "cryptography>=44",
   "httpx>=0.27,<1",
   "anthropic>=2.10,<3",
+  "mcp>=2.3,<3",
+  "pyyaml>=6.0.2,<7",
 ]
 
 [project.optional-dependencies]
@@ -42,6 +44,7 @@ dev = [
   "mypy>=1.13",
   "bandit[toml]>=1.8",
   "pip-licenses>=5.0",
+  "types-PyYAML>=6.0",
 ]
 
 [project.scripts]

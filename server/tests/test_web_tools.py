@@ -1,0 +1,217 @@
+"""Web tools and SSRF protection (EVE-029)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from eve.mcp.types import ToolContext, ToolError
+from eve.tools.web import WebFetcher, WebSearch, html_to_text, ip_allowed, web_tools
+
+PUBLIC = "93.184.215.14"
+
+
+@pytest.mark.parametrize(
+    ("address", "ok"),
+    [
+        ("8.8.8.8", True),
+        ("2606:4700:4700::1111", True),
+        ("127.0.0.1", False),
+        ("10.1.2.3", False),
+        ("172.16.0.1", False),
+        ("192.168.1.1", False),
+        ("169.254.169.254", False),
+        ("100.64.0.1", False),
+        ("0.0.0.0", False),  # noqa: S104
+        ("224.0.0.1", False),
+        ("::1", False),
+        ("fd00:ec2::254", False),
+        ("fe80::1%eth0", False),
+        ("::ffff:127.0.0.1", False),
+        ("::ffff:8.8.8.8", True),
+        ("64:ff9b::a00:1", False),
+        ("2002:c0a8:0101::1", False),
+        ("not-an-ip", False),
+    ],
+)
+def test_ip_allowed(address: str, ok: bool) -> None:
+    assert ip_allowed(address) is ok
+
+
+def resolver(table: dict[str, list[str]]):  # type: ignore[no-untyped-def]
+    async def resolve(host: str, port: int) -> list[str]:
+        if host not in table:
+            raise OSError("nx")
+        return table[host]
+
+    return resolve
+
+
+def fetcher(handler, table: dict[str, list[str]] | None = None) -> WebFetcher:  # type: ignore[no-untyped-def]
+    return WebFetcher(
+        max_bytes=50_000,
+        ports=[80, 443],
+        resolver=resolver(table or {"example.com": [PUBLIC]}),
+        transport=httpx.MockTransport(handler),
+    )
+
+
+PAGE = (
+    "<html><head><title>Ví dụ</title><style>x{}</style></head><body><h1>Chào</h1>"
+    "<script>alert(1)</script><p>Nội dung &amp; thêm</p></body></html>"
+)
+
+
+def test_fetch_reads_text_and_pins_ip() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, text=PAGE, headers={"content-type": "text/html; charset=utf-8"})
+
+    text = asyncio.run(fetcher(handler).read_page("https://example.com/a?b=1#frag", 10_000))
+    assert "Title: Ví dụ" in text
+    assert "Nội dung & thêm" in text
+    assert "alert" not in text
+    assert "untrusted" in text
+    assert seen[0].url.host == PUBLIC
+    assert seen[0].headers["host"] == "example.com"
+    assert seen[0].extensions["sni_hostname"] == "example.com"
+
+
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        ("ftp://example.com/", "only http"),
+        ("http://user:pw@example.com/", "user name"),
+        ("http://example.com:22/", "port 22"),
+        ("http://internal.lan/", "blocked"),
+        ("http://rebind.test/", "blocked"),
+        ("http://nx.test/", "cannot resolve"),
+        ("http:///nohost", "no host"),
+    ],
+)
+def test_fetch_refuses(url: str, message: str) -> None:
+    table = {"internal.lan": ["192.168.1.10"], "rebind.test": [PUBLIC, "127.0.0.1"]}
+    f = fetcher(lambda r: httpx.Response(200), {**table, "example.com": [PUBLIC]})
+    with pytest.raises(ToolError, match=message):
+        asyncio.run(f.fetch(url))
+
+
+def test_redirect_to_internal_is_blocked() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data"})
+
+    with pytest.raises(ToolError, match="blocked"):
+        asyncio.run(fetcher(handler).fetch("http://example.com/"))
+
+
+def test_redirect_loop_and_errors() -> None:
+    loop = fetcher(lambda r: httpx.Response(301, headers={"location": "/again"}))
+    with pytest.raises(ToolError, match="too many redirects"):
+        asyncio.run(loop.fetch("http://example.com/"))
+    with pytest.raises(ToolError, match="HTTP 404"):
+        asyncio.run(fetcher(lambda r: httpx.Response(404)).fetch("http://example.com/"))
+    with pytest.raises(ToolError, match="without location"):
+        asyncio.run(fetcher(lambda r: httpx.Response(302)).fetch("http://example.com/"))
+
+
+def test_body_limit_and_types() -> None:
+    big = fetcher(
+        lambda r: httpx.Response(
+            200, content=b"a" * 200_000, headers={"content-type": "text/plain"}
+        )
+    )
+    _, _, body = asyncio.run(big.fetch("http://example.com/"))
+    assert len(body) == 50_000
+    image = fetcher(
+        lambda r: httpx.Response(200, content=b"x", headers={"content-type": "image/png"})
+    )
+    with pytest.raises(ToolError, match="unsupported"):
+        asyncio.run(image.read_page("http://example.com/", 100))
+    weird = fetcher(
+        lambda r: httpx.Response(
+            200, content=b"hello", headers={"content-type": "text/plain; charset=nope"}
+        )
+    )
+    assert asyncio.run(weird.read_page("http://example.com/", 3)).endswith("hel\n…")
+
+
+def test_html_to_text() -> None:
+    title, text = html_to_text(
+        "<title> A  B </title><div>x</div><div>y</div><noscript>z</noscript>"
+    )
+    assert title == "A B"
+    assert text == "x\n\ny"
+
+
+def test_search_providers() -> None:
+    def brave(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-subscription-token"] == "k"
+        return httpx.Response(
+            200,
+            json={
+                "web": {"results": [{"title": "T", "url": "https://t", "description": "<b>d</b>"}]}
+            },
+        )
+
+    s = WebSearch("brave", key=lambda: "k", searxng_url=None, transport=httpx.MockTransport(brave))
+    assert s.configured
+    assert asyncio.run(s.search("q", 3)) == [{"title": "T", "url": "https://t", "snippet": "d"}]
+
+    def searx(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/search"
+        return httpx.Response(200, json={"results": [{"title": "S", "url": "u", "content": "c"}]})
+
+    s2 = WebSearch(
+        "searxng",
+        key=lambda: None,
+        searxng_url="http://10.0.0.5:8888/",
+        transport=httpx.MockTransport(searx),
+    )
+    assert s2.configured
+    assert asyncio.run(s2.search("q", 3))[0]["title"] == "S"
+    none = WebSearch("brave", key=lambda: None, searxng_url=None)
+    assert not none.configured
+    with pytest.raises(ToolError):
+        asyncio.run(none.search("q", 1))
+    assert not WebSearch("none", key=lambda: None, searxng_url=None).configured
+
+
+def test_tool_wrappers() -> None:
+    page = fetcher(lambda r: httpx.Response(200, text="hi", headers={"content-type": "text/plain"}))
+    s = WebSearch(
+        "searxng",
+        key=lambda: None,
+        searxng_url="http://s",
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"results": []})),
+    )
+    tools = {t.name: t for t in web_tools(page, s)}
+    ctx = ToolContext()
+    assert "hi" in asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ctx))
+    assert asyncio.run(tools["web_search"].handler({"query": "x", "count": "bad"}, ctx)).endswith(
+        "[]"
+    )
+    with pytest.raises(ToolError):
+        asyncio.run(tools["web_fetch"].handler({}, ctx))
+    with pytest.raises(ToolError):
+        asyncio.run(tools["web_search"].handler({"query": " "}, ctx))
+    assert json.loads("[]") == []
+    assert "web_search" not in {
+        t.name for t in web_tools(page, WebSearch("none", key=lambda: None, searxng_url=None))
+    }
+
+
+def test_transport_errors_become_tool_errors() -> None:
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    tools = {
+        t.name: t
+        for t in web_tools(fetcher(boom), WebSearch("none", key=lambda: None, searxng_url=None))
+    }
+    with pytest.raises(ToolError, match="ConnectError"):
+        asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ToolContext()))

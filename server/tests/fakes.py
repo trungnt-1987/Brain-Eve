@@ -11,6 +11,7 @@ from eve.engines.base import (
     EngineError,
     EngineEvent,
     EngineRequest,
+    Role,
     TextDelta,
     ToolCall,
     ToolCallEvent,
@@ -54,7 +55,8 @@ class FakeEngine(Engine):
             yield TextDelta(chunk)
         if self.fail:
             raise EngineError("fake failure")
-        if self.tool:
+        first_round = not any(m.role is Role.TOOL for m in request.messages)
+        if self.tool and request.tools and first_round:
             yield ToolCallEvent(self.tool)
         if self.usage:
             yield UsageEvent(self.usage)

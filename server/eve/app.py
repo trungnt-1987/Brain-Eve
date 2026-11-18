@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,6 +18,7 @@ from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import configure_logging, request_id_var
+from eve.mcp.routes import router as mcp_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
 from eve.state import AppState
@@ -31,7 +33,10 @@ def create_fastapi(state: AppState) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("eve started", extra={"version": __version__, "env": settings.env.value})
+        mcp_refresh = asyncio.create_task(state.tooling.servers.refresh_all())
         yield
+        mcp_refresh.cancel()
+        await state.tooling.servers.close()
         state.db.dispose()
 
     docs = settings.env is not Environment.PROD
@@ -66,6 +71,7 @@ def create_fastapi(state: AppState) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(chat_router)
+    app.include_router(mcp_router)
     return app
 
 

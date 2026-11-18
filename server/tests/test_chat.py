@@ -111,7 +111,11 @@ def test_unconfigured_engine_reports_error(state: AppState, owner_id: int) -> No
 def test_tool_call_is_reported(state: AppState, owner_id: int) -> None:
     state.chat.registry.override("fake", lambda: FakeEngine(tool=ToolCall("1", "web", {})))
     events = reply(state, owner_id, "hi", engine="fake")
-    assert {"type": "tool_call", "name": "web"} in events
+    calls = [e for e in events if e["type"] == "tool_call"]
+    results = [e for e in events if e["type"] == "tool_result"]
+    assert calls[0]["name"] == "web"
+    assert results[0]["status"] == "denied"  # unknown tool: the Hub refuses it
+    assert events[-1]["type"] == "done"
 
 
 def test_cancel_marks_message(state: AppState, owner_id: int) -> None:
