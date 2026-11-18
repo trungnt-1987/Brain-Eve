@@ -6,18 +6,20 @@ Brain Eve reuses code and data from the third-party works listed below. Each
 work keeps its own copyright notice and license. The full license texts are in
 the `licenses/` folder. Only works whose code or data is actually present in
 Brain Eve are kept in this list. An entry is removed when the reused part is
-removed.
+removed. Per-file details are recorded in `REUSED-CODE.md`.
 
-| # | Work | License | Full text | Used in Brain Eve |
-|---|------|---------|-----------|-------------------|
-| 1 | Base project from which Brain Eve was derived | MIT | `licenses/javis-os-MIT.txt` | Code base (to be confirmed per file) |
-| 2 | harness2 (Google LLC), adapted prompt methods | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `server/improvement_*harness2*` (to be confirmed) |
-| 3 | CMU Pronouncing Dictionary (Carnegie Mellon University) | BSD-style | `licenses/cmudict-BSD.txt` | `server/data_phien_am/` (to be confirmed) |
-| 4 | security-audit skill (Cloudflare, Inc.) | MIT | `licenses/cloudflare-security-audit-MIT.txt` | Developer tooling only (to be confirmed) |
+| # | Work | License | Full text | Used in Brain Eve | Status |
+|---|------|---------|-----------|-------------------|--------|
+| 1 | Base project from which Brain Eve was derived (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | Candidate modules listed in `REUSED-CODE.md` section 3 | No code copied yet. Removed if no module is approved |
+| 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim) | Planned for EVE-041 |
 
 ## Notes
 
-- Apache-2.0 (#2): files adapted from harness2 must keep a notice that they
-  were modified. The pinned upstream tree has no `NOTICE` file.
-- MIT and BSD-style (#1, #3, #4): the copyright notice and license text must be
-  shipped with any copy or substantial portion of the reused code or data.
+- Apache-2.0 (#2): files must be kept verbatim; any unavoidable change must
+  carry a notice that the file was modified. The pinned upstream tree has no
+  `NOTICE` file.
+- MIT (#1): the copyright notice and license text must be shipped with any copy
+  or substantial portion of the reused code.
+- Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style) and the
+  security-audit skill (MIT), because the voice and security-audit features
+  are out of scope for Brain Eve.
