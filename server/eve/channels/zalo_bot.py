@@ -1,0 +1,90 @@
+"""Zalo Bot Platform adapter, official API (EVE-048).
+
+The Zalo Bot API is shaped like Telegram's: ``/bot<token>/<method>``, a ``setWebhook`` with a
+``secret_token`` that Zalo returns in ``X-Bot-Api-Secret-Token``. Payload field names follow
+the public documentation at the time of writing; parsing is defensive and the adapter must be
+checked against a real bot (owner task EVE-067) before release.
+
+Secrets: ``channel.zalo_bot.bot_token`` (owner) and ``channel.zalo_bot.webhook_secret`` (Eve).
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import secrets
+from collections.abc import Mapping
+from typing import Any
+
+from eve.channels.base import ChannelAdapter, ChannelSendError, Inbound
+
+API = "https://bot-api.zaloplatforms.com"
+HEADER = "x-bot-api-secret-token"
+
+
+class ZaloBotAdapter(ChannelAdapter):
+    """Zalo Bot (official)."""
+
+    id = "zalo_bot"
+    label = "Zalo Bot"
+    max_text = 2000
+    required_secrets = ("bot_token",)
+    auto_webhook = True
+
+    def _url(self, method: str) -> str:
+        return f"{API}/bot{self.require('bot_token')}/{method}"
+
+    def verify(self, body: bytes, headers: Mapping[str, str], now: float) -> bool:
+        expected = self.secret("webhook_secret")
+        presented = headers.get(HEADER, "")
+        if not expected:
+            return False
+        return hmac.compare_digest(expected.encode(), presented.encode())
+
+    def parse(self, body: bytes) -> list[Inbound]:
+        data: Any = json.loads(body)
+        if not isinstance(data, dict):
+            return []
+        result = data.get("result", data)
+        if not isinstance(result, dict):
+            return []
+        event = str(result.get("event_name", ""))
+        message = result.get("message")
+        if not isinstance(message, dict) or not event.startswith("message."):
+            return []
+        chat = message.get("chat") or {}
+        sender = message.get("from") or {}
+        if sender.get("is_bot") or str(chat.get("chat_type", "PRIVATE")).upper() != "PRIVATE":
+            return []
+        text = message.get("text") if event == "message.text.received" else None
+        return [
+            Inbound(
+                sender_id=str(sender.get("id", "")),
+                chat_id=str(chat.get("id") or sender.get("id", "")),
+                message_id=str(message.get("message_id", "")),
+                text=text if isinstance(text, str) else None,
+                sender_name=str(sender.get("display_name") or "")[:100] or None,
+            )
+        ]
+
+    async def send(self, chat_id: str, text: str) -> None:
+        result = await self.request_json(
+            "POST",
+            self._url("sendMessage"),
+            json_body={"chat_id": chat_id, "text": text},
+            action="sendMessage",
+        )
+        if not result.get("ok"):
+            raise ChannelSendError("Zalo Bot: the message was not accepted")
+
+    async def register_webhook(self, url: str) -> None:
+        secret = secrets.token_urlsafe(32)
+        result = await self.request_json(
+            "POST",
+            self._url("setWebhook"),
+            json_body={"url": url, "secret_token": secret},
+            action="setWebhook",
+        )
+        if not result.get("ok"):
+            raise ChannelSendError("Zalo Bot: setWebhook was refused")
+        self._secrets.set(self.secret_name("webhook_secret"), secret, actor="channels")

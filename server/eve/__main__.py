@@ -144,6 +144,47 @@ def cmd_secret(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_channel(args: argparse.Namespace) -> int:
+    """Messaging channels: status, switch, pairing, webhook registration."""
+    import asyncio
+
+    state = _services()
+    try:
+        channels = state.channels
+        if args.action == "list":
+            for view in channels.all():
+                status = "on" if view.enabled else "off"
+                if not view.available:
+                    status = "not available"
+                owner = view.owner_label or ("bound" if view.owner_bound else "-")
+                print(f"{view.id:<14} {status:<14} owner={owner}")
+                if view.missing_secrets:
+                    print(f"{'':<14} missing: {', '.join(view.missing_secrets)}")
+            return 0
+        name = args.channel
+        if args.action in {"enable", "disable"}:
+            view = channels.set_enabled(name, args.action == "enable", actor="cli")
+            print(f"{view.id}: {'on' if view.enabled else 'off'}")
+        elif args.action == "pair":
+            code = channels.start_pairing(name, actor="cli")
+            print(f"Send this to the {name} bot within 10 minutes:  /pair {code.code}")
+        elif args.action == "unpair":
+            channels.unpair(name, actor="cli")
+            print(f"{name}: owner account forgotten")
+        elif args.action == "rotate-path":
+            view = channels.rotate_path(name, actor="cli")
+            print(f"{name}: new webhook path {view.webhook_path} (register the webhook again)")
+        elif args.action == "webhook":
+            view = asyncio.run(channels.register_webhook(name, actor="cli"))
+            print(f"{name}: webhook registered at {view.webhook_url}")
+        else:  # url
+            view = channels.get(name)
+            print(view.webhook_url or view.webhook_path)
+    finally:
+        state.db.dispose()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
     parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
@@ -173,6 +214,14 @@ def build_parser() -> argparse.ArgumentParser:
     secret.add_argument("action", choices=["list", "set", "delete"])
     secret.add_argument("name", nargs="?")
     secret.set_defaults(func=cmd_secret)
+
+    channel = sub.add_parser("channel", help="messaging channels (Telegram, Zalo, Messenger)")
+    channel.add_argument(
+        "action",
+        choices=["list", "enable", "disable", "pair", "unpair", "webhook", "url", "rotate-path"],
+    )
+    channel.add_argument("channel", nargs="?")
+    channel.set_defaults(func=cmd_channel)
     return parser
 
 
@@ -187,6 +236,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("username is required")
     if args.command == "secret" and args.action != "list" and not args.name:
         parser.error("secret name is required")
+    if args.command == "channel" and args.action != "list" and not args.channel:
+        parser.error("channel id is required (telegram, zalo_bot, zalo_oa, messenger)")
     from eve.core.errors import EveError
 
     try:

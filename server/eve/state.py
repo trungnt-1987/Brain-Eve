@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from eve.auth.service import AuthService
+from eve.channels.service import ChannelService
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -33,6 +34,7 @@ class AppState:
     chat: ChatService
     chat_limiter: RateLimiter
     tooling: Tooling
+    channels: ChannelService
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -40,6 +42,7 @@ class AppState:
         audit = AuditLog(db)
         secrets = SecretStore(db, vault, audit)
         tooling = build_tooling(settings, db, vault, audit, secrets)
+        chat = ChatService(db, EngineRegistry(settings, secrets), settings, audit, hub=tooling.hub)
         return cls(
             settings=settings,
             db=db,
@@ -49,11 +52,10 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
-            chat=ChatService(
-                db, EngineRegistry(settings, secrets), settings, audit, hub=tooling.hub
-            ),
+            chat=chat,
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             tooling=tooling,
+            channels=ChannelService(db, secrets, audit, chat, settings),
         )
 
 

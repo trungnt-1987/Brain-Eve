@@ -152,6 +152,33 @@ class Settings(BaseSettings):
         description="Public URL of /api/mcp/oauth/callback, needed for MCP servers with OAuth.",
     )
 
+    # Messaging channels (EVE-046..052)
+    public_url: str | None = Field(
+        default=None,
+        description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
+    )
+    channel_tool_mode: str = Field(
+        default="readonly",
+        pattern="^(off|readonly|safe)$",
+        description="Tool mode for channel messages. 'full' is impossible: no confirm UI.",
+    )
+    channel_owner_rate_per_minute: int = Field(default=20, ge=1, le=600)
+    channel_webhook_rate_per_minute: int = Field(default=120, ge=1)
+    channel_max_body_bytes: int = Field(default=256 * 1024, ge=4096, le=4 * 1024 * 1024)
+    channel_reply_timeout_seconds: float = Field(default=180.0, ge=10, le=900)
+    channel_signature_tolerance_seconds: int = Field(default=600, ge=60, le=3600)
+    messenger_graph_version: str = Field(default="v23.0", pattern=r"^v\d{1,2}\.\d$")
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip().rstrip("/")
+        if not value.startswith("https://") or "@" in value or value.count("/") > 2:
+            raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
+        return value
+
     @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
     @classmethod
     def _csv_lists(cls, value: object) -> object:

@@ -102,5 +102,6 @@ def configure_logging(settings: Settings) -> None:
     handler._eve = True  # type: ignore[attr-defined]
     root.addHandler(handler)
     root.setLevel(settings.log_level)
-    for noisy in ("uvicorn.access",):
+    # httpx logs full request URLs at INFO; Telegram/Zalo Bot put the bot token in the URL.
+    for noisy in ("uvicorn.access", "httpx", "httpx2", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

@@ -1,0 +1,520 @@
+"""Channel layer shared by every platform (EVE-046, ISO 27001 A.8.20, A.5.15, risk R12).
+
+Rules every channel follows:
+
+1. **Two checks on every webhook call**: the random path token in the URL and the platform's
+   own signature or secret header. Failures all get the same 401, so nothing can be probed.
+2. **Owner only**: each channel is bound to exactly one platform account, the owner's. The
+   binding is made by *pairing*: the owner asks for a one-time code in the web UI or CLI
+   (signed in with password + TOTP) and sends ``/pair <code>`` to the bot within 10 minutes.
+   Messages from anyone else are dropped without an answer and counted.
+3. **Rate limits**: per IP and channel on the webhook route, and per channel on the owner's
+   messages (a stolen owner account cannot run up AI costs quickly).
+4. **Replay and retry protection**: message ids are remembered for 24 hours.
+5. **Limited tools**: channel turns use ``EVE_CHANNEL_TOOL_MODE`` (default ``readonly``).
+   ``full`` is impossible because a chat app has no confirmation dialog.
+
+Message text is never logged; only channel ids, counts and outcomes are.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import re
+import secrets
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from eve.auth.models import User
+from eve.channels.base import (
+    ChannelAdapter,
+    ChannelError,
+    ChannelSendError,
+    Inbound,
+    SeenCache,
+    split_text,
+)
+from eve.channels.messenger import MessengerAdapter
+from eve.channels.models import ChannelState
+from eve.channels.telegram import TelegramAdapter
+from eve.channels.zalo_bot import ZaloBotAdapter
+from eve.channels.zalo_oa import ZaloOaAdapter
+from eve.channels.zalo_personal import PENDING, ZaloPersonalAdapter
+from eve.chat.service import ChatService
+from eve.core.config import Settings
+from eve.core.db import Database, utcnow
+from eve.core.errors import AuthenticationError, EveError, NotFoundError
+from eve.engines.base import CancelToken
+from eve.mcp.types import Mode
+from eve.security.audit import AuditLog
+from eve.security.secrets import SecretStore
+from eve.security.web import RateLimiter
+
+logger = logging.getLogger("eve.channels")
+
+CHANNELS: tuple[type[ChannelAdapter], ...] = (
+    TelegramAdapter,
+    ZaloBotAdapter,
+    ZaloOaAdapter,
+    MessengerAdapter,
+    ZaloPersonalAdapter,
+)
+
+PAIR_TTL = timedelta(minutes=10)
+PAIR_MAX_ATTEMPTS = 5
+PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
+PAIR_LENGTH = 8
+_PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
+GENERIC_ERROR = "invalid channel request"
+
+HELP_TEXT = (
+    "Eve đang nghe. Gửi tin nhắn để hỏi Eve.\n/new: bắt đầu hội thoại mới\n/help: xem hướng dẫn này"
+)
+UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
+SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
+PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
+PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
+NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
+TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
+NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
+
+
+def _hash_code(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().encode()).hexdigest()
+
+
+class Decision(StrEnum):
+    """What to do with one verified inbound message."""
+
+    OWNER = "owner"
+    PAIRED = "paired"
+    PAIR_FAILED = "pair_failed"
+    IGNORE = "ignore"
+
+
+@dataclass(frozen=True)
+class ChannelView:
+    """A channel as the API and CLI show it. Contains no secret values."""
+
+    id: str
+    label: str
+    available: bool
+    enabled: bool
+    auto_webhook: bool
+    missing_secrets: list[str]
+    owner_bound: bool
+    owner_label: str | None
+    pairing_active: bool
+    webhook_path: str
+    webhook_url: str | None
+    received_count: int
+    rejected_count: int
+    last_received_at: datetime | None
+
+
+@dataclass(frozen=True)
+class PairingCode:
+    """Shown once to the signed-in owner."""
+
+    channel: str
+    code: str
+    expires_at: datetime
+
+
+class ChannelService:
+    """Manage channels and run inbound messages through the chat."""
+
+    def __init__(
+        self,
+        db: Database,
+        secrets_store: SecretStore,
+        audit: AuditLog,
+        chat: ChatService,
+        settings: Settings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._db = db
+        self._audit = audit
+        self._chat = chat
+        self._settings = settings
+        self.adapters: dict[str, ChannelAdapter] = {
+            cls.id: cls(secrets_store, settings, transport) for cls in CHANNELS
+        }
+        self._seen = SeenCache()
+        self._owner_limiter = RateLimiter(settings.channel_owner_rate_per_minute)
+        self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
+        self._reject_audit = RateLimiter(20)
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._dummy_token = secrets.token_urlsafe(24)
+
+    # -- management ---------------------------------------------------------------------------
+
+    def adapter(self, channel_id: str) -> ChannelAdapter:
+        """The adapter for a channel id, or 404."""
+        found = self.adapters.get(channel_id)
+        if found is None:
+            raise NotFoundError("channel not found")
+        return found
+
+    @staticmethod
+    def webhook_path(channel_id: str, token: str) -> str:
+        """URL path of a channel's webhook."""
+        return f"/webhooks/ch/{channel_id}/{token}"
+
+    def _row(self, session: Session, channel_id: str) -> ChannelState:
+        self.adapter(channel_id)
+        row = session.get(ChannelState, channel_id)
+        if row is None:
+            row = ChannelState(
+                id=channel_id,
+                enabled=False,
+                path_token=secrets.token_urlsafe(24),
+                pair_attempts=0,
+                received_count=0,
+                rejected_count=0,
+            )
+            session.add(row)
+            session.flush()
+        return row
+
+    def _view(self, row: ChannelState) -> ChannelView:
+        adapter = self.adapter(row.id)
+        path = self.webhook_path(row.id, row.path_token)
+        now = utcnow()
+        return ChannelView(
+            id=row.id,
+            label=adapter.label,
+            available=adapter.available,
+            enabled=row.enabled,
+            auto_webhook=adapter.auto_webhook,
+            missing_secrets=adapter.missing_secrets() if adapter.available else [],
+            owner_bound=row.owner_ref is not None,
+            owner_label=row.owner_label,
+            pairing_active=bool(
+                row.pair_code_hash and row.pair_expires_at and row.pair_expires_at > now
+            ),
+            webhook_path=path,
+            webhook_url=f"{self._settings.public_url}{path}" if self._settings.public_url else None,
+            received_count=row.received_count,
+            rejected_count=row.rejected_count,
+            last_received_at=row.last_received_at,
+        )
+
+    def all(self) -> list[ChannelView]:
+        """Every known channel, in plan order."""
+        with self._db.session() as session:
+            return [self._view(self._row(session, cls.id)) for cls in CHANNELS]
+
+    def get(self, channel_id: str) -> ChannelView:
+        """One channel."""
+        with self._db.session() as session:
+            return self._view(self._row(session, channel_id))
+
+    def set_enabled(self, channel_id: str, enabled: bool, *, actor: str | None) -> ChannelView:
+        """Switch a channel on or off. On needs every required secret."""
+        adapter = self.adapter(channel_id)
+        if enabled:
+            if not adapter.available:
+                raise ChannelError(PENDING)
+            missing = adapter.missing_secrets()
+            if missing:
+                raise ChannelError(
+                    "set these secrets first with 'eve secret set': " + ", ".join(missing)
+                )
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            row.enabled = enabled
+            view = self._view(row)
+        self._audit.record(
+            "channel.enable" if enabled else "channel.disable",
+            "success",
+            actor=actor,
+            target=channel_id,
+        )
+        return view
+
+    def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
+        """New one-time pairing code (replaces any earlier one)."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(PENDING)
+        code = "".join(secrets.choice(PAIR_ALPHABET) for _ in range(PAIR_LENGTH))
+        expires = utcnow() + PAIR_TTL
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            row.pair_code_hash = _hash_code(code)
+            row.pair_expires_at = expires
+            row.pair_attempts = 0
+        self._audit.record("channel.pair_start", "success", actor=actor, target=channel_id)
+        return PairingCode(channel_id, code, expires)
+
+    def unpair(self, channel_id: str, *, actor: str | None) -> ChannelView:
+        """Forget the bound owner account. The channel then answers nobody."""
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            row.owner_ref = None
+            row.owner_label = None
+            row.conversation_id = None
+            row.pair_code_hash = None
+            row.pair_expires_at = None
+            view = self._view(row)
+        self._audit.record("channel.unpair", "success", actor=actor, target=channel_id)
+        return view
+
+    def rotate_path(self, channel_id: str, *, actor: str | None) -> ChannelView:
+        """New random webhook path. The webhook must be registered again afterwards."""
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            row.path_token = secrets.token_urlsafe(24)
+            view = self._view(row)
+        self._audit.record("channel.rotate_path", "success", actor=actor, target=channel_id)
+        return view
+
+    async def register_webhook(self, channel_id: str, *, actor: str | None) -> ChannelView:
+        """Ask the platform to send updates to ``EVE_PUBLIC_URL`` + the webhook path."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(PENDING)
+        view = await asyncio.to_thread(self.get, channel_id)
+        if view.webhook_url is None:
+            raise ChannelError("set EVE_PUBLIC_URL (the Cloudflare Tunnel address) first")
+        try:
+            await adapter.register_webhook(view.webhook_url)
+        except EveError:
+            self._audit.record("channel.webhook", "failure", actor=actor, target=channel_id)
+            raise
+        self._audit.record("channel.webhook", "success", actor=actor, target=channel_id)
+        return view
+
+    # -- inbound ------------------------------------------------------------------------------
+
+    def _reject(self, channel_id: str, ip: str | None, reason: str) -> None:
+        if not self._reject_audit.hit(f"{channel_id}:{reason}"):
+            self._audit.record(
+                "channel.receive",
+                "failure",
+                target=channel_id[:32],
+                ip=ip,
+                details={"reason": reason},
+            )
+
+    def _check_path(self, channel_id: str, token: str) -> tuple[ChannelAdapter | None, bool]:
+        """Adapter and whether the token matches an enabled channel (constant-time compare)."""
+        adapter = self.adapters.get(channel_id)
+        expected, enabled = self._dummy_token, False
+        if adapter is not None:
+            with self._db.session() as session:
+                row = session.get(ChannelState, channel_id)
+                if row is not None:
+                    expected, enabled = row.path_token, row.enabled
+        token_ok = hmac.compare_digest(expected.encode(), token[:64].encode())
+        return adapter, token_ok and enabled and adapter is not None and adapter.available
+
+    def handshake(
+        self, channel_id: str, token: str, query: Mapping[str, str], *, ip: str | None = None
+    ) -> str:
+        """Platform GET verification (Messenger). Raises 401 when anything is wrong."""
+        adapter, ok = self._check_path(channel_id, token)
+        answer = adapter.handshake(query) if adapter is not None and ok else None
+        if answer is None:
+            self._reject(channel_id, ip, "handshake")
+            raise AuthenticationError(GENERIC_ERROR)
+        self._audit.record("channel.handshake", "success", target=channel_id, ip=ip)
+        return answer
+
+    def receive(
+        self,
+        channel_id: str,
+        token: str,
+        body: bytes,
+        headers: Mapping[str, str],
+        *,
+        ip: str | None = None,
+        now: float | None = None,
+    ) -> list[Inbound]:
+        """Verify one webhook call and return the new messages in it."""
+        wall = time.time() if now is None else now
+        adapter, ok = self._check_path(channel_id, token)
+        verified = adapter is not None and adapter.verify(body, headers, wall)
+        if not (ok and verified) or adapter is None:
+            if adapter is not None:
+                with self._db.session() as session:
+                    row = session.get(ChannelState, channel_id)
+                    if row is not None:
+                        row.rejected_count += 1
+            self._reject(channel_id, ip, "signature")
+            raise AuthenticationError(GENERIC_ERROR)
+        try:
+            messages = adapter.parse(body)
+        except ValueError:
+            messages = []
+        fresh = [
+            m
+            for m in messages
+            if m.sender_id and (not m.message_id or self._seen.add(f"{channel_id}:{m.message_id}"))
+        ]
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            if row is not None:
+                row.received_count += len(fresh)
+                row.last_received_at = utcnow()
+        return fresh
+
+    def _decide(self, channel_id: str, message: Inbound) -> tuple[Decision, str | None]:
+        """Owner, pairing attempt or stranger. Returns the decision and the conversation id."""
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            if row.owner_ref is not None and hmac.compare_digest(
+                row.owner_ref.encode(), message.sender_id.encode()
+            ):
+                return Decision.OWNER, row.conversation_id
+            match = _PAIR.match(message.text or "")
+            active = row.pair_code_hash and row.pair_expires_at and row.pair_expires_at > utcnow()
+            if match is None or not active or row.pair_code_hash is None:
+                return Decision.IGNORE, None
+            if hmac.compare_digest(_hash_code(match.group(1)), row.pair_code_hash):
+                row.owner_ref = message.sender_id[:128]
+                row.owner_label = message.sender_name
+                row.conversation_id = None
+                row.pair_code_hash = None
+                row.pair_expires_at = None
+                row.pair_attempts = 0
+                outcome = Decision.PAIRED
+            else:
+                row.pair_attempts += 1
+                if row.pair_attempts >= PAIR_MAX_ATTEMPTS:
+                    row.pair_code_hash = None
+                    row.pair_expires_at = None
+                outcome = Decision.PAIR_FAILED
+        self._audit.record(
+            "channel.pair",
+            "success" if outcome is Decision.PAIRED else "failure",
+            actor=f"channel:{channel_id}",
+            target=channel_id,
+        )
+        return outcome, None
+
+    def conversation_of(self, channel_id: str) -> str | None:
+        """Chat conversation the channel currently writes to."""
+        with self._db.session() as session:
+            return self._row(session, channel_id).conversation_id
+
+    def _set_conversation(self, channel_id: str, conversation_id: str | None) -> None:
+        with self._db.session() as session:
+            self._row(session, channel_id).conversation_id = conversation_id
+
+    def _owner_user_id(self) -> int | None:
+        with self._db.session() as session:
+            return session.scalar(
+                select(User.id)
+                .where(User.role == "owner", User.is_active.is_(True))
+                .order_by(User.id)
+                .limit(1)
+            )
+
+    async def handle(self, channel_id: str, message: Inbound) -> None:
+        """Process one verified message. Messages of a channel run one at a time, in order."""
+        lock = self._locks.setdefault(channel_id, asyncio.Lock())
+        async with lock:
+            try:
+                await self._handle(channel_id, message)
+            except Exception:
+                logger.exception("channel message failed", extra={"channel": channel_id})
+
+    async def _handle(self, channel_id: str, message: Inbound) -> None:
+        adapter = self.adapter(channel_id)
+        decision, conversation_id = await asyncio.to_thread(self._decide, channel_id, message)
+        if decision is Decision.IGNORE:
+            self._reject(channel_id, None, "not_owner")
+            return
+        if decision is Decision.PAIRED:
+            await self.deliver(adapter, message.chat_id, PAIRED_TEXT)
+            return
+        if decision is Decision.PAIR_FAILED:
+            await self.deliver(adapter, message.chat_id, PAIR_FAILED_TEXT)
+            return
+        if message.text is None:
+            await self.deliver(adapter, message.chat_id, UNSUPPORTED_TEXT)
+            return
+        wait = self._owner_limiter.hit(channel_id)
+        if wait:
+            await self.deliver(adapter, message.chat_id, SLOW_DOWN_TEXT.format(wait=wait))
+            return
+        command = message.text.strip().split(maxsplit=1)[0].lower() if message.text.strip() else ""
+        if command in {"/start", "/help"}:
+            await self.deliver(adapter, message.chat_id, HELP_TEXT)
+            return
+        if command == "/new":
+            await asyncio.to_thread(self._set_conversation, channel_id, None)
+            await self.deliver(adapter, message.chat_id, NEW_CONVERSATION_TEXT)
+            return
+        answer = await self.ask(channel_id, message.text, conversation_id)
+        await self.deliver(adapter, message.chat_id, answer)
+
+    async def ask(self, channel_id: str, text: str, conversation_id: str | None) -> str:
+        """Run one chat turn for the owner and return the final text."""
+        user_id = await asyncio.to_thread(self._owner_user_id)
+        if user_id is None:
+            return NO_OWNER_TEXT
+        try:
+            return await self._ask(channel_id, user_id, text, conversation_id)
+        except NotFoundError:
+            # The owner deleted the conversation in the web UI: start a new one.
+            return await self._ask(channel_id, user_id, text, None)
+        except EveError as exc:
+            return f"Eve không xử lý được tin nhắn: {exc.message}"
+
+    async def _ask(
+        self, channel_id: str, user_id: int, text: str, conversation_id: str | None
+    ) -> str:
+        cancel = CancelToken()
+        loop = asyncio.get_running_loop()
+        timer = loop.call_later(self._settings.channel_reply_timeout_seconds, cancel.cancel)
+        parts: list[str] = []
+        try:
+            async for event in self._chat.reply(
+                user_id,
+                text,
+                conversation_id=conversation_id,
+                cancel=cancel,
+                actor=f"channel:{channel_id}",
+                tool_mode=Mode(self._settings.channel_tool_mode),
+            ):
+                kind = event.get("type")
+                if kind == "start" and event.get("conversation_id") != conversation_id:
+                    await asyncio.to_thread(
+                        self._set_conversation, channel_id, str(event["conversation_id"])
+                    )
+                elif kind == "delta":
+                    parts.append(str(event.get("text", "")))
+                elif kind == "error":
+                    return f"Eve gặp lỗi: {event.get('message', '')}"
+        finally:
+            timer.cancel()
+        if cancel.cancelled:
+            return TIMEOUT_TEXT
+        return "".join(parts).strip() or "(Eve không có câu trả lời.)"
+
+    async def deliver(self, adapter: ChannelAdapter, chat_id: str, text: str) -> bool:
+        """Send a reply in chunks the platform accepts. Failures are logged and audited."""
+        try:
+            for chunk in split_text(text, adapter.max_text):
+                await adapter.send(chat_id, chunk)
+        except (ChannelSendError, ChannelError) as exc:
+            logger.warning("channel send failed", extra={"channel": adapter.id, "code": exc.code})
+            self._audit.record(
+                "channel.send", "failure", target=adapter.id, details={"code": exc.code}
+            )
+            return False
+        return True
