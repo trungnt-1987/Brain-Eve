@@ -1,0 +1,11 @@
+# Architecture Decision Records
+
+Mỗi quyết định kiến trúc quan trọng là một tệp `NNNN-ten-ngan.md` gồm: Bối cảnh, Quyết định,
+Hệ quả, Trạng thái (Đề xuất / Chấp nhận / Thay thế bởi NNNN). ADR đã chấp nhận không sửa nội
+dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
+
+| Số | Tiêu đề | Trạng thái |
+|---|---|---|
+| [0001](0001-modular-monolith-va-cau-truc-repo.md) | Modular monolith và cấu trúc monorepo | Chấp nhận |
+| [0002](0002-ci-bao-mat-cho-repo-private.md) | CI bảo mật khi repo còn private | Chấp nhận |
+| [0003](0003-viet-moi-thay-vi-chep-ban-mau.md) | Viết mới thay vì chép bản mẫu | Chấp nhận |
