@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.detect.outputs.present == 'true'
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Lint, type check, test
@@ -95,3 +95,8 @@ jobs:
           npm run lint
           npm run typecheck
           npm test
+          npm run build
+      - name: Runtime dependency audit
+        if: steps.detect.outputs.present == 'true'
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
