@@ -1,5 +1,8 @@
 {
-  "app": { "name": "Eve", "tagline": "Trợ lý AI và bộ não thứ hai của anh" },
+  "app": {
+    "name": "Eve",
+    "tagline": "Trợ lý AI và bộ não thứ hai của anh"
+  },
   "login": {
     "title": "Đăng nhập",
     "username": "Tên đăng nhập",
@@ -17,8 +20,37 @@
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
-    "placeholder": "Khung giao diện đã sẵn sàng. Trò chuyện, vault và cài đặt sẽ có ở các mốc sau.",
+    "placeholder": "Second Brain đã sẵn sàng. Trò chuyện và cài đặt sẽ có ở các mốc sau.",
     "logout": "Đăng xuất"
   },
-  "common": { "loading": "Đang tải…", "language": "Ngôn ngữ" }
+  "common": {
+    "loading": "Đang tải…",
+    "language": "Ngôn ngữ"
+  },
+  "brain": {
+    "title": "Second Brain",
+    "open": "Mở Second Brain",
+    "back": "Về trang chính",
+    "tab": {
+      "notes": "Ghi chú",
+      "graph": "Đồ thị"
+    },
+    "search": "Tìm ghi chú (không cần dấu)",
+    "empty": "Chưa có ghi chú.",
+    "newPath": "Ghi chú mới, ví dụ memory/so-thich.md",
+    "create": "Tạo",
+    "body": "Nội dung Markdown",
+    "save": "Lưu",
+    "delete": "Xoá",
+    "backlinks": "Được liên kết từ",
+    "pick": "Chọn một ghi chú ở bên trái.",
+    "saved": "Đã lưu (một commit git mới).",
+    "unchanged": "Không có thay đổi.",
+    "deleted": "Đã xoá (khôi phục được từ lịch sử git).",
+    "error": {
+      "load": "Không tải được vault.",
+      "save": "Không lưu được ghi chú.",
+      "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
+    }
+  }
 }
