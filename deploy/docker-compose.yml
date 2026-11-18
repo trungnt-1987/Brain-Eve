@@ -1,0 +1,51 @@
+# Eve stack for a single host (test VM or home server).
+# Usage (from this folder): see docs/deploy/huong-dan-trien-khai.md
+name: eve
+
+services:
+  eve-server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: eve-server:${EVE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      EVE_HOST: 0.0.0.0
+      EVE_PORT: "8000"
+      EVE_DATA_DIR: /var/lib/eve/data
+      EVE_MASTER_KEY_FILE: /var/lib/eve/keys/master.key
+      EVE_TRUSTED_PROXY_HEADER: X-Real-IP
+    volumes:
+      - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
+      - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No published port: only eve-web can reach it.
+
+  eve-web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    image: eve-web:${EVE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      eve-server:
+        condition: service_healthy
+    ports:
+      - "${EVE_WEB_BIND:-127.0.0.1}:${EVE_WEB_PORT:-8080}:8080"
+    networks: [internal, edge]
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  internal:
+    internal: true
+  edge: {}

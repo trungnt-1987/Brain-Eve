@@ -1,0 +1,20 @@
+# Start the Eve Docker Compose stack at boot.
+# Install: sudo cp eve-compose.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          sudo systemctl enable --now eve-compose
+# Adjust WorkingDirectory to where the repository's deploy/ folder lives.
+[Unit]
+Description=Eve (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/brain-eve/deploy
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

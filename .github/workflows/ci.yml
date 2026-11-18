@@ -100,3 +100,16 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         working-directory: web
         run: npm audit --omit=dev --audit-level=high
+
+  images:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate compose file
+        run: docker compose -f deploy/docker-compose.yml config --quiet
+      - name: Build server and web images
+        run: docker compose -f deploy/docker-compose.yml build
