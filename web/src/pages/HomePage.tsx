@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SessionInfo } from '../api';
+import { BrainPage } from './BrainPage';
 import { ChatPage } from './ChatPage';
 
 interface Props {
@@ -8,12 +10,29 @@ interface Props {
   onSignOut: () => void;
 }
 
+type View = 'home' | 'brain';
+
 export function HomePage({ session, onSignOut }: Props) {
   const { t } = useTranslation();
+  const [view, setView] = useState<View>('home');
+  if (view !== 'home') {
+    return (
+      <main>
+        <button type="button" className="secondary" onClick={() => setView('home')}>
+          {t('brain.back')}
+        </button>
+        <h1>{t('brain.title')}</h1>
+        <BrainPage />
+      </main>
+    );
+  }
   return (
     <main className="home">
       <div className="home-bar">
         <h1>{t('home.welcome', { username: session.username })}</h1>
+        <button type="button" className="secondary" onClick={() => setView('brain')}>
+          {t('brain.open')}
+        </button>
         <button type="button" onClick={onSignOut}>
           {t('home.logout')}
         </button>

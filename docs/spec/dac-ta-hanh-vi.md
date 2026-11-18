@@ -74,7 +74,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | BRN-03 | Memory, skill, agent, workflow là tệp trong vault; skill liên quan được chọn và nạp vào prompt | P | BC |
 | BRN-04 | Đồ thị wikilink và trang xem đồ thị | S | BC |
 | BRN-05 | Truy vấn kiểu Dataview | L | BC |
-| BRN-06 | Cấu trúc thư mục vault và cách chọn skill (từ khoá hay nhúng) của bản mẫu | - | XM |
+| BRN-06 | Cấu trúc thư mục vault và cách chọn skill (từ khoá hay nhúng) của bản mẫu | - | XM. Eve v0.0.0 chọn: thư mục `memory/ skills/ agents/ workflows/ notes/`, chọn skill theo từ khoá (ADR 0005) |
 
 ## 6. Việc nền
 

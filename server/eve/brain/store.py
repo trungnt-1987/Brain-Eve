@@ -1,0 +1,219 @@
+"""The vault: a git-managed folder of Obsidian-compatible Markdown notes (EVE-031).
+
+Every write from Eve is one git commit, so any automatic change can be rolled back
+(BRN-02). Paths are vault-relative POSIX strings; anything that could escape the vault,
+hidden files (``.git``, ``.obsidian``) and symlinks are refused.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from eve.brain.git import Commit, GitRepo
+from eve.brain.notes import Note, parse_note, render_note
+from eve.core.errors import ConflictError, EveError, NotFoundError
+
+#: Folders Eve creates and understands. Users may add any other folder.
+FOLDERS = ("memory", "skills", "agents", "workflows", "notes")
+MAX_NOTE_BYTES = 1_000_000
+_SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
+
+_README = """# Eve vault
+
+Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi do Eve ghi là một commit git.
+
+| Thư mục | Nội dung |
+|---|---|
+| `memory/` | Ký ức Eve nạp vào prompt. `pinned: true` để luôn nạp. |
+| `skills/` | Kỹ năng; Eve chọn theo `triggers` trong frontmatter. |
+| `agents/` | Mô tả agent. |
+| `workflows/` | Quy trình nhiều bước. |
+| `notes/` | Ghi chú tự do. |
+"""
+_GITIGNORE = ".obsidian/workspace*.json\n.trash/\n*.tmp\n"
+
+
+class InvalidPathError(EveError):
+    """A note path is not allowed."""
+
+    code = "invalid_path"
+
+
+@dataclass(frozen=True)
+class WriteResult:
+    """A saved note and the commit that recorded it (``None`` if nothing changed)."""
+
+    note: Note
+    commit: str | None
+
+
+def normalize_path(path: str) -> str:
+    """Validate a vault-relative note path and return it in canonical form."""
+    raw = path.replace("\\", "/").strip()
+    pure = PurePosixPath(raw)
+    if not raw or pure.is_absolute() or len(raw) > 400:
+        raise InvalidPathError("path must be relative to the vault")
+    parts = pure.parts
+    for part in parts:
+        if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
+            raise InvalidPathError("path has a forbidden segment")
+    if not raw.lower().endswith(".md"):
+        raise InvalidPathError("only .md notes are allowed")
+    return "/".join(parts)
+
+
+class BrainStore:
+    """Read, write, list and version notes in one vault folder."""
+
+    def __init__(self, root: Path, git_bin: str | None = None) -> None:
+        self.root = root
+        self._git_bin = git_bin
+        self._lock = threading.Lock()
+        self._repo: GitRepo | None = None
+
+    @property
+    def repo(self) -> GitRepo:
+        """The git repository (created lazily so a missing git only fails on use)."""
+        if self._repo is None:
+            self._repo = GitRepo(self.root, self._git_bin)
+        return self._repo
+
+    # ----------------------------------------------------------------- setup
+    def init(self) -> bool:
+        """Create folders, README and git repo if missing. Returns True if anything changed."""
+        with self._lock:
+            self.root.mkdir(parents=True, exist_ok=True)
+            os.chmod(self.root, 0o700)
+            created: list[str] = []
+            for folder in FOLDERS:
+                keep = self.root / folder / ".gitkeep"
+                if not keep.exists():
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    keep.touch()
+                    created.append(f"{folder}/.gitkeep")
+            for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
+                if not (self.root / name).exists():
+                    (self.root / name).write_text(text, encoding="utf-8")
+                    created.append(name)
+            new_repo = not self.repo.is_repo()
+            if new_repo:
+                self.repo.init()
+            if created or new_repo:
+                self.repo.commit_paths(["."], "eve: initialise vault")
+            return bool(created) or new_repo
+
+    def is_git(self) -> bool:
+        """LRN-01: automatic memory writes are only allowed when this is true."""
+        return self.root.is_dir() and self.repo.is_repo()
+
+    # ----------------------------------------------------------------- reads
+    def _file(self, path: str) -> tuple[str, Path]:
+        rel = normalize_path(path)
+        full = self.root / rel
+        root = self.root.resolve()
+        for parent in [full, *full.parents]:
+            if parent == self.root:
+                break
+            if parent.is_symlink():
+                raise InvalidPathError("symlinks are not allowed in the vault")
+        if not full.resolve().is_relative_to(root):
+            raise InvalidPathError("path escapes the vault")
+        return rel, full
+
+    def exists(self, path: str) -> bool:
+        """Whether the note exists."""
+        return self._file(path)[1].is_file()
+
+    def read(self, path: str) -> Note:
+        """Load one note."""
+        rel, full = self._file(path)
+        if not full.is_file():
+            raise NotFoundError("note not found", path=rel)
+        return parse_note(rel, full.read_text(encoding="utf-8", errors="replace"))
+
+    def iter_paths(self, folder: str | None = None) -> Iterator[str]:
+        """Vault-relative paths of every visible ``.md`` file, sorted."""
+        if not self.root.is_dir():
+            return
+        base = self.root / folder if folder else self.root
+        found: list[str] = []
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            for name in filenames:
+                if name.lower().endswith(".md") and not name.startswith("."):
+                    full = Path(dirpath) / name
+                    if not full.is_symlink():
+                        found.append(full.relative_to(self.root).as_posix())
+        yield from sorted(found)
+
+    def notes(self, folder: str | None = None) -> list[Note]:
+        """Every note (optionally under one folder)."""
+        result = []
+        for rel in self.iter_paths(folder):
+            text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+            result.append(parse_note(rel, text))
+        return result
+
+    # ---------------------------------------------------------------- writes
+    def write(
+        self,
+        path: str,
+        body: str,
+        frontmatter: dict[str, Any] | None = None,
+        *,
+        actor: str,
+        base_hash: str | None = None,
+        message: str | None = None,
+    ) -> WriteResult:
+        """Create or replace a note and commit it.
+
+        ``base_hash`` is the ``content_hash`` the caller last read; if the file changed
+        since (for example edited in Obsidian), the write is refused with 409.
+        """
+        rel, full = self._file(path)
+        text = render_note(frontmatter or {}, body)
+        if len(text.encode("utf-8")) > MAX_NOTE_BYTES:
+            raise EveError("note is larger than 1 MB")
+        with self._lock:
+            if base_hash is not None:
+                current = self.read(rel).content_hash if full.is_file() else ""
+                if current != base_hash:
+                    raise ConflictError("note changed since it was read", path=rel)
+            full.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=full.parent, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(text)
+                os.replace(tmp, full)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
+            verb = "update" if base_hash else "save"
+            commit = self.repo.commit_paths([rel], message or f"eve: {verb} {rel} ({actor})")
+        return WriteResult(parse_note(rel, text), commit)
+
+    def delete(self, path: str, *, actor: str) -> str | None:
+        """Remove a note and commit the deletion."""
+        rel, full = self._file(path)
+        with self._lock:
+            if not full.is_file():
+                raise NotFoundError("note not found", path=rel)
+            full.unlink()
+            return self.repo.commit_paths([rel], f"eve: delete {rel} ({actor})")
+
+    def history(self, path: str | None = None, limit: int = 20) -> list[Commit]:
+        """Commits for the vault or one note, newest first."""
+        rel = normalize_path(path) if path else None
+        return self.repo.log(rel, limit=max(1, min(limit, 200)))
+
+    def revert(self, sha: str) -> str:
+        """Undo one commit with a new commit (LRN-02: undo an extracted memory)."""
+        with self._lock:
+            return self.repo.revert(sha)
