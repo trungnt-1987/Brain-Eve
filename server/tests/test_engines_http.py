@@ -143,7 +143,8 @@ def test_openrouter_base_and_title() -> None:
     ("status", "phrase"), [(401, "rejected"), (429, "rate limit"), (500, "HTTP 500")]
 )
 def test_http_errors_are_safe(status: int, phrase: str) -> None:
-    engine = openai(transport('{"error": "sk-should-not-leak-1234567890"}', {}, status))
+    leaked = "sk-" + "z" * 24  # built at runtime so secret scanners do not flag the test
+    engine = openai(transport(json.dumps({"error": leaked}), {}, status))
     with pytest.raises(EngineError, match=phrase) as info:
         run(engine)
     assert "sk-" not in info.value.message
