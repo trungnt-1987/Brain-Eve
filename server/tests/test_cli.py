@@ -75,3 +75,13 @@ def test_secret_commands(
     assert cli.main(["secret", "delete", "engine.anthropic.api_key"]) == 1
     with pytest.raises(SystemExit):
         cli.main(["secret", "set"])
+
+
+def test_learn_commands(env: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    assert cli.main(["learn", "status"]) == 0
+    assert '"level": 1' in capsys.readouterr().out
+    assert cli.main(["learn", "sweep"]) == 0
+    assert cli.main(["learn", "prune"]) == 0
+    assert "pruned 0 evidence row(s)" in capsys.readouterr().out

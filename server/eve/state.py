@@ -13,6 +13,10 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.engines.registry import EngineRegistry
+from eve.learning.evidence import EvidenceStore
+from eve.learning.runtime import ContextRuntime
+from eve.learning.sandbox import ImprovementService
+from eve.learning.service import LearningService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -35,6 +39,9 @@ class AppState:
     chat_limiter: RateLimiter
     brain: BrainStore
     brain_context: BrainContext
+    context_runtime: ContextRuntime
+    learning: LearningService
+    improvements: ImprovementService
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -43,11 +50,9 @@ class AppState:
         secrets = SecretStore(db, vault, audit)
         brain = BrainStore(settings.resolved_brain_dir)
         brain_context = BrainContext(brain)
-
-        def context_hook(query: str) -> str:
-            text = BrainContext.render(brain_context.sections(query))
-            return f"\n\n{text}" if text else ""
-
+        evidence = EvidenceStore(db)
+        runtime = ContextRuntime(brain_context, evidence)
+        registry = EngineRegistry(settings, secrets)
         return cls(
             settings=settings,
             db=db,
@@ -57,12 +62,13 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
-            chat=ChatService(
-                db, EngineRegistry(settings, secrets), settings, audit, context_hook=context_hook
-            ),
+            chat=ChatService(db, registry, settings, audit, context_hook=runtime.hook),
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             brain=brain,
             brain_context=brain_context,
+            context_runtime=runtime,
+            learning=LearningService(db, brain, registry, evidence, audit, settings),
+            improvements=ImprovementService(db, brain, evidence, audit),
         )
 
 

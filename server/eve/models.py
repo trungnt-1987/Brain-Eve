@@ -3,6 +3,7 @@
 from eve.auth.models import AuthSession, User
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
+from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.security.models import AuditEvent, SecretRecord
 
 metadata = Base.metadata
@@ -12,6 +13,10 @@ __all__ = [
     "AuthSession",
     "ChatMessage",
     "Conversation",
+    "Evidence",
+    "LearnedMemory",
+    "LearningRun",
+    "Proposal",
     "SecretRecord",
     "User",
     "metadata",

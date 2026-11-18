@@ -140,6 +140,22 @@ class Settings(BaseSettings):
     )
     rclone_bin: str = "rclone"
 
+    # Self-learning and improvement (M6, EVE-042..045)
+    learning_enabled: bool = Field(
+        default=True, description="Level 1: extract memories from idle conversations."
+    )
+    learning_engine: str | None = Field(
+        default=None,
+        description="Engine for extraction. Unset = the conversation's own engine, so chat "
+        "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
+    )
+    learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
+    learning_min_user_messages: int = Field(default=2, ge=1, le=100)
+    learning_min_confidence: float = Field(default=0.7, ge=0.0, le=1.0)
+    learning_max_per_run: int = Field(default=5, ge=1, le=20)
+    learning_sweep_seconds: int = Field(default=60, ge=10, le=3600)
+    learning_transcript_chars: int = Field(default=24000, ge=2000, le=200000)
+
     @field_validator("allowed_hosts", "allowed_origins", "backup_remotes", mode="before")
     @classmethod
     def _csv(cls, value: object) -> object:
