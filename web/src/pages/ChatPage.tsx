@@ -13,13 +13,25 @@ import {
   searchMessages,
   type SearchHit,
 } from '../api';
-import { ChatSocket, type ConnectionState, type ServerEvent } from '../chat/socket';
+import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
+import { ToolsPanel } from '../features/mcp/ToolsPanel';
+
+interface ToolActivity {
+  id: string;
+  name: string;
+  status: string | null;
+  preview: string;
+}
 
 interface Pending {
   text: string;
   compacting: boolean;
-  tools: string[];
+  tools: ToolActivity[];
 }
+
+type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
+
+const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 
 /** Chat with streaming answers, engine picker, history and full-text search (EVE-022/023). */
 export function ChatPage() {
@@ -35,6 +47,9 @@ export function ChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [toolMode, setToolMode] = useState<ToolMode>('safe');
+  const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
+  const [showTools, setShowTools] = useState(false);
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -77,10 +92,37 @@ export function ChatPage() {
           setPending((p) => (p ? { ...p, compacting: false, text: p.text + event.text } : p));
           break;
         case 'tool_call':
-          setPending((p) => (p ? { ...p, tools: [...p.tools, event.name] } : p));
+          setPending((p) =>
+            p
+              ? {
+                  ...p,
+                  tools: [
+                    ...p.tools,
+                    { id: event.id ?? String(p.tools.length), name: event.name, status: null, preview: '' },
+                  ],
+                }
+              : p,
+          );
+          break;
+        case 'tool_confirm':
+          setConfirming(event);
+          break;
+        case 'tool_result':
+          setConfirming((c) => (c && c.tool === event.name ? null : c));
+          setPending((p) =>
+            p
+              ? {
+                  ...p,
+                  tools: p.tools.map((tool) =>
+                    tool.id === event.id ? { ...tool, status: event.status, preview: event.preview } : tool,
+                  ),
+                }
+              : p,
+          );
           break;
         case 'done':
           setPending(null);
+          setConfirming(null);
           void listMessages(event.conversation_id).then((rows) => {
             if (activeRef.current === event.conversation_id) setMessages(rows);
           });
@@ -88,6 +130,7 @@ export function ChatPage() {
           break;
         case 'error':
           setPending(null);
+          setConfirming(null);
           setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
           if (activeRef.current) {
             const id = activeRef.current;
@@ -141,6 +184,7 @@ export function ChatPage() {
       text,
       conversation_id: activeId ?? undefined,
       engine: engine || undefined,
+      tool_mode: toolMode,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -188,6 +232,12 @@ export function ChatPage() {
     await deleteConversation(conversation.id);
     if (activeId === conversation.id) await openConversation(null);
     await refreshConversations();
+  }
+
+  function answer(approve: boolean, minutes = 0) {
+    if (!confirming) return;
+    socket.current?.confirm(confirming.id, approve, minutes);
+    setConfirming(null);
   }
 
   const selected = engines.find((e) => e.id === engine);
@@ -269,11 +319,31 @@ export function ChatPage() {
             </select>
           </label>
           {selected && <span className="muted">{selected.default_model}</span>}
+          <label>
+            {t('chat.toolMode')}
+            <select
+              value={toolMode}
+              onChange={(e) => setToolMode(e.target.value as ToolMode)}
+              disabled={!!pending}
+            >
+              {TOOL_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`chat.toolModes.${mode}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" aria-pressed={showTools} onClick={() => setShowTools((v) => !v)}>
+            {t('tools.open')}
+          </button>
           <span className={`status status-${connection}`} role="status">
             {t(`chat.connection.${connection}`)}
           </span>
         </div>
 
+        {showTools ? (
+          <ToolsPanel />
+        ) : (
         <div className="messages" aria-live="polite">
           {messages.length === 0 && !pending && <p className="muted">{t('chat.empty')}</p>}
           {messages.map((m) => (
@@ -291,16 +361,45 @@ export function ChatPage() {
           {pending && (
             <article className="msg msg-assistant msg-pending">
               {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
-              {pending.tools.map((name, i) => (
-                <p key={i} className="muted">
-                  {t('chat.toolRequested', { name })}
-                </p>
+              {pending.tools.map((tool) => (
+                <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
+                  <summary>
+                    {t('chat.toolUsed', { name: tool.name })} ·{' '}
+                    {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
+                  </summary>
+                  {tool.preview && <pre>{tool.preview}</pre>}
+                </details>
               ))}
               <div className="msg-text">{pending.text || '…'}</div>
             </article>
           )}
           <div ref={bottom} />
         </div>
+        )}
+
+        {confirming && (
+          <div className="confirm" role="alertdialog" aria-labelledby="confirm-title">
+            <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
+            <p>{confirming.description}</p>
+            <p className="muted">
+              {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+            </p>
+            <pre>{confirming.arguments}</pre>
+            <div className="confirm-actions">
+              <button type="button" onClick={() => answer(true)}>
+                {t('chat.confirm.once')}
+              </button>
+              {confirming.max_minutes > 0 && (
+                <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
+                  {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+                </button>
+              )}
+              <button type="button" onClick={() => answer(false)}>
+                {t('chat.confirm.deny')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {error && (
           <p className="error" role="alert">
