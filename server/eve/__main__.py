@@ -1,21 +1,174 @@
-"""Command line entry point: ``python -m eve``."""
+"""Command line entry point: ``eve`` / ``python -m eve``.
+
+Commands that touch accounts or keys run on the server itself (SSH or ``docker compose
+exec``), never over the web, so a fresh install cannot be taken over from the network.
+"""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import sys
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from eve import __version__
+
+if TYPE_CHECKING:
+    from eve.auth.service import OwnerEnrollment
+    from eve.core.config import Settings
+    from eve.state import AppState
+
+
+def _settings() -> Settings:
+    from eve.core.config import get_settings
+
+    return get_settings()
+
+
+def _services() -> AppState:
+    from eve.core.db import Database
+    from eve.security.vault import Vault
+    from eve.state import AppState
+
+    settings = _settings()
+    db = Database(settings.resolved_database_url)
+    return AppState.build(settings, db, Vault.from_file(settings.resolved_master_key_file))
+
+
+def _read_password(prompt: str) -> str:
+    first = getpass.getpass(prompt)
+    if first != getpass.getpass("Repeat: "):
+        raise SystemExit("passwords do not match")
+    return first
+
+
+def _print_enrollment(enrollment: OwnerEnrollment) -> None:
+    print(f"User: {enrollment.username}")
+    print("Add this account to your authenticator app (shown once, not stored in logs):")
+    print(f"  Secret: {enrollment.totp_secret}")
+    print(f"  URI:    {enrollment.provisioning_uri}")
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    settings = _settings()
+    uvicorn.run(
+        "eve.app:create_app",
+        factory=True,
+        host=args.host or settings.host,
+        port=args.port or settings.port,
+        proxy_headers=False,
+        server_header=False,
+        log_config=None,
+    )
+    return 0
+
+
+def cmd_db(args: argparse.Namespace) -> int:
+    from eve.core import migrate
+
+    url = _settings().resolved_database_url
+    if args.action == "upgrade":
+        migrate.upgrade(url, args.revision or "head")
+    else:
+        if not args.revision:
+            raise SystemExit("downgrade needs a revision, e.g. 'eve db downgrade -1'")
+        migrate.downgrade(url, args.revision)
+    print(f"database {args.action} done")
+    return 0
+
+
+def cmd_keys(args: argparse.Namespace) -> int:
+    from eve.security import vault
+
+    path = _settings().resolved_master_key_file
+    if args.action == "init":
+        vault.init_master_key(path)
+        print(f"master key written to {path}")
+        print("Back this file up separately from the data folder; see docs/security.")
+        return 0
+    count = vault.add_rotation_key(path)
+    state = _services()
+    try:
+        secrets_done = state.secrets.reencrypt_all(actor="cli")
+        totp_done = state.auth.reencrypt_totp()
+    finally:
+        state.db.dispose()
+    vault.drop_old_keys(path)
+    print(f"rotated: {count} keys -> 1, re-encrypted {secrets_done} secrets, {totp_done} TOTP")
+    return 0
+
+
+def cmd_owner(args: argparse.Namespace) -> int:
+    state = _services()
+    try:
+        _owner_action(state, args)
+    finally:
+        state.db.dispose()
+    return 0
+
+
+def _owner_action(state: AppState, args: argparse.Namespace) -> None:
+    if args.action == "create":
+        username = args.username or input("Username: ")
+        enrollment = state.auth.create_owner(username, _read_password("Password (12+ chars): "))
+        _print_enrollment(enrollment)
+    elif args.action == "reset-password":
+        state.auth.reset_password(args.username, _read_password("New password: "))
+        print("password changed; all sessions ended")
+    elif args.action == "reset-totp":
+        _print_enrollment(state.auth.reset_totp(args.username))
+    elif args.action == "unlock":
+        state.auth.unlock(args.username)
+        print("account unlocked")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Argument parser for all commands."""
+    parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
+    parser.add_argument("--version", action="version", version=f"eve {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    serve = sub.add_parser("serve", help="run the web server")
+    serve.add_argument("--host")
+    serve.add_argument("--port", type=int)
+    serve.set_defaults(func=cmd_serve)
+
+    db = sub.add_parser("db", help="database migrations")
+    db.add_argument("action", choices=["upgrade", "downgrade"])
+    db.add_argument("revision", nargs="?")
+    db.set_defaults(func=cmd_db)
+
+    keys = sub.add_parser("keys", help="master key management")
+    keys.add_argument("action", choices=["init", "rotate"])
+    keys.set_defaults(func=cmd_keys)
+
+    owner = sub.add_parser("owner", help="owner account management")
+    owner.add_argument("action", choices=["create", "reset-password", "reset-totp", "unlock"])
+    owner.add_argument("username", nargs="?")
+    owner.set_defaults(func=cmd_owner)
+    return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse arguments and run the requested command."""
-    parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
-    parser.add_argument("--version", action="version", version=f"eve {__version__}")
-    parser.parse_args(argv)
-    parser.print_help()
-    return 0
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 0
+    if args.command == "owner" and args.action != "create" and not args.username:
+        parser.error("username is required")
+    from eve.core.errors import EveError
+
+    try:
+        result: int = args.func(args)
+    except EveError as exc:
+        print(f"error: {exc.message}", file=sys.stderr)
+        return 1
+    return result
 
 
 if __name__ == "__main__":
