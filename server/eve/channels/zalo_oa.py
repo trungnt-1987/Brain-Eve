@@ -27,7 +27,7 @@ from typing import Any
 from eve.channels.base import ChannelAdapter, ChannelError, ChannelSendError, Inbound
 
 SEND_URL = "https://openapi.zalo.me/v3.0/oa/message/cs"
-TOKEN_URL = "https://oauth.zaloapp.com/v4/oa/access_token"  # noqa: S105 - endpoint, not a secret
+TOKEN_URL = "https://oauth.zaloapp.com/v4/oa/access_token"  # noqa: S105  # nosec B105 - endpoint URL
 HEADER = "x-zevent-signature"
 #: Zalo error codes meaning the access token is invalid or expired.
 TOKEN_ERRORS = frozenset({-216, -124, -204})
