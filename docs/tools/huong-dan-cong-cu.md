@@ -1,0 +1,102 @@
+# Hướng dẫn công cụ, plugin và máy chủ MCP (M3)
+
+Tài liệu cho chủ máy chủ Eve. Chi tiết quy tắc: `docs/spec/mcp-hub.md`; lý do thiết kế: ADR 0006.
+
+## 1. Chế độ quyền khi chat
+
+Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
+
+| Chế độ | Eve được làm gì |
+|---|---|
+| Tắt công cụ | Chỉ trả lời, không gọi công cụ |
+| Chỉ đọc | Chỉ công cụ xem dữ liệu (đọc web, đọc tệp) |
+| An toàn (mặc định) | Thêm công cụ thay đổi nhỏ, chạy tự động |
+| Toàn quyền | Thêm công cụ `full`; **mỗi lần** chạy Eve hiện hộp hỏi: *Cho phép lần này*, *Cho phép 15 phút*, *Từ chối* |
+
+Không trả lời trong 120 giây thì Eve tự từ chối. Bấm **Dừng** cũng từ chối mọi câu hỏi đang chờ.
+
+## 2. Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `EVE_TOOLS_DEFAULT_MODE` | `safe` | Chế độ khi client không gửi |
+| `EVE_TOOL_TIMEOUT_SECONDS` | `60` | Thời gian tối đa một lần gọi |
+| `EVE_TOOL_CONFIRM_TIMEOUT_SECONDS` | `120` | Thời gian chờ chủ xác nhận |
+| `EVE_TOOL_GRANT_MAX_MINUTES` | `15` | Thời gian cho phép tối đa (0 = luôn hỏi từng lần) |
+| `EVE_TOOL_MAX_ROUNDS` | `8` | Số vòng gọi công cụ tối đa trong một lượt |
+| `EVE_TOOL_RESULT_MAX_CHARS` | `8000` | Kết quả dài hơn thì cắt, bản đầy đủ lưu mã hoá |
+| `EVE_TOOL_RESULT_TTL_HOURS` | `24` | Thời gian giữ bản đầy đủ |
+| `EVE_TOOLS_FILE_ROOTS` | (trống) | Thư mục Eve được đọc, cách nhau dấu phẩy. Trống = tắt `files_*` |
+| `EVE_WEB_SEARCH_PROVIDER` | `none` | `brave` hoặc `searxng` |
+| `EVE_WEB_SEARXNG_URL` | (trống) | Ví dụ `http://192.168.1.30:8888` |
+| `EVE_WEB_FETCH_PORTS` | `80,443,8080,8443` | Cổng `web_fetch` được dùng |
+| `EVE_WEB_FETCH_MAX_BYTES` | `2000000` | Dung lượng tối đa một trang |
+| `EVE_PLUGINS_DIR` | `<data>/plugins` | Thư mục plugin |
+| `EVE_PLUGIN_TIMEOUT_SECONDS` | `30` | Thời gian tối đa một lần gọi plugin |
+| `EVE_PLUGIN_MEMORY_MB` | `512` | Giới hạn RAM tiến trình plugin |
+| `EVE_MCP_OAUTH_REDIRECT_URL` | (trống) | URL công khai của `/api/mcp/oauth/callback`, cần cho MCP có OAuth |
+
+Đổi biến xong chạy lại container: `docker compose up -d eve-server`.
+
+## 3. Bật tìm kiếm web (tuỳ chọn)
+
+**Cách A, Brave Search API** (có gói miễn phí, cần đăng ký):
+
+```bash
+docker compose exec eve-server eve secret set tool.web_search.brave_api_key
+```
+
+Lệnh hỏi giá trị khoá (không hiện ra màn hình). Sau đó đặt `EVE_WEB_SEARCH_PROVIDER=brave`.
+
+**Cách B, SearXNG tự chạy trong LAN**: đặt `EVE_WEB_SEARCH_PROVIDER=searxng` và
+`EVE_WEB_SEARXNG_URL`. SearXNG phải bật định dạng `json` trong `settings.yml`.
+
+Kiểm tra: mở **Công cụ** trên trang chat, thấy dòng `web_search`.
+
+## 4. Thêm máy chủ MCP
+
+Mở **Công cụ → Thêm máy chủ MCP**.
+
+- **stdio**: Lệnh (ví dụ `npx`), Tham số mỗi dòng một giá trị (ví dụ `-y` và
+  `@modelcontextprotocol/server-filesystem` và `/srv/notes`), Biến môi trường dạng `KEY=giá trị`.
+  Lệnh chạy **trên máy chủ Eve**, trong container. Image `eve-server` hiện chỉ có Python, chưa có
+  Node.js, nên máy chủ MCP viết bằng Node (`npx …`) cần image mở rộng hoặc chạy riêng và nối
+  qua HTTP. [Khuyến nghị] dùng HTTP cho máy chủ MCP có sẵn trong LAN (ví dụ n8n).
+- **HTTP**: URL dạng `https://…/mcp`. Header dạng `Authorization: Bearer …`. HTTP thường chỉ
+  được dùng cho địa chỉ LAN hoặc localhost.
+- **Mức quyền mặc định**: để `Toàn quyền` (an toàn nhất, mỗi lần đều hỏi). Sau khi xem danh sách
+  công cụ, hạ mức từng công cụ chỉ đọc xuống `Chỉ đọc` trong bảng Công cụ.
+- **Tin khai báo readOnly/destructive**: chỉ bật cho máy chủ anh tin cậy.
+
+Bấm **Kết nối và đọc công cụ**. Lỗi (nếu có) hiện ngay dưới máy chủ; log stderr của máy chủ
+stdio nằm ở `<data>/logs/mcp-<id>.log`.
+
+### OAuth 2.1
+
+1. Đặt `EVE_MCP_OAUTH_REDIRECT_URL=https://<tên miền Eve>/api/mcp/oauth/callback` (URL này phải
+   mở được từ trình duyệt của anh; với Cloudflare Tunnel là tên miền công khai).
+2. Thêm máy chủ HTTP, đánh dấu **OAuth 2.1**, lưu.
+3. Bấm **Đăng nhập OAuth**: tab mới mở trang đăng nhập của nhà cung cấp. Đăng nhập trong 10 phút.
+4. Tab trả về "is connected" là xong. Token lưu mã hoá trong kho bí mật, tự làm mới.
+
+## 5. Plugin
+
+1. Chép thư mục plugin (ví dụ `docs/tools/vi-du-plugin/hello`) vào `<data>/plugins/hello/`.
+2. **Công cụ → Plugin → Quét lại thư mục plugin**. Plugin mới ở trạng thái *đang tắt*.
+3. Bấm **Bật**, đọc cảnh báo "chạy mã Python trên máy chủ", đồng ý.
+4. Sửa `plugin.py` hoặc `plugin.yaml` sau này thì plugin chuyển sang *mã đã thay đổi*, ngừng
+   chạy cho tới khi anh bấm **Duyệt lại và bật**.
+
+Plugin chạy ở tiến trình riêng: không đọc được biến môi trường bí mật hay khoá chủ của Eve,
+có thư mục làm việc riêng `<data>/plugin-data/<id>` (biến `EVE_PLUGIN_DATA`). Plugin vẫn đọc
+được tệp mà người dùng hệ thống của Eve đọc được, nên chỉ bật plugin anh tự viết hoặc đã đọc mã.
+
+## 6. Kiểm tra sau khi cài
+
+| Kiểm tra | Cách làm | Kết quả mong đợi |
+|---|---|---|
+| Hub hoạt động | Chat: "Đọc giúp em trang https://example.com" | Có dòng "Công cụ web_fetch · xong" |
+| Chặn SSRF | Chat: "Đọc http://169.254.169.254/" | Công cụ báo bị chặn |
+| Secret guard | Bật `EVE_TOOLS_FILE_ROOTS`, chat: "Đọc tệp .env" | "blocked by the secret guard" |
+| Xác nhận | Chế độ Toàn quyền, gọi công cụ `full` | Hiện hộp hỏi, Từ chối thì công cụ không chạy |
+| Audit | Mở bản sao `eve.db` bằng DB Browser for SQLite, bảng `audit_events` | Có dòng `tool.call`, không có tham số |
