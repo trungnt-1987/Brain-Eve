@@ -1,0 +1,29 @@
+# 03. Sổ rủi ro và kế hoạch xử lý rủi ro
+
+Thang điểm: Khả năng (K) và Tác động (T) từ 1 đến 5; Mức = K × T.
+Ngưỡng chấp nhận [Khuyến nghị]: Mức <= 6 chấp nhận được; 8–12 phải có biện pháp; >= 15 phải xử
+lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / Chuyển giao / Chấp nhận.
+
+| Mã | Rủi ro | Tài sản | K | T | Mức | Xử lý | Biện pháp | Kiểm soát | Đầu việc | Còn lại (K×T) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R01 | Phạm vi v0.0.0 lớn, kéo dài | TS01 | 4 | 3 | 12 | Giảm thiểu | 9 mốc, tag alpha mỗi mốc, ưu tiên mức Cao | 5.8 | Mọi mốc | 3×3=9 |
+| R02 | Tài khoản Zalo cá nhân bị khoá (zca-js không chính thức) | TS07 | 3 | 4 | 12 | Giảm thiểu | Mặc định tắt; tài khoản phụ; giới hạn tần suất; cảnh báo khi bật | 5.31 | EVE-051 | 2×3=6 |
+| R03 | Lẫn mã bản mẫu không ghi nguồn | TS01, TS14 | 2 | 4 | 8 | Giảm thiểu | ADR 0003 viết mới; REUSED-CODE; mục kiểm tra trong mẫu PR | 5.32 | EVE-005, EVE-057 | 1×4=4 |
+| R04 | Không tuân thủ Apache-2.0 của harness2 | TS14 | 2 | 4 | 8 | Giảm thiểu | Vendor nguyên văn; giữ LICENSE; ghi NOTICES | 5.32 | EVE-041 | 1×4=4 |
+| R05 | Lộ khoá API, token kênh, cookie Zalo | TS05–TS08 | 2 | 5 | 10 | Giảm thiểu | Fernet; khoá chủ tách riêng; gitleaks trong CI; không log bí mật | 8.24, 8.12 | EVE-009, EVE-013 | 1×5=5 |
+| R06 | AI thực hiện thao tác phá huỷ | TS03, TS04 | 3 | 4 | 12 | Giảm thiểu | Quyền mặc định safe; thao tác full phải xác nhận; audit log | 8.2, 8.18 | EVE-025 | 2×3=6 |
+| R07 | Tự học ghi sai ký ức / cải tiến làm hỏng hành vi | TS04 | 3 | 3 | 9 | Giảm thiểu | Vault git để rollback; sandbox + chủ dự án duyệt | 8.32 | EVE-042, EVE-044 | 2×2=4 |
+| R08 | Meta App review / xác thực Zalo OA chậm | - | 4 | 2 | 8 | Chấp nhận + giảm thiểu | Nộp sớm; làm Telegram, Zalo Bot trước | - | EVE-066, EVE-067 | 3×2=6 |
+| R09 | VM không có GPU, Ollama chậm | TS11 | 4 | 2 | 8 | Giảm thiểu | Ollama trên host có GPU; model 3–4B nếu chỉ CPU | - | EVE-064 | 2×2=4 |
+| R10 | Mất dữ liệu vault/CSDL | TS03, TS04 | 2 | 5 | 10 | Giảm thiểu | Synology hằng ngày, rclone crypt hằng tuần, kiểm tra khôi phục hằng tháng | 8.13 | EVE-034–036 | 1×5=5 |
+| R11 | Phụ thuộc có lỗ hổng | TS01 | 3 | 3 | 9 | Giảm thiểu | Dependabot, pip-audit, bandit, semgrep (CodeQL khi public) | 8.8 | EVE-009 | 2×3=6 |
+| R12 | Webhook bị giả mạo | TS03 | 2 | 4 | 8 | Giảm thiểu | Kiểm chữ ký từng nền tảng; chỉ nhận lệnh từ chủ; Cloudflare Tunnel | 8.20, 8.22 | EVE-040, EVE-046 | 1×4=4 |
+| R13 | Vi phạm điều khoản khi dùng thuê bao Claude cho khách | TS05 | 2 | 4 | 8 | Tránh | Mỗi người dùng/khách dùng tài khoản hoặc khoá riêng | 5.31 | EVE-063 | 1×4=4 |
+| R14 | Nhánh chính bị push thẳng, bỏ qua CI/review | TS01 | 3 | 3 | 9 | Giảm thiểu | Bảo vệ nhánh `eve`, `eve-dev`: bắt buộc PR, CI xanh, review | 8.32, 8.4 | EVE-061 | 1×3=3 |
+| R15 | Lộ đường dẫn máy, thông tin nội bộ khi repo chuyển public | TS01, TS02 | 3 | 3 | 9 | Giảm thiểu | Rà soát trước khi public; gitleaks; không commit CLAUDE.md chưa làm sạch | 5.12, 8.12 | Câu N4 | 1×3=3 |
+| R16 | Action GitHub bên thứ ba bị chiếm quyền (chuỗi cung ứng CI) | TS01 | 2 | 4 | 8 | Giảm thiểu | `permissions: contents: read`; Dependabot cho actions; ghim SHA khi public | 8.30, 5.21 | EVE-009 | 1×4=4 |
+
+## Chấp nhận rủi ro còn lại
+
+Chủ dự án duyệt mức "Còn lại" bằng việc duyệt PR chứa tệp này. Rủi ro còn lại >= 8 phải xem
+lại ở cuối mỗi mốc.

@@ -1,0 +1,22 @@
+# 02. Sổ tài sản thông tin
+
+Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ chủ dự án), **Công khai**.
+
+| Mã | Tài sản | Loại | Vị trí | Chủ sở hữu | Phân loại | Bảo vệ chính | Kiểm soát |
+|---|---|---|---|---|---|---|---|
+| TS01 | Mã nguồn Eve | Phần mềm | GitHub `Brain-Eve` (private), máy dev | Chủ dự án | Nội bộ (Công khai khi public) | Bảo vệ nhánh, PR, CI | 8.4, 8.32 |
+| TS02 | Tài liệu dự án (kế hoạch, ISMS, đặc tả) | Thông tin | `docs/`, thư mục `02-docs` | Chủ dự án | Nội bộ | Git, sao lưu | 5.37 |
+| TS03 | Lịch sử chat (SQLite) | Dữ liệu | Máy chủ Eve (VM) | Chủ dự án | Mật | Quyền tệp, sao lưu mã hoá | 8.10, 8.13 |
+| TS04 | Vault Second Brain (Markdown, git) | Dữ liệu | Máy chủ Eve | Chủ dự án | Mật | Git để rollback, sao lưu mã hoá | 8.13 |
+| TS05 | Khoá API AI (Anthropic, OpenAI...) và phiên Claude Code | Bí mật | Kho bí mật Fernet của Eve | Chủ dự án | Mật | Mã hoá, không log | 8.24, 8.12 |
+| TS06 | Token kênh (Telegram, Zalo Bot/OA, Meta) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, xoay vòng khi lộ | 8.24 |
+| TS07 | Đăng nhập Zalo cá nhân (cookie, imei) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, tài khoản phụ | 8.24, 5.31 |
+| TS08 | Khoá chủ Fernet | Bí mật | Tệp/biến môi trường tách khỏi dữ liệu | Chủ dự án | Mật | Sao lưu riêng, ngoại tuyến | 8.24 |
+| TS09 | Mật khẩu đăng nhập + bí mật TOTP | Bí mật | CSDL (băm argon2 / mã hoá) | Chủ dự án | Mật | Băm, khoá tài khoản | 8.5 |
+| TS10 | Bản sao lưu | Dữ liệu | Synology, đám mây (rclone crypt) | Chủ dự án | Mật | Mã hoá trước khi đẩy | 8.13, 5.23 |
+| TS11 | VM thử nghiệm Ubuntu 26.04.1 | Hạ tầng | VMware Workstation, `E:\Setup\vm-Eve` | Chủ dự án | Nội bộ | Cập nhật, firewall | 8.31 |
+| TS12 | Tài khoản GitHub | Dịch vụ | github.com | Chủ dự án | Mật | 2FA, quyền tối thiểu cho app | 8.5, 5.18 |
+| TS13 | Tài khoản Cloudflare + tên miền | Dịch vụ | Cloudflare | Chủ dự án | Mật | 2FA, token phạm vi hẹp | 5.23 |
+| TS14 | Mã bên thứ ba (harness2, mã MIT chép) | Phần mềm | `third_party/`, tệp ghi trong REUSED-CODE | Tác giả gốc | Theo giấy phép | Sổ REUSED-CODE, NOTICES | 5.32 |
+
+Cập nhật sổ này khi thêm loại dữ liệu, bí mật hoặc dịch vụ mới (mục kiểm tra trong mẫu PR).
