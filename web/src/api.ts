@@ -77,3 +77,91 @@ export async function logout(): Promise<void> {
     setCsrfToken(null);
   }
 }
+
+// ---- Engines and chat (M2) ------------------------------------------------------------
+
+export interface EngineInfo {
+  id: string;
+  label: string;
+  default_model: string;
+  context_window: number;
+  supports_tools: boolean;
+  offline: boolean;
+  configured: boolean;
+  note: string | null;
+}
+
+export interface EngineList {
+  default: string;
+  engines: EngineInfo[];
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  engine: string;
+  model: string | null;
+  has_summary: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  engine: string | null;
+  model: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  tokens_estimated: boolean;
+  status: 'complete' | 'cancelled' | 'error';
+  created_at: string;
+}
+
+export interface SearchHit {
+  message_id: number;
+  conversation_id: string;
+  conversation_title: string;
+  role: string;
+  snippet: { text: string; match: boolean }[];
+  created_at: string;
+}
+
+export function listEngines(): Promise<EngineList> {
+  return request<EngineList>('GET', '/api/engines');
+}
+
+export function listConversations(): Promise<Conversation[]> {
+  return request<Conversation[]>('GET', '/api/chat/conversations');
+}
+
+export function listMessages(conversationId: string): Promise<ChatMessage[]> {
+  return request<ChatMessage[]>(
+    'GET',
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+  );
+}
+
+export function updateConversation(
+  conversationId: string,
+  patch: { title?: string; engine?: string; model?: string },
+): Promise<Conversation> {
+  return request<Conversation>(
+    'PATCH',
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}`,
+    patch,
+  );
+}
+
+export function deleteConversation(conversationId: string): Promise<void> {
+  return request<undefined>('DELETE', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
+}
+
+export function searchMessages(query: string): Promise<SearchHit[]> {
+  return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
+}
+
+export function currentCsrfToken(): string | null {
+  return csrfToken;
+}
