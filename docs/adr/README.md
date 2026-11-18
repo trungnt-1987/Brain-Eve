@@ -12,3 +12,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0004](0004-xac-thuc-phien-va-bao-ve-web.md) | Xác thực, phiên và bảo vệ web | Chấp nhận |
 | [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
 | [0006](0006-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |
+| [0009](0009-kenh-nhan-tin-va-cloudflare-tunnel.md) | Kênh nhắn tin và Cloudflare Tunnel | Chấp nhận |

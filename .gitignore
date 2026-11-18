@@ -21,6 +21,7 @@ web/dist/
 .env
 .env.*
 !.env.example
+cloudflared.env
 data/
 *.db
 *.sqlite

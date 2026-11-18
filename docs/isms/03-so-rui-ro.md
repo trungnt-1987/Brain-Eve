@@ -34,3 +34,10 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | R44 | Lộ token OAuth hoặc header/biến môi trường của máy chủ MCP | TS30 | 2 | 4 | 8 | Giảm thiểu | Cấu hình và token mã hoá Fernet; API chỉ trả tên khoá; `state` OAuth ngẫu nhiên dùng một lần, hết hạn 10 phút; stderr máy chủ stdio vào tệp riêng mode 600 | 8.24, 5.17 | EVE-026 | 1×4=4 |
 | R45 | Chủ bấm cho phép theo thói quen (mệt mỏi xác nhận) | TS11, TS32 | 3 | 3 | 9 | Giảm thiểu | Hộp hỏi hiện công cụ, nguồn, tham số; cho phép theo thời gian chỉ 1 công cụ, 1 cuộc trò chuyện, tối đa 15 phút; chế độ mặc định `safe` | 8.2 | EVE-025 | 2×3=6 |
 | R22 | Ollama không có xác thực bị truy cập từ mạng khác | TS05, TS15 | 2 | 3 | 6 | Giảm thiểu | Chỉ nghe IP LAN; firewall chỉ cho IP của Eve; URL chỉ đặt từ biến môi trường | 8.20, 8.22 | EVE-021 | 1×3=3 |
+| R50 | Người lạ nhắn bot và điều khiển Eve | TS03, TS06 | 3 | 4 | 12 | Giảm thiểu | Chỉ trả lời tài khoản đã ghép; mã ghép 8 ký tự, 10 phút, 5 lần thử, lưu hash; người lạ không được trả lời | 5.15, 8.5 | EVE-046 | 1×4=4 |
+| R51 | Lộ token bot qua log, lỗi hoặc URL | TS06 | 2 | 5 | 10 | Giảm thiểu | Token trong kho Fernet; lỗi HTTP không chứa URL; logger httpx ở WARNING; Messenger dùng header; nginx tắt access log của `/webhooks/ch/` | 8.12, 8.24 | EVE-046..050 | 1×5=5 |
+| R52 | Tài khoản chat của chủ bị chiếm, kẻ gian dùng Eve qua kênh | TS03, TS05 | 2 | 4 | 8 | Giảm thiểu | Công cụ kênh tối đa `safe` (mặc định `readonly`); giới hạn 20 tin/phút; `eve channel unpair` gỡ ngay | 5.15, 8.2 | EVE-046 | 2×2=4 |
+| R53 | Prompt injection qua nội dung chuyển tiếp vào kênh | TS03, TS04 | 3 | 3 | 9 | Giảm thiểu | Không có công cụ ghi/xoá trên kênh mặc định; mọi lần gọi công cụ vào audit | 8.28 | EVE-046 | 2×2=4 |
+| R54 | Phát lại hoặc gửi lại webhook gây trả lời trùng | TS03 | 3 | 2 | 6 | Giảm thiểu | Nhớ mã tin 24 giờ; Zalo OA kiểm thời gian ký 10 phút | 8.20 | EVE-046, EVE-049 | 1×2=2 |
+| R55 | Token tunnel Cloudflare bị lộ, kẻ gian dựng tunnel giả | TS13, TS50 | 2 | 4 | 8 | Giảm thiểu | Tệp `cloudflared.env` chmod 600, ngoài git; xoay token trong Zero Trust khi nghi lộ; Access bảo vệ giao diện web | 8.24, 5.23 | EVE-052 | 1×4=4 |
+

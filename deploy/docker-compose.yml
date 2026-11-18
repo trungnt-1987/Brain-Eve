@@ -41,14 +41,43 @@ services:
         condition: service_healthy
     ports:
       - "${EVE_WEB_BIND:-127.0.0.1}:${EVE_WEB_PORT:-8080}:8080"
-    networks: [internal, edge]
+    networks: [internal, edge, tunnel]
     read_only: true
     tmpfs: [/tmp, /var/cache/nginx]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Cloudflare Tunnel (EVE-052): outbound-only connection to Cloudflare, so no port is opened
+  # on FortiGate/MikroTik. Off unless started with:  docker compose --profile tunnel up -d
+  # The token lives in deploy/cloudflared.env (chmod 600, never committed), see
+  # docs/deploy/cloudflare-tunnel.md.
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2025.8.1}
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    env_file:
+      - path: cloudflared.env
+        required: true
+    depends_on:
+      eve-web:
+        condition: service_healthy
+    # tunnel: reaches eve-web only (fixed subnet: nginx trusts CF-Connecting-IP from it alone).
+    # egress: outbound to Cloudflare.
+    networks: [tunnel, egress]
+    read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
 networks:
   internal:
     internal: true
+  tunnel:
+    internal: true
+    ipam:
+      config:
+        # Change here AND in deploy/docker/nginx.conf (set_real_ip_from) if it clashes with
+        # a LAN subnet.
+        - subnet: 172.31.251.0/29
   edge: {}
   egress: {}
