@@ -18,11 +18,16 @@ ENV PATH=/opt/eve/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     EVE_DATA_DIR=/var/lib/eve/data \
     EVE_MASTER_KEY_FILE=/var/lib/eve/keys/master.key \
+    EVE_BACKUP_DIR=/var/lib/eve/backups \
     EVE_HOST=0.0.0.0 \
     EVE_PORT=8000
+# git: vault history (BRN-02). rclone: encrypted off-site backup (EVE-035).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git rclone ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 eve \
  && useradd --system --uid 10001 --gid eve --home-dir /var/lib/eve --shell /usr/sbin/nologin eve \
- && mkdir -p /var/lib/eve/data /var/lib/eve/keys \
+ && mkdir -p /var/lib/eve/data /var/lib/eve/keys /var/lib/eve/backups \
  && chown -R eve:eve /var/lib/eve \
  && chmod 700 /var/lib/eve/keys
 COPY --from=build /opt/eve /opt/eve

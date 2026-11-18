@@ -16,6 +16,7 @@ from eve import __version__
 
 if TYPE_CHECKING:
     from eve.auth.service import OwnerEnrollment
+    from eve.backup.service import BackupService
     from eve.core.config import Settings
     from eve.state import AppState
 
@@ -125,6 +126,78 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
         print("account unlocked")
 
 
+def cmd_brain(args: argparse.Namespace) -> int:
+    from eve.brain.store import BrainStore
+
+    store = BrainStore(_settings().resolved_brain_dir)
+    if args.action == "init":
+        changed = store.init()
+        print(f"vault {'initialised' if changed else 'already set up'} at {store.root}")
+    else:
+        for commit in store.history(limit=args.limit):
+            print(f"{commit.sha[:10]}  {commit.date}  {commit.message}")
+    return 0
+
+
+def _backup_service() -> BackupService:
+    from eve.backup.service import BackupService
+    from eve.core.db import Database
+    from eve.security.audit import AuditLog
+
+    settings = _settings()
+    return BackupService(settings, AuditLog(Database(settings.resolved_database_url)))
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from eve.backup import archive
+
+    settings = _settings()
+    if args.action == "create":
+        service = _backup_service()
+        backup, removed = service.create()
+        print(f"created {backup.path} ({backup.size} bytes); pruned {len(removed)} old archive(s)")
+        if args.push:
+            return _print_push(service)
+        return 0
+    if args.action == "push":
+        return _print_push(_backup_service())
+    if args.action == "list":
+        for item in archive.list_backups(settings.resolved_backup_dir):
+            print(f"{item.path.name}  {item.size:>12}  {item.created.isoformat()}")
+        return 0
+    if args.action == "verify":
+        report = archive.verify_backup(Path(args.file))
+        print(f"{'OK' if report.ok else 'FAILED'}: {report.files} files checked")
+        for error in report.errors:
+            print(f"  - {error}")
+        return 0 if report.ok else 2
+    if args.action == "restore-test":
+        result = _backup_service().restore_test(Path(args.file) if args.file else None)
+        print(f"{'OK' if result.ok else 'FAILED'}: {result.archive}")
+        for line in result.checks:
+            print(f"  + {line}")
+        for line in result.errors:
+            print(f"  - {line}")
+        return 0 if result.ok else 2
+    # restore: extract only; swapping folders is a manual, documented step
+    if not args.file or not args.target:
+        raise SystemExit("usage: eve backup restore FILE TARGET_DIR")
+    archive.extract_backup(Path(args.file), Path(args.target))
+    print(f"extracted to {args.target}; follow docs/ops/sao-luu-khoi-phuc.md to switch over")
+    return 0
+
+
+def _print_push(service: BackupService) -> int:
+    results = service.push()
+    for result in results:
+        print(f"{'OK' if result.ok else 'FAILED'} {result.remote}: {result.message}")
+        for detail in result.details:
+            print(f"  {detail.strip()}")
+    return 0 if all(r.ok for r in results) else 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
     parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
@@ -149,6 +222,20 @@ def build_parser() -> argparse.ArgumentParser:
     owner.add_argument("action", choices=["create", "reset-password", "reset-totp", "unlock"])
     owner.add_argument("username", nargs="?")
     owner.set_defaults(func=cmd_owner)
+
+    brain = sub.add_parser("brain", help="Second Brain vault")
+    brain.add_argument("action", choices=["init", "history"])
+    brain.add_argument("--limit", type=int, default=20)
+    brain.set_defaults(func=cmd_brain)
+
+    backup = sub.add_parser("backup", help="backup, push to remotes, restore test")
+    backup.add_argument(
+        "action", choices=["create", "push", "list", "verify", "restore-test", "restore"]
+    )
+    backup.add_argument("file", nargs="?")
+    backup.add_argument("target", nargs="?")
+    backup.add_argument("--push", action="store_true", help="push to remotes after create")
+    backup.set_defaults(func=cmd_backup)
     return parser
 
 
@@ -161,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "owner" and args.action != "create" and not args.username:
         parser.error("username is required")
+    if args.command == "backup" and args.action == "verify" and not args.file:
+        parser.error("verify needs an archive file")
     from eve.core.errors import EveError
 
     try:

@@ -17,10 +17,13 @@ services:
       EVE_PORT: "8000"
       EVE_DATA_DIR: /var/lib/eve/data
       EVE_MASTER_KEY_FILE: /var/lib/eve/keys/master.key
+      EVE_BACKUP_DIR: /var/lib/eve/backups
       EVE_TRUSTED_PROXY_HEADER: X-Real-IP
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
+      # Backup archives. Point EVE_BACKUP_PATH at a Synology NFS/SMB mount if you have one.
+      - ${EVE_BACKUP_PATH:-./volumes/backups}:/var/lib/eve/backups
     networks: [internal]
     read_only: true
     tmpfs: [/tmp]

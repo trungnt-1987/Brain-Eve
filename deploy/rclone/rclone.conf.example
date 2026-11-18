@@ -1,0 +1,40 @@
+# Sample rclone config for Eve backups (EVE-034, EVE-035). NOT a working file.
+# Create the real one interactively, never by hand-copying secrets:
+#   docker compose run --rm -it eve-server rclone config --config /var/lib/eve/keys/rclone.conf
+# It lands in volumes/keys/rclone.conf (mode 600, owner 10001). Keep it out of backups,
+# and store the crypt passwords in your password manager: without them no backup can be read.
+#
+# Pattern: one storage remote (nas, gdrive...) + one crypt remote wrapping it.
+# Eve refuses to push to anything that is not type = crypt.
+
+[nas]
+# Synology DSM: Control Panel > File Services > FTP > SFTP (enable), user with access to one shared folder
+type = sftp
+host = 192.168.1.10
+user = eve-backup
+# key_file is preferred over a password; put the private key in /var/lib/eve/keys
+key_file = /var/lib/eve/keys/nas_ed25519
+shell_type = unix
+
+[nas-crypt]
+type = crypt
+remote = nas:eve-backup
+filename_encryption = standard
+directory_name_encryption = true
+password = <set by rclone config>
+password2 = <set by rclone config>
+
+[gdrive]
+type = drive
+scope = drive.file
+# token = <set by rclone config / rclone authorize>
+
+[gdrive-crypt]
+type = crypt
+remote = gdrive:eve-backup
+filename_encryption = standard
+directory_name_encryption = true
+password = <set by rclone config>
+password2 = <set by rclone config>
+
+# OneDrive: type = onedrive ; Dropbox: type = dropbox ; wrap each with its own crypt remote.
