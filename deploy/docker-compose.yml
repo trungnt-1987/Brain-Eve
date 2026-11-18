@@ -21,7 +21,9 @@ services:
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
-    networks: [internal]
+    # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
+    # OpenAI, Gemini, OpenRouter) and to Ollama on the LAN. Still no published port.
+    networks: [internal, egress]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -49,3 +51,4 @@ networks:
   internal:
     internal: true
   edge: {}
+  egress: {}

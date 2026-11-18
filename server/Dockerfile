@@ -2,13 +2,15 @@
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
 FROM python:3.12-slim-bookworm AS build
+# Optional extras, e.g. --build-arg EVE_EXTRAS=claude-code (adds ~360 MB for Claude Code).
+ARG EVE_EXTRAS=""
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 COPY LICENSE ./LICENSE
 COPY server/ ./server/
 RUN python -m venv /opt/eve \
  && /opt/eve/bin/pip install --upgrade pip \
- && /opt/eve/bin/pip install ./server
+ && /opt/eve/bin/pip install "./server${EVE_EXTRAS:+[$EVE_EXTRAS]}"
 
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve server" \

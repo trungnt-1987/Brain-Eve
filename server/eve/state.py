@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from eve.auth.service import AuthService
+from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
+from eve.engines.registry import EngineRegistry
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -27,20 +29,25 @@ class AppState:
     auth: AuthService
     api_limiter: RateLimiter
     login_limiter: RateLimiter
+    chat: ChatService
+    chat_limiter: RateLimiter
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
         """Wire services together."""
         audit = AuditLog(db)
+        secrets = SecretStore(db, vault, audit)
         return cls(
             settings=settings,
             db=db,
             vault=vault,
             audit=audit,
-            secrets=SecretStore(db, vault, audit),
+            secrets=secrets,
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
+            chat=ChatService(db, EngineRegistry(settings, secrets), settings, audit),
+            chat_limiter=RateLimiter(settings.chat_sends_per_minute),
         )
 
 
