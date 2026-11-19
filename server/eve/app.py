@@ -12,6 +12,7 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.chat.routes import router as chat_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
@@ -64,6 +65,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
+    app.include_router(chat_router)
     return app
 
 

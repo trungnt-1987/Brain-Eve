@@ -84,6 +84,42 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=120, ge=10)
     login_rate_limit_per_minute: int = Field(default=10, ge=3)
 
+    # Engines (EVE-017..021). API keys live in the secret store, not here.
+    engine_default: str = Field(default="anthropic", description="Engine used for new chats.")
+    engine_timeout_seconds: float = Field(default=300.0, ge=10, le=3600)
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_fallbacks: bool = Field(
+        default=True, description="Server-side refusal fallback for models that support it."
+    )
+    claude_code_model: str = "claude-opus-5-5"
+    openai_model: str = "gpt-5"
+    openrouter_model: str = "openrouter/auto"
+    gemini_model: str = "gemini-2.5-flash"
+    ollama_base_url: str | None = Field(
+        default=None, description="e.g. http://192.168.1.20:11434. Unset disables Ollama."
+    )
+    ollama_model: str = "qwen3:4b"
+    ollama_context_tokens: int = Field(default=8192, ge=2048, le=262144)
+
+    # Chat (EVE-022..024)
+    chat_max_message_chars: int = Field(default=32000, ge=1000, le=200000)
+    chat_max_output_tokens: int = Field(default=8192, ge=256, le=128000)
+    chat_context_budget_tokens: int = Field(
+        default=100_000,
+        ge=4000,
+        description="Upper bound for history sent per turn, even if the model allows more.",
+    )
+    chat_compaction_ratio: float = Field(
+        default=0.75, gt=0.2, lt=1.0, description="Compact when history passes this share."
+    )
+    chat_sends_per_minute: int = Field(default=20, ge=1)
+    chat_system_prompt: str = Field(
+        default=(
+            "You are Eve, a personal assistant for your owner. Answer in the language the owner "
+            "uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
+        )
+    )
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def _csv(cls, value: object) -> object:
