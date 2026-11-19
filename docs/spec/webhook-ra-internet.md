@@ -3,26 +3,31 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Đầu việc | EVE-007, kiểm soát ISO 27001 A.8.20, A.8.21, A.8.22 |
-| Phiên bản | 1.0, ngày 19/11/2026 |
+| Phiên bản | 1.1, ngày 19/11/2026 (khớp với ADR 0009 của M7) |
 | Nguồn | Đọc mã bản tham chiếu 0.593.0 (commit `fe6c74c5`), kế hoạch dự án v1.1, câu N8, N9 |
-| Liên quan | Đặc tả hành vi CHN-01 đến CHN-07; rủi ro R05, R12 trong `docs/isms/03-so-rui-ro.md` |
+| Liên quan | Đặc tả hành vi CHN-01 đến CHN-07; ADR 0007 (webhook việc nền), ADR 0009 (kênh nhắn tin và Cloudflare Tunnel); rủi ro R05, R12, R70–R76 |
 
 ## 1. Kênh nào cần URL công khai
 
-| Kênh | Cách nhận tin | Cần webhook vào? | Kiểm tra nguồn |
+| Kênh | Bản tham chiếu nhận tin bằng | Eve nhận tin bằng (ADR 0009) | Bằng chứng của nền tảng |
 |---|---|---|---|
-| Telegram Bot | Long-polling `getUpdates`, Eve chủ động gọi ra | Không | Lọc theo ID người gửi (CHN-01) |
-| Zalo Bot | Long-polling, Eve chủ động gọi ra | Không | Lọc theo ID người gửi |
-| Zalo cá nhân | Sidecar nội bộ (CHN-03, CHN-04) | Không | Token nội bộ giữa sidecar và Eve |
-| Messenger (Meta) | Webhook HTTPS | Có | `X-Hub-Signature-256` = HMAC-SHA256(App Secret, body) |
-| Zalo OA | Webhook HTTPS | Có | `X-ZEvent-Signature`; xác minh tên miền bằng tệp `zalo_verifier<mã>.html` |
+| Telegram Bot | Long-polling `getUpdates` | Webhook `/webhooks/ch/telegram/<mã>` | `X-Telegram-Bot-Api-Secret-Token` |
+| Zalo Bot | Long-polling | Webhook `/webhooks/ch/zalo_bot/<mã>` | `X-Bot-Api-Secret-Token` |
+| Zalo OA | Webhook | Webhook `/webhooks/ch/zalo_oa/<mã>` | `X-ZEvent-Signature`; tệp xác minh tên miền `zalo_verifier<mã>.html` |
+| Messenger (Meta) | Webhook | Webhook `/webhooks/ch/messenger/<mã>` (GET để xác minh, POST để nhận tin) | `X-Hub-Signature-256` = HMAC-SHA256(App Secret, body) |
+| Zalo cá nhân | Không có | Sidecar nội bộ gọi `/webhooks/ch/zalo_personal/<mã>`, ký HMAC hai chiều | Chỉ trong mạng Docker, không cần ra internet |
+| Webhook việc nền (M5) | Không có | `/webhooks/in/<id>`, ký HMAC | Chỉ cần ra internet nếu nguồn gửi nằm ngoài LAN |
 
-**Kết luận:** ở v0.0.0 (theo N8, Messenger và Zalo OA chạy giả lập), Eve **không cần mở gì ra internet**.
-Telegram và Zalo Bot chạy được ngay sau NAT của VM.
+**Kết luận:**
+
+- Eve chọn webhook cho mọi kênh để có một đường xử lý chung, kiểm chữ ký thống nhất và không phải giữ kết nối polling.
+- Vì vậy, **khi bật bất kỳ kênh thật nào** (kể cả Telegram), Eve cần địa chỉ công khai qua Cloudflare Tunnel (EVE-071).
+- Ở v0.0.0, Zalo OA và Messenger chỉ chạy giả lập (N8). Telegram và Zalo Bot chạy thật khi anh có token (EVE-068, EVE-069) và tunnel.
+- Nhận định: nếu cần chạy Telegram trong LAN mà chưa có tunnel, có thể thêm chế độ long-polling sau v0.0.0. Hiện chưa làm.
 
 ## 2. Bản tham chiếu làm thế nào
 
-Bản tham chiếu có ba cách:
+Bản tham chiếu có bốn cách:
 
 | Cách | Mô tả | Nhận xét cho Eve |
 |---|---|---|
@@ -42,19 +47,22 @@ Biện pháp bảo vệ trong bản tham chiếu: tunnel chỉ chạy khi đã �
 
 | Mã | Yêu cầu | Mức | Vì sao |
 |---|---|---|---|
-| WHK-01 | Dùng **named Cloudflare Tunnel** chạy bằng image `cloudflare/cloudflared` ghim theo digest trong `deploy/docker-compose.yml` (profile `tunnel`, mặc định tắt) | L (sau N9) | Không mở port firewall; image ghim digest thay cho tải binary lúc chạy |
-| WHK-02 | Token tunnel đặt bằng `eve secret set tunnel.token`, nạp vào container qua biến môi trường lúc khởi động; không ghi vào repo, `.env` hay log | L | Bí mật nằm trong kho mã hoá (SEC-03) |
-| WHK-03 | Ingress của tunnel **chỉ** chuyển `/webhooks/messenger` và `/webhooks/zalo-oa` (cùng tệp xác minh Zalo) tới Eve; mọi đường dẫn khác trả 404 ở Cloudflare | L | Giảm bề mặt tấn công; giao diện quản trị không lộ ra internet |
-| WHK-04 | Giao diện quản trị từ xa (nếu cần) đi qua Cloudflare Access hoặc VPN/Tailscale, không qua đường webhook | L | Tách kênh quản trị và kênh dữ liệu |
-| WHK-05 | Endpoint webhook kiểm chữ ký trước khi đọc nội dung, so sánh hằng thời gian, giới hạn kích thước body và tần suất; sai chữ ký trả 401 và ghi audit | P (giả lập ở v0.0.0) | CHN-07; chống giả mạo và DoS đơn giản |
-| WHK-06 | Không dùng quick tunnel ở môi trường prod | P | Địa chỉ ngẫu nhiên, không quản lý được |
+| WHK-01 | Named Cloudflare Tunnel chạy bằng container `cloudflare/cloudflared` (Compose profile `tunnel`, mặc định tắt), ghim phiên bản qua `CLOUDFLARED_TAG`, chạy với `--no-autoupdate` | P khi bật kênh thật | Không mở port vào FortiGate/MikroTik; dùng image chính thức thay vì tải binary lúc chạy |
+| WHK-02 | Token tunnel nằm trong `deploy/cloudflared.env` (quyền 600, đã gitignore), không vào repo, image hay log | P | Bí mật không rời máy chủ (SEC-03, R05) |
+| WHK-03 | Cloudflare Access bảo vệ toàn bộ tên miền; chỉ tiền tố `/webhooks/` được Bypass để nền tảng gọi vào | P (khuyến nghị mạnh) | Giao diện quản trị không lộ ra internet; webhook vẫn tự xác thực ở Eve |
+| WHK-04 | nginx chỉ tin `CF-Connecting-IP` từ mạng Docker cố định của `cloudflared`; tắt access log của `/webhooks/ch/` | P | Không giả mạo IP; mã bí mật trong đường dẫn không vào log (R71) |
+| WHK-05 | Mỗi webhook kiểm mã đường dẫn và chữ ký/khoá của nền tảng trước khi đọc nội dung, so sánh hằng thời gian, giới hạn kích thước và tần suất, chống phát lại (nhớ mã tin 24 giờ); sai trả 401 và ghi audit | P | CHN-07; chống giả mạo, dò kênh và DoS đơn giản |
+| WHK-06 | Không dùng quick tunnel (`trycloudflare.com`) ở môi trường prod | P | Địa chỉ ngẫu nhiên, không quản lý được |
+
+Hướng dẫn cài đặt chi tiết: `docs/deploy/cloudflare-tunnel.md` (có trong PR #8 của M7).
 
 ## 4. Việc của chủ dự án (khi bật kênh thật)
 
 | Mã | Việc | Phụ thuộc |
 |---|---|---|
-| EVE-071 | Tài khoản Cloudflare và tên miền; tạo named tunnel, lấy token | N9 |
+| EVE-071 | Tài khoản Cloudflare và tên miền; tạo named tunnel, lấy token, bật Cloudflare Access | N9 |
+| EVE-068, EVE-069 | Tạo Telegram Bot, Zalo Bot; nhập token bằng `eve secret set` | EVE-071 |
 | EVE-066 | Zalo OA: khai URL webhook, đặt tệp xác minh tên miền | EVE-071 |
 | EVE-067 | Meta App: khai URL webhook và verify token | EVE-071 |
 
-Rollback: tắt profile `tunnel` (`docker compose --profile tunnel down`) và xoá route ở Cloudflare; Eve vẫn chạy bình thường trong LAN.
+Rollback: `docker compose --profile tunnel down` và xoá route ở Cloudflare; Eve vẫn chạy bình thường trong LAN, các kênh ngừng nhận tin.
