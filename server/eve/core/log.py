@@ -18,9 +18,13 @@ request_id_var: ContextVar[str | None] = ContextVar("eve_request_id", default=No
 
 REDACTED = "[REDACTED]"
 
+# Long words match anywhere in a key; short ones ("pass", "otp") only as a whole segment,
+# so keys like "bypass_mode" or "footprint" are not masked. "token" stays a substring on
+# purpose: masking a token count is cheaper than leaking an access token.
 _SENSITIVE_KEY = re.compile(
-    r"pass(word|wd)?|secret|token|api[_-]?key|authorization|cookie|totp|otp|"
-    r"master[_-]?key|private[_-]?key|credential",
+    r"password|passwd|passphrase|secret|token|api[_-]?key|authorization|cookie|"
+    r"master[_-]?key|private[_-]?key|credential|"
+    r"(?:^|[_.-])(?:pass|pwd|otp|totp)(?:$|[_.-])",
     re.IGNORECASE,
 )
 _SENSITIVE_VALUE = [

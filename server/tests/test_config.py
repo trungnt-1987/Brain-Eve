@@ -26,7 +26,11 @@ def test_csv_env(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
 
 
 def test_prod_defaults_secure_cookies(settings: Settings) -> None:
-    prod = Settings(env=Environment.PROD, allowed_hosts=["eve.example.com"])
+    prod = Settings(
+        env=Environment.PROD,
+        allowed_hosts=["eve.example.com"],
+        allowed_origins=["https://eve.example.com"],
+    )
     assert prod.secure_cookies is True
 
 
@@ -35,6 +39,7 @@ def test_prod_defaults_secure_cookies(settings: Settings) -> None:
     [
         {"env": "prod", "allowed_hosts": ["*"]},
         {"env": "prod", "cookie_secure": False},
+        {"env": "prod", "allowed_origins": ["http://eve.example.com"]},
         {"log_level": "verbose"},
         {"allowed_origins": ["eve.example.com"]},
         {"allowed_origins": ["https://eve.example.com/"]},
