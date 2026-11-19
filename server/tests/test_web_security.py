@@ -22,10 +22,27 @@ from eve.state import AppState
         ("[::1]:8000", "::1"),
         ("::1", "::1"),
         ("EVE.Example.com", "eve.example.com"),
+        ("192.168.116.15:8080", "192.168.116.15"),
+        # F14 (EVE-062): a non-numeric "port" must not be stripped away.
+        ("192.168.116.15:8080.evil.com", ""),
+        ("localhost:evil.com", ""),
+        ("localhost:", ""),
+        ("localhost:123456", ""),
+        ("localhost:\uff18\uff10", ""),  # fullwidth digits
+        ("[::1]:8000.evil.com", ""),
+        ("[::1]evil.com", ""),
     ],
 )
 def test_host_without_port(host: str, expected: str) -> None:
     assert host_without_port(host) == expected
+
+
+def test_host_allowed_rejects_non_numeric_port() -> None:
+    allowed = ["localhost", "127.0.0.1", "192.168.116.15"]
+    assert host_allowed("192.168.116.15:8080", allowed)
+    assert not host_allowed("192.168.116.15:8080.evil.com", allowed)
+    assert not host_allowed("localhost:5173.evil.com", allowed)
+    assert not host_allowed("[::1]:80.evil.com", ["::1"])
 
 
 def test_host_allowed_rules() -> None:
@@ -66,6 +83,14 @@ def test_rate_limiter_window() -> None:
 
 def test_dns_rebinding_host_rejected(client: TestClient) -> None:
     response = client.get("/api/health", headers={"Host": "attacker.example"})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_host"
+
+
+def test_host_with_non_numeric_port_rejected(client: TestClient) -> None:
+    # F14 (EVE-062): found on the test VM, "192.168.116.15:8080.evil.com" returned 200.
+    assert client.get("/api/health", headers={"Host": "localhost:8080"}).status_code == 200
+    response = client.get("/api/health", headers={"Host": "localhost:8080.evil.com"})
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "invalid_host"
 
