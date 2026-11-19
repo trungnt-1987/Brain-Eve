@@ -76,3 +76,28 @@ def test_missing_file(tmp_path: Path) -> None:
         Vault.from_file(tmp_path / "nope")
     with pytest.raises(ConfigurationError):
         Vault([])
+
+
+def test_live_vault_follows_rotation(tmp_path: Path) -> None:
+    """A running server keeps working while ``eve keys rotate`` runs beside it."""
+    key = tmp_path / "master.key"
+    vault_mod.init_master_key(key)
+    server = Vault.from_file(key)
+    stored = server.encrypt("telegram-token")
+    vault_mod.add_rotation_key(key)
+    stored = Vault.from_file(key).rotate(stored)  # what the CLI writes back
+    written_during = server.encrypt("written-during-rotation")
+    vault_mod.drop_old_keys(key)
+    assert server.decrypt(stored) == "telegram-token"
+    assert Vault.from_file(key).decrypt(written_during) == "written-during-rotation"
+
+
+def test_live_vault_keeps_keys_if_file_breaks(tmp_path: Path) -> None:
+    key = tmp_path / "master.key"
+    vault_mod.init_master_key(key)
+    server = Vault.from_file(key)
+    token = server.encrypt("x")
+    key.write_bytes(b"garbage\n")
+    assert server.decrypt(token) == "x"
+    key.unlink()
+    assert server.decrypt(token) == "x"
