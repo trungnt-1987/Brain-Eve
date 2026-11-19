@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """HTTP API for jobs, Kanban, inbox, push and webhooks, including the signed receiver."""
 
 from __future__ import annotations

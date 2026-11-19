@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Bridge to the vendored harness2 tree (EVE-041, LRN-05).
 
 harness2 (Apache-2.0, Google LLC) is kept verbatim in ``third_party/harness2/``; Eve never

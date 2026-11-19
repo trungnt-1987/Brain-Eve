@@ -1,12 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """learning: evidence, runs, learned memories and improvement proposals
 
 Revision ID: 0005_learning
-Revises: 0004_jobs
+Revises: 0003_mcp
 Create Date: 2026-11-18
 
-M6 (EVE-042..045). Follows 0004_jobs (M5). 0003 (MCP Hub, M3) is on another branch; whichever
-of M3/M6 merges later points its ``down_revision`` at the head it lands on, so the chain stays
-linear (agreed between the milestone threads).
+M6 (EVE-042..045). Chain: 0002_chat -> 0004_jobs -> 0003_mcp -> 0005_learning (M3 and M5
+merged in that order, so the chain stays linear).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0005_learning"
-down_revision: str | None = "0004_jobs"
+down_revision: str | None = "0003_mcp"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -43,7 +43,6 @@
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
-    "toolRequested": "Model muốn dùng công cụ \"{{name}}\" (công cụ có ở mốc M3).",
     "estimated": "ước lượng",
     "status": {
       "cancelled": "đã dừng",
@@ -62,6 +61,82 @@
       "busy": "Eve đang trả lời. Bấm Dừng trước khi gửi tiếp.",
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
       "invalid_chat": "Tin nhắn không hợp lệ (trống hoặc quá dài)."
+    },
+    "toolMode": "Quyền công cụ",
+    "toolModes": {
+      "off": "Tắt công cụ",
+      "readonly": "Chỉ đọc",
+      "safe": "An toàn (mặc định)",
+      "full": "Toàn quyền (hỏi từng lần)"
+    },
+    "toolUsed": "Công cụ \"{{name}}\"",
+    "toolStatus": {
+      "running": "đang chạy",
+      "ok": "xong",
+      "error": "lỗi",
+      "denied": "bị chặn",
+      "timeout": "quá thời gian",
+      "cancelled": "đã huỷ"
+    },
+    "confirm": {
+      "title": "Cho phép Eve chạy \"{{name}}\"?",
+      "once": "Cho phép lần này",
+      "minutes": "Cho phép {{count}} phút",
+      "deny": "Từ chối"
+    }
+  },
+  "tools": {
+    "open": "Công cụ",
+    "title": "Công cụ",
+    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: luôn hỏi anh trước khi chạy.",
+    "loadFailed": "Không tải được danh sách công cụ.",
+    "name": "Tên",
+    "source": "Nguồn",
+    "level": "Mức quyền",
+    "enabled": "Bật",
+    "levelOf": "Mức quyền của {{name}}",
+    "enabledOf": "Bật {{name}}",
+    "levels": {
+      "readonly": "Chỉ đọc",
+      "safe": "An toàn",
+      "full": "Toàn quyền"
+    },
+    "plugins": {
+      "title": "Plugin",
+      "rescan": "Quét lại thư mục plugin",
+      "none": "Chưa có plugin nào trong thư mục plugins.",
+      "enable": "Bật",
+      "approve": "Duyệt lại và bật",
+      "disable": "Tắt",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
+      "status": {
+        "off": "đang tắt",
+        "on": "đang bật",
+        "changed": "mã đã thay đổi, cần duyệt lại",
+        "invalid": "lỗi cấu hình"
+      }
+    },
+    "servers": {
+      "title": "Máy chủ MCP ngoài",
+      "toolCount": "{{count}} công cụ",
+      "oauthOk": "OAuth đã kết nối",
+      "oauthNeeded": "cần đăng nhập OAuth",
+      "refresh": "Kết nối và đọc công cụ",
+      "connect": "Đăng nhập OAuth",
+      "delete": "Xoá",
+      "confirmDelete": "Xoá máy chủ MCP \"{{id}}\" và token OAuth của nó?",
+      "add": "Thêm máy chủ MCP",
+      "id": "Mã (chữ thường, số, _)",
+      "name": "Tên hiển thị",
+      "transport": "Kiểu kết nối",
+      "command": "Lệnh",
+      "args": "Tham số (mỗi dòng một tham số)",
+      "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
+      "headers": "Header (Tên: giá trị, mỗi dòng một header)",
+      "defaultLevel": "Mức quyền mặc định cho công cụ",
+      "trust": "Tin khai báo readOnly/destructive của máy chủ",
+      "warning": "Lệnh stdio chạy trên máy chủ Eve. Biến môi trường và header được lưu mã hoá và không hiện lại.",
+      "save": "Lưu"
     }
   },
   "brain": {

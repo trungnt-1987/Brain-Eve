@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Jobs service: CRUD, running reminders and prompts, scheduler bridge."""
 
 from __future__ import annotations

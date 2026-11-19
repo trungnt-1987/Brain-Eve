@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Tables for self-learning (EVE-042..045).
 
 * ``learning_evidence``: append-only observations that learning decisions rest on.

@@ -1,8 +1,5 @@
-# Reviewed false positives (fake test fixtures, no real credentials). CI scans the history
-# of every branch (fetch-depth 0), so findings in old commits stay until listed here.
-# Format: <commit>:<file>:<rule>:<line>. Add a line only after checking the value is fake.
-# M1 test_log.py: fake GitHub token shape (later built at runtime, commit 13459cf)
+# Fake credentials in test fixtures that stay in git history after being rewritten.
+# Format: <commit>:<file>:<rule>:<line>. Never add a real secret here: revoke it instead.
 b4e54cac4df92cf386343c21ea601e258c38905a:server/tests/test_log.py:github-pat:26
-# M3 test_guard_files.py / test_mcp_hub.py: fake PEM blocks to test the secret scrubber
 3e424ed7db3a35e29884cf79a0f0e4cd2200ac5e:server/tests/test_guard_files.py:private-key:69
 3e424ed7db3a35e29884cf79a0f0e4cd2200ac5e:server/tests/test_mcp_hub.py:private-key:157

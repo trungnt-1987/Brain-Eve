@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Wires the background-work services together (one instance per app, on ``state.jobs``)."""
 
 from __future__ import annotations

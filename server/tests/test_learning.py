@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Self-learning Level 1, evidence store, context runtime and improvement sandbox (M6)."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Improvement sandbox and owner approval (EVE-044, LRN-04; ISO 27001 A.8.31, A.8.32).
 
 A *proposal* is one change to a behaviour-shaping note (memory, skill, agent, workflow).

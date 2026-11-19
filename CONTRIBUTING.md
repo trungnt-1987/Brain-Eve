@@ -44,6 +44,21 @@ Có test tự động, CI xanh, tài liệu cập nhật, mục ISO liên quan �
 - Không đưa tên, liên kết, logo của tác giả bản mẫu vào mã hay giao diện; thông tin bản quyền
   của họ chỉ nằm ở `licenses/` và THIRD_PARTY_NOTICES.md khi thật sự dùng mã của họ.
 
-## 6. Rollback
+## 6. Giấy phép và header tệp
+
+Eve dùng giấy phép Apache-2.0 (từ 19/11/2026). Mỗi tệp mã do Eve viết mở đầu bằng:
+
+```python
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+```
+
+Với TypeScript/JavaScript dùng `//` thay cho `#`. Test `server/tests/test_license_headers.py`
+kiểm tra header của mọi tệp Python trong `server/`. Tệp chép từ dự án khác dùng header ở
+[REUSED-CODE.md](REUSED-CODE.md), tệp vendor trong `third_party/` giữ nguyên.
+
+Đóng góp gửi vào repo được cấp phép theo Apache-2.0 (mục 5 của giấy phép).
+
+## 7. Rollback
 
 Revert PR. Với triển khai: quay về image/tag trước. Với CSDL: Alembic downgrade và bản sao lưu.

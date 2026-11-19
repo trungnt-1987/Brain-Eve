@@ -1,7 +1,7 @@
 # Sao lưu, đẩy ra ngoài site và kiểm tra khôi phục
 
 Áp dụng: ISO/IEC 27001:2022 A.8.13 (sao lưu), A.8.24 (mật mã), A.5.23 (dịch vụ đám mây), A.5.30
-(sẵn sàng ICT). Tài sản TS03, TS04, TS10, TS17. Rủi ro R10, R23, R24. Đầu việc EVE-034..036.
+(sẵn sàng ICT). Tài sản TS03, TS04, TS10, TS17. Rủi ro R10, R40, R41. Đầu việc EVE-034..036.
 
 ## 1. Chính sách (quy tắc 3-2-1)
 

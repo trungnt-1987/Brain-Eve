@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """jobs: scheduled jobs, kanban, inbox, push subscriptions and webhooks (EVE-037..040)
 
 Revision ID: 0004_jobs

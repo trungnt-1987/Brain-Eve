@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Level 1 self-learning: turn a finished conversation into memory candidates (EVE-042).
 
 Pure functions only (prompt, parsing, filtering, note rendering); the service does the I/O.

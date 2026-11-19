@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +19,7 @@ from eve.engines.base import (
     TextDelta,
     ToolCall,
     ToolCallEvent,
+    ToolSpec,
     parse_arguments,
 )
 from eve.engines.tokens import estimate_messages_tokens, estimate_tokens
@@ -49,8 +52,12 @@ def test_usage_is_estimated_when_missing() -> None:
 
 def test_tool_call_is_forwarded() -> None:
     call = ToolCall("1", "search", {"q": "x"})
-    events = asyncio.run(collect(FakeEngine(tool=call)))
-    assert ToolCallEvent(call) in events
+    request = EngineRequest(messages=REQ.messages, tools=(ToolSpec("search", "find"),))
+
+    async def run() -> list[EngineEvent]:
+        return [event async for event in FakeEngine(tool=call).run(request)]
+
+    assert ToolCallEvent(call) in asyncio.run(run())
 
 
 def test_cancel_stops_stream() -> None:

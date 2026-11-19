@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Command line entry point: ``eve`` / ``python -m eve``.
 
 Commands that touch accounts or keys run on the server itself (SSH or ``docker compose

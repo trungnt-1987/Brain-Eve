@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// Client for /api/mcp and /api/plugins (EVE-025..027). Secret values are write-only.
+
+import { request } from '../../api';
+import type { ToolLevel } from '../../chat/socket';
+
+export interface ToolInfo {
+  name: string;
+  description: string;
+  source: string;
+  default_level: ToolLevel;
+  level: ToolLevel;
+  enabled: boolean;
+}
+
+export interface PluginTool {
+  name: string;
+  description: string;
+  level: ToolLevel;
+}
+
+export interface PluginInfo {
+  id: string;
+  status: 'off' | 'on' | 'changed' | 'invalid';
+  enabled: boolean;
+  name: string | null;
+  version: string | null;
+  description: string | null;
+  author: string | null;
+  license: string | null;
+  sha256: string | null;
+  error: string | null;
+  tools: PluginTool[];
+}
+
+export interface ServerConfig {
+  command?: string | null;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string | null;
+  url?: string | null;
+  headers?: Record<string, string>;
+  oauth?: boolean;
+  scope?: string | null;
+}
+
+export interface ServerInput {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  enabled: boolean;
+  default_level: ToolLevel;
+  trust_annotations: boolean;
+  config: ServerConfig;
+}
+
+export interface ServerInfo {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  enabled: boolean;
+  default_level: ToolLevel;
+  trust_annotations: boolean;
+  command: string | null;
+  args: string[];
+  env_keys: string[];
+  url: string | null;
+  header_keys: string[];
+  oauth: boolean;
+  oauth_connected: boolean;
+  tools: string[];
+  connected: boolean;
+  last_error: string | null;
+}
+
+export const listTools = () => request<ToolInfo[]>('GET', '/api/mcp/tools');
+
+export const patchTool = (name: string, patch: { level?: ToolLevel | null; enabled?: boolean }) =>
+  request<ToolInfo[]>('PATCH', `/api/mcp/tools/${encodeURIComponent(name)}`, patch);
+
+export const listPlugins = () => request<PluginInfo[]>('GET', '/api/plugins');
+export const rescanPlugins = () => request<PluginInfo[]>('POST', '/api/plugins/rescan');
+export const enablePlugin = (id: string) =>
+  request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/enable`, {
+    acknowledge_code: true,
+  });
+export const disablePlugin = (id: string) =>
+  request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/disable`);
+
+export const listServers = () => request<ServerInfo[]>('GET', '/api/mcp/servers');
+export const createServer = (body: ServerInput) =>
+  request<ServerInfo>('POST', '/api/mcp/servers', body);
+export const deleteServer = (id: string) =>
+  request<null>('DELETE', `/api/mcp/servers/${encodeURIComponent(id)}`);
+export const refreshServer = (id: string) =>
+  request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/refresh`);
+export const startOAuth = (id: string) =>
+  request<{ authorization_url: string }>(
+    'POST',
+    `/api/mcp/servers/${encodeURIComponent(id)}/oauth/start`,
+  );
+
+/** "KEY=value" lines to an object; blank lines and lines without "=" are ignored. */
+export function parsePairs(text: string, separator = '='): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split('\n')) {
+    const at = line.indexOf(separator);
+    if (at <= 0) continue;
+    out[line.slice(0, at).trim()] = line.slice(at + separator.length).trim();
+  }
+  return out;
+}

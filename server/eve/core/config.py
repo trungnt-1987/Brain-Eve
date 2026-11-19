@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Application settings loaded from ``EVE_*`` environment variables (ISO 27001 A.8.9)."""
 
 from __future__ import annotations
@@ -121,24 +123,42 @@ class Settings(BaseSettings):
         )
     )
 
-    # Second Brain and backup (M4)
-    brain_dir: Path | None = Field(
-        default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
+    # MCP Hub, plugins and tools (EVE-025..030)
+    tools_default_mode: str = Field(
+        default="safe",
+        pattern="^(off|readonly|safe|full)$",
+        description="Tool permission mode for a new chat turn (MCP-03: safe).",
     )
-    backup_dir: Path | None = Field(
-        default=None,
-        description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
-    )
-    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
-    backup_remotes: Annotated[list[str], NoDecode] = Field(
+    tool_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
+    tool_confirm_timeout_seconds: float = Field(default=120.0, ge=10, le=900)
+    tool_grant_max_minutes: int = Field(default=15, ge=0, le=60)
+    tool_max_rounds: int = Field(default=8, ge=1, le=32)
+    tool_result_max_chars: int = Field(default=8000, ge=1000, le=200_000)
+    tool_result_ttl_hours: int = Field(default=24, ge=1, le=24 * 7)
+    tools_file_roots: Annotated[list[Path], NoDecode] = Field(
         default_factory=list,
-        description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",
+        description="Folders the files_* tools may read. Empty disables them.",
     )
-    backup_remote_keep_days: int = Field(default=90, ge=7, le=3650)
-    rclone_config: Path | None = Field(
-        default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
+    plugins_dir: Path | None = Field(default=None, description="Defaults to <data_dir>/plugins.")
+    plugin_timeout_seconds: float = Field(default=30.0, ge=1, le=300)
+    plugin_memory_mb: int = Field(default=512, ge=64, le=8192)
+    web_search_provider: str = Field(default="none", pattern="^(none|brave|searxng)$")
+    web_searxng_url: str | None = Field(
+        default=None, description="Owner-run SearXNG, e.g. http://192.168.1.30:8888"
     )
-    rclone_bin: str = "rclone"
+    web_fetch_max_bytes: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
+    web_fetch_ports: Annotated[list[int], NoDecode] = Field(
+        default_factory=lambda: [80, 443, 8080, 8443]
+    )
+    mcp_oauth_redirect_url: str | None = Field(
+        default=None,
+        description="Public URL of /api/mcp/oauth/callback, needed for MCP servers with OAuth.",
+    )
+
+    @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
+    @classmethod
+    def _csv_lists(cls, value: object) -> object:
+        return _split_csv(value)
 
     # Self-learning and improvement (M6, EVE-042..045)
     learning_enabled: bool = Field(
@@ -181,8 +201,27 @@ class Settings(BaseSettings):
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
 
+    # Second Brain and backup (M4)
+    brain_dir: Path | None = Field(
+        default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
+    )
+    backup_dir: Path | None = Field(
+        default=None,
+        description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
+    )
+    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
+    backup_remotes: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",
+    )
+    backup_remote_keep_days: int = Field(default=90, ge=7, le=3650)
+    rclone_config: Path | None = Field(
+        default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
+    )
+    rclone_bin: str = "rclone"
+
     @field_validator(
-        "allowed_hosts", "allowed_origins", "backup_remotes", "push_allowed_hosts", mode="before"
+        "allowed_hosts", "allowed_origins", "push_allowed_hosts", "backup_remotes", mode="before"
     )
     @classmethod
     def _csv(cls, value: object) -> object:
@@ -235,6 +274,11 @@ class Settings(BaseSettings):
         if self.database_url:
             return self.database_url
         return f"sqlite:///{(self.data_dir / 'eve.db').as_posix()}"
+
+    @property
+    def resolved_plugins_dir(self) -> Path:
+        """Plugin folder, defaulting to ``<data_dir>/plugins``."""
+        return self.plugins_dir or self.data_dir / "plugins"
 
     @property
     def resolved_master_key_file(self) -> Path:

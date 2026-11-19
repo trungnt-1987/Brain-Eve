@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Web Push: RFC 8291 encryption, VAPID tokens, subscription allow-list and delivery."""
 
 from __future__ import annotations

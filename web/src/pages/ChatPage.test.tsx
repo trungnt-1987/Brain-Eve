@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,7 +76,12 @@ describe('ChatPage', () => {
     expect(within(picker).getByRole('option', { name: /Ollama/ })).toBeDisabled();
 
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Xin chào{Enter}');
-    expect(ws.sent[1]).toEqual({ type: 'send', text: 'Xin chào', engine: 'anthropic' });
+    expect(ws.sent[1]).toEqual({
+      type: 'send',
+      text: 'Xin chào',
+      engine: 'anthropic',
+      tool_mode: 'safe',
+    });
     expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
 
     act(() => {
@@ -160,6 +167,62 @@ describe('ChatPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('asks before a full tool runs and shows tool results', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Quyền công cụ'), 'full');
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Dọn thư mục{Enter}');
+    expect(ws.sent[1]).toMatchObject({ type: 'send', tool_mode: 'full' });
+    act(() => {
+      ws.emit({
+        type: 'start',
+        conversation_id: 'c1',
+        title: 'x',
+        user_message_id: 1,
+        engine: 'anthropic',
+        model: null,
+      });
+      ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
+      ws.emit({
+        type: 'tool_confirm',
+        id: 'q1',
+        tool: 'm__fs__delete',
+        description: 'Delete files',
+        level: 'full',
+        source: 'mcp:fs',
+        arguments: '{"path": "/tmp/x"}',
+        max_minutes: 15,
+      });
+    });
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Cho phép Eve chạy "m__fs__delete"?');
+    expect(dialog).toHaveTextContent('/tmp/x');
+    await user.click(within(dialog).getByRole('button', { name: 'Cho phép 15 phút' }));
+    expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q1', approve: true, minutes: 15 });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    act(() =>
+      ws.emit({ type: 'tool_result', id: 't1', name: 'm__fs__delete', status: 'ok', preview: 'deleted 3' }),
+    );
+    expect(screen.getByText(/Công cụ "m__fs__delete" · xong/)).toBeInTheDocument();
+    expect(screen.getByText('deleted 3')).toBeInTheDocument();
+
+    act(() =>
+      ws.emit({
+        type: 'tool_confirm',
+        id: 'q2',
+        tool: 'm__fs__delete',
+        description: 'Delete files',
+        level: 'full',
+        source: 'mcp:fs',
+        arguments: '{}',
+        max_minutes: 0,
+      }),
+    );
+    expect(screen.queryByRole('button', { name: /phút/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Từ chối' }));
+    expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q2', approve: false, minutes: 0 });
   });
 
   it('builds the socket URL from the page scheme', () => {

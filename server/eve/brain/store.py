@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """The vault: a git-managed folder of Obsidian-compatible Markdown notes (EVE-031).
 
 Every write from Eve is one git commit, so any automatic change can be rolled back
@@ -90,7 +92,7 @@ class BrainStore:
         """Create folders, README and git repo if missing. Returns True if anything changed."""
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True)
-            os.chmod(self.root, 0o700)
+            os.chmod(self.root, 0o700)  # nosemgrep  # owner-only folder, stricter than default
             created: list[str] = []
             for folder in FOLDERS:
                 keep = self.root / folder / ".gitkeep"

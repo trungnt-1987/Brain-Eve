@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Simple ranked full-text search over the vault.
 
 The vault is small (personal notes), so notes are scanned in memory on each query; no

@@ -1,0 +1,95 @@
+# Đặc tả MCP Hub, plugin và công cụ (EVE-025..030)
+
+Bổ sung cho mục 3 và 4 của `dac-ta-hanh-vi.md`; trả lời hai câu cần xác minh MCP-09 và PLG-05
+bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR 0010.
+
+## 1. Mức quyền và chế độ
+
+| Chế độ lượt chat | Công cụ được đưa cho model | Cần xác nhận |
+|---|---|---|
+| `off` | Không có | - |
+| `readonly` | `readonly` | Không |
+| `safe` (mặc định, `EVE_TOOLS_DEFAULT_MODE`) | `readonly`, `safe` | Không |
+| `full` | Tất cả | Mỗi lần gọi công cụ `full`, hoặc cho phép ≤ `EVE_TOOL_GRANT_MAX_MINUTES` (15) phút cho một công cụ trong một cuộc trò chuyện |
+
+Hub kiểm lại mức quyền khi chạy, kể cả khi model gọi một công cụ không được đưa ra.
+
+## 2. Mức mặc định (MCP-09)
+
+| Nguồn | Mức mặc định |
+|---|---|
+| Công cụ có sẵn: `web_fetch`, `web_search`, `files_list`, `files_read`, `tool_result_get` | `readonly` |
+| Plugin | Giá trị `level` trong `plugin.yaml`; không ghi thì `full` |
+| Máy chủ MCP ngoài | `default_level` của máy chủ (mặc định `full`); nếu bật `trust_annotations`: `readOnlyHint` → `readonly`, `destructiveHint=false` → `safe`, còn lại `full` |
+| Ghi đè của chủ | Bảng `tool_settings` (đổi mức hoặc tắt từng công cụ) |
+
+Tên công cụ: plugin `p__<id>__<tool>`, MCP ngoài `m__<server>__<tool>`, tối đa 64 ký tự
+`[a-zA-Z0-9_-]` (mọi nhà cung cấp AI đều chấp nhận).
+
+## 3. Secret guard (MCP-08, MCP-09)
+
+Bị chặn khi tên tệp khớp: `.env`, `.env.*`, `*.env`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`,
+`*.keystore`, `*.kdbx`, `*.ppk`, `*.gpg`, `*.asc`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
+`.netrc`, `_netrc`, `.pgpass`, `.git-credentials`, `.npmrc`, `.pypirc`, `.htpasswd`, `credentials`,
+`credentials.json`, `credentials.db`, `secrets.json/yaml/yml`, `service-account*.json`, `token.json`,
+`rclone.conf`, `master.key*`, `eve.db*`, `shadow`, `gshadow`, `sam`, `ntds.dit`.
+
+Bị chặn khi nằm trong thư mục: `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`,
+`.password-store`, `.config/gcloud`, `~/.config/rclone`, `/etc/ssl/private`, `/proc`, `/sys`,
+`/root`, thư mục dữ liệu (`EVE_DATA_DIR`) và thư mục khoá chủ của Eve.
+
+Đối tượng kiểm: tham số khai báo là đường dẫn (`path_args`) và mọi chuỗi trông như đường dẫn
+(có `/` hoặc `\`, bắt đầu bằng `~`, `./`, `file:`, ổ đĩa Windows, hoặc trùng tên tệp bí mật).
+Kiểm cả đường dẫn gốc và sau khi giải symlink.
+
+## 4. `plugin.yaml` (PLG-05)
+
+| Khoá | Bắt buộc | Ràng buộc |
+|---|---|---|
+| `id` | Có | `^[a-z][a-z0-9-]{0,23}$`, trùng tên thư mục |
+| `name` | Có | 1..100 ký tự |
+| `version` | Có | 1..32 ký tự |
+| `description`, `author`, `license` | Không | Văn bản |
+| `timeout_seconds` | Không | 0 < x ≤ 300, không vượt `EVE_PLUGIN_TIMEOUT_SECONDS` |
+| `tools[]` | Có | 1..50 phần tử |
+| `tools[].name` | Có | `^[a-z][a-z0-9_]{0,39}$`, trùng tên hàm trong `plugin.py` |
+| `tools[].description` | Có | 1..1000 ký tự |
+| `tools[].level` | Không | `readonly`/`safe`/`full`, mặc định `full` |
+| `tools[].parameters` | Không | JSON Schema đối tượng |
+| `tools[].path_args` | Không | Tên tham số là đường dẫn (secret guard luôn kiểm) |
+
+Khoá lạ bị từ chối. Hàm nhận `dict`, trả `str`, hoặc giá trị JSON (dict/list/số), có thể là
+`async`. In ra stdout không làm hỏng kết quả. Trạng thái: `off`, `on`, `changed` (mã đổi sau khi
+duyệt), `invalid` (thiếu tệp hoặc manifest sai). Ví dụ: `docs/tools/vi-du-plugin/hello/`.
+
+## 5. Kết quả lớn (MCP-06)
+
+Quá `EVE_TOOL_RESULT_MAX_CHARS` thì model nhận phần đầu và một ghi chú có `ref`. Bản đầy đủ
+mã hoá trong `tool_results`, hết hạn sau `EVE_TOOL_RESULT_TTL_HOURS` (24), bị xoá ở lần lưu kế.
+`tool_result_get(ref, offset, length≤20000)` chỉ đọc được trong cùng cuộc trò chuyện.
+
+## 6. Audit (MCP-04)
+
+Mỗi lần gọi: `tool.call` với kết quả `success`, `failure`, `denied`, `timeout`; chi tiết gồm cuộc
+trò chuyện, mức, nguồn, thời gian chạy, lý do khi không thành công. Không ghi tham số và kết quả.
+Thêm: `tool.configure`, `plugin.enable`, `plugin.disable`, `mcp.server_add/update/delete/refresh`,
+`mcp.oauth`.
+
+## 7. API
+
+| Phương thức | Đường dẫn | Ghi chú |
+|---|---|---|
+| GET | `/api/mcp/tools` | Danh sách công cụ, mức gốc và mức hiệu lực |
+| PATCH | `/api/mcp/tools/{name}` | `{"level": "safe" \| null, "enabled": bool}` |
+| GET/POST | `/api/mcp/servers` | Thêm máy chủ; trả về không có giá trị env/header |
+| GET | `/api/mcp/servers/{id}/config` | Cho form sửa; giá trị env/header để trống |
+| PUT/DELETE | `/api/mcp/servers/{id}` | Giá trị env/header để trống thì giữ giá trị cũ |
+| POST | `/api/mcp/servers/{id}/refresh` | Kết nối, đọc danh sách công cụ |
+| POST | `/api/mcp/servers/{id}/oauth/start` | Trả `authorization_url` |
+| GET | `/api/mcp/oauth/callback` | Nhà cung cấp OAuth chuyển về; khớp bằng `state` |
+| GET | `/api/plugins` | Danh sách plugin |
+| POST | `/api/plugins/rescan` | Quét lại thư mục |
+| POST | `/api/plugins/{id}/enable` | `{"acknowledge_code": true}` bắt buộc |
+| POST | `/api/plugins/{id}/disable` | |
+
+Mọi thao tác thay đổi cần phiên chủ và CSRF token.

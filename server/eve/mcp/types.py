@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Shared types of the MCP Hub: permission levels, tools, call context and outcomes."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Awaitable, Callable, Coroutine
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Protocol
+
+from eve.core.errors import EveError
+
+
+class Level(StrEnum):
+    """How much a tool can change. Checked in code by the Hub, never by the prompt (MCP-02)."""
+
+    READONLY = "readonly"
+    SAFE = "safe"
+    FULL = "full"
+
+
+class Mode(StrEnum):
+    """Permission mode of one chat turn (MCP-03).
+
+    * ``off``: no tools at all;
+    * ``readonly``: only readonly tools are offered to the model;
+    * ``safe`` (default): readonly and safe tools, which run without asking;
+    * ``full``: every tool; each ``full`` tool call waits for the owner's confirmation.
+    """
+
+    OFF = "off"
+    READONLY = "readonly"
+    SAFE = "safe"
+    FULL = "full"
+
+
+RANK: dict[str, int] = {"readonly": 1, "safe": 2, "full": 3, "off": 0}
+
+#: Tool names every supported provider accepts (Anthropic, OpenAI, Gemini, Ollama).
+TOOL_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+def allowed(level: Level, mode: Mode) -> bool:
+    """Whether a tool of ``level`` may be offered and run in ``mode``."""
+    return mode is not Mode.OFF and RANK[level.value] <= RANK[mode.value]
+
+
+def safe_name(*parts: str) -> str:
+    """Join parts with ``__`` into a provider-safe tool name (max 64 chars)."""
+    joined = "__".join(re.sub(r"[^a-zA-Z0-9_-]", "_", p) for p in parts if p)
+    return joined[:64] or "tool"
+
+
+class ToolError(EveError):
+    """A tool failed in an expected way; the message is shown to the model."""
+
+    code = "tool_error"
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """Who is calling, for audit and per-conversation grants."""
+
+    actor: str | None = None
+    user_id: int | None = None
+    conversation_id: str | None = None
+
+
+ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, str]]
+
+
+@dataclass(frozen=True)
+class Tool:
+    """One tool registered in the Hub.
+
+    ``source`` is ``builtin``, ``plugin:<id>`` or ``mcp:<server>``. ``path_args`` names
+    arguments that are file paths; the secret guard always checks them (MCP-08).
+    """
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    level: Level
+    source: str
+    handler: ToolHandler = field(repr=False, compare=False)
+    path_args: tuple[str, ...] = ()
+
+
+class ToolProvider(Protocol):
+    """Something that contributes tools at call time (plugins, external MCP servers)."""
+
+    def tools(self) -> list[Tool]:
+        """Current tools. Must be cheap: called on every chat turn."""
+        ...
+
+
+@dataclass(frozen=True)
+class ConfirmRequest:
+    """What the owner sees before a ``full`` tool runs."""
+
+    id: str
+    tool: str
+    description: str
+    level: Level
+    source: str
+    arguments: str
+    max_grant_minutes: int
+
+
+@dataclass(frozen=True)
+class ConfirmDecision:
+    """The owner's answer. ``minutes`` > 0 allows the same tool in this chat for a while."""
+
+    approved: bool
+    minutes: int = 0
+
+
+Confirmer = Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Result of one call as the model will see it. ``status`` is ok, error, denied, timeout."""
+
+    tool: str
+    status: str
+    text: str
+    level: Level | None = None
+    ref: str | None = None
+    duration_ms: int = 0

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Kanban board and inbox services, plus the live inbox stream."""
 
 from __future__ import annotations

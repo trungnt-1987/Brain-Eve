@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -109,7 +111,7 @@ export function BrainPage() {
   const list = hits ?? notes;
   return (
     <section className="brain">
-      <nav className="tabs">
+      <nav className="brain-tabs">
         <button type="button" aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>
           {t('brain.tab.notes')}
         </button>

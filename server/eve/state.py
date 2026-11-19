@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Per-application service container stored on ``app.state.eve``."""
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService
 from eve.learning.service import LearningService
+from eve.mcp.setup import Tooling, build_tooling
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -36,10 +39,11 @@ class AppState:
     auth: AuthService
     api_limiter: RateLimiter
     login_limiter: RateLimiter
-    chat: ChatService
-    chat_limiter: RateLimiter
     brain: BrainStore
     brain_context: BrainContext
+    chat: ChatService
+    chat_limiter: RateLimiter
+    tooling: Tooling
     context_runtime: ContextRuntime
     learning: LearningService
     improvements: ImprovementService
@@ -52,10 +56,13 @@ class AppState:
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
         """Wire services together."""
         audit = AuditLog(db)
-        secrets = SecretStore(db, vault, audit)
         brain = BrainStore(settings.resolved_brain_dir)
+        secrets = SecretStore(db, vault, audit)
+        tooling = build_tooling(settings, db, vault, audit, secrets)
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
+        # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
+        # learning evidence (EVE-043).
         runtime = ContextRuntime(brain_context, evidence)
         registry = EngineRegistry(settings, secrets)
         return cls(
@@ -67,10 +74,13 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
-            chat=ChatService(db, registry, settings, audit, context_hook=runtime.hook),
-            chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             brain=brain,
             brain_context=brain_context,
+            chat=ChatService(
+                db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
+            ),
+            chat_limiter=RateLimiter(settings.chat_sends_per_minute),
+            tooling=tooling,
             context_runtime=runtime,
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),

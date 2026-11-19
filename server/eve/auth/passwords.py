@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Password hashing with Argon2id (SEC-01)."""
 
 from __future__ import annotations

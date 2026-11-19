@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Context runtime (EVE-043, LRN-03), written clean-room for Eve.
 
 Builds the per-turn context block that the chat service appends to the system prompt:

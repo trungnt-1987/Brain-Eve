@@ -1,7 +1,7 @@
-# ADR 0005: Vault git và sao lưu bằng tệp lưu trữ + rclone crypt
+# ADR 0006: Vault git và sao lưu bằng tệp lưu trữ + rclone crypt
 
 - Trạng thái: Đề xuất (M4, 2026-11-18)
-- Liên quan: EVE-031..036, BRN-01..06, R07, R10, R23, R24, R25
+- Liên quan: EVE-031..036, BRN-01..06, R07, R10, R40, R41, R42
 
 ## Bối cảnh
 

@@ -20,6 +20,9 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS15 | Phiên đăng nhập (cookie, CSRF token) | Bí mật | Trình duyệt; CSDL chỉ lưu SHA-256 của cookie | Chủ dự án | Mật | HttpOnly, SameSite=Strict, hết hạn 60 phút rảnh / 12 giờ | 8.5 |
 | TS16 | Nhật ký kiểm toán (audit log) | Dữ liệu | Bảng `audit_events` + log JSON | Chủ dự án | Nội bộ | Đã che bí mật trước khi ghi; sao lưu cùng CSDL | 8.15 |
 | TS17 | Cấu hình rclone (`keys/rclone.conf`: token OAuth, mật khẩu crypt) | Bí mật | Thư mục `keys/` (quyền 600), không vào bản sao lưu | Chủ dự án | Mật | Mật khẩu crypt lưu trong trình quản lý mật khẩu; scope `drive.file` | 8.24, 5.23 |
+| TS30 | Cấu hình máy chủ MCP ngoài và token OAuth | Bí mật | Bảng `mcp_servers` (mã hoá), kho bí mật `mcp.<id>.*` | Chủ dự án | Mật | Fernet; API không trả giá trị; audit khi thêm/sửa/xoá | 8.24 |
+| TS31 | Plugin (mã Python do chủ cài) và trạng thái duyệt | Phần mềm | `<data>/plugins/`, bảng `plugin_states` | Chủ dự án | Nội bộ | Mặc định tắt; duyệt theo SHA-256; chạy tiến trình riêng | 8.19 |
+| TS32 | Kết quả công cụ lưu tạm | Dữ liệu | Bảng `tool_results` | Chủ dự án | Mật | Mã hoá Fernet; xoá sau 24 giờ; chỉ đọc trong cùng cuộc trò chuyện | 8.10, 8.24 |
 | TS14 | Mã bên thứ ba (harness2, mã MIT chép) | Phần mềm | `third_party/`, tệp ghi trong REUSED-CODE | Tác giả gốc | Theo giấy phép | Sổ REUSED-CODE, NOTICES | 5.32 |
 | TS40 | Evidence store và lượt chạy tự học | Dữ liệu | Bảng `learning_evidence`, `learning_runs`, `learned_memories` | Chủ dự án | Nội bộ | Chỉ id, đường dẫn, con số; giữ 365 ngày; sao lưu cùng CSDL | 8.10, 8.11 |
 | TS41 | Đề xuất cải tiến và báo cáo sandbox | Dữ liệu | Bảng `improvement_proposals` | Chủ dự án | Nội bộ | Từ chối bí mật khi tạo; chỉ chủ duyệt; audit log | 8.32 |

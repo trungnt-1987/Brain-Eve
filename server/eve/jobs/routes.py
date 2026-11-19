@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """REST API for reminders/jobs, Kanban, inbox, push and webhooks, plus the public webhook
 receiver ``POST /webhooks/in/{id}`` (EVE-037..040).
 

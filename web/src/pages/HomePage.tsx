@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SessionInfo } from '../api';
-import { BrainPage } from './BrainPage';
 import { Workspace } from '../features/tasks/Workspace';
+import { BrainPage } from './BrainPage';
 import { ChatPage } from './ChatPage';
 import { LearningPage } from './LearningPage';
 

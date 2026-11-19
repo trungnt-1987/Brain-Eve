@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """FastAPI application factory."""
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from eve.core.errors import EveError, install_error_handlers
 from eve.core.log import configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
+from eve.mcp.routes import router as mcp_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
 from eve.state import AppState
@@ -41,6 +44,7 @@ def create_fastapi(state: AppState) -> FastAPI:
                 logger.info("vault initialised", extra={"path": str(state.brain.root)})
         except EveError as exc:
             logger.warning("vault not ready: %s", exc.message)
+        mcp_refresh = asyncio.create_task(state.tooling.servers.refresh_all())
         learner = (
             asyncio.create_task(state.learning.loop(), name="eve-learning")
             if settings.learning_enabled
@@ -49,10 +53,12 @@ def create_fastapi(state: AppState) -> FastAPI:
         await state.jobs.start()
         yield
         state.jobs.shutdown()
+        mcp_refresh.cancel()
         if learner is not None:
             learner.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await learner
+        await state.tooling.servers.close()
         state.db.dispose()
 
     docs = settings.env is not Environment.PROD
@@ -86,8 +92,9 @@ def create_fastapi(state: AppState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
-    app.include_router(chat_router)
     app.include_router(brain_router)
+    app.include_router(chat_router)
+    app.include_router(mcp_router)
     app.include_router(learning_router)
     app.include_router(jobs_router)
     return app

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Client for /api/learning (self-learning Level 1 and improvement proposals).
 import { request } from './api';
 

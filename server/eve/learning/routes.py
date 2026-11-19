@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """``/api/learning`` endpoints (EVE-045): learned memories, runs, evidence, proposals.
 
 Owner session required everywhere; every change also needs the CSRF token (enforced by

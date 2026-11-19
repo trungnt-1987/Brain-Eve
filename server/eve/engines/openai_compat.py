@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """OpenAI and OpenRouter engines (EVE-020). Both speak the Chat Completions streaming format."""
 
 from __future__ import annotations

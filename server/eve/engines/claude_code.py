@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Claude Code engine (EVE-018) through ``claude-agent-sdk``.
 
 Security defaults for v0.0.0: every built-in tool (Bash, Read, Write, Edit, web...) is turned

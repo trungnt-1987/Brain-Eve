@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Client for reminders/jobs, Kanban, inbox, push and webhooks (EVE-037..040).
 import { ApiError, currentCsrfToken } from '../../api';
 
