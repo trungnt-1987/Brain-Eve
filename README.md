@@ -42,5 +42,5 @@ python -m eve --version
 
 ## Giấy phép
 
-MIT, xem [LICENSE](LICENSE). Mã và dữ liệu của bên thứ ba giữ giấy phép riêng, liệt kê ở
+Apache-2.0, xem [LICENSE](LICENSE) và [NOTICE](NOTICE) (chủ dự án chốt câu N1 ngày 19/11/2026). Mã và dữ liệu của bên thứ ba giữ giấy phép riêng, liệt kê ở
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

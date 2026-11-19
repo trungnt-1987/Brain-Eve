@@ -1,6 +1,7 @@
 # Third-Party Notices
 
-Brain Eve is licensed under the MIT License (see `LICENSE`).
+Brain Eve is licensed under the Apache License, Version 2.0 (see `LICENSE`
+and `NOTICE`). It was MIT-licensed before 2026-11-19.
 
 Brain Eve reuses code and data from the third-party works listed below. Each
 work keeps its own copyright notice and license. The full license texts are in
@@ -18,6 +19,8 @@ removed. Per-file details are recorded in `REUSED-CODE.md`.
 - Apache-2.0 (#2): files must be kept verbatim; any unavoidable change must
   carry a notice that the file was modified. The pinned upstream tree has no
   `NOTICE` file.
+- MIT code inside an Apache-2.0 project keeps its own MIT notice at the top
+  of each reused file.
 - MIT (#1): the copyright notice and license text must be shipped with any copy
   or substantial portion of the reused code.
 - Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style) and the
