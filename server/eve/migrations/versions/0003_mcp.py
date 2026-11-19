@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """mcp: tool settings, external MCP servers, plugin state and stored tool results
 
 Revision ID: 0003_mcp

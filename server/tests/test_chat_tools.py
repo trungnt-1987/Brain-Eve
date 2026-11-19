@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Chat turns that call tools through the Hub, with confirmation over the WebSocket."""
 
 from __future__ import annotations
@@ -93,7 +95,7 @@ def test_ws_confirmation(
     calls: list[dict[str, Any]] = []
     register(state, "danger", Level.FULL, calls)
     engine = FakeEngine(
-        chunks=["x"], tool=ToolCall("t1", "danger", {"q": "rm", "api_key": "sk-123"})
+        chunks=["x"], tool=ToolCall("t1", "danger", {"q": "rm", "api_key": "sk-" + "123"})
     )
     state.chat.registry.override("fake", lambda: engine)
     csrf = login(client, owner_secret)

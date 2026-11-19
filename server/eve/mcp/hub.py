@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """MCP Hub (EVE-025): the single gateway every tool call goes through (MCP-01..04).
 
 Order of checks for one call, all in code:

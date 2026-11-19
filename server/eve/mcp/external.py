@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """External MCP servers over stdio or Streamable HTTP (EVE-026, MCP-05).
 
 * The whole connection config (command, arguments, environment, URL, headers) is stored

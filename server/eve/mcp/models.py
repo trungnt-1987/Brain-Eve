@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Tables of the MCP Hub, external MCP servers, plugins and stored tool results (0003_mcp)."""
 
 from __future__ import annotations

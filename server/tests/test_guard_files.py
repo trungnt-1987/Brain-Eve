@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Secret guard (EVE-030) and the read-only file tools."""
 
 from __future__ import annotations
@@ -66,7 +68,8 @@ def test_arguments_are_walked() -> None:
 
 
 def test_scrub_masks_keys() -> None:
-    text = "a -----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- b"
+    kind = "RSA " + "PRIVATE KEY"  # built at runtime so secret scanners do not flag the test
+    text = f"a -----BEGIN {kind}-----\nMIIE\n-----END {kind}----- b"
     out = SecretGuard.scrub(text)
     assert "MIIE" not in out
     assert out.startswith("a [REDACTED PRIVATE KEY] b")

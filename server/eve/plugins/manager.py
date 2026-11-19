@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Python plugins (EVE-027, PLG-01..04).
 
 A plugin is a folder in ``<data_dir>/plugins/<id>/`` with ``plugin.yaml`` (manifest) and

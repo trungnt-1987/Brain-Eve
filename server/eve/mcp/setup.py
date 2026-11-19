@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Wire the Hub, built-in tools, plugins and external MCP servers together."""
 
 from __future__ import annotations

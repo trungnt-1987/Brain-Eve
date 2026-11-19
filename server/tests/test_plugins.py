@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Python plugins (EVE-027): discovery, approval, isolation, hot on/off."""
 
 from __future__ import annotations
