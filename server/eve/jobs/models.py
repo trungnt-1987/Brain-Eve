@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Tables for scheduled jobs, Kanban cards, the inbox, push subscriptions and webhooks
 (EVE-037..040). Eve has a single owner, so rows carry no user id.
 """

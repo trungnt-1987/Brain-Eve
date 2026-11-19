@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Browser push notifications (EVE-039): Web Push with VAPID (RFC 8030, 8291, 8292).
 
 Written for Eve on top of ``cryptography`` so no extra dependency is needed:

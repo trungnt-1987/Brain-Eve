@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Inbox: where reminders, job results and webhooks land for the owner (EVE-039).
 
 New items are announced to listeners (live web stream, Web Push). Text that arrived from

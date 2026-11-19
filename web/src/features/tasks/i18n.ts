@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Strings for the tasks feature, kept beside the feature so other features can add theirs
 // without editing the shared language files.
 import i18n from '../../i18n';

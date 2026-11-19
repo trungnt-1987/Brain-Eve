@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Kanban board for the owner's work items (EVE-038).
 
 Columns are fixed in v0 (backlog, todo, doing, done) to keep the board simple. Every change
