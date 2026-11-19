@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Create, list, verify and extract backup archives (EVE-034, EVE-036).
 
 An archive is ``eve-backup-<UTC timestamp>.tar.gz`` holding:

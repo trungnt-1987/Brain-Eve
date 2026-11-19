@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { describe, expect, it } from 'vitest';
 
 import en from './en.json';

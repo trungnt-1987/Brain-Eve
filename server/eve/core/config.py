@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Application settings loaded from ``EVE_*`` environment variables (ISO 27001 A.8.9)."""
 
 from __future__ import annotations

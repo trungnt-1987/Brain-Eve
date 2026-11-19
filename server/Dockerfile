@@ -12,7 +12,7 @@ RUN python -m venv /opt/eve \
 
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve server" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="Apache-2.0"
 ENV PATH=/opt/eve/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gitleaks:
     name: Secret scan (gitleaks)
@@ -29,7 +33,11 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
       - name: Scan full git history
-        run: /tmp/gitleaks git . --config .gitleaks.toml --redact --verbose --exit-code 1
+        # Scan only the history reachable from the checked-out commit, not every
+        # branch in the repo (other branches are scanned in their own PRs).
+        run: |
+          /tmp/gitleaks git . --config .gitleaks.toml --redact --verbose --exit-code 1 \
+            --log-opts="--full-history HEAD"
 
   bandit:
     name: SAST (bandit)

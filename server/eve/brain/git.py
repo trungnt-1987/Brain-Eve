@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Thin wrapper around the ``git`` command for the vault (BRN-02).
 
 Arguments are always passed as a list (no shell). Only fixed sub-commands are used and

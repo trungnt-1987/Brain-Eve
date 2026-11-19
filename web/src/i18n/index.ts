@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 

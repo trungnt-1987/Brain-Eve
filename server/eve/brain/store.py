@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """The vault: a git-managed folder of Obsidian-compatible Markdown notes (EVE-031).
 
 Every write from Eve is one git commit, so any automatic change can be rolled back

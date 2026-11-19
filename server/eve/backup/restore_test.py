@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Periodic restore test (EVE-036): prove the newest archive can actually be restored.
 
 Steps: verify checksums, extract into a temporary folder, run ``PRAGMA integrity_check``
