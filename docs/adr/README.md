@@ -12,4 +12,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0004](0004-xac-thuc-phien-va-bao-ve-web.md) | Xác thực, phiên và bảo vệ web | Chấp nhận |
 | [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
 | [0005](0005-vault-git-va-sao-luu.md) | Vault git và sao lưu bằng tệp lưu trữ + rclone crypt | Đề xuất |
-| [0008](0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) | Tự học Mức 1, evidence store, context runtime, sandbox cải tiến | Đề xuất |
+| [0008](0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) | Tự học Mức 1, evidence store, context runtime, sandbox cải tiến | Chấp nhận |

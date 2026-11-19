@@ -95,7 +95,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | LRN-03 | Evidence store + context runtime lõi, viết lại phòng sạch | P | KH |
 | LRN-04 | Cải tiến chạy trong sandbox; chỉ áp dụng khi người dùng duyệt | P | KH |
 | LRN-05 | harness2 dùng nguyên văn từ `third_party/harness2/` | P | KH |
-| LRN-06 | Phần nào của hệ improvement bản mẫu dùng harness2 và giao diện tối thiểu Eve cần | - | XM (chờ câu N2) |
+| LRN-06 | Phạm vi theo N2 (đã chốt): v0.0.0 Mức 1 + nền improvement; Mức 2 ở v0.1, Mức 3 ở v0.2 (ADR 0008) | P | KH |
 
 ## 8. Kênh nhắn tin
 

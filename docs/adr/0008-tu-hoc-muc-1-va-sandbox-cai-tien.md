@@ -1,15 +1,15 @@
 # ADR 0008: Tự học Mức 1, evidence store, context runtime và sandbox cải tiến
 
-- Trạng thái: Đề xuất (18/11/2026), chờ chủ dự án chốt câu N2
+- Trạng thái: Chấp nhận (19/11/2026, chủ dự án chốt câu N2)
 - Căn cứ: EVE-041..EVE-045 (mốc M6), LRN-01..LRN-06, rủi ro R07, R40–R44
 - Số ADR: 0006 dành cho M3 (MCP Hub), 0007 cho M5 (jobs)
 
 ## Bối cảnh
 
-A4 đưa "tự học" vào v0.0.0, còn E1 xếp Mức 1 ở v0.1, Mức 2 ở v0.2, Mức 3 ở v0.3. Câu N2 chưa
-được chốt. Em làm theo cách hiểu đã ghi trong kế hoạch: **v0.0.0 chỉ có Mức 1** (rút ký ức từ hội
-thoại) cộng **nền tảng improvement** (evidence store, context runtime, sandbox, luồng duyệt).
-Mức 2 và Mức 3 để sau. Nếu anh chốt khác, chỉ phạm vi thay đổi, các quyết định dưới đây vẫn giữ.
+A4 đưa "tự học" vào v0.0.0, còn E1 xếp các mức theo lộ trình. Câu N2 đã chốt
+[Đã xác nhận 19/11/2026]: **v0.0.0 có Mức 1** (rút ký ức từ hội thoại) cộng **nền tảng
+improvement** (evidence store, context runtime, sandbox, luồng duyệt). **Mức 2 ở v0.1, Mức 3 ở
+v0.2.**
 
 ## Quyết định
 
@@ -49,7 +49,7 @@ Mức 2 và Mức 3 để sau. Nếu anh chốt khác, chỉ phạm vi thay đ�
 - Ký ức sai bị chặn bằng nhiều lớp, nhưng vẫn có thể lọt; trang Tự học và git là đường lùi.
 - Ca đánh giá do chủ viết; chưa có ca nào thì sandbox chỉ chạy kiểm tra tĩnh và báo cảnh báo.
 
-## Chưa làm (để Mức 2–3, v0.1+)
+## Chưa làm (Mức 2 ở v0.1, Mức 3 ở v0.2)
 
 - Eve tự sinh đề xuất cải tiến từ evidence (Mức 2); đánh giá bằng model hoặc harness2 (Mức 3).
 - Hợp nhất/làm mới ký ức cũ, phát hiện mâu thuẫn giữa các ký ức.
