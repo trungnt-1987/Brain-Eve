@@ -5,7 +5,7 @@
 | [adr/](adr/) | Bản ghi quyết định kiến trúc (Architecture Decision Records) |
 | [isms/](isms/) | Tài liệu ISMS tối thiểu theo ISO/IEC 27001:2022 |
 | [jobs/](jobs/) | Hướng dẫn nhắc hẹn, Kanban, Hộp thư, thông báo đẩy và webhook |
-| [ops/](ops/) | Vận hành: sao lưu, đẩy ngoài site, kiểm tra khôi phục |
+| [ops/](ops/) | Vận hành: sao lưu, đẩy ngoài site, kiểm tra khôi phục, tự học ([tu-hoc.md](ops/tu-hoc.md)) |
 | [spec/](spec/) | Đặc tả hành vi (Eve làm gì, không phụ thuộc cách bản mẫu cài đặt) |
 | [channels/](channels/) | Hướng dẫn bật kênh Telegram, Zalo Bot, Zalo OA, Messenger |
 | [tools/](tools/) | Hướng dẫn công cụ, plugin, máy chủ MCP; plugin mẫu |

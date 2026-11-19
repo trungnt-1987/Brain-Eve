@@ -36,7 +36,7 @@ eve serve                           # http://127.0.0.1:8000, API docs at /api/do
 | `EVE_TRUSTED_PROXY_HEADER` | unset | e.g. `X-Real-IP`; only when Eve is reachable solely via that proxy |
 | `EVE_COOKIE_SECURE` | true in prod | Must be true behind HTTPS |
 | `EVE_SESSION_IDLE_MINUTES`, `EVE_SESSION_ABSOLUTE_HOURS` | `60`, `12` | Session lifetime |
-| `EVE_LOGIN_MAX_FAILURES`, `EVE_LOGIN_LOCKOUT_MINUTES` | `5`, `15` | Lockout doubles each time, up to ×32 |
+| `EVE_LOGIN_MAX_FAILURES`, `EVE_LOGIN_ACCOUNT_MAX_FAILURES`, `EVE_LOGIN_LOCKOUT_MINUTES` | `5`, `50`, `15` | Per-IP lock, then whole-account lock; doubles each time, up to ×32 |
 | `EVE_RATE_LIMIT_PER_MINUTE`, `EVE_LOGIN_RATE_LIMIT_PER_MINUTE` | `120`, `10` | Per client IP |
 
 ## Code map (M1)
@@ -44,7 +44,7 @@ eve serve                           # http://127.0.0.1:8000, API docs at /api/do
 | Module | Contents |
 |---|---|
 | `eve.core` | `config` (settings), `log` (JSON + redaction), `errors` (error envelope), `db` (SQLAlchemy), `migrate` |
-| `eve.auth` | `passwords` (Argon2id), `totp` (RFC 6238), `service` (login, lockout, sessions), `routes` (`/api/auth/*`) |
+| `eve.auth` | `passwords` (Argon2id), `totp` (RFC 6238), `throttle` (per-IP lockout), `service` (login, account lockout, sessions), `routes` (`/api/auth/*`) |
 | `eve.security` | `vault` (Fernet master key), `secrets` (encrypted store), `audit`, `web` (Host/Origin/headers/rate limit) |
 | `eve.migrations` | Alembic environment and versions |
 

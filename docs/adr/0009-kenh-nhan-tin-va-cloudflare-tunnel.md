@@ -52,8 +52,7 @@ không mở port trên FortiGate/MikroTik. Mỗi nền tảng xác thực webhoo
 
 ## Hệ quả
 
-- Thêm bảng `channel_states` (migration `0006_channels`, nối sau `0003_mcp`; nếu M6 merge
-  trước thì sửa `down_revision` cho chuỗi thẳng).
+- Thêm bảng `channel_states` (migration `0006_channels`, nối sau `0005_learning` của M6).
 - Thêm lệnh `eve channel list|enable|disable|pair|unpair|webhook|url|rotate-path` và API
   `/api/channels`.
 - Định dạng payload của Zalo Bot viết theo tài liệu công khai, **[Chưa xác minh]** với bot thật;

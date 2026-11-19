@@ -253,6 +253,8 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 
 /* Second Brain (M4) */
 .brain button.link { flex: none; color: var(--accent); padding: 0; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 
@@ -278,3 +280,32 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .graph .node.missing { cursor: default; }
 .graph text { fill: var(--fg); font-size: 11px; }
 @media (max-width: 640px) { .brain-grid { grid-template-columns: 1fr; } }
+
+/* Self-learning (M6) */
+.learn-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
+.learn-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px;
+  min-width: 0; display: grid; gap: 6px;
+}
+.learn-card header { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.learn-card small { color: var(--muted); overflow-wrap: anywhere; }
+.learn-card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.learn-card textarea, .learn-form textarea {
+  width: 100%; font: 0.95rem/1.5 ui-monospace, monospace; padding: 8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg);
+}
+.learn-card .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.learn-card .badge-passed, .learn-card .badge-applied, .learn-card .badge-active { border-color: var(--accent); color: var(--accent); }
+.learn-card .badge-failed, .learn-card .badge-missing { border-color: var(--error); color: var(--error); }
+.diff {
+  margin: 0; padding: 8px; max-height: 240px; overflow: auto; font-size: 0.8rem;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+}
+.report ul { list-style: none; padding: 0; margin: 4px 0; }
+.report .ok { color: var(--accent); }
+.report .fail { color: var(--error); }
+.learn-form { display: grid; gap: 8px; max-width: 720px; }
+.learn-status { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.learn-status dt { color: var(--muted); }
+.learn-status dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .learn-status { grid-template-columns: 1fr; } }

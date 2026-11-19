@@ -3,11 +3,10 @@
 """channels: messaging channel switches, webhook path tokens and owner binding
 
 Revision ID: 0006_channels
-Revises: 0003_mcp
+Revises: 0005_learning
 Create Date: 2026-11-18
 
-Chain on this branch: 0001 -> 0002_chat -> 0004_jobs -> 0003_mcp -> 0006_channels. M6 is
-developed in parallel; whoever merges later updates ``down_revision`` so the chain stays linear.
+Chain: 0001 -> 0002_chat -> 0004_jobs -> 0003_mcp -> 0005_learning -> 0006_channels.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0006_channels"
-down_revision: str | None = "0003_mcp"
+down_revision: str | None = "0005_learning"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

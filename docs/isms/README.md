@@ -10,4 +10,6 @@ Mục tiêu: đủ để quản lý rủi ro trong lúc phát triển và làm n
 | [03 Sổ rủi ro và kế hoạch xử lý](03-so-rui-ro.md) | 6.1.2, 6.1.3, 8.2, 8.3 | Chủ dự án | Mỗi mốc, hoặc khi có thay đổi lớn |
 | [04 Chính sách phát triển an toàn](04-chinh-sach-phat-trien-an-toan.md) | A.8.25–A.8.32 | Chủ dự án | 6 tháng |
 
+Báo cáo rà soát, kiểm thử bảo mật (A.8.29): thư mục [danh-gia/](danh-gia/).
+
 Lịch sử phiên bản: theo git. Bản đầu: 18/11/2026 (EVE-004), chờ chủ dự án duyệt qua PR.

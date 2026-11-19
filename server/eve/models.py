@@ -7,6 +7,7 @@ from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
 from eve.jobs.models import InboxItem, KanbanCard, PushSubscription, ScheduledJob, WebhookEndpoint
+from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.security.models import AuditEvent, SecretRecord
 
@@ -18,10 +19,14 @@ __all__ = [
     "ChannelState",
     "ChatMessage",
     "Conversation",
+    "Evidence",
     "InboxItem",
     "KanbanCard",
+    "LearnedMemory",
+    "LearningRun",
     "McpServer",
     "PluginState",
+    "Proposal",
     "PushSubscription",
     "ScheduledJob",
     "SecretRecord",

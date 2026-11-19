@@ -17,6 +17,10 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.engines.registry import EngineRegistry
 from eve.jobs.module import JobsModule
+from eve.learning.evidence import EvidenceStore
+from eve.learning.runtime import ContextRuntime
+from eve.learning.sandbox import ImprovementService
+from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -41,17 +45,15 @@ class AppState:
     chat: ChatService
     chat_limiter: RateLimiter
     tooling: Tooling
+    context_runtime: ContextRuntime
+    learning: LearningService
+    improvements: ImprovementService
     jobs: JobsModule
     channels: ChannelService
 
     def __post_init__(self) -> None:
         self.jobs.bind_engines(self.chat.registry)
-        self.chat.context_hook = self._brain_prompt
-
-    def _brain_prompt(self, query: str) -> str:
-        """Memory and skills from the vault for the system prompt (CHAT-02, EVE-032)."""
-        block = BrainContext.render(self.brain_context.sections(query))
-        return f"\n\n{block}" if block else ""
+        self.learning.proposer = self.improvements.propose_learned
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -60,7 +62,15 @@ class AppState:
         brain = BrainStore(settings.resolved_brain_dir)
         secrets = SecretStore(db, vault, audit)
         tooling = build_tooling(settings, db, vault, audit, secrets)
-        chat = ChatService(db, EngineRegistry(settings, secrets), settings, audit, hub=tooling.hub)
+        brain_context = BrainContext(brain)
+        evidence = EvidenceStore(db)
+        # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
+        # learning evidence (EVE-043).
+        runtime = ContextRuntime(brain_context, evidence)
+        registry = EngineRegistry(settings, secrets)
+        chat = ChatService(
+            db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
+        )
         return cls(
             settings=settings,
             db=db,
@@ -71,10 +81,13 @@ class AppState:
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
             brain=brain,
-            brain_context=BrainContext(brain),
+            brain_context=brain_context,
             chat=chat,
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             tooling=tooling,
+            context_runtime=runtime,
+            learning=LearningService(db, brain, registry, evidence, audit, settings),
+            improvements=ImprovementService(db, brain, evidence, audit),
             jobs=JobsModule.build(settings, db, secrets, audit),
             channels=ChannelService(db, secrets, audit, chat, settings),
         )

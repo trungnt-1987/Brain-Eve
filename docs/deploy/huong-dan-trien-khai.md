@@ -49,8 +49,13 @@ Nếu mở trình duyệt bằng địa chỉ không có trong danh sách, trang
 ```bash
 mkdir -p volumes/data volumes/keys volumes/backups
 sudo chown -R 10001:10001 volumes      # UID của user "eve" trong container
-sudo chmod 700 volumes/keys volumes/backups
+sudo chmod 700 volumes volumes/data volumes/keys volumes/backups
 ```
+
+Vì sao: `data/` chứa CSDL (lịch sử chat, mật khẩu đã băm, bí mật đã mã hoá). Quyền `700` để
+user khác trên VM không đọc được. Container cũng tạo tệp mới với `umask 077`.
+
+Nếu anh đã cài trước bản này, chạy thêm một lần: `sudo chmod -R go-rwx volumes`.
 
 ## 4. Build image và tạo khoá chủ
 
@@ -104,9 +109,14 @@ systemctl status eve-compose --no-pager
 |---|---|
 | Xem log (JSON) | `docker compose logs -f eve-server` |
 | Mở khoá tài khoản bị khoá | `docker compose run --rm eve-server eve owner unlock trung` |
+| Mở khoá IP bị khoá (tự hết sau 15 phút, mỗi lần sau gấp đôi) | `docker compose restart eve-server` |
 | Đổi mật khẩu (đăng xuất mọi phiên) | `docker compose run --rm eve-server eve owner reset-password trung` |
 | Cấp lại TOTP | `docker compose run --rm eve-server eve owner reset-totp trung` |
 | Xoay khoá chủ | `docker compose run --rm eve-server eve keys rotate` |
+
+> **Cảnh báo firewall:** Docker tự mở cổng `EVE_WEB_PORT` và **bỏ qua UFW**. Nếu đặt
+> `EVE_WEB_BIND=0.0.0.0`, mọi máy thấy được VM đều vào được trang đăng nhập; chặn ở
+> FortiGate/MikroTik hoặc đặt `EVE_WEB_BIND` bằng đúng IP LAN của VM.
 
 ## 9. Cập nhật và rollback
 

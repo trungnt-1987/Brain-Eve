@@ -81,7 +81,15 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=60, ge=5, le=24 * 60)
     session_absolute_hours: int = Field(default=12, ge=1, le=24 * 30)
 
-    login_max_failures: int = Field(default=5, ge=3, le=20)
+    login_max_failures: int = Field(
+        default=5, ge=3, le=20, description="Failures before a client IP is locked out."
+    )
+    login_account_max_failures: int = Field(
+        default=50,
+        ge=10,
+        le=10_000,
+        description="Failures from all clients before the account itself is locked.",
+    )
     login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
     rate_limit_per_minute: int = Field(default=120, ge=10)
@@ -199,6 +207,22 @@ class Settings(BaseSettings):
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)
 
+    # Self-learning and improvement (M6, EVE-042..045)
+    learning_enabled: bool = Field(
+        default=True, description="Level 1: extract memories from idle conversations."
+    )
+    learning_engine: str | None = Field(
+        default=None,
+        description="Engine for extraction. Unset = the conversation's own engine, so chat "
+        "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
+    )
+    learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
+    learning_min_user_messages: int = Field(default=2, ge=1, le=100)
+    learning_min_confidence: float = Field(default=0.7, ge=0.0, le=1.0)
+    learning_max_per_run: int = Field(default=5, ge=1, le=20)
+    learning_sweep_seconds: int = Field(default=60, ge=10, le=3600)
+    learning_transcript_chars: int = Field(default=24000, ge=2000, le=200000)
+
     # Background work (EVE-037..040)
     timezone: str = Field(default="Asia/Ho_Chi_Minh", description="Default zone for reminders.")
     jobs_scheduler_enabled: bool = Field(
@@ -282,6 +306,9 @@ class Settings(BaseSettings):
                 raise ValueError("EVE_ALLOWED_HOSTS must not contain '*' in prod")
             if self.cookie_secure is False:
                 raise ValueError("EVE_COOKIE_SECURE cannot be false in prod")
+            plain = [o for o in self.allowed_origins if not o.startswith("https://")]
+            if plain:
+                raise ValueError(f"EVE_ALLOWED_ORIGINS must be https in prod: {plain}")
         return self
 
     @property
