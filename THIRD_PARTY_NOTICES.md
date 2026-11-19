@@ -11,7 +11,7 @@ removed. Per-file details are recorded in `REUSED-CODE.md`.
 | # | Work | License | Full text | Used in Brain Eve | Status |
 |---|------|---------|-----------|-------------------|--------|
 | 1 | Base project from which Brain Eve was derived (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | Candidate modules listed in `REUSED-CODE.md` section 3 | No code copied yet. Removed if no module is approved |
-| 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim) | Planned for EVE-041 |
+| 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
 
 ## Notes
 

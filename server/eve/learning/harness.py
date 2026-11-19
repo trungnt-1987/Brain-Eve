@@ -34,7 +34,7 @@ def status(root: Path | None = None) -> HarnessStatus:
     )
     license_present = (folder / "LICENSE").is_file()
     if not has_files:
-        note = "not vendored yet (EVE-041 waits for the pinned upstream source)"
+        note = "not vendored (expected at third_party/harness2, EVE-041)"
     elif not license_present:
         note = "vendored without LICENSE: not allowed to ship (Apache-2.0 section 4a)"
     else:
