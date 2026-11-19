@@ -157,7 +157,32 @@ class Settings(BaseSettings):
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)
 
-    @field_validator("allowed_hosts", "allowed_origins", mode="before")
+    # Background work (EVE-037..040)
+    timezone: str = Field(default="Asia/Ho_Chi_Minh", description="Default zone for reminders.")
+    jobs_scheduler_enabled: bool = Field(
+        default=True, description="Run the scheduler here. Only one Eve process may do so."
+    )
+    jobs_prompt_max_tokens: int = Field(default=2048, ge=128, le=32000)
+    push_subject: str | None = Field(
+        default=None, description="VAPID contact, e.g. mailto:you@example.com (Safari needs it)."
+    )
+    push_allowed_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "fcm.googleapis.com",
+            "updates.push.services.mozilla.com",
+            "web.push.apple.com",
+            "*.notify.windows.com",
+        ],
+        description="Push services Eve may call. Stops SSRF through forged subscriptions.",
+    )
+    push_show_body: bool = Field(
+        default=False, description="Put item text in notifications (visible on lock screens)."
+    )
+    webhook_max_body_bytes: int = Field(default=64 * 1024, ge=1024, le=1024 * 1024)
+    webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
+    webhook_rate_per_minute: int = Field(default=60, ge=1)
+
+    @field_validator("allowed_hosts", "allowed_origins", "push_allowed_hosts", mode="before")
     @classmethod
     def _csv(cls, value: object) -> object:
         return _split_csv(value)

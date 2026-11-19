@@ -11,6 +11,7 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.engines.registry import EngineRegistry
+from eve.jobs.module import JobsModule
 from eve.mcp.setup import Tooling, build_tooling
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -33,6 +34,10 @@ class AppState:
     chat: ChatService
     chat_limiter: RateLimiter
     tooling: Tooling
+    jobs: JobsModule
+
+    def __post_init__(self) -> None:
+        self.jobs.bind_engines(self.chat.registry)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -54,6 +59,7 @@ class AppState:
             ),
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             tooling=tooling,
+            jobs=JobsModule.build(settings, db, secrets, audit),
         )
 
 
