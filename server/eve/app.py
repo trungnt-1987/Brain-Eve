@@ -20,6 +20,7 @@ from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
 from eve.core.errors import EveError, install_error_handlers
 from eve.core.log import configure_logging, request_id_var
+from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
@@ -45,7 +46,9 @@ def create_fastapi(state: AppState) -> FastAPI:
             if settings.learning_enabled
             else None
         )
+        await state.jobs.start()
         yield
+        state.jobs.shutdown()
         if learner is not None:
             learner.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -86,6 +89,7 @@ def create_fastapi(state: AppState) -> FastAPI:
     app.include_router(chat_router)
     app.include_router(brain_router)
     app.include_router(learning_router)
+    app.include_router(jobs_router)
     return app
 
 

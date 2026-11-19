@@ -13,3 +13,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
 | [0005](0005-vault-git-va-sao-luu.md) | Vault git và sao lưu bằng tệp lưu trữ + rclone crypt | Đề xuất |
 | [0008](0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) | Tự học Mức 1, evidence store, context runtime, sandbox cải tiến | Chấp nhận |
+| [0007](0007-viec-nen-nhac-hen-kanban-inbox-webhook.md) | Việc nền: nhắc hẹn, Kanban, Hộp thư, đẩy, webhook | Chấp nhận |

@@ -3,6 +3,7 @@
 from eve.auth.models import AuthSession, User
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
+from eve.jobs.models import InboxItem, KanbanCard, PushSubscription, ScheduledJob, WebhookEndpoint
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.security.models import AuditEvent, SecretRecord
 
@@ -14,10 +15,15 @@ __all__ = [
     "ChatMessage",
     "Conversation",
     "Evidence",
+    "InboxItem",
+    "KanbanCard",
     "LearnedMemory",
     "LearningRun",
     "Proposal",
+    "PushSubscription",
+    "ScheduledJob",
     "SecretRecord",
     "User",
+    "WebhookEndpoint",
     "metadata",
 ]

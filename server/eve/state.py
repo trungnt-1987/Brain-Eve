@@ -13,6 +13,7 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.engines.registry import EngineRegistry
+from eve.jobs.module import JobsModule
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService
@@ -42,6 +43,10 @@ class AppState:
     context_runtime: ContextRuntime
     learning: LearningService
     improvements: ImprovementService
+    jobs: JobsModule
+
+    def __post_init__(self) -> None:
+        self.jobs.bind_engines(self.chat.registry)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -69,6 +74,7 @@ class AppState:
             context_runtime=runtime,
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
+            jobs=JobsModule.build(settings, db, secrets, audit),
         )
 
 

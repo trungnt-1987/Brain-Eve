@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { SessionInfo } from '../api';
 import { BrainPage } from './BrainPage';
+import { Workspace } from '../features/tasks/Workspace';
 import { ChatPage } from './ChatPage';
 import { LearningPage } from './LearningPage';
 
@@ -41,7 +42,7 @@ export function HomePage({ session, onSignOut }: Props) {
           {t('home.logout')}
         </button>
       </div>
-      <ChatPage />
+      <Workspace chat={<ChatPage />} />
     </main>
   );
 }

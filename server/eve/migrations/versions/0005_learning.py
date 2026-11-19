@@ -1,12 +1,12 @@
 """learning: evidence, runs, learned memories and improvement proposals
 
 Revision ID: 0005_learning
-Revises: 0002_chat
+Revises: 0004_jobs
 Create Date: 2026-11-18
 
-M6 (EVE-042..045). Revisions 0003 (MCP Hub, M3) and 0004 (jobs, M5) live on other branches;
-whichever branch merges later points its ``down_revision`` at the head it lands on, so the
-chain stays linear (agreed between the milestone threads).
+M6 (EVE-042..045). Follows 0004_jobs (M5). 0003 (MCP Hub, M3) is on another branch; whichever
+of M3/M6 merges later points its ``down_revision`` at the head it lands on, so the chain stays
+linear (agreed between the milestone threads).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0005_learning"
-down_revision: str | None = "0002_chat"
+down_revision: str | None = "0004_jobs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
