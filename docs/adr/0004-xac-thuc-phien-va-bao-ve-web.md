@@ -14,8 +14,13 @@ Cần chống chiếm tài khoản, CSRF, DNS rebinding và lộ bí mật mà k
    "thiết lập lần đầu", nên bản cài mới không thể bị chiếm từ mạng.
 2. **Mật khẩu Argon2id + TOTP bắt buộc** (RFC 6238, cửa sổ ±30 giây). Mã đã dùng không dùng lại
    được (lưu bước thời gian cuối). Mọi lỗi đăng nhập trả cùng một thông báo.
-3. **Khoá tăng dần**: sau 5 lần sai, khoá 15 phút, mỗi lần khoá sau gấp đôi (tối đa ×32).
-   Mở khoá bằng `eve owner unlock`.
+3. **Khoá hai mức, tăng dần** (sửa đổi 19/11/2026 sau rà soát):
+   - Theo **IP**: 5 lần sai liên tiếp thì IP đó bị khoá 15 phút, mỗi lần sau gấp đôi (tối đa ×32).
+     Người lạ biết tên đăng nhập không khoá được chủ tài khoản đang dùng IP khác.
+   - Theo **tài khoản**: tổng 50 lần sai từ mọi IP thì khoá cả tài khoản (cùng cách tăng dần),
+     chặn dò rải trên nhiều IP. Mở bằng `eve owner unlock`.
+   - Bộ đếm tài khoản tăng bằng một câu SQL nguyên tử; bước TOTP được "giành" bằng UPDATE có
+     điều kiện, nên gửi song song không vượt được giới hạn và một mã chỉ dùng được một lần.
 4. **Phiên dạng cookie mờ** (`eve_session`, hoặc `__Host-eve_session` khi HTTPS): HttpOnly,
    SameSite=Strict. CSDL chỉ lưu SHA-256 của cookie. Hết hạn 60 phút không dùng hoặc 12 giờ.
 5. **CSRF hai lớp**: (a) mọi request thay đổi dữ liệu và mọi WebSocket phải có `Origin`
