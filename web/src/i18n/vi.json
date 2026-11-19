@@ -63,5 +63,31 @@
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
       "invalid_chat": "Tin nhắn không hợp lệ (trống hoặc quá dài)."
     }
+  },
+  "brain": {
+    "title": "Second Brain",
+    "open": "Mở Second Brain",
+    "back": "Về trang chính",
+    "tab": {
+      "notes": "Ghi chú",
+      "graph": "Đồ thị"
+    },
+    "search": "Tìm ghi chú (không cần dấu)",
+    "empty": "Chưa có ghi chú.",
+    "newPath": "Ghi chú mới, ví dụ memory/so-thich.md",
+    "create": "Tạo",
+    "body": "Nội dung Markdown",
+    "save": "Lưu",
+    "delete": "Xoá",
+    "backlinks": "Được liên kết từ",
+    "pick": "Chọn một ghi chú ở bên trái.",
+    "saved": "Đã lưu (một commit git mới).",
+    "unchanged": "Không có thay đổi.",
+    "deleted": "Đã xoá (khôi phục được từ lịch sử git).",
+    "error": {
+      "load": "Không tải được vault.",
+      "save": "Không lưu được ghi chú.",
+      "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
+    }
   }
 }

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from eve.auth.service import AuthService
+from eve.brain.context import BrainContext
+from eve.brain.store import BrainStore
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -32,17 +34,26 @@ class AppState:
     auth: AuthService
     api_limiter: RateLimiter
     login_limiter: RateLimiter
+    brain: BrainStore
+    brain_context: BrainContext
     chat: ChatService
     chat_limiter: RateLimiter
     jobs: JobsModule
 
     def __post_init__(self) -> None:
         self.jobs.bind_engines(self.chat.registry)
+        self.chat.context_hook = self._brain_prompt
+
+    def _brain_prompt(self, query: str) -> str:
+        """Memory and skills from the vault for the system prompt (CHAT-02, EVE-032)."""
+        block = BrainContext.render(self.brain_context.sections(query))
+        return f"\n\n{block}" if block else ""
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
         """Wire services together."""
         audit = AuditLog(db)
+        brain = BrainStore(settings.resolved_brain_dir)
         secrets = SecretStore(db, vault, audit)
         return cls(
             settings=settings,
@@ -53,6 +64,8 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
+            brain=brain,
+            brain_context=BrainContext(brain),
             chat=ChatService(db, EngineRegistry(settings, secrets), settings, audit),
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             jobs=JobsModule.build(settings, db, secrets, audit),

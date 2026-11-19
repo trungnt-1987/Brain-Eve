@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -147,10 +148,40 @@ class Settings(BaseSettings):
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
 
-    @field_validator("allowed_hosts", "allowed_origins", "push_allowed_hosts", mode="before")
+    # Second Brain and backup (M4)
+    brain_dir: Path | None = Field(
+        default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
+    )
+    backup_dir: Path | None = Field(
+        default=None,
+        description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
+    )
+    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
+    backup_remotes: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",
+    )
+    backup_remote_keep_days: int = Field(default=90, ge=7, le=3650)
+    rclone_config: Path | None = Field(
+        default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
+    )
+    rclone_bin: str = "rclone"
+
+    @field_validator(
+        "allowed_hosts", "allowed_origins", "push_allowed_hosts", "backup_remotes", mode="before"
+    )
     @classmethod
     def _csv(cls, value: object) -> object:
         return _split_csv(value)
+
+    @field_validator("backup_remotes")
+    @classmethod
+    def _remotes(cls, value: list[str]) -> list[str]:
+        for remote in value:
+            valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
+            if not valid or ".." in remote:
+                raise ValueError(f"backup remote must look like 'name:path': {remote}")
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -197,6 +228,21 @@ class Settings(BaseSettings):
         if self.master_key_file:
             return self.master_key_file
         return self.data_dir.parent / "keys" / "master.key"
+
+    @property
+    def resolved_brain_dir(self) -> Path:
+        """Vault folder, defaulting to ``<data_dir>/brain``."""
+        return self.brain_dir or self.data_dir / "brain"
+
+    @property
+    def resolved_backup_dir(self) -> Path:
+        """Backup folder, defaulting to ``<data_dir>/../backups`` (outside data)."""
+        return self.backup_dir or self.data_dir.parent / "backups"
+
+    @property
+    def resolved_rclone_config(self) -> Path:
+        """rclone config next to the master key: secret, never inside a backup."""
+        return self.rclone_config or self.resolved_master_key_file.parent / "rclone.conf"
 
 
 @lru_cache(maxsize=1)

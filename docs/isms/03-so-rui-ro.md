@@ -33,3 +33,6 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | R32 | SSRF qua địa chỉ đăng ký thông báo đẩy giả | TS15, TS22 | 2 | 4 | 8 | Giảm thiểu | Chỉ HTTPS, không cổng/user; danh sách máy chủ đẩy cho phép; không theo chuyển hướng | 8.20, 8.23 | EVE-039 | 1×4=4 |
 | R33 | Lộ nội dung riêng trên màn hình khoá qua thông báo | TS21 | 3 | 3 | 9 | Giảm thiểu | Mặc định chỉ tiêu đề (`EVE_PUSH_SHOW_BODY=false`); mã hoá đầu cuối RFC 8291 | 5.34, 8.24 | EVE-039 | 2×2=4 |
 | R34 | Job lặp gọi engine trả phí quá nhiều | TS05 | 2 | 3 | 6 | Giảm thiểu | Lặp tối thiểu 5 phút; tối đa 200 job; giới hạn token mỗi lần; tạm dừng/xoá trên web | 5.23 | EVE-037 | 1×3=3 |
+| R40 | Lộ nội dung vault từ tệp sao lưu tại chỗ hoặc trên đám mây | TS04, TS10 | 2 | 4 | 8 | Giảm thiểu | Tệp 600, thư mục 700; chỉ đẩy qua remote crypt; khoá chủ và rclone.conf không vào bản sao lưu | 8.13, 8.24, 5.23 | EVE-034, EVE-035 | 1×4=4 |
+| R41 | Mất mật khẩu rclone crypt: bản ngoài site không đọc được | TS17, TS10 | 2 | 4 | 8 | Giảm thiểu | Lưu mật khẩu trong trình quản lý mật khẩu; kiểm tra khôi phục hằng tháng | 8.13 | EVE-035, EVE-036 | 1×4=4 |
+| R42 | Tệp trong vault chạy mã qua git hook hoặc symlink thoát vault | TS04 | 2 | 4 | 8 | Giảm thiểu | Tắt hook (`core.hooksPath=/dev/null`); từ chối symlink, tệp ẩn, `..`; giải nén lọc `data` | 8.28 | EVE-031 | 1×4=4 |
