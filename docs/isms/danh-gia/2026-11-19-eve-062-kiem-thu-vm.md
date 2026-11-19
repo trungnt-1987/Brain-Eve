@@ -58,7 +58,7 @@
 
 | Việc | Ghi chú |
 |---|---|
-| Xem lỗi đỏ trong tab Console của trình duyệt | Chưa có ảnh chụp. Nhiều khả năng vô hại (ví dụ thiếu tài nguyên), nhưng cần xác nhận |
+| ~~Xem lỗi đỏ trong tab Console của trình duyệt~~ | Đóng: DevTools từng báo 1 lỗi trong lúc kiểm thử (khi có lúc `eve-server` khởi động lại và lúc đăng xuất). Ở phiên đăng nhập mới không còn lỗi. Không xác định được nội dung; theo dõi nếu tái hiện khi hệ thống ổn định |
 | Chạy `tests/security/eve062-vm-check.sh` sau mỗi lần cập nhật | Kiểm thử hồi quy tự động cho mục 2 và 3 (PR #14). Chỉ dùng `--rotate` khi định xoay khoá |
 | Khi bật Cloudflare Tunnel (M7) | nginx phải lấy IP thật từ `CF-Connecting-IP`, nếu không khoá theo IP sẽ khoá mọi người dùng (đã ghi ở rà soát M1) |
 | Dọn tệp sao lưu tạm trong `/root` | Xoá `eve-volumes-before-rotate-*.tgz` khi không còn cần. Tệp chứa CSDL và khoá cũ |
