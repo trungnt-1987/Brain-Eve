@@ -81,7 +81,15 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=60, ge=5, le=24 * 60)
     session_absolute_hours: int = Field(default=12, ge=1, le=24 * 30)
 
-    login_max_failures: int = Field(default=5, ge=3, le=20)
+    login_max_failures: int = Field(
+        default=5, ge=3, le=20, description="Failures before a client IP is locked out."
+    )
+    login_account_max_failures: int = Field(
+        default=50,
+        ge=10,
+        le=10_000,
+        description="Failures from all clients before the account itself is locked.",
+    )
     login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
     rate_limit_per_minute: int = Field(default=120, ge=10)
@@ -243,6 +251,9 @@ class Settings(BaseSettings):
                 raise ValueError("EVE_ALLOWED_HOSTS must not contain '*' in prod")
             if self.cookie_secure is False:
                 raise ValueError("EVE_COOKIE_SECURE cannot be false in prod")
+            plain = [o for o in self.allowed_origins if not o.startswith("https://")]
+            if plain:
+                raise ValueError(f"EVE_ALLOWED_ORIGINS must be https in prod: {plain}")
         return self
 
     @property
