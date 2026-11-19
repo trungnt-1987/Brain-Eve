@@ -102,17 +102,6 @@ def test_lockout_and_unlock(
     assert _bad_login(client, owner_secret) == 200
 
 
-def test_lockout_grows(state: AppState, owner_secret: str) -> None:
-    user = SimpleNamespace(failed_logins=0, lockouts=0, locked_until=None)
-    now = utcnow()
-    durations = []
-    for _ in range(3):
-        for _ in range(state.settings.login_max_failures):
-            state.auth._register_failure(user, now)  # type: ignore[arg-type]
-        durations.append(user.locked_until - now)
-    assert durations[0] < durations[1] < durations[2]
-
-
 def test_idle_and_absolute_expiry(
     client: TestClient, owner_secret: str, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

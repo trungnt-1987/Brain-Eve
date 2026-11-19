@@ -39,6 +39,22 @@ CONTENT_SECURITY_POLICY = "; ".join(
 )
 
 
+# Swagger UI (/api/docs, never served in prod) loads its bundle from jsDelivr and starts
+# with an inline script, so it gets a looser policy of its own.
+DOCS_CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "img-src 'self' data: https://fastapi.tiangolo.com",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
 def _headers(scope: Scope) -> dict[str, str]:
     return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
 
@@ -184,18 +200,23 @@ class SecurityHeadersMiddleware:
         if hsts:
             headers["strict-transport-security"] = "max-age=31536000; includeSubDomains"
         self.headers = [(k.encode(), v.encode()) for k, v in headers.items()]
+        self.docs_headers = [
+            (k, DOCS_CONTENT_SECURITY_POLICY.encode() if k == b"content-security-policy" else v)
+            for k, v in self.headers
+        ]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         path: str = scope.get("path", "")
+        defaults = self.docs_headers if path.rstrip("/") == "/api/docs" else self.headers
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 existing = {k.lower() for k, _ in message.get("headers", [])}
-                extra = [(k, v) for k, v in self.headers if k not in existing]
-                if path.startswith("/api/"):
+                extra = [(k, v) for k, v in defaults if k not in existing]
+                if path.startswith("/api/") and b"cache-control" not in existing:
                     extra.append((b"cache-control", b"no-store"))
                 message["headers"] = [*message.get("headers", []), *extra]
             await send(message)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect, text
@@ -68,3 +69,12 @@ def test_memory_database() -> None:
     with database.engine.connect() as conn:
         assert conn.execute(text("select 1")).scalar() == 1
     database.dispose()
+
+
+def test_sqlite_folder_is_private(tmp_path: Path) -> None:
+    import os
+
+    database = Database(f"sqlite:///{tmp_path / 'fresh' / 'eve.db'}")
+    database.dispose()
+    if os.name == "posix":
+        assert oct((tmp_path / "fresh").stat().st_mode & 0o777) == "0o700"

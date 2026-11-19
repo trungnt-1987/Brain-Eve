@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
+import threading
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -90,33 +91,67 @@ def drop_old_keys(path: Path) -> None:
     _write_keys(path, read_master_keys(path)[:1])
 
 
-class Vault:
-    """Encrypt and decrypt short strings with the master key(s)."""
+def _file_signature(path: Path) -> tuple[int, int, int]:
+    info = path.stat()
+    return (info.st_ino, info.st_mtime_ns, info.st_size)
 
-    def __init__(self, keys: list[bytes]) -> None:
+
+class Vault:
+    """Encrypt and decrypt short strings with the master key(s).
+
+    A vault loaded with :meth:`from_file` re-reads the key file whenever it changes, so
+    ``eve keys rotate`` run beside a live server takes effect at once: new values are
+    encrypted under the new key and re-encrypted values stay readable without a restart.
+    """
+
+    def __init__(self, keys: list[bytes], path: Path | None = None) -> None:
         if not keys:
             raise ConfigurationError("vault needs at least one key")
         self._fernet = MultiFernet([Fernet(k) for k in keys])
+        self._path = path
+        self._signature = _file_signature(path) if path else None
+        self._lock = threading.Lock()
 
     @classmethod
     def from_file(cls, path: Path) -> Vault:
-        """Load the vault from a key file."""
-        return cls(read_master_keys(path))
+        """Load the vault from a key file and follow later changes to it."""
+        return cls(read_master_keys(path), path)
+
+    def _current(self) -> MultiFernet:
+        if self._path is None:
+            return self._fernet
+        try:
+            signature = _file_signature(self._path)
+        except OSError:
+            logger.warning("master key file unreadable; keeping loaded keys")
+            return self._fernet
+        if signature != self._signature:
+            with self._lock:
+                if signature != self._signature:
+                    try:
+                        keys = read_master_keys(self._path)
+                    except ConfigurationError as exc:
+                        logger.error("master key file changed but is invalid: %s", exc.message)
+                        return self._fernet
+                    self._fernet = MultiFernet([Fernet(k) for k in keys])
+                    self._signature = signature
+                    logger.info("master key file changed; keys reloaded", extra={"keys": len(keys)})
+        return self._fernet
 
     def encrypt(self, plaintext: str) -> str:
         """Return a Fernet token (URL-safe text) for ``plaintext``."""
-        return self._fernet.encrypt(plaintext.encode("utf-8")).decode("ascii")
+        return self._current().encrypt(plaintext.encode("utf-8")).decode("ascii")
 
     def decrypt(self, token: str) -> str:
         """Decrypt a token produced by :meth:`encrypt` with any known key."""
         try:
-            return self._fernet.decrypt(token.encode("ascii")).decode("utf-8")
+            return self._current().decrypt(token.encode("ascii")).decode("utf-8")
         except (InvalidToken, ValueError) as exc:
             raise VaultError("cannot decrypt value with the configured master key") from exc
 
     def rotate(self, token: str) -> str:
         """Re-encrypt a token under the newest key."""
         try:
-            return self._fernet.rotate(token.encode("ascii")).decode("ascii")
+            return self._current().rotate(token.encode("ascii")).decode("ascii")
         except (InvalidToken, ValueError) as exc:
             raise VaultError("cannot rotate value with the configured master key") from exc

@@ -42,6 +42,11 @@ docker compose run --rm eve-server eve keys rotate
 Nếu bước 2 lỗi giữa chừng, tệp khoá vẫn giữ cả khoá cũ và mới nên dữ liệu không mất; sửa lỗi
 rồi chạy lại.
 
+Có thể xoay khi Eve đang chạy: server tự đọc lại tệp khoá khi tệp thay đổi, nên bí mật mới
+được mã hoá bằng khoá mới và bí mật đã mã hoá lại vẫn đọc được mà không cần khởi động lại.
+Để chắc chắn tuyệt đối (không có thao tác ghi bí mật nào chen giữa), dừng trước bằng
+`docker compose stop eve-server`, xoay, rồi `docker compose start eve-server`.
+
 ## 5. Khôi phục
 
 1. Dừng Eve: `docker compose down`.

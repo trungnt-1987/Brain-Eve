@@ -6,15 +6,18 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from eve.auth import passwords, totp
 from eve.auth.models import AuthSession, User
+from eve.auth.throttle import LoginThrottle
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import (
@@ -95,6 +98,7 @@ class AuthService:
         self._vault = vault
         self._audit = audit
         self._settings = settings
+        self.throttle = LoginThrottle(settings.login_max_failures, settings.login_lockout_minutes)
 
     # ---- owner management (CLI) -------------------------------------------------------
 
@@ -155,6 +159,7 @@ class AuthService:
             user.failed_logins = 0
             user.lockouts = 0
             user.locked_until = None
+        self.throttle.reset()
         self._audit.record("user.unlock", "success", actor="cli", target=username)
 
     def reencrypt_totp(self) -> int:
@@ -177,75 +182,150 @@ class AuthService:
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> LoginResult:
-        """Check password and TOTP. Same error for every failure; lockout after N failures."""
+        """Check password and TOTP. Same error for every failure.
+
+        Lockout has two levels: the client IP after ``login_max_failures`` failures, and the
+        account after ``login_account_max_failures`` failures from all clients together.
+        Counters are updated with single SQL statements so parallel requests cannot skip
+        them, and the TOTP step is claimed atomically so a code works only once.
+        """
         name = username.strip().lower()
+        client = ip or "unknown"
         now = utcnow()
+        wait = self.throttle.wait_seconds(client, now)
+        if wait:
+            passwords.burn_time(password)
+            self._audit.record(
+                "auth.login", "locked", target=name, ip=ip, details={"scope": "client"}
+            )
+            raise AccountLockedError("too many failed attempts", retry_after=wait)
+
         with self._db.session() as session:
             user = session.scalar(select(User).where(User.username == name))
-            if user is None or not user.is_active:
-                passwords.burn_time(password)
-                self._fail(None, name, ip, "unknown_user")
-                raise AuthenticationError(GENERIC_LOGIN_ERROR)
-            if user.locked_until and user.locked_until > now:
-                passwords.burn_time(password)
-                wait = int((user.locked_until - now).total_seconds()) + 1
-                self._audit.record("auth.login", "locked", target=name, ip=ip)
-                raise AccountLockedError("account temporarily locked", retry_after=wait)
-            password_ok = passwords.verify_password(user.password_hash, password)
-            step = None
-            if password_ok and user.totp_secret_enc:
-                secret = self._vault.decrypt(user.totp_secret_enc)
-                step = totp.verify(secret, code, user.totp_last_step)
-            if not password_ok or step is None:
-                reason = "bad_password" if not password_ok else "bad_totp"
-                self._register_failure(user, now)
-                session.commit()
-                self._fail(user, name, ip, reason)
-                raise AuthenticationError(GENERIC_LOGIN_ERROR)
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active:
+            passwords.burn_time(password)
+            self._fail(None, name, ip, "unknown_user", now)
+            raise AuthenticationError(GENERIC_LOGIN_ERROR)
+        if user.locked_until and user.locked_until > now:
+            passwords.burn_time(password)
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            self._audit.record(
+                "auth.login", "locked", target=name, ip=ip, details={"scope": "account"}
+            )
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
 
-            if passwords.needs_rehash(user.password_hash):
-                user.password_hash = passwords.hash_password(password)
-            user.totp_last_step = step
-            user.failed_logins = 0
-            user.lockouts = 0
-            user.locked_until = None
-            user.last_login_at = now
-            token = secrets.token_urlsafe(32)
-            csrf = secrets.token_urlsafe(32)
-            expires = now + timedelta(hours=self._settings.session_absolute_hours)
-            session.add(
-                AuthSession(
-                    id=hash_token(token),
-                    user_id=user.id,
-                    expires_at=expires,
-                    csrf_token=csrf,
-                    ip=ip,
-                    user_agent=(user_agent or "")[:256] or None,
+        password_ok = passwords.verify_password(user.password_hash, password)
+        step = None
+        if password_ok and user.totp_secret_enc:
+            secret = self._vault.decrypt(user.totp_secret_enc)
+            step = totp.verify(secret, code, user.totp_last_step)
+        if not password_ok or step is None:
+            self._fail(user.id, name, ip, "bad_password" if not password_ok else "bad_totp", now)
+            raise AuthenticationError(GENERIC_LOGIN_ERROR)
+
+        token = secrets.token_urlsafe(32)
+        csrf = secrets.token_urlsafe(32)
+        expires = now + timedelta(hours=self._settings.session_absolute_hours)
+        values: dict[str, object] = {
+            "totp_last_step": step,
+            "failed_logins": 0,
+            "lockouts": 0,
+            "locked_until": None,
+            "last_login_at": now,
+        }
+        if passwords.needs_rehash(user.password_hash):
+            values["password_hash"] = passwords.hash_password(password)
+        with self._db.session() as session:
+            result = session.execute(
+                update(User)
+                .where(
+                    User.id == user.id,
+                    or_(User.totp_last_step.is_(None), User.totp_last_step < step),
+                    or_(User.locked_until.is_(None), User.locked_until <= now),
                 )
+                .values(**values)
+                .execution_options(synchronize_session=False)
             )
-            result = LoginResult(token, csrf, user.id, user.username, expires)
+            claimed = cast("CursorResult[Any]", result).rowcount
+            if claimed == 1:
+                self._purge_user_sessions(session, user.id, now)
+                session.add(
+                    AuthSession(
+                        id=hash_token(token),
+                        user_id=user.id,
+                        expires_at=expires,
+                        csrf_token=csrf,
+                        ip=ip,
+                        user_agent=(user_agent or "")[:256] or None,
+                    )
+                )
+        if claimed != 1:
+            # Another request used this TOTP step first, or the account was just locked.
+            self._fail(user.id, name, ip, "totp_replay", now)
+            raise AuthenticationError(GENERIC_LOGIN_ERROR)
+        self.throttle.success(client)
         self._audit.record("auth.login", "success", actor=name, ip=ip)
-        return result
+        return LoginResult(token, csrf, user.id, user.username, expires)
 
-    def _register_failure(self, user: User, now: datetime) -> None:
-        user.failed_logins += 1
-        if user.failed_logins >= self._settings.login_max_failures:
-            factor = 2 ** min(user.lockouts, MAX_LOCKOUT_EXPONENT)
-            user.locked_until = now + timedelta(
-                minutes=self._settings.login_lockout_minutes * factor
+    def _register_account_failure(self, user_id: int, now: datetime) -> bool:
+        """Atomically count an account-wide failure. Returns True if the account got locked."""
+        limit = self._settings.login_account_max_failures
+        with self._db.session() as session:
+            failed, lockouts = session.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(failed_logins=User.failed_logins + 1)
+                .returning(User.failed_logins, User.lockouts)
+                .execution_options(synchronize_session=False)
+            ).one()
+            if failed < limit:
+                return False
+            factor = 2 ** min(lockouts, MAX_LOCKOUT_EXPONENT)
+            session.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(
+                    failed_logins=0,
+                    lockouts=User.lockouts + 1,
+                    locked_until=now
+                    + timedelta(minutes=self._settings.login_lockout_minutes * factor),
+                )
+                .execution_options(synchronize_session=False)
             )
-            user.lockouts += 1
-            user.failed_logins = 0
+            return True
 
-    def _fail(self, user: User | None, name: str, ip: str | None, reason: str) -> None:
-        locked = bool(user and user.locked_until and user.locked_until > utcnow())
+    def _fail(
+        self, user_id: int | None, name: str, ip: str | None, reason: str, now: datetime
+    ) -> None:
+        client_locked = self.throttle.fail(ip or "unknown", now)
+        account_locked = (
+            self._register_account_failure(user_id, now) if user_id is not None else False
+        )
         self._audit.record(
             "auth.login",
             "failure",
             target=name,
             ip=ip,
-            details={"reason": reason, "locked": locked},
+            details={
+                "reason": reason,
+                "client_locked": client_locked,
+                "account_locked": account_locked,
+            },
         )
+
+    def _purge_user_sessions(self, session: Session, user_id: int, now: datetime) -> None:
+        idle_cutoff = now - timedelta(minutes=self._settings.session_idle_minutes)
+        for row in session.scalars(
+            select(AuthSession).where(
+                AuthSession.user_id == user_id,
+                (AuthSession.expires_at <= now)
+                | (AuthSession.revoked_at.is_not(None))
+                | (AuthSession.last_seen_at <= idle_cutoff),
+            )
+        ):
+            session.delete(row)
 
     def validate(self, token: str | None) -> SessionInfo:
         """Resolve a cookie value to a live session, enforcing idle and absolute timeouts."""
@@ -278,7 +358,7 @@ class AuthService:
         self._audit.record("auth.logout", "success", actor=actor, ip=ip)
 
     def purge_expired(self) -> int:
-        """Delete sessions that can no longer be used. Run from the scheduler (M4)."""
+        """Delete sessions that can no longer be used. Login also purges the user's own."""
         cutoff = utcnow()
         with self._db.session() as session:
             rows = session.scalars(
