@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Reminders and recurring jobs (EVE-037).
 
 The database is the source of truth. APScheduler (in-memory job store, asyncio executor)

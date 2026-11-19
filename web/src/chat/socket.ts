@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
 

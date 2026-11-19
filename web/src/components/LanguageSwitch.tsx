@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { useTranslation } from 'react-i18next';
 
 import { LANGUAGES, type Language, rememberLanguage } from '../i18n';

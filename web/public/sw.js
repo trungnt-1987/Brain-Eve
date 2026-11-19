@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 /* Eve service worker: shows Web Push notifications (EVE-039).
  * Payloads arrive encrypted (RFC 8291) and are decrypted by the browser. Only same-origin
  * paths are opened on click, so a payload cannot send the owner to another site. */

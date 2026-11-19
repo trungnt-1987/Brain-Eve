@@ -1,0 +1,16 @@
+# Daily backup of the Eve database and vault, then push to rclone crypt remotes.
+# Install with eve-backup.timer:
+#   sudo cp eve-backup.service eve-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now eve-backup.timer
+# Adjust WorkingDirectory to where the repository's deploy/ folder lives.
+[Unit]
+Description=Eve backup (archive + push)
+Requires=docker.service
+After=docker.service eve-compose.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/brain-eve/deploy
+# Remove "--push" if no EVE_BACKUP_REMOTES are configured yet.
+ExecStart=/usr/bin/docker compose exec -T eve-server eve backup create --push
+TimeoutStartSec=6h

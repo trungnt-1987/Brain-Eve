@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SessionInfo } from '../api';
 import { Workspace } from '../features/tasks/Workspace';
+import { BrainPage } from './BrainPage';
 import { ChatPage } from './ChatPage';
 
 interface Props {
@@ -11,15 +15,23 @@ interface Props {
 
 export function HomePage({ session, onSignOut }: Props) {
   const { t } = useTranslation();
+  const [view, setView] = useState<'work' | 'brain'>('work');
   return (
     <main className="home">
       <div className="home-bar">
-        <h1>{t('home.welcome', { username: session.username })}</h1>
+        <h1>{view === 'brain' ? t('brain.title') : t('home.welcome', { username: session.username })}</h1>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setView(view === 'brain' ? 'work' : 'brain')}
+        >
+          {view === 'brain' ? t('brain.back') : t('brain.open')}
+        </button>
         <button type="button" onClick={onSignOut}>
           {t('home.logout')}
         </button>
       </div>
-      <Workspace chat={<ChatPage />} />
+      {view === 'brain' ? <BrainPage /> : <Workspace chat={<ChatPage />} />}
     </main>
   );
 }

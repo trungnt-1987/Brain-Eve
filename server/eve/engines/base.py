@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Common engine interface (EVE-017): streaming, tool calls, cancellation and token counts.
 
 Every provider implements :meth:`Engine._stream`. Callers use :meth:`Engine.run`, which adds

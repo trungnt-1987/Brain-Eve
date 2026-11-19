@@ -8,8 +8,7 @@ dynamic = ["version"]
 description = "Brain Eve: a self-hosted AI assistant and second brain"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "MIT"
-license-files = ["../LICENSE"]
+license = "Apache-2.0"
 authors = [{ name = "Ngô Thành Trung" }]
 classifiers = [
   "Private :: Do Not Upload",
@@ -31,6 +30,7 @@ dependencies = [
   "anthropic>=2.10,<3",
   "apscheduler>=3.11,<4",
   "tzdata>=2024.1",
+  "pyyaml>=6.0.2,<7",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +44,7 @@ dev = [
   "mypy>=1.13",
   "bandit[toml]>=1.8",
   "pip-licenses>=5.0",
+  "types-PyYAML>=6.0",
 ]
 
 [project.scripts]
