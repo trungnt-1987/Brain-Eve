@@ -47,9 +47,9 @@ Nếu mở trình duyệt bằng địa chỉ không có trong danh sách, trang
 ## 3. Tạo thư mục dữ liệu và khoá
 
 ```bash
-mkdir -p volumes/data volumes/keys
+mkdir -p volumes/data volumes/keys volumes/backups
 sudo chown -R 10001:10001 volumes      # UID của user "eve" trong container
-sudo chmod 700 volumes/keys
+sudo chmod 700 volumes/keys volumes/backups
 ```
 
 ## 4. Build image và tạo khoá chủ

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """HTTP protections: Host allow-list (DNS rebinding), Origin check (CSRF), security
 headers and rate limiting (ISO 27001 A.8.26, A.8.28, SEC-04).
 

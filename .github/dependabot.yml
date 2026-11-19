@@ -1,6 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: pip
+    cooldown:
+      default-days: 7
     directory: /server
     schedule:
       interval: weekly
@@ -16,6 +18,10 @@ updates:
         dependency-type: development
 
   - package-ecosystem: github-actions
+
+    cooldown:
+
+      default-days: 7
     directory: /
     schedule:
       interval: weekly
@@ -27,6 +33,10 @@ updates:
       prefix: "ci"
 
   - package-ecosystem: npm
+
+    cooldown:
+
+      default-days: 7
     directory: /web
     schedule:
       interval: weekly
@@ -42,6 +52,10 @@ updates:
         dependency-type: development
 
   - package-ecosystem: docker
+
+    cooldown:
+
+      default-days: 7
     directories: [/server, /web]
     schedule:
       interval: weekly

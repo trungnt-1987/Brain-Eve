@@ -1,7 +1,7 @@
 # Đặc tả MCP Hub, plugin và công cụ (EVE-025..030)
 
 Bổ sung cho mục 3 và 4 của `dac-ta-hanh-vi.md`; trả lời hai câu cần xác minh MCP-09 và PLG-05
-bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR 0006.
+bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR 0010.
 
 ## 1. Mức quyền và chế độ
 

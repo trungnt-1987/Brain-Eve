@@ -11,5 +11,6 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0003](0003-viet-moi-thay-vi-chep-ban-mau.md) | Viết mới thay vì chép bản mẫu | Chấp nhận |
 | [0004](0004-xac-thuc-phien-va-bao-ve-web.md) | Xác thực, phiên và bảo vệ web | Chấp nhận |
 | [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
-| [0006](0006-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |
+| [0006](0006-vault-git-va-sao-luu.md) | Vault git và sao lưu bằng tệp lưu trữ + rclone crypt | Đề xuất |
 | [0007](0007-viec-nen-nhac-hen-kanban-inbox-webhook.md) | Việc nền: nhắc hẹn, Kanban, Hộp thư, đẩy, webhook | Chấp nhận |
+| [0010](0010-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |

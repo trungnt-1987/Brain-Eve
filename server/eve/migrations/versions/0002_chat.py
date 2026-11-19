@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """chat: conversations, messages and the FTS5 search index
 
 Revision ID: 0002_chat

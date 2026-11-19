@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """FastAPI application factory."""
 
 from __future__ import annotations
@@ -13,10 +15,11 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.brain.routes import router as brain_router
 from eve.chat.routes import router as chat_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
-from eve.core.errors import install_error_handlers
+from eve.core.errors import EveError, install_error_handlers
 from eve.core.log import configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.mcp.routes import router as mcp_router
@@ -34,6 +37,11 @@ def create_fastapi(state: AppState) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("eve started", extra={"version": __version__, "env": settings.env.value})
+        try:
+            if state.brain.init():
+                logger.info("vault initialised", extra={"path": str(state.brain.root)})
+        except EveError as exc:
+            logger.warning("vault not ready: %s", exc.message)
         mcp_refresh = asyncio.create_task(state.tooling.servers.refresh_all())
         await state.jobs.start()
         yield
@@ -73,6 +81,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
+    app.include_router(brain_router)
     app.include_router(chat_router)
     app.include_router(mcp_router)
     app.include_router(jobs_router)

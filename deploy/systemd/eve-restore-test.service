@@ -1,0 +1,12 @@
+# Monthly restore test of the newest backup archive (EVE-036). Read-only for live data.
+# Check the result: journalctl -u eve-restore-test --since -1d
+[Unit]
+Description=Eve restore test
+Requires=docker.service
+After=docker.service eve-compose.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/brain-eve/deploy
+ExecStart=/usr/bin/docker compose exec -T eve-server eve backup restore-test
+TimeoutStartSec=1h

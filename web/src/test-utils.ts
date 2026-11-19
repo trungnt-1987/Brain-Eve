@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Shared test doubles: URL-routed fetch and a scriptable WebSocket.
 import { vi } from 'vitest';
 
