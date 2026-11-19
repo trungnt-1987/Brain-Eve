@@ -1,0 +1,24 @@
+{
+  "app": { "name": "Eve", "tagline": "Trợ lý AI và bộ não thứ hai của anh" },
+  "login": {
+    "title": "Đăng nhập",
+    "username": "Tên đăng nhập",
+    "password": "Mật khẩu",
+    "totp": "Mã xác thực 2 lớp (6 số)",
+    "submit": "Đăng nhập",
+    "submitting": "Đang đăng nhập…",
+    "error": {
+      "unauthenticated": "Sai tên đăng nhập, mật khẩu hoặc mã xác thực.",
+      "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+      "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+      "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
+      "generic": "Không đăng nhập được. Vui lòng thử lại."
+    }
+  },
+  "home": {
+    "welcome": "Xin chào, {{username}}",
+    "placeholder": "Khung giao diện đã sẵn sàng. Trò chuyện, vault và cài đặt sẽ có ở các mốc sau.",
+    "logout": "Đăng xuất"
+  },
+  "common": { "loading": "Đang tải…", "language": "Ngôn ngữ" }
+}

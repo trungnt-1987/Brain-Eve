@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.security.web import (
+    RateLimiter,
+    client_ip,
+    host_allowed,
+    host_without_port,
+    origin_of,
+)
+from eve.state import AppState
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("localhost:8000", "localhost"),
+        ("[::1]:8000", "::1"),
+        ("::1", "::1"),
+        ("EVE.Example.com", "eve.example.com"),
+    ],
+)
+def test_host_without_port(host: str, expected: str) -> None:
+    assert host_without_port(host) == expected
+
+
+def test_host_allowed_rules() -> None:
+    allowed = ["localhost", "*.example.com"]
+    assert host_allowed("localhost:5173", allowed)
+    assert host_allowed("eve.example.com", allowed)
+    assert not host_allowed("example.com", allowed)
+    assert not host_allowed("evil.com", allowed)
+    assert not host_allowed("", allowed)
+    assert host_allowed("anything", ["*"])
+
+
+def test_origin_of() -> None:
+    assert origin_of("https://Eve.example.com/path?q=1") == "https://eve.example.com"
+    assert origin_of("javascript:alert(1)") is None
+
+
+def test_client_ip_trusts_header_only_when_configured() -> None:
+    scope = {"client": ("10.0.0.1", 1), "headers": [(b"cf-connecting-ip", b"1.2.3.4, 5.6.7.8")]}
+    assert client_ip(scope, None) == "10.0.0.1"
+    assert client_ip(scope, "CF-Connecting-IP") == "1.2.3.4"
+    assert client_ip({"headers": []}, None) == "unknown"
+
+
+def test_rate_limiter_window() -> None:
+    limiter = RateLimiter(limit=2, window_seconds=10)
+    assert limiter.hit("a", now=0) == 0
+    assert limiter.hit("a", now=1) == 0
+    assert limiter.hit("a", now=2) == 8
+    assert limiter.hit("b", now=2) == 0
+    assert limiter.hit("a", now=10.5) == 0
+    limiter._prune(100)
+    assert not limiter._hits
+    limiter.hit("c", now=1)
+    limiter.reset()
+    assert not limiter._hits
+
+
+def test_dns_rebinding_host_rejected(client: TestClient) -> None:
+    response = client.get("/api/health", headers={"Host": "attacker.example"})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_host"
+
+
+def test_origin_required_for_post(client: TestClient) -> None:
+    body = {"username": "x", "password": "y", "totp": "000000"}
+    bad = client.post("/api/auth/login", json=body, headers={"Origin": "https://evil.example"})
+    assert bad.status_code == 403
+    assert bad.json()["error"]["code"] == "csrf_origin"
+    client.headers.pop("Origin")
+    assert client.post("/api/auth/login", json=body).status_code == 403
+    referer = client.post(
+        "/api/auth/login", json=body, headers={"Referer": "http://localhost:5173/login"}
+    )
+    assert referer.status_code == 401
+
+
+def test_webhooks_are_exempt_from_origin(client: TestClient) -> None:
+    client.headers.pop("Origin")
+    assert client.post("/webhooks/telegram").status_code == 404
+
+
+def test_security_headers(client: TestClient) -> None:
+    response = client.get("/api/health")
+    assert response.json()["status"] == "ok"
+    headers = response.headers
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-robots-tag"].startswith("noindex")
+    assert "strict-transport-security" not in headers
+    assert "x-request-id" in headers
+
+
+def test_api_rate_limit(client: TestClient, state: AppState) -> None:
+    state.api_limiter.limit = 3
+    state.api_limiter.reset()
+    codes = [client.get("/api/health").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+
+
+def test_websocket_checks(client: TestClient) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws", headers={"Origin": "https://evil.example"}),
+    ):
+        pass
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws", headers={"Host": "evil.example"}),
+    ):
+        pass

@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "brain-eve"
+dynamic = ["version"]
+description = "Brain Eve: a self-hosted AI assistant and second brain"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["../LICENSE"]
+authors = [{ name = "Ngô Thành Trung" }]
+classifiers = [
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9,<3",
+  "pydantic-settings>=2.6,<3",
+  "sqlalchemy>=2.0.36,<3",
+  "alembic>=1.14,<2",
+  "argon2-cffi>=23.1",
+  "pyotp>=2.9,<3",
+  "cryptography>=44",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "httpx>=0.27",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "bandit[toml]>=1.8",
+  "pip-licenses>=5.0",
+]
+
+[project.scripts]
+eve = "eve.__main__:main"
+
+[tool.hatch.version]
+path = "eve/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["eve"]
+artifacts = ["eve/migrations/script.py.mako"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "N", "C4", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"eve/migrations/versions/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["eve", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --cov=eve --cov-report=term-missing --cov-fail-under=70"
+
+[tool.coverage.run]
+branch = true
+
+[tool.bandit]
+exclude_dirs = ["tests"]

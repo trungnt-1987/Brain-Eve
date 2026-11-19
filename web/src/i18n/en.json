@@ -1,0 +1,24 @@
+{
+  "app": { "name": "Eve", "tagline": "Your AI assistant and second brain" },
+  "login": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "totp": "Two-factor code (6 digits)",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "error": {
+      "unauthenticated": "Wrong username, password or code.",
+      "account_locked": "Account locked after too many failed attempts. Try again in {{minutes}} min.",
+      "rate_limited": "Too many attempts. Please wait a moment.",
+      "csrf_origin": "This page was opened from an address that is not allowed.",
+      "generic": "Could not sign in. Please try again."
+    }
+  },
+  "home": {
+    "welcome": "Hello, {{username}}",
+    "placeholder": "The shell is ready. Chat, vault and settings arrive in later milestones.",
+    "logout": "Sign out"
+  },
+  "common": { "loading": "Loading…", "language": "Language" }
+}

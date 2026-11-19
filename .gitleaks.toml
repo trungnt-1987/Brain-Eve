@@ -1,0 +1,11 @@
+# Gitleaks configuration for Brain Eve: default rules plus project allowlist.
+title = "Brain Eve gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation placeholders and license texts"
+paths = [
+  '''^licenses/''',
+]
