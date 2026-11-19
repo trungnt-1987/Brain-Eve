@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """channels: messaging channel switches, webhook path tokens and owner binding
 
 Revision ID: 0006_channels

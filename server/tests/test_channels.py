@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Messaging channels: adapters, owner pairing, webhook security and the chat round trip."""
 
 from __future__ import annotations
@@ -391,17 +393,21 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     assert views["telegram"].webhook_url is None
     with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
         state.channels.set_enabled("telegram", True, actor="t")
-    with pytest.raises(ChannelError, match="N5"):
+    assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
         state.channels.set_enabled("zalo_personal", True, actor="t")
-    with pytest.raises(ChannelError, match="N5"):
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
         state.channels.start_pairing("zalo_personal", actor="t")
-    with pytest.raises(ChannelError, match="N5"):
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
         asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
-    with pytest.raises(ChannelError, match="N5"):
-        asyncio.run(state.channels.adapter("zalo_personal").send("x", "y"))
-    personal = state.channels.adapter("zalo_personal")
-    assert not personal.verify(b"", {}, 0)
-    assert personal.parse(b"") == []
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+        asyncio.run(state.channels.login("zalo_personal", actor="t"))
+    with pytest.raises(ChannelError, match="no login session"):
+        state.channels.session("telegram")
+    with pytest.raises(ChannelError, match="no login session"):
+        asyncio.run(state.channels.login("telegram", actor="t"))
+    with pytest.raises(ChannelError, match="no login session"):
+        asyncio.run(state.channels.logout("telegram", actor="t"))
     assert state.channels.set_enabled("telegram", False, actor="t").enabled is False
 
 
@@ -607,7 +613,7 @@ def test_cli_channel_commands(
     out = capsys.readouterr().out
     assert "missing: channel.telegram.bot_token" in out
     assert "zalo_personal" in out
-    assert "not available" in out
+    assert "off (config)" in out
     monkeypatch.setattr("getpass.getpass", lambda _: "123:abc")
     assert cli.main(["secret", "set", "channel.telegram.bot_token"]) == 0
     assert cli.main(["channel", "enable", "telegram"]) == 0

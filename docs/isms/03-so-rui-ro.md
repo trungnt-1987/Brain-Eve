@@ -7,7 +7,7 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | Mã | Rủi ro | Tài sản | K | T | Mức | Xử lý | Biện pháp | Kiểm soát | Đầu việc | Còn lại (K×T) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | R01 | Phạm vi v0.0.0 lớn, kéo dài | TS01 | 4 | 3 | 12 | Giảm thiểu | 9 mốc, tag alpha mỗi mốc, ưu tiên mức Cao | 5.8 | Mọi mốc | 3×3=9 |
-| R02 | Tài khoản Zalo cá nhân bị khoá (zca-js không chính thức) | TS07 | 3 | 4 | 12 | Giảm thiểu | Mặc định tắt; tài khoản phụ; giới hạn tần suất; cảnh báo khi bật | 5.31 | EVE-051 | 2×3=6 |
+| R02 | Tài khoản Zalo cá nhân bị khoá (zca-js không chính thức) | TS07 | 3 | 4 | 12 | Giảm thiểu | [Đã xác nhận N5] Mặc định tắt, cần 2 cờ ENABLED + ACCEPT_RISK; chỉ tài khoản phụ; chỉ đọc tin chữ 1:1; chỉ trả lời người đã nhắn trong 24 giờ; tối thiểu 3 giây/tin, tối đa 60 tin/giờ; cảnh báo khi bật; sidecar tách container | 5.31 | EVE-051 | 2×3=6 |
 | R03 | Lẫn mã bản mẫu không ghi nguồn | TS01, TS14 | 2 | 4 | 8 | Giảm thiểu | ADR 0003 viết mới; REUSED-CODE; mục kiểm tra trong mẫu PR | 5.32 | EVE-005, EVE-057 | 1×4=4 |
 | R04 | Không tuân thủ Apache-2.0 của harness2 | TS14 | 2 | 4 | 8 | Giảm thiểu | Vendor nguyên văn; giữ LICENSE; ghi NOTICES | 5.32 | EVE-041 | 1×4=4 |
 | R05 | Lộ khoá API, token kênh, cookie Zalo | TS05–TS08 | 2 | 5 | 10 | Giảm thiểu | Fernet; khoá chủ tách riêng; gitleaks trong CI; không log bí mật | 8.24, 8.12 | EVE-009, EVE-013 | 1×5=5 |
@@ -40,4 +40,4 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | R53 | Prompt injection qua nội dung chuyển tiếp vào kênh | TS03, TS04 | 3 | 3 | 9 | Giảm thiểu | Không có công cụ ghi/xoá trên kênh mặc định; mọi lần gọi công cụ vào audit | 8.28 | EVE-046 | 2×2=4 |
 | R54 | Phát lại hoặc gửi lại webhook gây trả lời trùng | TS03 | 3 | 2 | 6 | Giảm thiểu | Nhớ mã tin 24 giờ; Zalo OA kiểm thời gian ký 10 phút | 8.20 | EVE-046, EVE-049 | 1×2=2 |
 | R55 | Token tunnel Cloudflare bị lộ, kẻ gian dựng tunnel giả | TS13, TS50 | 2 | 4 | 8 | Giảm thiểu | Tệp `cloudflared.env` chmod 600, ngoài git; xoay token trong Zero Trust khi nghi lộ; Access bảo vệ giao diện web | 8.24, 5.23 | EVE-052 | 1×4=4 |
-
+| R56 | Lộ bí mật dùng chung Eve ⇄ sidecar Zalo, kẻ gian giả sự kiện hoặc gửi tin qua sidecar | TS07, TS51 | 2 | 4 | 8 | Giảm thiểu | Bí mật ≥ 32 ký tự trong kho Fernet và tệp env chmod 600; sidecar chỉ ở mạng Docker nội bộ, không publish port; ký HMAC 2 chiều, cửa sổ 5 phút, chống phát lại; sidecar chỉ gửi tới người đã nhắn trong 24 giờ | 8.20, 8.24 | EVE-051 | 1×4=4 |

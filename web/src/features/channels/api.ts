@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Client for /api/channels (EVE-046..052). Tokens are never sent to or shown in the browser:
 // they are set on the server with `eve secret set`.
 
@@ -7,6 +9,7 @@ export interface ChannelInfo {
   id: string;
   label: string;
   available: boolean;
+  unavailable_reason: string;
   enabled: boolean;
   auto_webhook: boolean;
   missing_secrets: string[];
@@ -50,4 +53,24 @@ export function registerWebhook(id: string): Promise<ChannelInfo> {
 
 export function rotatePath(id: string): Promise<ChannelInfo> {
   return request<ChannelInfo>('POST', `${base(id)}/rotate-path`);
+}
+
+export interface ChannelSession {
+  state: 'unknown' | 'logged_out' | 'qr' | 'scanned' | 'logged_in';
+  qr?: string | null;
+  reason?: string | null;
+  display_name?: string | null;
+  updated_at: string | null;
+}
+
+export function getSession(id: string): Promise<ChannelSession> {
+  return request<ChannelSession>('GET', `${base(id)}/session`);
+}
+
+export function loginChannel(id: string): Promise<ChannelSession> {
+  return request<ChannelSession>('POST', `${base(id)}/login`);
+}
+
+export function logoutChannel(id: string): Promise<ChannelSession> {
+  return request<ChannelSession>('POST', `${base(id)}/logout`);
 }

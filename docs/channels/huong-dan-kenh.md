@@ -90,10 +90,10 @@ Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong 
 Eve chỉ phục vụ anh. [Nhận định] Có thể không cần App Review nếu chỉ anh dùng; xác nhận khi làm
 EVE-067.
 
-## 5. Zalo cá nhân (EVE-051)
+## 5. Zalo cá nhân (EVE-051, việc của anh: EVE-070)
 
-Chưa bật được: chờ anh trả lời câu **N5** (biện pháp an toàn khi dùng API không chính thức).
-`eve channel list` hiện `not available`.
+Dùng API không chính thức, mặc định tắt. Làm theo [zalo-ca-nhan.md](zalo-ca-nhan.md): cần tài
+khoản Zalo phụ, 2 cờ cấu hình, container sidecar và đăng nhập bằng mã QR trên giao diện web.
 
 ## Vận hành và an toàn
 

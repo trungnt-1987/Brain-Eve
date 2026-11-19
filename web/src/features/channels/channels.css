@@ -17,3 +17,15 @@
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
+.channel .warning {
+  color: var(--error);
+  font-weight: 600;
+}
+.zalo-session figure {
+  margin: 0.5rem 0;
+}
+.zalo-session img {
+  background: #fff;
+  padding: 8px;
+  border-radius: 4px;
+}

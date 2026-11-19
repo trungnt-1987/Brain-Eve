@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Zalo Bot Platform adapter, official API (EVE-048).
 
 The Zalo Bot API is shaped like Telegram's: ``/bot<token>/<method>``, a ``setWebhook`` with a

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Common pieces of every messaging channel adapter (EVE-046).
 
 An adapter knows one platform: how to verify that a webhook call really comes from it, how
@@ -119,8 +121,10 @@ class ChannelAdapter(ABC):
     required_secrets: ClassVar[tuple[str, ...]] = ()
     #: Whether Eve can register its webhook URL with the platform by API.
     auto_webhook: ClassVar[bool] = False
-    #: False for adapters that exist only as an interface (Zalo personal, waiting on N5).
-    available: ClassVar[bool] = True
+    #: False when the channel is switched off by configuration (Zalo personal by default).
+    available: bool = True
+    #: Why the channel is unavailable, shown to the owner.
+    unavailable_reason: str = ""
 
     def __init__(
         self,
@@ -180,6 +184,18 @@ class ChannelAdapter(ABC):
         """Answer a platform's GET verification request, or None to refuse."""
         return None
 
+    def session(self) -> dict[str, Any]:
+        """Login state of channels that hold their own session (Zalo personal)."""
+        raise ChannelError(f"{self.label} has no login session")
+
+    async def login(self) -> None:
+        """Start an interactive login (Zalo personal QR)."""
+        raise ChannelError(f"{self.label} has no login session")
+
+    async def logout(self) -> None:
+        """End the channel's own login session."""
+        raise ChannelError(f"{self.label} has no login session")
+
     async def register_webhook(self, url: str) -> None:
         """Tell the platform where to send updates (only if ``auto_webhook``)."""
         raise ChannelError(f"{self.label}: set the webhook URL in the platform's console")
@@ -201,6 +217,7 @@ class ChannelAdapter(ABC):
         url: str,
         *,
         json_body: Any = None,
+        content: bytes | None = None,
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         action: str = "request",
@@ -209,7 +226,7 @@ class ChannelAdapter(ABC):
         try:
             async with self.client() as client:
                 response = await client.request(
-                    method, url, json=json_body, data=data, headers=headers
+                    method, url, json=json_body, content=content, data=data, headers=headers
                 )
         except httpx.HTTPError as exc:
             logger.warning(

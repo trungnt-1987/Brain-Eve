@@ -69,6 +69,32 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
+  # Off unless started with:  docker compose --profile zalo-personal up -d
+  # and EVE_ZALO_PERSONAL_ENABLED=true + EVE_ZALO_PERSONAL_ACCEPT_RISK=true in .env.
+  # Settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
+  zalo-personal:
+    build:
+      context: ..
+      dockerfile: sidecars/zalo-personal/Dockerfile
+    image: eve-zalo-personal:${EVE_IMAGE_TAG:-local}
+    profiles: [zalo-personal]
+    restart: unless-stopped
+    env_file:
+      - path: zalo-personal.env
+        required: false
+    environment:
+      EVE_URL: http://eve-server:8000
+      DATA_DIR: /data
+    volumes:
+      - ${EVE_ZALO_DATA_PATH:-./volumes/zalo-personal}:/data
+    # internal: Eve <-> sidecar only. egress: connection to Zalo. No published port.
+    networks: [internal, egress]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
 networks:
   internal:
     internal: true

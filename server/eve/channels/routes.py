@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Channel endpoints (EVE-046..052).
 
 Public (exempt from the browser Origin check, protected by path token + platform signature,
@@ -39,6 +41,7 @@ class ChannelOut(BaseModel):
     id: str
     label: str
     available: bool
+    unavailable_reason: str
     enabled: bool
     auto_webhook: bool
     missing_secrets: list[str]
@@ -106,6 +109,22 @@ def rotate_path(channel_id: str, state: StateDep, info: SessionDep) -> ChannelOu
 async def register_webhook(channel_id: str, state: StateDep, info: SessionDep) -> ChannelOut:
     """Register the webhook with the platform (Telegram, Zalo Bot)."""
     return ChannelOut.of(await state.channels.register_webhook(channel_id, actor=info.username))
+
+
+@router.get("/api/channels/{channel_id}/session")
+def channel_session(channel_id: str, state: StateDep, _: SessionDep) -> dict[str, object]:
+    """Login state; for Zalo personal it includes the QR image while a login runs."""
+    return state.channels.session(channel_id)
+
+
+@router.post("/api/channels/{channel_id}/login")
+async def channel_login(channel_id: str, state: StateDep, info: SessionDep) -> dict[str, object]:
+    return await state.channels.login(channel_id, actor=info.username)
+
+
+@router.post("/api/channels/{channel_id}/logout")
+async def channel_logout(channel_id: str, state: StateDep, info: SessionDep) -> dict[str, object]:
+    return await state.channels.logout(channel_id, actor=info.username)
 
 
 # -- public webhooks -------------------------------------------------------------------------

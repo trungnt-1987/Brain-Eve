@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Table of messaging channels (migration 0006_channels)."""
 
 from __future__ import annotations

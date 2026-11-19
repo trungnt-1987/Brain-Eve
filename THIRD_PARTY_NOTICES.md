@@ -23,3 +23,8 @@ removed. Per-file details are recorded in `REUSED-CODE.md`.
 - Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style) and the
   security-audit skill (MIT), because the voice and security-audit features
   are out of scope for Brain Eve.
+- Not copied into the repository, installed from npm at image build time:
+  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
+  client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,
+  WTFPL OR MIT). CI checks their licenses; the sidecar image keeps each
+  package's own license file under `node_modules/`.

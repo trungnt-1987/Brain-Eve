@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +14,7 @@ const TELEGRAM = {
   id: 'telegram',
   label: 'Telegram',
   available: true,
+  unavailable_reason: '',
   enabled: false,
   auto_webhook: true,
   missing_secrets: ['channel.telegram.bot_token'],
@@ -30,6 +33,7 @@ const PERSONAL = {
   id: 'zalo_personal',
   label: 'Zalo cá nhân',
   available: false,
+  unavailable_reason: 'set EVE_ZALO_PERSONAL_ENABLED',
   auto_webhook: false,
   missing_secrets: [],
 };
@@ -71,7 +75,7 @@ describe('ChannelsPanel', () => {
     expect(within(card).getByText('channel.telegram.bot_token')).toBeInTheDocument();
     expect(within(card).getByText(/Chưa đặt EVE_PUBLIC_URL/)).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Đăng ký webhook' })).toBeDisabled();
-    expect(screen.getByText('Chưa có (chờ câu N5)')).toBeInTheDocument();
+    expect(screen.getByText(/Đang tắt trong cấu hình máy chủ: set EVE_ZALO_PERSONAL_ENABLED/)).toBeInTheDocument();
 
     await user.click(within(card).getByRole('button', { name: 'Lấy mã ghép' }));
     expect(await screen.findByText('/pair K7M2QX9A')).toBeInTheDocument();

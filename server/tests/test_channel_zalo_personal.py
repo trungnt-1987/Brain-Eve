@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Zalo personal channel: sidecar signatures both ways, session/QR state, safeguards."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from eve import __main__ as cli
+from eve.channels.base import ChannelSendError
+from eve.channels.service import PAIRED_TEXT, ChannelService
+from eve.channels.zalo_personal import ZaloPersonalAdapter, sign_eve
+from eve.core.config import Settings, get_settings
+from eve.state import AppState
+from tests.conftest import login
+from tests.fakes import FakeEngine
+
+SECRET = "s" * 64
+QR = "data:image/png;base64," + "iVBORw0KGgo" * 3
+
+
+class Sidecar:
+    """Fake sidecar control API that checks Eve's signature."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.answer: dict[str, Any] = {"status": "sent"}
+        self.transport = httpx.MockTransport(self.handle)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        stamp = int(request.headers["x-eve-timestamp"])
+        expected = sign_eve(SECRET, stamp, request.content)
+        assert request.headers["x-eve-signature"] == expected
+        assert request.url.host == "zalo-personal"
+        body = json.loads(request.content)
+        assert len(body.pop("nonce")) == 16
+        self.calls.append((request.url.path, body))
+        return httpx.Response(200, json=self.answer)
+
+
+@pytest.fixture
+def enabled(state: AppState) -> tuple[AppState, Sidecar]:
+    """Rebuild the channel service with Zalo personal switched on."""
+    settings = state.settings.model_copy(
+        update={"zalo_personal_enabled": True, "zalo_personal_accept_risk": True}
+    )
+    sidecar = Sidecar()
+    state.channels = ChannelService(
+        state.db, state.secrets, state.audit, state.chat, settings, transport=sidecar.transport
+    )
+    state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET)
+    return state, sidecar
+
+
+def event(client: TestClient, path: str, payload: dict[str, Any], **kw: Any) -> int:
+    body = json.dumps(payload).encode()
+    stamp = kw.get("stamp", int(time.time()))
+    headers = {
+        "X-Eve-Timestamp": str(stamp),
+        "X-Eve-Signature": kw.get("signature", sign_eve(kw.get("secret", SECRET), stamp, body)),
+        "Content-Type": "application/json",
+    }
+    return client.post(path, content=body, headers=headers).status_code
+
+
+def message(msg_id: str, text: str | None, sender: str = "u1") -> dict[str, Any]:
+    return {
+        "type": "message",
+        "msg_id": msg_id,
+        "sender_id": sender,
+        "sender_name": "Trung",
+        "thread_id": sender,
+        "text": text,
+    }
+
+
+def test_off_by_default_needs_both_flags(state: AppState) -> None:
+    adapter = state.channels.adapter("zalo_personal")
+    assert not adapter.available
+    half = state.settings.model_copy(update={"zalo_personal_enabled": True})
+    assert not ZaloPersonalAdapter(state.secrets, half).available
+    both = half.model_copy(update={"zalo_personal_accept_risk": True})
+    assert ZaloPersonalAdapter(state.secrets, both).available
+    with pytest.raises(ValueError, match="zalo_personal_url"):
+        Settings(zalo_personal_url="http://user@evil/x")
+
+
+def test_verify_signature_window_and_replay(enabled: tuple[AppState, Sidecar]) -> None:
+    state, _ = enabled
+    adapter = state.channels.adapter("zalo_personal")
+    body = b'{"type":"status","state":"qr"}'
+    now = time.time()
+    stamp = int(now)
+    good = {"x-eve-timestamp": str(stamp), "x-eve-signature": sign_eve(SECRET, stamp, body)}
+    assert adapter.verify(body, good, now)
+    assert not adapter.verify(body, good, now), "replay"
+    old = stamp - 600
+    stale = {"x-eve-timestamp": str(old), "x-eve-signature": sign_eve(SECRET, old, body)}
+    assert not adapter.verify(body, stale, now)
+    assert not adapter.verify(body, {"x-eve-timestamp": "x", "x-eve-signature": "v1=0"}, now)
+    state.secrets.delete("channel.zalo_personal.sidecar_secret")
+    assert not adapter.verify(body, good, now)
+
+
+def test_status_events_and_qr(enabled: tuple[AppState, Sidecar], client: TestClient) -> None:
+    state, sidecar = enabled
+    path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
+    assert state.channels.session("zalo_personal")["state"] == "unknown"
+    assert event(client, path, {"type": "status", "state": "qr", "qr": QR}) == 200
+    session = state.channels.session("zalo_personal")
+    assert session["state"] == "qr"
+    assert session["qr"] == QR
+    bad = {"type": "status", "state": "qr", "qr": "javascript:alert(1)", "reason": "<b>"}
+    assert event(client, path, bad) == 200
+    session = state.channels.session("zalo_personal")
+    assert session["qr"] is None
+    assert session["reason"] is None
+    assert event(client, path, {"type": "status", "state": "hacked"}) == 200
+    assert state.channels.session("zalo_personal")["state"] == "unknown"
+    assert event(client, path, {"type": "status", "state": "logged_in"}, secret="x" * 64) == 401
+    assert event(client, path, {"type": "other"}) == 200
+    assert event(client, path, [1]) == 200  # type: ignore[arg-type]
+    asyncio.run(state.channels.login("zalo_personal", actor="t"))
+    asyncio.run(state.channels.logout("zalo_personal", actor="t"))
+    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+
+
+def test_owner_round_trip_through_sidecar(
+    enabled: tuple[AppState, Sidecar], client: TestClient
+) -> None:
+    state, sidecar = enabled
+    engine = FakeEngine(["Dạ ", "anh"])
+    state.chat.registry.override(state.settings.engine_default, lambda: engine)
+    state.auth.create_owner("trung", "correct horse battery staple")
+    path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
+    code = state.channels.start_pairing("zalo_personal", actor="t").code
+    assert event(client, path, message("m1", f"/pair {code}")) == 200
+    assert sidecar.calls[-1] == ("/send", {"thread_id": "u1", "text": PAIRED_TEXT})
+    assert event(client, path, message("m2", "chào Eve")) == 200
+    assert sidecar.calls[-1] == ("/send", {"thread_id": "u1", "text": "Dạ anh"})
+    sent = len(sidecar.calls)
+    assert event(client, path, message("m3", "tôi là người lạ", sender="u2")) == 200
+    assert len(sidecar.calls) == sent
+    sidecar.answer = {"error": "not_allowed"}
+    adapter = state.channels.adapter("zalo_personal")
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.send("u1", "x"))
+
+
+def test_session_api_and_cli(
+    enabled: tuple[AppState, Sidecar], client: TestClient, owner_secret: str
+) -> None:
+    _, sidecar = enabled
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    response = client.post("/api/channels/zalo_personal/login", headers=headers)
+    assert response.status_code == 200, response.text
+    assert client.get("/api/channels/zalo_personal/session").json()["state"] == "unknown"
+    assert client.post("/api/channels/zalo_personal/logout", headers=headers).status_code == 200
+    assert client.get("/api/channels/telegram/session").status_code == 400
+    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+
+
+def test_cli_login_and_enable_warning(
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EVE_ZALO_PERSONAL_ENABLED", "true")
+    monkeypatch.setenv("EVE_ZALO_PERSONAL_ACCEPT_RISK", "true")
+    get_settings.cache_clear()
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    monkeypatch.setattr("getpass.getpass", lambda _: SECRET)
+    assert cli.main(["secret", "set", "channel.zalo_personal.sidecar_secret"]) == 0
+    assert cli.main(["channel", "enable", "zalo_personal"]) == 0
+    assert "WARNING" in capsys.readouterr().out
+    sidecar = Sidecar()
+    original = ZaloPersonalAdapter.client
+
+    def patched(self: ZaloPersonalAdapter) -> httpx.AsyncClient:
+        self._transport = sidecar.transport
+        return original(self)
+
+    monkeypatch.setattr(ZaloPersonalAdapter, "client", patched)
+    assert cli.main(["channel", "login", "zalo_personal"]) == 0
+    assert "scan the QR" in capsys.readouterr().out
+    assert cli.main(["channel", "logout", "zalo_personal"]) == 0
+    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+    get_settings.cache_clear()

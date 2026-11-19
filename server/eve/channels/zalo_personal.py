@@ -1,34 +1,149 @@
-"""Zalo personal account: interface only (EVE-051, waiting on decision N5).
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Zalo personal account through the Node.js sidecar (EVE-051, decision N5, risk R02).
 
-The plan uses a Node.js sidecar around an unofficial client library, which can get the Zalo
-account locked (risk R02). Until the owner confirms the safeguards in question N5, this
-adapter exists only so the channel list, CLI and API know the channel; it cannot be enabled
-and sends nothing. The sidecar will plug in by implementing ``verify``/``parse``/``send``
-(``send`` over the sidecar's local MCP stdio connection, not over the internet).
+The sidecar (``sidecars/zalo-personal``) runs the unofficial Zalo client on the private Docker
+network. It is the only part that talks to Zalo; Eve never holds the Zalo cookies.
+
+* Sidecar → Eve: signed events on the normal channel webhook
+  ``/webhooks/ch/zalo_personal/<path token>``: ``{"type": "message", ...}`` for a private text
+  and ``{"type": "status", "state": ...}`` for login progress (including the QR image).
+* Eve → sidecar: signed ``POST /send``, ``/login``, ``/logout`` to ``EVE_ZALO_PERSONAL_URL``.
+
+Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` and
+``X-Eve-Signature: v1=HMAC(secret, "<ts>." + body)``) with secret
+``channel.zalo_personal.sidecar_secret``, a 5-minute window and replay rejection. Every body
+carries a random nonce, so equal bodies never share a signature.
+
+Safeguards agreed in N5: off unless both ``EVE_ZALO_PERSONAL_ENABLED`` and
+``EVE_ZALO_PERSONAL_ACCEPT_RISK`` are true; use a secondary account; the sidecar paces and caps
+outgoing messages and replies only to accounts that wrote in the last 24 hours; only private
+text is read; login data is stored encrypted.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
 from collections.abc import Mapping
+from typing import Any
 
-from eve.channels.base import ChannelAdapter, ChannelError, Inbound
+from eve.channels.base import ChannelAdapter, ChannelSendError, Inbound, SeenCache
+from eve.core.db import utcnow
 
-PENDING = "Zalo personal is not available yet: it waits for the owner's decision N5 (EVE-051)"
+TOLERANCE_SECONDS = 300
+STATES = frozenset({"logged_out", "qr", "scanned", "logged_in", "unknown"})
+_QR = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]{16,200000}$")
+_REASON = re.compile(r"^[a-z0-9_]{1,40}$")
+
+DISABLED = (
+    "Zalo personal is off: set EVE_ZALO_PERSONAL_ENABLED=true and "
+    "EVE_ZALO_PERSONAL_ACCEPT_RISK=true (unofficial API, the account can be locked; "
+    "use a secondary account)"
+)
+
+
+def sign_eve(secret: str, timestamp: int, body: bytes) -> str:
+    """``v1=HMAC-SHA256(secret, "<timestamp>." + body)`` (same as the M5 webhook scheme)."""
+    digest = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256)
+    return f"v1={digest.hexdigest()}"
 
 
 class ZaloPersonalAdapter(ChannelAdapter):
-    """Placeholder until the sidecar exists."""
+    """Zalo personal account via the sidecar."""
 
     id = "zalo_personal"
     label = "Zalo cá nhân"
     max_text = 2000
-    available = False
+    required_secrets = ("sidecar_secret",)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        settings = self._settings
+        self.available = settings.zalo_personal_enabled and settings.zalo_personal_accept_risk
+        self.unavailable_reason = "" if self.available else DISABLED
+        self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
+        self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
+
+    # -- inbound ----------------------------------------------------------------------------
 
     def verify(self, body: bytes, headers: Mapping[str, str], now: float) -> bool:
-        return False
+        secret = self.secret("sidecar_secret")
+        stamp = headers.get("x-eve-timestamp", "")
+        presented = headers.get("x-eve-signature", "")
+        if not secret:
+            return False
+        expected = sign_eve(secret, int(stamp) if stamp.isdigit() else 0, body)
+        valid = hmac.compare_digest(expected.encode(), presented.encode())
+        fresh = stamp.isdigit() and abs(now - int(stamp)) <= TOLERANCE_SECONDS
+        return valid and fresh and self._replay.add(presented)
 
     def parse(self, body: bytes) -> list[Inbound]:
-        return []
+        data: Any = json.loads(body)
+        if not isinstance(data, dict):
+            return []
+        if data.get("type") == "status":
+            self._update_session(data)
+            return []
+        if data.get("type") != "message":
+            return []
+        text = data.get("text")
+        return [
+            Inbound(
+                sender_id=str(data.get("sender_id", ""))[:128],
+                chat_id=str(data.get("thread_id", ""))[:128],
+                message_id=str(data.get("msg_id", ""))[:128],
+                text=text if isinstance(text, str) else None,
+                sender_name=str(data.get("sender_name") or "")[:100] or None,
+            )
+        ]
+
+    def _update_session(self, data: Mapping[str, Any]) -> None:
+        state = str(data.get("state", "unknown"))
+        qr = data.get("qr")
+        reason = data.get("reason")
+        name = data.get("display_name")
+        self._session = {
+            "state": state if state in STATES else "unknown",
+            "qr": qr if state == "qr" and isinstance(qr, str) and _QR.match(qr) else None,
+            "reason": reason if isinstance(reason, str) and _REASON.match(reason) else None,
+            "display_name": str(name)[:100] if isinstance(name, str) else None,
+            "updated_at": utcnow().isoformat(),
+        }
+
+    def session(self) -> dict[str, Any]:
+        return dict(self._session)
+
+    # -- outbound ---------------------------------------------------------------------------
+
+    async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+        secret = self.require("sidecar_secret")
+        body = json.dumps({**payload, "nonce": secrets.token_hex(8)}).encode()
+        stamp = int(time.time())
+        return await self.request_json(
+            "POST",
+            f"{self._settings.zalo_personal_url}{path}",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Eve-Timestamp": str(stamp),
+                "X-Eve-Signature": sign_eve(secret, stamp, body),
+            },
+            action=action,
+        )
 
     async def send(self, chat_id: str, text: str) -> None:
-        raise ChannelError(PENDING)
+        result = await self._call("/send", {"thread_id": chat_id, "text": text}, "send")
+        if result.get("status") != "sent":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
+
+    async def login(self) -> None:
+        await self._call("/login", {}, "login")
+        self._session = {"state": "unknown", "updated_at": utcnow().isoformat()}
+
+    async def logout(self) -> None:
+        await self._call("/logout", {}, "logout")

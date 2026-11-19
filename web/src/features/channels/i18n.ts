@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 // Strings for the channels feature, kept beside the feature so other features can add theirs
 // without editing the shared language files.
 import i18n from '../../i18n';
@@ -10,7 +12,23 @@ const vi = {
     loadFailed: 'Không tải được danh sách kênh.',
     on: 'Bật',
     off: 'Tắt',
-    notAvailable: 'Chưa có (chờ câu N5)',
+    notAvailable: 'Đang tắt trong cấu hình máy chủ',
+    zalo: {
+      warn: 'API Zalo không chính thức: chỉ dùng tài khoản Zalo phụ, tài khoản có thể bị khoá.',
+      state: 'Đăng nhập Zalo: {{state}}',
+      states: {
+        unknown: 'chưa rõ',
+        logged_out: 'chưa đăng nhập',
+        qr: 'chờ quét mã',
+        scanned: 'đã quét, xác nhận trên điện thoại',
+        logged_in: 'đã đăng nhập',
+      },
+      login: 'Đăng nhập bằng mã QR',
+      logout: 'Đăng xuất Zalo',
+      logoutConfirm: 'Đăng xuất tài khoản Zalo phụ và xoá dữ liệu đăng nhập đã lưu?',
+      scan: 'Mở Zalo trên điện thoại (tài khoản phụ) > Quét mã QR này.',
+      qrAlt: 'Mã QR đăng nhập Zalo',
+    },
     missing: 'Còn thiếu secret:',
     owner: 'Tài khoản chủ',
     notPaired: 'Chưa ghép',
@@ -36,7 +54,23 @@ const en = {
     loadFailed: 'Could not load channels.',
     on: 'On',
     off: 'Off',
-    notAvailable: 'Not available (waits for N5)',
+    notAvailable: 'Switched off in the server configuration',
+    zalo: {
+      warn: 'Unofficial Zalo API: use a secondary Zalo account only; it can be locked.',
+      state: 'Zalo login: {{state}}',
+      states: {
+        unknown: 'unknown',
+        logged_out: 'logged out',
+        qr: 'waiting for scan',
+        scanned: 'scanned, confirm on the phone',
+        logged_in: 'logged in',
+      },
+      login: 'Log in with QR code',
+      logout: 'Log out of Zalo',
+      logoutConfirm: 'Log out the secondary Zalo account and delete the stored login data?',
+      scan: 'Open Zalo on the phone (secondary account) > Scan this QR code.',
+      qrAlt: 'Zalo login QR code',
+    },
     missing: 'Missing secrets:',
     owner: 'Owner account',
     notPaired: 'Not paired',

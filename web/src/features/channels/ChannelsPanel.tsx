@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +14,7 @@ import {
   startPairing,
   unpairChannel,
 } from './api';
+import { ZaloSession } from './ZaloSession';
 import './channels.css';
 import './i18n';
 
@@ -73,7 +76,10 @@ export function ChannelsPanel() {
           <article key={ch.id} className="channel" aria-label={ch.label}>
             <h3>{ch.label}</h3>
             {!ch.available ? (
-              <p className="muted">{t('channels.notAvailable')}</p>
+              <p className="muted">
+                {t('channels.notAvailable')}
+                {ch.unavailable_reason ? `: ${ch.unavailable_reason}` : ''}
+              </p>
             ) : (
               <>
                 <label>
@@ -85,6 +91,7 @@ export function ChannelsPanel() {
                   />{' '}
                   {ch.enabled ? t('channels.on') : t('channels.off')}
                 </label>
+                {ch.id === 'zalo_personal' && <ZaloSession channelId={ch.id} />}
                 {ch.missing_secrets.length > 0 && (
                   <p className="muted">
                     {t('channels.missing')} <code>{ch.missing_secrets.join(', ')}</code>

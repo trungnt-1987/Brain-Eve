@@ -10,7 +10,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS04 | Vault Second Brain (Markdown, git) | Dữ liệu | Máy chủ Eve | Chủ dự án | Mật | Git để rollback, sao lưu mã hoá | 8.13 |
 | TS05 | Khoá API AI (Anthropic, OpenAI...) và phiên Claude Code | Bí mật | Kho bí mật Fernet của Eve | Chủ dự án | Mật | Mã hoá, không log | 8.24, 8.12 |
 | TS06 | Token kênh (Telegram, Zalo Bot/OA, Meta) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, xoay vòng khi lộ | 8.24 |
-| TS07 | Đăng nhập Zalo cá nhân (cookie, imei) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, tài khoản phụ | 8.24, 5.31 |
+| TS07 | Đăng nhập Zalo cá nhân (cookie, imei, user agent) | Bí mật | Tệp `credentials.enc` trong volume `zalo-personal` (AES-256-GCM, khoá dẫn xuất HKDF từ bí mật sidecar) | Chủ dự án | Mật | Mã hoá; chmod 600; xoá khi đăng xuất; dùng tài khoản phụ | 8.24 |
 | TS08 | Khoá chủ Fernet | Bí mật | Tệp `keys/master.key` (quyền 600), tách khỏi `data/` | Chủ dự án | Mật | Sao lưu riêng, ngoại tuyến; xoay khoá bằng `eve keys rotate` | 8.24 |
 | TS09 | Mật khẩu đăng nhập + bí mật TOTP | Bí mật | CSDL (băm argon2 / mã hoá) | Chủ dự án | Mật | Băm, khoá tài khoản | 8.5 |
 | TS10 | Bản sao lưu | Dữ liệu | Synology, đám mây (rclone crypt) | Chủ dự án | Mật | Mã hoá trước khi đẩy | 8.13, 5.23 |

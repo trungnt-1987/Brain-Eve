@@ -167,6 +167,18 @@ class Settings(BaseSettings):
     channel_max_body_bytes: int = Field(default=256 * 1024, ge=4096, le=4 * 1024 * 1024)
     channel_reply_timeout_seconds: float = Field(default=180.0, ge=10, le=900)
     channel_signature_tolerance_seconds: int = Field(default=600, ge=60, le=3600)
+    zalo_personal_enabled: bool = Field(
+        default=False, description="Zalo personal channel (unofficial API). Off by default."
+    )
+    zalo_personal_accept_risk: bool = Field(
+        default=False,
+        description="Owner confirms the account-lock risk (R02); required with enabled.",
+    )
+    zalo_personal_url: str = Field(
+        default="http://zalo-personal:3000",
+        pattern=r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$",
+        description="Sidecar control URL on the private Docker network.",
+    )
     messenger_graph_version: str = Field(default="v23.0", pattern=r"^v\d{1,2}\.\d$")
 
     @field_validator("public_url")

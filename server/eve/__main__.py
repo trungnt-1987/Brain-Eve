@@ -155,7 +155,7 @@ def cmd_channel(args: argparse.Namespace) -> int:
             for view in channels.all():
                 status = "on" if view.enabled else "off"
                 if not view.available:
-                    status = "not available"
+                    status = "off (config)"
                 owner = view.owner_label or ("bound" if view.owner_bound else "-")
                 print(f"{view.id:<14} {status:<14} owner={owner}")
                 if view.missing_secrets:
@@ -164,6 +164,8 @@ def cmd_channel(args: argparse.Namespace) -> int:
         name = args.channel
         if args.action in {"enable", "disable"}:
             view = channels.set_enabled(name, args.action == "enable", actor="cli")
+            if view.id == "zalo_personal" and view.enabled:
+                print("WARNING: unofficial Zalo API. Use a secondary account; it can be locked.")
             print(f"{view.id}: {'on' if view.enabled else 'off'}")
         elif args.action == "pair":
             code = channels.start_pairing(name, actor="cli")
@@ -174,6 +176,13 @@ def cmd_channel(args: argparse.Namespace) -> int:
         elif args.action == "rotate-path":
             view = channels.rotate_path(name, actor="cli")
             print(f"{name}: new webhook path {view.webhook_path} (register the webhook again)")
+        elif args.action in {"login", "logout"}:
+            call = channels.login if args.action == "login" else channels.logout
+            asyncio.run(call(name, actor="cli"))
+            if args.action == "login":
+                print(f"{name}: login started; scan the QR code in the web UI (Kênh)")
+            else:
+                print(f"{name}: logged out, stored login data deleted")
         elif args.action == "webhook":
             view = asyncio.run(channels.register_webhook(name, actor="cli"))
             print(f"{name}: webhook registered at {view.webhook_url}")
@@ -218,7 +227,18 @@ def build_parser() -> argparse.ArgumentParser:
     channel = sub.add_parser("channel", help="messaging channels (Telegram, Zalo, Messenger)")
     channel.add_argument(
         "action",
-        choices=["list", "enable", "disable", "pair", "unpair", "webhook", "url", "rotate-path"],
+        choices=[
+            "list",
+            "enable",
+            "disable",
+            "pair",
+            "unpair",
+            "webhook",
+            "url",
+            "rotate-path",
+            "login",
+            "logout",
+        ],
     )
     channel.add_argument("channel", nargs="?")
     channel.set_defaults(func=cmd_channel)

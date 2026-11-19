@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Channel layer shared by every platform (EVE-046, ISO 27001 A.8.20, A.5.15, risk R12).
 
 Rules every channel follows:
@@ -49,7 +51,7 @@ from eve.channels.models import ChannelState
 from eve.channels.telegram import TelegramAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
-from eve.channels.zalo_personal import PENDING, ZaloPersonalAdapter
+from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
@@ -109,6 +111,7 @@ class ChannelView:
     id: str
     label: str
     available: bool
+    unavailable_reason: str
     enabled: bool
     auto_webhook: bool
     missing_secrets: list[str]
@@ -196,6 +199,7 @@ class ChannelService:
             id=row.id,
             label=adapter.label,
             available=adapter.available,
+            unavailable_reason=adapter.unavailable_reason,
             enabled=row.enabled,
             auto_webhook=adapter.auto_webhook,
             missing_secrets=adapter.missing_secrets() if adapter.available else [],
@@ -226,7 +230,7 @@ class ChannelService:
         adapter = self.adapter(channel_id)
         if enabled:
             if not adapter.available:
-                raise ChannelError(PENDING)
+                raise ChannelError(adapter.unavailable_reason)
             missing = adapter.missing_secrets()
             if missing:
                 raise ChannelError(
@@ -248,7 +252,7 @@ class ChannelService:
         """New one-time pairing code (replaces any earlier one)."""
         adapter = self.adapter(channel_id)
         if not adapter.available:
-            raise ChannelError(PENDING)
+            raise ChannelError(adapter.unavailable_reason)
         code = "".join(secrets.choice(PAIR_ALPHABET) for _ in range(PAIR_LENGTH))
         expires = utcnow() + PAIR_TTL
         with self._db.session() as session:
@@ -281,11 +285,31 @@ class ChannelService:
         self._audit.record("channel.rotate_path", "success", actor=actor, target=channel_id)
         return view
 
+    def session(self, channel_id: str) -> dict[str, object]:
+        """Login state of a channel with its own session (Zalo personal)."""
+        return self.adapter(channel_id).session()
+
+    async def login(self, channel_id: str, *, actor: str | None) -> dict[str, object]:
+        """Start the channel's interactive login (Zalo personal: QR shown in the web UI)."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        await adapter.login()
+        self._audit.record("channel.login", "success", actor=actor, target=channel_id)
+        return adapter.session()
+
+    async def logout(self, channel_id: str, *, actor: str | None) -> dict[str, object]:
+        """End the channel's own login session and delete its stored login data."""
+        adapter = self.adapter(channel_id)
+        await adapter.logout()
+        self._audit.record("channel.logout", "success", actor=actor, target=channel_id)
+        return adapter.session()
+
     async def register_webhook(self, channel_id: str, *, actor: str | None) -> ChannelView:
         """Ask the platform to send updates to ``EVE_PUBLIC_URL`` + the webhook path."""
         adapter = self.adapter(channel_id)
         if not adapter.available:
-            raise ChannelError(PENDING)
+            raise ChannelError(adapter.unavailable_reason)
         view = await asyncio.to_thread(self.get, channel_id)
         if view.webhook_url is None:
             raise ChannelError("set EVE_PUBLIC_URL (the Cloudflare Tunnel address) first")
