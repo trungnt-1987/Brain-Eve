@@ -7,19 +7,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import './i18n';
 import i18n from './i18n';
 import { App } from './App';
-
-function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
-  return new Response(status === 204 ? null : JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', ...headers },
-  });
-}
+import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse } from './test-utils';
 
 const fetchMock = vi.fn<typeof fetch>();
+
+// After sign-in the chat page also loads engines and conversations; answer those by URL.
+function withChat(): void {
+  fetchMock.mockImplementation((input, init) => {
+    const key = `${init?.method ?? 'GET'} ${String(input)}`;
+    if (key === 'POST /api/auth/logout') return Promise.resolve(jsonResponse(204, null));
+    const handler = CHAT_DEFAULTS[key];
+    return Promise.resolve(handler ? handler(init) : jsonResponse(404, {}));
+  });
+}
 
 beforeEach(async () => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+  withChat();
   await i18n.changeLanguage('vi');
 });
 
@@ -39,8 +45,7 @@ describe('App', () => {
   it('signs in, sends CSRF token on logout and returns to login', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
-      .mockResolvedValueOnce(jsonResponse(200, { username: 'trung', role: 'owner', csrf_token: 'tok' }))
-      .mockResolvedValueOnce(jsonResponse(204, null));
+      .mockResolvedValueOnce(jsonResponse(200, { username: 'trung', role: 'owner', csrf_token: 'tok' }));
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
@@ -55,7 +60,8 @@ describe('App', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
-    const logoutHeaders = fetchMock.mock.calls[2]?.[1]?.headers as Record<string, string>;
+    const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
+    const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
   });

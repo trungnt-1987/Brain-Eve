@@ -60,3 +60,20 @@ def test_serve_calls_uvicorn(env: Settings, monkeypatch: pytest.MonkeyPatch) -> 
     assert called["port"] == 9000
     assert called["host"] == "127.0.0.1"
     assert called["factory"] is True
+
+
+def test_secret_commands(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    monkeypatch.setattr("getpass.getpass", lambda _: "  sk-test-value  ")
+    assert cli.main(["secret", "set", "engine.anthropic.api_key"]) == 0
+    assert cli.main(["secret", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "engine.anthropic.api_key" in out
+    assert "sk-test-value" not in out
+    assert cli.main(["secret", "delete", "engine.anthropic.api_key"]) == 0
+    assert cli.main(["secret", "delete", "engine.anthropic.api_key"]) == 1
+    with pytest.raises(SystemExit):
+        cli.main(["secret", "set"])

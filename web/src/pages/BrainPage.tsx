@@ -111,7 +111,7 @@ export function BrainPage() {
   const list = hits ?? notes;
   return (
     <section className="brain">
-      <nav className="tabs">
+      <nav className="brain-tabs">
         <button type="button" aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>
           {t('brain.tab.notes')}
         </button>

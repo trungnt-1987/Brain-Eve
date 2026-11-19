@@ -128,6 +128,25 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
         print("account unlocked")
 
 
+def cmd_secret(args: argparse.Namespace) -> int:
+    """Manage encrypted secrets such as engine API keys. Values are typed, never echoed."""
+    state = _services()
+    try:
+        if args.action == "list":
+            for name in state.secrets.names():
+                print(name)
+        elif args.action == "set":
+            value = getpass.getpass(f"Value for {args.name} (hidden): ").strip()
+            state.secrets.set(args.name, value, actor="cli")
+            print(f"secret {args.name} saved")
+        else:
+            state.secrets.delete(args.name, actor="cli")
+            print(f"secret {args.name} deleted")
+    finally:
+        state.db.dispose()
+    return 0
+
+
 def cmd_brain(args: argparse.Namespace) -> int:
     from eve.brain.store import BrainStore
 
@@ -225,6 +244,10 @@ def build_parser() -> argparse.ArgumentParser:
     owner.add_argument("username", nargs="?")
     owner.set_defaults(func=cmd_owner)
 
+    secret = sub.add_parser("secret", help="encrypted secrets (engine API keys, tokens)")
+    secret.add_argument("action", choices=["list", "set", "delete"])
+    secret.add_argument("name", nargs="?")
+    secret.set_defaults(func=cmd_secret)
     brain = sub.add_parser("brain", help="Second Brain vault")
     brain.add_argument("action", choices=["init", "history"])
     brain.add_argument("--limit", type=int, default=20)
@@ -250,6 +273,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "owner" and args.action != "create" and not args.username:
         parser.error("username is required")
+    if args.command == "secret" and args.action != "list" and not args.name:
+        parser.error("secret name is required")
     if args.command == "backup" and args.action == "verify" and not args.file:
         parser.error("verify needs an archive file")
     from eve.core.errors import EveError
