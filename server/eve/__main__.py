@@ -219,6 +219,25 @@ def _print_push(service: BackupService) -> int:
     return 0 if all(r.ok for r in results) else 2
 
 
+def cmd_learn(args: argparse.Namespace) -> int:
+    """Self-learning maintenance: status, one sweep now, evidence retention."""
+    import asyncio
+    import json
+
+    state = _services()
+    try:
+        if args.action == "status":
+            print(json.dumps(state.learning.status(), indent=2, ensure_ascii=False))
+        elif args.action == "sweep":
+            for result in asyncio.run(state.learning.sweep()):
+                print(f"{result.conversation_id}  {result.status}  wrote {len(result.written)}")
+        else:
+            print(f"pruned {state.learning.evidence.prune()} evidence row(s)")
+    finally:
+        state.db.dispose()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
     parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
@@ -261,6 +280,10 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_argument("target", nargs="?")
     backup.add_argument("--push", action="store_true", help="push to remotes after create")
     backup.set_defaults(func=cmd_backup)
+
+    learn = sub.add_parser("learn", help="self-learning: status, sweep now, prune evidence")
+    learn.add_argument("action", choices=["status", "sweep", "prune"])
+    learn.set_defaults(func=cmd_learn)
     return parser
 
 

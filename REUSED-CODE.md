@@ -26,7 +26,7 @@ Mức độ: `verbatim` (nguyên văn), `adapted` (sửa đổi), `inspired` (ch
 
 | Thư mục | Nguồn | Giấy phép | Trạng thái |
 |---|---|---|---|
-| `third_party/harness2/` | harness2 (Google LLC), commit cố định | Apache-2.0 | Dự kiến ở EVE-041 (M6) |
+| `third_party/harness2/` | harness2 (Google LLC), github.com/google-research/harness2 commit `1cfe254e8d25b15f37048c3730134686abe60335` | Apache-2.0 | Đã vendor nguyên văn 19/11/2026 (EVE-041, PR #7); danh sách tệp và SHA-256 trong `third_party/harness2/EVE-VENDOR.md` |
 
 ## 3. Ứng viên chờ duyệt (câu N11)
 

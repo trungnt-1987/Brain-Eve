@@ -1,0 +1,19 @@
+# Semgrep defaults (a custom file replaces them, so they are repeated here)
+node_modules/
+build/
+dist/
+vendor/
+.env/
+.venv/
+.tox/
+*.min.js
+.npm/
+.yarn/
+test/
+tests/
+*_test.go
+.semgrep
+.semgrep_logs/
+
+# Third-party code vendored verbatim (not ours to change; see THIRD_PARTY_NOTICES.md)
+third_party/

@@ -102,7 +102,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | LRN-03 | Evidence store + context runtime lõi, viết lại phòng sạch | P | KH |
 | LRN-04 | Cải tiến chạy trong sandbox; chỉ áp dụng khi người dùng duyệt | P | KH |
 | LRN-05 | harness2 lấy nguyên văn từ upstream `github.com/google-research/harness2`, commit `1cfe254e8d25b15f37048c3730134686abe60335`, đặt trong `third_party/harness2/` kèm LICENSE (Apache-2.0) và tệp provenance ghi SHA-256 (EVE-041) | P | XM, KH |
-| LRN-06 | Bản mẫu dùng hai phần của harness2: hàm dựng một vòng đề xuất (compose round, từ `core/prompts.py`) và thư viện ứng viên (Library, từ `core/library.py`), cộng cấu trúc cây và ngữ cảnh. Eve cần giao diện tối thiểu: tạo vòng đề xuất từ bằng chứng, lưu/xếp hạng ứng viên, chọn ứng viên để chạy thử trong sandbox. Theo N2: v0.0.0 chỉ dựng nền (Mức 1 + improvement base), Mức 2 ở v0.1, Mức 3 ở v0.2 | P | XM, KH |
+| LRN-06 | Bản mẫu dùng hai phần của harness2: hàm dựng một vòng đề xuất (compose round, từ `core/prompts.py`) và thư viện ứng viên (Library, từ `core/library.py`), cộng cấu trúc cây và ngữ cảnh. Eve cần giao diện tối thiểu: tạo vòng đề xuất từ bằng chứng, lưu/xếp hạng ứng viên, chọn ứng viên để chạy thử trong sandbox. Theo N2: v0.0.0 chỉ dựng nền (Mức 1 + improvement base), Mức 2 ở v0.1, Mức 3 ở v0.2 (ADR 0008) | P | XM, KH |
 
 ## 8. Kênh nhắn tin
 

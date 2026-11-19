@@ -7,31 +7,49 @@ import type { SessionInfo } from '../api';
 import { Workspace } from '../features/tasks/Workspace';
 import { BrainPage } from './BrainPage';
 import { ChatPage } from './ChatPage';
+import { LearningPage } from './LearningPage';
 
 interface Props {
   session: SessionInfo;
   onSignOut: () => void;
 }
 
+type View = 'home' | 'brain' | 'learning';
+
 export function HomePage({ session, onSignOut }: Props) {
   const { t } = useTranslation();
-  const [view, setView] = useState<'work' | 'brain'>('work');
+  const [view, setView] = useState<View>('home');
+  const title =
+    view === 'brain'
+      ? t('brain.title')
+      : view === 'learning'
+        ? t('learning.title')
+        : t('home.welcome', { username: session.username });
   return (
     <main className="home">
       <div className="home-bar">
-        <h1>{view === 'brain' ? t('brain.title') : t('home.welcome', { username: session.username })}</h1>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => setView(view === 'brain' ? 'work' : 'brain')}
-        >
-          {view === 'brain' ? t('brain.back') : t('brain.open')}
-        </button>
+        <h1>{title}</h1>
+        {view === 'home' ? (
+          <>
+            <button type="button" className="secondary" onClick={() => setView('brain')}>
+              {t('brain.open')}
+            </button>
+            <button type="button" className="secondary" onClick={() => setView('learning')}>
+              {t('learning.open')}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="secondary" onClick={() => setView('home')}>
+            {t('brain.back')}
+          </button>
+        )}
         <button type="button" onClick={onSignOut}>
           {t('home.logout')}
         </button>
       </div>
-      {view === 'brain' ? <BrainPage /> : <Workspace chat={<ChatPage />} />}
+      {view === 'brain' && <BrainPage />}
+      {view === 'learning' && <LearningPage />}
+      {view === 'home' && <Workspace chat={<ChatPage />} />}
     </main>
   );
 }
