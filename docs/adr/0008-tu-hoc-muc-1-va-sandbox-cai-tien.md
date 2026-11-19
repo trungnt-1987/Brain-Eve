@@ -1,7 +1,7 @@
 # ADR 0008: Tự học Mức 1, evidence store, context runtime và sandbox cải tiến
 
 - Trạng thái: Chấp nhận (19/11/2026, chủ dự án chốt câu N2)
-- Căn cứ: EVE-041..EVE-045 (mốc M6), LRN-01..LRN-06, rủi ro R07, R40–R44
+- Căn cứ: EVE-041..EVE-045 (mốc M6), LRN-01..LRN-06, rủi ro R07, R50–R54
 - Số ADR: 0006 dành cho M3 (MCP Hub), 0007 cho M5 (jobs)
 
 ## Bối cảnh

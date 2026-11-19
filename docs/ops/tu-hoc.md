@@ -1,6 +1,6 @@
 # Vận hành tự học (Mức 1) và cải tiến có duyệt
 
-Mốc M6, ADR [0008](../adr/0008-tu-hoc-muc-1-va-sandbox-cai-tien.md). Rủi ro R07, R40–R44.
+Mốc M6, ADR [0008](../adr/0008-tu-hoc-muc-1-va-sandbox-cai-tien.md). Rủi ro R07, R50–R54.
 
 ## 1. Eve tự học những gì
 
