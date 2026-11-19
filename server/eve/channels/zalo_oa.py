@@ -26,7 +26,13 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from eve.channels.base import ChannelAdapter, ChannelError, ChannelSendError, Inbound
+from eve.channels.base import (
+    ChannelAdapter,
+    ChannelError,
+    ChannelSendError,
+    Inbound,
+    ascii_int,
+)
 
 SEND_URL = "https://openapi.zalo.me/v3.0/oa/message/cs"
 TOKEN_URL = "https://oauth.zaloapp.com/v4/oa/access_token"  # noqa: S105  # nosec B105 - endpoint URL
@@ -68,7 +74,8 @@ class ZaloOaAdapter(ChannelAdapter):
         valid = hmac.compare_digest(expected.encode(), presented.encode())
         own_app = str(data.get("app_id", "")) == app_id
         tolerance = self._settings.channel_signature_tolerance_seconds
-        fresh = stamp.isdigit() and abs(now - int(stamp) / 1000) <= tolerance
+        millis = ascii_int(stamp)
+        fresh = millis is not None and abs(now - millis / 1000) <= tolerance
         return valid and own_app and fresh
 
     def parse(self, body: bytes) -> list[Inbound]:

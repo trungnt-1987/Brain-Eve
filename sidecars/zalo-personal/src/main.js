@@ -52,6 +52,10 @@ async function main() {
   process.on('SIGINT', stop);
 }
 
+process.on('unhandledRejection', (error) => {
+  log('error', 'unhandled rejection', { error: error?.name ?? String(error) });
+});
+
 main().catch((error) => {
   log('error', 'startup failed', { error: error?.message });
   process.exit(1);

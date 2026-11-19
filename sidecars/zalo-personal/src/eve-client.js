@@ -8,6 +8,7 @@ import { request as httpRequest } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { request as httpsRequest } from 'node:https';
 
+import { log } from './log.js';
 import { signedHeaders } from './signing.js';
 
 export class EveClient {
@@ -45,7 +46,12 @@ export class EveClient {
         },
         (res) => {
           res.resume();
-          res.on('end', () => resolve(res.statusCode ?? 0));
+          res.on('end', () => {
+            const status = res.statusCode ?? 0;
+            // 401: wrong secret or path, or the channel is off in Eve; 429: rate limited.
+            if (status < 200 || status >= 300) log('warning', 'eve refused event', { status, type: payload?.type });
+            resolve(status);
+          });
         },
       );
       req.on('timeout', () => req.destroy(new Error('timeout')));

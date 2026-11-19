@@ -31,11 +31,23 @@ Telegram/Zalo/Meta ──HTTPS──> Cloudflare ──(kết nối ra từ VM)�
    **Chỉ chép phần token** (chuỗi sau `--token`). Không chạy lệnh đó.
 4. Tab **Public Hostname** > **Add a public hostname**:
    - Subdomain: `eve` (ví dụ), Domain: tên miền của anh
-   - Service: Type **HTTP**, URL **`eve-web:8080`**
+   - **Path: `^/webhooks/ch/`** (chỉ đưa webhook ra internet, xem bảng dưới)
+   - Service: Type **HTTP**, URL **`eve-web:8080`** (không bao giờ trỏ thẳng `eve-server:8000`)
    - Bấm **Save hostname**.
 
 Vì sao `eve-web:8080`: cloudflared chạy trong cùng Docker Compose, gọi nginx bằng tên dịch vụ;
-nginx mới là cổng duy nhất của Eve.
+nginx mới là cổng duy nhất của Eve. cloudflared nằm trên mạng riêng, không tới được
+`eve-server` trực tiếp.
+
+**Chọn phạm vi đưa ra internet (bắt buộc chọn một):**
+
+| Phương án | Cấu hình | Ưu điểm | Nhược điểm |
+|---|---|---|---|
+| **A. Chỉ webhook (khuyến nghị, mặc định)** | Path `^/webhooks/ch/`; giao diện web chỉ dùng trong LAN/VPN | Đăng nhập, WebSocket và API quản trị không lộ ra internet | Ở ngoài muốn dùng web phải VPN về |
+| B. Cả giao diện web | Path để trống **và bắt buộc** làm mục 5 (Cloudflare Access) | Dùng web ở mọi nơi | Bề mặt tấn công lớn hơn; phụ thuộc Access |
+
+Vì sao khuyến nghị A: nền tảng chỉ cần gọi `/webhooks/ch/...`; mọi thứ khác là của riêng anh
+(ISO 27001 A.8.20, A.8.22: chỉ mở đúng phần cần).
 
 ## 2. Lưu token trên VM
 
@@ -50,7 +62,19 @@ Kiểm tra: `ls -l cloudflared.env` hiện `-rw-------`. Tệp này nằm trong 
 bao giờ commit. Token này tương đương quyền chạy tunnel của anh: lộ thì xoá tunnel hoặc
 **Refresh token** trong Zero Trust ngay.
 
-## 3. Sửa `.env` của Eve cho môi trường có HTTPS
+## 3. Sửa `.env` của Eve
+
+**Phương án A (chỉ webhook):** giữ nguyên cách vào web trong LAN, chỉ thêm 2 dòng:
+
+```
+EVE_PUBLIC_URL=https://eve.example.com
+EVE_ALLOWED_HOSTS=localhost,127.0.0.1,<IP-VM>,eve.example.com
+```
+
+Vì sao: `EVE_PUBLIC_URL` để Eve biết địa chỉ đăng ký webhook; Cloudflare gửi Host
+`eve.example.com` nên phải có trong danh sách Host được phép.
+
+**Phương án B (cả giao diện web):**
 
 ```
 EVE_ENV=prod
@@ -81,10 +105,21 @@ Kết quả mong đợi: log có dòng `Registered tunnel connection` (thường
 tunnel chuyển sang **HEALTHY**. Mở `https://eve.example.com/api/health` phải thấy
 `{"status":"ok",...}`.
 
-## 5. Bảo vệ giao diện web bằng Cloudflare Access (khuyến nghị mạnh)
+Kiểm tra phạm vi (phương án A):
 
-Webhook phải mở cho nền tảng gọi, nhưng giao diện web chỉ anh dùng. Thêm một lớp đăng nhập
-của Cloudflare trước Eve:
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://eve.example.com/api/health          # không phải 200 của Eve
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://eve.example.com/webhooks/ch/telegram/x   # 401
+curl -s https://eve.example.com/webhooks/ch/%2e%2e/%2e%2e/api/health                  # không được thấy {"status":"ok"}
+```
+
+[Chưa xác minh] Cách Cloudflare chuẩn hoá đường dẫn có `%2e%2e`: lệnh thứ ba phải chạy thật để
+chắc chắn không lách được sang `/api`.
+
+## 5. Bảo vệ giao diện web bằng Cloudflare Access (bắt buộc với phương án B)
+
+Webhook phải mở cho nền tảng gọi, nhưng giao diện web chỉ anh dùng. Với phương án B, **không
+được** đưa Eve ra internet khi chưa làm bước này:
 
 1. Zero Trust > **Access** > **Applications** > **Add an application** > **Self-hosted**.
 2. Application domain: `eve.example.com`, path để trống. Policy **Allow**, Include: **Emails**
@@ -110,5 +145,12 @@ Xoá hẳn: Zero Trust > Networks > Tunnels > tunnel `eve-vm` > **Delete**.
 - nginx chỉ tin header `CF-Connecting-IP` khi request đến từ mạng `tunnel` (172.31.251.0/29),
   nên giới hạn tần suất theo IP vẫn đúng người gửi thật. Nếu dải này trùng mạng LAN, đổi ở cả
   `docker-compose.yml` và `deploy/docker/nginx.conf`.
+- eve-server chỉ tin `X-Real-IP` khi request đến từ mạng `internal` (172.31.250.0/28, chỉ có
+  eve-web) qua `EVE_TRUSTED_PROXY_CIDRS`; từ nơi khác (ví dụ sidecar Zalo) header bị bỏ.
+- Phân tách mạng Docker: cloudflared chỉ chung mạng với eve-web (`tunnel`) và có mạng ra
+  internet riêng (`egress-tunnel`); sidecar Zalo chỉ chung mạng với eve-server (`zalo`) và
+  có `egress-zalo` riêng.
+- nginx giới hạn 10 request/giây (burst 40) mỗi IP cho `/webhooks/ch/`, trước giới hạn của Eve;
+  error log của location này chỉ ghi mức `crit` vì dòng lỗi chứa đường dẫn có token.
 - Ảnh `cloudflared` được ghim phiên bản (`CLOUDFLARED_TAG`), Dependabot đề xuất cập nhật.
 - [Chưa xác minh] Chưa chạy thật trên VM: chờ anh có tên miền + tài khoản Cloudflare (EVE-071).

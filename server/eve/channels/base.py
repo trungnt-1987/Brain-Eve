@@ -16,6 +16,7 @@ the bot token in the URL path).
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -63,18 +64,47 @@ class Inbound:
     sender_name: str | None = None
 
 
+_DIGITS = re.compile(r"[0-9]{1,16}")
+
+
+def ascii_int(value: object) -> int | None:
+    """Parse a timestamp or size made of ASCII digits only; anything else gives ``None``.
+
+    ``str.isdigit`` also accepts characters such as ``"²"`` that ``int`` rejects, which would
+    turn a forged header into an HTTP 500 instead of the uniform 401.
+    """
+    text = str(value)
+    return int(text) if _DIGITS.fullmatch(text) else None
+
+
+def text_units(text: str) -> int:
+    """Length as the platforms count it: UTF-16 code units (an emoji counts as 2)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _fit(text: str, limit: int) -> int:
+    """Largest index ``i`` with ``text_units(text[:i]) <= limit``."""
+    units = 0
+    for index, char in enumerate(text):
+        units += 2 if ord(char) > 0xFFFF else 1
+        if units > limit:
+            return index
+    return len(text)
+
+
 def split_text(text: str, limit: int) -> list[str]:
-    """Split a reply into chunks of at most ``limit`` characters, preferring line breaks."""
+    """Split a reply into chunks of at most ``limit`` UTF-16 units, preferring line breaks."""
     text = text.strip()
     if not text:
         return []
     chunks: list[str] = []
-    while len(text) > limit:
-        cut = text.rfind("\n", 0, limit)
-        if cut < limit // 2:
-            cut = text.rfind(" ", 0, limit)
-        if cut < limit // 2:
-            cut = limit
+    while text_units(text) > limit:
+        room = max(_fit(text, limit), 1)
+        cut = text.rfind("\n", 0, room)
+        if cut < room // 2:
+            cut = text.rfind(" ", 0, room)
+        if cut < room // 2:
+            cut = room
         chunks.append(text[:cut].rstrip())
         text = text[cut:].lstrip()
     if text:
@@ -188,6 +218,10 @@ class ChannelAdapter(ABC):
         """Login state of channels that hold their own session (Zalo personal)."""
         raise ChannelError(f"{self.label} has no login session")
 
+    async def refresh_session(self) -> dict[str, Any]:
+        """Like :meth:`session`, but may ask the platform when the state is not known."""
+        return self.session()
+
     async def login(self) -> None:
         """Start an interactive login (Zalo personal QR)."""
         raise ChannelError(f"{self.label} has no login session")
@@ -228,7 +262,8 @@ class ChannelAdapter(ABC):
                 response = await client.request(
                     method, url, json=json_body, content=content, data=data, headers=headers
                 )
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            # InvalidURL is not an HTTPError (e.g. a token pasted with a newline).
             logger.warning(
                 "channel http failure",
                 extra={"channel": self.id, "action": action, "error": type(exc).__name__},

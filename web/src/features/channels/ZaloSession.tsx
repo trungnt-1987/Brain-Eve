@@ -7,10 +7,11 @@ import { ApiError } from '../../api';
 import { type ChannelSession, getSession, loginChannel, logoutChannel } from './api';
 
 const POLL_MS = 3000;
+const MAX_POLLS = 100; // about 5 minutes; a QR expires long before that
 const ACTIVE = new Set(['unknown', 'qr', 'scanned']);
 
 /** Zalo personal login: QR code from the sidecar, polled while a login runs (EVE-051). */
-export function ZaloSession({ channelId }: { channelId: string }) {
+export function ZaloSession({ channelId, enabled }: { channelId: string; enabled: boolean }) {
   const { t } = useTranslation();
   const [session, setSession] = useState<ChannelSession | null>(null);
   const [polling, setPolling] = useState(false);
@@ -36,7 +37,13 @@ export function ZaloSession({ channelId }: { channelId: string }) {
 
   useEffect(() => {
     if (!polling) return undefined;
+    let polls = 0;
     const timer = window.setInterval(() => {
+      polls += 1;
+      if (polls > MAX_POLLS) {
+        setPolling(false);
+        return;
+      }
       refresh().catch(() => setPolling(false));
     }, POLL_MS);
     return () => window.clearInterval(timer);
@@ -71,13 +78,14 @@ export function ZaloSession({ channelId }: { channelId: string }) {
           <figcaption>{t('channels.zalo.scan')}</figcaption>
         </figure>
       )}
+      {!enabled && <p className="hint">{t('channels.zalo.enableFirst')}</p>}
       <div className="row">
-        {state !== 'logged_in' && (
+        {enabled && (state === 'logged_out' || state === 'unknown') && (
           <button type="button" onClick={() => void run(() => loginChannel(channelId), true)}>
             {t('channels.zalo.login')}
           </button>
         )}
-        {state === 'logged_in' && (
+        {state !== 'logged_out' && (
           <button
             type="button"
             onClick={() => {

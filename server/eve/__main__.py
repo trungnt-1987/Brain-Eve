@@ -370,7 +370,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "backup" and args.action == "verify" and not args.file:
         parser.error("verify needs an archive file")
     if args.command == "channel" and args.action != "list" and not args.channel:
-        parser.error("channel id is required (telegram, zalo_bot, zalo_oa, messenger)")
+        from eve.channels.service import CHANNELS
+
+        parser.error("channel id is required (" + ", ".join(c.id for c in CHANNELS) + ")")
     from eve.core.errors import EveError
 
     try:

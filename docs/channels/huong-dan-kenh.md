@@ -35,6 +35,9 @@ eve secret set channel.telegram.bot_token
    Mong đợi: `telegram: webhook registered at https://...`.
 5. `eve channel pair telegram` → nhận mã, ví dụ `/pair K7M2QX9A`. Trong 10 phút, gửi đúng
    dòng đó cho bot. Bot trả lời "Đã ghép tài khoản này với Eve".
+   Gửi sai mã thì bot **im lặng** (để người lạ không biết đang mở ghép); mỗi tài khoản được sai
+   tối đa 5 lần, người lạ thử sai không làm hỏng mã của anh. Không thấy trả lời: kiểm tra lại mã
+   hoặc tạo mã mới.
 6. Thử: nhắn "Xin chào". `/new` bắt đầu hội thoại mới, `/help` xem hướng dẫn.
 
 ## 2. Zalo Bot (EVE-048, việc của anh: EVE-069)

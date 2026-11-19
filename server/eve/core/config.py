@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from enum import StrEnum
 from functools import lru_cache
@@ -73,6 +74,13 @@ class Settings(BaseSettings):
     trusted_proxy_header: str | None = Field(
         default=None,
         description="Header holding the real client IP, e.g. CF-Connecting-IP. Off by default.",
+    )
+    trusted_proxy_cidrs: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Peers allowed to set trusted_proxy_header (e.g. the reverse proxy's Docker subnet)."
+            " Empty: any peer (only safe when nothing but the proxy can reach Eve)."
+        ),
     )
 
     cookie_secure: bool | None = Field(
@@ -268,7 +276,12 @@ class Settings(BaseSettings):
     rclone_bin: str = "rclone"
 
     @field_validator(
-        "allowed_hosts", "allowed_origins", "push_allowed_hosts", "backup_remotes", mode="before"
+        "allowed_hosts",
+        "allowed_origins",
+        "push_allowed_hosts",
+        "backup_remotes",
+        "trusted_proxy_cidrs",
+        mode="before",
     )
     @classmethod
     def _csv(cls, value: object) -> object:
@@ -281,6 +294,13 @@ class Settings(BaseSettings):
             valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
             if not valid or ".." in remote:
                 raise ValueError(f"backup remote must look like 'name:path': {remote}")
+        return value
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def _cidrs(cls, value: list[str]) -> list[str]:
+        for cidr in value:
+            ipaddress.ip_network(cidr, strict=False)  # ValueError names the bad entry
         return value
 
     @field_validator("log_level")

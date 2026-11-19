@@ -21,6 +21,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from eve.auth.routes import SessionDep, StateDep
+from eve.channels.base import ascii_int
 from eve.channels.service import ChannelView
 from eve.core.errors import EveError, RateLimitedError
 from eve.security.web import client_ip
@@ -112,9 +113,9 @@ async def register_webhook(channel_id: str, state: StateDep, info: SessionDep) -
 
 
 @router.get("/api/channels/{channel_id}/session")
-def channel_session(channel_id: str, state: StateDep, _: SessionDep) -> dict[str, object]:
+async def channel_session(channel_id: str, state: StateDep, _: SessionDep) -> dict[str, object]:
     """Login state; for Zalo personal it includes the QR image while a login runs."""
-    return state.channels.session(channel_id)
+    return await state.channels.session(channel_id)
 
 
 @router.post("/api/channels/{channel_id}/login")
@@ -131,8 +132,8 @@ async def channel_logout(channel_id: str, state: StateDep, info: SessionDep) -> 
 
 
 async def _read_limited(request: Request, limit: int) -> bytes:
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
+    declared = ascii_int(request.headers.get("content-length", ""))
+    if declared is not None and declared > limit:
         raise PayloadTooLargeError("payload too large", limit=limit)
     chunks: list[bytes] = []
     size = 0
@@ -146,7 +147,9 @@ async def _read_limited(request: Request, limit: int) -> bytes:
 
 def _limit(request: Request, state: StateDep, channel_id: str) -> str:
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    wait = state.channels.webhook_limiter.hit(f"{ip}:{channel_id[:32]}")
+    # Unknown ids share one key per IP, so random ids cannot multiply the limiter's budget.
+    known = channel_id if channel_id in state.channels.adapters else "-"
+    wait = state.channels.webhook_limiter.hit(f"{ip}:{known}")
     if wait:
         raise RateLimitedError("too many webhook calls", retry_after=wait)
     return ip
@@ -168,7 +171,8 @@ async def channel_webhook(
         state.channels.receive, channel_id[:32], token, body, headers, ip=ip
     )
     for message in messages:
-        background.add_task(state.channels.handle, channel_id, message)
+        if state.channels.reserve(channel_id):
+            background.add_task(state.channels.handle, channel_id, message)
     return {"status": "ok"}
 
 

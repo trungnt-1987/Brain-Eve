@@ -77,7 +77,8 @@ Mong đợi: log có `"msg":"listening"`; lệnh enable in dòng `WARNING: unoff
 
 **Bước 5. Đăng nhập bằng QR (giao diện web)**
 
-Mở Eve > nút **Kênh** > thẻ **Zalo cá nhân** > **Đăng nhập bằng mã QR**. Trong khoảng một phút
+Kênh phải đang **Bật** (bước 4): mã QR được sidecar gửi về qua webhook của kênh, kênh tắt thì
+Eve từ chối và nút đăng nhập bị ẩn. Mở Eve > nút **Kênh** > thẻ **Zalo cá nhân** > **Đăng nhập bằng mã QR**. Trong khoảng một phút
 mã QR hiện ra. Trên điện thoại, mở Zalo **tài khoản phụ** > Quét mã > xác nhận. Trạng thái chuyển
 thành "đã đăng nhập".
 

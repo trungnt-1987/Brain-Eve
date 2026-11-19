@@ -32,8 +32,15 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from eve.channels.base import ChannelAdapter, ChannelSendError, Inbound, SeenCache
+from eve.channels.base import (
+    ChannelAdapter,
+    ChannelSendError,
+    Inbound,
+    SeenCache,
+    ascii_int,
+)
 from eve.core.db import utcnow
+from eve.core.errors import EveError
 
 TOLERANCE_SECONDS = 300
 STATES = frozenset({"logged_out", "qr", "scanned", "logged_in", "unknown"})
@@ -77,15 +84,16 @@ class ZaloPersonalAdapter(ChannelAdapter):
         presented = headers.get("x-eve-signature", "")
         if not secret:
             return False
-        expected = sign_eve(secret, int(stamp) if stamp.isdigit() else 0, body)
+        epoch = ascii_int(stamp)
+        expected = sign_eve(secret, epoch or 0, body)
         valid = hmac.compare_digest(expected.encode(), presented.encode())
-        fresh = stamp.isdigit() and abs(now - int(stamp)) <= TOLERANCE_SECONDS
+        fresh = epoch is not None and abs(now - epoch) <= TOLERANCE_SECONDS
         return valid and fresh and self._replay.add(presented)
 
     def parse(self, body: bytes) -> list[Inbound]:
         data: Any = json.loads(body)
-        if not isinstance(data, dict):
-            return []
+        if not isinstance(data, dict) or "op" in data:
+            return []  # "op" marks Eve's own commands to the sidecar: never accept them back
         if data.get("type") == "status":
             self._update_session(data)
             return []
@@ -122,7 +130,9 @@ class ZaloPersonalAdapter(ChannelAdapter):
 
     async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
         secret = self.require("sidecar_secret")
-        body = json.dumps({**payload, "nonce": secrets.token_hex(8)}).encode()
+        # "op" binds the signed body to one endpoint, so a captured event or command cannot be
+        # replayed to another endpoint (the sidecar checks op == path).
+        body = json.dumps({**payload, "op": path, "nonce": secrets.token_hex(8)}).encode()
         stamp = int(time.time())
         return await self.request_json(
             "POST",
@@ -141,9 +151,25 @@ class ZaloPersonalAdapter(ChannelAdapter):
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
 
+    async def refresh_session(self) -> dict[str, Any]:
+        """Ask the sidecar when the state is unknown (it reports only changes, e.g. after an
+        Eve restart). A login in progress is left alone: its QR arrives by webhook."""
+        if self._session.get("state") != "unknown" or not self.available:
+            return self.session()
+        try:
+            result = await self._call("/status", {}, "status")
+        except EveError:
+            return self.session()  # sidecar not reachable: keep "unknown"
+        state = result.get("state")
+        settled = state in {"logged_in", "logged_out"} and not result.get("login_running")
+        if settled and self._session.get("state") == "unknown":
+            self._session = {"state": state, "updated_at": utcnow().isoformat()}
+        return self.session()
+
     async def login(self) -> None:
-        await self._call("/login", {}, "login")
+        # Reset first: the sidecar may post the QR to the webhook before /login returns.
         self._session = {"state": "unknown", "updated_at": utcnow().isoformat()}
+        await self._call("/login", {}, "login")
 
     async def logout(self) -> None:
         await self._call("/logout", {}, "logout")

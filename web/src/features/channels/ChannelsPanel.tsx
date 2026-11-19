@@ -91,7 +91,7 @@ export function ChannelsPanel() {
                   />{' '}
                   {ch.enabled ? t('channels.on') : t('channels.off')}
                 </label>
-                {ch.id === 'zalo_personal' && <ZaloSession channelId={ch.id} />}
+                {ch.id === 'zalo_personal' && <ZaloSession channelId={ch.id} enabled={ch.enabled} />}
                 {ch.missing_secrets.length > 0 && (
                   <p className="muted">
                     {t('channels.missing')} <code>{ch.missing_secrets.join(', ')}</code>

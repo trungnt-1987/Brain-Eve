@@ -39,7 +39,7 @@ describe('ZaloSession', () => {
     vi.stubGlobal('fetch', api.fn);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
-    render(<ZaloSession channelId="zalo_personal" />);
+    render(<ZaloSession channelId="zalo_personal" enabled />);
     expect(screen.getByText(/tài khoản Zalo phụ/)).toBeInTheDocument();
     expect(await screen.findByText(/chưa đăng nhập/)).toBeInTheDocument();
 
@@ -60,8 +60,18 @@ describe('ZaloSession', () => {
     });
     vi.stubGlobal('fetch', api.fn);
     const user = userEvent.setup();
-    render(<ZaloSession channelId="zalo_personal" />);
+    render(<ZaloSession channelId="zalo_personal" enabled />);
     await user.click(await screen.findByRole('button', { name: 'Đăng nhập bằng mã QR' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('cannot reach the platform');
+  });
+
+  it('asks to turn the channel on before a QR login', async () => {
+    const api = routedFetch({
+      'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    render(<ZaloSession channelId="zalo_personal" enabled={false} />);
+    expect(await screen.findByText(/Bật kênh trước/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đăng nhập bằng mã QR' })).not.toBeInTheDocument();
   });
 });

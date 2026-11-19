@@ -16,10 +16,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve import __main__ as cli
-from eve.channels.base import ChannelError, ChannelSendError, SeenCache, split_text
+from eve.channels.base import (
+    ChannelError,
+    ChannelSendError,
+    SeenCache,
+    ascii_int,
+    split_text,
+    text_units,
+)
 from eve.channels.messenger import MessengerAdapter, messenger_signature
 from eve.channels.service import (
     HELP_TEXT,
+    MAX_PENDING,
     NEW_CONVERSATION_TEXT,
     PAIR_FAILED_TEXT,
     PAIRED_TEXT,
@@ -30,6 +38,7 @@ from eve.channels.zalo_oa import ZaloOaAdapter, zalo_oa_signature
 from eve.core.config import Settings, get_settings
 from eve.core.log import configure_logging
 from eve.mcp.types import Mode
+from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
 from tests.fakes import FakeEngine
@@ -64,6 +73,11 @@ def recorder(state: AppState) -> Recorder:
     for adapter in state.channels.adapters.values():
         adapter._transport = rec.transport
     return rec
+
+
+def audit_count(state: AppState) -> int:
+    with state.db.session() as session:
+        return session.query(AuditEvent).count()
 
 
 def set_secrets(state: AppState, channel: str, **values: str) -> None:
@@ -403,7 +417,7 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     with pytest.raises(ChannelError, match="ACCEPT_RISK"):
         asyncio.run(state.channels.login("zalo_personal", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
-        state.channels.session("telegram")
+        asyncio.run(state.channels.session("telegram"))
     with pytest.raises(ChannelError, match="no login session"):
         asyncio.run(state.channels.login("telegram", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
@@ -458,7 +472,8 @@ def test_stranger_is_ignored_and_pairing(
     code = state.channels.start_pairing("telegram", actor="t").code
     assert state.channels.get("telegram").pairing_active
     assert post_tg(client, telegram, tg_update(2, "/pair WRONGCODE")) == 200
-    assert recorder.sent_texts() == [PAIR_FAILED_TEXT]
+    assert PAIR_FAILED_TEXT not in recorder.sent_texts()  # silent: pairing is not revealed
+    assert recorder.requests == []
     assert post_tg(client, telegram, tg_update(3, f"ghép {code}", sender=222)) == 200
     assert recorder.sent_texts()[-1] == PAIRED_TEXT
     view = state.channels.get("telegram")
@@ -472,15 +487,20 @@ def test_stranger_is_ignored_and_pairing(
     assert len(recorder.requests) == sent
 
 
-def test_pairing_code_locks_after_attempts(
+def test_pairing_attempts_are_counted_per_sender(
     state: AppState, client: TestClient, telegram: str, recorder: Recorder
 ) -> None:
     code = state.channels.start_pairing("telegram", actor="t").code
-    for i in range(5):
+    for i in range(6):
         post_tg(client, telegram, tg_update(10 + i, "/pair AAAAAAAA"))
-    assert not state.channels.get("telegram").pairing_active
+    # A stranger cannot use up the owner's code ...
+    assert state.channels.get("telegram").pairing_active
+    assert recorder.requests == []
+    # ... and is locked out after 5 wrong codes, even with the right one.
     post_tg(client, telegram, tg_update(20, f"/pair {code}"))
     assert not state.channels.get("telegram").owner_bound
+    post_tg(client, telegram, tg_update(21, f"/pair {code}", sender=222))
+    assert state.channels.get("telegram").owner_bound
 
 
 def test_owner_round_trip(
@@ -629,3 +649,59 @@ def test_cli_channel_commands(
     with pytest.raises(SystemExit):
         cli.main(["channel", "enable"])
     get_settings.cache_clear()
+
+
+def test_split_text_counts_utf16_units() -> None:
+    text = ("✅ ok 😀 " * 400).strip()
+    chunks = split_text(text, 100)
+    assert all(text_units(c) <= 100 for c in chunks)
+    assert "".join(chunks).replace(" ", "") == text.replace(" ", "")
+    assert split_text("😀" * 3, 2) == ["😀", "😀", "😀"]
+    assert ascii_int("²") is None
+    assert ascii_int("1" * 40) is None
+    assert ascii_int("1700000000") == 1700000000
+
+
+def test_unknown_channel_ids_do_not_fill_audit(
+    state: AppState, client: TestClient, telegram: str
+) -> None:
+    before = audit_count(state)
+    for i in range(30):
+        response = client.post(f"/webhooks/ch/rand{i}/x", content=b"{}", headers={"Origin": ""})
+        assert response.status_code == 401
+    assert audit_count(state) == before
+
+
+def test_malformed_timestamp_gets_uniform_401(state: AppState, client: TestClient) -> None:
+    set_secrets(
+        state,
+        "zalo_oa",
+        app_id="1",
+        oa_secret_key="k",
+        app_secret="a",
+        access_token="t",
+        refresh_token="r",
+    )
+    state.channels.set_enabled("zalo_oa", True, actor="t")
+    path = state.channels.get("zalo_oa").webhook_path
+    response = client.post(
+        path,
+        content=rb'{"app_id": "1", "timestamp": "\u00b2"}',
+        headers={"X-ZEvent-Signature": "mac=x", "Origin": ""},
+    )
+    assert response.status_code == 401
+
+
+def test_channel_tool_mode_never_above_global(state: AppState) -> None:
+    channels = state.channels
+    channels._settings = channels._settings.model_copy(
+        update={"channel_tool_mode": "safe", "tools_default_mode": "readonly"}
+    )
+    assert channels._tool_mode() is Mode.READONLY
+    channels._settings = channels._settings.model_copy(update={"tools_default_mode": "off"})
+    assert channels._tool_mode() is Mode.OFF
+
+
+def test_queue_per_channel_is_bounded(state: AppState) -> None:
+    assert all(state.channels.reserve("telegram") for _ in range(MAX_PENDING))
+    assert not state.channels.reserve("telegram")

@@ -20,6 +20,7 @@ export const QrEvent = {
 const REPLY_WINDOW_MS = 24 * 3_600_000;
 const MAX_TEXT = 2000;
 const QR_MAX_CHARS = 200_000;
+const MAX_RECENT = 10_000;
 
 export class SidecarError extends Error {
   constructor(code, message) {
@@ -44,6 +45,7 @@ export class Bridge {
     this.api = null;
     this.state = 'logged_out';
     this.loginRunning = false;
+    this.loginGeneration = 0;
     this.recent = new Map();
   }
 
@@ -77,24 +79,49 @@ export class Bridge {
     if (this.loginRunning) throw new SidecarError('busy', 'a login is already running');
     if (this.api) throw new SidecarError('logged_in', 'already logged in; log out first');
     this.loginRunning = true;
+    const generation = ++this.loginGeneration;
+    const current = () => generation === this.loginGeneration;
     const done = (async () => {
       try {
-        const api = await this.createZalo().loginQR({}, (event) => this.onQrEvent(event));
+        const api = await this.createZalo().loginQR({}, (event) => this.onQrEvent(event, current));
         if (!api) throw new Error('login aborted');
+        if (!current()) {
+          // The owner logged out while the QR was still valid: do not keep this login.
+          api.listener?.stop?.();
+          if (!this.loginRunning && !this.api) await this.store.clear();
+          return;
+        }
         this.attach(api);
         await this.report('logged_in');
       } catch (error) {
         log('warning', 'qr login failed', { error: error?.name });
-        if (this.state !== 'logged_out') await this.report('logged_out', { reason: 'login_failed' });
+        if (current() && this.state !== 'logged_out') await this.report('logged_out', { reason: 'login_failed' });
       } finally {
-        this.loginRunning = false;
+        if (current()) {
+          this.loginRunning = false;
+          this.abortLogin = null;
+        }
       }
     })();
     this.pending = done;
     return { state: 'starting' };
   }
 
-  async onQrEvent(event) {
+  async onQrEvent(event, current = () => true) {
+    try {
+      await this.handleQrEvent(event, current);
+    } catch (error) {
+      // zca-js may not await this callback; never let a failure become an unhandled rejection.
+      log('warning', 'qr event failed', { error: error?.name });
+    }
+  }
+
+  async handleQrEvent(event, current) {
+    if (!current()) {
+      event?.actions?.abort?.();
+      return;
+    }
+    if (event?.actions?.abort) this.abortLogin = () => event.actions.abort();
     switch (event?.type) {
       case QrEvent.Generated: {
         const qr = qrDataUrl(event.data?.image);
@@ -110,6 +137,7 @@ export class Bridge {
         await this.report('logged_out', { reason: event.type === QrEvent.Expired ? 'qr_expired' : 'qr_declined' });
         break;
       case QrEvent.GotLoginInfo:
+        if (!current()) break;
         await this.store.save({
           cookie: event.data.cookie,
           imei: event.data.imei,
@@ -139,7 +167,7 @@ export class Bridge {
     if (!message || message.isSelf || message.type !== ThreadType.User) return;
     const data = message.data ?? {};
     const text = typeof data.content === 'string' ? data.content : null;
-    this.recent.set(String(message.threadId), this.now());
+    this.remember(String(message.threadId));
     await this.eve.event({
       type: 'message',
       msg_id: String(data.msgId ?? ''),
@@ -148,6 +176,17 @@ export class Bridge {
       thread_id: String(message.threadId),
       text,
     });
+  }
+
+  /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */
+  remember(threadId) {
+    const now = this.now();
+    this.recent.delete(threadId);
+    this.recent.set(threadId, now);
+    for (const [id, seen] of this.recent) {
+      if (seen >= now - REPLY_WINDOW_MS && this.recent.size <= MAX_RECENT) break;
+      this.recent.delete(id); // Map keeps insertion order: oldest first
+    }
   }
 
   async send(threadId, text) {
@@ -165,6 +204,11 @@ export class Bridge {
   }
 
   async logout() {
+    // Cancel a QR login still waiting for a scan, so a later scan cannot log in again.
+    this.loginGeneration += 1;
+    this.loginRunning = false;
+    this.abortLogin?.();
+    this.abortLogin = null;
     this.api?.listener?.stop?.();
     this.api = null;
     this.recent.clear();

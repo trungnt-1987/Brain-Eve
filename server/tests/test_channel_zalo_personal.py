@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve import __main__ as cli
-from eve.channels.base import ChannelSendError
+from eve.channels.base import ChannelError, ChannelSendError
 from eve.channels.service import PAIRED_TEXT, ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter, sign_eve
 from eve.core.config import Settings, get_settings
@@ -32,6 +32,7 @@ class Sidecar:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.answer: dict[str, Any] = {"status": "sent"}
+        self.status: dict[str, Any] = {"state": "logged_out", "login_running": True}
         self.transport = httpx.MockTransport(self.handle)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -41,8 +42,14 @@ class Sidecar:
         assert request.url.host == "zalo-personal"
         body = json.loads(request.content)
         assert len(body.pop("nonce")) == 16
+        assert body.pop("op") == request.url.path  # signed body bound to its endpoint
         self.calls.append((request.url.path, body))
+        if request.url.path == "/status":
+            return httpx.Response(200, json=self.status)
         return httpx.Response(200, json=self.answer)
+
+    def commands(self) -> list[str]:
+        return [path for path, _ in self.calls if path != "/status"]
 
 
 @pytest.fixture
@@ -112,24 +119,53 @@ def test_verify_signature_window_and_replay(enabled: tuple[AppState, Sidecar]) -
 def test_status_events_and_qr(enabled: tuple[AppState, Sidecar], client: TestClient) -> None:
     state, sidecar = enabled
     path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
-    assert state.channels.session("zalo_personal")["state"] == "unknown"
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "unknown"
     assert event(client, path, {"type": "status", "state": "qr", "qr": QR}) == 200
-    session = state.channels.session("zalo_personal")
+    session = asyncio.run(state.channels.session("zalo_personal"))
     assert session["state"] == "qr"
     assert session["qr"] == QR
     bad = {"type": "status", "state": "qr", "qr": "javascript:alert(1)", "reason": "<b>"}
     assert event(client, path, bad) == 200
-    session = state.channels.session("zalo_personal")
+    session = asyncio.run(state.channels.session("zalo_personal"))
     assert session["qr"] is None
     assert session["reason"] is None
     assert event(client, path, {"type": "status", "state": "hacked"}) == 200
-    assert state.channels.session("zalo_personal")["state"] == "unknown"
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "unknown"
     assert event(client, path, {"type": "status", "state": "logged_in"}, secret="x" * 64) == 401
     assert event(client, path, {"type": "other"}) == 200
     assert event(client, path, [1]) == 200  # type: ignore[arg-type]
     asyncio.run(state.channels.login("zalo_personal", actor="t"))
     asyncio.run(state.channels.logout("zalo_personal", actor="t"))
-    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+    assert sidecar.commands() == ["/login", "/logout"]
+
+
+def test_session_refresh_asks_sidecar(enabled: tuple[AppState, Sidecar]) -> None:
+    state, sidecar = enabled
+    # A login in progress: keep "unknown" so the UI keeps polling for the QR.
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "unknown"
+    # After an Eve restart the sidecar is still logged in: Eve learns it from /status.
+    sidecar.status = {"state": "logged_in", "login_running": False}
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "logged_in"
+    calls = len(sidecar.calls)
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "logged_in"
+    assert len(sidecar.calls) == calls, "known state: no extra sidecar call"
+
+
+def test_login_needs_enabled_channel_and_rejects_echoed_commands(
+    enabled: tuple[AppState, Sidecar], client: TestClient
+) -> None:
+    state, sidecar = enabled
+    with pytest.raises(ChannelError, match="turn the channel on"):
+        asyncio.run(state.channels.login("zalo_personal", actor="t"))
+    assert sidecar.commands() == []
+    path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
+    # A command body (has "op") replayed to Eve's webhook is never treated as an event.
+    echoed = {"type": "status", "state": "logged_in", "op": "/send"}
+    assert event(client, path, echoed) == 200
+    assert asyncio.run(state.channels.session("zalo_personal"))["state"] == "unknown"
+    # Forged non-ASCII digits in the timestamp: uniform 401, never a 500.
+    adapter = state.channels.adapter("zalo_personal")
+    assert not adapter.verify(b"{}", {"x-eve-timestamp": "\u00b2", "x-eve-signature": "v1=0"}, 0)
 
 
 def test_owner_round_trip_through_sidecar(
@@ -157,7 +193,8 @@ def test_owner_round_trip_through_sidecar(
 def test_session_api_and_cli(
     enabled: tuple[AppState, Sidecar], client: TestClient, owner_secret: str
 ) -> None:
-    _, sidecar = enabled
+    state, sidecar = enabled
+    state.channels.set_enabled("zalo_personal", True, actor="t")
     csrf = login(client, owner_secret)
     headers = {"X-CSRF-Token": csrf}
     response = client.post("/api/channels/zalo_personal/login", headers=headers)
@@ -165,7 +202,7 @@ def test_session_api_and_cli(
     assert client.get("/api/channels/zalo_personal/session").json()["state"] == "unknown"
     assert client.post("/api/channels/zalo_personal/logout", headers=headers).status_code == 200
     assert client.get("/api/channels/telegram/session").status_code == 400
-    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+    assert sidecar.commands() == ["/login", "/logout"]
 
 
 def test_cli_login_and_enable_warning(
@@ -193,5 +230,5 @@ def test_cli_login_and_enable_warning(
     assert cli.main(["channel", "login", "zalo_personal"]) == 0
     assert "scan the QR" in capsys.readouterr().out
     assert cli.main(["channel", "logout", "zalo_personal"]) == 0
-    assert [c[0] for c in sidecar.calls] == ["/login", "/logout"]
+    assert sidecar.commands() == ["/login", "/logout"]
     get_settings.cache_clear()

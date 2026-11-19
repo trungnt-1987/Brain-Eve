@@ -67,6 +67,12 @@ export function buildServer({ bridge, secret, now = () => Date.now() }) {
           return;
         }
       }
+      // Eve binds every command body to its endpoint, so a captured event or another
+      // command cannot be replayed here.
+      if (input?.op !== req.url) {
+        reply(res, 400, { error: 'op_mismatch' });
+        return;
+      }
       if (req.url === '/send') {
         reply(res, 200, await bridge.send(input.thread_id, input.text));
       } else if (req.url === '/login') {
@@ -74,7 +80,7 @@ export function buildServer({ bridge, secret, now = () => Date.now() }) {
       } else if (req.url === '/logout') {
         reply(res, 200, await bridge.logout());
       } else if (req.url === '/status') {
-        reply(res, 200, { state: bridge.state });
+        reply(res, 200, { state: bridge.state, login_running: bridge.loginRunning });
       } else {
         reply(res, 404, { error: 'not_found' });
       }

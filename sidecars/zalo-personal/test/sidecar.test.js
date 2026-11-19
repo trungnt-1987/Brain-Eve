@@ -220,8 +220,8 @@ async function withServer(bridge, fn) {
   }
 }
 
-async function post(base, path, payload, secret = SECRET) {
-  const body = Buffer.from(JSON.stringify({ ...payload, nonce: Math.random().toString(36) }));
+async function post(base, path, payload, secret = SECRET, op = path) {
+  const body = Buffer.from(JSON.stringify({ ...payload, op, nonce: Math.random().toString(36) }));
   const res = await fetch(base + path, {
     method: 'POST',
     body,
@@ -245,6 +245,7 @@ test('control server requires signatures and maps errors', async () => {
     },
     async loginQR() { return { state: 'starting' }; },
     async logout() { return { status: 'logged_out' }; },
+    loginRunning: false,
   };
   await withServer(bridge, async (base) => {
     assert.equal((await fetch(`${base}/health`)).status, 200);
@@ -254,7 +255,10 @@ test('control server requires signatures and maps errors', async () => {
     assert.equal((await post(base, '/send', { thread_id: 'nope', text: 'hi' })).status, 403);
     assert.equal((await post(base, '/login', {})).status, 202);
     assert.equal((await post(base, '/logout', {})).status, 200);
-    assert.deepEqual((await post(base, '/status', {})).json, { state: 'logged_in' });
+    assert.deepEqual((await post(base, '/status', {})).json, { state: 'logged_in', login_running: false });
+    // A signed body made for another endpoint (or an event without op) is refused.
+    assert.equal((await post(base, '/logout', {}, SECRET, '/send')).status, 400);
+    assert.equal((await post(base, '/send', { thread_id: 'u1', text: 'hi' }, SECRET, null)).status, 400);
     assert.equal((await post(base, '/other', {})).status, 404);
     const big = await post(base, '/send', { text: 'x'.repeat(70_000) });
     assert.equal(big.status, 413);
@@ -289,4 +293,52 @@ test('eve client signs events and sends Host localhost', async () => {
   }
   assert.throws(() => new EveClient({ baseUrl: 'http://x', webhookPath: '/api/x', secret: SECRET }));
   assert.throws(() => new EveClient({ baseUrl: 'ftp://x', webhookPath: '/webhooks/ch/zalo_personal/t', secret: SECRET }));
+});
+
+test('logout during a QR login cancels it; later scans do not log in', async () => {
+  const api = fakeApi();
+  const eve = fakeEve();
+  const store = await tempStore();
+  let release;
+  const scanned = new Promise((r) => { release = r; });
+  let aborted = false;
+  const bridge = new Bridge({
+    createZalo: () => ({
+      async loginQR(_opts, cb) {
+        await cb({ type: QrEvent.Generated, data: { image: 'iVBORw0KGgo=' }, actions: { abort: () => { aborted = true; } } });
+        await scanned;
+        await cb({ type: QrEvent.GotLoginInfo, data: { cookie: [], imei: 'im', userAgent: 'ua' } });
+        return api;
+      },
+    }),
+    store,
+    eve,
+    limiter: instantLimiter(),
+  });
+  await bridge.loginQR();
+  await new Promise((r) => setImmediate(r));
+  await bridge.logout();
+  assert.ok(aborted, 'running QR login aborted');
+  assert.equal(bridge.loginRunning, false);
+  release();
+  await bridge.pending;
+  assert.equal(bridge.api, null, 'cancelled login not attached');
+  assert.equal(await store.load(), null, 'credentials not kept');
+  assert.equal(eve.events.at(-1).state, 'logged_out');
+});
+
+test('qr event failures are contained and the reply window is bounded', async () => {
+  const bridge = new Bridge({
+    createZalo: () => ({}),
+    store: { save: async () => { throw new Error('EACCES'); } },
+    eve: fakeEve(),
+    limiter: instantLimiter(),
+  });
+  await bridge.onQrEvent({ type: QrEvent.GotLoginInfo, data: { cookie: [], imei: 'i', userAgent: 'u' } });
+  let now = 0;
+  bridge.now = () => now;
+  bridge.remember('old');
+  now = 25 * 3_600_000;
+  bridge.remember('new');
+  assert.deepEqual([...bridge.recent.keys()], ['new'], 'senders older than 24 h are dropped');
 });

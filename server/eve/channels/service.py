@@ -57,7 +57,7 @@ from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import AuthenticationError, EveError, NotFoundError
 from eve.engines.base import CancelToken
-from eve.mcp.types import Mode
+from eve.mcp.types import RANK, Mode
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.web import RateLimiter
@@ -73,7 +73,9 @@ CHANNELS: tuple[type[ChannelAdapter], ...] = (
 )
 
 PAIR_TTL = timedelta(minutes=10)
-PAIR_MAX_ATTEMPTS = 5
+PAIR_MAX_ATTEMPTS = 5  # wrong codes per sender; then that sender is ignored
+PAIR_MAX_SENDERS = 1_000
+MAX_PENDING = 20  # queued messages per channel; more are dropped (stranger floods)
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
@@ -85,6 +87,7 @@ HELP_TEXT = (
 UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
 SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
 PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
+# Kept for callers; a wrong code gets no reply so strangers cannot tell pairing is open.
 PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
 TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
@@ -159,6 +162,8 @@ class ChannelService:
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
         self._locks: dict[str, asyncio.Lock] = {}
+        self._pending: dict[str, int] = {}
+        self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
         self._dummy_token = secrets.token_urlsafe(24)
 
     # -- management ---------------------------------------------------------------------------
@@ -260,6 +265,7 @@ class ChannelService:
             row.pair_code_hash = _hash_code(code)
             row.pair_expires_at = expires
             row.pair_attempts = 0
+        self._pair_fails[channel_id] = {}
         self._audit.record("channel.pair_start", "success", actor=actor, target=channel_id)
         return PairingCode(channel_id, code, expires)
 
@@ -285,25 +291,36 @@ class ChannelService:
         self._audit.record("channel.rotate_path", "success", actor=actor, target=channel_id)
         return view
 
-    def session(self, channel_id: str) -> dict[str, object]:
-        """Login state of a channel with its own session (Zalo personal)."""
-        return self.adapter(channel_id).session()
+    async def session(self, channel_id: str) -> dict[str, object]:
+        """Login state of a channel with its own session (Zalo personal).
+
+        After a restart Eve asks the sidecar, which only reports changes on its own.
+        """
+        return await self.adapter(channel_id).refresh_session()
+
+    async def _record(self, action: str, outcome: str, **kwargs: object) -> None:
+        """Audit write off the event loop (SQLite commits block)."""
+        await asyncio.to_thread(self._audit.record, action, outcome, **kwargs)  # type: ignore[arg-type]
 
     async def login(self, channel_id: str, *, actor: str | None) -> dict[str, object]:
         """Start the channel's interactive login (Zalo personal: QR shown in the web UI)."""
         adapter = self.adapter(channel_id)
         if not adapter.available:
             raise ChannelError(adapter.unavailable_reason)
+        adapter.session()  # raises for channels without a login session
+        if not (await asyncio.to_thread(self.get, channel_id)).enabled:
+            # The sidecar reports the QR through the webhook, which refuses a disabled channel.
+            raise ChannelError("turn the channel on before logging in")
         await adapter.login()
-        self._audit.record("channel.login", "success", actor=actor, target=channel_id)
-        return adapter.session()
+        await self._record("channel.login", "success", actor=actor, target=channel_id)
+        return await adapter.refresh_session()
 
     async def logout(self, channel_id: str, *, actor: str | None) -> dict[str, object]:
         """End the channel's own login session and delete its stored login data."""
         adapter = self.adapter(channel_id)
         await adapter.logout()
-        self._audit.record("channel.logout", "success", actor=actor, target=channel_id)
-        return adapter.session()
+        await self._record("channel.logout", "success", actor=actor, target=channel_id)
+        return await adapter.refresh_session()
 
     async def register_webhook(self, channel_id: str, *, actor: str | None) -> ChannelView:
         """Ask the platform to send updates to ``EVE_PUBLIC_URL`` + the webhook path."""
@@ -316,14 +333,16 @@ class ChannelService:
         try:
             await adapter.register_webhook(view.webhook_url)
         except EveError:
-            self._audit.record("channel.webhook", "failure", actor=actor, target=channel_id)
+            await self._record("channel.webhook", "failure", actor=actor, target=channel_id)
             raise
-        self._audit.record("channel.webhook", "success", actor=actor, target=channel_id)
+        await self._record("channel.webhook", "success", actor=actor, target=channel_id)
         return view
 
     # -- inbound ------------------------------------------------------------------------------
 
     def _reject(self, channel_id: str, ip: str | None, reason: str) -> None:
+        if channel_id not in self.adapters:
+            return  # random ids in the URL must not fill the audit log or the limiter
         if not self._reject_audit.hit(f"{channel_id}:{reason}"):
             self._audit.record(
                 "channel.receive",
@@ -370,7 +389,10 @@ class ChannelService:
         """Verify one webhook call and return the new messages in it."""
         wall = time.time() if now is None else now
         adapter, ok = self._check_path(channel_id, token)
-        verified = adapter is not None and adapter.verify(body, headers, wall)
+        try:
+            verified = adapter is not None and adapter.verify(body, headers, wall)
+        except Exception:  # a malformed request must get the same 401, never a 500
+            verified = False
         if not (ok and verified) or adapter is None:
             if adapter is not None:
                 with self._db.session() as session:
@@ -407,6 +429,10 @@ class ChannelService:
             active = row.pair_code_hash and row.pair_expires_at and row.pair_expires_at > utcnow()
             if match is None or not active or row.pair_code_hash is None:
                 return Decision.IGNORE, None
+            fails = self._pair_fails[channel_id]
+            fails_key = message.sender_id[:128]
+            if fails.get(fails_key, 0) >= PAIR_MAX_ATTEMPTS:
+                return Decision.IGNORE, None
             if hmac.compare_digest(_hash_code(match.group(1)), row.pair_code_hash):
                 row.owner_ref = message.sender_id[:128]
                 row.owner_label = message.sender_name
@@ -414,12 +440,14 @@ class ChannelService:
                 row.pair_code_hash = None
                 row.pair_expires_at = None
                 row.pair_attempts = 0
+                fails.clear()
                 outcome = Decision.PAIRED
             else:
+                # Counted per sender: a stranger cannot use up the owner's attempts.
                 row.pair_attempts += 1
-                if row.pair_attempts >= PAIR_MAX_ATTEMPTS:
-                    row.pair_code_hash = None
-                    row.pair_expires_at = None
+                if len(fails) >= PAIR_MAX_SENDERS and fails_key not in fails:
+                    return Decision.IGNORE, None
+                fails[fails_key] = fails.get(fails_key, 0) + 1
                 outcome = Decision.PAIR_FAILED
         self._audit.record(
             "channel.pair",
@@ -447,27 +475,40 @@ class ChannelService:
                 .limit(1)
             )
 
+    def reserve(self, channel_id: str) -> bool:
+        """Claim a queue slot for one message; ``False`` when the channel queue is full."""
+        pending = self._pending.get(channel_id, 0)
+        if pending >= MAX_PENDING:
+            logger.warning("channel queue full, message dropped", extra={"channel": channel_id})
+            return False
+        self._pending[channel_id] = pending + 1
+        return True
+
     async def handle(self, channel_id: str, message: Inbound) -> None:
-        """Process one verified message. Messages of a channel run one at a time, in order."""
+        """Process one verified message. Messages of a channel run one at a time, in order.
+
+        The caller must have claimed a slot with :meth:`reserve`.
+        """
         lock = self._locks.setdefault(channel_id, asyncio.Lock())
-        async with lock:
-            try:
+        try:
+            async with lock:
                 await self._handle(channel_id, message)
-            except Exception:
-                logger.exception("channel message failed", extra={"channel": channel_id})
+        except Exception:
+            logger.exception("channel message failed", extra={"channel": channel_id})
+        finally:
+            self._pending[channel_id] = max(self._pending.get(channel_id, 1) - 1, 0)
 
     async def _handle(self, channel_id: str, message: Inbound) -> None:
         adapter = self.adapter(channel_id)
         decision, conversation_id = await asyncio.to_thread(self._decide, channel_id, message)
         if decision is Decision.IGNORE:
-            self._reject(channel_id, None, "not_owner")
+            await asyncio.to_thread(self._reject, channel_id, None, "not_owner")
             return
         if decision is Decision.PAIRED:
             await self.deliver(adapter, message.chat_id, PAIRED_TEXT)
             return
         if decision is Decision.PAIR_FAILED:
-            await self.deliver(adapter, message.chat_id, PAIR_FAILED_TEXT)
-            return
+            return  # silent: a reply would tell strangers that pairing is open
         if message.text is None:
             await self.deliver(adapter, message.chat_id, UNSUPPORTED_TEXT)
             return
@@ -513,7 +554,7 @@ class ChannelService:
                 conversation_id=conversation_id,
                 cancel=cancel,
                 actor=f"channel:{channel_id}",
-                tool_mode=Mode(self._settings.channel_tool_mode),
+                tool_mode=self._tool_mode(),
             ):
                 kind = event.get("type")
                 if kind == "start" and event.get("conversation_id") != conversation_id:
@@ -530,6 +571,12 @@ class ChannelService:
             return TIMEOUT_TEXT
         return "".join(parts).strip() or "(Eve không có câu trả lời.)"
 
+    def _tool_mode(self) -> Mode:
+        """Channel tool mode, never above the global default (channels are less trusted)."""
+        channel = Mode(self._settings.channel_tool_mode)
+        default = Mode(self._settings.tools_default_mode)
+        return min(channel, default, key=lambda mode: RANK[mode.value])
+
     async def deliver(self, adapter: ChannelAdapter, chat_id: str, text: str) -> bool:
         """Send a reply in chunks the platform accepts. Failures are logged and audited."""
         try:
@@ -537,7 +584,7 @@ class ChannelService:
                 await adapter.send(chat_id, chunk)
         except (ChannelSendError, ChannelError) as exc:
             logger.warning("channel send failed", extra={"channel": adapter.id, "code": exc.code})
-            self._audit.record(
+            await self._record(
                 "channel.send", "failure", target=adapter.id, details={"code": exc.code}
             )
             return False

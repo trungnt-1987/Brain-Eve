@@ -56,7 +56,15 @@ class ZaloBotAdapter(ChannelAdapter):
             return []
         chat = message.get("chat") or {}
         sender = message.get("from") or {}
-        if sender.get("is_bot") or str(chat.get("chat_type", "PRIVATE")).upper() != "PRIVATE":
+        if not isinstance(chat, dict) or not isinstance(sender, dict) or sender.get("is_bot"):
+            return []
+        kind = chat.get("chat_type")
+        if kind is None:
+            # Unknown shape: accept only a 1:1 chat (chat id == sender id), never a group.
+            private = chat.get("id") is None or str(chat.get("id")) == str(sender.get("id"))
+        else:
+            private = str(kind).upper() == "PRIVATE"
+        if not private:
             return []
         text = message.get("text") if event == "message.text.received" else None
         return [
