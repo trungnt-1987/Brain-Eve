@@ -66,3 +66,12 @@ Hướng dẫn cài đặt chi tiết: `docs/deploy/cloudflare-tunnel.md` (có t
 | EVE-067 | Meta App: khai URL webhook và verify token | EVE-071 |
 
 Rollback: `docker compose --profile tunnel down` và xoá route ở Cloudflare; Eve vẫn chạy bình thường trong LAN, các kênh ngừng nhận tin.
+
+## 5. Quyết định của chủ dự án (19/11/2026, sau EVE-062)
+
+| Vấn đề | Quyết định | Ghi chú |
+|---|---|---|
+| Thời điểm làm tunnel | Làm khi tới mốc M7 (EVE-052), không làm trước | Hiện chưa có tên miền trên Cloudflare (EVE-071 chưa bắt đầu) |
+| Cách lấy IP thật (WHK-04) | nginx module `real_ip`: `set_real_ip_from <IP cố định của cloudflared>/32`, `real_ip_header CF-Connecting-IP`, `real_ip_recursive off`. Eve giữ `EVE_TRUSTED_PROXY_HEADER=X-Real-IP` | **Không** đặt `EVE_TRUSTED_PROXY_HEADER=CF-Connecting-IP`: máy trong LAN sẽ gửi được header giả và né khoá theo IP. Kiểm thử: header `CF-Connecting-IP` giả gửi thẳng tới nginx phải bị bỏ qua |
+| Truy cập trong LAN khi đã có tunnel | Chỉ qua tunnel: `EVE_WEB_BIND=127.0.0.1` | Giảm bề mặt tấn công trong LAN. Khi cần vào trực tiếp: `ssh -L 8080:127.0.0.1:8080 <VM>` rồi mở `http://localhost:8080`. `EVE_ALLOWED_HOSTS`/`ORIGINS` đổi sang tên miền |
+| Cloudflare Access (WHK-03) | Chủ dự án quyết sau | Khuyến nghị giữ nguyên WHK-03 |
