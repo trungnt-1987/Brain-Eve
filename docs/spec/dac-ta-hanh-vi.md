@@ -110,11 +110,11 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 |---|---|---|---|
 | CHN-01 | Lớp kênh chung: chỉ nhận lệnh từ chủ (xác thực ID người gửi), giới hạn tần suất | P | KH |
 | CHN-02 | Telegram Bot, Zalo Bot, Zalo OA, Messenger qua API chính thức, kiểm chữ ký webhook | P | BC, KH |
-| CHN-03 | Zalo cá nhân qua sidecar Node.js (MCP stdio), mặc định tắt, đăng nhập lưu mã hoá | P | KH |
+| CHN-03 | Zalo cá nhân qua sidecar Node.js chạy container riêng, trao đổi với Eve bằng HTTP ký HMAC hai chiều (ADR 0009 thay cho MCP stdio của kế hoạch ban đầu), mặc định tắt, đăng nhập lưu mã hoá | P | KH |
 | CHN-04 | Sidecar báo tin mới về Eve qua một endpoint nội bộ có xác thực | P | BC, KH |
 | CHN-05 | Webhook ra internet qua Cloudflare Tunnel, không mở port firewall | P | KH |
-| CHN-06 | Telegram Bot và Zalo Bot dùng long-polling nên **không cần** webhook vào; chỉ Messenger và Zalo OA cần URL công khai. Chi tiết và lựa chọn của Eve ở [webhook-ra-internet.md](webhook-ra-internet.md) (EVE-007) | P | XM |
-| CHN-07 | Messenger kiểm header `X-Hub-Signature-256` (HMAC-SHA256 với App Secret); Zalo OA kiểm header `X-ZEvent-Signature` và phục vụ tệp xác minh tên miền `zalo_verifier<mã>.html`. Sai chữ ký thì trả 401/403 và ghi audit | P | XM |
+| CHN-06 | Bản mẫu nhận tin Telegram Bot và Zalo Bot bằng long-polling, chỉ Messenger và Zalo OA dùng webhook. **Eve dùng webhook cho mọi kênh** tại `/webhooks/ch/<kênh>/<mã>` (ADR 0009), nên cần một địa chỉ công khai qua Cloudflare Tunnel ngay khi bật kênh thật. Chi tiết ở [webhook-ra-internet.md](webhook-ra-internet.md) (EVE-007) | P | XM, KH |
+| CHN-07 | Mỗi webhook kênh có hai lớp xác thực: mã ngẫu nhiên trong đường dẫn và bằng chứng của nền tảng (Telegram `X-Telegram-Bot-Api-Secret-Token`, Zalo Bot `X-Bot-Api-Secret-Token`, Zalo OA `X-ZEvent-Signature`, Messenger `X-Hub-Signature-256`). Zalo OA còn cần tệp xác minh tên miền `zalo_verifier<mã>.html`. Sai bất kỳ điểm nào trả cùng một lỗi 401 và ghi audit | P | XM, KH |
 
 ## 9. Bảo mật
 
