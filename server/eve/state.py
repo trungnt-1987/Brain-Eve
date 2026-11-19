@@ -51,6 +51,7 @@ class AppState:
 
     def __post_init__(self) -> None:
         self.jobs.bind_engines(self.chat.registry)
+        self.learning.proposer = self.improvements.propose_learned
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:

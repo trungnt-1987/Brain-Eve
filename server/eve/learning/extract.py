@@ -15,9 +15,10 @@ Design rules, all from the spec (LRN-01) and risk register:
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -82,21 +83,30 @@ class Rejected:
     reason: str
 
 
-def build_transcript(messages: Sequence[TranscriptMessage], max_chars: int) -> str:
-    """Newest messages that fit in ``max_chars``, oldest first, each tagged with id and role."""
+def build_transcript(
+    messages: Sequence[TranscriptMessage], max_chars: int
+) -> tuple[str, list[TranscriptMessage]]:
+    """Oldest new messages that fit in ``max_chars``, each tagged with id and role.
+
+    Returns the transcript and the messages it holds. The caller moves its watermark only
+    past those, so whatever did not fit is read on the next run instead of being skipped.
+    """
     lines: list[str] = []
+    kept: list[TranscriptMessage] = []
     used = 0
-    for message in reversed(messages):
+    for message in messages:
         who = "owner" if message.role == "user" else "assistant"
-        text = message.content.strip()
+        # A quoted web page or tool result must not be able to forge an "[#id owner]" line.
+        text = message.content.strip().replace("[#", "[ #")
         if message.role != "user" and len(text) > 1500:
             text = text[:1500] + "…"
         line = f"[#{message.id} {who}] {text}"
         if used + len(line) > max_chars and lines:
             break
         lines.append(line[:max_chars])
+        kept.append(message)
         used += len(line)
-    return "\n\n".join(reversed(lines))
+    return "\n\n".join(lines), kept
 
 
 def build_prompt(transcript: str, max_items: int) -> tuple[str, str]:
@@ -127,10 +137,67 @@ def _clean(text: str, limit: int) -> str:
     return text[:limit].rstrip()
 
 
+#: Words too common to show that a memory comes from the cited message.
+_STOPWORDS = frozenset(
+    [
+        "the",
+        "owner",
+        "owners",
+        "anh",
+        "chu",
+        "eve",
+        "and",
+        "that",
+        "this",
+        "with",
+        "for",
+        "cua",
+        "cho",
+        "voi",
+        "nay",
+        "mot",
+        "nhung",
+        "duoc",
+        "trong",
+        "cac",
+        "khi",
+        "thi",
+        "rat",
+        "van",
+    ]
+)
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in tokens(text) if len(w) >= 3 and w not in _STOPWORDS}
+
+
+def supported(candidate_text: str, cited: Sequence[str]) -> bool:
+    """Whether the cited owner messages share enough words with the memory.
+
+    The model must cite owner messages, but a citation alone proves nothing: this keeps a
+    memory built from assistant or quoted text from borrowing an unrelated owner id.
+    """
+    words = _content_words(candidate_text)
+    if not words:
+        return False
+    source = set().union(*(_content_words(t) for t in cited)) if cited else set()
+    return len(words & source) >= min(2, len(words))
+
+
 def parse_candidates(
-    answer: str, owner_ids: set[int], *, min_confidence: float, max_items: int
+    answer: str,
+    owner_ids: set[int],
+    *,
+    min_confidence: float,
+    max_items: int,
+    sources: Mapping[int, str] | None = None,
 ) -> tuple[list[Candidate], list[Rejected]]:
-    """Validate the model's JSON. Bad shape yields nothing rather than an error."""
+    """Validate the model's JSON. Bad shape yields nothing rather than an error.
+
+    ``sources`` maps owner message ids to their text; when given, each memory must share
+    words with the messages it cites.
+    """
     data = _json_object(answer)
     items = data.get("memories") if data else None
     if not isinstance(items, list):
@@ -144,13 +211,16 @@ def parse_candidates(
         title = _clean(str(item.get("title", "")), MAX_TITLE)
         content = _clean(str(item.get("content", "")), MAX_CONTENT)
         category = str(item.get("category", "fact")).lower()
+        raw_confidence = item.get("confidence", 0)
         try:
-            confidence = float(item.get("confidence", 0))
+            confidence = float(raw_confidence) if not isinstance(raw_confidence, bool) else 0.0
         except (TypeError, ValueError):
+            confidence = 0.0
+        if not math.isfinite(confidence):  # json.loads accepts NaN and Infinity
             confidence = 0.0
         raw_ids = item.get("message_ids", [])
         ids = tuple(
-            sorted({i for i in raw_ids if isinstance(i, int) and i in owner_ids})
+            sorted({i for i in raw_ids if type(i) is int and i in owner_ids})
             if isinstance(raw_ids, list)
             else ()
         )
@@ -167,6 +237,10 @@ def parse_candidates(
             problems = screen(f"{title}\n{content}")
             if problems:
                 reason = problems[0]
+            elif sources is not None and not supported(
+                f"{title} {content}", [sources.get(i, "") for i in ids]
+            ):
+                reason = "unsupported"
         if reason:
             rejected.append(Rejected(title, reason))
         elif len(accepted) >= max_items:

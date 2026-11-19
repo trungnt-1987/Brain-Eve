@@ -125,13 +125,19 @@ class EvidenceStore:
             return {}
         now = now or utcnow()
         result = dict.fromkeys(wanted, 0.0)
-        query = select(Evidence.subject, Evidence.weight, Evidence.created_at).where(
-            Evidence.subject.in_(wanted), Evidence.weight != 0
+        # One row per subject and day (at most ~365 per subject after pruning) instead of one
+        # per event: ``context.used`` is recorded on every chat turn. Each day's sum decays
+        # from that day's latest event, which is within 2.3% of exact (half-life 30 days).
+        day = func.date(Evidence.created_at)
+        query = (
+            select(Evidence.subject, func.sum(Evidence.weight), func.max(Evidence.created_at))
+            .where(Evidence.subject.in_(wanted), Evidence.weight != 0)
+            .group_by(Evidence.subject, day)
         )
         with self._db.session() as session:
             for subject, weight, created in session.execute(query):
                 age_days = max(0.0, (now - created).total_seconds() / 86400)
-                result[subject] += weight * math.pow(0.5, age_days / HALF_LIFE_DAYS)
+                result[subject] += float(weight) * math.pow(0.5, age_days / HALF_LIFE_DAYS)
         return result
 
     def counts(self) -> dict[str, int]:

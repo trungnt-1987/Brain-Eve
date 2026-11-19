@@ -105,7 +105,12 @@ class ContextRuntime:
             ("memory", n) for n in self.brain.memories(query)
         ]
         candidates += [("skill", n) for n in self.brain.skills(query)]
-        signals = self.evidence.signals(n.path for _, n in candidates) if self.evidence else {}
+        signals: dict[str, float] = {}
+        if self.evidence:
+            try:
+                signals = self.evidence.signals(n.path for _, n in candidates)
+            except Exception:  # evidence must never break a chat turn
+                logger.warning("could not read context evidence", exc_info=True)
         skipped: list[str] = []
         ranked: list[tuple[float, int, SectionKind, Note]] = []
         for position, (kind, note) in enumerate(candidates):

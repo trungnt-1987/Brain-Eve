@@ -58,7 +58,7 @@ class LearnedMemory(Base):
     __tablename__ = "learned_memories"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    path: Mapped[str] = mapped_column(String(400), index=True)
+    path: Mapped[str] = mapped_column(String(400), index=True, unique=True)
     title: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(32))
     confidence: Mapped[float] = mapped_column(Float)

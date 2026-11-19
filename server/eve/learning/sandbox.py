@@ -44,6 +44,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning import harness
 from eve.learning.evidence import EvidenceStore
+from eve.learning.extract import DUPLICATE_THRESHOLD, Candidate, similarity, slugify
 from eve.learning.models import Proposal
 from eve.learning.runtime import ContextRuntime
 from eve.learning.safety import injection_findings, secret_findings
@@ -53,6 +54,8 @@ ALLOWED_FOLDERS = ("memory", "skills", "agents", "workflows")
 EVAL_FOLDER = "evals"
 MAX_PROPOSAL_BYTES = 64_000
 OPEN_STATES = ("draft", "passed", "failed")
+#: ``created_by`` of proposals that Level 1 learning makes on its own.
+LEARNING_ACTOR = "eve-learning"
 
 
 class ProposalError(EveError):
@@ -136,6 +139,26 @@ def run_cases(store: BrainStore, cases: list[EvalCase]) -> list[CaseResult]:
         unwanted = [p for p in case.forbid if p in picked]
         results.append(CaseResult(case.path, not missing and not unwanted, missing, unwanted))
     return results
+
+
+def _parses(path: str, text: str) -> tuple[bool, str]:
+    """The note reads back exactly as written, so what is tested is what gets applied.
+
+    ``parse_note`` never raises: broken or non-mapping YAML silently becomes "no
+    frontmatter", which would drop the header on approval.
+    """
+    note = parse_note(path, text)
+    if not note.frontmatter and text.lstrip().startswith("---"):
+        return False, "frontmatter is not a valid YAML mapping"
+    if render_note(note.frontmatter, note.body) != text:
+        return False, "the note would change when saved (frontmatter or line endings)"
+    return True, ""
+
+
+def _skip_links(folder: str, names: list[str]) -> set[str]:
+    """``copytree`` ignore hook: no symlinks and no git/editor folders in the sandbox."""
+    skipped = {".git", ".obsidian", ".trash"}
+    return {n for n in names if n in skipped or Path(folder, n).is_symlink()}
 
 
 def _check_path(path: str) -> str:
@@ -225,6 +248,11 @@ class ImprovementService:
         rel = _check_path(target_path)
         if action not in ("write", "delete"):
             raise ProposalError("action must be write or delete")
+        found = secret_findings(f"{title}\n{rationale}")
+        if found:
+            raise ProposalError(
+                "the title or rationale looks like it contains a secret", found=found
+            )
         current = self._current_text(rel)
         text: str | None = None
         if action == "write":
@@ -256,6 +284,53 @@ class ImprovementService:
         )
         return self._view(row)
 
+    def propose_learned(self, conversation_id: str, candidate: Candidate) -> str | None:
+        """Turn a learned standing instruction into a draft for the owner (never auto-applied).
+
+        Returns the proposal id, or ``None`` when an open proposal already says the same.
+        """
+        with self._db.session() as session:
+            open_rows = session.scalars(
+                select(Proposal).where(
+                    Proposal.created_by == LEARNING_ACTOR, Proposal.status.in_(OPEN_STATES)
+                )
+            ).all()
+            taken = {r.target_path for r in open_rows}
+            for row in open_rows:
+                body = parse_note(row.target_path, row.proposed_text or "").body
+                if similarity(candidate.content, body) >= DUPLICATE_THRESHOLD:
+                    return None
+        created = utcnow()
+        stem = f"memory/{created:%Y-%m-%d}-{slugify(candidate.title)}"
+        n = 1
+        while True:
+            path = f"{stem}.md" if n == 1 else f"{stem}-{n}.md"
+            n += 1
+            if path not in taken and not self.brain.exists(path):
+                break
+        ids = ", ".join(str(i) for i in candidate.message_ids)
+        view = self.create(
+            title=candidate.title,
+            rationale=(
+                f"Chỉ dẫn lâu dài Eve rút từ cuộc trò chuyện {conversation_id} (tin nhắn {ids}). "
+                "Eve chỉ dùng chỉ dẫn sau khi chủ chạy thử và duyệt."
+            ),
+            target_path=path,
+            action="write",
+            body=candidate.content,
+            frontmatter={
+                "title": candidate.title,
+                "source": "eve-proposal",
+                "category": candidate.category,
+                "conversation": conversation_id,
+                "messages": list(candidate.message_ids),
+                "created": created.isoformat(timespec="seconds"),
+                "tags": ["eve-proposal", candidate.category],
+            },
+            actor=LEARNING_ACTOR,
+        )
+        return view.id
+
     def list(self, *, status: str | None = None, limit: int = 100) -> list[ProposalView]:
         """Newest first."""
         query = select(Proposal).order_by(Proposal.created_at.desc()).limit(min(limit, 500))
@@ -276,7 +351,9 @@ class ImprovementService:
         """Run static checks and the evaluation cases in a throwaway copy of the vault."""
         checks: list[dict[str, Any]] = []
         current = self._current_text(row.target_path)
-        current_hash = parse_note(row.target_path, current).content_hash if current else ""
+        current_hash = (
+            parse_note(row.target_path, current).content_hash if current is not None else ""
+        )
         checks.append(
             {
                 "name": "base_unchanged",
@@ -288,12 +365,8 @@ class ImprovementService:
         )
         text = row.proposed_text or ""
         if row.action == "write":
-            try:
-                parse_note(row.target_path, text)
-                parsed = True
-            except Exception:  # YAML errors come in many types
-                parsed = False
-            checks.append({"name": "parses", "ok": parsed, "detail": ""})
+            parsed, detail = _parses(row.target_path, text)
+            checks.append({"name": "parses", "ok": parsed, "detail": detail})
             secrets = secret_findings(text)
             checks.append({"name": "no_secrets", "ok": not secrets, "detail": ",".join(secrets)})
             injection = injection_findings(text)
@@ -303,18 +376,15 @@ class ImprovementService:
         with tempfile.TemporaryDirectory(prefix="eve-sandbox-") as tmp:
             copy = Path(tmp) / "vault"
             if self.brain.root.is_dir():
-                shutil.copytree(
-                    self.brain.root,
-                    copy,
-                    symlinks=True,
-                    ignore=shutil.ignore_patterns(".git", ".obsidian", ".trash"),
-                )
+                shutil.copytree(self.brain.root, copy, symlinks=True, ignore=_skip_links)
             else:
                 copy.mkdir()
             sandbox = BrainStore(copy)
             cases = load_cases(sandbox)
             before = run_cases(sandbox, cases)
             target = copy / row.target_path
+            if not target.parent.resolve().is_relative_to(copy.resolve()):
+                raise ProposalError("target path leaves the sandbox")
             if row.action == "write":
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding="utf-8")
