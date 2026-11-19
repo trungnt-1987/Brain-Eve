@@ -121,3 +121,11 @@ def test_websocket_checks(client: TestClient) -> None:
         client.websocket_connect("/ws", headers={"Host": "evil.example"}),
     ):
         pass
+
+
+def test_docs_get_their_own_csp(client: TestClient) -> None:
+    docs = client.get("/api/docs")
+    assert "https://cdn.jsdelivr.net" in docs.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in docs.headers["content-security-policy"]
+    api = client.get("/api/health")
+    assert "cdn.jsdelivr.net" not in api.headers["content-security-policy"]

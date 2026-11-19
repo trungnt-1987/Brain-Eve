@@ -91,3 +91,14 @@ def test_configure_logging_idempotent(settings: Settings) -> None:
     handlers = [h for h in logging.getLogger().handlers if getattr(h, "_eve", False)]
     assert len(handlers) == 1
     assert isinstance(handlers[0].formatter, TextFormatter)
+
+
+def test_short_words_only_match_whole_segments() -> None:
+    data = {"bypass_mode": "safe", "footprint": 3, "otp": "1", "user_pass": "x", "pwd": "y"}
+    assert redact(data) == {
+        "bypass_mode": "safe",
+        "footprint": 3,
+        "otp": REDACTED,
+        "user_pass": REDACTED,
+        "pwd": REDACTED,
+    }
