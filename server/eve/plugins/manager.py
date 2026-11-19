@@ -105,14 +105,14 @@ def _digest(folder: Path) -> str:
     count = size = 0
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder)
-        if "__pycache__" in rel.parts or (path.is_dir() and not path.is_symlink()):
+        if path.is_symlink():
+            # A link could point at code outside the approved folder (NR-01).
+            raise PluginError(f"symlinks are not allowed in a plugin folder: {rel.as_posix()}")
+        if "__pycache__" in rel.parts or path.is_dir():
             continue
         count += 1
         if count > MAX_FILES:
             raise PluginError(f"plugin folder holds more than {MAX_FILES} files")
-        if path.is_symlink():
-            # A link could point at code outside the approved folder (NR-01).
-            raise PluginError(f"symlinks are not allowed in a plugin folder: {rel.as_posix()}")
         data = path.read_bytes()
         size += len(data)
         if size > MAX_TREE_BYTES:

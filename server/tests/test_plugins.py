@@ -192,6 +192,10 @@ def test_symlinks_make_a_plugin_invalid(
     assert info.status == "invalid"
     assert "symlink" in (info.error or "")
     assert manager.tools() == []
+    (folder / "helper.py").unlink()
+    (folder / "__pycache__").symlink_to(tmp_path)  # skipped dirs may not be links either
+    manager.rescan()
+    assert manager.get("hello").status == "invalid"
 
 
 def test_huge_output_is_cut_off(manager: PluginManager, state: AppState) -> None:

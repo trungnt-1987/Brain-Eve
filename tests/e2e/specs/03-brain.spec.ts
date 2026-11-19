@@ -30,7 +30,11 @@ test('second brain: create, edit with wiki link, search, graph, delete', async (
 
   // Backlink shows on the target note.
   await search.fill('');
-  await search.press('Enter');
+  // Submitting right after clearing can race React's state update; retry until the full list is back.
+  await expect(async () => {
+    await search.press('Enter');
+    await expect(page.locator('.note-list')).toContainText('memory/e2e-target.md', { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await page.locator('.note-list li', { hasText: 'memory/e2e-target.md' }).getByRole('button').click();
   await expect(page.getByText('Linked from')).toBeVisible();
 

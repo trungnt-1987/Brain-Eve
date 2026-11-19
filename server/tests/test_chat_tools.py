@@ -169,3 +169,19 @@ def test_plugins_api(client: TestClient, state: AppState, owner_secret: str) -> 
     off = client.post("/api/plugins/hello/disable", headers=headers)
     assert off.json()["status"] == "off"
     assert client.post("/api/plugins/nope/disable", headers=headers).status_code == 404
+
+
+def test_channel_turn_marks_the_chat_untrusted(state: AppState, owner_id: int) -> None:
+    """SR-01 re-test 3b: a channel turn with no tool call still marks the conversation."""
+    from eve.chat.models import Conversation
+
+    state.chat.registry.override("fake", lambda: FakeEngine())
+    web = reply(state, owner_id, "xin chào", engine="fake")
+    channel = reply(state, owner_id, "tin chuyển tiếp", engine="fake", actor="channel:telegram")
+    with state.db.session() as session:
+        assert not session.get(Conversation, web[0]["conversation_id"]).untrusted  # type: ignore[union-attr]
+        assert session.get(Conversation, channel[0]["conversation_id"]).untrusted  # type: ignore[union-attr]
+    ctx = ToolContext(
+        actor="trung", user_id=owner_id, conversation_id=channel[0]["conversation_id"]
+    )
+    assert state.tooling.hub.tainted(ctx)

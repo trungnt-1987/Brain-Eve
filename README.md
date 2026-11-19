@@ -7,7 +7,8 @@ tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Me
 *Eve is a self-hosted AI assistant and second brain. Project documents are in Vietnamese;
 code, comments and commit messages are in English.*
 
-> Trạng thái: **v0.0.0 đang phát triển** (mốc M0: khởi động dự án). Chưa dùng được cho thực tế.
+> Trạng thái: **v0.0.0 bản ứng viên** (mốc M8: kiểm thử tổng, chờ chủ dự án duyệt phát hành).
+> Dùng thử được trên máy chủ riêng; xem [giới hạn đã biết](docs/release/v0.0.0.md#4-giới-hạn-đã-biết).
 
 ## Cấu trúc repo
 
@@ -34,6 +35,8 @@ python -m eve --version
 
 ## Tài liệu
 
+- Thay đổi theo phiên bản: [CHANGELOG.md](CHANGELOG.md); phát hành v0.0.0: [docs/release/v0.0.0.md](docs/release/v0.0.0.md)
+- Cài đặt: [docs/deploy/huong-dan-trien-khai.md](docs/deploy/huong-dan-trien-khai.md); vận hành, cập nhật, rollback: [docs/ops/van-hanh.md](docs/ops/van-hanh.md)
 - Quy trình đóng góp, nhánh, định nghĩa "xong": [CONTRIBUTING.md](CONTRIBUTING.md)
 - Báo cáo lỗ hổng bảo mật: [SECURITY.md](SECURITY.md)
 - Quyết định kiến trúc: [docs/adr/](docs/adr/)

@@ -12,7 +12,7 @@ Docker Compose.
 
 | Nhóm | Nội dung | Mốc |
 |---|---|---|
-| Nền tảng | FastAPI modular monolith, SQLite + Alembic (6 migration, nâng/hạ được), log JSON, cấu hình `EVE_*` | M1 |
+| Nền tảng | FastAPI modular monolith, SQLite + Alembic (7 migration, nâng/hạ được, `eve db current`), log JSON, cấu hình `EVE_*` | M1, M8 |
 | Đăng nhập | Một tài khoản chủ tạo bằng CLI; Argon2id; TOTP bắt buộc, chống dùng lại mã; khoá theo IP và tài khoản; phiên HttpOnly + SameSite=Strict + CSRF token | M1 |
 | Bảo vệ web | Danh sách Host/Origin (chống DNS rebinding, CSRF), CSP, header bảo mật, giới hạn tần suất | M1 |
 | Bí mật | Kho Fernet với khoá chủ tách riêng, `eve keys rotate`, `eve secret set` (không bao giờ trả giá trị qua API) | M1 |
@@ -34,6 +34,18 @@ Docker Compose.
 - Rà soát bảo mật độc lập toàn sản phẩm theo OWASP ASVS 4.0.3 (EVE-055) và báo cáo đánh giá
   ISO/IEC 27001:2022 Annex A (EVE-056) trong `docs/isms/danh-gia/`.
 - Kiểm tra SPDX Apache-2.0 trên toàn bộ mã và cấu hình (EVE-057).
+
+### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
+
+- Sau khi cuộc chat đọc nội dung web/MCP ngoài, hoặc khi chat đến từ kênh nhắn tin, công cụ có
+  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được anh xác nhận từng lần; trên
+  kênh nhắn tin các công cụ này bị từ chối. Dấu được lưu ở cột mới `conversations.untrusted`
+  (migration `0007_chat_untrusted`).
+- Webhook nhận vào: mã lạ không vượt được giới hạn tần suất và không ghi audit; nginx giới hạn
+  `/webhooks/in/`; tiêu đề sai định dạng trả 401 thay vì 500.
+- Plugin: duyệt theo hash của **cả thư mục**, cấm symlink, giới hạn đầu ra. **Lưu ý khi nâng cấp:**
+  plugin đã bật trước đây sẽ chuyển sang *mã đã thay đổi* một lần, cần bấm "Duyệt lại và bật".
+- Image web dùng nginx 1.28 (nhánh stable).
 
 ### Sửa trong M8
 
