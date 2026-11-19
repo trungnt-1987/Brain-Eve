@@ -20,5 +20,8 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS15 | Phiên đăng nhập (cookie, CSRF token) | Bí mật | Trình duyệt; CSDL chỉ lưu SHA-256 của cookie | Chủ dự án | Mật | HttpOnly, SameSite=Strict, hết hạn 60 phút rảnh / 12 giờ | 8.5 |
 | TS16 | Nhật ký kiểm toán (audit log) | Dữ liệu | Bảng `audit_events` + log JSON | Chủ dự án | Nội bộ | Đã che bí mật trước khi ghi; sao lưu cùng CSDL | 8.15 |
 | TS14 | Mã bên thứ ba (harness2, mã MIT chép) | Phần mềm | `third_party/`, tệp ghi trong REUSED-CODE | Tác giả gốc | Theo giấy phép | Sổ REUSED-CODE, NOTICES | 5.32 |
+| TS20 | Khoá HMAC webhook, khoá riêng VAPID | Bí mật | Kho bí mật Fernet (`webhook.<id>.hmac`, `push.vapid.private_key`) | Chủ dự án | Mật | Mã hoá bằng khoá chủ; khoá webhook chỉ hiện một lần; đổi khoá trên web | 8.24 |
+| TS21 | Hộp thư, nhắc hẹn, thẻ Kanban | Dữ liệu | Bảng `inbox_items`, `scheduled_jobs`, `kanban_cards` | Chủ dự án | Nội bộ | Chỉ chủ đăng nhập xem; sao lưu cùng CSDL; mục ngoài gắn `untrusted` | 5.12, 8.13 |
+| TS22 | Đăng ký thông báo đẩy của trình duyệt | Dữ liệu | Bảng `push_subscriptions` | Chủ dự án | Nội bộ | Danh sách máy chủ đẩy cho phép; tự xoá khi hết hạn (404/410) hoặc lỗi 5 lần | 8.20 |
 
 Cập nhật sổ này khi thêm loại dữ liệu, bí mật hoặc dịch vụ mới (mục kiểm tra trong mẫu PR).
