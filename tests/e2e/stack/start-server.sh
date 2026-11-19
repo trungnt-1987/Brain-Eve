@@ -12,7 +12,7 @@ export EVE_ENV="${EVE_ENV:-test}"
 export EVE_LOG_LEVEL="${EVE_LOG_LEVEL:-WARNING}"
 export EVE_ENGINE_DEFAULT=ollama
 export EVE_OLLAMA_BASE_URL="http://127.0.0.1:${FAKE_OLLAMA_PORT:-11434}"
-export EVE_ALLOWED_ORIGINS="http://127.0.0.1:5173"
+export EVE_ALLOWED_ORIGINS="${EVE_ALLOWED_ORIGINS:-http://127.0.0.1:5173}"
 # The suite replays a day of clicks in about a minute from one IP. Raise the general API
 # limit only; login limits and lockouts keep their production defaults.
 export EVE_RATE_LIMIT_PER_MINUTE=2000

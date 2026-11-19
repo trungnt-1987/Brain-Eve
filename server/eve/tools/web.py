@@ -346,6 +346,8 @@ def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
             level=Level.READONLY,
             source="builtin",
             handler=fetch_handler,
+            untrusted_output=True,
+            egress=True,
         )
     ]
     if search.provider != "none":
@@ -364,6 +366,7 @@ def web_tools(fetcher: WebFetcher, search: WebSearch) -> list[Tool]:
                 level=Level.READONLY,
                 source="builtin",
                 handler=search_handler,
+                untrusted_output=True,
             )
         )
     return tools

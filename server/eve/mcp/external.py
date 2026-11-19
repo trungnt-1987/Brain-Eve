@@ -634,6 +634,7 @@ class ExternalServers:
             level=level,
             source=f"mcp:{server_id}",
             handler=handler,
+            untrusted_output=True,
         )
 
 

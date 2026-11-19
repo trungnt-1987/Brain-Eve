@@ -77,6 +77,11 @@ class Tool:
 
     ``source`` is ``builtin``, ``plugin:<id>`` or ``mcp:<server>``. ``path_args`` names
     arguments that are file paths; the secret guard always checks them (MCP-08).
+
+    ``untrusted_output``: the result holds third-party content (web pages, search results,
+    external MCP servers) that may carry instructions aimed at the model. ``egress``: the
+    call sends data to an address the model chooses, so it can leak what the model has read.
+    Once a chat has seen untrusted output, egress tools need the owner's confirmation (SR-01).
     """
 
     name: str
@@ -86,6 +91,8 @@ class Tool:
     source: str
     handler: ToolHandler = field(repr=False, compare=False)
     path_args: tuple[str, ...] = ()
+    untrusted_output: bool = False
+    egress: bool = False
 
 
 class ToolProvider(Protocol):

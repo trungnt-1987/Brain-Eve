@@ -7,7 +7,7 @@ import { expect, request as apiRequest, test } from '@playwright/test';
 
 import { openEnglish, owner, PASSWORD, wrongTotp } from './helpers';
 
-const API = 'http://127.0.0.1:5173';
+const API = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 const DIRECT = 'http://127.0.0.1:8000';
 
 test('API refuses anonymous access to private data', async () => {
@@ -110,7 +110,7 @@ test('channel webhook with a wrong path token is rejected without detail', async
   await anon.dispose();
 });
 
-test('wrong logins are counted: lockout message appears, owner can still use the session', async ({
+test('wrong logins get one generic error without internal detail', async ({
   browser,
 }) => {
   // Fresh context: no cookie. Uses a non-existent user so the real owner is never locked.

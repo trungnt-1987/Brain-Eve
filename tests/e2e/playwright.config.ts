@@ -8,6 +8,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 const python = process.env.EVE_PYTHON ?? 'python3';
 const chromium = process.env.PW_CHROMIUM_PATH; // e.g. /opt/pw-browsers/chromium in a sandbox
+// E2E_BASE_URL points the suite at an already running front end instead of `vite preview`,
+// e.g. the eve-web nginx container on http://127.0.0.1:8080 (tests the real proxy and CSP).
+export const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
+const viteServer = {
+  command: 'npm --prefix ../../web run build && npm --prefix ../../web run preview -- --port 5173 --strictPort',
+  url: 'http://127.0.0.1:5173/',
+  reuseExistingServer: false,
+  timeout: 180_000,
+};
 
 export default defineConfig({
   testDir: './specs',
@@ -19,7 +28,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL,
     trace: 'off',
     screenshot: 'only-on-failure',
     locale: 'vi-VN',
@@ -57,15 +66,14 @@ export default defineConfig({
     {
       command: 'bash stack/start-server.sh',
       url: 'http://127.0.0.1:8000/api/health',
-      env: { EVE_PYTHON: python, EVE_E2E_PASSWORD: 'E2e-only-Passw0rd-not-real' },
+      env: {
+        EVE_PYTHON: python,
+        EVE_E2E_PASSWORD: 'E2e-only-Passw0rd-not-real',
+        EVE_ALLOWED_ORIGINS: new URL(baseURL).origin,
+      },
       reuseExistingServer: false,
       timeout: 60_000,
     },
-    {
-      command: 'npm --prefix ../../web run build && npm --prefix ../../web run preview -- --port 5173 --strictPort',
-      url: 'http://127.0.0.1:5173/',
-      reuseExistingServer: false,
-      timeout: 180_000,
-    },
+    ...(process.env.E2E_BASE_URL ? [] : [viteServer]),
   ],
 });

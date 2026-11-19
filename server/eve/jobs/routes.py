@@ -27,7 +27,13 @@ from eve.jobs.kanban import CardView, Column, Priority
 from eve.jobs.push import PushMessage, SubscriptionView
 from eve.jobs.schedule import Schedule
 from eve.jobs.service import JobAction, JobView
-from eve.jobs.webhooks import WebhookAction, WebhookCreated, WebhookScheme, WebhookView
+from eve.jobs.webhooks import (
+    WebhookAction,
+    WebhookCreated,
+    WebhookScheme,
+    WebhookView,
+    ascii_int,
+)
 from eve.security.web import client_ip
 
 router = APIRouter(tags=["jobs"])
@@ -587,8 +593,8 @@ def delete_webhook(endpoint_id: str, state: StateDep, session: SessionDep) -> Re
 
 
 async def _read_limited(request: Request, limit: int) -> bytes:
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > limit:
+    declared = ascii_int(request.headers.get("content-length"))
+    if declared is not None and declared > limit:
         raise PayloadTooLargeError("payload too large")
     chunks: list[bytes] = []
     size = 0
@@ -605,10 +611,13 @@ async def receive_webhook(endpoint_id: str, request: Request, state: StateDep) -
     """Signed delivery from another system. See ``eve.jobs.webhooks`` for the scheme."""
     settings = state.settings
     ip = client_ip(request.scope, settings.trusted_proxy_header)
-    wait = state.jobs.webhook_limiter.hit(f"{ip}:{endpoint_id[:64]}")
+    endpoint_id = endpoint_id[:64]
+    # Unknown ids share one key per IP, so random ids cannot multiply the budget (SR-02).
+    known = await asyncio.to_thread(state.jobs.webhooks.known, endpoint_id)
+    wait = state.jobs.webhook_limiter.hit(f"{ip}:{endpoint_id if known else '-'}")
     if wait:
         raise RateLimitedError("too many webhook calls", retry_after=wait)
     body = await _read_limited(request, settings.webhook_max_body_bytes)
     headers = {k.lower(): v for k, v in request.headers.items()}
-    await asyncio.to_thread(state.jobs.webhooks.receive, endpoint_id[:64], body, headers, ip=ip)
+    await asyncio.to_thread(state.jobs.webhooks.receive, endpoint_id, body, headers, ip=ip)
     return {"status": "accepted"}

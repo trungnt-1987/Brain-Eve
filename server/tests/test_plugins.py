@@ -161,6 +161,43 @@ def test_changed_code_needs_approval(manager: PluginManager, state: AppState) ->
     assert manager.enable("hello", acknowledge_code=True).status == "on"
 
 
+def test_any_file_in_the_folder_needs_reapproval(manager: PluginManager, state: AppState) -> None:
+    """SR-04: a helper module imported by plugin.py is part of what the owner approved."""
+    folder = Path(manager.enable("hello", acknowledge_code=True).folder)
+    (folder / "helper.py").write_text("X = 1\n", encoding="utf-8")
+    manager.rescan()
+    assert manager.get("hello").status == "changed"
+    assert manager.enable("hello", acknowledge_code=True).status == "on"
+    (folder / "helper.py").write_text("X = 2\n", encoding="utf-8")
+    manager.rescan()
+    assert manager.get("hello").status == "changed"
+    manager.enable("hello", acknowledge_code=True)
+    # Bytecode caches next to the source are ignored, both for the hash and when running.
+    (folder / "__pycache__").mkdir()
+    (folder / "__pycache__" / "helper.cpython-313.pyc").write_bytes(b"junk")
+    manager.rescan()
+    assert manager.get("hello").status == "on"
+
+
+def test_huge_output_is_cut_off(manager: PluginManager, state: AppState) -> None:
+    """SR-05: Eve stops reading and kills the child once the reply passes MAX_OUTPUT."""
+    import eve.plugins.manager as plugin_module
+
+    folder = Path(manager.enable("hello", acknowledge_code=True).folder)
+    (folder / "plugin.py").write_text(
+        CODE + "\n\ndef spam(args):\n    return 'x' * 3_000_000\n", encoding="utf-8"
+    )
+    manifest = (folder / "plugin.yaml").read_text(encoding="utf-8")
+    (folder / "plugin.yaml").write_text(
+        manifest + "  - {name: spam, description: big, level: safe}\n", encoding="utf-8"
+    )
+    manager.enable("hello", acknowledge_code=True)
+    assert plugin_module.MAX_OUTPUT < 3_000_000
+    status, text = call(state, "p__hello__spam")
+    assert status == "error"
+    assert "larger than" in text
+
+
 @pytest.mark.parametrize(
     ("manifest", "code", "error"),
     [

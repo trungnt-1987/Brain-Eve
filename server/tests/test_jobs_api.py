@@ -277,6 +277,44 @@ def test_webhook_plain_text_and_rate_limit(
     assert limited.headers["retry-after"]
 
 
+def test_random_ids_share_one_limit_and_are_not_audited(
+    client: TestClient, csrf: dict[str, str], state: AppState
+) -> None:
+    """SR-02: new ids per request must not bypass the limiter or flood the audit log."""
+    anon = TestClient(client.app, base_url="http://localhost")
+    state.jobs.webhook_limiter.limit = 5
+    state.jobs.webhook_limiter.reset()
+    before = len(state.audit.recent(1000))
+    codes = [anon.post(f"/webhooks/in/rnd{i}", content=b"{}").status_code for i in range(12)]
+    assert codes.count(401) == 5
+    assert codes.count(429) == 7
+    assert len(state.audit.recent(1000)) == before
+    # A known endpoint with a bad signature is still audited, under its own budget.
+    path, _ = _make(client, csrf)
+    assert anon.post(path, content=b"{}", headers={}).status_code == 401
+    assert state.audit.recent(1)[0].action == "webhook.receive"
+
+
+@pytest.mark.parametrize("stamp", ["9" * 5000, "\u00b2", "\uff11\uff12\uff13"])
+def test_malformed_timestamp_is_401_not_500(
+    client: TestClient, csrf: dict[str, str], stamp: str
+) -> None:
+    """SR-03: odd digits in headers give the uniform 401."""
+    path, _ = _make(client, csrf)
+    anon = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    headers = {b"X-Eve-Timestamp": stamp.encode(), b"X-Eve-Signature": "é".encode()}
+    response = anon.post(path, content=b"{}", headers=headers)
+    assert response.status_code == 401
+
+
+def test_non_ascii_csrf_token_is_403_not_500(client: TestClient, csrf: dict[str, str]) -> None:
+    bad = {k.encode(): v.encode() for k, v in csrf.items()} | {b"X-CSRF-Token": "é".encode()}
+    plain = TestClient(client.app, base_url=str(client.base_url), raise_server_exceptions=False)
+    plain.cookies = client.cookies
+    response = plain.post("/api/kanban", json={"title": "x"}, headers=bad)
+    assert response.status_code == 403
+
+
 def test_replay_cache_expires_and_is_bounded() -> None:
     cache = ReplayCache(ttl=10, size=2)
     assert cache.check_and_add("a", now=0)

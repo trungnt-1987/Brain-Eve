@@ -87,7 +87,10 @@ class SessionInfo:
 
     def csrf_matches(self, presented: str | None) -> bool:
         """Constant-time comparison of the ``X-CSRF-Token`` header."""
-        return bool(presented) and hmac.compare_digest(self.csrf_token, presented or "")
+        # Bytes, not str: compare_digest raises TypeError on non-ASCII str (would be a 500).
+        return bool(presented) and hmac.compare_digest(
+            self.csrf_token.encode(), (presented or "").encode("utf-8", "replace")
+        )
 
 
 class AuthService:

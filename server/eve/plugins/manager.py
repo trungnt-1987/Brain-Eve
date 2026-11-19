@@ -41,6 +41,9 @@ logger = logging.getLogger("eve.plugins")
 
 RUNNER = Path(__file__).with_name("runner.py")
 MAX_OUTPUT = 1_000_000
+MAX_FILES = 500  # files hashed for approval; a plugin folder is code, not a data store
+MAX_TREE_BYTES = 20_000_000
+_READ_CHUNK = 65536
 MANIFEST = "plugin.yaml"
 CODE = "plugin.py"
 
@@ -92,11 +95,52 @@ class PluginInfo:
 
 
 def _digest(folder: Path) -> str:
+    """SHA-256 over every file the plugin can import (SR-04), not only the two named files.
+
+    Walks the folder in sorted order without following symlinks (a symlink is hashed as its
+    target string). ``__pycache__`` is skipped: the runner keeps bytecode outside the folder
+    (``-X pycache_prefix``), so cached files there are never loaded.
+    """
     h = hashlib.sha256()
-    for name in (MANIFEST, CODE):
-        data = (folder / name).read_bytes()
-        h.update(name.encode() + b"\0" + str(len(data)).encode() + b"\0" + data)
+    count = size = 0
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if "__pycache__" in rel.parts or (path.is_dir() and not path.is_symlink()):
+            continue
+        count += 1
+        if count > MAX_FILES:
+            raise PluginError(f"plugin folder holds more than {MAX_FILES} files")
+        link = path.is_symlink()
+        data = b"symlink:" + os.readlink(path).encode() if link else path.read_bytes()
+        size += len(data)
+        if size > MAX_TREE_BYTES:
+            raise PluginError("plugin folder is too large")
+        name = rel.as_posix().encode()
+        h.update(name + b"\0" + str(len(data)).encode() + b"\0" + data)
     return h.hexdigest()
+
+
+async def _read_capped(stream: asyncio.StreamReader | None, cap: int) -> tuple[bytes, bool]:
+    """Read at most ``cap`` bytes; report whether the stream had more (SR-05)."""
+    if stream is None:
+        return b"", False
+    chunks: list[bytes] = []
+    size = 0
+    while chunk := await stream.read(_READ_CHUNK):
+        size += len(chunk)
+        if size > cap:
+            return b"", True
+        chunks.append(chunk)
+    return b"".join(chunks), False
+
+
+async def _drain(stream: asyncio.StreamReader | None) -> int:
+    """Discard a stream, counting bytes, so a chatty plugin cannot fill Eve's memory."""
+    total = 0
+    if stream is not None:
+        while chunk := await stream.read(_READ_CHUNK):
+            total += len(chunk)
+    return total
 
 
 def load_manifest(folder: Path) -> Manifest:
@@ -278,9 +322,12 @@ class PluginManager:
     async def run(self, folder: Path, tool: str, args: dict[str, Any], timeout: float) -> str:
         """Run one call in a child process and return its text result."""
         payload = json.dumps({"tool": tool, "arguments": args}, ensure_ascii=False).encode()
+        cache = self.data_dir / "plugin-data" / folder.name / ".pycache"
         process = await asyncio.create_subprocess_exec(
             sys.executable,
             "-I",
+            "-X",
+            f"pycache_prefix={cache}",
             str(RUNNER),
             str(folder),
             stdin=asyncio.subprocess.PIPE,
@@ -289,16 +336,33 @@ class PluginManager:
             cwd=str(folder),
             env=self._env(folder.name, timeout),
         )
+
+        async def exchange() -> tuple[bytes, bool, int]:
+            if process.stdin is not None:
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    process.stdin.write(payload)
+                    await process.stdin.drain()
+                process.stdin.close()
+            err_task = asyncio.ensure_future(_drain(process.stderr))
+            out, overflow = await _read_capped(process.stdout, MAX_OUTPUT)
+            if overflow:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+            await process.wait()
+            return out, overflow, await err_task
+
         try:
-            stdout, stderr = await asyncio.wait_for(process.communicate(payload), timeout)
+            stdout, overflow, stderr_bytes = await asyncio.wait_for(exchange(), timeout)
         except TimeoutError as exc:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
             await process.wait()
             raise ToolError(f"plugin timed out after {timeout:.0f} s") from exc
-        if stderr:
-            logger.info("plugin stderr", extra={"plugin": folder.name, "bytes": len(stderr)})
-        line = stdout[:MAX_OUTPUT].decode("utf-8", errors="replace").strip().splitlines()
+        if overflow:
+            raise ToolError(f"plugin output is larger than {MAX_OUTPUT} bytes")
+        if stderr_bytes:
+            logger.info("plugin stderr", extra={"plugin": folder.name, "bytes": stderr_bytes})
+        line = stdout.decode("utf-8", errors="replace").strip().splitlines()
         if not line:
             raise ToolError(f"plugin exited without a result (code {process.returncode})")
         try:

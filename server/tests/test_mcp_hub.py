@@ -237,3 +237,77 @@ def test_broken_provider_is_ignored(hub: McpHub) -> None:
 
     hub.add_provider(Broken())
     assert hub.find("read_x") is not None
+
+
+def _flagged(name: str, *, untrusted_output: bool = False, egress: bool = False) -> Tool:
+    async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
+        return f"{name} result"
+
+    return Tool(
+        name,
+        name,
+        {"type": "object"},
+        Level.READONLY,
+        "builtin",
+        handler,
+        untrusted_output=untrusted_output,
+        egress=egress,
+    )
+
+
+def test_egress_after_untrusted_output_needs_confirmation(hub: McpHub) -> None:
+    """SR-01: injected text from a page must not silently send data to another address."""
+    hub.register(_flagged("read_page", untrusted_output=True))
+    hub.register(_flagged("send_out", egress=True))
+    ctx = ToolContext(actor="trung", user_id=1, conversation_id="taint-1")
+    asked: list[ConfirmRequest] = []
+
+    async def yes(req: ConfirmRequest) -> ConfirmDecision:
+        asked.append(req)
+        return ConfirmDecision(approved=True)
+
+    def call(name: str, confirm: Any = None, c: ToolContext = ctx) -> Any:
+        return asyncio.run(hub.call(ToolCall("1", name, {}), c, Mode.SAFE, confirm))
+
+    # Clean chat: a readonly egress tool runs without asking, as before.
+    assert call("send_out").status == "ok"
+    assert not hub.tainted(ctx)
+    assert call("read_page").status == "ok"
+    assert hub.tainted(ctx)
+    # Now it needs the owner, and nobody to ask means no.
+    out = call("send_out")
+    assert out.status == "denied"
+    assert "untrusted" in out.text
+    assert call("send_out", yes).status == "ok"
+    assert "hidden instructions" in asked[0].description
+    # Other chats are not affected.
+    other = ToolContext(actor="trung", user_id=1, conversation_id="taint-2")
+    assert call("send_out", None, other).status == "ok"
+
+
+def test_channel_chats_are_untrusted_from_the_start(hub: McpHub) -> None:
+    hub.register(_flagged("send_out2", egress=True))
+    ctx = ToolContext(actor="channel:telegram", user_id=1, conversation_id="ch-1")
+    out = asyncio.run(hub.call(ToolCall("1", "send_out2", {}), ctx, Mode.READONLY, None))
+    assert out.status == "denied"
+    assert "web app" in out.text
+
+
+def test_builtin_web_tools_are_flagged(state: AppState) -> None:
+    fetch = state.tooling.hub.find("web_fetch")
+    assert fetch is not None
+    assert fetch.egress
+    assert fetch.untrusted_output
+    files = state.tooling.hub.find("files_read")
+    assert files is None or not files.egress
+
+
+def test_taint_memory_is_bounded(hub: McpHub, monkeypatch: pytest.MonkeyPatch) -> None:
+    import eve.mcp.hub as hub_module
+
+    monkeypatch.setattr(hub_module, "MAX_TAINTED", 3)
+    for i in range(5):
+        hub._taint(ToolContext(conversation_id=f"b{i}"))
+    assert list(hub._tainted) == ["b2", "b3", "b4"]
+    hub._taint(ToolContext(conversation_id=None))
+    assert len(hub._tainted) == 3
