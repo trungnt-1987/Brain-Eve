@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Ngô Thành Trung and Brain Eve contributors */
 /* ---- Background work: tabs, reminders, Kanban, inbox (M5) ---------------------------- */
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }

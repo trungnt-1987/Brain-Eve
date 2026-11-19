@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 # Eve web: static React build served by unprivileged nginx, which also proxies /api.
 
 FROM node:22-alpine AS build

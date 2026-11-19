@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 # Apply database migrations before starting, unless EVE_AUTO_MIGRATE=false.
 set -eu
 # Files Eve creates (database, backups, vault) are readable by the eve user only.

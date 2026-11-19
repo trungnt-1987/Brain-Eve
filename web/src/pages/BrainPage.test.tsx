@@ -102,8 +102,14 @@ describe('BrainPage', () => {
 
     await user.type(screen.getByLabelText('Ghi chú mới, ví dụ memory/so-thich.md'), 'moi{enter}');
     expect(await screen.findByRole('heading', { name: 'moi' })).toBeInTheDocument();
+    // Cancelling the confirmation keeps the note.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'DELETE')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Xoá' }));
     expect(await screen.findByText(/Đã xoá/)).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
   });
 
   it('shows the graph tab', async () => {

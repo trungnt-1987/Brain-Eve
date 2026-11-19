@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
 FROM python:3.12-slim-bookworm AS build

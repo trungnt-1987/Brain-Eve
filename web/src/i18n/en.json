@@ -163,7 +163,8 @@
       "load": "Could not load the vault.",
       "save": "Could not save the note.",
       "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
-    }
+    },
+    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history."
   },
   "learning": {
     "title": "Self-learning",
