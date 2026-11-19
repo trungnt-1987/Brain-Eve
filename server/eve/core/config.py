@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Application settings loaded from ``EVE_*`` environment variables (ISO 27001 A.8.9)."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    """Where Eve runs. Production enables the strictest defaults."""
+
+    DEV = "dev"
+    TEST = "test"
+    PROD = "prod"
+
+
+class LogFormat(StrEnum):
+    """Log output format."""
+
+    JSON = "json"
+    TEXT = "text"
+
+
+def _split_csv(value: object) -> object:
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
+
+
+class Settings(BaseSettings):
+    """All runtime configuration. Secrets never live here; see ``eve.security.vault``."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="EVE_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: Environment = Environment.DEV
+    data_dir: Path = Path("./data")
+    database_url: str | None = Field(
+        default=None,
+        description="SQLAlchemy URL. Defaults to SQLite in data_dir.",
+    )
+    master_key_file: Path | None = Field(
+        default=None,
+        description="Fernet master key file. Keep it outside data_dir backups.",
+    )
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    log_level: str = "INFO"
+    log_format: LogFormat = LogFormat.JSON
+
+    allowed_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "::1"],
+        description="Host header allow-list against DNS rebinding.",
+    )
+    allowed_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"],
+        description="Origins allowed to send state-changing requests.",
+    )
+    trusted_proxy_header: str | None = Field(
+        default=None,
+        description="Header holding the real client IP, e.g. CF-Connecting-IP. Off by default.",
+    )
+
+    cookie_secure: bool | None = Field(
+        default=None, description="Secure cookies. Defaults to true in prod."
+    )
+    session_idle_minutes: int = Field(default=60, ge=5, le=24 * 60)
+    session_absolute_hours: int = Field(default=12, ge=1, le=24 * 30)
+
+    login_max_failures: int = Field(default=5, ge=3, le=20)
+    login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
+
+    rate_limit_per_minute: int = Field(default=120, ge=10)
+    login_rate_limit_per_minute: int = Field(default=10, ge=3)
+
+    # Engines (EVE-017..021). API keys live in the secret store, not here.
+    engine_default: str = Field(default="anthropic", description="Engine used for new chats.")
+    engine_timeout_seconds: float = Field(default=300.0, ge=10, le=3600)
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_fallbacks: bool = Field(
+        default=True, description="Server-side refusal fallback for models that support it."
+    )
+    claude_code_model: str = "claude-opus-5-5"
+    openai_model: str = "gpt-5"
+    openrouter_model: str = "openrouter/auto"
+    gemini_model: str = "gemini-2.5-flash"
+    ollama_base_url: str | None = Field(
+        default=None, description="e.g. http://192.168.1.20:11434. Unset disables Ollama."
+    )
+    ollama_model: str = "qwen3:4b"
+    ollama_context_tokens: int = Field(default=8192, ge=2048, le=262144)
+
+    # Chat (EVE-022..024)
+    chat_max_message_chars: int = Field(default=32000, ge=1000, le=200000)
+    chat_max_output_tokens: int = Field(default=8192, ge=256, le=128000)
+    chat_context_budget_tokens: int = Field(
+        default=100_000,
+        ge=4000,
+        description="Upper bound for history sent per turn, even if the model allows more.",
+    )
+    chat_compaction_ratio: float = Field(
+        default=0.75, gt=0.2, lt=1.0, description="Compact when history passes this share."
+    )
+    chat_sends_per_minute: int = Field(default=20, ge=1)
+    chat_system_prompt: str = Field(
+        default=(
+            "You are Eve, a personal assistant for your owner. Answer in the language the owner "
+            "uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
+        )
+    )
+
+    @field_validator("allowed_hosts", "allowed_origins", mode="before")
+    @classmethod
+    def _csv(cls, value: object) -> object:
+        return _split_csv(value)
+
+    @field_validator("log_level")
+    @classmethod
+    def _level(cls, value: str) -> str:
+        level = value.upper()
+        if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError(f"invalid log level: {value}")
+        return level
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _origins(cls, value: list[str]) -> list[str]:
+        for origin in value:
+            if not origin.startswith(("http://", "https://")) or origin.endswith("/"):
+                raise ValueError(f"origin must be scheme://host[:port] without slash: {origin}")
+        return value
+
+    @model_validator(mode="after")
+    def _prod_rules(self) -> Settings:
+        if self.env is Environment.PROD:
+            if "*" in self.allowed_hosts:
+                raise ValueError("EVE_ALLOWED_HOSTS must not contain '*' in prod")
+            if self.cookie_secure is False:
+                raise ValueError("EVE_COOKIE_SECURE cannot be false in prod")
+        return self
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Whether cookies carry the Secure flag."""
+        if self.cookie_secure is None:
+            return self.env is Environment.PROD
+        return self.cookie_secure
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Database URL, defaulting to ``<data_dir>/eve.db``."""
+        if self.database_url:
+            return self.database_url
+        return f"sqlite:///{(self.data_dir / 'eve.db').as_posix()}"
+
+    @property
+    def resolved_master_key_file(self) -> Path:
+        """Master key path, defaulting to ``<data_dir>/../keys/master.key``."""
+        if self.master_key_file:
+            return self.master_key_file
+        return self.data_dir.parent / "keys" / "master.key"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings (cached)."""
+    return Settings()

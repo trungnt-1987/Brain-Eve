@@ -22,8 +22,9 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | R14 | Nhánh chính bị push thẳng, bỏ qua CI/review | TS01 | 3 | 3 | 9 | Giảm thiểu | Bảo vệ nhánh `eve`, `eve-dev`: bắt buộc PR, CI xanh, review | 8.32, 8.4 | EVE-061 | 1×3=3 |
 | R15 | Lộ đường dẫn máy, thông tin nội bộ khi repo chuyển public | TS01, TS02 | 3 | 3 | 9 | Giảm thiểu | Rà soát trước khi public; gitleaks; không commit CLAUDE.md chưa làm sạch | 5.12, 8.12 | Câu N4 | 1×3=3 |
 | R16 | Action GitHub bên thứ ba bị chiếm quyền (chuỗi cung ứng CI) | TS01 | 2 | 4 | 8 | Giảm thiểu | `permissions: contents: read`; Dependabot cho actions; ghim SHA khi public | 8.30, 5.21 | EVE-009 | 1×4=4 |
-
-## Chấp nhận rủi ro còn lại
-
-Chủ dự án duyệt mức "Còn lại" bằng việc duyệt PR chứa tệp này. Rủi ro còn lại >= 8 phải xem
-lại ở cuối mỗi mốc.
+| R17 | Mất khoá chủ Fernet: không giải mã được mọi bí mật | TS08 | 2 | 4 | 8 | Giảm thiểu | Khoá ở thư mục riêng; hướng dẫn sao lưu ngoại tuyến; khởi động báo lỗi rõ khi thiếu khoá | 8.24, 8.13 | EVE-013 | 1×4=4 |
+| R18 | Chiếm tài khoản qua dò mật khẩu | TS09, TS15 | 3 | 5 | 15 | Giảm thiểu | Argon2id; TOTP bắt buộc, chống dùng lại mã; khoá tăng dần; giới hạn tần suất; cùng một thông báo lỗi | 8.5 | EVE-012, EVE-014 | 1×5=5 |
+| R19 | Trang độc hại trong LAN gọi API qua CSRF hoặc DNS rebinding | TS03, TS15 | 2 | 4 | 8 | Giảm thiểu | Danh sách Host/Origin; CSRF token theo phiên; SameSite=Strict; header bảo mật | 8.26, 8.28 | EVE-014 | 1×4=4 |
+| R20 | Lộ nội dung trò chuyện qua log hoặc nhà cung cấp AI | TS05, TS06 | 3 | 4 | 12 | Giảm thiểu | Không ghi nội dung chat vào log; Ollama offline cho dữ liệu nhạy cảm; khoá API trong kho Fernet, không trả qua API | 5.34, 8.11, 8.15 | EVE-017..EVE-023 | 2×4=8 |
+| R21 | Model gọi công cụ nguy hiểm (prompt injection qua nội dung) | TS05 | 3 | 5 | 15 | Giảm thiểu | M2 không chạy công cụ; Claude Code tắt mọi công cụ có sẵn, thư mục cô lập; M3 thêm MCP Hub có xác nhận | 8.2, 8.26 | EVE-018, EVE-025..030 | 1×5=5 |
+| R22 | Ollama không có xác thực bị truy cập từ mạng khác | TS05, TS15 | 2 | 3 | 6 | Giảm thiểu | Chỉ nghe IP LAN; firewall chỉ cho IP của Eve; URL chỉ đặt từ biến môi trường | 8.20, 8.22 | EVE-021 | 1×3=3 |

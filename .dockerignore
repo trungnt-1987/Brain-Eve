@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.venv
+**/.env
+**/*.db
+**/*.key
+deploy/volumes
+docs
+tests
+server/tests

@@ -10,3 +10,42 @@ ruff check . && ruff format --check . && mypy && pytest
 ```
 
 Module layout: see `docs/adr/0001-modular-monolith-va-cau-truc-repo.md`.
+
+## Run locally
+
+```bash
+export EVE_DATA_DIR=./data          # SQLite database goes here
+eve keys init                       # writes ./keys/master.key (mode 600); back it up separately
+eve db upgrade                      # Alembic migrations
+eve owner create trung              # prints the TOTP secret once
+eve serve                           # http://127.0.0.1:8000, API docs at /api/docs (not in prod)
+```
+
+## Settings (`EVE_*` environment variables or `.env`)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `EVE_ENV` | `dev` | `dev`, `test`, `prod`. `prod` forces Secure cookies, hides API docs, forbids `*` hosts |
+| `EVE_DATA_DIR` | `./data` | Holds `eve.db` |
+| `EVE_DATABASE_URL` | SQLite in data dir | Any SQLAlchemy URL (PostgreSQL planned for v0.3) |
+| `EVE_MASTER_KEY_FILE` | `<data_dir>/../keys/master.key` | Fernet key file, mode 600 |
+| `EVE_HOST`, `EVE_PORT` | `127.0.0.1`, `8000` | Bind address |
+| `EVE_LOG_LEVEL`, `EVE_LOG_FORMAT` | `INFO`, `json` | `text` for local reading; secrets are redacted either way |
+| `EVE_ALLOWED_HOSTS` | `localhost,127.0.0.1,::1` | Host allow-list (DNS rebinding). `*.example.com` wildcards allowed |
+| `EVE_ALLOWED_ORIGINS` | Vite dev origins | Origins allowed to POST/PUT/DELETE and open WebSockets |
+| `EVE_TRUSTED_PROXY_HEADER` | unset | e.g. `X-Real-IP`; only when Eve is reachable solely via that proxy |
+| `EVE_COOKIE_SECURE` | true in prod | Must be true behind HTTPS |
+| `EVE_SESSION_IDLE_MINUTES`, `EVE_SESSION_ABSOLUTE_HOURS` | `60`, `12` | Session lifetime |
+| `EVE_LOGIN_MAX_FAILURES`, `EVE_LOGIN_LOCKOUT_MINUTES` | `5`, `15` | Lockout doubles each time, up to ×32 |
+| `EVE_RATE_LIMIT_PER_MINUTE`, `EVE_LOGIN_RATE_LIMIT_PER_MINUTE` | `120`, `10` | Per client IP |
+
+## Code map (M1)
+
+| Module | Contents |
+|---|---|
+| `eve.core` | `config` (settings), `log` (JSON + redaction), `errors` (error envelope), `db` (SQLAlchemy), `migrate` |
+| `eve.auth` | `passwords` (Argon2id), `totp` (RFC 6238), `service` (login, lockout, sessions), `routes` (`/api/auth/*`) |
+| `eve.security` | `vault` (Fernet master key), `secrets` (encrypted store), `audit`, `web` (Host/Origin/headers/rate limit) |
+| `eve.migrations` | Alembic environment and versions |
+
+Design decisions: [ADR 0004](../docs/adr/0004-xac-thuc-phien-va-bao-ve-web.md).

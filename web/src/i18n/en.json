@@ -1,0 +1,67 @@
+{
+  "app": {
+    "name": "Eve",
+    "tagline": "Your AI assistant and second brain"
+  },
+  "login": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "totp": "Two-factor code (6 digits)",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "error": {
+      "unauthenticated": "Wrong username, password or code.",
+      "account_locked": "Account locked after too many failed attempts. Try again in {{minutes}} min.",
+      "rate_limited": "Too many attempts. Please wait a moment.",
+      "csrf_origin": "This page was opened from an address that is not allowed.",
+      "generic": "Could not sign in. Please try again."
+    }
+  },
+  "home": {
+    "welcome": "Hello, {{username}}",
+    "logout": "Sign out"
+  },
+  "common": {
+    "loading": "Loading…",
+    "language": "Language"
+  },
+  "chat": {
+    "title": "Chat",
+    "new": "New chat",
+    "search": "Search history",
+    "results": "Search results",
+    "noResults": "Nothing found.",
+    "history": "Chat history",
+    "untitled": "(untitled)",
+    "delete": "Delete chat",
+    "confirmDelete": "Permanently delete \"{{title}}\" and all its messages?",
+    "engine": "Engine",
+    "notConfigured": "not configured",
+    "empty": "Send Eve your first question.",
+    "input": "Type a message (Enter to send, Shift+Enter for a new line)",
+    "send": "Send",
+    "stop": "Stop",
+    "compacting": "Summarising older messages…",
+    "toolRequested": "The model asked for tool \"{{name}}\" (tools arrive in M3).",
+    "estimated": "estimated",
+    "status": {
+      "cancelled": "stopped",
+      "error": "error"
+    },
+    "connection": {
+      "connecting": "Connecting…",
+      "open": "Connected",
+      "closed": "Disconnected"
+    },
+    "error": {
+      "offline": "Not connected to the server yet. Please wait a moment.",
+      "engine_unavailable": "This engine has no API key or address configured.",
+      "engine_error": "The engine reported an error. Try again or pick another engine.",
+      "rate_limited": "Sending too fast. Please wait a moment.",
+      "busy": "Eve is still answering. Press Stop first.",
+      "unauthenticated": "Your session ended. Please sign in again.",
+      "invalid_chat": "Invalid message (empty or too long)."
+    }
+  }
+}

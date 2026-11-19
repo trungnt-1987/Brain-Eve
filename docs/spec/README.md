@@ -6,3 +6,4 @@
 
 Đặc tả mô tả **Eve phải làm gì**, viết bằng lời của dự án Eve. Không chép mã, chuỗi giao diện
 hay tài liệu của bản mẫu (ADR 0003).
+- [chat-websocket.md](chat-websocket.md): giao thức WebSocket của chat (M2).
