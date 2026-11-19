@@ -445,7 +445,8 @@ class ExternalServers:
 
         if not self.oauth_redirect_url:
             raise McpServerError("set EVE_MCP_OAUTH_REDIRECT_URL to use OAuth MCP servers")
-        assert cfg.url  # noqa: S101 - validated on save
+        if not cfg.url:
+            raise McpServerError(f"MCP server {server_id!r} has no URL")
         holder: dict[str, str] = {}
 
         async def redirect(url: str) -> None:
@@ -477,7 +478,7 @@ class ExternalServers:
                 "redirect_uris": [self.oauth_redirect_url],
                 "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"],
-                "token_endpoint_auth_method": "none",
+                "token_endpoint_auth_method": "none",  # nosec B105 - public PKCE client
                 "scope": cfg.scope,
             }
         )
@@ -700,7 +701,8 @@ def default_connector(log_dir: Path) -> Connector:
         from mcp.client.streamable_http import streamable_http_client
 
         if transport == "stdio":
-            assert cfg.command  # noqa: S101 - validated on save
+            if not cfg.command:
+                raise McpServerError(f"MCP server {server_id!r} has no command")
             log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             log_path = log_dir / f"mcp-{server_id}.log"
             fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -711,7 +713,8 @@ def default_connector(log_dir: Path) -> Connector:
                 async with Client(stdio_client(params, errlog=errlog)) as client:
                     yield client
             return
-        assert cfg.url  # noqa: S101 - validated on save
+        if not cfg.url:
+            raise McpServerError(f"MCP server {server_id!r} has no URL")
         async with (
             httpx2.AsyncClient(headers=cfg.headers, auth=auth, timeout=60.0) as http,
             Client(streamable_http_client(cfg.url, http_client=http)) as client,
