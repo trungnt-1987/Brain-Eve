@@ -71,6 +71,10 @@ test('credential store encrypts, rejects a wrong key and clears', async () => {
   assert.equal((await store.load()).imei, 'i');
   const wrong = new CredentialStore(store.dir, 'y'.repeat(40));
   assert.equal(await wrong.load(), null);
+  const record = JSON.parse(await readFile(store.path, 'utf8'));
+  record.tag = Buffer.from(record.tag, 'base64').subarray(0, 4).toString('base64');
+  await writeFile(store.path, JSON.stringify(record));
+  assert.equal(await store.load(), null, 'truncated tag refused');
   await writeFile(store.path, 'garbage');
   assert.equal(await store.load(), null);
   await store.clear();

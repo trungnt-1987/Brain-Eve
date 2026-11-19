@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 const FILE = 'credentials.enc';
 const VERSION = 1;
+const TAG_LENGTH = 16;
 
 function deriveKey(secret) {
   return Buffer.from(
@@ -26,7 +27,7 @@ export class CredentialStore {
 
   async save(credentials) {
     const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.key, iv);
+    const cipher = createCipheriv('aes-256-gcm', this.key, iv, { authTagLength: TAG_LENGTH });
     const plain = Buffer.from(JSON.stringify(credentials));
     const data = Buffer.concat([cipher.update(plain), cipher.final()]);
     const record = {
@@ -53,12 +54,12 @@ export class CredentialStore {
     try {
       const record = JSON.parse(raw);
       if (record.v !== VERSION) return null;
-      const decipher = createDecipheriv(
-        'aes-256-gcm',
-        this.key,
-        Buffer.from(record.iv, 'base64'),
-      );
-      decipher.setAuthTag(Buffer.from(record.tag, 'base64'));
+      const tag = Buffer.from(record.tag, 'base64');
+      if (tag.length !== TAG_LENGTH) return null; // never accept a truncated tag
+      const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(record.iv, 'base64'), {
+        authTagLength: TAG_LENGTH,
+      });
+      decipher.setAuthTag(tag);
       const plain = Buffer.concat([
         decipher.update(Buffer.from(record.data, 'base64')),
         decipher.final(),
