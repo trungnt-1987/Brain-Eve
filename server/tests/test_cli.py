@@ -34,7 +34,13 @@ def test_full_cli_flow(
     assert cli.main(["owner", "reset-password", "trung"]) == 0
     assert cli.main(["keys", "rotate"]) == 0
     assert "re-encrypted 0 secrets, 1 TOTP" in capsys.readouterr().out
+    capsys.readouterr()
+    assert cli.main(["db", "current"]) == 0
+    assert capsys.readouterr().out.strip() == "0007_chat_untrusted"
     assert cli.main(["db", "downgrade", "base"]) == 0
+    capsys.readouterr()
+    assert cli.main(["db", "current"]) == 0
+    assert capsys.readouterr().out.strip() == "(empty database)"
 
 
 def test_password_mismatch(env: Settings, monkeypatch: pytest.MonkeyPatch) -> None:

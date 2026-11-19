@@ -73,6 +73,9 @@ def cmd_db(args: argparse.Namespace) -> int:
     from eve.core import migrate
 
     url = _settings().resolved_database_url
+    if args.action == "current":
+        print(migrate.current(url) or "(empty database)")
+        return 0
     if args.action == "upgrade":
         migrate.upgrade(url, args.revision or "head")
     else:
@@ -300,7 +303,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.set_defaults(func=cmd_serve)
 
     db = sub.add_parser("db", help="database migrations")
-    db.add_argument("action", choices=["upgrade", "downgrade"])
+    db.add_argument("action", choices=["current", "upgrade", "downgrade"])
     db.add_argument("revision", nargs="?")
     db.set_defaults(func=cmd_db)
 

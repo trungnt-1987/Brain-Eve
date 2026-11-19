@@ -179,6 +179,21 @@ def test_any_file_in_the_folder_needs_reapproval(manager: PluginManager, state: 
     assert manager.get("hello").status == "on"
 
 
+def test_symlinks_make_a_plugin_invalid(
+    manager: PluginManager, state: AppState, tmp_path: Path
+) -> None:
+    """NR-01: a link could point at code outside the approved folder."""
+    folder = Path(manager.enable("hello", acknowledge_code=True).folder)
+    outside = tmp_path / "outside.py"
+    outside.write_text("X = 1\n", encoding="utf-8")
+    (folder / "helper.py").symlink_to(outside)
+    manager.rescan()
+    info = manager.get("hello")
+    assert info.status == "invalid"
+    assert "symlink" in (info.error or "")
+    assert manager.tools() == []
+
+
 def test_huge_output_is_cut_off(manager: PluginManager, state: AppState) -> None:
     """SR-05: Eve stops reading and kills the child once the reply passes MAX_OUTPUT."""
     import eve.plugins.manager as plugin_module

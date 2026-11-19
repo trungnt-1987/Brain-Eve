@@ -133,6 +133,8 @@ def test_trusted_annotations(servers: ExternalServers, state: AppState) -> None:
     async def scenario() -> dict[str, Level]:
         await servers.refresh("demo")
         levels = {t.name: t.level for t in servers.tools()}
+        # SR-01: output of an outside server is untrusted and it may reach the network.
+        assert all(t.untrusted_output and t.egress for t in servers.tools())
         out = await state.tooling.hub.call(
             ToolCall("1", "m__demo__note", {"text": "hi"}), ToolContext(), Mode.SAFE
         )

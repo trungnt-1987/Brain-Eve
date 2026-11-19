@@ -97,9 +97,9 @@ class PluginInfo:
 def _digest(folder: Path) -> str:
     """SHA-256 over every file the plugin can import (SR-04), not only the two named files.
 
-    Walks the folder in sorted order without following symlinks (a symlink is hashed as its
-    target string). ``__pycache__`` is skipped: the runner keeps bytecode outside the folder
-    (``-X pycache_prefix``), so cached files there are never loaded.
+    Walks the folder in sorted order and refuses symlinks. ``__pycache__`` is skipped: the
+    runner keeps bytecode outside the folder (``-X pycache_prefix``), so cached files there
+    are never loaded.
     """
     h = hashlib.sha256()
     count = size = 0
@@ -110,8 +110,10 @@ def _digest(folder: Path) -> str:
         count += 1
         if count > MAX_FILES:
             raise PluginError(f"plugin folder holds more than {MAX_FILES} files")
-        link = path.is_symlink()
-        data = b"symlink:" + os.readlink(path).encode() if link else path.read_bytes()
+        if path.is_symlink():
+            # A link could point at code outside the approved folder (NR-01).
+            raise PluginError(f"symlinks are not allowed in a plugin folder: {rel.as_posix()}")
+        data = path.read_bytes()
         size += len(data)
         if size > MAX_TREE_BYTES:
             raise PluginError("plugin folder is too large")
@@ -304,6 +306,7 @@ class PluginManager:
             source=f"plugin:{info.id}",
             handler=handler,
             path_args=tuple(decl.path_args),
+            egress=True,  # plugin code may reach the network; asked after untrusted input
         )
 
     def _env(self, plugin_id: str, timeout: float) -> dict[str, str]:
