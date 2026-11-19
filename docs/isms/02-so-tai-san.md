@@ -10,7 +10,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS04 | Vault Second Brain (Markdown, git) | Dữ liệu | Máy chủ Eve | Chủ dự án | Mật | Git để rollback, sao lưu mã hoá | 8.13 |
 | TS05 | Khoá API AI (Anthropic, OpenAI...) và phiên Claude Code | Bí mật | Kho bí mật Fernet của Eve | Chủ dự án | Mật | Mã hoá, không log | 8.24, 8.12 |
 | TS06 | Token kênh (Telegram, Zalo Bot/OA, Meta) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, xoay vòng khi lộ | 8.24 |
-| TS07 | Đăng nhập Zalo cá nhân (cookie, imei) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, tài khoản phụ | 8.24, 5.31 |
+| TS07 | Đăng nhập Zalo cá nhân (cookie, imei, user agent) | Bí mật | Tệp `credentials.enc` trong volume `zalo-personal` (AES-256-GCM, khoá dẫn xuất HKDF từ bí mật sidecar) | Chủ dự án | Mật | Mã hoá; chmod 600; xoá khi đăng xuất; dùng tài khoản phụ | 8.24 |
 | TS08 | Khoá chủ Fernet | Bí mật | Tệp `keys/master.key` (quyền 600), tách khỏi `data/` | Chủ dự án | Mật | Sao lưu riêng, ngoại tuyến; xoay khoá bằng `eve keys rotate` | 8.24 |
 | TS09 | Mật khẩu đăng nhập + bí mật TOTP | Bí mật | CSDL (băm argon2 / mã hoá) | Chủ dự án | Mật | Băm, khoá tài khoản | 8.5 |
 | TS10 | Bản sao lưu | Dữ liệu | Synology, đám mây (rclone crypt) | Chủ dự án | Mật | Mã hoá trước khi đẩy | 8.13, 5.23 |
@@ -29,5 +29,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS20 | Khoá HMAC webhook, khoá riêng VAPID | Bí mật | Kho bí mật Fernet (`webhook.<id>.hmac`, `push.vapid.private_key`) | Chủ dự án | Mật | Mã hoá bằng khoá chủ; khoá webhook chỉ hiện một lần; đổi khoá trên web | 8.24 |
 | TS21 | Hộp thư, nhắc hẹn, thẻ Kanban | Dữ liệu | Bảng `inbox_items`, `scheduled_jobs`, `kanban_cards` | Chủ dự án | Nội bộ | Chỉ chủ đăng nhập xem; sao lưu cùng CSDL; mục ngoài gắn `untrusted` | 5.12, 8.13 |
 | TS22 | Đăng ký thông báo đẩy của trình duyệt | Dữ liệu | Bảng `push_subscriptions` | Chủ dự án | Nội bộ | Danh sách máy chủ đẩy cho phép; tự xoá khi hết hạn (404/410) hoặc lỗi 5 lần | 8.20 |
+| TS50 | Token Cloudflare Tunnel | Bí mật | `deploy/cloudflared.env` trên máy chủ | Chủ dự án | Mật | chmod 600, ngoài git, xoay khi lộ | 8.24 |
+| TS51 | Liên kết tài khoản chủ trên kênh (mã người dùng nền tảng) | Dữ liệu | Bảng `channel_states` | Chủ dự án | Nội bộ | Chỉ đổi khi chủ đã đăng nhập; ghi audit | 5.15 |
 
 Cập nhật sổ này khi thêm loại dữ liệu, bí mật hoặc dịch vụ mới (mục kiểm tra trong mẫu PR).

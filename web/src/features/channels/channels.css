@@ -1,0 +1,31 @@
+.channel {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.channel h3 {
+  margin: 0 0 0.25rem;
+}
+.channel p {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+.channel .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.channel .warning {
+  color: var(--error);
+  font-weight: 600;
+}
+.zalo-session figure {
+  margin: 0.5rem 0;
+}
+.zalo-session img {
+  background: #fff;
+  padding: 8px;
+  border-radius: 4px;
+}

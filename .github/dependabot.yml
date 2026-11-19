@@ -65,3 +65,29 @@ updates:
     labels: [dependencies, docker]
     commit-message:
       prefix: "deps"
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: npm
+    directory: /sidecars/zalo-personal
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, zalo]
+    commit-message:
+      prefix: "deps"

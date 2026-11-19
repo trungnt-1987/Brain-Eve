@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from enum import StrEnum
 from functools import lru_cache
@@ -73,6 +74,13 @@ class Settings(BaseSettings):
     trusted_proxy_header: str | None = Field(
         default=None,
         description="Header holding the real client IP, e.g. CF-Connecting-IP. Off by default.",
+    )
+    trusted_proxy_cidrs: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Peers allowed to set trusted_proxy_header (e.g. the reverse proxy's Docker subnet)."
+            " Empty: any peer (only safe when nothing but the proxy can reach Eve)."
+        ),
     )
 
     cookie_secure: bool | None = Field(
@@ -163,6 +171,45 @@ class Settings(BaseSettings):
         description="Public URL of /api/mcp/oauth/callback, needed for MCP servers with OAuth.",
     )
 
+    # Messaging channels (EVE-046..052)
+    public_url: str | None = Field(
+        default=None,
+        description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
+    )
+    channel_tool_mode: str = Field(
+        default="readonly",
+        pattern="^(off|readonly|safe)$",
+        description="Tool mode for channel messages. 'full' is impossible: no confirm UI.",
+    )
+    channel_owner_rate_per_minute: int = Field(default=20, ge=1, le=600)
+    channel_webhook_rate_per_minute: int = Field(default=120, ge=1)
+    channel_max_body_bytes: int = Field(default=256 * 1024, ge=4096, le=4 * 1024 * 1024)
+    channel_reply_timeout_seconds: float = Field(default=180.0, ge=10, le=900)
+    channel_signature_tolerance_seconds: int = Field(default=600, ge=60, le=3600)
+    zalo_personal_enabled: bool = Field(
+        default=False, description="Zalo personal channel (unofficial API). Off by default."
+    )
+    zalo_personal_accept_risk: bool = Field(
+        default=False,
+        description="Owner confirms the account-lock risk (R02); required with enabled.",
+    )
+    zalo_personal_url: str = Field(
+        default="http://zalo-personal:3000",
+        pattern=r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$",
+        description="Sidecar control URL on the private Docker network.",
+    )
+    messenger_graph_version: str = Field(default="v23.0", pattern=r"^v\d{1,2}\.\d$")
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip().rstrip("/")
+        if not value.startswith("https://") or "@" in value or value.count("/") > 2:
+            raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
+        return value
+
     @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
     @classmethod
     def _csv_lists(cls, value: object) -> object:
@@ -229,7 +276,12 @@ class Settings(BaseSettings):
     rclone_bin: str = "rclone"
 
     @field_validator(
-        "allowed_hosts", "allowed_origins", "push_allowed_hosts", "backup_remotes", mode="before"
+        "allowed_hosts",
+        "allowed_origins",
+        "push_allowed_hosts",
+        "backup_remotes",
+        "trusted_proxy_cidrs",
+        mode="before",
     )
     @classmethod
     def _csv(cls, value: object) -> object:
@@ -242,6 +294,13 @@ class Settings(BaseSettings):
             valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
             if not valid or ".." in remote:
                 raise ValueError(f"backup remote must look like 'name:path': {remote}")
+        return value
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def _cidrs(cls, value: list[str]) -> list[str]:
+        for cidr in value:
+            ipaddress.ip_network(cidr, strict=False)  # ValueError names the bad entry
         return value
 
     @field_validator("log_level")

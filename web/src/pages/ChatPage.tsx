@@ -16,6 +16,7 @@ import {
   type SearchHit,
 } from '../api';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
+import { ChannelsPanel } from '../features/channels/ChannelsPanel';
 import { ToolsPanel } from '../features/mcp/ToolsPanel';
 
 interface ToolActivity {
@@ -52,6 +53,7 @@ export function ChatPage() {
   const [toolMode, setToolMode] = useState<ToolMode>('safe');
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
   const [showTools, setShowTools] = useState(false);
+  const [showChannels, setShowChannels] = useState(false);
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -335,15 +337,34 @@ export function ChatPage() {
               ))}
             </select>
           </label>
-          <button type="button" aria-pressed={showTools} onClick={() => setShowTools((v) => !v)}>
+          <button
+            type="button"
+            aria-pressed={showTools}
+            onClick={() => {
+              setShowChannels(false);
+              setShowTools((v) => !v);
+            }}
+          >
             {t('tools.open')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={showChannels}
+            onClick={() => {
+              setShowTools(false);
+              setShowChannels((v) => !v);
+            }}
+          >
+            {t('channels.open')}
           </button>
           <span className={`status status-${connection}`} role="status">
             {t(`chat.connection.${connection}`)}
           </span>
         </div>
 
-        {showTools ? (
+        {showChannels ? (
+          <ChannelsPanel />
+        ) : showTools ? (
           <ToolsPanel />
         ) : (
         <div className="messages" aria-live="polite">

@@ -2,10 +2,15 @@
 # Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
+from eve.core.config import Settings
 from eve.security.web import (
+    ProxyHeaderGuardMiddleware,
     RateLimiter,
     client_ip,
     host_allowed,
@@ -154,3 +159,35 @@ def test_docs_get_their_own_csp(client: TestClient) -> None:
     assert "frame-ancestors 'none'" in docs.headers["content-security-policy"]
     api = client.get("/api/health")
     assert "cdn.jsdelivr.net" not in api.headers["content-security-policy"]
+
+
+def test_proxy_header_dropped_unless_peer_is_trusted_proxy() -> None:
+    seen: list[str] = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        seen.append(client_ip(scope, "X-Real-IP"))
+
+    guard = ProxyHeaderGuardMiddleware(app, "X-Real-IP", ["172.31.250.0/28"])
+
+    def scope(peer: str) -> Scope:
+        return {"type": "http", "client": (peer, 1), "headers": [(b"x-real-ip", b"9.9.9.9")]}
+
+    async def run() -> None:
+        async def receive() -> Message:
+            return {"type": "http.disconnect"}
+
+        async def send(message: Message) -> None:
+            return None
+
+        await guard(scope("172.31.250.3"), receive, send)  # eve-web: header kept
+        await guard(scope("172.31.252.2"), receive, send)  # sidecar: header dropped
+        await guard(scope("not-an-ip"), receive, send)
+
+    asyncio.run(run())
+    assert seen == ["9.9.9.9", "172.31.252.2", "not-an-ip"]
+    with pytest.raises(ValueError, match="trusted_proxy_cidrs"):
+        Settings(trusted_proxy_cidrs="10.0.0.0/33")
+    assert Settings(trusted_proxy_cidrs="10.0.0.0/8, 172.31.250.0/28").trusted_proxy_cidrs == [
+        "10.0.0.0/8",
+        "172.31.250.0/28",
+    ]

@@ -8,6 +8,7 @@ Written from scratch for Eve as pure ASGI middleware so it also covers WebSocket
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import math
 import threading
@@ -308,9 +309,44 @@ class RateLimitMiddleware:
         await self.app(scope, receive, send)
 
 
+class ProxyHeaderGuardMiddleware:
+    """Drop the trusted client-IP header unless the peer is a configured proxy.
+
+    Without this, any container that can reach Eve directly (a compromised sidecar, a
+    mis-set tunnel route) could pick its own IP for the login and webhook rate limits.
+    """
+
+    def __init__(self, app: ASGIApp, header: str | None, cidrs: Iterable[str]) -> None:
+        self.app = app
+        self.header = header.lower().encode() if header else None
+        self.networks = [ipaddress.ip_network(c, strict=False) for c in cidrs]
+
+    def _trusted(self, scope: Scope) -> bool:
+        client = scope.get("client")
+        try:
+            peer = ipaddress.ip_address(str(client[0])) if client else None
+        except ValueError:
+            return False
+        return peer is not None and any(peer in net for net in self.networks)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] in ("http", "websocket")
+            and self.header
+            and self.networks
+            and not self._trusted(scope)
+        ):
+            headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != self.header]
+            scope = {**scope, "headers": headers}
+        await self.app(scope, receive, send)
+
+
 def install_web_security(app: ASGIApp, settings: Settings, limiter: RateLimiter) -> ASGIApp:
     """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin."""
     wrapped: ASGIApp = OriginCheckMiddleware(app, settings.allowed_origins)
     wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
     wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
-    return HostGuardMiddleware(wrapped, settings.allowed_hosts)
+    wrapped = HostGuardMiddleware(wrapped, settings.allowed_hosts)
+    return ProxyHeaderGuardMiddleware(
+        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
+    )

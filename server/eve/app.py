@@ -17,6 +17,7 @@ from starlette.types import ASGIApp
 from eve import __version__
 from eve.auth.routes import router as auth_router
 from eve.brain.routes import router as brain_router
+from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
@@ -97,6 +98,7 @@ def create_fastapi(state: AppState) -> FastAPI:
     app.include_router(mcp_router)
     app.include_router(learning_router)
     app.include_router(jobs_router)
+    app.include_router(channels_router)
     return app
 
 

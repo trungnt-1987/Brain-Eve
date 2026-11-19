@@ -1,0 +1,19 @@
+{
+  "name": "eve-zalo-personal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Eve sidecar for a Zalo personal account (EVE-051). Disabled by default.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "zca-js": "2.3.0"
+  }
+}

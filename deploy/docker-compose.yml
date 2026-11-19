@@ -19,14 +19,18 @@ services:
       EVE_MASTER_KEY_FILE: /var/lib/eve/keys/master.key
       EVE_BACKUP_DIR: /var/lib/eve/backups
       EVE_TRUSTED_PROXY_HEADER: X-Real-IP
+      # Only eve-web (on the fixed "internal" subnet below) may set X-Real-IP; from any other
+      # peer (e.g. the Zalo sidecar) the header is dropped, so it cannot fake its address.
+      EVE_TRUSTED_PROXY_CIDRS: 172.31.250.0/28
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
       # Backup archives. Point EVE_BACKUP_PATH at a Synology NFS/SMB mount if you have one.
       - ${EVE_BACKUP_PATH:-./volumes/backups}:/var/lib/eve/backups
     # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
-    # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. No published port.
-    networks: [internal, egress]
+    # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. zalo: the Zalo
+    # sidecar only (exists even when the sidecar is not started). No published port.
+    networks: [internal, egress, zalo]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -44,14 +48,80 @@ services:
         condition: service_healthy
     ports:
       - "${EVE_WEB_BIND:-127.0.0.1}:${EVE_WEB_PORT:-8080}:8080"
-    networks: [internal, edge]
+    networks: [internal, edge, tunnel]
     read_only: true
     tmpfs: [/tmp, /var/cache/nginx]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Cloudflare Tunnel (EVE-052): outbound-only connection to Cloudflare, so no port is opened
+  # on FortiGate/MikroTik. Off unless started with:  docker compose --profile tunnel up -d
+  # The token lives in deploy/cloudflared.env (chmod 600, never committed), see
+  # docs/deploy/cloudflare-tunnel.md.
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2025.8.1}
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    env_file:
+      - path: cloudflared.env
+        required: true
+    depends_on:
+      eve-web:
+        condition: service_healthy
+    # tunnel: reaches eve-web only (fixed subnet: nginx trusts CF-Connecting-IP from it alone).
+    # egress-tunnel: outbound to Cloudflare, shared with no other service, so cloudflared
+    # cannot reach eve-server directly.
+    networks: [tunnel, egress-tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
+  # Off unless started with:  docker compose --profile zalo-personal up -d
+  # and EVE_ZALO_PERSONAL_ENABLED=true + EVE_ZALO_PERSONAL_ACCEPT_RISK=true in .env.
+  # Settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
+  zalo-personal:
+    build:
+      context: ..
+      dockerfile: sidecars/zalo-personal/Dockerfile
+    image: eve-zalo-personal:${EVE_IMAGE_TAG:-local}
+    profiles: [zalo-personal]
+    restart: unless-stopped
+    env_file:
+      - path: zalo-personal.env
+        required: false
+    environment:
+      EVE_URL: http://eve-server:8000
+      DATA_DIR: /data
+    volumes:
+      - ${EVE_ZALO_DATA_PATH:-./volumes/zalo-personal}:/data
+    # zalo: Eve <-> sidecar only (not eve-web, not the "internal" proxy network).
+    # egress-zalo: connection to Zalo, shared with no other service. No published port.
+    networks: [zalo, egress-zalo]
+    read_only: true
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
 networks:
   internal:
     internal: true
+    ipam:
+      config:
+        # Fixed so eve-server can trust X-Real-IP from this subnet only
+        # (EVE_TRUSTED_PROXY_CIDRS above). Change both if it clashes with a LAN subnet.
+        - subnet: 172.31.250.0/28
+  zalo:
+    internal: true
+  tunnel:
+    internal: true
+    ipam:
+      config:
+        # Change here AND in deploy/docker/nginx.conf (set_real_ip_from) if it clashes with
+        # a LAN subnet.
+        - subnet: 172.31.251.0/29
   edge: {}
   egress: {}
+  egress-tunnel: {}
+  egress-zalo: {}

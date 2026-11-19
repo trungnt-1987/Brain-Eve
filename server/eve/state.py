@@ -11,6 +11,7 @@ from fastapi import Request
 from eve.auth.service import AuthService
 from eve.brain.context import BrainContext
 from eve.brain.store import BrainStore
+from eve.channels.service import ChannelService
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -48,6 +49,7 @@ class AppState:
     learning: LearningService
     improvements: ImprovementService
     jobs: JobsModule
+    channels: ChannelService
 
     def __post_init__(self) -> None:
         self.jobs.bind_engines(self.chat.registry)
@@ -66,6 +68,9 @@ class AppState:
         # learning evidence (EVE-043).
         runtime = ContextRuntime(brain_context, evidence)
         registry = EngineRegistry(settings, secrets)
+        chat = ChatService(
+            db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
+        )
         return cls(
             settings=settings,
             db=db,
@@ -77,15 +82,14 @@ class AppState:
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
             brain=brain,
             brain_context=brain_context,
-            chat=ChatService(
-                db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
-            ),
+            chat=chat,
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             tooling=tooling,
             context_runtime=runtime,
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
             jobs=JobsModule.build(settings, db, secrets, audit),
+            channels=ChannelService(db, secrets, audit, chat, settings),
         )
 
 
