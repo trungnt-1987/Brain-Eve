@@ -77,3 +77,14 @@ def test_note_lifecycle(client: TestClient, owner_secret: str, state: AppState) 
     with state.db.session() as session:
         actions = {e.action for e in session.query(AuditEvent).all()}
     assert {"brain.note.write", "brain.note.delete", "brain.revert"} <= actions
+
+
+def test_chat_context_hook_uses_vault(state: AppState) -> None:
+    hook = state.chat.context_hook
+    assert hook is not None
+    assert hook("anything") == ""
+    state.brain.init()
+    state.brain.write("memory/me.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
+    block = hook("xin chào")
+    assert block.startswith("\n\n## Ký ức (memory)")
+    assert "Gọi chủ là anh." in block

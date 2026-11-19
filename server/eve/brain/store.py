@@ -92,7 +92,7 @@ class BrainStore:
         """Create folders, README and git repo if missing. Returns True if anything changed."""
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True)
-            os.chmod(self.root, 0o700)
+            os.chmod(self.root, 0o700)  # nosemgrep  # owner-only folder, stricter than default
             created: list[str] = []
             for folder in FOLDERS:
                 keep = self.root / folder / ".gitkeep"

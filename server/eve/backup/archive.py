@@ -120,7 +120,7 @@ def create_backup(
 ) -> BackupFile:
     """Write a new archive into ``backup_dir`` and return it."""
     backup_dir.mkdir(parents=True, exist_ok=True)
-    os.chmod(backup_dir, 0o700)
+    os.chmod(backup_dir, 0o700)  # nosemgrep  # owner-only folder, stricter than default
     target = backup_dir / archive_name(now)
     if target.exists():
         raise BackupError("an archive with this timestamp already exists", path=str(target))
@@ -264,7 +264,7 @@ def extract_backup(path: Path, target: Path) -> VerifyReport:
     if target.exists() and any(target.iterdir()):
         raise BackupError("restore target must be empty", path=str(target))
     target.mkdir(parents=True, exist_ok=True)
-    os.chmod(target, 0o700)
+    os.chmod(target, 0o700)  # nosemgrep  # owner-only folder, stricter than default
     with tarfile.open(path, mode="r:gz") as tar:
         members = [m for m in tar.getmembers() if _safe_member(m)]
         tar.extractall(target, members=members, filter="data")  # nosec B202

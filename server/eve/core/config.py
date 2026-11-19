@@ -167,7 +167,6 @@ class Settings(BaseSettings):
     )
     rclone_bin: str = "rclone"
 
-
     @field_validator(
         "allowed_hosts", "allowed_origins", "push_allowed_hosts", "backup_remotes", mode="before"
     )
