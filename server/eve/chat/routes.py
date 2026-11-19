@@ -6,8 +6,12 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
+  ``"tool_mode"?`` (off, readonly, safe, full; default safe);
+* client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
+  ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
-* server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``done``, ``error``.
+* server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
+  ``tool_result``, ``done``, ``error``.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
 from eve.engines.base import CancelToken, EngineInfo
 from eve.engines.ollama import OllamaEngine, recommend_hardware
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.state import AppState
 
 logger = logging.getLogger("eve.chat.ws")
@@ -289,6 +294,7 @@ class _Socket:
         self.task: asyncio.Task[None] | None = None
         self.cancel: CancelToken | None = None
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
+        self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
 
     async def send(self, payload: dict[str, Any]) -> None:
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
@@ -297,7 +303,49 @@ class _Socket:
     async def error(self, code: str, message: str) -> None:
         await self.send({"type": "error", "code": code, "message": message})
 
+    async def confirm(self, request: ConfirmRequest) -> ConfirmDecision:
+        """Ask the browser to approve a ``full`` tool call and wait for the answer."""
+        future: asyncio.Future[ConfirmDecision] = asyncio.get_running_loop().create_future()
+        self.pending[request.id] = future
+        try:
+            await self.send(
+                {
+                    "type": "tool_confirm",
+                    "id": request.id,
+                    "tool": request.tool,
+                    "description": request.description,
+                    "level": request.level.value,
+                    "source": request.source,
+                    "arguments": request.arguments,
+                    "max_minutes": request.max_grant_minutes,
+                }
+            )
+            return await future
+        finally:
+            self.pending.pop(request.id, None)
+
+    def deny_pending(self) -> None:
+        for future in self.pending.values():
+            if not future.done():
+                future.set_result(ConfirmDecision(approved=False))
+
+    def answer(self, frame: dict[str, Any]) -> None:
+        future = self.pending.get(str(frame.get("id", "")))
+        if future is None or future.done():
+            return
+        try:
+            minutes = max(0, int(frame.get("minutes") or 0))
+        except (TypeError, ValueError):
+            minutes = 0
+        future.set_result(ConfirmDecision(approved=frame.get("approve") is True, minutes=minutes))
+
     async def run_reply(self, frame: dict[str, Any], cancel: CancelToken) -> None:
+        mode_raw = frame.get("tool_mode")
+        try:
+            mode = Mode(str(mode_raw)) if mode_raw else None
+        except ValueError:
+            await self.error("bad_frame", "tool_mode must be off, readonly, safe or full")
+            return
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -307,6 +355,8 @@ class _Socket:
                 model=_opt_str(frame.get("model"), allow_empty=True),
                 cancel=cancel,
                 actor=self.info.username,
+                tool_mode=mode,
+                confirm=self.confirm,
             ):
                 await self.send(event)
         except EveError as exc:
@@ -334,6 +384,9 @@ class _Socket:
         elif kind == "cancel":
             if self.cancel is not None:
                 self.cancel.cancel()
+            self.deny_pending()
+        elif kind == "confirm":
+            self.answer(frame)
         elif kind == "send":
             return await self._send(frame)
         else:
@@ -360,6 +413,7 @@ class _Socket:
         return True
 
     async def shutdown(self) -> None:
+        self.deny_pending()
         if self.task is not None and not self.task.done():
             if self.cancel is not None:
                 self.cancel.cancel()

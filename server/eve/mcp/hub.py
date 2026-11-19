@@ -1,0 +1,295 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""MCP Hub (EVE-025): the single gateway every tool call goes through (MCP-01..04).
+
+Order of checks for one call, all in code:
+
+1. the tool exists and is not switched off by the owner;
+2. its level (after the owner's override) is allowed in the turn's mode;
+3. the secret guard accepts its arguments (MCP-08);
+4. a ``full`` tool waits for the owner's confirmation, unless a short grant for this tool in
+   this chat is still running (MCP-03);
+5. it runs with a timeout; output is scrubbed and large output is shrunk (MCP-06);
+6. one audit event is written whatever happened (MCP-04). Arguments are never written to the
+   audit log or the application log: they may hold personal data.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+import uuid
+from dataclasses import replace
+from typing import Any
+
+from sqlalchemy import select
+
+from eve.core.db import Database, utcnow
+from eve.core.errors import EveError, NotFoundError
+from eve.engines.base import ToolCall, ToolSpec
+from eve.mcp.guard import SecretGuard
+from eve.mcp.models import ToolSetting
+from eve.mcp.results import ResultStore
+from eve.mcp.types import (
+    TOOL_NAME,
+    ConfirmDecision,
+    Confirmer,
+    ConfirmRequest,
+    Level,
+    Mode,
+    Outcome,
+    Tool,
+    ToolContext,
+    ToolError,
+    ToolProvider,
+    allowed,
+)
+from eve.security.audit import AuditLog
+
+logger = logging.getLogger("eve.mcp.hub")
+
+PREVIEW_CHARS = 1500
+
+
+class InvalidToolError(EveError):
+    """Bad tool registration or setting."""
+
+    code = "invalid_tool"
+
+
+def preview_arguments(arguments: dict[str, Any], limit: int = PREVIEW_CHARS) -> str:
+    """Arguments as the owner sees them in a confirmation prompt (redacted, shortened)."""
+    from eve.core.log import redact
+
+    text = json.dumps(redact(arguments), ensure_ascii=False, indent=2, default=str)
+    return text if len(text) <= limit else text[:limit] + "\n…"
+
+
+class McpHub:
+    """Registry of tools plus the call pipeline."""
+
+    def __init__(
+        self,
+        db: Database,
+        audit: AuditLog,
+        guard: SecretGuard,
+        results: ResultStore,
+        *,
+        timeout: float,
+        confirm_timeout: float,
+        grant_max_minutes: int,
+    ) -> None:
+        self._db = db
+        self._audit = audit
+        self.guard = guard
+        self.results = results
+        self.timeout = timeout
+        self.confirm_timeout = confirm_timeout
+        self.grant_max_minutes = grant_max_minutes
+        self._builtin: dict[str, Tool] = {}
+        self._providers: list[ToolProvider] = []
+        self._grants: dict[tuple[str, str], float] = {}
+        self.register(results.tool())
+
+    # -- registration ------------------------------------------------------------------------
+
+    def register(self, tool: Tool) -> None:
+        """Add a built-in tool (also used by other modules, e.g. jobs)."""
+        if not TOOL_NAME.fullmatch(tool.name):
+            raise InvalidToolError(f"invalid tool name {tool.name!r}")
+        self._builtin[tool.name] = tool
+
+    def add_provider(self, provider: ToolProvider) -> None:
+        """Add a dynamic source of tools (plugins, external MCP servers)."""
+        self._providers.append(provider)
+
+    def _settings(self) -> dict[str, ToolSetting]:
+        with self._db.session() as session:
+            return {s.name: s for s in session.scalars(select(ToolSetting))}
+
+    def _raw_tools(self) -> dict[str, Tool]:
+        tools = dict(self._builtin)
+        for provider in self._providers:
+            try:
+                provided = provider.tools()
+            except Exception:  # a broken provider must not break chat (PLG-02)
+                logger.exception("tool provider failed")
+                continue
+            for tool in provided:
+                if TOOL_NAME.fullmatch(tool.name) and tool.name not in tools:
+                    tools[tool.name] = tool
+        return tools
+
+    def catalog(self) -> list[tuple[Tool, Tool, bool]]:
+        """(original, effective, enabled) for every known tool, sorted by name."""
+        settings = self._settings()
+        rows = []
+        for name, tool in sorted(self._raw_tools().items()):
+            setting = settings.get(name)
+            effective = tool
+            if setting is not None and setting.level:
+                effective = replace(tool, level=Level(setting.level))
+            rows.append((tool, effective, setting.enabled if setting else True))
+        return rows
+
+    def tools(self, mode: Mode) -> list[Tool]:
+        """Enabled tools allowed in ``mode`` (what the model is offered)."""
+        return [eff for _, eff, on in self.catalog() if on and allowed(eff.level, mode)]
+
+    def specs(self, mode: Mode) -> list[ToolSpec]:
+        """Tool definitions for :class:`~eve.engines.base.EngineRequest`."""
+        return [ToolSpec(t.name, t.description, t.parameters) for t in self.tools(mode)]
+
+    def find(self, name: str) -> Tool | None:
+        """The effective tool, or None when unknown or switched off."""
+        for _, eff, on in self.catalog():
+            if eff.name == name:
+                return eff if on else None
+        return None
+
+    def configure(
+        self,
+        name: str,
+        *,
+        level: Level | str | None = "",
+        enabled: bool | None = None,
+        actor: str | None = None,
+    ) -> None:
+        """Owner override. ``level=None`` clears the override; ``""`` leaves it unchanged."""
+        if name not in self._raw_tools():
+            raise NotFoundError(f"tool {name!r} not found")
+        with self._db.session() as session:
+            setting = session.get(ToolSetting, name)
+            if setting is None:
+                setting = ToolSetting(name=name, enabled=True)
+                session.add(setting)
+            if level != "":
+                setting.level = Level(level).value if level else None
+            if enabled is not None:
+                setting.enabled = enabled
+            setting.updated_at = utcnow()
+            details = {"level": setting.level, "enabled": setting.enabled}
+        self._audit.record("tool.configure", "success", actor=actor, target=name, details=details)
+
+    # -- grants ------------------------------------------------------------------------------
+
+    def _granted(self, ctx: ToolContext, tool: str) -> bool:
+        if not ctx.conversation_id:
+            return False
+        until = self._grants.get((ctx.conversation_id, tool))
+        if until is None:
+            return False
+        if until < time.monotonic():
+            del self._grants[(ctx.conversation_id, tool)]
+            return False
+        return True
+
+    def grant(self, ctx: ToolContext, tool: str, minutes: int) -> None:
+        """Allow ``tool`` in this chat without asking for ``minutes`` (capped by settings)."""
+        minutes = min(minutes, self.grant_max_minutes)
+        if minutes > 0 and ctx.conversation_id:
+            self._grants[(ctx.conversation_id, tool)] = time.monotonic() + minutes * 60
+
+    def revoke_grants(self, conversation_id: str | None = None) -> None:
+        """Drop grants (of one chat, or all)."""
+        if conversation_id is None:
+            self._grants.clear()
+        else:
+            for key in [k for k in self._grants if k[0] == conversation_id]:
+                del self._grants[key]
+
+    # -- calls -------------------------------------------------------------------------------
+
+    def _audit_call(self, ctx: ToolContext, tool: Tool | None, name: str, outcome: Outcome) -> None:
+        details: dict[str, Any] = {
+            "conversation": ctx.conversation_id,
+            "level": tool.level.value if tool else None,
+            "source": tool.source if tool else None,
+            "duration_ms": outcome.duration_ms,
+        }
+        if outcome.status != "ok":
+            details["reason"] = outcome.text[:200]
+        self._audit.record(
+            "tool.call",
+            {"ok": "success", "error": "failure"}.get(outcome.status, outcome.status),
+            actor=ctx.actor,
+            target=name,
+            details=details,
+        )
+
+    async def call(
+        self,
+        call: ToolCall,
+        ctx: ToolContext,
+        mode: Mode,
+        confirm: Confirmer | None = None,
+    ) -> Outcome:
+        """Run one tool call through every check. Never raises for tool problems."""
+        start = time.monotonic()
+        tool = await asyncio.to_thread(self.find, call.name)
+
+        def finish(status: str, text: str, ref: str | None = None) -> Outcome:
+            outcome = Outcome(
+                tool=call.name,
+                status=status,
+                text=text,
+                level=tool.level if tool else None,
+                ref=ref,
+                duration_ms=int((time.monotonic() - start) * 1000),
+            )
+            self._audit_call(ctx, tool, call.name, outcome)
+            logger.info(
+                "tool call",
+                extra={"tool": call.name, "status": status, "duration_ms": outcome.duration_ms},
+            )
+            return outcome
+
+        if tool is None:
+            return finish("denied", f"Tool {call.name!r} does not exist or is switched off.")
+        if not allowed(tool.level, mode):
+            return finish(
+                "denied",
+                f"Tool {call.name!r} needs permission '{tool.level.value}', but this chat runs "
+                f"in '{mode.value}' mode.",
+            )
+        reason = self.guard.check_arguments(call.arguments, tool.path_args)
+        if reason:
+            return finish("denied", f"Blocked by the secret guard: {reason}.")
+        if tool.level is Level.FULL and not self._granted(ctx, tool.name):
+            decision = await self._ask(tool, call, confirm)
+            if not decision.approved:
+                return finish("denied", "The owner did not approve this action.")
+            self.grant(ctx, tool.name, decision.minutes)
+        try:
+            raw = await asyncio.wait_for(tool.handler(call.arguments, ctx), self.timeout)
+        except TimeoutError:
+            return finish("timeout", f"Tool {call.name!r} took longer than {self.timeout:.0f} s.")
+        except ToolError as exc:
+            return finish("error", f"Tool error: {exc.message}")
+        except Exception:
+            logger.exception("tool crashed", extra={"tool": call.name})
+            return finish("error", f"Tool {call.name!r} failed unexpectedly.")
+        text = self.guard.scrub(raw if isinstance(raw, str) else str(raw))
+        text, ref = await asyncio.to_thread(
+            self.results.shrink, text, tool=tool.name, conversation_id=ctx.conversation_id
+        )
+        return finish("ok", text, ref)
+
+    async def _ask(self, tool: Tool, call: ToolCall, confirm: Confirmer | None) -> ConfirmDecision:
+        if confirm is None:
+            return ConfirmDecision(approved=False)
+        request = ConfirmRequest(
+            id=uuid.uuid4().hex,
+            tool=tool.name,
+            description=tool.description[:500],
+            level=tool.level,
+            source=tool.source,
+            arguments=preview_arguments(call.arguments),
+            max_grant_minutes=self.grant_max_minutes,
+        )
+        try:
+            return await asyncio.wait_for(confirm(request), self.confirm_timeout)
+        except TimeoutError:
+            return ConfirmDecision(approved=False)

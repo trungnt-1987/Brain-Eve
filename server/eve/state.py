@@ -16,6 +16,7 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.engines.registry import EngineRegistry
 from eve.jobs.module import JobsModule
+from eve.mcp.setup import Tooling, build_tooling
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -38,6 +39,7 @@ class AppState:
     brain_context: BrainContext
     chat: ChatService
     chat_limiter: RateLimiter
+    tooling: Tooling
     jobs: JobsModule
 
     def __post_init__(self) -> None:
@@ -55,6 +57,7 @@ class AppState:
         audit = AuditLog(db)
         brain = BrainStore(settings.resolved_brain_dir)
         secrets = SecretStore(db, vault, audit)
+        tooling = build_tooling(settings, db, vault, audit, secrets)
         return cls(
             settings=settings,
             db=db,
@@ -66,8 +69,11 @@ class AppState:
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
             brain=brain,
             brain_context=BrainContext(brain),
-            chat=ChatService(db, EngineRegistry(settings, secrets), settings, audit),
+            chat=ChatService(
+                db, EngineRegistry(settings, secrets), settings, audit, hub=tooling.hub
+            ),
             chat_limiter=RateLimiter(settings.chat_sends_per_minute),
+            tooling=tooling,
             jobs=JobsModule.build(settings, db, secrets, audit),
         )
 

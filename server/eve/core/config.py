@@ -123,6 +123,43 @@ class Settings(BaseSettings):
         )
     )
 
+    # MCP Hub, plugins and tools (EVE-025..030)
+    tools_default_mode: str = Field(
+        default="safe",
+        pattern="^(off|readonly|safe|full)$",
+        description="Tool permission mode for a new chat turn (MCP-03: safe).",
+    )
+    tool_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
+    tool_confirm_timeout_seconds: float = Field(default=120.0, ge=10, le=900)
+    tool_grant_max_minutes: int = Field(default=15, ge=0, le=60)
+    tool_max_rounds: int = Field(default=8, ge=1, le=32)
+    tool_result_max_chars: int = Field(default=8000, ge=1000, le=200_000)
+    tool_result_ttl_hours: int = Field(default=24, ge=1, le=24 * 7)
+    tools_file_roots: Annotated[list[Path], NoDecode] = Field(
+        default_factory=list,
+        description="Folders the files_* tools may read. Empty disables them.",
+    )
+    plugins_dir: Path | None = Field(default=None, description="Defaults to <data_dir>/plugins.")
+    plugin_timeout_seconds: float = Field(default=30.0, ge=1, le=300)
+    plugin_memory_mb: int = Field(default=512, ge=64, le=8192)
+    web_search_provider: str = Field(default="none", pattern="^(none|brave|searxng)$")
+    web_searxng_url: str | None = Field(
+        default=None, description="Owner-run SearXNG, e.g. http://192.168.1.30:8888"
+    )
+    web_fetch_max_bytes: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
+    web_fetch_ports: Annotated[list[int], NoDecode] = Field(
+        default_factory=lambda: [80, 443, 8080, 8443]
+    )
+    mcp_oauth_redirect_url: str | None = Field(
+        default=None,
+        description="Public URL of /api/mcp/oauth/callback, needed for MCP servers with OAuth.",
+    )
+
+    @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
+    @classmethod
+    def _csv_lists(cls, value: object) -> object:
+        return _split_csv(value)
+
     # Background work (EVE-037..040)
     timezone: str = Field(default="Asia/Ho_Chi_Minh", description="Default zone for reminders.")
     jobs_scheduler_enabled: bool = Field(
@@ -221,6 +258,11 @@ class Settings(BaseSettings):
         if self.database_url:
             return self.database_url
         return f"sqlite:///{(self.data_dir / 'eve.db').as_posix()}"
+
+    @property
+    def resolved_plugins_dir(self) -> Path:
+        """Plugin folder, defaulting to ``<data_dir>/plugins``."""
+        return self.plugins_dir or self.data_dir / "plugins"
 
     @property
     def resolved_master_key_file(self) -> Path:

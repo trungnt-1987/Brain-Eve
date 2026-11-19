@@ -32,9 +32,13 @@ from eve.engines.base import (
     Message,
     Role,
     TextDelta,
+    ToolCall,
     ToolCallEvent,
+    Usage,
 )
 from eve.engines.registry import SPECS, EngineRegistry
+from eve.mcp.hub import McpHub
+from eve.mcp.types import Confirmer, Mode, ToolContext
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.chat")
@@ -153,12 +157,14 @@ class ChatService:
         settings: Settings,
         audit: AuditLog,
         context_hook: ContextHook | None = None,
+        hub: McpHub | None = None,
     ) -> None:
         self._db = db
         self.registry = registry
         self._settings = settings
         self._audit = audit
         self.context_hook = context_hook
+        self.hub = hub
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -402,8 +408,16 @@ class ChatService:
         model: str | None = None,
         cancel: CancelToken | None = None,
         actor: str | None = None,
+        tool_mode: Mode | None = None,
+        confirm: Confirmer | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Store the user message, stream the answer, store it. Yields protocol events."""
+        """Store the user message, stream the answer, store it. Yields protocol events.
+
+        When the model asks for tools, the MCP Hub runs them (EVE-025) and the model is called
+        again with the results, up to ``tool_max_rounds`` times. Tool exchanges stay inside
+        the turn: only the final text is stored as the assistant message; every call is in
+        the audit log.
+        """
         content = content.strip()
         if not content:
             raise InvalidChatError("message is empty")
@@ -453,57 +467,117 @@ class ChatService:
                     )
             if summary:
                 system += compaction.summary_preamble(summary)
-            request = EngineRequest(
-                messages=messages,
-                system=system,
-                model=conv.model,
-                max_tokens=self._settings.chat_max_output_tokens,
+            mode = tool_mode or Mode(self._settings.tools_default_mode)
+            tools = (
+                tuple(await asyncio.to_thread(self.hub.specs, mode))
+                if self.hub is not None and engine_obj.supports_tools and mode is not Mode.OFF
+                else ()
             )
-            async for event in engine_obj.run(request, cancel):
-                if isinstance(event, TextDelta):
-                    parts.append(event.text)
-                    yield {"type": "delta", "text": event.text}
-                elif isinstance(event, ToolCallEvent):
-                    # Tools are executed by the MCP Hub from M3; M2 only reports the request.
-                    yield {"type": "tool_call", "name": event.call.name}
-                elif isinstance(event, Done):
-                    status = "cancelled" if event.stop_reason == "cancelled" else "complete"
-                    message = ChatMessage(
-                        conversation_id=conv.id,
-                        role="assistant",
-                        content="".join(parts),
-                        engine=engine_obj.id,
-                        model=event.model,
-                        input_tokens=event.usage.input_tokens,
-                        output_tokens=event.usage.output_tokens,
-                        tokens_estimated=event.usage.estimated,
-                        status=status,
-                    )
-                    message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
-                    logger.info(
-                        "chat reply",
-                        extra={
-                            "conversation": conv.id,
-                            "engine": engine_obj.id,
-                            "model": event.model,
-                            "input_tokens": event.usage.input_tokens,
-                            "output_tokens": event.usage.output_tokens,
-                            "status": status,
-                        },
-                    )
+            ctx = ToolContext(actor=actor, user_id=user_id, conversation_id=conv.id)
+            convo = list(messages)
+            usage_in = usage_out = 0
+            estimated = False
+            done: Done | None = None
+            max_rounds = self._settings.tool_max_rounds
+            for round_no in range(max_rounds + 1):
+                request = EngineRequest(
+                    messages=convo,
+                    system=system,
+                    model=conv.model,
+                    tools=tools if round_no < max_rounds else (),
+                    max_tokens=self._settings.chat_max_output_tokens,
+                )
+                calls: list[ToolCall] = []
+                round_text: list[str] = []
+                if round_no > 0 and parts and not parts[-1].endswith("\n"):
+                    parts.append("\n\n")
+                    yield {"type": "delta", "text": "\n\n"}
+                async for event in engine_obj.run(request, cancel):
+                    if isinstance(event, TextDelta):
+                        parts.append(event.text)
+                        round_text.append(event.text)
+                        yield {"type": "delta", "text": event.text}
+                    elif isinstance(event, ToolCallEvent):
+                        calls.append(event.call)
+                    elif isinstance(event, Done):
+                        done = event
+                        usage_in += event.usage.input_tokens
+                        usage_out += event.usage.output_tokens
+                        estimated = estimated or event.usage.estimated
+                if done is None or done.stop_reason == "cancelled" or not calls:
+                    break
+                if self.hub is None or not tools:
+                    for call in calls:  # engine asked for tools we did not offer
+                        yield {"type": "tool_call", "id": call.id, "name": call.name}
+                    break
+                convo.append(Message(Role.ASSISTANT, "".join(round_text), tool_calls=tuple(calls)))
+                for call in calls:
+                    tool = await asyncio.to_thread(self.hub.find, call.name)
                     yield {
-                        "type": "done",
-                        "conversation_id": conv.id,
-                        "message_id": message_id,
-                        "status": status,
-                        "stop_reason": event.stop_reason,
-                        "model": event.model,
-                        "usage": {
-                            "input_tokens": event.usage.input_tokens,
-                            "output_tokens": event.usage.output_tokens,
-                            "estimated": event.usage.estimated,
-                        },
+                        "type": "tool_call",
+                        "id": call.id,
+                        "name": call.name,
+                        "level": tool.level.value if tool else None,
+                        "source": tool.source if tool else None,
                     }
+                    if cancel.cancelled:
+                        outcome_text, status = "Cancelled by the owner.", "cancelled"
+                    else:
+                        outcome = await self.hub.call(call, ctx, mode, confirm)
+                        outcome_text, status = outcome.text, outcome.status
+                    yield {
+                        "type": "tool_result",
+                        "id": call.id,
+                        "name": call.name,
+                        "status": status,
+                        "preview": outcome_text[:300],
+                    }
+                    convo.append(
+                        Message(Role.TOOL, outcome_text, tool_call_id=call.id, name=call.name)
+                    )
+                if cancel.cancelled:
+                    done = Done("cancelled", done.usage, done.model)
+                    break
+            if done is None:  # Engine.run always ends with Done
+                raise RuntimeError("engine stream ended without Done")
+            usage = Usage(usage_in, usage_out, estimated)
+            status = "cancelled" if done.stop_reason == "cancelled" else "complete"
+            message = ChatMessage(
+                conversation_id=conv.id,
+                role="assistant",
+                content="".join(parts),
+                engine=engine_obj.id,
+                model=done.model,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                tokens_estimated=usage.estimated,
+                status=status,
+            )
+            message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
+            logger.info(
+                "chat reply",
+                extra={
+                    "conversation": conv.id,
+                    "engine": engine_obj.id,
+                    "model": done.model,
+                    "input_tokens": usage.input_tokens,
+                    "output_tokens": usage.output_tokens,
+                    "status": status,
+                },
+            )
+            yield {
+                "type": "done",
+                "conversation_id": conv.id,
+                "message_id": message_id,
+                "status": status,
+                "stop_reason": done.stop_reason,
+                "model": done.model,
+                "usage": {
+                    "input_tokens": usage.input_tokens,
+                    "output_tokens": usage.output_tokens,
+                    "estimated": usage.estimated,
+                },
+            }
         except EveError as exc:
             failed = ChatMessage(
                 conversation_id=conv.id,

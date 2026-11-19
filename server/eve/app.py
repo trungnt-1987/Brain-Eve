@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -21,6 +22,7 @@ from eve.core.db import Database
 from eve.core.errors import EveError, install_error_handlers
 from eve.core.log import configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
+from eve.mcp.routes import router as mcp_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
 from eve.state import AppState
@@ -40,9 +42,12 @@ def create_fastapi(state: AppState) -> FastAPI:
                 logger.info("vault initialised", extra={"path": str(state.brain.root)})
         except EveError as exc:
             logger.warning("vault not ready: %s", exc.message)
+        mcp_refresh = asyncio.create_task(state.tooling.servers.refresh_all())
         await state.jobs.start()
         yield
         state.jobs.shutdown()
+        mcp_refresh.cancel()
+        await state.tooling.servers.close()
         state.db.dispose()
 
     docs = settings.env is not Environment.PROD
@@ -78,6 +83,7 @@ def create_fastapi(state: AppState) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(brain_router)
     app.include_router(chat_router)
+    app.include_router(mcp_router)
     app.include_router(jobs_router)
     return app
 

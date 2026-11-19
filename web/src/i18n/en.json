@@ -43,7 +43,6 @@
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
-    "toolRequested": "The model asked for tool \"{{name}}\" (tools arrive in M3).",
     "estimated": "estimated",
     "status": {
       "cancelled": "stopped",
@@ -62,6 +61,82 @@
       "busy": "Eve is still answering. Press Stop first.",
       "unauthenticated": "Your session ended. Please sign in again.",
       "invalid_chat": "Invalid message (empty or too long)."
+    },
+    "toolMode": "Tool permission",
+    "toolModes": {
+      "off": "Tools off",
+      "readonly": "Read only",
+      "safe": "Safe (default)",
+      "full": "Full (ask each time)"
+    },
+    "toolUsed": "Tool \"{{name}}\"",
+    "toolStatus": {
+      "running": "running",
+      "ok": "done",
+      "error": "error",
+      "denied": "blocked",
+      "timeout": "timed out",
+      "cancelled": "cancelled"
+    },
+    "confirm": {
+      "title": "Allow Eve to run \"{{name}}\"?",
+      "once": "Allow once",
+      "minutes": "Allow for {{count}} minutes",
+      "deny": "Deny"
+    }
+  },
+  "tools": {
+    "open": "Tools",
+    "title": "Tools",
+    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: always asks you first.",
+    "loadFailed": "Could not load tools.",
+    "name": "Name",
+    "source": "Source",
+    "level": "Level",
+    "enabled": "On",
+    "levelOf": "Level of {{name}}",
+    "enabledOf": "Enable {{name}}",
+    "levels": {
+      "readonly": "Read only",
+      "safe": "Safe",
+      "full": "Full"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "rescan": "Rescan plugin folder",
+      "none": "No plugins in the plugins folder.",
+      "enable": "Enable",
+      "approve": "Approve again and enable",
+      "disable": "Disable",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve server. Only enable plugins you wrote or reviewed. Continue?",
+      "status": {
+        "off": "off",
+        "on": "on",
+        "changed": "code changed, needs approval",
+        "invalid": "invalid"
+      }
+    },
+    "servers": {
+      "title": "External MCP servers",
+      "toolCount": "{{count}} tools",
+      "oauthOk": "OAuth connected",
+      "oauthNeeded": "OAuth sign-in needed",
+      "refresh": "Connect and list tools",
+      "connect": "Sign in with OAuth",
+      "delete": "Delete",
+      "confirmDelete": "Delete MCP server \"{{id}}\" and its OAuth tokens?",
+      "add": "Add MCP server",
+      "id": "Id (lowercase, digits, _)",
+      "name": "Display name",
+      "transport": "Transport",
+      "command": "Command",
+      "args": "Arguments (one per line)",
+      "env": "Environment (KEY=value, one per line)",
+      "headers": "Headers (Name: value, one per line)",
+      "defaultLevel": "Default tool level",
+      "trust": "Trust the server's readOnly/destructive hints",
+      "warning": "stdio commands run on the Eve server. Environment values and headers are stored encrypted and never shown again.",
+      "save": "Save"
     }
   },
   "brain": {

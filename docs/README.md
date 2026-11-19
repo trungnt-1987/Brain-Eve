@@ -7,6 +7,7 @@
 | [jobs/](jobs/) | Hướng dẫn nhắc hẹn, Kanban, Hộp thư, thông báo đẩy và webhook |
 | [ops/](ops/) | Vận hành: sao lưu, đẩy ngoài site, kiểm tra khôi phục |
 | [spec/](spec/) | Đặc tả hành vi (Eve làm gì, không phụ thuộc cách bản mẫu cài đặt) |
+| [tools/](tools/) | Hướng dẫn công cụ, plugin, máy chủ MCP; plugin mẫu |
 
 Quy ước: **[Đã xác nhận]** chủ dự án đã chốt; **[Khuyến nghị]** đề xuất chờ duyệt;
 **[Nhận định]** đánh giá chưa kiểm chứng.
