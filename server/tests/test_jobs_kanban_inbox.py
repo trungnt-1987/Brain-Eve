@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Kanban board and inbox services, plus the live inbox stream."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+
+from eve.core.errors import ConflictError, NotFoundError
+from eve.jobs.inbox import InboxHub, InboxKind, InvalidInboxItemError, Level
+from eve.jobs.kanban import Column, InvalidCardError, Priority
+from eve.jobs.routes import inbox_events
+from eve.state import AppState
+
+# -- kanban ----------------------------------------------------------------------------------
+
+
+def test_create_orders_cards_and_cleans_input(state: AppState) -> None:
+    kanban = state.jobs.kanban
+    a = kanban.create("  Cài   FortiGate ", labels=["mạng", "mạng", " vpn "])
+    b = kanban.create("Sao lưu NAS", priority=Priority.HIGH)
+    assert (a.title, a.labels, a.position, b.position) == ("Cài FortiGate", ["mạng", "vpn"], 0, 1)
+    board = kanban.board()
+    assert list(board) == ["backlog", "todo", "doing", "done"]
+    assert [c.id for c in board["backlog"]] == [a.id, b.id]
+    with pytest.raises(InvalidCardError):
+        kanban.create("   ")
+    with pytest.raises(InvalidCardError):
+        kanban.create("x", labels=[f"l{i}" for i in range(11)])
+
+
+def test_move_renumbers_and_tracks_completion(state: AppState) -> None:
+    kanban = state.jobs.kanban
+    a, b, c = (kanban.create(t, column=Column.TODO) for t in "abc")
+    moved = kanban.move(c.id, c.version, Column.TODO, 0)
+    assert [x.id for x in kanban.board()["todo"]] == [c.id, a.id, b.id]
+    done = kanban.move(a.id, a.version, Column.DONE, 99)
+    assert done.column == "done"
+    assert done.completed_at is not None
+    assert done.position == 0
+    back = kanban.move(a.id, done.version, Column.DOING, 0)
+    assert back.completed_at is None
+    assert moved.version == c.version + 1
+
+
+def test_stale_version_conflicts(state: AppState) -> None:
+    kanban = state.jobs.kanban
+    card = kanban.create("x")
+    kanban.update(card.id, card.version, title="y")
+    with pytest.raises(ConflictError):
+        kanban.update(card.id, card.version, title="z")
+    with pytest.raises(ConflictError):
+        kanban.delete(card.id, card.version)
+    fresh = kanban.get(card.id)
+    kanban.delete(card.id, fresh.version)
+    with pytest.raises(NotFoundError):
+        kanban.get(card.id)
+
+
+def test_update_due_and_labels(state: AppState) -> None:
+    from datetime import UTC, datetime
+
+    kanban = state.jobs.kanban
+    card = kanban.create("x")
+    due = datetime(2026, 12, 1, tzinfo=UTC)
+    v2 = kanban.update(card.id, card.version, due_at=due, labels=["a"], description="d")
+    assert (v2.due_at, v2.labels, v2.description) == (due, ["a"], "d")
+    v3 = kanban.update(card.id, v2.version, clear_due=True, priority=Priority.LOW)
+    assert v3.due_at is None
+    assert v3.priority == "low"
+
+
+# -- inbox -----------------------------------------------------------------------------------
+
+
+def test_inbox_flags_counts_and_paging(state: AppState) -> None:
+    inbox = state.jobs.inbox
+    ids = [inbox.add(InboxKind.SYSTEM, f"item {i}").id for i in range(5)]
+    assert inbox.unread_count() == 5
+    inbox.mark(ids[0], read=True)
+    inbox.mark(ids[1], archived=True)
+    assert inbox.unread_count() == 3
+    assert [i.id for i in inbox.items(limit=2)] == [ids[4], ids[3]]
+    assert [i.id for i in inbox.items(before_id=ids[3])] == [ids[2], ids[0]]
+    assert len(inbox.items(include_archived=True)) == 5
+    assert [i.id for i in inbox.items(unread_only=True)] == [ids[4], ids[3], ids[2]]
+    assert inbox.mark_all_read() == 3
+    assert inbox.unread_count() == 0
+    inbox.delete(ids[0])
+    with pytest.raises(NotFoundError):
+        inbox.get(ids[0])
+
+
+def test_inbox_clips_and_validates(state: AppState) -> None:
+    inbox = state.jobs.inbox
+    item = inbox.add(InboxKind.WEBHOOK, "t" * 400, "a\x00b", level=Level.WARNING, untrusted=True)
+    assert len(item.title) == 300
+    assert item.body == "ab"
+    assert item.untrusted
+    with pytest.raises(InvalidInboxItemError):
+        inbox.add(InboxKind.SYSTEM, " ")
+
+
+def test_listener_errors_do_not_break_add(state: AppState) -> None:
+    def boom(_: object) -> None:
+        raise RuntimeError("listener down")
+
+    state.jobs.inbox.listeners.insert(0, boom)
+    assert state.jobs.inbox.add(InboxKind.SYSTEM, "still saved").id
+
+
+def test_stream_sends_ready_items_and_pings(state: AppState) -> None:
+    hub = state.jobs.hub
+
+    async def scenario() -> list[str]:
+        out: list[str] = []
+        stream = inbox_events(hub, 3, ping_seconds=0.05, max_seconds=0.4)
+        out.append(await anext(stream))
+        assert hub.subscriber_count == 1
+        await asyncio.to_thread(state.jobs.inbox.add, InboxKind.SYSTEM, "mới")
+        async for chunk in stream:
+            out.append(chunk)
+        return out
+
+    chunks = asyncio.run(scenario())
+    assert chunks[0].startswith("event: ready")
+    assert '"unread": 3' in chunks[0]
+    item = next(c for c in chunks if c.startswith("event: item"))
+    assert json.loads(item.split("data: ", 1)[1])["title"] == "mới"
+    assert ": ping\n\n" in chunks
+    assert chunks[-1].startswith("event: bye")
+    assert hub.subscriber_count == 0
+
+
+def test_hub_drops_events_for_full_queues() -> None:
+    hub = InboxHub(queue_size=1)
+
+    async def scenario() -> int:
+        async with hub.subscribe() as queue:
+            from datetime import UTC, datetime
+
+            from eve.jobs.inbox import InboxView
+
+            view = InboxView(
+                1, "system", "info", "t", "", None, False, False, False, datetime.now(UTC)
+            )
+            hub.publish(view)
+            hub.publish(view)
+            await asyncio.sleep(0.01)
+            return queue.qsize()
+
+    assert asyncio.run(scenario()) == 1

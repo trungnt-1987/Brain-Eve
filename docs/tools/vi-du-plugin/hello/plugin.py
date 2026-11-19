@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Plugin mẫu: mỗi tool là một hàm cùng tên, nhận dict tham số, trả str hoặc dict/list."""
 
 

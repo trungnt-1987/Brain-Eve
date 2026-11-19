@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Note parsing: frontmatter, wikilinks, tags, folding."""
+
+from __future__ import annotations
+
+from eve.brain.notes import (
+    content_hash,
+    extract_tags,
+    extract_wikilinks,
+    fold,
+    parse_note,
+    render_note,
+    split_frontmatter,
+)
+
+
+def test_frontmatter_and_title() -> None:
+    note = parse_note("memory/a.md", "---\ntitle: Ký ức\ntags: [x, Y]\n---\nBody #inline\n")
+    assert note.title == "Ký ức"
+    assert note.tags == ["x", "y", "inline"]
+    assert note.folder == "memory"
+    assert note.body == "Body #inline\n"
+    assert note.content_hash == content_hash("---\ntitle: Ký ức\ntags: [x, Y]\n---\nBody #inline\n")
+
+
+def test_title_falls_back_to_heading_then_file_name() -> None:
+    assert parse_note("n.md", "# Heading\ntext").title == "Heading"
+    assert parse_note("dir/file name.md", "text").title == "file name"
+    assert parse_note("root.md", "x").folder == ""
+
+
+def test_invalid_or_non_mapping_frontmatter() -> None:
+    assert split_frontmatter("---\n: [bad\n---\nbody") == ({}, "---\n: [bad\n---\nbody")
+    assert split_frontmatter("---\n- a\n---\nbody") == ({}, "body")
+    assert split_frontmatter("no header") == ({}, "no header")
+
+
+def test_wikilinks_variants_and_code_ignored() -> None:
+    body = (
+        "See [[Alpha]], [[beta|Beta alias]], [[gamma#Part]], ![[img.png]], [[Alpha]].\n"
+        "`[[inline-code]]`\n```\n[[fenced]]\n```\n"
+    )
+    assert extract_wikilinks(body) == ["Alpha", "beta", "gamma", "img.png"]
+
+
+def test_tags_string_and_bad_types() -> None:
+    assert extract_tags({"tags": "a, #b c"}, "") == ["a", "b", "c"]
+    assert extract_tags({"tags": 5}, "no tags here, url#frag, #1number") == []
+
+
+def test_render_roundtrip() -> None:
+    text = render_note({"title": "Tiêu đề", "pinned": True}, "line\r\nnext")
+    assert text == "---\ntitle: Tiêu đề\npinned: true\n---\nline\nnext\n"
+    assert parse_note("a.md", text).frontmatter == {"title": "Tiêu đề", "pinned": True}
+    assert render_note({}, "plain\n") == "plain\n"
+
+
+def test_fold_removes_vietnamese_diacritics() -> None:
+    assert fold("Sao LƯU Đà Nẵng") == "sao luu da nang"

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Chat logic: conversations, history, full-text search and streaming replies.
 
 Message content is never written to the application log (privacy, ISO 27001 A.8.11/A.8.15);
@@ -536,7 +538,8 @@ class ChatService:
                 if cancel.cancelled:
                     done = Done("cancelled", done.usage, done.model)
                     break
-            assert done is not None  # noqa: S101 - Engine.run always ends with Done
+            if done is None:  # Engine.run always ends with Done
+                raise RuntimeError("engine stream ended without Done")
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
             message = ChatMessage(

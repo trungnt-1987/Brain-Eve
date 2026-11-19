@@ -1,8 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """mcp: tool settings, external MCP servers, plugin state and stored tool results
 
 Revision ID: 0003_mcp
-Revises: 0002_chat
+Revises: 0004_jobs
 Create Date: 2026-11-18
+
+M3 and M5 were developed in parallel; M5 merged first, so this revision follows
+``0004_jobs`` to keep one linear history (the numbers do not imply order).
 """
 
 from __future__ import annotations
@@ -13,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0003_mcp"
-down_revision: str | None = "0002_chat"
+down_revision: str | None = "0004_jobs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

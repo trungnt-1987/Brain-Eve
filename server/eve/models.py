@@ -1,9 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Import every ORM model so that ``metadata`` is complete for Alembic and tests."""
 
 from eve.auth.models import AuthSession, User
 from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
+from eve.jobs.models import InboxItem, KanbanCard, PushSubscription, ScheduledJob, WebhookEndpoint
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.security.models import AuditEvent, SecretRecord
 
@@ -15,11 +18,16 @@ __all__ = [
     "ChannelState",
     "ChatMessage",
     "Conversation",
+    "InboxItem",
+    "KanbanCard",
     "McpServer",
     "PluginState",
+    "PushSubscription",
+    "ScheduledJob",
     "SecretRecord",
     "ToolResultRecord",
     "ToolSetting",
     "User",
+    "WebhookEndpoint",
     "metadata",
 ]

@@ -1,4 +1,4 @@
-# ADR 0006: MCP Hub, plugin và công cụ
+# ADR 0010: MCP Hub, plugin và công cụ
 
 - Trạng thái: Chấp nhận (18/11/2026)
 - Căn cứ: EVE-025..EVE-030 (mốc M3), yêu cầu MCP-01..09, PLG-01..05 trong `docs/spec/dac-ta-hanh-vi.md`

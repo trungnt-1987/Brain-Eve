@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Secret guard (EVE-030, MCP-08/09): no tool may read Eve's or the host's secret files.
 
 The guard checks every argument that is, or looks like, a file path, before the tool runs,

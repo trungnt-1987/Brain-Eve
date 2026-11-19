@@ -1,6 +1,6 @@
 # Hướng dẫn công cụ, plugin và máy chủ MCP (M3)
 
-Tài liệu cho chủ máy chủ Eve. Chi tiết quy tắc: `docs/spec/mcp-hub.md`; lý do thiết kế: ADR 0006.
+Tài liệu cho chủ máy chủ Eve. Chi tiết quy tắc: `docs/spec/mcp-hub.md`; lý do thiết kế: ADR 0010.
 
 ## 1. Chế độ quyền khi chat
 

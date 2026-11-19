@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Web tools and SSRF protection (EVE-029)."""
 
 from __future__ import annotations

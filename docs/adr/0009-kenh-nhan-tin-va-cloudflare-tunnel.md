@@ -5,7 +5,7 @@
 - Đầu việc: EVE-046..052 (M7)
 - Kiểm soát ISO/IEC 27001:2022: A.5.15, A.5.17, A.8.5, A.8.12, A.8.20, A.8.22, A.8.24, A.8.26
 
-> Số 0007 dành cho M5 (việc nền, webhook), 0008 để trống cho M6 (tự học).
+> Số ADR: 0006 = M4, 0007 = M5, 0008 = M6, 0010 = M3. Rủi ro của M7 dùng R70–R76.
 
 ## Bối cảnh
 
@@ -52,8 +52,8 @@ không mở port trên FortiGate/MikroTik. Mỗi nền tảng xác thực webhoo
 
 ## Hệ quả
 
-- Thêm bảng `channel_states` (migration `0006_channels`, tạm nối sau `0003_mcp`; bên merge
-  sau sửa `down_revision` cho chuỗi thẳng với `0004_jobs` của M5 và migration của M6).
+- Thêm bảng `channel_states` (migration `0006_channels`, nối sau `0003_mcp`; nếu M6 merge
+  trước thì sửa `down_revision` cho chuỗi thẳng).
 - Thêm lệnh `eve channel list|enable|disable|pair|unpair|webhook|url|rotate-path` và API
   `/api/channels`.
 - Định dạng payload của Zalo Bot viết theo tài liệu công khai, **[Chưa xác minh]** với bot thật;

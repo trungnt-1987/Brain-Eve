@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Shared HTTP helpers for engines that talk JSON over HTTP (OpenAI, OpenRouter, Gemini, Ollama).
 
 Only ``httpx`` is used. Error bodies from providers are logged (redacted) but never sent to the

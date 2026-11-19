@@ -138,5 +138,31 @@
       "warning": "stdio commands run on the Eve server. Environment values and headers are stored encrypted and never shown again.",
       "save": "Save"
     }
+  },
+  "brain": {
+    "title": "Second Brain",
+    "open": "Open Second Brain",
+    "back": "Back to home",
+    "tab": {
+      "notes": "Notes",
+      "graph": "Graph"
+    },
+    "search": "Search notes",
+    "empty": "No notes yet.",
+    "newPath": "New note, e.g. memory/preferences.md",
+    "create": "Create",
+    "body": "Markdown content",
+    "save": "Save",
+    "delete": "Delete",
+    "backlinks": "Linked from",
+    "pick": "Pick a note on the left.",
+    "saved": "Saved (new git commit).",
+    "unchanged": "No changes.",
+    "deleted": "Deleted (recoverable from git history).",
+    "error": {
+      "load": "Could not load the vault.",
+      "save": "Could not save the note.",
+      "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
+    }
   }
 }

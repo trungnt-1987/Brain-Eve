@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Structured JSON logging with secret redaction (ISO 27001 A.8.15, SEC-06)."""
 
 from __future__ import annotations

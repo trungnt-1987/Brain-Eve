@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Anthropic API engine (EVE-019) using the official ``anthropic`` SDK.
 
 Defaults follow current API guidance: model ``claude-opus-5-5``, adaptive thinking (the model

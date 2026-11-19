@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+"""Jobs service: CRUD, running reminders and prompts, scheduler bridge."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from eve.core.errors import NotFoundError
+from eve.jobs.inbox import InboxView
+from eve.jobs.schedule import Schedule
+from eve.jobs.service import InvalidJobError, JobAction
+from eve.state import AppState
+from tests.fakes import FakeEngine
+
+TZ = "Asia/Ho_Chi_Minh"
+
+
+def cron(expr: str = "0 8 * * *") -> Schedule:
+    return Schedule.build("cron", timezone=TZ, cron=expr)
+
+
+def test_create_computes_next_run_and_audits(state: AppState) -> None:
+    jobs = state.jobs.jobs
+    view = jobs.create("Uống nước", cron(), JobAction.REMIND, "Uống một cốc nước", actor="trung")
+    assert view.enabled
+    assert view.next_run_at is not None
+    assert view.next_run_at > datetime.now(UTC)
+    assert [j.id for j in jobs.all()] == [view.id]
+    assert state.audit.recent(1)[0].action == "job.create"
+
+
+def test_validation(state: AppState) -> None:
+    jobs = state.jobs.jobs
+    with pytest.raises(InvalidJobError):
+        jobs.create("  ", cron(), JobAction.REMIND, "x")
+    with pytest.raises(InvalidJobError):
+        jobs.create("a", cron(), JobAction.REMIND, "x" * 4001)
+    with pytest.raises(InvalidJobError):
+        jobs.create("a", cron(), JobAction.PROMPT, "x", engine="nope")
+    with pytest.raises(NotFoundError):
+        jobs.get("missing")
+
+
+def test_reminder_lands_in_inbox_and_notifies(state: AppState) -> None:
+    seen: list[InboxView] = []
+    state.jobs.inbox.listeners.append(seen.append)
+    view = state.jobs.jobs.create("Họp", cron(), JobAction.REMIND, "Họp lúc 9h")
+    after = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert after.run_count == 1
+    assert after.last_status == "ok"
+    [item] = state.jobs.inbox.items()
+    assert (item.kind, item.title, item.body) == ("reminder", "Họp", "Họp lúc 9h")
+    assert seen
+    assert seen[0].id == item.id
+
+
+def test_prompt_uses_engine_without_tools(state: AppState) -> None:
+    engine = FakeEngine(chunks=("Tóm ", "tắt"))
+    state.chat.registry.override("fake", lambda: engine)
+    view = state.jobs.jobs.create(
+        "Bản tin", cron(), JobAction.PROMPT, "Tóm tắt việc hôm nay", engine="fake"
+    )
+    asyncio.run(state.jobs.jobs.run_job(view.id))
+    [item] = state.jobs.inbox.items()
+    assert (item.kind, item.body) == ("job", "Tóm tắt")
+    [request] = engine.requests
+    assert request.tools == ()
+    assert request.messages[0].content == "Tóm tắt việc hôm nay"
+
+
+def test_failed_prompt_records_error(state: AppState) -> None:
+    state.chat.registry.override("fake", lambda: FakeEngine(fail=True))
+    view = state.jobs.jobs.create("Lỗi", cron(), JobAction.PROMPT, "x", engine="fake")
+    after = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert after.last_status == "error"
+    assert after.last_error
+    [item] = state.jobs.inbox.items()
+    assert item.level == "error"
+
+
+def test_one_off_disables_after_scheduled_run_but_not_manual(state: AppState) -> None:
+    when = datetime.now(UTC) + timedelta(hours=1)
+    once = Schedule.build("once", timezone=TZ, run_at=when)
+    view = state.jobs.jobs.create("Một lần", once, JobAction.REMIND, "x")
+    manual = asyncio.run(state.jobs.jobs.run_job(view.id, manual=True))
+    assert manual.enabled
+    final = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert not final.enabled
+    assert final.next_run_at is None
+
+
+def test_update_pause_resume_and_delete(state: AppState) -> None:
+    jobs = state.jobs.jobs
+    view = jobs.create("A", cron(), JobAction.REMIND, "x")
+    paused = jobs.update(view.id, enabled=False)
+    assert not paused.enabled
+    assert paused.next_run_at is None
+    resumed = jobs.update(view.id, enabled=True, schedule=cron("30 6 * * 1-5"), name="B")
+    assert resumed.enabled
+    assert resumed.cron == "30 6 * * 1-5"
+    assert resumed.name == "B"
+    jobs.delete(view.id)
+    assert jobs.all() == []
+
+
+def test_scheduler_loads_and_syncs_enabled_jobs(state: AppState) -> None:
+    jobs = state.jobs.jobs
+    keep = jobs.create("keep", cron(), JobAction.REMIND, "x")
+    off = jobs.create("off", cron(), JobAction.REMIND, "x")
+    jobs.update(off.id, enabled=False)
+
+    async def scenario() -> tuple[list[str], list[str], list[str]]:
+        await state.jobs.start()
+        loaded = jobs.scheduled_ids()
+        jobs.update(off.id, enabled=True)
+        both = jobs.scheduled_ids()
+        jobs.delete(keep.id)
+        left = jobs.scheduled_ids()
+        state.jobs.shutdown()
+        return loaded, both, left
+
+    loaded, both, left = asyncio.run(scenario())
+    assert loaded == [keep.id]
+    assert both == sorted([keep.id, off.id])
+    assert left == [off.id]
+    assert not jobs.running
+
+
+def test_scheduler_fires_due_job(state: AppState) -> None:
+    jobs = state.jobs.jobs
+    view = jobs.create(
+        "soon",
+        Schedule.build("once", timezone=TZ, run_at=datetime.now(UTC) + timedelta(milliseconds=300)),
+        JobAction.REMIND,
+        "ding",
+    )
+
+    async def scenario() -> None:
+        await state.jobs.start()
+        for _ in range(50):
+            await asyncio.sleep(0.05)
+            if state.jobs.inbox.unread_count():
+                break
+        state.jobs.shutdown()
+
+    asyncio.run(scenario())
+    assert [i.body for i in state.jobs.inbox.items()] == ["ding"]
+    assert not jobs.get(view.id).enabled

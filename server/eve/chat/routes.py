@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Chat REST API (``/api/chat``), engine API (``/api/engines``) and the ``/ws/chat`` socket.
 
 WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Security audit trail stored in the database and mirrored to the JSON log."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Tables for conversations and chat messages (EVE-022, EVE-023)."""
 
 from __future__ import annotations

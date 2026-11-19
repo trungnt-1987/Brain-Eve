@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """External MCP servers (EVE-026): config encryption, listing, calls, levels, OAuth plumbing."""
 
 from __future__ import annotations

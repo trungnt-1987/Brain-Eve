@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Web tools (EVE-029, MCP-07): ``web_fetch`` and ``web_search``, both readonly.
 
 SSRF protection for ``web_fetch``:

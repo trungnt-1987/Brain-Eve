@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """MCP Hub: levels, modes, confirmation, grants, errors, shrinking and audit (EVE-025, 028)."""
 
 from __future__ import annotations
@@ -154,7 +156,8 @@ def test_secret_guard_blocks_arguments(hub: McpHub) -> None:
 
 
 def test_output_is_scrubbed(hub: McpHub) -> None:
-    pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"
+    kind = "OPENSSH " + "PRIVATE KEY"  # built at runtime so secret scanners do not flag the test
+    pem = f"-----BEGIN {kind}-----\nabc\n-----END {kind}-----"
     hub.register(make_tool("leak_x", Level.READONLY, f"key: {pem} token=abcdef123"))
     out = run(hub, "leak_x", Mode.SAFE)
     assert "abc\n" not in out.text

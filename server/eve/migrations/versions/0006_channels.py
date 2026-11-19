@@ -6,8 +6,8 @@ Revision ID: 0006_channels
 Revises: 0003_mcp
 Create Date: 2026-11-18
 
-Note: 0004_jobs (M5) and 0005 (M6) are developed in parallel on other branches. Whoever
-merges later updates ``down_revision`` so the chain stays linear.
+Chain on this branch: 0001 -> 0002_chat -> 0004_jobs -> 0003_mcp -> 0006_channels. M6 is
+developed in parallel; whoever merges later updates ``down_revision`` so the chain stays linear.
 """
 
 from __future__ import annotations

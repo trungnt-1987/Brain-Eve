@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """Read-only file tools limited to ``EVE_TOOLS_FILE_ROOTS`` and checked by the secret guard.
 
 ``files_list`` and ``files_read`` exist so the owner can let Eve read a notes or documents

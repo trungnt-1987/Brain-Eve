@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 """``/api/mcp`` (tools, external servers, OAuth) and ``/api/plugins`` endpoints.
 
 Every change needs the owner's session and CSRF token and is written to the audit log.
