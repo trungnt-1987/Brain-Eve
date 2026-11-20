@@ -35,7 +35,7 @@
 | Hằng tháng | Dọn evidence tự học | `docker compose exec -T eve-server eve learn prune` | Lệnh chạy xong |
 | 6 tháng | Xoay khoá chủ | Mục 4.2 | Đăng nhập, chat bình thường sau khi xoay |
 | 6 tháng | Rà sổ rủi ro, sổ tài sản | `docs/isms/` | Có PR cập nhật |
-| Sau mỗi lần cập nhật | Kiểm thử bảo mật hồi quy | `bash tests/security/eve062-vm-check.sh` | Mọi dòng `PASS` |
+| Sau mỗi lần cập nhật | Kiểm thử bảo mật hồi quy | `bash tests/security/eve062-vm-check.sh` | Mọi dòng `[DAT]`, dòng cuối `KET QUA: N dat, 0 loi` |
 
 ## 3. Giám sát
 
