@@ -16,3 +16,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0008](0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) | Tự học Mức 1, evidence store, context runtime, sandbox cải tiến | Chấp nhận |
 | [0010](0010-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |
 | [0009](0009-kenh-nhan-tin-va-cloudflare-tunnel.md) | Kênh nhắn tin và Cloudflare Tunnel | Chấp nhận |
+| [0011](0011-giay-phep-mit-va-ten-eve-one.md) | Giấy phép MIT và tên hiển thị "Eve One" | Chấp nhận |

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Live inbox updates over server-sent events (EVE-039). The server closes the stream every
 // few minutes; we reconnect only while the tab is visible so a forgotten tab does not keep
 // the session alive. Hidden tabs rely on Web Push instead.

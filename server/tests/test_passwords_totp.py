@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 from __future__ import annotations
 
 import pytest
@@ -46,5 +46,5 @@ def test_totp_window_and_format() -> None:
 
 def test_provisioning_uri() -> None:
     uri = totp.provisioning_uri(totp.new_secret(), "trung")
-    assert uri.startswith("otpauth://totp/Eve:trung?")
+    assert uri.startswith("otpauth://totp/Eve%20One:trung?")
     assert "issuer=Eve" in uri

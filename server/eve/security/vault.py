@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Fernet encryption with a master key kept apart from the data (ISO 27001 A.8.24, SEC-03).
 
 The key file holds one Fernet key per line, newest first. Encryption uses the first key;

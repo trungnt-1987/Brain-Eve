@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Common pieces of every messaging channel adapter (EVE-046).
 
 An adapter knows one platform: how to verify that a webhook call really comes from it, how
@@ -33,7 +33,7 @@ from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.channels")
 
-USER_AGENT = "Eve (self-hosted assistant)"
+USER_AGENT = "Eve-One (self-hosted assistant)"
 HTTP_TIMEOUT = 20.0
 
 

@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản | 0.1 (bản nháp, chờ duyệt) |
-| Áp dụng cho | Mọi mã, cấu hình, tài liệu trong repo Brain Eve |
+| Áp dụng cho | Mọi mã, cấu hình, tài liệu trong repo Eve One |
 | Kiểm soát | ISO/IEC 27001:2022 A.8.25 – A.8.32, A.5.32 |
 
 ## 1. Vòng đời (A.8.25)

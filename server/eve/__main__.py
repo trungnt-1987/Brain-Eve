@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Command line entry point: ``eve`` / ``python -m eve``.
 
 Commands that touch accounts or keys run on the server itself (SSH or ``docker compose
@@ -293,7 +293,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
-    parser = argparse.ArgumentParser(prog="eve", description="Brain Eve")
+    parser = argparse.ArgumentParser(prog="eve", description="Eve One")
     parser.add_argument("--version", action="version", version=f"eve {__version__}")
     sub = parser.add_subparsers(dest="command")
 

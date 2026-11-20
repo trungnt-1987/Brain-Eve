@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Zalo login data (cookies, imei, user agent) encrypted at rest with AES-256-GCM.
 // The key is derived with HKDF from the sidecar secret, so a copy of the data volume alone
 // cannot be used to log in. The file is written with mode 0600 and replaced atomically.

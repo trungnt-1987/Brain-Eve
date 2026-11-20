@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Control API for Eve, reachable only on the private Docker network. Every request except
 // GET /health must carry Eve's HMAC signature (src/signing.js). Eve puts a random nonce in
 // every body, so a repeated signature is always a replay.

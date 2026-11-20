@@ -8,7 +8,7 @@
 
 ## 1. Trong phạm vi
 
-1. **Phát triển phần mềm Brain Eve**: mã nguồn, tài liệu, quy trình nhánh/PR/CI trên GitHub.
+1. **Phát triển phần mềm Eve One**: mã nguồn, tài liệu, quy trình nhánh/PR/CI trên GitHub.
 2. **Môi trường thử nghiệm**: VM Ubuntu 26.04.1 LTS trên VMware Workstation (máy của chủ dự án).
 3. **Dữ liệu Eve xử lý khi chạy**: lịch sử chat, vault Second Brain, khoá API, token kênh nhắn tin,
    thông tin đăng nhập Zalo cá nhân, bản sao lưu.

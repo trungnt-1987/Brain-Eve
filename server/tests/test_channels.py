@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Messaging channels: adapters, owner pairing, webhook security and the chat round trip."""
 
 from __future__ import annotations
@@ -553,7 +553,7 @@ def test_owner_rate_limit_and_errors(
     state.channels._owner_limiter.limit = 100
     fake.fail = True
     post_tg(client, telegram, tg_update(4, "ba"))
-    assert recorder.sent_texts()[-1].startswith("Eve gặp lỗi")
+    assert recorder.sent_texts()[-1].startswith("Eve One gặp lỗi")
     # Sending fails: the failure is audited, nothing raises.
     recorder.handler = lambda _: httpx.Response(500, json={})
     fake.fail = False
@@ -563,7 +563,8 @@ def test_owner_rate_limit_and_errors(
 
 
 def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEngine) -> None:
-    assert asyncio.run(state.channels.ask("telegram", "hi", None)) == "Eve chưa có tài khoản chủ."
+    answer = asyncio.run(state.channels.ask("telegram", "hi", None))
+    assert answer == "Eve One chưa có tài khoản chủ."
     state.auth.create_owner("trung", "correct horse battery staple")
     fake.delay = 0.3
     state.channels._settings = state.settings.model_copy(

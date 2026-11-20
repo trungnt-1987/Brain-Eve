@@ -1,6 +1,6 @@
-# Brain Eve
+# Eve One
 
-Eve là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude và các
+Eve One là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude và các
 mô hình khác, gọi công cụ qua MCP Hub có phân quyền, lưu kiến thức thành ghi chú Markdown
 tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Messenger.
 
@@ -45,7 +45,7 @@ python -m eve --version
 
 ## Giấy phép
 
-Apache-2.0, xem [LICENSE](LICENSE) và [NOTICE](NOTICE) (chủ dự án chốt câu N1 ngày 19/11/2026). Mã và dữ liệu của bên thứ ba giữ giấy phép riêng, liệt kê ở
+MIT, xem [LICENSE](LICENSE) và [NOTICE](NOTICE) (chủ dự án chốt ngày 20/11/2026, [ADR 0011](docs/adr/0011-giay-phep-mit-va-ten-eve-one.md)). Thành phần harness2 giữ giấy phép Apache-2.0 của Google. Mã và dữ liệu của bên thứ ba giữ giấy phép riêng, liệt kê ở
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Toàn bộ mã nguồn của Eve được viết mới hoàn toàn. Dự án tham khảo (giấy phép MIT, dòng 1 trong

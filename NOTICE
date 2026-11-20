@@ -1,14 +1,19 @@
-Brain Eve
-Copyright 2026 Ngô Thành Trung <Trungnt.1987@outlook.com>
+Eve One (formerly Brain Eve)
+Copyright (c) 2026 Ngô Thành Trung and Eve One contributors
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+This product is licensed under the MIT License (see LICENSE).
 
-Original work: all source code of Brain Eve was written from scratch for this
+Original work: all source code of Eve One was written from scratch for this
 project. During design, the observable behaviour of an earlier MIT-licensed
 project was studied for reference only (THIRD_PARTY_NOTICES.md, entry 1). No
 source code, text, user-interface strings or other material from that project
-is copied, adapted or reused in Brain Eve.
+is copied, adapted or reused in Eve One.
 
-This product includes or may include software developed by third parties.
-Their copyright notices and licenses are listed in THIRD_PARTY_NOTICES.md and
+This product includes third-party software under its own license:
+
+- harness2, Copyright Google LLC, licensed under the Apache License,
+  Version 2.0. Kept verbatim in third_party/harness2/; full license text in
+  licenses/harness2-Apache-2.0.txt.
+
+All third-party notices and licenses are listed in THIRD_PARTY_NOTICES.md and
 the licenses/ folder.

@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Push archives to rclone remotes (EVE-034 Synology, EVE-035 Google Drive/OneDrive/Dropbox).
 
 Only ``crypt`` remotes are accepted, so files are encrypted on this host before they

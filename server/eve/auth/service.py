@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Login, lockout and session lifecycle (SEC-01, SEC-02, ISO 27001 A.8.5)."""
 
 from __future__ import annotations

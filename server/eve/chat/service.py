@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Chat logic: conversations, history, full-text search and streaming replies.
 
 Message content is never written to the application log (privacy, ISO 27001 A.8.11/A.8.15);

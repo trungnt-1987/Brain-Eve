@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Eve",
+    "name": "Eve One",
     "tagline": "Trợ lý AI và bộ não thứ hai của anh"
   },
   "login": {
@@ -38,7 +38,7 @@
     "confirmDelete": "Xoá vĩnh viễn \"{{title}}\" và toàn bộ tin nhắn?",
     "engine": "Engine",
     "notConfigured": "chưa cấu hình",
-    "empty": "Hãy gửi câu hỏi đầu tiên cho Eve.",
+    "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
     "input": "Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)",
     "send": "Gửi",
     "stop": "Dừng",
@@ -58,7 +58,7 @@
       "engine_unavailable": "Engine này chưa được cấu hình khoá API hoặc địa chỉ.",
       "engine_error": "Engine báo lỗi. Thử lại hoặc chọn engine khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
-      "busy": "Eve đang trả lời. Bấm Dừng trước khi gửi tiếp.",
+      "busy": "Eve One đang trả lời. Bấm Dừng trước khi gửi tiếp.",
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
       "invalid_chat": "Tin nhắn không hợp lệ (trống hoặc quá dài)."
     },
@@ -79,7 +79,7 @@
       "cancelled": "đã huỷ"
     },
     "confirm": {
-      "title": "Cho phép Eve chạy \"{{name}}\"?",
+      "title": "Cho phép Eve One chạy \"{{name}}\"?",
       "once": "Cho phép lần này",
       "minutes": "Cho phép {{count}} phút",
       "deny": "Từ chối"
@@ -108,7 +108,7 @@
       "enable": "Bật",
       "approve": "Duyệt lại và bật",
       "disable": "Tắt",
-      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
       "status": {
         "off": "đang tắt",
         "on": "đang bật",
@@ -135,7 +135,7 @@
       "headers": "Header (Tên: giá trị, mỗi dòng một header)",
       "defaultLevel": "Mức quyền mặc định cho công cụ",
       "trust": "Tin khai báo readOnly/destructive của máy chủ",
-      "warning": "Lệnh stdio chạy trên máy chủ Eve. Biến môi trường và header được lưu mã hoá và không hiện lại.",
+      "warning": "Lệnh stdio chạy trên máy chủ Eve One. Biến môi trường và header được lưu mã hoá và không hiện lại.",
       "save": "Lưu"
     }
   },
@@ -174,7 +174,7 @@
       "proposals": "Đề xuất cải tiến",
       "status": "Trạng thái"
     },
-    "memoriesHelp": "Eve tự rút các ký ức này từ hội thoại (Mức 1). Mỗi ký ức là một commit git trong vault: sửa, xoá hoặc hoàn tác được.",
+    "memoriesHelp": "Eve One tự rút các ký ức này từ hội thoại (Mức 1). Mỗi ký ức là một commit git trong vault: sửa, xoá hoặc hoàn tác được.",
     "noMemories": "Chưa có ký ức nào được học.",
     "noProposals": "Chưa có đề xuất.",
     "missing": "(tệp không còn trong vault)",
@@ -244,7 +244,7 @@
       "enabled": "Tự học bật",
       "level": "Mức",
       "vault": "Vault là git",
-      "noGit": "Không: Eve sẽ không ghi ký ức",
+      "noGit": "Không: Eve One sẽ không ghi ký ức",
       "engine": "Engine rút ký ức",
       "sameEngine": "cùng engine của cuộc trò chuyện",
       "idle": "Chờ cuộc trò chuyện im (phút)",

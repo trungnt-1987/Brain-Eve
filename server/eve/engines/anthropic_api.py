@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Anthropic API engine (EVE-019) using the official ``anthropic`` SDK.
 
 Defaults follow current API guidance: model ``claude-opus-5-5``, adaptive thinking (the model
@@ -33,7 +33,7 @@ DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 #: Models that accept ``fallbacks: "default"``.
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-fable-5", "claude-sonnet-5-5")
-REFUSAL_NOTICE = "\n\n[Eve: the model declined to answer this request.]"
+REFUSAL_NOTICE = "\n\n[Eve One: the model declined to answer this request.]"
 
 
 def to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:

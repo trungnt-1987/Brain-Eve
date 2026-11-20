@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Incoming webhooks verified with HMAC-SHA256 (EVE-040, ISO 27001 A.8.20, risk R12).
 
 Each endpoint has a random public id (the URL path) and its own secret kept encrypted in the

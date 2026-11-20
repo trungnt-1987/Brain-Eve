@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Strings for the tasks feature, kept beside the feature so other features can add theirs
 // without editing the shared language files.
 import i18n from '../../i18n';
@@ -72,7 +72,7 @@ const vi = {
     },
     webhooks: {
       title: 'Webhook nhận vào',
-      intro: 'Hệ thống khác (Grafana, Synology, GitHub…) gửi sự kiện vào Eve. Mỗi webhook có khoá HMAC riêng.',
+      intro: 'Hệ thống khác (Grafana, Synology, GitHub…) gửi sự kiện vào Eve One. Mỗi webhook có khoá HMAC riêng.',
       name: 'Tên',
       scheme: 'Kiểu ký',
       action: 'Đưa vào',
@@ -171,7 +171,7 @@ const en: typeof vi = {
     },
     webhooks: {
       title: 'Incoming webhooks',
-      intro: 'Other systems (Grafana, Synology, GitHub…) send events to Eve. Each webhook has its own HMAC key.',
+      intro: 'Other systems (Grafana, Synology, GitHub…) send events to Eve One. Each webhook has its own HMAC key.',
       name: 'Name',
       scheme: 'Signature',
       action: 'Deliver to',

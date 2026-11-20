@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """The vault: a git-managed folder of Obsidian-compatible Markdown notes (EVE-031).
 
 Every write from Eve is one git commit, so any automatic change can be rolled back
@@ -27,7 +27,7 @@ FOLDERS = ("memory", "skills", "agents", "workflows", "notes")
 MAX_NOTE_BYTES = 1_000_000
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
 
-_README = """# Eve vault
+_README = """# Eve One vault
 
 Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi do Eve ghi là một commit git.
 

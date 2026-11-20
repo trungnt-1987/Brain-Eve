@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 #
 # EVE-062: re-run the M1 security checks against a live Docker Compose stack on the VM.
 # ISO/IEC 27001:2022 A.8.29 (security testing). See docs/isms/danh-gia/.

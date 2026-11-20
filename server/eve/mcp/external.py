@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """External MCP servers over stdio or Streamable HTTP (EVE-026, MCP-05).
 
 * The whole connection config (command, arguments, environment, URL, headers) is stored
@@ -474,7 +474,7 @@ class ExternalServers:
 
         metadata = OAuthClientMetadata.model_validate(
             {
-                "client_name": "Eve",
+                "client_name": "Eve One",
                 "redirect_uris": [self.oauth_redirect_url],
                 "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"],

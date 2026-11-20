@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """A tiny stand-in for Ollama's HTTP API, used only by the E2E tests (EVE-054).
 
 The real Ollama host (EVE-064) is not ready, so the chat flow is exercised against this

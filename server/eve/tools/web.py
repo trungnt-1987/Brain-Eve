@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Web tools (EVE-029, MCP-07): ``web_fetch`` and ``web_search``, both readonly.
 
 SSRF protection for ``web_fetch``:
@@ -37,7 +37,7 @@ from eve.mcp.types import Level, Tool, ToolContext, ToolError
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 MAX_REDIRECTS = 5
-USER_AGENT = "Eve/0.0 (+self-hosted assistant)"
+USER_AGENT = "Eve-One/0.0 (+self-hosted assistant)"
 TEXT_TYPES = ("text/", "application/json", "application/xml", "application/xhtml+xml")
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 UNTRUSTED_NOTE = (

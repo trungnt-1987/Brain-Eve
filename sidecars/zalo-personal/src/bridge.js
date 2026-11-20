@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Glue between the Zalo client (zca-js) and Eve. Safeguards for an unofficial API (risk R02):
 // - only private 1:1 text is forwarded; groups, own messages and attachments are not read;
 // - Eve can reply only to accounts that wrote to us in the last 24 hours (no cold outreach,

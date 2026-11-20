@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """FastAPI application factory."""
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def create_fastapi(state: AppState) -> FastAPI:
 
     docs = settings.env is not Environment.PROD
     app = FastAPI(
-        title="Eve",
+        title="Eve One",
         version=__version__,
         lifespan=lifespan,
         docs_url="/api/docs" if docs else None,

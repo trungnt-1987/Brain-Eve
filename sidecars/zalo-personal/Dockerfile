@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve sidecar for a Zalo personal account (EVE-051). Started only with the
 # "zalo-personal" Compose profile.
 
 FROM node:22-alpine
-LABEL org.opencontainers.image.title="Eve Zalo personal sidecar" \
-      org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.title="Eve One Zalo personal sidecar" \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production
 WORKDIR /app
 COPY sidecars/zalo-personal/package.json sidecars/zalo-personal/package-lock.json ./

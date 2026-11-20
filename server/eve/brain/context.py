@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Memory and skills for the system prompt (EVE-032, CHAT-02, BRN-03).
 
 The chat module calls :meth:`BrainContext.sections` and places the result after the

@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Eve",
+    "name": "Eve One",
     "tagline": "Your AI assistant and second brain"
   },
   "login": {
@@ -38,7 +38,7 @@
     "confirmDelete": "Permanently delete \"{{title}}\" and all its messages?",
     "engine": "Engine",
     "notConfigured": "not configured",
-    "empty": "Send Eve your first question.",
+    "empty": "Send Eve One your first question.",
     "input": "Type a message (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "stop": "Stop",
@@ -58,7 +58,7 @@
       "engine_unavailable": "This engine has no API key or address configured.",
       "engine_error": "The engine reported an error. Try again or pick another engine.",
       "rate_limited": "Sending too fast. Please wait a moment.",
-      "busy": "Eve is still answering. Press Stop first.",
+      "busy": "Eve One is still answering. Press Stop first.",
       "unauthenticated": "Your session ended. Please sign in again.",
       "invalid_chat": "Invalid message (empty or too long)."
     },
@@ -79,7 +79,7 @@
       "cancelled": "cancelled"
     },
     "confirm": {
-      "title": "Allow Eve to run \"{{name}}\"?",
+      "title": "Allow Eve One to run \"{{name}}\"?",
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",
       "deny": "Deny"
@@ -108,7 +108,7 @@
       "enable": "Enable",
       "approve": "Approve again and enable",
       "disable": "Disable",
-      "warn": "Plugin \"{{id}}\" runs Python code on the Eve server. Only enable plugins you wrote or reviewed. Continue?",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed. Continue?",
       "status": {
         "off": "off",
         "on": "on",
@@ -135,7 +135,7 @@
       "headers": "Headers (Name: value, one per line)",
       "defaultLevel": "Default tool level",
       "trust": "Trust the server's readOnly/destructive hints",
-      "warning": "stdio commands run on the Eve server. Environment values and headers are stored encrypted and never shown again.",
+      "warning": "stdio commands run on the Eve One server. Environment values and headers are stored encrypted and never shown again.",
       "save": "Save"
     }
   },
@@ -174,7 +174,7 @@
       "proposals": "Improvement proposals",
       "status": "Status"
     },
-    "memoriesHelp": "Eve extracted these memories from conversations (Level 1). Each one is a git commit in the vault: edit, delete or undo it.",
+    "memoriesHelp": "Eve One extracted these memories from conversations (Level 1). Each one is a git commit in the vault: edit, delete or undo it.",
     "noMemories": "Nothing learned yet.",
     "noProposals": "No proposals yet.",
     "missing": "(file no longer in the vault)",
@@ -244,7 +244,7 @@
       "enabled": "Learning enabled",
       "level": "Level",
       "vault": "Vault is git",
-      "noGit": "No: Eve will not write memories",
+      "noGit": "No: Eve One will not write memories",
       "engine": "Extraction engine",
       "sameEngine": "the conversation's own engine",
       "idle": "Wait for idle conversation (minutes)",

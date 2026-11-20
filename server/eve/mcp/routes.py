@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """``/api/mcp`` (tools, external servers, OAuth) and ``/api/plugins`` endpoints.
 
 Every change needs the owner's session and CSRF token and is written to the audit log.
@@ -205,7 +205,7 @@ async def oauth_start(server_id: str, state: StateDep, info: SessionDep) -> OAut
 
 
 _PAGE = (
-    "<!doctype html><meta charset='utf-8'><title>Eve</title>"
+    "<!doctype html><meta charset='utf-8'><title>Eve One</title>"
     "<body style='font-family:sans-serif;padding:2rem'><p>{}</p></body>"
 )
 

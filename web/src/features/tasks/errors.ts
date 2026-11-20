@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Turn job API errors into translated text. The server sends a stable `error.code` per
 // validation reason (and limits in `error.details`); the English `message` is only a fallback
 // for codes this client does not know yet (finding N-2 of the v0.0.0 acceptance test).

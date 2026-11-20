@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 //
 // Black-box security checks through the same proxy path the browser uses (EVE-055,
 // OWASP ASVS 4.0.3 V3 session, V4 access control, V5 output encoding, V13 API, V14 headers).

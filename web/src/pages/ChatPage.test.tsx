@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,7 +197,7 @@ describe('ChatPage', () => {
       });
     });
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Cho phép Eve chạy "m__fs__delete"?');
+    expect(dialog).toHaveTextContent('Cho phép Eve One chạy "m__fs__delete"?');
     expect(dialog).toHaveTextContent('/tmp/x');
     await user.click(within(dialog).getByRole('button', { name: 'Cho phép 15 phút' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q1', approve: true, minutes: 15 });

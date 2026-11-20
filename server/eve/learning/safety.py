@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Screening for text that Eve would write into the vault on its own (LRN-01, LRN-04).
 
 Learned memories are loaded into future prompts, so a bad one persists. Two things are

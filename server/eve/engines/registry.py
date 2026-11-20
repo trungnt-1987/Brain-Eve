@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Engine registry: which engines exist, which are configured, and building one on demand.
 
 Engines are built per request so that a key changed with ``eve secret set`` takes effect

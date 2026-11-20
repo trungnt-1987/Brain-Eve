@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Shared HTTP helpers for engines that talk JSON over HTTP (OpenAI, OpenRouter, Gemini, Ollama).
 
 Only ``httpx`` is used. Error bodies from providers are logged (redacted) but never sent to the
@@ -22,7 +22,7 @@ from eve.engines.base import EngineError
 
 logger = logging.getLogger("eve.engines")
 
-USER_AGENT = "Eve (self-hosted assistant)"
+USER_AGENT = "Eve-One (self-hosted assistant)"
 
 
 def check_base_url(url: str, *, allow_http: bool) -> str:

@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Every non-Python source and config file written for Eve also carries the SPDX header.
 
 EVE-057 (ISO/IEC 27001:2022 A.5.32): the release must show its licence in each file a user
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent.parent
-MARKER = "SPDX-License-Identifier: Apache-2.0"
+MARKER = "SPDX-License-Identifier: MIT"
 SKIP_PARTS = {"node_modules", "dist", ".e2e", "test-results", "playwright-report", "volumes"}
 PATTERNS = {
     "web/src": ("*.ts", "*.tsx", "*.css"),

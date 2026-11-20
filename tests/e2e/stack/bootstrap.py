@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Prepare a throw-away Eve data folder for the Playwright E2E run (EVE-054).
 
 Creates the master key, migrates the database and enrols a test owner. The TOTP secret

@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Channel layer shared by every platform (EVE-046, ISO 27001 A.8.20, A.5.15, risk R12).
 
 Rules every channel follows:
@@ -82,16 +82,19 @@ _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNOR
 GENERIC_ERROR = "invalid channel request"
 
 HELP_TEXT = (
-    "Eve đang nghe. Gửi tin nhắn để hỏi Eve.\n/new: bắt đầu hội thoại mới\n/help: xem hướng dẫn này"
+    "Eve One đang nghe. Gửi tin nhắn để hỏi Eve One.\n"
+    "/new: bắt đầu hội thoại mới\n/help: xem hướng dẫn này"
 )
-UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
-SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
-PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
+UNSUPPORTED_TEXT = "Eve One hiện chỉ đọc tin nhắn chữ trên kênh này."
+SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve One tạm dừng {wait} giây rồi nhận tiếp."
+PAIRED_TEXT = (
+    "Đã ghép tài khoản này với Eve One. Từ giờ Eve One chỉ trả lời tài khoản này trên kênh."
+)
 # Kept for callers; a wrong code gets no reply so strangers cannot tell pairing is open.
 PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
-TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
-NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
+TIMEOUT_TEXT = "Eve One trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
+NO_OWNER_TEXT = "Eve One chưa có tài khoản chủ."
 
 
 def _hash_code(code: str) -> str:
@@ -538,7 +541,7 @@ class ChannelService:
             # The owner deleted the conversation in the web UI: start a new one.
             return await self._ask(channel_id, user_id, text, None)
         except EveError as exc:
-            return f"Eve không xử lý được tin nhắn: {exc.message}"
+            return f"Eve One không xử lý được tin nhắn: {exc.message}"
 
     async def _ask(
         self, channel_id: str, user_id: int, text: str, conversation_id: str | None
@@ -564,12 +567,12 @@ class ChannelService:
                 elif kind == "delta":
                     parts.append(str(event.get("text", "")))
                 elif kind == "error":
-                    return f"Eve gặp lỗi: {event.get('message', '')}"
+                    return f"Eve One gặp lỗi: {event.get('message', '')}"
         finally:
             timer.cancel()
         if cancel.cancelled:
             return TIMEOUT_TEXT
-        return "".join(parts).strip() or "(Eve không có câu trả lời.)"
+        return "".join(parts).strip() or "(Eve One không có câu trả lời.)"
 
     def _tool_mode(self) -> Mode:
         """Channel tool mode, never above the global default (channels are less trusted)."""

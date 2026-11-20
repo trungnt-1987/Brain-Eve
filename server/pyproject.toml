@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
@@ -7,10 +7,10 @@ build-backend = "hatchling.build"
 [project]
 name = "brain-eve"
 dynamic = ["version"]
-description = "Brain Eve: a self-hosted AI assistant and second brain"
+description = "Eve One: a self-hosted AI assistant and second brain"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "Apache-2.0"
+license = "MIT"
 authors = [{ name = "Ngô Thành Trung" }]
 classifiers = [
   "Private :: Do Not Upload",

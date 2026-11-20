@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Evidence store (EVE-043, LRN-03), written clean-room for Eve.
 
 Every learning decision leaves a row: a memory was extracted, a candidate was refused, a

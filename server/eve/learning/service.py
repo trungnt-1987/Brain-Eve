@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Level 1 self-learning service and the learned-memory lifecycle (EVE-042, EVE-045).
 
 Flow: a conversation that has been idle for ``learning_idle_minutes`` and holds at least
