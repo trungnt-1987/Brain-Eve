@@ -3,7 +3,7 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo
 [Semantic Versioning](https://semver.org/lang/vi/). Bản 0.x: giao diện và API còn có thể đổi.
 
-## [0.0.0] - chưa phát hành (bản ứng viên, M8)
+## [0.0.0] - 2026-11-20
 
 Bản đầu tiên của Eve One (trước đây gọi là Eve / Brain Eve), viết mới hoàn toàn (ADR 0003). Một
 người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0011).
