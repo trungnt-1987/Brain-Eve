@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 LABEL org.opencontainers.image.title="Eve One web" \
       org.opencontainers.image.licenses="MIT"
 COPY deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
