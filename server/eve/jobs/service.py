@@ -61,9 +61,33 @@ class JobAction(StrEnum):
 
 
 class InvalidJobError(EveError):
-    """Bad job input."""
+    """Bad job input. Subclasses carry a stable ``code`` per reason for the web UI."""
 
     code = "invalid_job"
+
+
+class JobNameRequiredError(InvalidJobError):
+    """The job has no name."""
+
+    code = "job_name_required"
+
+
+class JobTextLengthError(InvalidJobError):
+    """The job text is empty or too long; details carry ``max``."""
+
+    code = "job_text_length"
+
+
+class TooManyJobsError(InvalidJobError):
+    """The job table is full; details carry ``max``."""
+
+    code = "too_many_jobs"
+
+
+class UnknownEngineError(InvalidJobError):
+    """A prompt job names an engine that is not available."""
+
+    code = "unknown_engine"
 
 
 @dataclass(frozen=True)
@@ -184,7 +208,7 @@ class JobsService:
         with self._db.session() as session:
             total = session.scalar(select(func.count(ScheduledJob.id))) or 0
             if total >= MAX_JOBS:
-                raise InvalidJobError(f"at most {MAX_JOBS} jobs")
+                raise TooManyJobsError(f"at most {MAX_JOBS} jobs", max=MAX_JOBS)
             row = ScheduledJob(
                 id=secrets.token_hex(8),
                 name=name,
@@ -260,13 +284,13 @@ class JobsService:
         name = " ".join(name.split())[:200]
         payload = payload.strip()
         if not name:
-            raise InvalidJobError("name is required")
+            raise JobNameRequiredError("name is required")
         if not payload or len(payload) > MAX_PAYLOAD:
-            raise InvalidJobError(f"text must be 1..{MAX_PAYLOAD} characters")
+            raise JobTextLengthError(f"text must be 1..{MAX_PAYLOAD} characters", max=MAX_PAYLOAD)
         if action is JobAction.PROMPT and engine and self.engines is not None:
             known = {info.id for info in self.engines.available()}
             if engine not in known:
-                raise InvalidJobError(f"unknown engine {engine!r}")
+                raise UnknownEngineError(f"unknown engine {engine!r}")
         return name, payload
 
     @staticmethod

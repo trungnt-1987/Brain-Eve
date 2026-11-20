@@ -41,9 +41,49 @@ class ScheduleKind(StrEnum):
 
 
 class InvalidScheduleError(EveError):
-    """The schedule cannot be understood."""
+    """The schedule cannot be understood.
+
+    Subclasses carry a stable ``code`` per reason so the web UI can show a translated message
+    instead of the English ``message`` (finding N-2 of the v0.0.0 acceptance test).
+    """
 
     code = "invalid_schedule"
+
+
+class UnknownTimezoneError(InvalidScheduleError):
+    """The timezone name is not in the tz database."""
+
+    code = "unknown_timezone"
+
+
+class UnknownScheduleKindError(InvalidScheduleError):
+    """The schedule kind is not once, cron or interval."""
+
+    code = "unknown_schedule_kind"
+
+
+class InvalidCronError(InvalidScheduleError):
+    """The cron expression is missing or malformed."""
+
+    code = "invalid_cron"
+
+
+class RunAtRequiredError(InvalidScheduleError):
+    """A one-off reminder has no time."""
+
+    code = "run_at_required"
+
+
+class RunAtInPastError(InvalidScheduleError):
+    """A one-off reminder is not in the future."""
+
+    code = "run_at_in_past"
+
+
+class IntervalOutOfRangeError(InvalidScheduleError):
+    """The interval is outside the allowed minutes; details carry ``min`` and ``max``."""
+
+    code = "interval_out_of_range"
 
 
 def zone(name: str) -> ZoneInfo:
@@ -51,7 +91,7 @@ def zone(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise InvalidScheduleError(f"unknown timezone {name!r}") from exc
+        raise UnknownTimezoneError(f"unknown timezone {name!r}") from exc
 
 
 def _dow_number(token: str) -> int:
@@ -59,7 +99,7 @@ def _dow_number(token: str) -> int:
     if token in _DAY_NAMES:
         return _DAY_NAMES.index(token)
     if not token.isdigit() or not 0 <= int(token) <= 7:
-        raise InvalidScheduleError(f"bad day of week {token!r}")
+        raise InvalidCronError(f"bad day of week {token!r}")
     return int(token) % 7
 
 
@@ -72,7 +112,7 @@ def standard_dow_to_names(field: str) -> str:
         base, _, step_text = part.partition("/")
         step = int(step_text) if step_text.isdigit() and int(step_text) > 0 else None
         if step_text and step is None:
-            raise InvalidScheduleError(f"bad step in {part!r}")
+            raise InvalidCronError(f"bad step in {part!r}")
         if base == "*":
             start, end = 0, 6
         elif "-" in base:
@@ -81,7 +121,7 @@ def standard_dow_to_names(field: str) -> str:
             if right.strip() == "7":
                 end = 7
             if end < start:
-                raise InvalidScheduleError(f"bad range {base!r}")
+                raise InvalidCronError(f"bad range {base!r}")
         else:
             start = end = _dow_number(base)
         days.update(d % 7 for d in range(start, end + 1, step or 1))
@@ -94,7 +134,7 @@ def cron_trigger(expression: str, tz: ZoneInfo) -> CronTrigger:
     """Build a trigger from a standard five-field crontab line."""
     fields = expression.split()
     if len(fields) != 5:
-        raise InvalidScheduleError("cron needs 5 fields: minute hour day month weekday")
+        raise InvalidCronError("cron needs 5 fields: minute hour day month weekday")
     minute, hour, day, month, dow = fields
     try:
         return CronTrigger(
@@ -106,7 +146,7 @@ def cron_trigger(expression: str, tz: ZoneInfo) -> CronTrigger:
             timezone=tz,
         )
     except ValueError as exc:
-        raise InvalidScheduleError(f"invalid cron expression: {exc}") from exc
+        raise InvalidCronError(f"invalid cron expression: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -134,28 +174,30 @@ class Schedule:
         try:
             parsed = ScheduleKind(kind)
         except ValueError as exc:
-            raise InvalidScheduleError(f"unknown schedule kind {kind!r}") from exc
+            raise UnknownScheduleKindError(f"unknown schedule kind {kind!r}") from exc
         tz = zone(timezone)
         if parsed is ScheduleKind.ONCE:
             if run_at is None:
-                raise InvalidScheduleError("run_at is required for a one-off reminder")
+                raise RunAtRequiredError("run_at is required for a one-off reminder")
             if run_at.tzinfo is None:
                 run_at = run_at.replace(tzinfo=tz)
             run_at = run_at.astimezone(UTC)
             if run_at <= (now or datetime.now(UTC)):
-                raise InvalidScheduleError("run_at must be in the future")
+                raise RunAtInPastError("run_at must be in the future")
             return cls(parsed, timezone, run_at=run_at)
         if parsed is ScheduleKind.CRON:
             if not cron:
-                raise InvalidScheduleError("cron expression is required")
+                raise InvalidCronError("cron expression is required")
             expression = " ".join(cron.split())
             cron_trigger(expression, tz)
             return cls(parsed, timezone, cron=expression)
         if interval_minutes is None or not (
             MIN_INTERVAL_MINUTES <= interval_minutes <= MAX_INTERVAL_MINUTES
         ):
-            raise InvalidScheduleError(
-                f"interval must be {MIN_INTERVAL_MINUTES}..{MAX_INTERVAL_MINUTES} minutes"
+            raise IntervalOutOfRangeError(
+                f"interval must be {MIN_INTERVAL_MINUTES}..{MAX_INTERVAL_MINUTES} minutes",
+                min=MIN_INTERVAL_MINUTES,
+                max=MAX_INTERVAL_MINUTES,
             )
         return cls(parsed, timezone, interval_minutes=interval_minutes)
 

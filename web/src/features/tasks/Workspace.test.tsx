@@ -188,4 +188,24 @@ describe('Workspace', () => {
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
     expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();
   });
+
+  it('shows a Vietnamese message when a reminder time is in the past (N-2)', async () => {
+    const user = userEvent.setup();
+    api.queue(
+      'POST /api/jobs',
+      jsonResponse(400, { error: { code: 'run_at_in_past', message: 'run_at must be in the future' } }),
+    );
+    render(<Workspace chat={null} />);
+    await user.click(screen.getByRole('tab', { name: 'Nhắc hẹn' }));
+    await screen.findByText('Kiểm tra backup');
+
+    const [jobName] = screen.getAllByLabelText('Tên') as [HTMLElement];
+    await user.type(jobName, 'Họp');
+    await user.type(screen.getByLabelText('Thời điểm'), '2020-01-01T08:00');
+    await user.type(screen.getByLabelText('Nội dung'), 'Chuẩn bị');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+
+    expect(await screen.findByText('Có lỗi: Thời điểm nhắc phải ở tương lai.')).toBeInTheDocument();
+    expect(screen.queryByText(/must be in the future/)).not.toBeInTheDocument();
+  });
 });
