@@ -152,7 +152,7 @@ if [ "$ROTATE" = 1 ]; then
 fi
 
 echo; echo "== Dang nhap that, cookie, luu SHA-256, dang xuat$([ "$ROTATE" = 1 ] && echo ' (sau khi xoay khoa: F4)')"
-read -rp "   Cho ma TOTP vua doi (chua dung lan nao), nhap: " EVE_T; export EVE_T
+read -rsp "   Cho ma TOTP vua doi (chua dung lan nao), nhap (khong hien): " EVE_T; echo; export EVE_T
 LOGIN="$(OWNER="$OWNER" python3 -c 'import json,os;print(json.dumps({"username":os.environ["OWNER"],"password":os.environ["EVE_P"],"totp":os.environ["EVE_T"]}))' \
     | curl -s -c "$TMP/jar" -D "$TMP/hdr" -o "$TMP/body" -w '%{http_code}' -H "Origin: http://$H" \
         -H 'Content-Type: application/json' --data-binary @- "$B/api/auth/login")"
