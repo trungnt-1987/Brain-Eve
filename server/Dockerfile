@@ -3,7 +3,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
-FROM python:3.12-slim-bookworm AS build
+FROM python:3.15-slim-bookworm AS build
 # Optional extras, e.g. --build-arg EVE_EXTRAS=claude-code (adds ~360 MB for Claude Code).
 ARG EVE_EXTRAS=""
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -14,7 +14,7 @@ RUN python -m venv /opt/eve \
  && /opt/eve/bin/pip install --upgrade pip \
  && /opt/eve/bin/pip install "./server${EVE_EXTRAS:+[$EVE_EXTRAS]}"
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
       org.opencontainers.image.licenses="MIT"
 ENV PATH=/opt/eve/bin:$PATH \
