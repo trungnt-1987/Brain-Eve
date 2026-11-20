@@ -3,7 +3,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve web: static React build served by unprivileged nginx, which also proxies /api.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
