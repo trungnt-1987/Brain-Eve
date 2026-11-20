@@ -3,6 +3,19 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo
 [Semantic Versioning](https://semver.org/lang/vi/). Bản 0.x: giao diện và API còn có thể đổi.
 
+## [Unreleased]
+
+### Sửa lỗi
+
+- Second Brain: kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách sau khi anh đã xoá ô
+  tìm kiếm hoặc tìm từ khoá khác; lỗi khi tìm hiện thông báo thay vì im lặng. Đây là nguyên nhân
+  kịch bản E2E Second Brain thỉnh thoảng thất bại.
+
+### Bảo mật
+
+- `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
+  màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
+
 ## [0.0.0] - 2026-11-20
 
 Bản đầu tiên của Eve One (trước đây gọi là Eve / Brain Eve), viết mới hoàn toàn (ADR 0003). Một

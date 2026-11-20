@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../api';
@@ -31,6 +31,8 @@ export function BrainPage() {
   const [newPath, setNewPath] = useState('');
   const [graph, setGraph] = useState<GraphData | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Only the latest search may update the list: an older, slower response must not overwrite it.
+  const searchSeq = useRef(0);
 
   const refresh = useCallback(async () => {
     setNotes(await listNotes());
@@ -68,7 +70,18 @@ export function BrainPage() {
 
   async function runSearch(event: React.FormEvent) {
     event.preventDefault();
-    setHits(query.trim() ? await searchNotes(query.trim()) : null);
+    const q = query.trim();
+    const seq = ++searchSeq.current;
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    try {
+      const result = await searchNotes(q);
+      if (seq === searchSeq.current) setHits(result);
+    } catch {
+      if (seq === searchSeq.current) setMessage(t('brain.error.load'));
+    }
   }
 
   async function save() {

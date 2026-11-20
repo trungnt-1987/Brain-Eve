@@ -112,6 +112,33 @@ describe('BrainPage', () => {
     confirm.mockRestore();
   });
 
+  it('ignores a slower, older search response after the search is cleared', async () => {
+    let release: (r: Response) => void = () => {};
+    route(() => undefined);
+    const base = fetchMock.getMockImplementation();
+    if (!base) throw new Error('route() must install a fetch mock');
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).startsWith('/api/brain/search')) {
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      return base(input, init);
+    });
+    const user = userEvent.setup();
+    render(<BrainPage />);
+    const box = await screen.findByLabelText('Tìm ghi chú (không cần dấu)');
+    expect(await screen.findByText('Ghi chú A')).toBeInTheDocument();
+    await user.type(box, 'cu{enter}');
+    await user.clear(box);
+    await user.type(box, '{enter}');
+    // The old response arrives last; the full list must stay.
+    release(json(200, [{ path: 'notes/z.md', title: 'Kết quả cũ', score: 1, snippet: '…cũ…' }]));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('Kết quả cũ')).not.toBeInTheDocument();
+    expect(screen.getByText('Ghi chú A')).toBeInTheDocument();
+  });
+
   it('shows the graph tab', async () => {
     route((url) =>
       url === '/api/brain/graph'
