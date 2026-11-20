@@ -1,0 +1,19 @@
+# Architecture Decision Records
+
+Mỗi quyết định kiến trúc quan trọng là một tệp `NNNN-ten-ngan.md` gồm: Bối cảnh, Quyết định,
+Hệ quả, Trạng thái (Đề xuất / Chấp nhận / Thay thế bởi NNNN). ADR đã chấp nhận không sửa nội
+dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
+
+| Số | Tiêu đề | Trạng thái |
+|---|---|---|
+| [0001](0001-modular-monolith-va-cau-truc-repo.md) | Modular monolith và cấu trúc monorepo | Chấp nhận |
+| [0002](0002-ci-bao-mat-cho-repo-private.md) | CI bảo mật khi repo còn private | Chấp nhận |
+| [0003](0003-viet-moi-thay-vi-chep-ban-mau.md) | Viết mới thay vì chép bản mẫu | Chấp nhận |
+| [0004](0004-xac-thuc-phien-va-bao-ve-web.md) | Xác thực, phiên và bảo vệ web | Chấp nhận |
+| [0005](0005-engines-va-chat.md) | Lớp engine AI và kênh chat | Chấp nhận |
+| [0006](0006-vault-git-va-sao-luu.md) | Vault git và sao lưu bằng tệp lưu trữ + rclone crypt | Đề xuất |
+| [0007](0007-viec-nen-nhac-hen-kanban-inbox-webhook.md) | Việc nền: nhắc hẹn, Kanban, Hộp thư, đẩy, webhook | Chấp nhận |
+| [0008](0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) | Tự học Mức 1, evidence store, context runtime, sandbox cải tiến | Chấp nhận |
+| [0010](0010-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |
+| [0009](0009-kenh-nhan-tin-va-cloudflare-tunnel.md) | Kênh nhắn tin và Cloudflare Tunnel | Chấp nhận |
+| [0011](0011-giay-phep-mit-va-ten-eve-one.md) | Giấy phép MIT và tên hiển thị "Eve One" | Chấp nhận |

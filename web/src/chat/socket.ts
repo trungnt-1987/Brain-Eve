@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
+// cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
+
+export type ServerEvent =
+  | { type: 'ready'; default_engine: string }
+  | { type: 'pong' }
+  | {
+      type: 'start';
+      conversation_id: string;
+      title: string;
+      user_message_id: number;
+      engine: string;
+      model: string | null;
+    }
+  | { type: 'compacting' }
+  | { type: 'delta'; text: string }
+  | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
+  | {
+      type: 'tool_confirm';
+      id: string;
+      tool: string;
+      description: string;
+      level: ToolLevel;
+      source: string;
+      arguments: string;
+      max_minutes: number;
+    }
+  | {
+      type: 'tool_result';
+      id: string;
+      name: string;
+      status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled';
+      preview: string;
+    }
+  | {
+      type: 'done';
+      conversation_id: string;
+      message_id: number;
+      status: 'complete' | 'cancelled';
+      stop_reason: string;
+      model: string;
+      usage: { input_tokens: number; output_tokens: number; estimated: boolean };
+    }
+  | { type: 'error'; code: string; message: string };
+
+export type ToolLevel = 'readonly' | 'safe' | 'full';
+export type ToolMode = 'off' | ToolLevel;
+
+export type ConnectionState = 'connecting' | 'open' | 'closed';
+
+export interface SendFrame {
+  text: string;
+  conversation_id?: string;
+  engine?: string;
+  tool_mode?: ToolMode;
+}
+
+export function socketUrl(location: Location = window.location): string {
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${scheme}//${location.host}/ws/chat`;
+}
+
+/** Keeps one connection open and reconnects with backoff (1 s .. 30 s). */
+export class ChatSocket {
+  private ws: WebSocket | null = null;
+  private retry = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+
+  constructor(
+    private readonly csrf: () => string | null,
+    private readonly onEvent: (event: ServerEvent) => void,
+    private readonly onState: (state: ConnectionState, code?: number) => void,
+    private readonly url: string = socketUrl(),
+  ) {}
+
+  connect(): void {
+    this.stopped = false;
+    this.onState('connecting');
+    const ws = new WebSocket(this.url);
+    this.ws = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'hello', csrf: this.csrf() ?? '' }));
+    };
+    ws.onmessage = (message: MessageEvent<string>) => {
+      let event: ServerEvent;
+      try {
+        event = JSON.parse(message.data) as ServerEvent;
+      } catch {
+        return;
+      }
+      if (event.type === 'ready') {
+        this.retry = 0;
+        this.onState('open');
+      }
+      this.onEvent(event);
+    };
+    ws.onclose = (close: CloseEvent) => {
+      this.ws = null;
+      this.onState('closed', close.code);
+      // 1008 = refused (bad origin / CSRF), 4401 = session ended: do not hammer the server.
+      if (this.stopped || close.code === 1008 || close.code === 4401) return;
+      const delay = Math.min(30_000, 1000 * 2 ** this.retry);
+      this.retry += 1;
+      this.timer = setTimeout(() => this.connect(), delay);
+    };
+  }
+
+  send(frame: SendFrame): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: 'send', ...frame }));
+    return true;
+  }
+
+  /** Answer a tool_confirm prompt. minutes > 0 allows the same tool in this chat for a while. */
+  confirm(id: string, approve: boolean, minutes = 0): void {
+    this.ws?.send(JSON.stringify({ type: 'confirm', id, approve, minutes }));
+  }
+
+  cancel(): void {
+    this.ws?.send(JSON.stringify({ type: 'cancel' }));
+  }
+
+  close(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.ws?.close();
+    this.ws = null;
+  }
+}

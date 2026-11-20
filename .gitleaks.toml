@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Gitleaks configuration for Eve One: default rules plus project allowlist.
+title = "Eve One gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation placeholders and license texts"
+paths = [
+  '''^licenses/''',
+]

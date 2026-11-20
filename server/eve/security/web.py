@@ -1,0 +1,352 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""HTTP protections: Host allow-list (DNS rebinding), Origin check (CSRF), security
+headers and rate limiting (ISO 27001 A.8.26, A.8.28, SEC-04).
+
+Written from scratch for Eve as pure ASGI middleware so it also covers WebSocket upgrades.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import math
+import threading
+import time
+from collections import deque
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from eve.core.config import Settings
+
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
+# Swagger UI (/api/docs, never served in prod) loads its bundle from jsDelivr and starts
+# with an inline script, so it gets a looser policy of its own.
+DOCS_CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "img-src 'self' data: https://fastapi.tiangolo.com",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+
+def _headers(scope: Scope) -> dict[str, str]:
+    return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+
+
+def _port_ok(suffix: str) -> bool:
+    """True for "" or ":" followed by 1-5 ASCII digits (RFC 3986 ``port = *DIGIT``)."""
+    if not suffix:
+        return True
+    port = suffix[1:]
+    return suffix[0] == ":" and 1 <= len(port) <= 5 and port.isascii() and port.isdigit()
+
+
+def host_without_port(host: str) -> str:
+    """Strip the port from a Host header value, keeping IPv6 brackets out.
+
+    Returns "" (never allowed) when the port is not numeric or text follows "]", so a
+    value such as ``allowed.host:8080.evil.com`` cannot pass as ``allowed.host`` (F14).
+    """
+    host = host.strip().lower()
+    if host.startswith("["):
+        end = host.find("]")
+        if end == -1:
+            return host
+        return host[1:end] if _port_ok(host[end + 1 :]) else ""
+    if host.count(":") == 1:
+        name, _, port = host.partition(":")
+        return name if _port_ok(":" + port) else ""
+    return host
+
+
+def host_allowed(host: str, allowed: Iterable[str]) -> bool:
+    """Exact match or ``*.example.com`` wildcard (which does not match the apex)."""
+    name = host_without_port(host)
+    if not name:
+        return False
+    for pattern in allowed:
+        pattern = pattern.lower()
+        if pattern == "*":
+            return True
+        if pattern.startswith("*."):
+            if name.endswith(pattern[1:]) and len(name) > len(pattern) - 1:
+                return True
+        elif name == pattern:
+            return True
+    return False
+
+
+def origin_of(url: str) -> str | None:
+    """``scheme://host[:port]`` of a URL, or None if it is not http(s)."""
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+def client_ip(scope: Scope, trusted_header: str | None) -> str:
+    """Client address. A proxy header is used only when explicitly trusted in settings."""
+    if trusted_header:
+        value = _headers(scope).get(trusted_header.lower())
+        if value:
+            return value.split(",")[0].strip()[:64]
+    client = scope.get("client")
+    return str(client[0]) if client else "unknown"
+
+
+async def _reject(send: Send, status: int, code: str, message: str) -> None:
+    body = json.dumps({"error": {"code": code, "message": message}}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+class HostGuardMiddleware:
+    """Reject requests whose Host header is not allowed. Stops DNS rebinding attacks."""
+
+    def __init__(self, app: ASGIApp, allowed_hosts: list[str]) -> None:
+        self.app = app
+        self.allowed = allowed_hosts
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+        if not host_allowed(_headers(scope).get("host", ""), self.allowed):
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await _reject(send, 400, "invalid_host", "invalid host header")
+            return
+        await self.app(scope, receive, send)
+
+
+class OriginCheckMiddleware:
+    """CSRF defence layer 1: state-changing requests must come from an allowed Origin.
+
+    Layer 2 (a per-session token in ``X-CSRF-Token``) is enforced by the auth dependency.
+    WebSocket handshakes are always checked because browsers do not apply SameSite to them
+    consistently. Paths in ``exempt_prefixes`` (signed webhooks) skip this check.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        allowed_origins: list[str],
+        exempt_prefixes: tuple[str, ...] = ("/webhooks/",),
+    ) -> None:
+        self.app = app
+        self.allowed = {o.lower() for o in allowed_origins}
+        self.exempt = exempt_prefixes
+
+    def _origin_ok(self, scope: Scope) -> bool:
+        headers = _headers(scope)
+        origin = headers.get("origin")
+        if origin is None and headers.get("referer"):
+            origin = origin_of(headers["referer"])
+        if origin is None or origin == "null":
+            return False
+        return origin.lower() in self.allowed
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        kind = scope["type"]
+        path: str = scope.get("path", "")
+        needs_check = (kind == "websocket") or (
+            kind == "http" and scope.get("method", "GET") not in SAFE_METHODS
+        )
+        if needs_check and not path.startswith(self.exempt) and not self._origin_ok(scope):
+            if kind == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            await _reject(send, 403, "csrf_origin", "origin not allowed")
+            return
+        await self.app(scope, receive, send)
+
+
+class SecurityHeadersMiddleware:
+    """Add browser hardening headers to every HTTP response."""
+
+    def __init__(self, app: ASGIApp, *, hsts: bool) -> None:
+        self.app = app
+        headers = {
+            "content-security-policy": CONTENT_SECURITY_POLICY,
+            "x-content-type-options": "nosniff",
+            "x-frame-options": "DENY",
+            "referrer-policy": "no-referrer",
+            "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-resource-policy": "same-origin",
+            "x-robots-tag": "noindex, nofollow",
+        }
+        if hsts:
+            headers["strict-transport-security"] = "max-age=31536000; includeSubDomains"
+        self.headers = [(k.encode(), v.encode()) for k, v in headers.items()]
+        self.docs_headers = [
+            (k, DOCS_CONTENT_SECURITY_POLICY.encode() if k == b"content-security-policy" else v)
+            for k, v in self.headers
+        ]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope.get("path", "")
+        defaults = self.docs_headers if path.rstrip("/") == "/api/docs" else self.headers
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                existing = {k.lower() for k, _ in message.get("headers", [])}
+                extra = [(k, v) for k, v in defaults if k not in existing]
+                if path.startswith("/api/") and b"cache-control" not in existing:
+                    extra.append((b"cache-control", b"no-store"))
+                message["headers"] = [*message.get("headers", []), *extra]
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
+@dataclass
+class RateLimiter:
+    """Sliding-window limiter kept in memory (one process in v0)."""
+
+    limit: int
+    window_seconds: float = 60.0
+    _hits: dict[str, deque[float]] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def hit(self, key: str, now: float | None = None) -> int:
+        """Record a hit. Returns 0 if allowed, else seconds to wait before retrying."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] <= now - self.window_seconds:
+                bucket.popleft()
+            if len(bucket) >= self.limit:
+                return max(1, math.ceil(bucket[0] + self.window_seconds - now))
+            bucket.append(now)
+            if len(self._hits) > 10_000:
+                self._prune(now)
+            return 0
+
+    def _prune(self, now: float) -> None:
+        stale = [k for k, b in self._hits.items() if not b or b[-1] <= now - self.window_seconds]
+        for key in stale:
+            del self._hits[key]
+
+    def reset(self) -> None:
+        """Forget all hits (tests, admin unlock)."""
+        with self._lock:
+            self._hits.clear()
+
+
+class RateLimitMiddleware:
+    """Per-client-IP request limit for ``/api`` and WebSocket routes."""
+
+    def __init__(self, app: ASGIApp, limiter: RateLimiter, trusted_header: str | None) -> None:
+        self.app = app
+        self.limiter = limiter
+        self.trusted_header = trusted_header
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in {"http", "websocket"} and scope.get("path", "").startswith(
+            ("/api/", "/ws")
+        ):
+            wait = self.limiter.hit(client_ip(scope, self.trusted_header))
+            if wait:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1013})
+                    return
+                body = json.dumps(
+                    {"error": {"code": "rate_limited", "message": "too many requests"}}
+                ).encode()
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 429,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"retry-after", str(wait).encode()),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
+class ProxyHeaderGuardMiddleware:
+    """Drop the trusted client-IP header unless the peer is a configured proxy.
+
+    Without this, any container that can reach Eve directly (a compromised sidecar, a
+    mis-set tunnel route) could pick its own IP for the login and webhook rate limits.
+    """
+
+    def __init__(self, app: ASGIApp, header: str | None, cidrs: Iterable[str]) -> None:
+        self.app = app
+        self.header = header.lower().encode() if header else None
+        self.networks = [ipaddress.ip_network(c, strict=False) for c in cidrs]
+
+    def _trusted(self, scope: Scope) -> bool:
+        client = scope.get("client")
+        try:
+            peer = ipaddress.ip_address(str(client[0])) if client else None
+        except ValueError:
+            return False
+        return peer is not None and any(peer in net for net in self.networks)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] in ("http", "websocket")
+            and self.header
+            and self.networks
+            and not self._trusted(scope)
+        ):
+            headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != self.header]
+            scope = {**scope, "headers": headers}
+        await self.app(scope, receive, send)
+
+
+def install_web_security(app: ASGIApp, settings: Settings, limiter: RateLimiter) -> ASGIApp:
+    """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin."""
+    wrapped: ASGIApp = OriginCheckMiddleware(app, settings.allowed_origins)
+    wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
+    wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
+    wrapped = HostGuardMiddleware(wrapped, settings.allowed_hosts)
+    return ProxyHeaderGuardMiddleware(
+        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
+    )

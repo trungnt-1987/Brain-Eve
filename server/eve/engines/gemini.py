@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Google Gemini engine (EVE-020) over the ``streamGenerateContent`` SSE endpoint."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from eve.engines.base import (
+    Done,
+    Engine,
+    EngineEvent,
+    EngineRequest,
+    Role,
+    TextDelta,
+    ToolCall,
+    ToolCallEvent,
+    Usage,
+    UsageEvent,
+)
+from eve.engines.http import make_client, raise_for_status, sse_json
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def to_gemini_contents(request: EngineRequest) -> list[dict[str, Any]]:
+    """Gemini uses roles ``user``/``model`` and ``parts``."""
+    contents: list[dict[str, Any]] = []
+    names = {call.id: call.name for m in request.messages for call in m.tool_calls}
+    for message in request.messages:
+        if message.role is Role.TOOL:
+            name = message.name or names.get(message.tool_call_id or "", "tool")
+            part: dict[str, Any] = {
+                "functionResponse": {"name": name, "response": {"content": message.content}}
+            }
+            contents.append({"role": "user", "parts": [part]})
+            continue
+        parts: list[dict[str, Any]] = []
+        if message.content:
+            parts.append({"text": message.content})
+        for call in message.tool_calls:
+            parts.append({"functionCall": {"name": call.name, "args": call.arguments}})
+        role = "model" if message.role is Role.ASSISTANT else "user"
+        contents.append({"role": role, "parts": parts or [{"text": ""}]})
+    return contents
+
+
+class GeminiEngine(Engine):
+    """Gemini API with an API key from Google AI Studio."""
+
+    id = "gemini"
+    label = "Google Gemini"
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        default_model: str,
+        context_window: int,
+        timeout: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        super().__init__(
+            default_model=default_model, context_window=context_window, timeout=timeout
+        )
+        self._api_key = api_key
+        self._transport = transport
+
+    def _body(self, request: EngineRequest) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "contents": to_gemini_contents(request),
+            "generationConfig": {"maxOutputTokens": request.max_tokens},
+        }
+        if request.system:
+            body["systemInstruction"] = {"parts": [{"text": request.system}]}
+        if request.tools:
+            body["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {"name": t.name, "description": t.description, "parameters": t.parameters}
+                        for t in request.tools
+                    ]
+                }
+            ]
+        return body
+
+    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+        model = quote(str(request.model), safe="-._")
+        url = f"{GEMINI_URL}/models/{model}:streamGenerateContent?alt=sse"
+        usage: Usage | None = None
+        finish = "end_turn"
+        calls = 0
+        async with (
+            make_client(self.timeout, self._transport) as client,
+            client.stream(
+                "POST", url, json=self._body(request), headers={"x-goog-api-key": self._api_key}
+            ) as response,
+        ):
+            await raise_for_status(response, self.id)
+            async for chunk in sse_json(response):
+                meta = chunk.get("usageMetadata")
+                if meta:
+                    usage = Usage(
+                        input_tokens=int(meta.get("promptTokenCount") or 0),
+                        output_tokens=int(meta.get("candidatesTokenCount") or 0),
+                    )
+                for candidate in chunk.get("candidates") or []:
+                    for part in (candidate.get("content") or {}).get("parts") or []:
+                        if part.get("text"):
+                            yield TextDelta(part["text"])
+                        if part.get("functionCall"):
+                            call = part["functionCall"]
+                            calls += 1
+                            yield ToolCallEvent(
+                                ToolCall(
+                                    id=f"gemini_{calls}",
+                                    name=str(call.get("name", "")),
+                                    arguments=dict(call.get("args") or {}),
+                                )
+                            )
+                    reason = candidate.get("finishReason")
+                    if reason:
+                        finish = {"STOP": "end_turn", "MAX_TOKENS": "max_tokens"}.get(
+                            reason, reason.lower()
+                        )
+        if calls:
+            finish = "tool_use"
+        if usage:
+            yield UsageEvent(usage)
+        yield Done(stop_reason=finish, usage=usage or Usage(), model=str(request.model))

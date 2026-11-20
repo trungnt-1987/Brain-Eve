@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Shared test doubles: URL-routed fetch and a scriptable WebSocket.
+import { vi } from 'vitest';
+
+export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+type Handler = (init?: RequestInit) => Response;
+
+/** fetch mock answering by "METHOD path" (query string ignored); queued answers first. */
+export function routedFetch(defaults: Record<string, Handler> = {}) {
+  const queues = new Map<string, Response[]>();
+  const fn = vi.fn<typeof fetch>((input, init) => {
+    const url = String(input);
+    const key = `${init?.method ?? 'GET'} ${url.split('?')[0]}`;
+    const queued = queues.get(key);
+    if (queued && queued.length > 0) return Promise.resolve(queued.shift() as Response);
+    const handler = defaults[key];
+    if (handler) return Promise.resolve(handler(init));
+    return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
+  });
+  return {
+    fn,
+    queue(key: string, response: Response) {
+      const list = queues.get(key) ?? [];
+      list.push(response);
+      queues.set(key, list);
+    },
+  };
+}
+
+export const CHAT_DEFAULTS: Record<string, Handler> = {
+  'GET /api/engines': () =>
+    jsonResponse(200, {
+      default: 'anthropic',
+      engines: [
+        {
+          id: 'anthropic',
+          label: 'Anthropic API',
+          default_model: 'claude-opus-5-5',
+          context_window: 1000000,
+          supports_tools: true,
+          offline: false,
+          configured: true,
+          note: null,
+        },
+        {
+          id: 'ollama',
+          label: 'Ollama (offline)',
+          default_model: 'qwen3:4b',
+          context_window: 8192,
+          supports_tools: true,
+          offline: true,
+          configured: false,
+          note: 'set EVE_OLLAMA_BASE_URL',
+        },
+      ],
+    }),
+  'GET /api/chat/conversations': () => jsonResponse(200, []),
+};
+
+export class FakeWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  static instances: FakeWebSocket[] = [];
+
+  readonly url: string;
+  readyState = FakeWebSocket.CONNECTING;
+  sent: unknown[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.instances.push(this);
+  }
+
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+
+  close() {
+    this.readyState = FakeWebSocket.CLOSED;
+  }
+
+  /** Test side: open the socket. */
+  open() {
+    this.readyState = FakeWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  /** Test side: deliver a server event. */
+  emit(event: unknown) {
+    this.onmessage?.({ data: JSON.stringify(event) });
+  }
+
+  /** Test side: drop the connection. */
+  drop(code: number) {
+    this.readyState = FakeWebSocket.CLOSED;
+    this.onclose?.({ code });
+  }
+
+  static last(): FakeWebSocket {
+    const ws = FakeWebSocket.instances.at(-1);
+    if (!ws) throw new Error('no socket');
+    return ws;
+  }
+}

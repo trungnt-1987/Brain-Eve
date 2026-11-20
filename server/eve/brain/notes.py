@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Parse and render Obsidian-compatible Markdown notes (YAML frontmatter + wikilinks)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any
+
+import yaml
+
+_FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+# [[target]], [[target|alias]], [[target#heading]], ![[embed]]; target may not hold ] | # ^
+_WIKILINK = re.compile(r"!?\[\[([^\]\|#\^\n]+)(?:[#\^][^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]")
+_FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
+_INLINE_CODE = re.compile(r"`[^`\n]*`")
+_INLINE_TAG = re.compile(r"(?<![\w/#&])#([^\W\d][\w/-]*)", re.UNICODE)
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+@dataclass(frozen=True)
+class Note:
+    """One Markdown file in the vault."""
+
+    path: str
+    title: str
+    frontmatter: dict[str, Any]
+    body: str
+    links: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    content_hash: str = ""
+
+    @property
+    def folder(self) -> str:
+        """Top-level folder (``memory``, ``skills``...) or empty for the vault root."""
+        return self.path.split("/", 1)[0] if "/" in self.path else ""
+
+
+def content_hash(text: str) -> str:
+    """SHA-256 of the file text; used for optimistic concurrency on edits."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+    """Return ``(frontmatter, body)``. Invalid or non-mapping YAML yields ``{}``."""
+    match = _FRONTMATTER.match(text)
+    if not match:
+        return {}, text
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        return {}, text
+    if not isinstance(data, dict):
+        return {}, text[match.end() :]
+    return {str(k): v for k, v in data.items()}, text[match.end() :]
+
+
+def strip_code(body: str) -> str:
+    """Remove fenced and inline code so links or tags inside code are ignored."""
+    return _INLINE_CODE.sub("", _FENCE.sub("", body))
+
+
+def extract_wikilinks(body: str) -> list[str]:
+    """Unique link targets in order of appearance, without alias or heading."""
+    seen: dict[str, None] = {}
+    for match in _WIKILINK.finditer(strip_code(body)):
+        target = match.group(1).strip()
+        if target:
+            seen.setdefault(target, None)
+    return list(seen)
+
+
+def _frontmatter_tags(frontmatter: dict[str, Any]) -> list[str]:
+    raw = frontmatter.get("tags", [])
+    if isinstance(raw, str):
+        raw = [part for part in re.split(r"[,\s]+", raw) if part]
+    if not isinstance(raw, list):
+        return []
+    return [str(tag).lstrip("#") for tag in raw if str(tag).strip()]
+
+
+def extract_tags(frontmatter: dict[str, Any], body: str) -> list[str]:
+    """Tags from frontmatter ``tags`` plus inline ``#tag`` in the body, unique, lowercase."""
+    tags = _frontmatter_tags(frontmatter) + _INLINE_TAG.findall(strip_code(body))
+    return list(dict.fromkeys(tag.lower() for tag in tags))
+
+
+def title_of(path: str, frontmatter: dict[str, Any], body: str) -> str:
+    """``title`` from frontmatter, else the first ``# heading``, else the file name."""
+    title = frontmatter.get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    for line in body.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return path.rsplit("/", 1)[-1].removesuffix(".md")
+
+
+def parse_note(path: str, text: str) -> Note:
+    """Build a :class:`Note` from its vault-relative path and file text."""
+    frontmatter, body = split_frontmatter(text)
+    return Note(
+        path=path,
+        title=title_of(path, frontmatter, body),
+        frontmatter=frontmatter,
+        body=body,
+        links=extract_wikilinks(body),
+        tags=extract_tags(frontmatter, body),
+        content_hash=content_hash(text),
+    )
+
+
+def render_note(frontmatter: dict[str, Any], body: str) -> str:
+    """Serialise a note. Frontmatter is omitted when empty (plain Markdown file)."""
+    body = body.replace("\r\n", "\n")
+    if not body.endswith("\n"):
+        body += "\n"
+    if not frontmatter:
+        return body
+    header = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False).strip()
+    return f"---\n{header}\n---\n{body}"
+
+
+def fold(text: str) -> str:
+    """Lowercase and strip Vietnamese diacritics so ``Sao lưu`` matches ``sao luu``."""
+    text = text.lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def tokens(text: str) -> list[str]:
+    """Folded word tokens."""
+    return _WORD.findall(fold(text))

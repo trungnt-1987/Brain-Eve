@@ -1,0 +1,16 @@
+# Deployment
+
+| Path | Purpose | Task |
+|---|---|---|
+| `docker-compose.yml` | Eve stack: `eve-server` (internal only) + `eve-web` (nginx, port 8080) | EVE-016 |
+| `.env.example` | Settings template; copy to `.env` (never commit `.env`) | EVE-016 |
+| `docker/` | Server entrypoint and nginx config | EVE-016 |
+| `systemd/` | `eve-compose.service` (Compose at boot), `eve-server.service` (venv, no Docker) | EVE-016 |
+| `systemd/eve-backup.*` | Daily backup + push to rclone crypt remotes (host timer) | EVE-034/035 |
+| `systemd/eve-restore-test.*` | Monthly restore test of the newest archive | EVE-036 |
+| `rclone/rclone.conf.example` | Crypt remotes for Synology (SFTP/WebDAV), Google Drive, OneDrive, Dropbox | EVE-035 |
+| cloudflared samples | Added in EVE-052 (M7) | |
+
+Step-by-step guide (Vietnamese): [docs/deploy/huong-dan-trien-khai.md](../docs/deploy/huong-dan-trien-khai.md).
+Runtime data goes to `deploy/volumes/` (git-ignored): `data/`, `keys/` and `backups/` are separate so that
+the master key can be backed up apart from the database.

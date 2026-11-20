@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+version: 2
+updates:
+  - package-ecosystem: pip
+    cooldown:
+      default-days: 7
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: "deps"
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  - package-ecosystem: github-actions
+
+    cooldown:
+
+      default-days: 7
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, ci]
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: npm
+
+    cooldown:
+
+      default-days: 7
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    open-pull-requests-limit: 5
+    labels: [dependencies, web]
+    commit-message:
+      prefix: "deps"
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  - package-ecosystem: docker
+
+    cooldown:
+
+      default-days: 7
+    directories: [/server, /web]
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: npm
+    directory: /sidecars/zalo-personal
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    target-branch: eve-dev
+    labels: [dependencies, zalo]
+    commit-message:
+      prefix: "deps"

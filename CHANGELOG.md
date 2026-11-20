@@ -1,0 +1,72 @@
+# Nhật ký thay đổi (Changelog)
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo
+[Semantic Versioning](https://semver.org/lang/vi/). Bản 0.x: giao diện và API còn có thể đổi.
+
+## [0.0.0] - chưa phát hành (bản ứng viên, M8)
+
+Bản đầu tiên của Eve One (trước đây gọi là Eve / Brain Eve), viết mới hoàn toàn (ADR 0003). Một
+người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0011).
+
+### Tính năng
+
+| Nhóm | Nội dung | Mốc |
+|---|---|---|
+| Nền tảng | FastAPI modular monolith, SQLite + Alembic (7 migration, nâng/hạ được, `eve db current`), log JSON, cấu hình `EVE_*` | M1, M8 |
+| Đăng nhập | Một tài khoản chủ tạo bằng CLI; Argon2id; TOTP bắt buộc, chống dùng lại mã; khoá theo IP và tài khoản; phiên HttpOnly + SameSite=Strict + CSRF token | M1 |
+| Bảo vệ web | Danh sách Host/Origin (chống DNS rebinding, CSRF), CSP, header bảo mật, giới hạn tần suất | M1 |
+| Bí mật | Kho Fernet với khoá chủ tách riêng, `eve keys rotate`, `eve secret set` (không bao giờ trả giá trị qua API) | M1 |
+| Chat | WebSocket stream, lịch sử, tìm kiếm toàn văn (FTS5), tự tóm tắt ngữ cảnh dài | M2 |
+| Engines | Anthropic, Claude Code, OpenAI/OpenRouter, Gemini, Ollama (offline) | M2 |
+| Công cụ | MCP Hub có mức quyền (off/readonly/safe/full), hỏi xác nhận, công cụ tệp và web (chống SSRF), plugin Python chạy tiến trình riêng, máy chủ MCP ngoài (stdio/HTTP, OAuth) | M3 |
+| Second Brain | Vault Markdown tương thích Obsidian, mỗi lần lưu là một commit git, liên kết `[[...]]`, đồ thị, tìm kiếm không dấu | M4 |
+| Sao lưu | `eve backup` tạo bản nén, đẩy ra Synology/đám mây qua rclone crypt, kiểm tra khôi phục | M4 |
+| Việc nền | Nhắc hẹn (một lần, cron, mỗi N phút), Kanban, Hộp thư trực tiếp, thông báo đẩy Web Push, webhook nhận vào có HMAC | M5 |
+| Tự học | Mức 1: rút ký ức từ hội thoại thành ghi chú trong vault (sửa/xoá/hoàn tác được); đề xuất cải tiến chạy thử trong sandbox, chủ duyệt mới áp dụng | M6 |
+| Kênh nhắn tin | Telegram, Zalo Bot, Zalo OA, Messenger qua webhook; ghép tài khoản chủ bằng `/pair`; Zalo cá nhân qua sidecar (mặc định tắt, 2 cờ đồng ý rủi ro); Cloudflare Tunnel | M7 |
+| Giao diện | React + Vite, tiếng Việt (mặc định) và tiếng Anh, chế độ tối theo hệ điều hành, dùng được trên điện thoại | M1–M8 |
+
+### Kiểm thử và bảo mật (M8)
+
+- Bộ kiểm thử đầu-cuối Playwright (`tests/e2e/`, EVE-054) chạy trong CI: đăng nhập TOTP, chat,
+  Second Brain, nhắc hẹn, Kanban, tự học, công cụ, kênh, kiểm thử bảo mật hộp đen, bố cục điện
+  thoại, đăng xuất.
+- Rà soát bảo mật độc lập toàn sản phẩm theo OWASP ASVS 4.0.3 (EVE-055) và báo cáo đánh giá
+  ISO/IEC 27001:2022 Annex A (EVE-056) trong `docs/isms/danh-gia/`.
+- Kiểm tra header SPDX trên toàn bộ mã và cấu hình (EVE-057).
+- Giấy phép: `NOTICE` và `THIRD_PARTY_NOTICES.md` ghi rõ Eve viết mới hoàn toàn, dự án tham khảo
+  chỉ dùng để đọc hành vi, không sao chép mã (D1). v0.0.0 không phát hành image Docker công
+  khai, người dùng tự build (D2).
+- Giấy phép và tên (ADR 0011, 20/11): dự án dùng **MIT** (không phải Apache-2.0 như bản nháp
+  19/11); harness2 giữ Apache-2.0 của Google. Tên hiển thị đổi thành **Eve One** trên giao
+  diện, kênh nhắn tin, thông báo đẩy, TOTP (nhà phát hành `Eve One`), User-Agent (`Eve-One`).
+  Định danh kỹ thuật (`eve`, `EVE_*`, `eve-server`, `/var/lib/eve`, `eve_session`) giữ nguyên,
+  không phải sửa `.env` hay dữ liệu khi cập nhật.
+
+### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
+
+- Sau khi cuộc chat đọc nội dung web/MCP ngoài, hoặc khi chat đến từ kênh nhắn tin, công cụ có
+  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được anh xác nhận từng lần; trên
+  kênh nhắn tin các công cụ này bị từ chối. Dấu được lưu ở cột mới `conversations.untrusted`
+  (migration `0007_chat_untrusted`).
+- Webhook nhận vào: mã lạ không vượt được giới hạn tần suất và không ghi audit; nginx giới hạn
+  `/webhooks/in/`; tiêu đề sai định dạng trả 401 thay vì 500.
+- Plugin: duyệt theo hash của **cả thư mục**, cấm symlink, giới hạn đầu ra. **Lưu ý khi nâng cấp:**
+  plugin đã bật trước đây sẽ chuyển sang *mã đã thay đổi* một lần, cần bấm "Duyệt lại và bật".
+- Image web dùng nginx 1.28 (nhánh stable).
+
+### Sửa trong M8
+
+- `<html lang>` không theo ngôn ngữ đã lưu khi tải lại trang (trình đọc màn hình đọc sai giọng).
+- Ô tìm kiếm lịch sử chat tràn khỏi khung; ô bật/tắt kênh nằm lệch dòng; thanh tiêu đề chật trên
+  điện thoại; thêm viền focus khi dùng bàn phím.
+- Xoá ghi chú Second Brain nay hỏi xác nhận như xoá chat và nhắc hẹn.
+- Lỗi kiểm tra dữ liệu nhắc hẹn hiện bằng tiếng Việt thay vì câu tiếng Anh của API (phát hiện N-2,
+  kiểm thử chấp nhận trên VM). API trả mã lỗi riêng cho từng lý do (`run_at_in_past`,
+  `run_at_required`, `invalid_cron`, `interval_out_of_range`, `unknown_timezone`,
+  `unknown_schedule_kind`, `unknown_engine`, `job_name_required`, `job_text_length`,
+  `too_many_jobs`) thay cho `invalid_schedule`/`invalid_job`; giới hạn số nằm trong `error.details`.
+
+### Giới hạn đã biết
+
+Xem [docs/release/v0.0.0.md](docs/release/v0.0.0.md) mục 4.

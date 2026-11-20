@@ -1,23 +1,46 @@
 # Third-Party Notices
 
-Brain Eve is licensed under the MIT License (see `LICENSE`).
+Eve One (formerly Brain Eve) is licensed under the MIT License (see `LICENSE`
+and `NOTICE`). It was briefly relicensed to Apache-2.0 on 2026-11-19 in the
+development branch only; the owner returned it to MIT on 2026-11-20 before
+the first release (ADR 0011). No Apache-2.0 version of Eve One was released.
 
-Brain Eve reuses code and data from the third-party works listed below. Each
-work keeps its own copyright notice and license. The full license texts are in
-the `licenses/` folder. Only works whose code or data is actually present in
-Brain Eve are kept in this list. An entry is removed when the reused part is
-removed.
+All source code of Eve One is original work, written from scratch for this
+project (ADR 0003). The table below lists the third-party works that Eve One
+includes (entry 2), and the one work it studied for reference only (entry 1),
+which is kept as an acknowledgement. Each work keeps its own copyright notice
+and license. The full license texts are in the `licenses/` folder. Per-file
+details of any reused code are recorded in `REUSED-CODE.md`.
 
-| # | Work | License | Full text | Used in Brain Eve |
-|---|------|---------|-----------|-------------------|
-| 1 | Base project from which Brain Eve was derived | MIT | `licenses/javis-os-MIT.txt` | Code base (to be confirmed per file) |
-| 2 | harness2 (Google LLC), adapted prompt methods | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `server/improvement_*harness2*` (to be confirmed) |
-| 3 | CMU Pronouncing Dictionary (Carnegie Mellon University) | BSD-style | `licenses/cmudict-BSD.txt` | `server/data_phien_am/` (to be confirmed) |
-| 4 | security-audit skill (Cloudflare, Inc.) | MIT | `licenses/cloudflare-security-audit-MIT.txt` | Developer tooling only (to be confirmed) |
+| # | Work | License | Full text | Used in Eve One | Status |
+|---|------|---------|-----------|-------------------|--------|
+| 1 | Reference project whose behaviour was studied (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | **Nothing.** Reference only: no source code, text, strings or assets are copied, adapted or reused | Acknowledgement only. Eve One is a complete rewrite (ADR 0003, decision N11). Kept by owner decision D1 on 2026-11-20 (`docs/isms/danh-gia/2026-11-19-ra-soat-license-v0.0.0.md`) |
+| 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
 
 ## Notes
 
-- Apache-2.0 (#2): files adapted from harness2 must keep a notice that they
-  were modified. The pinned upstream tree has no `NOTICE` file.
-- MIT and BSD-style (#1, #3, #4): the copyright notice and license text must be
-  shipped with any copy or substantial portion of the reused code or data.
+- Apache-2.0 (#2): files must be kept verbatim; any unavoidable change must
+  carry a notice that the file was modified. The pinned upstream tree has no
+  `NOTICE` file.
+- Apache-2.0 code inside an MIT project: harness2 keeps its own license and
+  copyright; Eve One's `NOTICE` names it. Eve One's MIT license does not
+  change the license of harness2.
+- MIT (#1): no code or other material from this work is present in Eve One,
+  so the MIT conditions are not triggered. Its license text is kept only as an
+  acknowledgement. If any part were ever reused, it must first be approved by
+  the owner, recorded in `REUSED-CODE.md`, and carry the MIT notice.
+- Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style) and the
+  security-audit skill (MIT), because the voice and security-audit features
+  are out of scope for Eve One.
+- Not copied into the repository, installed from npm at image build time:
+  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
+  client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,
+  WTFPL OR MIT). CI checks their licenses; the sidecar image keeps each
+  package's own license file under `node_modules/`.
+- Docker images (not part of this repository) also contain operating-system
+  packages under their own licenses, e.g. `git` (GPL-2.0, run as a separate
+  program) in the server image. Images are not published for v0.0.0; users
+  build them locally from this repository (owner decision D2, 2026-11-20). If
+  images are published later, the matching source offer must be published with
+  them (see the M8 license review).
+- `certifi` (MPL-2.0) is a runtime dependency used unmodified.

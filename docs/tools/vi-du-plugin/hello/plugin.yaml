@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Plugin mẫu cho Eve (EVE-027). Chép cả thư mục "hello" vào <data_dir>/plugins/
+# rồi bật trong giao diện: Công cụ -> Plugin -> Bật.
+id: hello
+name: Hello
+version: 0.1.0
+description: Plugin mẫu, chào và đếm ký tự
+author: Ngô Thành Trung
+license: MIT
+timeout_seconds: 10
+tools:
+  - name: greet
+    description: Chào một người bằng tiếng Việt
+    level: readonly
+    parameters:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Tên người cần chào
+      required: [name]
+  - name: count_chars
+    description: Đếm số ký tự của một đoạn văn bản
+    level: readonly
+    parameters:
+      type: object
+      properties:
+        text:
+          type: string
+      required: [text]

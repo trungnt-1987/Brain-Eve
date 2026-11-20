@@ -1,0 +1,708 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Messaging channels: adapters, owner pairing, webhook security and the chat round trip."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from eve import __main__ as cli
+from eve.channels.base import (
+    ChannelError,
+    ChannelSendError,
+    SeenCache,
+    ascii_int,
+    split_text,
+    text_units,
+)
+from eve.channels.messenger import MessengerAdapter, messenger_signature
+from eve.channels.service import (
+    HELP_TEXT,
+    MAX_PENDING,
+    NEW_CONVERSATION_TEXT,
+    PAIR_FAILED_TEXT,
+    PAIRED_TEXT,
+    UNSUPPORTED_TEXT,
+)
+from eve.channels.zalo_bot import ZaloBotAdapter
+from eve.channels.zalo_oa import ZaloOaAdapter, zalo_oa_signature
+from eve.core.config import Settings, get_settings
+from eve.core.log import configure_logging
+from eve.mcp.types import Mode
+from eve.security.models import AuditEvent
+from eve.state import AppState
+from tests.conftest import login
+from tests.fakes import FakeEngine
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+class Recorder:
+    """httpx MockTransport that records requests and answers with a scripted handler."""
+
+    def __init__(self, handler: Handler | None = None) -> None:
+        self.requests: list[httpx.Request] = []
+        self.handler = handler or (lambda _: httpx.Response(200, json={"ok": True}))
+        self.transport = httpx.MockTransport(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.handler(request)
+
+    def sent_texts(self) -> list[str]:
+        texts = []
+        for request in self.requests:
+            body = json.loads(request.content)
+            message = body.get("message")
+            texts.append(message["text"] if isinstance(message, dict) else body.get("text"))
+        return texts
+
+
+@pytest.fixture
+def recorder(state: AppState) -> Recorder:
+    rec = Recorder()
+    for adapter in state.channels.adapters.values():
+        adapter._transport = rec.transport
+    return rec
+
+
+def audit_count(state: AppState) -> int:
+    with state.db.session() as session:
+        return session.query(AuditEvent).count()
+
+
+def set_secrets(state: AppState, channel: str, **values: str) -> None:
+    for key, value in values.items():
+        state.secrets.set(f"channel.{channel}.{key}", value)
+
+
+def tg_update(update_id: int, text: str | None, sender: int = 111, **extra: Any) -> bytes:
+    message: dict[str, Any] = {
+        "message_id": update_id,
+        "from": {"id": sender, "is_bot": False, "first_name": "Trung", "username": "trung"},
+        "chat": {"id": sender, "type": "private"},
+        **extra,
+    }
+    if text is not None:
+        message["text"] = text
+    return json.dumps({"update_id": update_id, "message": message}).encode()
+
+
+@pytest.fixture
+def telegram(state: AppState, recorder: Recorder) -> str:
+    """Enabled Telegram channel; returns the webhook path."""
+    set_secrets(state, "telegram", bot_token="123:abc", webhook_secret="s3cret-value")
+    return state.channels.set_enabled("telegram", True, actor="test").webhook_path
+
+
+@pytest.fixture
+def fake(state: AppState) -> FakeEngine:
+    engine = FakeEngine(["Chào ", "anh"])
+    state.chat.registry.override(state.settings.engine_default, lambda: engine)
+    return engine
+
+
+def post_tg(client: TestClient, path: str, body: bytes, secret: str = "s3cret-value") -> int:  # noqa: S107
+    response = client.post(
+        path,
+        content=body,
+        headers={"X-Telegram-Bot-Api-Secret-Token": secret, "Content-Type": "application/json"},
+    )
+    return response.status_code
+
+
+def pair(state: AppState, client: TestClient, path: str, update_id: int = 1) -> None:
+    code = state.channels.start_pairing("telegram", actor="test").code
+    assert post_tg(client, path, tg_update(update_id, f"/pair {code.lower()}")) == 200
+
+
+# -- helpers ---------------------------------------------------------------------------------
+
+
+def test_split_text() -> None:
+    assert split_text("   ", 10) == []
+    assert split_text("abc", 10) == ["abc"]
+    chunks = split_text("line one\nline two\nline three", 12)
+    assert chunks == ["line one", "line two", "line three"]
+    assert all(len(c) <= 5 for c in split_text("x" * 23, 5))
+    assert "".join(split_text("x" * 23, 5)) == "x" * 23
+
+
+def test_seen_cache_expires_and_bounds() -> None:
+    cache = SeenCache(ttl=10, size=2)
+    assert cache.add("a", now=0)
+    assert not cache.add("a", now=1)
+    assert cache.add("a", now=20)
+    assert cache.add("b", now=21)
+    assert cache.add("c", now=22)  # evicts the oldest
+    assert cache.add("a", now=23)
+
+
+def test_httpx_logging_is_quiet(settings: Settings) -> None:
+    configure_logging(settings)
+    assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_public_url_validation() -> None:
+    assert Settings(public_url="https://eve.example.com/").public_url == "https://eve.example.com"
+    assert Settings(public_url=" ").public_url is None
+    for bad in ("http://eve.example.com", "https://a@b.com", "https://eve.example.com/x"):
+        with pytest.raises(ValueError, match="EVE_PUBLIC_URL"):
+            Settings(public_url=bad)
+
+
+# -- Telegram --------------------------------------------------------------------------------
+
+
+def test_telegram_parse_filters(state: AppState) -> None:
+    adapter = state.channels.adapter("telegram")
+    assert adapter.parse(b"[]") == []
+    assert adapter.parse(json.dumps({"update_id": 1, "edited_message": {}}).encode()) == []
+    group = tg_update(2, "hi", chat={"id": -5, "type": "group"})
+    assert adapter.parse(group) == []
+    (msg,) = adapter.parse(tg_update(3, "hi"))
+    assert (msg.sender_id, msg.chat_id, msg.message_id, msg.text) == ("111", "111", "3", "hi")
+    assert msg.sender_name == "trung"
+    (photo,) = adapter.parse(tg_update(4, None))
+    assert photo.text is None
+
+
+def test_telegram_verify(state: AppState) -> None:
+    adapter = state.channels.adapter("telegram")
+    assert not adapter.verify(b"{}", {}, 0)  # no secret configured
+    set_secrets(state, "telegram", webhook_secret="abc")
+    assert adapter.verify(b"{}", {"x-telegram-bot-api-secret-token": "abc"}, 0)
+    assert not adapter.verify(b"{}", {"x-telegram-bot-api-secret-token": "abd"}, 0)
+
+
+def test_telegram_register_webhook(state: AppState, recorder: Recorder) -> None:
+    set_secrets(state, "telegram", bot_token="123:abc")
+    adapter = state.channels.adapter("telegram")
+    asyncio.run(adapter.register_webhook("https://eve.example.com/webhooks/ch/telegram/x"))
+    request = recorder.requests[0]
+    assert request.url.path == "/bot123:abc/setWebhook"
+    body = json.loads(request.content)
+    assert body["allowed_updates"] == ["message"]
+    assert state.secrets.get("channel.telegram.webhook_secret") == body["secret_token"]
+
+
+def test_telegram_send_errors(state: AppState, recorder: Recorder) -> None:
+    adapter = state.channels.adapter("telegram")
+    with pytest.raises(ChannelError, match=r"eve secret set channel\.telegram\.bot_token"):
+        asyncio.run(adapter.send("1", "hi"))
+    set_secrets(state, "telegram", bot_token="123:abc")
+    recorder.handler = lambda _: httpx.Response(200, json={"ok": False})
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.send("1", "hi"))
+    recorder.handler = lambda _: httpx.Response(401, json={"ok": False})
+    with pytest.raises(ChannelSendError, match="HTTP 401") as info:
+        asyncio.run(adapter.send("1", "hi"))
+    assert "123:abc" not in str(info.value)
+
+    def boom(_: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("https://api.telegram.org/bot123:abc/sendMessage")
+
+    recorder.handler = boom
+    with pytest.raises(ChannelSendError, match="cannot reach") as info:
+        asyncio.run(adapter.send("1", "hi"))
+    assert "123:abc" not in str(info.value)
+    recorder.handler = lambda _: httpx.Response(200, text="not json")
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.send("1", "hi"))
+
+
+# -- Zalo Bot --------------------------------------------------------------------------------
+
+
+def zalo_bot_event(text: str | None, event: str = "message.text.received") -> bytes:
+    message: dict[str, Any] = {
+        "from": {"id": "u1", "display_name": "Trung", "is_bot": False},
+        "chat": {"id": "c1", "chat_type": "PRIVATE"},
+        "message_id": "m1",
+        "date": 1,
+    }
+    if text is not None:
+        message["text"] = text
+    return json.dumps({"ok": True, "result": {"event_name": event, "message": message}}).encode()
+
+
+def test_zalo_bot_adapter(state: AppState, recorder: Recorder) -> None:
+    adapter = state.channels.adapter("zalo_bot")
+    assert isinstance(adapter, ZaloBotAdapter)
+    (msg,) = adapter.parse(zalo_bot_event("xin chào"))
+    assert (msg.sender_id, msg.chat_id, msg.text, msg.sender_name) == (
+        "u1",
+        "c1",
+        "xin chào",
+        "Trung",
+    )
+    (sticker,) = adapter.parse(zalo_bot_event(None, "message.sticker.received"))
+    assert sticker.text is None
+    assert adapter.parse(b"[]") == []
+    assert adapter.parse(json.dumps({"result": []}).encode()) == []
+    assert adapter.parse(json.dumps({"event_name": "other"}).encode()) == []
+    assert not adapter.verify(b"", {"x-bot-api-secret-token": "x"}, 0)
+    set_secrets(state, "zalo_bot", bot_token="zb-token", webhook_secret="wh")
+    assert adapter.verify(b"", {"x-bot-api-secret-token": "wh"}, 0)
+    asyncio.run(adapter.send("c1", "hi"))
+    asyncio.run(adapter.register_webhook("https://eve.example.com/w"))
+    assert [r.url.path for r in recorder.requests] == [
+        "/botzb-token/sendMessage",
+        "/botzb-token/setWebhook",
+    ]
+    assert recorder.requests[0].url.host == "bot-api.zaloplatforms.com"
+    assert state.secrets.get("channel.zalo_bot.webhook_secret") != "wh"
+    recorder.handler = lambda _: httpx.Response(200, json={"ok": False})
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.send("c1", "hi"))
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.register_webhook("https://eve.example.com/w"))
+
+
+# -- Zalo OA ---------------------------------------------------------------------------------
+
+
+def oa_event(text: str | None, *, stamp: int | None = None, app_id: str = "app1") -> bytes:
+    event = "user_send_text" if text is not None else "user_send_image"
+    message: dict[str, Any] = {"msg_id": "z1"}
+    if text is not None:
+        message["text"] = text
+    return json.dumps(
+        {
+            "app_id": app_id,
+            "event_name": event,
+            "sender": {"id": "zu1"},
+            "recipient": {"id": "oa1"},
+            "message": message,
+            "timestamp": str(stamp if stamp is not None else int(time.time() * 1000)),
+        }
+    ).encode()
+
+
+def oa_headers(body: bytes, key: str = "oa-key") -> dict[str, str]:
+    stamp = json.loads(body)["timestamp"]
+    return {"x-zevent-signature": zalo_oa_signature("app1", body, stamp, key)}
+
+
+def test_zalo_oa_verify(state: AppState) -> None:
+    adapter = state.channels.adapter("zalo_oa")
+    body = oa_event("hi")
+    now = time.time()
+    assert not adapter.verify(body, oa_headers(body), now)  # nothing configured
+    set_secrets(state, "zalo_oa", app_id="app1", oa_secret_key="oa-key")
+    assert adapter.verify(body, oa_headers(body), now)
+    assert not adapter.verify(body, oa_headers(body, "other"), now)
+    assert not adapter.verify(b"not json", {}, now)
+    old = oa_event("hi", stamp=int((now - 3600) * 1000))
+    assert not adapter.verify(old, oa_headers(old), now)
+    foreign = oa_event("hi", app_id="app2")
+    stamp = json.loads(foreign)["timestamp"]
+    foreign_sig = {"x-zevent-signature": zalo_oa_signature("app1", foreign, stamp, "oa-key")}
+    assert not adapter.verify(foreign, foreign_sig, now)
+
+
+def test_zalo_oa_parse(state: AppState) -> None:
+    adapter = state.channels.adapter("zalo_oa")
+    (msg,) = adapter.parse(oa_event("hi"))
+    assert (msg.sender_id, msg.chat_id, msg.message_id, msg.text) == ("zu1", "zu1", "z1", "hi")
+    (image,) = adapter.parse(oa_event(None))
+    assert image.text is None
+    assert adapter.parse(json.dumps({"event_name": "follow"}).encode()) == []
+    assert adapter.parse(b"[]") == []
+
+
+def test_zalo_oa_send_refreshes_token(state: AppState, recorder: Recorder) -> None:
+    set_secrets(
+        state,
+        "zalo_oa",
+        app_id="app1",
+        app_secret="app-secret",
+        oa_secret_key="k",
+        access_token="old-access",
+        refresh_token="old-refresh",
+    )
+    adapter = state.channels.adapter("zalo_oa")
+    assert isinstance(adapter, ZaloOaAdapter)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "oauth.zaloapp.com":
+            assert request.headers["secret_key"] == "app-secret"
+            assert b"refresh_token=old-refresh" in request.content
+            return httpx.Response(
+                200, json={"access_token": "new-access", "refresh_token": "new-refresh"}
+            )
+        if request.headers["access_token"] == "old-access":
+            return httpx.Response(200, json={"error": -216, "message": "expired"})
+        return httpx.Response(200, json={"error": 0, "message": "Success"})
+
+    recorder.handler = handler
+    asyncio.run(adapter.send("zu1", "hi"))
+    assert state.secrets.get("channel.zalo_oa.access_token") == "new-access"
+    assert state.secrets.get("channel.zalo_oa.refresh_token") == "new-refresh"
+    assert len(recorder.requests) == 3
+    # A refresh that lost the race returns the token another task already stored.
+    assert asyncio.run(adapter.refresh_tokens(stale="old-access")) == "new-access"
+
+    recorder.handler = lambda _: httpx.Response(200, json={"error": -201, "message": "bad"})
+    with pytest.raises(ChannelSendError, match=r"\-201"):
+        asyncio.run(adapter.send("zu1", "hi"))
+    recorder.handler = lambda _: httpx.Response(200, json={"error": -14014})
+    with pytest.raises(ChannelError, match="authorize the OA again"):
+        asyncio.run(adapter.refresh_tokens())
+
+
+# -- Messenger -------------------------------------------------------------------------------
+
+
+def fb_event(*events: dict[str, Any]) -> bytes:
+    return json.dumps({"object": "page", "entry": [{"messaging": list(events)}]}).encode()
+
+
+def test_messenger_adapter(state: AppState, recorder: Recorder) -> None:
+    adapter = state.channels.adapter("messenger")
+    assert isinstance(adapter, MessengerAdapter)
+    body = fb_event(
+        {"sender": {"id": "p1"}, "message": {"mid": "m1", "text": "hi"}},
+        {"sender": {"id": "page"}, "message": {"mid": "m2", "text": "echo", "is_echo": True}},
+        {"sender": {"id": "p1"}, "message": {"mid": "m3", "attachments": []}},
+        {"sender": {"id": "p1"}, "postback": {}},
+    )
+    first, second = adapter.parse(body)
+    assert (first.sender_id, first.text, second.text) == ("p1", "hi", None)
+    assert adapter.parse(json.dumps({"object": "user"}).encode()) == []
+    assert adapter.parse(json.dumps({"object": "page", "entry": [1]}).encode()) == []
+    assert not adapter.verify(body, {}, 0)
+    set_secrets(state, "messenger", app_secret="fb-secret", page_token="pt", verify_token="vt")
+    assert adapter.verify(body, {"x-hub-signature-256": messenger_signature("fb-secret", body)}, 0)
+    assert not adapter.verify(body, {"x-hub-signature-256": messenger_signature("x", body)}, 0)
+    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "12345"}
+    assert adapter.handshake(ok) == "12345"
+    assert adapter.handshake({**ok, "hub.verify_token": "no"}) is None
+    assert adapter.handshake({**ok, "hub.challenge": "<script>"}) is None
+    asyncio.run(adapter.send("p1", "hi"))
+    request = recorder.requests[0]
+    assert request.url.path == "/v23.0/me/messages"
+    assert request.headers["authorization"] == "Bearer pt"
+    assert "access_token" not in str(request.url)
+    assert json.loads(request.content)["messaging_type"] == "RESPONSE"
+
+
+# -- service and webhook route ---------------------------------------------------------------
+
+
+def test_channel_list_and_enable_rules(state: AppState) -> None:
+    views = {v.id: v for v in state.channels.all()}
+    assert list(views) == ["telegram", "zalo_bot", "zalo_oa", "messenger", "zalo_personal"]
+    assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
+    assert not views["zalo_personal"].available
+    assert views["telegram"].webhook_url is None
+    with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
+        state.channels.set_enabled("telegram", True, actor="t")
+    assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+        state.channels.set_enabled("zalo_personal", True, actor="t")
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+        state.channels.start_pairing("zalo_personal", actor="t")
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+        asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
+    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+        asyncio.run(state.channels.login("zalo_personal", actor="t"))
+    with pytest.raises(ChannelError, match="no login session"):
+        asyncio.run(state.channels.session("telegram"))
+    with pytest.raises(ChannelError, match="no login session"):
+        asyncio.run(state.channels.login("telegram", actor="t"))
+    with pytest.raises(ChannelError, match="no login session"):
+        asyncio.run(state.channels.logout("telegram", actor="t"))
+    assert state.channels.set_enabled("telegram", False, actor="t").enabled is False
+
+
+def test_register_webhook_needs_public_url(state: AppState, recorder: Recorder) -> None:
+    set_secrets(state, "telegram", bot_token="123:abc")
+    with pytest.raises(ChannelError, match="EVE_PUBLIC_URL"):
+        asyncio.run(state.channels.register_webhook("telegram", actor="t"))
+    state.settings.public_url = "https://eve.example.com"
+    view = asyncio.run(state.channels.register_webhook("telegram", actor="t"))
+    assert view.webhook_url is not None
+    assert view.webhook_url.startswith("https://eve.example.com/webhooks/ch/telegram/")
+    assert json.loads(recorder.requests[0].content)["url"] == view.webhook_url
+    with pytest.raises(ChannelError, match="console"):
+        asyncio.run(state.channels.register_webhook("messenger", actor="t"))
+    recorder.handler = lambda _: httpx.Response(500, json={})
+    with pytest.raises(ChannelSendError):
+        asyncio.run(state.channels.register_webhook("telegram", actor="t"))
+
+
+def test_webhook_rejects_bad_requests(state: AppState, client: TestClient, telegram: str) -> None:
+    body = tg_update(1, "hi")
+    assert post_tg(client, telegram, body, secret="wrong") == 401
+    assert post_tg(client, telegram.replace("/telegram/", "/telegram/x"), body) == 401
+    assert post_tg(client, "/webhooks/ch/nope/abc", body) == 401
+    assert post_tg(client, telegram.replace("telegram", "zalo_personal", 1), body) == 401
+    assert state.channels.get("telegram").rejected_count >= 2
+    state.channels.set_enabled("telegram", False, actor="t")
+    assert post_tg(client, telegram, body) == 401
+    state.channels.set_enabled("telegram", True, actor="t")
+    big = b"{" + b" " * (state.settings.channel_max_body_bytes + 1) + b"}"
+    assert post_tg(client, telegram, big) == 413
+    # Origin is not required: platforms are servers, not browsers.
+    response = client.post(
+        telegram,
+        content=b"not json",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value", "Origin": ""},
+    )
+    assert response.status_code == 200
+
+
+def test_stranger_is_ignored_and_pairing(
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+) -> None:
+    state.auth.create_owner("trung", "correct horse battery staple")
+    assert post_tg(client, telegram, tg_update(1, "hello")) == 200
+    assert recorder.requests == []  # nobody bound: no answer
+    assert fake.requests == []
+    code = state.channels.start_pairing("telegram", actor="t").code
+    assert state.channels.get("telegram").pairing_active
+    assert post_tg(client, telegram, tg_update(2, "/pair WRONGCODE")) == 200
+    assert PAIR_FAILED_TEXT not in recorder.sent_texts()  # silent: pairing is not revealed
+    assert recorder.requests == []
+    assert post_tg(client, telegram, tg_update(3, f"ghép {code}", sender=222)) == 200
+    assert recorder.sent_texts()[-1] == PAIRED_TEXT
+    view = state.channels.get("telegram")
+    assert view.owner_bound
+    assert view.owner_label == "trung"
+    assert not view.pairing_active
+    # The first account (111) is still a stranger and gets nothing, even with a pair command.
+    sent = len(recorder.requests)
+    assert post_tg(client, telegram, tg_update(4, f"/pair {code}")) == 200
+    assert post_tg(client, telegram, tg_update(5, "hello")) == 200
+    assert len(recorder.requests) == sent
+
+
+def test_pairing_attempts_are_counted_per_sender(
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder
+) -> None:
+    code = state.channels.start_pairing("telegram", actor="t").code
+    for i in range(6):
+        post_tg(client, telegram, tg_update(10 + i, "/pair AAAAAAAA"))
+    # A stranger cannot use up the owner's code ...
+    assert state.channels.get("telegram").pairing_active
+    assert recorder.requests == []
+    # ... and is locked out after 5 wrong codes, even with the right one.
+    post_tg(client, telegram, tg_update(20, f"/pair {code}"))
+    assert not state.channels.get("telegram").owner_bound
+    post_tg(client, telegram, tg_update(21, f"/pair {code}", sender=222))
+    assert state.channels.get("telegram").owner_bound
+
+
+def test_owner_round_trip(
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+) -> None:
+    state.auth.create_owner("trung", "correct horse battery staple")
+    pair(state, client, telegram)
+    assert post_tg(client, telegram, tg_update(2, "Eve ơi")) == 200
+    assert recorder.sent_texts()[-1] == "Chào anh"
+    request = recorder.requests[-1]
+    assert json.loads(request.content)["chat_id"] == "111"
+    conversation = state.channels.conversation_of("telegram")
+    assert conversation is not None
+    offered = {t.name for t in fake.requests[0].tools}
+    assert offered == {t.name for t in state.tooling.hub.specs(Mode.READONLY)}
+    # A retried delivery (same update_id) is answered only once.
+    assert post_tg(client, telegram, tg_update(2, "Eve ơi")) == 200
+    assert len(fake.requests) == 1
+    # Same conversation continues.
+    assert post_tg(client, telegram, tg_update(3, "tiếp")) == 200
+    assert state.channels.conversation_of("telegram") == conversation
+    # Commands.
+    post_tg(client, telegram, tg_update(4, "/help"))
+    assert recorder.sent_texts()[-1] == HELP_TEXT
+    post_tg(client, telegram, tg_update(5, "/new"))
+    assert recorder.sent_texts()[-1] == NEW_CONVERSATION_TEXT
+    assert state.channels.conversation_of("telegram") is None
+    post_tg(client, telegram, tg_update(6, None))
+    assert recorder.sent_texts()[-1] == UNSUPPORTED_TEXT
+    # Conversation deleted in the web UI: the next message starts a new one.
+    post_tg(client, telegram, tg_update(7, "lại"))
+    conv = state.channels.conversation_of("telegram")
+    owner = int(state.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
+    assert conv is not None
+    state.chat.delete(owner, conv, actor="t")
+    post_tg(client, telegram, tg_update(8, "lần nữa"))
+    assert recorder.sent_texts()[-1] == "Chào anh"
+    assert state.channels.conversation_of("telegram") not in {None, conv}
+
+
+def test_owner_rate_limit_and_errors(
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+) -> None:
+    state.auth.create_owner("trung", "correct horse battery staple")
+    pair(state, client, telegram)
+    state.channels._owner_limiter.limit = 1
+    post_tg(client, telegram, tg_update(2, "một"))
+    post_tg(client, telegram, tg_update(3, "hai"))
+    assert "tạm dừng" in recorder.sent_texts()[-1]
+    state.channels._owner_limiter.limit = 100
+    fake.fail = True
+    post_tg(client, telegram, tg_update(4, "ba"))
+    assert recorder.sent_texts()[-1].startswith("Eve One gặp lỗi")
+    # Sending fails: the failure is audited, nothing raises.
+    recorder.handler = lambda _: httpx.Response(500, json={})
+    fake.fail = False
+    assert post_tg(client, telegram, tg_update(5, "bốn")) == 200
+    actions = [e.action for e in state.audit.recent(50)]
+    assert "channel.send" in actions
+
+
+def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEngine) -> None:
+    answer = asyncio.run(state.channels.ask("telegram", "hi", None))
+    assert answer == "Eve One chưa có tài khoản chủ."
+    state.auth.create_owner("trung", "correct horse battery staple")
+    fake.delay = 0.3
+    state.channels._settings = state.settings.model_copy(
+        update={"channel_reply_timeout_seconds": 0.05}
+    )
+    assert "quá lâu" in asyncio.run(state.channels.ask("telegram", "hi", None))
+    state.chat.registry.override(
+        state.settings.engine_default, lambda: (_ for _ in ()).throw(ChannelError("x"))
+    )
+    assert "Eve" in asyncio.run(state.channels.ask("telegram", "hi", None))
+
+
+def test_messenger_handshake_route(state: AppState, client: TestClient) -> None:
+    set_secrets(state, "messenger", app_secret="a", page_token="p", verify_token="vt")
+    path = state.channels.set_enabled("messenger", True, actor="t").webhook_path
+    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "987"}
+    response = client.get(path, params=ok)
+    assert response.status_code == 200
+    assert response.text == "987"
+    assert client.get(path, params={**ok, "hub.verify_token": "x"}).status_code == 401
+    assert client.get(path + "x", params=ok).status_code == 401
+
+
+def test_webhook_rate_limit(state: AppState, client: TestClient, telegram: str) -> None:
+    state.channels.webhook_limiter.limit = 1
+    assert post_tg(client, telegram, tg_update(1, "a")) == 200
+    assert post_tg(client, telegram, tg_update(2, "b")) == 429
+
+
+def test_owner_api(
+    state: AppState, client: TestClient, owner_secret: str, recorder: Recorder
+) -> None:
+    assert client.get("/api/channels").status_code == 401
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    channels = client.get("/api/channels").json()
+    assert channels[0]["id"] == "telegram"
+    assert client.get("/api/channels/nope").status_code == 404
+    response = client.put("/api/channels/telegram/enabled", json={"enabled": True}, headers=headers)
+    assert response.status_code == 400
+    set_secrets(state, "telegram", bot_token="123:abc")
+    response = client.put("/api/channels/telegram/enabled", json={"enabled": True}, headers=headers)
+    assert response.json()["enabled"] is True
+    assert "123:abc" not in response.text
+    code = client.post("/api/channels/telegram/pairing", headers=headers).json()
+    assert len(code["code"]) == 8
+    assert client.get("/api/channels/telegram").json()["pairing_active"] is True
+    old_path = client.get("/api/channels/telegram").json()["webhook_path"]
+    new_path = client.post("/api/channels/telegram/rotate-path", headers=headers).json()
+    assert new_path["webhook_path"] != old_path
+    assert client.delete("/api/channels/telegram/owner", headers=headers).status_code == 200
+    state.settings.public_url = "https://eve.example.com"
+    response = client.post("/api/channels/telegram/webhook", headers=headers)
+    assert response.status_code == 200, response.text
+    assert client.post("/api/channels/telegram/pairing").status_code == 403  # no CSRF
+
+
+def test_cli_channel_commands(
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    get_settings.cache_clear()
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    assert cli.main(["channel", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "missing: channel.telegram.bot_token" in out
+    assert "zalo_personal" in out
+    assert "off (config)" in out
+    monkeypatch.setattr("getpass.getpass", lambda _: "123:abc")
+    assert cli.main(["secret", "set", "channel.telegram.bot_token"]) == 0
+    assert cli.main(["channel", "enable", "telegram"]) == 0
+    assert cli.main(["channel", "pair", "telegram"]) == 0
+    assert "/pair " in capsys.readouterr().out
+    assert cli.main(["channel", "url", "telegram"]) == 0
+    assert "/webhooks/ch/telegram/" in capsys.readouterr().out
+    assert cli.main(["channel", "rotate-path", "telegram"]) == 0
+    assert cli.main(["channel", "unpair", "telegram"]) == 0
+    assert cli.main(["channel", "webhook", "telegram"]) == 1  # no EVE_PUBLIC_URL
+    assert cli.main(["channel", "disable", "telegram"]) == 0
+    assert cli.main(["channel", "list"]) == 0
+    with pytest.raises(SystemExit):
+        cli.main(["channel", "enable"])
+    get_settings.cache_clear()
+
+
+def test_split_text_counts_utf16_units() -> None:
+    text = ("✅ ok 😀 " * 400).strip()
+    chunks = split_text(text, 100)
+    assert all(text_units(c) <= 100 for c in chunks)
+    assert "".join(chunks).replace(" ", "") == text.replace(" ", "")
+    assert split_text("😀" * 3, 2) == ["😀", "😀", "😀"]
+    assert ascii_int("²") is None
+    assert ascii_int("1" * 40) is None
+    assert ascii_int("1700000000") == 1700000000
+
+
+def test_unknown_channel_ids_do_not_fill_audit(
+    state: AppState, client: TestClient, telegram: str
+) -> None:
+    before = audit_count(state)
+    for i in range(30):
+        response = client.post(f"/webhooks/ch/rand{i}/x", content=b"{}", headers={"Origin": ""})
+        assert response.status_code == 401
+    assert audit_count(state) == before
+
+
+def test_malformed_timestamp_gets_uniform_401(state: AppState, client: TestClient) -> None:
+    set_secrets(
+        state,
+        "zalo_oa",
+        app_id="1",
+        oa_secret_key="k",
+        app_secret="a",
+        access_token="t",
+        refresh_token="r",
+    )
+    state.channels.set_enabled("zalo_oa", True, actor="t")
+    path = state.channels.get("zalo_oa").webhook_path
+    response = client.post(
+        path,
+        content=rb'{"app_id": "1", "timestamp": "\u00b2"}',
+        headers={"X-ZEvent-Signature": "mac=x", "Origin": ""},
+    )
+    assert response.status_code == 401
+
+
+def test_channel_tool_mode_never_above_global(state: AppState) -> None:
+    channels = state.channels
+    channels._settings = channels._settings.model_copy(
+        update={"channel_tool_mode": "safe", "tools_default_mode": "readonly"}
+    )
+    assert channels._tool_mode() is Mode.READONLY
+    channels._settings = channels._settings.model_copy(update={"tools_default_mode": "off"})
+    assert channels._tool_mode() is Mode.OFF
+
+
+def test_queue_per_channel_is_bounded(state: AppState) -> None:
+    assert all(state.channels.reserve("telegram") for _ in range(MAX_PENDING))
+    assert not state.channels.reserve("telegram")

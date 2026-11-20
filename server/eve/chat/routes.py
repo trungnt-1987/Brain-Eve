@@ -1,0 +1,466 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Chat REST API (``/api/chat``), engine API (``/api/engines``) and the ``/ws/chat`` socket.
+
+WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
+
+* client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
+* client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
+  ``"tool_mode"?`` (off, readonly, safe, full; default safe);
+* client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
+  ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
+* client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
+* server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
+  ``tool_result``, ``done``, ``error``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+
+from eve.auth.routes import SessionDep, StateDep, cookie_name
+from eve.auth.service import SessionInfo
+from eve.chat.service import ConversationView, MessageView, SearchHit
+from eve.core.errors import EveError, RateLimitedError
+from eve.engines.base import CancelToken, EngineInfo
+from eve.engines.ollama import OllamaEngine, recommend_hardware
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
+from eve.state import AppState
+
+logger = logging.getLogger("eve.chat.ws")
+
+router = APIRouter(tags=["chat"])
+
+HELLO_TIMEOUT = 10.0
+WS_POLICY_VIOLATION = 1008
+WS_SESSION_ENDED = 4401
+
+
+# -- models ----------------------------------------------------------------------------------
+
+
+class EngineOut(BaseModel):
+    """An engine in the picker. Keys are never included."""
+
+    id: str
+    label: str
+    default_model: str
+    context_window: int
+    supports_tools: bool
+    offline: bool
+    configured: bool
+    note: str | None
+
+    @classmethod
+    def of(cls, info: EngineInfo) -> EngineOut:
+        """Build from an :class:`EngineInfo`."""
+        return cls(**info.__dict__)
+
+
+class EnginesOut(BaseModel):
+    """All engines plus the default for new chats."""
+
+    default: str
+    engines: list[EngineOut]
+
+
+class ConversationOut(BaseModel):
+    """A conversation."""
+
+    id: str
+    title: str
+    engine: str
+    model: str | None
+    has_summary: bool
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def of(cls, view: ConversationView) -> ConversationOut:
+        """Build from a service view."""
+        return cls(**view.__dict__)
+
+
+class MessageOut(BaseModel):
+    """A stored message."""
+
+    id: int
+    role: str
+    content: str
+    engine: str | None
+    model: str | None
+    input_tokens: int
+    output_tokens: int
+    tokens_estimated: bool
+    status: str
+    created_at: datetime
+
+    @classmethod
+    def of(cls, view: MessageView) -> MessageOut:
+        """Build from a service view."""
+        return cls(**view.__dict__)
+
+
+class SnippetPart(BaseModel):
+    """A piece of a search snippet; ``match`` marks the words that matched."""
+
+    text: str
+    match: bool
+
+
+class SearchHitOut(BaseModel):
+    """A search result."""
+
+    message_id: int
+    conversation_id: str
+    conversation_title: str
+    role: str
+    snippet: list[SnippetPart]
+    created_at: datetime
+
+    @classmethod
+    def of(cls, hit: SearchHit) -> SearchHitOut:
+        """Build from a service hit."""
+        return cls(
+            message_id=hit.message_id,
+            conversation_id=hit.conversation_id,
+            conversation_title=hit.conversation_title,
+            role=hit.role,
+            snippet=[SnippetPart(text=t, match=m) for t, m in hit.snippet],
+            created_at=hit.created_at,
+        )
+
+
+class ConversationCreate(BaseModel):
+    """New conversation."""
+
+    engine: str | None = Field(default=None, max_length=32)
+    model: str | None = Field(default=None, max_length=128)
+    title: str = Field(default="", max_length=200)
+
+
+class ConversationPatch(BaseModel):
+    """Rename or switch engine/model."""
+
+    title: str | None = Field(default=None, max_length=200)
+    engine: str | None = Field(default=None, max_length=32)
+    model: str | None = Field(default=None, max_length=128)
+
+
+class RecommendationOut(BaseModel):
+    """Ollama sizing advice."""
+
+    cpu_count: int
+    ram_gb: float | None
+    gpu_vram_gb: float | None
+    tier: str
+    models: list[str]
+    suitable_for: str
+    note: str
+    warnings: list[str]
+
+
+# -- engines ---------------------------------------------------------------------------------
+
+
+@router.get("/api/engines")
+def list_engines(state: StateDep, _: SessionDep) -> EnginesOut:
+    """Engines and whether each has its key or URL set."""
+    infos = state.chat.registry.available()
+    return EnginesOut(
+        default=state.settings.engine_default, engines=[EngineOut.of(i) for i in infos]
+    )
+
+
+@router.get("/api/engines/ollama/recommendation")
+def ollama_recommendation(
+    _: SessionDep,
+    gpu_vram_gb: Annotated[float | None, Query(ge=0, le=512)] = None,
+    unified_memory: bool = False,
+) -> RecommendationOut:
+    """Which local models fit. Without a GPU size, assumes this machine is CPU-only."""
+    rec = recommend_hardware(gpu_vram_gb=gpu_vram_gb, unified_memory=unified_memory)
+    return RecommendationOut(
+        cpu_count=rec.cpu_count,
+        ram_gb=rec.ram_gb,
+        gpu_vram_gb=rec.gpu_vram_gb,
+        tier=rec.tier.tier,
+        models=list(rec.tier.models),
+        suitable_for=rec.tier.suitable_for,
+        note=rec.tier.note,
+        warnings=list(rec.warnings),
+    )
+
+
+@router.get("/api/engines/ollama/models")
+async def ollama_models(state: StateDep, _: SessionDep) -> list[str]:
+    """Models pulled on the configured Ollama host."""
+    engine = await asyncio.to_thread(state.chat.registry.get, "ollama")
+    if not isinstance(engine, OllamaEngine):
+        raise EveError("the ollama engine is overridden")
+    return await engine.list_models()
+
+
+# -- conversations ---------------------------------------------------------------------------
+
+
+@router.get("/api/chat/conversations")
+def list_conversations(
+    state: StateDep,
+    info: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[ConversationOut]:
+    """The owner's conversations, newest first."""
+    rows = state.chat.conversations(info.user_id, limit=limit, offset=offset)
+    return [ConversationOut.of(c) for c in rows]
+
+
+@router.post("/api/chat/conversations", status_code=201)
+def create_conversation(
+    body: ConversationCreate, state: StateDep, info: SessionDep
+) -> ConversationOut:
+    """Start an empty conversation."""
+    view = state.chat.create(info.user_id, engine=body.engine, model=body.model, title=body.title)
+    return ConversationOut.of(view)
+
+
+@router.get("/api/chat/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) -> ConversationOut:
+    """One conversation."""
+    return ConversationOut.of(state.chat.get(info.user_id, conversation_id))
+
+
+@router.patch("/api/chat/conversations/{conversation_id}")
+def patch_conversation(
+    conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
+) -> ConversationOut:
+    """Rename or change engine/model."""
+    view = state.chat.update(
+        info.user_id, conversation_id, title=body.title, engine=body.engine, model=body.model
+    )
+    return ConversationOut.of(view)
+
+
+@router.delete("/api/chat/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: str, state: StateDep, info: SessionDep) -> None:
+    """Delete a conversation and all its messages."""
+    state.chat.delete(info.user_id, conversation_id, actor=info.username)
+
+
+@router.get("/api/chat/conversations/{conversation_id}/messages")
+def list_messages(
+    conversation_id: str,
+    state: StateDep,
+    info: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    before_id: Annotated[int | None, Query(ge=1)] = None,
+) -> list[MessageOut]:
+    """Messages in time order."""
+    rows = state.chat.messages(info.user_id, conversation_id, limit=limit, before_id=before_id)
+    return [MessageOut.of(m) for m in rows]
+
+
+@router.get("/api/chat/search")
+def search(
+    state: StateDep,
+    info: SessionDep,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[SearchHitOut]:
+    """Full-text search across all conversations."""
+    return [SearchHitOut.of(h) for h in state.chat.search(info.user_id, q, limit=limit)]
+
+
+# -- WebSocket -------------------------------------------------------------------------------
+
+
+class _Socket:
+    """One chat connection: authentication, one running answer at a time, cancellation."""
+
+    def __init__(self, ws: WebSocket, state: AppState, token: str, info: SessionInfo) -> None:
+        self.ws = ws
+        self.state = state
+        self.token = token
+        self.info = info
+        self.task: asyncio.Task[None] | None = None
+        self.cancel: CancelToken | None = None
+        self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
+        self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
+
+    async def send(self, payload: dict[str, Any]) -> None:
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+            await self.ws.send_text(json.dumps(payload, ensure_ascii=False))
+
+    async def error(self, code: str, message: str) -> None:
+        await self.send({"type": "error", "code": code, "message": message})
+
+    async def confirm(self, request: ConfirmRequest) -> ConfirmDecision:
+        """Ask the browser to approve a ``full`` tool call and wait for the answer."""
+        future: asyncio.Future[ConfirmDecision] = asyncio.get_running_loop().create_future()
+        self.pending[request.id] = future
+        try:
+            await self.send(
+                {
+                    "type": "tool_confirm",
+                    "id": request.id,
+                    "tool": request.tool,
+                    "description": request.description,
+                    "level": request.level.value,
+                    "source": request.source,
+                    "arguments": request.arguments,
+                    "max_minutes": request.max_grant_minutes,
+                }
+            )
+            return await future
+        finally:
+            self.pending.pop(request.id, None)
+
+    def deny_pending(self) -> None:
+        for future in self.pending.values():
+            if not future.done():
+                future.set_result(ConfirmDecision(approved=False))
+
+    def answer(self, frame: dict[str, Any]) -> None:
+        future = self.pending.get(str(frame.get("id", "")))
+        if future is None or future.done():
+            return
+        try:
+            minutes = max(0, int(frame.get("minutes") or 0))
+        except (TypeError, ValueError):
+            minutes = 0
+        future.set_result(ConfirmDecision(approved=frame.get("approve") is True, minutes=minutes))
+
+    async def run_reply(self, frame: dict[str, Any], cancel: CancelToken) -> None:
+        mode_raw = frame.get("tool_mode")
+        try:
+            mode = Mode(str(mode_raw)) if mode_raw else None
+        except ValueError:
+            await self.error("bad_frame", "tool_mode must be off, readonly, safe or full")
+            return
+        try:
+            async for event in self.state.chat.reply(
+                self.info.user_id,
+                str(frame.get("text", "")),
+                conversation_id=_opt_str(frame.get("conversation_id")),
+                engine=_opt_str(frame.get("engine")),
+                model=_opt_str(frame.get("model"), allow_empty=True),
+                cancel=cancel,
+                actor=self.info.username,
+                tool_mode=mode,
+                confirm=self.confirm,
+            ):
+                await self.send(event)
+        except EveError as exc:
+            await self.error(exc.code, exc.message)
+        except Exception:
+            logger.exception("chat reply failed")
+            await self.error("internal_error", "internal server error")
+
+    async def handle(self, raw: str) -> bool:
+        """Process one frame. Returns False when the socket must close."""
+        if len(raw) > self.max_frame:
+            await self.error("frame_too_large", "message too large")
+            return True
+        try:
+            frame = json.loads(raw)
+        except json.JSONDecodeError:
+            await self.error("bad_frame", "frames must be JSON objects")
+            return True
+        if not isinstance(frame, dict):
+            await self.error("bad_frame", "frames must be JSON objects")
+            return True
+        kind = frame.get("type")
+        if kind == "ping":
+            await self.send({"type": "pong"})
+        elif kind == "cancel":
+            if self.cancel is not None:
+                self.cancel.cancel()
+            self.deny_pending()
+        elif kind == "confirm":
+            self.answer(frame)
+        elif kind == "send":
+            return await self._send(frame)
+        else:
+            await self.error("bad_frame", "unknown frame type")
+        return True
+
+    async def _send(self, frame: dict[str, Any]) -> bool:
+        if self.task is not None and not self.task.done():
+            await self.error("busy", "an answer is still running; cancel it first")
+            return True
+        try:
+            self.info = await asyncio.to_thread(self.state.auth.validate, self.token)
+        except EveError:
+            await self.error("unauthenticated", "session ended; sign in again")
+            await self.ws.close(code=WS_SESSION_ENDED)
+            return False
+        wait = self.state.chat_limiter.hit(f"chat:{self.info.user_id}")
+        if wait:
+            err = RateLimitedError("too many messages", retry_after=wait)
+            await self.error(err.code, err.message)
+            return True
+        self.cancel = CancelToken()
+        self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
+        return True
+
+    async def shutdown(self) -> None:
+        self.deny_pending()
+        if self.task is not None and not self.task.done():
+            if self.cancel is not None:
+                self.cancel.cancel()
+            with contextlib.suppress(Exception, asyncio.CancelledError):
+                await asyncio.wait_for(self.task, timeout=5)
+
+
+def _opt_str(value: object, *, allow_empty: bool = False) -> str | None:
+    if value is None:
+        return None
+    text = str(value)[:128]
+    if not text and not allow_empty:
+        return None
+    return text
+
+
+@router.websocket("/ws/chat")
+async def chat_socket(ws: WebSocket) -> None:
+    """Streaming chat. Host and Origin are checked by the outer middleware."""
+    state: AppState = ws.app.state.eve
+    token = ws.cookies.get(cookie_name(state.settings.secure_cookies))
+    try:
+        info = await asyncio.to_thread(state.auth.validate, token)
+    except EveError:
+        await ws.close(code=WS_POLICY_VIOLATION)
+        return
+    await ws.accept()
+    try:
+        hello = json.loads(await asyncio.wait_for(ws.receive_text(), HELLO_TIMEOUT))
+    except (TimeoutError, json.JSONDecodeError, WebSocketDisconnect, KeyError):
+        await ws.close(code=WS_POLICY_VIOLATION)
+        return
+    if (
+        not isinstance(hello, dict)
+        or hello.get("type") != "hello"
+        or not info.csrf_matches(str(hello.get("csrf", "")))
+    ):
+        await ws.close(code=WS_POLICY_VIOLATION)
+        return
+    socket = _Socket(ws, state, token or "", info)
+    await socket.send({"type": "ready", "default_engine": state.settings.engine_default})
+    try:
+        while True:
+            raw = await ws.receive_text()
+            if not await socket.handle(raw):
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await socket.shutdown()

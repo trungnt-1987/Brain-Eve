@@ -1,0 +1,263 @@
+{
+  "app": {
+    "name": "Eve One",
+    "tagline": "Trợ lý AI và bộ não thứ hai của anh"
+  },
+  "login": {
+    "title": "Đăng nhập",
+    "username": "Tên đăng nhập",
+    "password": "Mật khẩu",
+    "totp": "Mã xác thực 2 lớp (6 số)",
+    "submit": "Đăng nhập",
+    "submitting": "Đang đăng nhập…",
+    "error": {
+      "unauthenticated": "Sai tên đăng nhập, mật khẩu hoặc mã xác thực.",
+      "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+      "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+      "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
+      "generic": "Không đăng nhập được. Vui lòng thử lại."
+    }
+  },
+  "home": {
+    "welcome": "Xin chào, {{username}}",
+    "logout": "Đăng xuất"
+  },
+  "common": {
+    "loading": "Đang tải…",
+    "language": "Ngôn ngữ"
+  },
+  "chat": {
+    "title": "Trò chuyện",
+    "new": "Cuộc trò chuyện mới",
+    "search": "Tìm trong lịch sử",
+    "results": "Kết quả tìm kiếm",
+    "noResults": "Không tìm thấy.",
+    "history": "Lịch sử trò chuyện",
+    "untitled": "(chưa đặt tên)",
+    "delete": "Xoá cuộc trò chuyện",
+    "confirmDelete": "Xoá vĩnh viễn \"{{title}}\" và toàn bộ tin nhắn?",
+    "engine": "Engine",
+    "notConfigured": "chưa cấu hình",
+    "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
+    "input": "Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)",
+    "send": "Gửi",
+    "stop": "Dừng",
+    "compacting": "Đang tóm tắt phần trò chuyện cũ…",
+    "estimated": "ước lượng",
+    "status": {
+      "cancelled": "đã dừng",
+      "error": "lỗi"
+    },
+    "connection": {
+      "connecting": "Đang kết nối…",
+      "open": "Đã kết nối",
+      "closed": "Mất kết nối"
+    },
+    "error": {
+      "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
+      "engine_unavailable": "Engine này chưa được cấu hình khoá API hoặc địa chỉ.",
+      "engine_error": "Engine báo lỗi. Thử lại hoặc chọn engine khác.",
+      "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
+      "busy": "Eve One đang trả lời. Bấm Dừng trước khi gửi tiếp.",
+      "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
+      "invalid_chat": "Tin nhắn không hợp lệ (trống hoặc quá dài)."
+    },
+    "toolMode": "Quyền công cụ",
+    "toolModes": {
+      "off": "Tắt công cụ",
+      "readonly": "Chỉ đọc",
+      "safe": "An toàn (mặc định)",
+      "full": "Toàn quyền (hỏi từng lần)"
+    },
+    "toolUsed": "Công cụ \"{{name}}\"",
+    "toolStatus": {
+      "running": "đang chạy",
+      "ok": "xong",
+      "error": "lỗi",
+      "denied": "bị chặn",
+      "timeout": "quá thời gian",
+      "cancelled": "đã huỷ"
+    },
+    "confirm": {
+      "title": "Cho phép Eve One chạy \"{{name}}\"?",
+      "once": "Cho phép lần này",
+      "minutes": "Cho phép {{count}} phút",
+      "deny": "Từ chối"
+    }
+  },
+  "tools": {
+    "open": "Công cụ",
+    "title": "Công cụ",
+    "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: luôn hỏi anh trước khi chạy.",
+    "loadFailed": "Không tải được danh sách công cụ.",
+    "name": "Tên",
+    "source": "Nguồn",
+    "level": "Mức quyền",
+    "enabled": "Bật",
+    "levelOf": "Mức quyền của {{name}}",
+    "enabledOf": "Bật {{name}}",
+    "levels": {
+      "readonly": "Chỉ đọc",
+      "safe": "An toàn",
+      "full": "Toàn quyền"
+    },
+    "plugins": {
+      "title": "Plugin",
+      "rescan": "Quét lại thư mục plugin",
+      "none": "Chưa có plugin nào trong thư mục plugins.",
+      "enable": "Bật",
+      "approve": "Duyệt lại và bật",
+      "disable": "Tắt",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
+      "status": {
+        "off": "đang tắt",
+        "on": "đang bật",
+        "changed": "mã đã thay đổi, cần duyệt lại",
+        "invalid": "lỗi cấu hình"
+      }
+    },
+    "servers": {
+      "title": "Máy chủ MCP ngoài",
+      "toolCount": "{{count}} công cụ",
+      "oauthOk": "OAuth đã kết nối",
+      "oauthNeeded": "cần đăng nhập OAuth",
+      "refresh": "Kết nối và đọc công cụ",
+      "connect": "Đăng nhập OAuth",
+      "delete": "Xoá",
+      "confirmDelete": "Xoá máy chủ MCP \"{{id}}\" và token OAuth của nó?",
+      "add": "Thêm máy chủ MCP",
+      "id": "Mã (chữ thường, số, _)",
+      "name": "Tên hiển thị",
+      "transport": "Kiểu kết nối",
+      "command": "Lệnh",
+      "args": "Tham số (mỗi dòng một tham số)",
+      "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
+      "headers": "Header (Tên: giá trị, mỗi dòng một header)",
+      "defaultLevel": "Mức quyền mặc định cho công cụ",
+      "trust": "Tin khai báo readOnly/destructive của máy chủ",
+      "warning": "Lệnh stdio chạy trên máy chủ Eve One. Biến môi trường và header được lưu mã hoá và không hiện lại.",
+      "save": "Lưu"
+    }
+  },
+  "brain": {
+    "title": "Second Brain",
+    "open": "Mở Second Brain",
+    "back": "Về trang chính",
+    "tab": {
+      "notes": "Ghi chú",
+      "graph": "Đồ thị"
+    },
+    "search": "Tìm ghi chú (không cần dấu)",
+    "empty": "Chưa có ghi chú.",
+    "newPath": "Ghi chú mới, ví dụ memory/so-thich.md",
+    "create": "Tạo",
+    "body": "Nội dung Markdown",
+    "save": "Lưu",
+    "delete": "Xoá",
+    "backlinks": "Được liên kết từ",
+    "pick": "Chọn một ghi chú ở bên trái.",
+    "saved": "Đã lưu (một commit git mới).",
+    "unchanged": "Không có thay đổi.",
+    "deleted": "Đã xoá (khôi phục được từ lịch sử git).",
+    "error": {
+      "load": "Không tải được vault.",
+      "save": "Không lưu được ghi chú.",
+      "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
+    },
+    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git."
+  },
+  "learning": {
+    "title": "Tự học",
+    "open": "Tự học và cải tiến",
+    "tab": {
+      "memories": "Ký ức đã học",
+      "proposals": "Đề xuất cải tiến",
+      "status": "Trạng thái"
+    },
+    "memoriesHelp": "Eve One tự rút các ký ức này từ hội thoại (Mức 1). Mỗi ký ức là một commit git trong vault: sửa, xoá hoặc hoàn tác được.",
+    "noMemories": "Chưa có ký ức nào được học.",
+    "noProposals": "Chưa có đề xuất.",
+    "missing": "(tệp không còn trong vault)",
+    "body": "Nội dung ký ức",
+    "confidence": "độ tin cậy {{value}}%",
+    "edit": "Sửa",
+    "save": "Lưu",
+    "undo": "Hoàn tác",
+    "delete": "Xoá",
+    "confirmDelete": "Xoá ký ức \"{{title}}\"? Lịch sử git vẫn giữ bản cũ.",
+    "confirmApprove": "Áp dụng thay đổi này vào vault thật? Có thể hoàn tác bằng Rollback.",
+    "saved": "Đã lưu ký ức.",
+    "undone": "Đã hoàn tác (commit revert).",
+    "deleted": "Đã xoá ký ức.",
+    "created": "Đã tạo đề xuất. Bấm Chạy thử để kiểm tra trong sandbox.",
+    "category": {
+      "preference": "Sở thích",
+      "profile": "Hồ sơ",
+      "project": "Dự án",
+      "fact": "Dữ kiện",
+      "instruction": "Chỉ dẫn"
+    },
+    "memoryStatus": {
+      "active": "mới học",
+      "edited": "đã sửa",
+      "deleted": "đã xoá",
+      "reverted": "đã hoàn tác",
+      "missing": "mất tệp"
+    },
+    "proposalStatus": {
+      "draft": "Bản nháp",
+      "passed": "Đạt thử nghiệm",
+      "failed": "Không đạt",
+      "applied": "Đã áp dụng",
+      "rejected": "Đã từ chối",
+      "rolled_back": "Đã rollback"
+    },
+    "action": {
+      "write": "Ghi/sửa ghi chú",
+      "delete": "Xoá ghi chú"
+    },
+    "do": {
+      "test": "Chạy thử (sandbox)",
+      "approve": "Duyệt và áp dụng",
+      "reject": "Từ chối",
+      "rollback": "Rollback"
+    },
+    "check": {
+      "base_unchanged": "Ghi chú gốc chưa bị sửa",
+      "parses": "Đọc được frontmatter",
+      "no_secrets": "Không chứa bí mật",
+      "no_injection": "Không có câu lệnh chèn",
+      "no_regression": "Không làm hỏng ca đánh giá"
+    },
+    "report": {
+      "cases": "Ca đánh giá đạt: trước {{before}}, sau {{after}} / {{total}}"
+    },
+    "form": {
+      "title": "Tên đề xuất",
+      "path": "Ghi chú đích",
+      "action": "Hành động",
+      "body": "Nội dung mới (Markdown)",
+      "rationale": "Lý do",
+      "submit": "Tạo đề xuất"
+    },
+    "status": {
+      "enabled": "Tự học bật",
+      "level": "Mức",
+      "vault": "Vault là git",
+      "noGit": "Không: Eve One sẽ không ghi ký ức",
+      "engine": "Engine rút ký ức",
+      "sameEngine": "cùng engine của cuộc trò chuyện",
+      "idle": "Chờ cuộc trò chuyện im (phút)",
+      "counts": "Số liệu",
+      "countsValue": "{{memories}} ký ức, {{runs}} lượt chạy"
+    },
+    "yes": "Có",
+    "no": "Không",
+    "error": {
+      "load": "Không tải được dữ liệu tự học.",
+      "conflict": "Trạng thái đã thay đổi (ghi chú bị sửa ở nơi khác hoặc đề xuất không còn đạt). Tải lại để xem.",
+      "invalid": "Đề xuất không hợp lệ (đường dẫn, nội dung có bí mật, hoặc không thay đổi gì).",
+      "generic": "Thao tác không thành công."
+    }
+  }
+}

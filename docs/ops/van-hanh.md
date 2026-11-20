@@ -1,0 +1,152 @@
+# Sổ tay vận hành Eve (v0.0.0)
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Đối tượng | Chủ dự án, người vận hành máy chủ Eve |
+| Kiểm soát ISO/IEC 27001:2022 | A.5.37 Quy trình vận hành, A.8.13 Sao lưu, A.8.15–8.16 Nhật ký và giám sát, A.8.32 Quản lý thay đổi, A.5.24–5.26 Xử lý sự cố |
+| Giả định | Chạy bằng Docker Compose theo [huong-dan-trien-khai.md](../deploy/huong-dan-trien-khai.md), repo ở `/opt/brain-eve`, lệnh chạy trong `/opt/brain-eve/deploy` |
+
+## 1. Bản đồ tài liệu
+
+| Việc | Tài liệu |
+|---|---|
+| Cài đặt lần đầu, cấu hình `.env`, systemd | [deploy/huong-dan-trien-khai.md](../deploy/huong-dan-trien-khai.md) |
+| Đưa webhook ra internet (Cloudflare Tunnel) | [deploy/cloudflare-tunnel.md](../deploy/cloudflare-tunnel.md) |
+| Khoá chủ và sao lưu khoá | [security/khoa-chu-va-sao-luu.md](../security/khoa-chu-va-sao-luu.md) |
+| Sao lưu, đẩy ngoài site, khôi phục | [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) |
+| Tự học, đề xuất cải tiến | [tu-hoc.md](tu-hoc.md) |
+| Engines (Claude, OpenAI, Gemini, Ollama) | [engines/huong-dan-engines.md](../engines/huong-dan-engines.md) |
+| Công cụ, plugin, máy chủ MCP | [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
+| Nhắc hẹn, Kanban, Hộp thư, webhook | [jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) |
+| Kênh Telegram, Zalo, Messenger | [channels/huong-dan-kenh.md](../channels/huong-dan-kenh.md), [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md) |
+| Phát hành, kiểm thử chấp nhận | [release/v0.0.0.md](../release/v0.0.0.md) |
+
+## 2. Việc định kỳ
+
+| Tần suất | Việc | Lệnh / nơi xem | Đạt khi |
+|---|---|---|---|
+| Hằng ngày (tự động) | Sao lưu | `eve-backup.timer` | `journalctl -u eve-backup --since -1d` không có lỗi |
+| Hằng tuần | Trạng thái container | `docker compose ps` | `eve-server`, `eve-web` đều `healthy` |
+| Hằng tuần | Lỗi trong log | `docker compose logs --since 168h eve-server \| grep '"level": "ERROR"'` | Không có, hoặc đã hiểu nguyên nhân |
+| Hằng tuần | Đăng nhập lạ | `docker compose logs --since 168h eve-server \| grep auth.login` | Chỉ có lần đăng nhập của anh |
+| Hằng tuần | Bản cập nhật phụ thuộc | PR của Dependabot trên GitHub | Đã merge hoặc có lý do hoãn |
+| Hằng tháng (tự động) | Kiểm tra khôi phục | `eve-restore-test.timer` | `OK`; ghi bằng chứng theo [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) mục 6 |
+| Hằng tháng | Cập nhật Ubuntu trên VM | `sudo apt update && sudo apt upgrade` | Khởi động lại nếu có kernel mới |
+| Hằng tháng | Dọn evidence tự học | `docker compose exec -T eve-server eve learn prune` | Lệnh chạy xong |
+| 6 tháng | Xoay khoá chủ | Mục 4.2 | Đăng nhập, chat bình thường sau khi xoay |
+| 6 tháng | Rà sổ rủi ro, sổ tài sản | `docs/isms/` | Có PR cập nhật |
+| Sau mỗi lần cập nhật | Kiểm thử bảo mật hồi quy | `bash tests/security/eve062-vm-check.sh` | Mọi dòng `[DAT]`, dòng cuối `KET QUA: N dat, 0 loi` |
+
+## 3. Giám sát
+
+| Tín hiệu | Cách lấy | Ghi chú |
+|---|---|---|
+| Sống/chết | `curl -s http://127.0.0.1:8080/api/health` | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
+| Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
+| Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
+| Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
+
+## 4. Thao tác thường gặp
+
+### 4.1. Tài khoản
+
+| Việc | Lệnh |
+|---|---|
+| Mở khoá tài khoản | `docker compose run --rm eve-server eve owner unlock <user>` |
+| Đổi mật khẩu (đăng xuất mọi phiên) | `docker compose run --rm eve-server eve owner reset-password <user>` |
+| Cấp lại TOTP (mất điện thoại) | `docker compose run --rm eve-server eve owner reset-totp <user>` |
+
+### 4.2. Khoá chủ và bí mật
+
+> **Cảnh báo:** xoay khoá chủ ghi lại mọi bí mật. Sao lưu `volumes/keys` và `volumes/data` trước.
+> Sau khi xoay, sao lưu **khoá mới** ra nơi ngoại tuyến ngay; khoá cũ không giải mã được bản sao
+> lưu mới.
+
+```bash
+docker compose run --rm eve-server eve keys rotate
+docker compose run --rm eve-server eve secret list          # chỉ in tên, không in giá trị
+docker compose run --rm eve-server eve secret set engine.anthropic.api_key   # nhập ẩn
+```
+
+### 4.3. Kênh nhắn tin
+
+```bash
+docker compose run --rm eve-server eve channel list
+docker compose run --rm eve-server eve channel unpair telegram   # gỡ ngay tài khoản đã ghép
+```
+
+## 5. Cập nhật phiên bản và rollback
+
+### 5.1. Trước khi cập nhật
+
+| # | Kiểm tra | Lệnh |
+|---|---|---|
+| 1 | Đọc `CHANGELOG.md` của bản mới, nhất là mục migration và thay đổi hành vi | |
+| 2 | Ghi lại bản đang chạy | `git -C /opt/brain-eve rev-parse --short HEAD` và `curl -s http://127.0.0.1:8080/api/health` |
+| 3 | Ghi lại revision CSDL đang dùng (đích rollback cách B) | `docker compose run --rm eve-server eve db current` (ví dụ `0006_channels`) |
+| 4 | Sao lưu đầy đủ, **dừng dịch vụ trước** để CSDL nhất quán | Mục 5.2 bước 1–2 |
+
+### 5.2. Cập nhật
+
+> **Cảnh báo:** Eve ngừng phục vụ trong vài phút. Kênh nhắn tin sẽ nhận lại tin khi Eve chạy lại
+> (nền tảng tự gửi lại webhook trong một khoảng thời gian).
+
+```bash
+cd /opt/brain-eve/deploy
+docker compose down                                                     # 1. dừng
+sudo tar -C /opt/brain-eve/deploy -czf ~/eve-truoc-cap-nhat-$(date +%F).tgz volumes/data volumes/keys   # 2. sao lưu
+sudo chmod 600 ~/eve-truoc-cap-nhat-*.tgz
+git -C /opt/brain-eve fetch --tags && git -C /opt/brain-eve checkout eve-v0.0.0   # 3. lấy bản mới (tag)
+docker compose build                                                    # 4. build
+docker compose up -d                                                    # 5. chạy, tự "eve db upgrade"
+docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra
+bash /opt/brain-eve/tests/security/eve062-vm-check.sh                   # 7. kiểm thử hồi quy
+```
+
+### 5.3. Rollback
+
+Dùng khi bản mới lỗi chặn (không đăng nhập được, mất dữ liệu, lỗi bảo mật).
+
+**Cách A (an toàn nhất, khuyến nghị): trả lại dữ liệu từ bản sao lưu bước 5.2.2.**
+
+```bash
+cd /opt/brain-eve/deploy
+docker compose down
+git -C /opt/brain-eve checkout <commit-hoặc-tag-cũ-ở-5.1.2>
+sudo rm -rf volumes/data volumes/keys
+sudo tar -C /opt/brain-eve/deploy -xzf ~/eve-truoc-cap-nhat-<ngày>.tgz
+docker compose build && docker compose up -d
+```
+
+Mất các thay đổi làm sau khi cập nhật (chat, ghi chú mới). Ghi chú vault có thể lấy lại từ git
+history trong bản sao lưu mới nhất nếu cần.
+
+**Cách B: hạ CSDL bằng migration** (giữ dữ liệu mới; chỉ khi bản mới có migration và bản cũ
+không đọc được CSDL mới). Phải chạy bằng **image của bản mới** (nó biết cách hạ), rồi mới đổi mã:
+
+```bash
+docker compose down
+docker compose run --rm eve-server eve db downgrade <revision-của-bản-cũ>   # ví dụ 0006_channels
+git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker compose up -d
+```
+
+> **Cảnh báo:** hạ migration có thể xoá cột/bảng mà bản mới thêm vào, cùng dữ liệu trong đó.
+> Luôn làm bước sao lưu 5.2.2 trước. Nếu không chắc, dùng cách A.
+
+Sau rollback: chạy lại `eve062-vm-check.sh`, ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
+nguyên nhân, cách xử lý).
+
+## 6. Xử lý sự cố bảo mật
+
+| Tình huống | Làm ngay | Sau đó |
+|---|---|---|
+| Nghi lộ mật khẩu hoặc TOTP | `eve owner reset-password`, `eve owner reset-totp` (đăng xuất mọi phiên) | Xem log `auth.login` tìm IP lạ; đổi mật khẩu nơi khác nếu dùng chung |
+| Nghi lộ khoá API / token bot | Thu hồi khoá ở trang nhà cung cấp (Anthropic, BotFather, Zalo, Meta), rồi `eve secret set` khoá mới | Xem audit; ghi sự cố |
+| Người lạ điều khiển Eve qua kênh | `eve channel unpair <kênh>`; tắt kênh trên web | Đổi đường dẫn webhook (nút "Đổi đường dẫn"), ghép lại |
+| Nghi lộ token Cloudflare Tunnel | Xoay token trong Cloudflare Zero Trust, sửa `deploy/cloudflared.env` | `docker compose --profile tunnel up -d` |
+| Nghi lộ `master.key` | Xoay khoá chủ (mục 4.2) **và** thay mọi khoá API/token trong kho (kẻ gian có thể đã giải mã) | Kiểm tra bản sao lưu nào chứa khoá cũ |
+| Tự học ghi ký ức sai/độc | Web: Tự học và cải tiến > Hoàn tác; hoặc `eve brain history` rồi revert | Tắt tạm `EVE_LEARNING_ENABLED=false` nếu lặp lại |
+| Eve không khởi động | `docker compose logs eve-server`; xem bảng xử lý sự cố trong hướng dẫn triển khai mục 11 | Rollback mục 5.3 nếu do bản mới |
+
+Mọi sự cố bảo mật: ghi lại thời gian, dấu hiệu, việc đã làm vào một tệp mới trong
+`docs/isms/danh-gia/` (A.5.24–A.5.27). Báo lỗ hổng trong mã: theo [SECURITY.md](../../SECURITY.md).

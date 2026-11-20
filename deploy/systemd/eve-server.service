@@ -1,0 +1,35 @@
+# Alternative without Docker: run eve-server from a Python venv under a dedicated user.
+# Install steps are in docs/deploy/huong-dan-trien-khai.md (section "Chạy không dùng Docker").
+[Unit]
+Description=Eve server (venv)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=eve
+Group=eve
+WorkingDirectory=/var/lib/eve
+EnvironmentFile=/etc/eve/eve.env
+ExecStartPre=/opt/eve/bin/eve db upgrade
+ExecStart=/opt/eve/bin/eve serve
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/eve
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

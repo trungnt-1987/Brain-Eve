@@ -1,0 +1,263 @@
+{
+  "app": {
+    "name": "Eve One",
+    "tagline": "Your AI assistant and second brain"
+  },
+  "login": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "totp": "Two-factor code (6 digits)",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "error": {
+      "unauthenticated": "Wrong username, password or code.",
+      "account_locked": "Account locked after too many failed attempts. Try again in {{minutes}} min.",
+      "rate_limited": "Too many attempts. Please wait a moment.",
+      "csrf_origin": "This page was opened from an address that is not allowed.",
+      "generic": "Could not sign in. Please try again."
+    }
+  },
+  "home": {
+    "welcome": "Hello, {{username}}",
+    "logout": "Sign out"
+  },
+  "common": {
+    "loading": "Loading…",
+    "language": "Language"
+  },
+  "chat": {
+    "title": "Chat",
+    "new": "New chat",
+    "search": "Search history",
+    "results": "Search results",
+    "noResults": "Nothing found.",
+    "history": "Chat history",
+    "untitled": "(untitled)",
+    "delete": "Delete chat",
+    "confirmDelete": "Permanently delete \"{{title}}\" and all its messages?",
+    "engine": "Engine",
+    "notConfigured": "not configured",
+    "empty": "Send Eve One your first question.",
+    "input": "Type a message (Enter to send, Shift+Enter for a new line)",
+    "send": "Send",
+    "stop": "Stop",
+    "compacting": "Summarising older messages…",
+    "estimated": "estimated",
+    "status": {
+      "cancelled": "stopped",
+      "error": "error"
+    },
+    "connection": {
+      "connecting": "Connecting…",
+      "open": "Connected",
+      "closed": "Disconnected"
+    },
+    "error": {
+      "offline": "Not connected to the server yet. Please wait a moment.",
+      "engine_unavailable": "This engine has no API key or address configured.",
+      "engine_error": "The engine reported an error. Try again or pick another engine.",
+      "rate_limited": "Sending too fast. Please wait a moment.",
+      "busy": "Eve One is still answering. Press Stop first.",
+      "unauthenticated": "Your session ended. Please sign in again.",
+      "invalid_chat": "Invalid message (empty or too long)."
+    },
+    "toolMode": "Tool permission",
+    "toolModes": {
+      "off": "Tools off",
+      "readonly": "Read only",
+      "safe": "Safe (default)",
+      "full": "Full (ask each time)"
+    },
+    "toolUsed": "Tool \"{{name}}\"",
+    "toolStatus": {
+      "running": "running",
+      "ok": "done",
+      "error": "error",
+      "denied": "blocked",
+      "timeout": "timed out",
+      "cancelled": "cancelled"
+    },
+    "confirm": {
+      "title": "Allow Eve One to run \"{{name}}\"?",
+      "once": "Allow once",
+      "minutes": "Allow for {{count}} minutes",
+      "deny": "Deny"
+    }
+  },
+  "tools": {
+    "open": "Tools",
+    "title": "Tools",
+    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: always asks you first.",
+    "loadFailed": "Could not load tools.",
+    "name": "Name",
+    "source": "Source",
+    "level": "Level",
+    "enabled": "On",
+    "levelOf": "Level of {{name}}",
+    "enabledOf": "Enable {{name}}",
+    "levels": {
+      "readonly": "Read only",
+      "safe": "Safe",
+      "full": "Full"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "rescan": "Rescan plugin folder",
+      "none": "No plugins in the plugins folder.",
+      "enable": "Enable",
+      "approve": "Approve again and enable",
+      "disable": "Disable",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed. Continue?",
+      "status": {
+        "off": "off",
+        "on": "on",
+        "changed": "code changed, needs approval",
+        "invalid": "invalid"
+      }
+    },
+    "servers": {
+      "title": "External MCP servers",
+      "toolCount": "{{count}} tools",
+      "oauthOk": "OAuth connected",
+      "oauthNeeded": "OAuth sign-in needed",
+      "refresh": "Connect and list tools",
+      "connect": "Sign in with OAuth",
+      "delete": "Delete",
+      "confirmDelete": "Delete MCP server \"{{id}}\" and its OAuth tokens?",
+      "add": "Add MCP server",
+      "id": "Id (lowercase, digits, _)",
+      "name": "Display name",
+      "transport": "Transport",
+      "command": "Command",
+      "args": "Arguments (one per line)",
+      "env": "Environment (KEY=value, one per line)",
+      "headers": "Headers (Name: value, one per line)",
+      "defaultLevel": "Default tool level",
+      "trust": "Trust the server's readOnly/destructive hints",
+      "warning": "stdio commands run on the Eve One server. Environment values and headers are stored encrypted and never shown again.",
+      "save": "Save"
+    }
+  },
+  "brain": {
+    "title": "Second Brain",
+    "open": "Open Second Brain",
+    "back": "Back to home",
+    "tab": {
+      "notes": "Notes",
+      "graph": "Graph"
+    },
+    "search": "Search notes",
+    "empty": "No notes yet.",
+    "newPath": "New note, e.g. memory/preferences.md",
+    "create": "Create",
+    "body": "Markdown content",
+    "save": "Save",
+    "delete": "Delete",
+    "backlinks": "Linked from",
+    "pick": "Pick a note on the left.",
+    "saved": "Saved (new git commit).",
+    "unchanged": "No changes.",
+    "deleted": "Deleted (recoverable from git history).",
+    "error": {
+      "load": "Could not load the vault.",
+      "save": "Could not save the note.",
+      "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
+    },
+    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history."
+  },
+  "learning": {
+    "title": "Self-learning",
+    "open": "Learning and improvement",
+    "tab": {
+      "memories": "Learned memories",
+      "proposals": "Improvement proposals",
+      "status": "Status"
+    },
+    "memoriesHelp": "Eve One extracted these memories from conversations (Level 1). Each one is a git commit in the vault: edit, delete or undo it.",
+    "noMemories": "Nothing learned yet.",
+    "noProposals": "No proposals yet.",
+    "missing": "(file no longer in the vault)",
+    "body": "Memory text",
+    "confidence": "confidence {{value}}%",
+    "edit": "Edit",
+    "save": "Save",
+    "undo": "Undo",
+    "delete": "Delete",
+    "confirmDelete": "Delete memory \"{{title}}\"? Git history keeps the old version.",
+    "confirmApprove": "Apply this change to the real vault? Rollback can undo it.",
+    "saved": "Memory saved.",
+    "undone": "Undone (revert commit).",
+    "deleted": "Memory deleted.",
+    "created": "Proposal created. Press Test to check it in the sandbox.",
+    "category": {
+      "preference": "Preference",
+      "profile": "Profile",
+      "project": "Project",
+      "fact": "Fact",
+      "instruction": "Instruction"
+    },
+    "memoryStatus": {
+      "active": "new",
+      "edited": "edited",
+      "deleted": "deleted",
+      "reverted": "undone",
+      "missing": "file missing"
+    },
+    "proposalStatus": {
+      "draft": "Draft",
+      "passed": "Passed test",
+      "failed": "Failed",
+      "applied": "Applied",
+      "rejected": "Rejected",
+      "rolled_back": "Rolled back"
+    },
+    "action": {
+      "write": "Write or edit note",
+      "delete": "Delete note"
+    },
+    "do": {
+      "test": "Test (sandbox)",
+      "approve": "Approve and apply",
+      "reject": "Reject",
+      "rollback": "Roll back"
+    },
+    "check": {
+      "base_unchanged": "Original note unchanged",
+      "parses": "Frontmatter parses",
+      "no_secrets": "No secrets",
+      "no_injection": "No injected instructions",
+      "no_regression": "No evaluation regressions"
+    },
+    "report": {
+      "cases": "Evaluation cases passing: before {{before}}, after {{after}} / {{total}}"
+    },
+    "form": {
+      "title": "Proposal title",
+      "path": "Target note",
+      "action": "Action",
+      "body": "New content (Markdown)",
+      "rationale": "Reason",
+      "submit": "Create proposal"
+    },
+    "status": {
+      "enabled": "Learning enabled",
+      "level": "Level",
+      "vault": "Vault is git",
+      "noGit": "No: Eve One will not write memories",
+      "engine": "Extraction engine",
+      "sameEngine": "the conversation's own engine",
+      "idle": "Wait for idle conversation (minutes)",
+      "counts": "Counters",
+      "countsValue": "{{memories}} memories, {{runs}} runs"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "error": {
+      "load": "Could not load learning data.",
+      "conflict": "State changed (note edited elsewhere or proposal no longer passes). Reload to see it.",
+      "invalid": "Invalid proposal (path, contains a secret, or changes nothing).",
+      "generic": "The action failed."
+    }
+  }
+}
