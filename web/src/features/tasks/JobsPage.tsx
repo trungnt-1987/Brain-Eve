@@ -22,6 +22,7 @@ import {
   type Webhook,
   type WebhookSecret,
 } from './api';
+import { jobErrorMessage } from './errors';
 
 function useLocaleTime() {
   const { i18n } = useTranslation();
@@ -67,7 +68,7 @@ export function JobsPage() {
       await fn();
       setError(null);
     } catch (err) {
-      setError((err as Error).message);
+      setError(jobErrorMessage(err, t));
     }
     reload();
   }

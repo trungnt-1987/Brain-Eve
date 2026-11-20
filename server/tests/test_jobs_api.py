@@ -68,21 +68,57 @@ def test_job_lifecycle(client: TestClient, csrf: dict[str, str], state: AppState
 
 
 def test_job_validation_errors(client: TestClient, csrf: dict[str, str]) -> None:
+    """Each validation failure has its own stable code for the web UI to translate (N-2)."""
     past = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
-    bad = [
-        {"name": "x", "schedule": {"kind": "cron", "cron": "bad"}, "payload": "p"},
-        {"name": "x", "schedule": {"kind": "once", "run_at": past}, "payload": "p"},
-        {"name": "x", "schedule": {"kind": "interval", "interval_minutes": 1}, "payload": "p"},
-        {
-            "name": "x",
-            "schedule": {"kind": "cron", "cron": "* * * * *", "timezone": "X/Y"},
-            "payload": "p",
-        },
+    bad: list[tuple[dict[str, object], str, dict[str, object] | None]] = [
+        (
+            {"name": "x", "schedule": {"kind": "cron", "cron": "bad"}, "payload": "p"},
+            "invalid_cron",
+            None,
+        ),
+        (
+            {"name": "x", "schedule": {"kind": "once", "run_at": past}, "payload": "p"},
+            "run_at_in_past",
+            None,
+        ),
+        (
+            {"name": "x", "schedule": {"kind": "once"}, "payload": "p"},
+            "run_at_required",
+            None,
+        ),
+        (
+            {"name": "x", "schedule": {"kind": "interval", "interval_minutes": 1}, "payload": "p"},
+            "interval_out_of_range",
+            {"min": 5, "max": 44640},
+        ),
+        (
+            {
+                "name": "x",
+                "schedule": {"kind": "cron", "cron": "* * * * *", "timezone": "X/Y"},
+                "payload": "p",
+            },
+            "unknown_timezone",
+            None,
+        ),
+        (
+            {
+                "name": "x",
+                "schedule": {"kind": "cron", "cron": "0 8 * * *"},
+                "action": "prompt",
+                "engine": "nope",
+                "payload": "p",
+            },
+            "unknown_engine",
+            None,
+        ),
     ]
-    for body in bad:
+    for body, code, details in bad:
         response = client.post("/api/jobs", json=body, headers=csrf)
         assert response.status_code == 400, body
-        assert response.json()["error"]["code"] == "invalid_schedule"
+        error = response.json()["error"]
+        assert error["code"] == code, body
+        assert error.get("details") == details, body
+    assert client.get("/api/jobs").json() == []
 
 
 # -- kanban ----------------------------------------------------------------------------------

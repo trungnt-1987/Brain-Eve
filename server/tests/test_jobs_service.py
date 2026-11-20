@@ -12,7 +12,15 @@ import pytest
 from eve.core.errors import NotFoundError
 from eve.jobs.inbox import InboxView
 from eve.jobs.schedule import Schedule
-from eve.jobs.service import InvalidJobError, JobAction
+from eve.jobs.service import (
+    MAX_PAYLOAD,
+    InvalidJobError,
+    JobAction,
+    JobNameRequiredError,
+    JobTextLengthError,
+    TooManyJobsError,
+    UnknownEngineError,
+)
 from eve.state import AppState
 from tests.fakes import FakeEngine
 
@@ -35,14 +43,41 @@ def test_create_computes_next_run_and_audits(state: AppState) -> None:
 
 def test_validation(state: AppState) -> None:
     jobs = state.jobs.jobs
-    with pytest.raises(InvalidJobError):
+    with pytest.raises(JobNameRequiredError):
         jobs.create("  ", cron(), JobAction.REMIND, "x")
-    with pytest.raises(InvalidJobError):
-        jobs.create("a", cron(), JobAction.REMIND, "x" * 4001)
-    with pytest.raises(InvalidJobError):
+    with pytest.raises(JobTextLengthError) as exc_info:
+        jobs.create("a", cron(), JobAction.REMIND, "x" * (MAX_PAYLOAD + 1))
+    assert exc_info.value.details == {"max": MAX_PAYLOAD}
+    with pytest.raises(JobTextLengthError):
+        jobs.create("a", cron(), JobAction.REMIND, "   ")
+    with pytest.raises(UnknownEngineError):
         jobs.create("a", cron(), JobAction.PROMPT, "x", engine="nope")
     with pytest.raises(NotFoundError):
         jobs.get("missing")
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (JobNameRequiredError, "job_name_required"),
+        (JobTextLengthError, "job_text_length"),
+        (TooManyJobsError, "too_many_jobs"),
+        (UnknownEngineError, "unknown_engine"),
+    ],
+)
+def test_reasons_have_stable_codes(error: type[InvalidJobError], code: str) -> None:
+    """The web UI translates these codes; changing one is an API change (finding N-2)."""
+    assert error.code == code
+    assert issubclass(error, InvalidJobError)
+
+
+def test_job_limit(state: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("eve.jobs.service.MAX_JOBS", 1)
+    jobs = state.jobs.jobs
+    jobs.create("a", cron(), JobAction.REMIND, "x")
+    with pytest.raises(TooManyJobsError) as exc_info:
+        jobs.create("b", cron(), JobAction.REMIND, "x")
+    assert exc_info.value.details == {"max": 1}
 
 
 def test_reminder_lands_in_inbox_and_notifies(state: AppState) -> None:

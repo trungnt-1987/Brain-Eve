@@ -56,6 +56,11 @@ Docker Compose.
 - Ô tìm kiếm lịch sử chat tràn khỏi khung; ô bật/tắt kênh nằm lệch dòng; thanh tiêu đề chật trên
   điện thoại; thêm viền focus khi dùng bàn phím.
 - Xoá ghi chú Second Brain nay hỏi xác nhận như xoá chat và nhắc hẹn.
+- Lỗi kiểm tra dữ liệu nhắc hẹn hiện bằng tiếng Việt thay vì câu tiếng Anh của API (phát hiện N-2,
+  kiểm thử chấp nhận trên VM). API trả mã lỗi riêng cho từng lý do (`run_at_in_past`,
+  `run_at_required`, `invalid_cron`, `interval_out_of_range`, `unknown_timezone`,
+  `unknown_schedule_kind`, `unknown_engine`, `job_name_required`, `job_text_length`,
+  `too_many_jobs`) thay cho `invalid_schedule`/`invalid_job`; giới hạn số nằm trong `error.details`.
 
 ### Giới hạn đã biết
 

@@ -13,12 +13,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly retryAfter: number | null;
+  /** `error.details` from the API envelope, e.g. limits used to fill a translated message. */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, retryAfter: number | null) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryAfter: number | null,
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.retryAfter = retryAfter;
+    this.details = details;
   }
 }
 
@@ -41,15 +50,19 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   if (!response.ok) {
     let code = 'http_error';
     let message = response.statusText;
+    let details: Record<string, unknown> = {};
     try {
-      const data = (await response.json()) as { error?: { code?: string; message?: string } };
+      const data = (await response.json()) as {
+        error?: { code?: string; message?: string; details?: Record<string, unknown> };
+      };
       code = data.error?.code ?? code;
       message = data.error?.message ?? message;
+      details = data.error?.details ?? details;
     } catch {
       // body was not JSON; keep the defaults
     }
     const retry = response.headers.get('Retry-After');
-    throw new ApiError(response.status, code, message, retry ? Number(retry) : null);
+    throw new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

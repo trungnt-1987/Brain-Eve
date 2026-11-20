@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import '../features/channels/i18n';
 import '../features/tasks/i18n';
-import i18n from './index';
+import { JOB_ERROR_CODES } from '../features/tasks/errors';
+import i18n, { LANGUAGES } from './index';
 import en from './en.json';
 import vi from './vi.json';
 
@@ -22,6 +23,15 @@ describe('translations', () => {
   it('feature bundles (tasks, channels) also have the same keys in vi and en', () => {
     const store = (lng: string) => i18n.getResourceBundle(lng, 'translation') as object;
     expect(keys(store('en')).sort()).toEqual(keys(store('vi')).sort());
+  });
+
+  it('every language pack has a bundle and every job error code', () => {
+    expect(Object.keys(i18n.store.data).sort()).toEqual([...LANGUAGES].sort());
+    for (const lng of LANGUAGES) {
+      const errors = (i18n.getResourceBundle(lng, 'translation') as { tasks: { jobs: { errors: object } } }).tasks
+        .jobs.errors;
+      expect(Object.keys(errors).sort(), lng).toEqual([...JOB_ERROR_CODES].sort());
+    }
   });
 
   it('sets <html lang> from the current language (WCAG 3.1.1)', () => {
