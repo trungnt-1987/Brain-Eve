@@ -398,6 +398,14 @@ class ChatService:
                 or 0
             )
 
+    def _mark_untrusted(self, conversation_id: str) -> None:
+        with self._db.session() as session:
+            session.execute(
+                update(Conversation)
+                .where(Conversation.id == conversation_id)
+                .values(untrusted=True)
+            )
+
     async def reply(
         self,
         user_id: int,
@@ -429,6 +437,10 @@ class ChatService:
         conv, user_message_id, history = await asyncio.to_thread(
             self._begin_turn, user_id, conversation_id, content, engine, model
         )
+        if (actor or "").startswith("channel:"):
+            # Text from a messaging channel may be forwarded third-party content: mark the
+            # chat at once, so it stays guarded if the owner continues it on the web (SR-01).
+            await asyncio.to_thread(self._mark_untrusted, conv.id)
         yield {
             "type": "start",
             "conversation_id": conv.id,

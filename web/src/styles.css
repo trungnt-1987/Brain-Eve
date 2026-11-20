@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Ngô Thành Trung and Brain Eve contributors */
 :root {
   --bg: #f6f7fb;
   --fg: #1c1f2a;
@@ -59,8 +61,21 @@ header .tagline { color: var(--muted); flex: 1; font-size: 0.9rem; }
 form { display: grid; gap: 16px; }
 
 label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+/* A checkbox or radio sits on the same line as its text (EVE-053). */
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+}
+/* Visible keyboard focus everywhere (WCAG 2.1 SC 2.4.7). */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-input, select {
+input, select, textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
   font: inherit;
   padding: 10px 12px;
   border: 1px solid var(--border);
@@ -162,6 +177,9 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 
 @media (max-width: 720px) {
   .chat { grid-template-columns: 1fr; }
+  /* Phone: greeting on its own line, action buttons wrap below it (EVE-053). */
+  .home-bar { flex-wrap: wrap; }
+  .home-bar h1 { flex-basis: 100%; }
   .msg { max-width: 100%; }
 }
 

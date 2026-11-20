@@ -8,7 +8,10 @@ Order of checks for one call, all in code:
 2. its level (after the owner's override) is allowed in the turn's mode;
 3. the secret guard accepts its arguments (MCP-08);
 4. a ``full`` tool waits for the owner's confirmation, unless a short grant for this tool in
-   this chat is still running (MCP-03);
+   this chat is still running (MCP-03). So does an ``egress`` tool (``web_fetch``) once the
+   chat has seen untrusted output, or when the chat comes from a messaging channel, where
+   forwarded text is untrusted from the start (SR-01: prompt injection must not be able to
+   send what the model has read to an attacker's address without the owner seeing it);
 5. it runs with a timeout; output is scrubbed and large output is shrunk (MCP-06);
 6. one audit event is written whatever happened (MCP-04). Arguments are never written to the
    audit log or the application log: they may hold personal data.
@@ -24,8 +27,9 @@ import uuid
 from dataclasses import replace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from eve.chat.models import Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.engines.base import ToolCall, ToolSpec
@@ -51,6 +55,7 @@ from eve.security.audit import AuditLog
 logger = logging.getLogger("eve.mcp.hub")
 
 PREVIEW_CHARS = 1500
+MAX_TAINTED = 5000  # in-memory cache of conversations known to hold untrusted content
 
 
 class InvalidToolError(EveError):
@@ -91,6 +96,7 @@ class McpHub:
         self._builtin: dict[str, Tool] = {}
         self._providers: list[ToolProvider] = []
         self._grants: dict[tuple[str, str], float] = {}
+        self._tainted: dict[str, None] = {}  # cache of tainted conversation ids (LRU order)
         self.register(results.tool())
 
     # -- registration ------------------------------------------------------------------------
@@ -200,6 +206,47 @@ class McpHub:
             for key in [k for k in self._grants if k[0] == conversation_id]:
                 del self._grants[key]
 
+    # -- untrusted content (SR-01) ------------------------------------------------------------
+
+    def tainted(self, ctx: ToolContext) -> bool:
+        """Whether this chat may hold instructions planted by a third party.
+
+        True for messaging channels (forwarded text is untrusted from the start) and for any
+        chat that has run a tool with untrusted output. Stored on the conversation row so it
+        survives restarts and follows the chat from a channel into the web app.
+        """
+        if (ctx.actor or "").startswith("channel:"):
+            self._taint(ctx)
+            return True
+        if not ctx.conversation_id:
+            return False
+        if ctx.conversation_id in self._tainted:
+            return True
+        with self._db.session() as session:
+            flag = session.scalar(
+                select(Conversation.untrusted).where(Conversation.id == ctx.conversation_id)
+            )
+        if flag:
+            self._remember(ctx.conversation_id)
+        return bool(flag)
+
+    def _remember(self, conversation_id: str) -> None:
+        self._tainted.pop(conversation_id, None)
+        self._tainted[conversation_id] = None
+        while len(self._tainted) > MAX_TAINTED:
+            del self._tainted[next(iter(self._tainted))]
+
+    def _taint(self, ctx: ToolContext) -> None:
+        if not ctx.conversation_id or ctx.conversation_id in self._tainted:
+            return
+        self._remember(ctx.conversation_id)
+        with self._db.session() as session:
+            session.execute(
+                update(Conversation)
+                .where(Conversation.id == ctx.conversation_id)
+                .values(untrusted=True)
+            )
+
     # -- calls -------------------------------------------------------------------------------
 
     def _audit_call(self, ctx: ToolContext, tool: Tool | None, name: str, outcome: Outcome) -> None:
@@ -257,11 +304,21 @@ class McpHub:
         reason = self.guard.check_arguments(call.arguments, tool.path_args)
         if reason:
             return finish("denied", f"Blocked by the secret guard: {reason}.")
-        if tool.level is Level.FULL and not self._granted(ctx, tool.name):
-            decision = await self._ask(tool, call, confirm)
+        guarded_egress = tool.egress and await asyncio.to_thread(self.tainted, ctx)
+        # A guarded egress call is asked every time and never granted for minutes: the
+        # owner approves one address, not the tool (SR-01 re-test, bypass 2).
+        if guarded_egress or (tool.level is Level.FULL and not self._granted(ctx, tool.name)):
+            decision = await self._ask(tool, call, confirm, untrusted=guarded_egress)
             if not decision.approved:
+                if guarded_egress and confirm is None:
+                    return finish(
+                        "denied",
+                        f"Tool {call.name!r} can send data out and this chat holds untrusted "
+                        "content, so it needs the owner's confirmation in the Eve web app.",
+                    )
                 return finish("denied", "The owner did not approve this action.")
-            self.grant(ctx, tool.name, decision.minutes)
+            if not guarded_egress:
+                self.grant(ctx, tool.name, decision.minutes)
         try:
             raw = await asyncio.wait_for(tool.handler(call.arguments, ctx), self.timeout)
         except TimeoutError:
@@ -271,23 +328,36 @@ class McpHub:
         except Exception:
             logger.exception("tool crashed", extra={"tool": call.name})
             return finish("error", f"Tool {call.name!r} failed unexpectedly.")
+        finally:
+            # Error text from a third party reaches the model too (bypass 1).
+            if tool.untrusted_output:
+                await asyncio.to_thread(self._taint, ctx)
         text = self.guard.scrub(raw if isinstance(raw, str) else str(raw))
         text, ref = await asyncio.to_thread(
             self.results.shrink, text, tool=tool.name, conversation_id=ctx.conversation_id
         )
         return finish("ok", text, ref)
 
-    async def _ask(self, tool: Tool, call: ToolCall, confirm: Confirmer | None) -> ConfirmDecision:
+    async def _ask(
+        self, tool: Tool, call: ToolCall, confirm: Confirmer | None, *, untrusted: bool = False
+    ) -> ConfirmDecision:
         if confirm is None:
             return ConfirmDecision(approved=False)
+        description = tool.description[:500]
+        if untrusted:
+            description = (
+                "This chat has read web or external content that may contain hidden "
+                "instructions. Check that the address below is one you expect before allowing. "
+                + description
+            )[:700]
         request = ConfirmRequest(
             id=uuid.uuid4().hex,
             tool=tool.name,
-            description=tool.description[:500],
+            description=description,
             level=tool.level,
             source=tool.source,
             arguments=preview_arguments(call.arguments),
-            max_grant_minutes=self.grant_max_minutes,
+            max_grant_minutes=0 if untrusted else self.grant_max_minutes,  # no timed grant
         )
         try:
             return await asyncio.wait_for(confirm(request), self.confirm_timeout)

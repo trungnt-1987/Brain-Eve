@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -24,6 +24,9 @@ class Conversation(Base):
     model: Mapped[str | None] = mapped_column(String(128), default=None)
     summary: Mapped[str | None] = mapped_column(Text, default=None)
     summary_through_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Set once the chat has read web/external content or came from a messaging channel;
+    # from then on tools that send data out need the owner's confirmation (SR-01).
+    untrusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 

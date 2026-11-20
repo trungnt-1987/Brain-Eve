@@ -163,7 +163,8 @@
       "load": "Không tải được vault.",
       "save": "Không lưu được ghi chú.",
       "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
-    }
+    },
+    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git."
   },
   "learning": {
     "title": "Tự học",

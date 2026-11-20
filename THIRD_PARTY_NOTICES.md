@@ -11,7 +11,7 @@ removed. Per-file details are recorded in `REUSED-CODE.md`.
 
 | # | Work | License | Full text | Used in Brain Eve | Status |
 |---|------|---------|-----------|-------------------|--------|
-| 1 | Base project from which Brain Eve was derived (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | Candidate modules listed in `REUSED-CODE.md` section 3 | No code copied yet. Removed if no module is approved |
+| 1 | Base project from which Brain Eve was derived (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | Reference only (behaviour), see `REUSED-CODE.md` | No code copied in v0.0.0 (ADR 0003, decision N11: everything rewritten). Kept as acknowledgement pending the owner's decision D1 (`docs/isms/danh-gia/2026-11-19-ra-soat-license-v0.0.0.md`) |
 | 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
 
 ## Notes
@@ -31,3 +31,8 @@ removed. Per-file details are recorded in `REUSED-CODE.md`.
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,
   WTFPL OR MIT). CI checks their licenses; the sidecar image keeps each
   package's own license file under `node_modules/`.
+- Docker images (not part of this repository) also contain operating-system
+  packages under their own licenses, e.g. `git` (GPL-2.0, run as a separate
+  program) in the server image. If images are ever published, the matching
+  source offer must be published with them (see the M8 license review).
+- `certifi` (MPL-2.0) is a runtime dependency used unmodified.

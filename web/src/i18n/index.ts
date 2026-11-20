@@ -37,6 +37,9 @@ void i18n.use(initReactI18next).init({
   returnNull: false,
 });
 
+// Keep <html lang> in step with the UI language, also for a language restored from storage
+// on load (WCAG 2.1 SC 3.1.1: screen readers pick the voice from it).
+document.documentElement.lang = i18n.language;
 i18n.on('languageChanged', (lng) => {
   document.documentElement.lang = lng;
 });

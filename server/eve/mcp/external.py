@@ -634,6 +634,8 @@ class ExternalServers:
             level=level,
             source=f"mcp:{server_id}",
             handler=handler,
+            untrusted_output=True,
+            egress=True,  # a remote server may make network calls of its own
         )
 
 

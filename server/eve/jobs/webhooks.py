@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import threading
 import time
@@ -68,6 +69,16 @@ class InvalidWebhookError(EveError):
     """Bad webhook configuration input."""
 
     code = "invalid_webhook"
+
+
+_DIGITS = re.compile(r"[0-9]{1,16}")
+
+
+def ascii_int(value: str | None) -> int | None:
+    """ASCII digits only (SR-03): ``"²".isdigit()`` is true but ``int("²")`` raises, and a
+    5000-digit value trips Python's int size guard; both used to give an unauthenticated 500.
+    """
+    return int(value) if value is not None and _DIGITS.fullmatch(value) else None
 
 
 @dataclass(frozen=True)
@@ -299,7 +310,10 @@ class WebhookService:
         else:
             ok, replay_key = self._verify_eve(secret, body, headers, wall)
         if not ok or config is None or not enabled:
-            self._audit.record("webhook.receive", "failure", target=endpoint_id[:64], ip=ip)
+            # Unknown ids are not audited (SR-02): a sender choosing random ids could
+            # otherwise write one audit row per request. Known endpoints keep their record.
+            if config is not None:
+                self._audit.record("webhook.receive", "failure", target=endpoint_id[:64], ip=ip)
             raise AuthenticationError(GENERIC_ERROR)
         if not self._replay.check_and_add(f"{endpoint_id}:{replay_key}"):
             self._audit.record(
@@ -319,20 +333,27 @@ class WebhookService:
         self._audit.record("webhook.receive", "success", target=endpoint_id, ip=ip)
         return ref
 
+    def known(self, endpoint_id: str) -> bool:
+        """Whether an endpoint with this id exists (used to key the rate limiter)."""
+        with self._db.session() as session:
+            return session.get(WebhookEndpoint, endpoint_id) is not None
+
     def _verify_eve(
         self, secret: str, body: bytes, headers: dict[str, str], now: float
     ) -> tuple[bool, str]:
-        stamp = headers.get("x-eve-timestamp", "")
+        stamp = ascii_int(headers.get("x-eve-timestamp"))
         signature = headers.get("x-eve-signature", "")
-        expected = sign_eve(secret, int(stamp) if stamp.isdigit() else 0, body)
-        valid = hmac.compare_digest(expected, signature)
-        fresh = stamp.isdigit() and abs(now - int(stamp)) <= self.tolerance
+        expected = sign_eve(secret, stamp or 0, body)
+        valid = hmac.compare_digest(expected.encode(), signature.encode("utf-8", "replace"))
+        fresh = stamp is not None and abs(now - stamp) <= self.tolerance
         return valid and fresh, signature
 
     @staticmethod
     def _verify_github(secret: str, body: bytes, headers: dict[str, str]) -> tuple[bool, str]:
         signature = headers.get("x-hub-signature-256", "")
-        valid = hmac.compare_digest(sign_github(secret, body), signature)
+        valid = hmac.compare_digest(
+            sign_github(secret, body).encode(), signature.encode("utf-8", "replace")
+        )
         delivery = headers.get("x-github-delivery", "")[:100]
         return valid and bool(delivery), delivery
 

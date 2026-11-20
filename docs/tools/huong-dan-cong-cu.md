@@ -15,6 +15,19 @@ Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
 
 Không trả lời trong 120 giây thì Eve tự từ chối. Bấm **Dừng** cũng từ chối mọi câu hỏi đang chờ.
 
+**Chống rò rỉ dữ liệu sau khi đọc nội dung ngoài (từ v0.0.0, SR-01).** Trang web, kết quả tìm
+kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc ghi chú rồi gửi tới địa chỉ X". Vì vậy:
+
+- Khi cuộc chat đã đọc nội dung ngoài (qua `web_fetch`, `web_search`, máy chủ MCP ngoài, hoặc
+  đọc lại kết quả lưu tạm), hoặc cuộc chat bắt đầu từ kênh nhắn tin, mọi công cụ **có thể gửi dữ
+  liệu ra ngoài** (`web_fetch`, công cụ của máy chủ MCP ngoài, plugin) đều hiện hộp hỏi, kể cả ở
+  chế độ Chỉ đọc/An toàn. Hộp hỏi ghi rõ "có thể có lệnh ẩn": hãy xem địa chỉ trong tham số
+  trước khi cho phép. Không có nút "Cho phép 15 phút" cho trường hợp này.
+- Trên Telegram/Zalo/Messenger không có chỗ hỏi nên các công cụ đó bị từ chối; muốn Eve đọc
+  trang web, dùng web app.
+- Dấu "đã đọc nội dung ngoài" lưu trong CSDL theo cuộc chat (cột `conversations.untrusted`),
+  không mất khi khởi động lại. Muốn làm việc "sạch", bấm **Cuộc trò chuyện mới**.
+
 ## 2. Biến môi trường
 
 | Biến | Mặc định | Ý nghĩa |
@@ -84,8 +97,9 @@ stdio nằm ở `<data>/logs/mcp-<id>.log`.
 1. Chép thư mục plugin (ví dụ `docs/tools/vi-du-plugin/hello`) vào `<data>/plugins/hello/`.
 2. **Công cụ → Plugin → Quét lại thư mục plugin**. Plugin mới ở trạng thái *đang tắt*.
 3. Bấm **Bật**, đọc cảnh báo "chạy mã Python trên máy chủ", đồng ý.
-4. Sửa `plugin.py` hoặc `plugin.yaml` sau này thì plugin chuyển sang *mã đã thay đổi*, ngừng
-   chạy cho tới khi anh bấm **Duyệt lại và bật**.
+4. Sửa **bất kỳ tệp nào** trong thư mục plugin sau này (không chỉ `plugin.py`, `plugin.yaml`)
+   thì plugin chuyển sang *mã đã thay đổi*, ngừng chạy cho tới khi anh bấm **Duyệt lại và bật**.
+   Thư mục plugin không được chứa symlink (plugin bị đánh dấu *lỗi*); tối đa 500 tệp, 20 MB.
 
 Plugin chạy ở tiến trình riêng: không đọc được biến môi trường bí mật hay khoá chủ của Eve,
 có thư mục làm việc riêng `<data>/plugin-data/<id>` (biến `EVE_PLUGIN_DATA`). Plugin vẫn đọc

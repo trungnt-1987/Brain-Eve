@@ -127,4 +127,5 @@ class ResultStore:
             level=Level.READONLY,
             source="builtin",
             handler=handler,
+            untrusted_output=True,  # may re-read a stored web page (bypass 4)
         )

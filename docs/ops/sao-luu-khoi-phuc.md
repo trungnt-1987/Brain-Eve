@@ -59,6 +59,15 @@ Kiểm tra: `ls -l volumes/backups` thấy một tệp `.tar.gz`, quyền `-rw--
 
 [Khuyến nghị] dùng khi máy chủ Eve và Synology cùng LAN.
 
+> **Cảnh báo (SR-06, rà soát M8):** bản sao lưu tại chỗ **chưa mã hoá**. Trong đó có `eve.db`
+> (lịch sử chat là văn bản thường, chỉ khoá API/token được mã hoá Fernet) và toàn bộ vault.
+> NFS với `Security = sys` truyền dữ liệu không mã hoá và chỉ tin theo IP, nên ai đọc được
+> shared folder hoặc nghe được đường mạng giữa VM và NAS đều đọc được mọi cuộc trò chuyện.
+> Chỉ dùng bước này khi: VM và NAS cùng VLAN quản trị (không chung VLAN người dùng/khách),
+> shared folder chỉ cấp cho IP máy chủ Eve, và tài khoản DSM có 2FA. Nếu không đáp ứng được,
+> bỏ bước 2 và chỉ đẩy qua remote `crypt` ở bước 3 (mã hoá trước khi rời máy chủ), hoặc dùng
+> NFS với `Security = krb5p` (cần Kerberos). Mã hoá bản sao lưu tại chỗ là việc của v0.1.
+
 1. DSM: **Control Panel > Shared Folder > Create**: tên `eve-backup`, bật **Enable data checksum**
    (nếu volume là Btrfs). Không bật quyền cho `guest`.
 2. DSM: **Control Panel > File Services > NFS**: bật NFS (NFSv4.1).

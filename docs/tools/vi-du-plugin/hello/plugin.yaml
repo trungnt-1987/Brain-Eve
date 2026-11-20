@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 # Plugin mẫu cho Eve (EVE-027). Chép cả thư mục "hello" vào <data_dir>/plugins/
 # rồi bật trong giao diện: Công cụ -> Plugin -> Bật.
 id: hello

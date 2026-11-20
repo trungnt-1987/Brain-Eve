@@ -102,6 +102,8 @@ export function BrainPage() {
 
   async function remove() {
     if (!current) return;
+    // Same safeguard as chats and reminders; git history still keeps the old version.
+    if (!window.confirm(t('brain.confirmDelete', { path: current.path }))) return;
     await deleteNote(current.path);
     setCurrent(null);
     setMessage(t('brain.deleted'));

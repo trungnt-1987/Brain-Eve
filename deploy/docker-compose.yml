@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
 # Eve stack for a single host (test VM or home server).
 # Usage (from this folder): see docs/deploy/huong-dan-trien-khai.md
 name: eve
