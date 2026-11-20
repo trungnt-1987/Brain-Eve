@@ -3,10 +3,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Ngày | 20/11/2026, 10:30–11:10 (Asia/Ho_Chi_Minh) |
-| Bản kiểm thử | Lần 1: `eve-dev` tại `ab3850f` (merge PR #17; so với `876957d` chỉ khác tài liệu giấy phép). Lần 2 (kiểm thử lại): `7713ded`, bản phát hành, gồm thêm PR #18 (sửa N-2) và PR #19 (biên bản này), xem mục 7 |
+| Bản kiểm thử | Lần 1: `eve-dev` tại `ab3850f` (merge PR #17; so với `876957d` chỉ khác tài liệu giấy phép). Lần 2: `7713ded`, gồm thêm PR #18 (sửa N-2) và PR #19 (biên bản này), xem mục 7. Lần 3: `24f71fc`, **bản phát hành** (tag `eve-v0.0.0` trên merge commit `5feee48`, cùng nội dung), gồm thêm PR #21 và PR #22 (MIT, tên Eve One), xem mục 8 |
 | Căn cứ | [docs/release/v0.0.0.md](../../release/v0.0.0.md) mục 6; ISO/IEC 27001:2022 A.8.29 (kiểm thử bảo mật), A.8.32 (quản lý thay đổi), A.8.13 (sao lưu) |
 | Người thực hiện | Chủ dự án (thao tác trên VM và trình duyệt), Claude (hướng dẫn từng bước, phân tích kết quả) |
-| Kết luận | **Đạt, không có lỗi chặn phát hành, cả trên `ab3850f` và bản phát hành `7713ded`.** 2 hạng mục hoãn có lý do (chat thật, điện thoại thật), 3 lỗi nhỏ ghi nhận, N-2 đã sửa và kiểm chứng |
+| Kết luận | **Đạt, không có lỗi chặn phát hành, trên cả `ab3850f`, `7713ded` và bản phát hành `24f71fc`.** 2 hạng mục hoãn có lý do (chat thật, điện thoại thật), 3 lỗi nhỏ ghi nhận, N-2 đã sửa và kiểm chứng |
 
 ## 1. Môi trường
 
@@ -89,3 +89,28 @@ rollback.
 
 Không kiểm lại ghi chú, sao lưu và khôi phục: PR #18 chỉ đổi phần nhắc hẹn và cũng không có
 migration. CI trên `7713ded` đạt 20/20 check, gồm E2E Playwright.
+
+## 8. Kiểm tra nhanh trên bản phát hành `24f71fc` (20/11/2026, 12:35–12:40)
+
+Sau lần 2, `eve-dev` nhận PR #21 (mục 7 của biên bản này) và PR #22 (ADR 0011: giấy phép MIT, tên
+hiển thị "Eve One"). PR #22 chỉ đổi chuỗi hiển thị, header SPDX và metadata, không có migration
+và không đổi `.env`, nên chỉ kiểm tra nhanh.
+
+| Bước | Việc | Kết quả |
+|---|---|---|
+| K.1 | `git pull --ff-only` | `7713ded..24f71fc` fast-forward, 259 tệp, có `docs/adr/0011-giay-phep-mit-va-ten-eve-one.md` |
+| K.2 | `docker compose build && docker compose up -d` | 2 image build xong; `eve-server` `healthy` sau 6,7 s; `eve-web` `healthy` (script kiểm ở bước 0) |
+| K.3 | `bash tests/security/eve062-vm-check.sh` | **38 đạt, 0 lỗi**. Log `~/eve062-20261120-123642.log`. Đăng nhập bằng mục TOTP đăng ký từ trước vẫn đạt (200), dù nhà phát hành đã đổi thành "Eve One" |
+| K.4 | Giao diện web sau Ctrl+F5 | Đầu trang hiện **"Eve One"**; khung chat trống hiện "Hãy gửi câu hỏi đầu tiên cho Eve One."; dữ liệu cũ (Hộp thư, phiên) còn nguyên |
+
+CI trên `24f71fc` đạt 21/21 check, gồm E2E Playwright và build image Docker.
+
+## 9. Phát hành
+
+| Mục | Giá trị |
+|---|---|
+| PR | #20 "Release v0.0.0" (`eve-dev` → `eve`), chủ dự án merge lúc 15:08 ngày 20/11/2026 |
+| Commit merge trên `eve` | `5feee48`, nội dung giống hệt `24f71fc` (đã đối chiếu: chênh lệch 0 dòng) |
+| Tag | `eve-v0.0.0` → `5feee48`, tạo qua GitHub Release (giao diện web; VM chỉ có deploy key chỉ đọc) |
+| Release | "Eve One v0.0.0", Latest, không phải pre-release, đăng lúc 15:16 ngày 20/11/2026 |
+
