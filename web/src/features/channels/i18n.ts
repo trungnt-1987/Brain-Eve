@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Strings for the channels feature, kept beside the feature so other features can add theirs
 // without editing the shared language files.
 import i18n from '../../i18n';
@@ -8,7 +8,7 @@ const vi = {
   channels: {
     open: 'Kênh',
     title: 'Kênh nhắn tin',
-    help: 'Eve chỉ trả lời tài khoản đã ghép. Token nhập trên máy chủ bằng lệnh eve secret set, không nhập ở đây.',
+    help: 'Eve One chỉ trả lời tài khoản đã ghép. Token nhập trên máy chủ bằng lệnh eve secret set, không nhập ở đây.',
     loadFailed: 'Không tải được danh sách kênh.',
     on: 'Bật',
     off: 'Tắt',
@@ -37,7 +37,7 @@ const vi = {
     pair: 'Lấy mã ghép',
     pairHint: 'Trong 10 phút, gửi đúng dòng này cho bot:',
     unpair: 'Gỡ ghép',
-    unpairConfirm: 'Gỡ tài khoản đã ghép khỏi kênh {{label}}? Eve sẽ ngừng trả lời trên kênh này.',
+    unpairConfirm: 'Gỡ tài khoản đã ghép khỏi kênh {{label}}? Eve One sẽ ngừng trả lời trên kênh này.',
     webhook: 'Đăng ký webhook',
     webhookUrl: 'Địa chỉ webhook',
     noPublicUrl: 'Chưa đặt EVE_PUBLIC_URL',
@@ -51,7 +51,7 @@ const en = {
   channels: {
     open: 'Channels',
     title: 'Messaging channels',
-    help: 'Eve answers only the paired account. Tokens are set on the server with eve secret set, never here.',
+    help: 'Eve One answers only the paired account. Tokens are set on the server with eve secret set, never here.',
     loadFailed: 'Could not load channels.',
     on: 'On',
     off: 'Off',
@@ -80,7 +80,7 @@ const en = {
     pair: 'Get pairing code',
     pairHint: 'Within 10 minutes, send exactly this line to the bot:',
     unpair: 'Unpair',
-    unpairConfirm: 'Remove the paired account from {{label}}? Eve stops answering on this channel.',
+    unpairConfirm: 'Remove the paired account from {{label}}? Eve One stops answering on this channel.',
     webhook: 'Register webhook',
     webhookUrl: 'Webhook URL',
     noPublicUrl: 'EVE_PUBLIC_URL is not set',

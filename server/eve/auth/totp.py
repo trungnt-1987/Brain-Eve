@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Time-based one-time passwords, RFC 6238 (SEC-02)."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import time
 
 import pyotp
 
-ISSUER = "Eve"
+ISSUER = "Eve One"
 PERIOD = 30
 DIGITS = 6
 VALID_WINDOW = 1  # accept the previous and next 30 s step for clock drift

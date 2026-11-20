@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
 import { expectAccessibleBasics, openEnglish, watchErrors } from './helpers';
@@ -43,7 +43,7 @@ test('chat: stream an answer, find it in history search, delete the conversation
 
   // A new chat starts empty; the old one is still listed.
   await page.getByRole('button', { name: 'New chat' }).click();
-  await expect(chat.getByText('Send Eve your first question.')).toBeVisible();
+  await expect(chat.getByText('Send Eve One your first question.')).toBeVisible();
 
   page.once('dialog', (d) => void d.accept());
   await history.getByRole('button', { name: 'Delete chat' }).first().click();

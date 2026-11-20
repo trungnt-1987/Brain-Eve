@@ -1,6 +1,6 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
-"""Every Python file written for Eve carries the Apache-2.0 SPDX header."""
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Every Python file written for Eve carries the MIT SPDX header."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
-HEADER = "# SPDX-License-Identifier: Apache-2.0"
+HEADER = "# SPDX-License-Identifier: MIT"
 EXCLUDED_PARTS = {".venv", "venv", "build", "dist", ".mypy_cache", ".pytest_cache"}
 
 

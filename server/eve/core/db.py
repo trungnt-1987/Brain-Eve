@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Database engine, sessions and declarative base (SQLAlchemy 2).
 
 SQLite is the v0 store. Everything goes through the ORM and Alembic so that moving to

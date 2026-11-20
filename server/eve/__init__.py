@@ -1,6 +1,6 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
-"""Brain Eve: a self-hosted AI assistant and second brain."""
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Eve One: a self-hosted AI assistant and second brain."""
 
 __all__ = ["__version__"]
 

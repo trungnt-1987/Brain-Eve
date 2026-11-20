@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve server image. Build context: repository root (see deploy/docker-compose.yml).
 
 FROM python:3.12-slim-bookworm AS build
@@ -15,8 +15,8 @@ RUN python -m venv /opt/eve \
  && /opt/eve/bin/pip install "./server${EVE_EXTRAS:+[$EVE_EXTRAS]}"
 
 FROM python:3.12-slim-bookworm
-LABEL org.opencontainers.image.title="Eve server" \
-      org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.title="Eve One server" \
+      org.opencontainers.image.licenses="MIT"
 ENV PATH=/opt/eve/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

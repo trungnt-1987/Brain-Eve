@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Thin wrapper around the ``git`` command for the vault (BRN-02).
 
 Arguments are always passed as a list (no shell). Only fixed sub-commands are used and
@@ -20,7 +20,7 @@ from eve.core.errors import ConfigurationError, EveError
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 # Fixed identity, no signing, and hooks disabled: files in the vault cannot run code.
 _IDENTITY = (
-    *("-c", "user.name=Eve", "-c", "user.email=eve@localhost"),
+    *("-c", "user.name=Eve One", "-c", "user.email=eve@localhost"),
     *("-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"),
 )
 

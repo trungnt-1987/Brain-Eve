@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Sends signed events to Eve's channel webhook over the private Docker network.
 // node:http is used (not fetch) because Eve checks the Host header against its allow-list and
 // fetch does not let us set Host.

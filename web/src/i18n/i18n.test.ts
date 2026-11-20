@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { describe, expect, it } from 'vitest';
 
 import '../features/channels/i18n';
@@ -38,7 +38,7 @@ describe('translations', () => {
     expect(document.documentElement.lang).toBe(i18n.language);
   });
 
-  it('never mention any brand other than Eve', () => {
+  it('never mention any brand other than Eve One', () => {
     expect(JSON.stringify([vi, en]).toLowerCase()).not.toMatch(/javis|jarvis/);
   });
 });

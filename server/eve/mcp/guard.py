@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Secret guard (EVE-030, MCP-08/09): no tool may read Eve's or the host's secret files.
 
 The guard checks every argument that is, or looks like, a file path, before the tool runs,
@@ -147,7 +147,7 @@ class SecretGuard:
                 return f"'{system}' is a protected system folder"
         for protected in self._protected:
             if resolved == protected or protected in resolved.parents:
-                return "Eve's own data and key folders are protected"
+                return "Eve One's own data and key folders are protected"
         return None
 
     def check_arguments(

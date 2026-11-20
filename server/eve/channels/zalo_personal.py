@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Zalo personal account through the Node.js sidecar (EVE-051, decision N5, risk R02).
 
 The sidecar (``sidecars/zalo-personal``) runs the unofficial Zalo client on the private Docker

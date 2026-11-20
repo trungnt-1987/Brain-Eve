@@ -9,7 +9,7 @@ lý trước khi phát hành. Lựa chọn xử lý: Giảm thiểu / Tránh / C
 | R01 | Phạm vi v0.0.0 lớn, kéo dài | TS01 | 4 | 3 | 12 | Giảm thiểu | 9 mốc, tag alpha mỗi mốc, ưu tiên mức Cao | 5.8 | Mọi mốc | 3×3=9 |
 | R02 | Tài khoản Zalo cá nhân bị khoá (zca-js không chính thức) | TS07 | 3 | 4 | 12 | Giảm thiểu | [Đã xác nhận N5] Mặc định tắt, cần 2 cờ ENABLED + ACCEPT_RISK; chỉ tài khoản phụ; chỉ đọc tin chữ 1:1; chỉ trả lời người đã nhắn trong 24 giờ; tối thiểu 3 giây/tin, tối đa 60 tin/giờ; cảnh báo khi bật; sidecar tách container | 5.31 | EVE-051 | 2×3=6 |
 | R03 | Lẫn mã bản mẫu không ghi nguồn | TS01, TS14 | 2 | 4 | 8 | Giảm thiểu | ADR 0003 viết mới; REUSED-CODE; mục kiểm tra trong mẫu PR | 5.32 | EVE-005, EVE-057 | 1×4=4 |
-| R04 | Không tuân thủ Apache-2.0 của harness2 | TS14 | 2 | 4 | 8 | Giảm thiểu | Vendor nguyên văn; giữ LICENSE; ghi NOTICES | 5.32 | EVE-041 | 1×4=4 |
+| R04 | Không tuân thủ Apache-2.0 của harness2 (thành phần Apache-2.0 trong dự án MIT, ADR 0011) | TS14 | 2 | 4 | 8 | Giảm thiểu | Vendor nguyên văn; giữ LICENSE; nêu tên trong `NOTICE` và THIRD_PARTY_NOTICES | 5.32 | EVE-041 | 1×4=4 |
 | R05 | Lộ khoá API, token kênh, cookie Zalo | TS05–TS08 | 2 | 5 | 10 | Giảm thiểu | Fernet; khoá chủ tách riêng; gitleaks trong CI; không log bí mật | 8.24, 8.12 | EVE-009, EVE-013 | 1×5=5 |
 | R06 | AI thực hiện thao tác phá huỷ | TS03, TS04 | 3 | 4 | 12 | Giảm thiểu | Quyền mặc định safe; thao tác full phải xác nhận; audit log | 8.2, 8.18 | EVE-025 | 2×3=6 |
 | R07 | Tự học ghi sai ký ức / cải tiến làm hỏng hành vi | TS04 | 3 | 3 | 9 | Giảm thiểu | Vault git để rollback; sandbox + chủ dự án duyệt | 8.32 | EVE-042, EVE-044 | 2×2=4 |

@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 from __future__ import annotations
 
 import asyncio
@@ -135,7 +135,7 @@ def test_openrouter_base_and_title() -> None:
     events = run(engine, EngineRequest(messages=[Message(Role.USER, "hi")]))
     assert texts(events) == "ok"
     assert captured["url"].startswith("https://openrouter.ai/api/v1/")
-    assert captured["headers"]["x-title"] == "Eve"
+    assert captured["headers"]["x-title"] == "Eve One"
     done = events[-1]
     assert isinstance(done, Done)
     assert done.usage.estimated

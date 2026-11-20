@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Improvement sandbox and owner approval (EVE-044, LRN-04; ISO 27001 A.8.31, A.8.32).
 
 A *proposal* is one change to a behaviour-shaping note (memory, skill, agent, workflow).
@@ -312,8 +312,9 @@ class ImprovementService:
         view = self.create(
             title=candidate.title,
             rationale=(
-                f"Chỉ dẫn lâu dài Eve rút từ cuộc trò chuyện {conversation_id} (tin nhắn {ids}). "
-                "Eve chỉ dùng chỉ dẫn sau khi chủ chạy thử và duyệt."
+                f"Chỉ dẫn lâu dài Eve One rút từ cuộc trò chuyện {conversation_id} "
+                f"(tin nhắn {ids}). "
+                "Eve One chỉ dùng chỉ dẫn sau khi chủ chạy thử và duyệt."
             ),
             target_path=path,
             action="write",

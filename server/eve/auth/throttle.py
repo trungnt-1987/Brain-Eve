@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Per-client lockout for failed logins (SEC-01, ISO 27001 A.8.5).
 
 A client IP that fails ``max_failures`` times in a row is locked for ``lockout_minutes``,

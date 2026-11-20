@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """MCP Hub (EVE-025): the single gateway every tool call goes through (MCP-01..04).
 
 Order of checks for one call, all in code:
@@ -314,7 +314,7 @@ class McpHub:
                     return finish(
                         "denied",
                         f"Tool {call.name!r} can send data out and this chat holds untrusted "
-                        "content, so it needs the owner's confirmation in the Eve web app.",
+                        "content, so it needs the owner's confirmation in the Eve One web app.",
                     )
                 return finish("denied", "The owner did not approve this action.")
             if not guarded_egress:

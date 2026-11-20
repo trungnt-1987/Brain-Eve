@@ -1,4 +1,4 @@
-# ISMS tối thiểu cho Brain Eve
+# ISMS tối thiểu cho Eve One
 
 Bộ tài liệu tối thiểu theo ISO/IEC 27001:2022 cho dự án ở giai đoạn v0.x (một người dùng, tự host).
 Mục tiêu: đủ để quản lý rủi ro trong lúc phát triển và làm nền cho báo cáo đánh giá ở EVE-056.

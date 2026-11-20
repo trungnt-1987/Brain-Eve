@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Token estimates for when a provider reports none, and for compaction decisions.
 
 The estimate is deliberately pessimistic (about 3 characters per token). Vietnamese text with

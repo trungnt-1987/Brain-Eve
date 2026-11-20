@@ -1,7 +1,7 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
-# Gitleaks configuration for Brain Eve: default rules plus project allowlist.
-title = "Brain Eve gitleaks config"
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Gitleaks configuration for Eve One: default rules plus project allowlist.
+title = "Eve One gitleaks config"
 
 [extend]
 useDefault = true

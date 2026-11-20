@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 //
 // End-to-end tests for Eve v0.0.0 (EVE-054). Starts three local processes, all bound to
 // 127.0.0.1: a fake Ollama (deterministic chat engine), a throw-away Eve server and the

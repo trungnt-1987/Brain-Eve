@@ -9,7 +9,7 @@ trong `third_party/` ghi ở bảng 2. Quy tắc chi tiết: [CONTRIBUTING.md](C
 ```python
 # SPDX-License-Identifier: MIT
 # Portions copyright (c) <năm> <chủ sở hữu gốc>. See licenses/<tệp giấy phép>.
-# Adapted from <dự án gốc> <phiên bản/commit>, <đường dẫn gốc>. Modified for Brain Eve.
+# Adapted from <dự án gốc> <phiên bản/commit>, <đường dẫn gốc>. Modified for Eve One.
 ```
 
 Tệp do Eve viết mới hoàn toàn không cần ghi chú này.

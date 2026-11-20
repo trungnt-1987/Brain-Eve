@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -27,7 +27,7 @@ def test_full_cli_flow(
     monkeypatch.setattr("getpass.getpass", lambda _: "correct horse battery staple")
     assert cli.main(["owner", "create", "trung"]) == 0
     out = capsys.readouterr().out
-    assert "otpauth://totp/Eve:trung" in out
+    assert "otpauth://totp/Eve%20One:trung" in out
     assert cli.main(["owner", "create", "other"]) == 1
     assert cli.main(["owner", "unlock", "trung"]) == 0
     assert cli.main(["owner", "reset-totp", "trung"]) == 0

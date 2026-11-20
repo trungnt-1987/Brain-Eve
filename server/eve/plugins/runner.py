@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Child-process entry point that runs one plugin tool call (EVE-027).
 
 Started by :mod:`eve.plugins.manager` as ``python -I runner.py <plugin_dir>`` with a minimal

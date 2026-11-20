@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Web Push: RFC 8291 encryption, VAPID tokens, subscription allow-list and delivery."""
 
 from __future__ import annotations
@@ -190,5 +190,5 @@ def test_new_inbox_item_is_pushed_without_untrusted_text(state: AppState) -> Non
 
     asyncio.run(scenario())
     titles = sorted(json.loads(browser.decrypt(b))["title"] for b in bodies)
-    assert titles == ["Eve: có thông báo mới", "Họp 9h"]
+    assert titles == ["Eve One: có thông báo mới", "Họp 9h"]
     assert all(json.loads(browser.decrypt(b))["body"] == "" for b in bodies)

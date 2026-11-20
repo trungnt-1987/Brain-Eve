@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Wires the background-work services together (one instance per app, on ``state.jobs``)."""
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from eve.security.web import RateLimiter
 
 logger = logging.getLogger("eve.jobs")
 
-GENERIC_PUSH_TITLE = "Eve: có thông báo mới"
+GENERIC_PUSH_TITLE = "Eve One: có thông báo mới"
 
 
 class JobsModule:

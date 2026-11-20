@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Reminders and recurring jobs (EVE-037).
 
 The database is the source of truth. APScheduler (in-memory job store, asyncio executor)
@@ -48,7 +48,7 @@ MAX_PAYLOAD = 4000
 ONCE_GRACE = timedelta(hours=24)
 RECURRING_GRACE = timedelta(hours=1)
 PROMPT_SYSTEM = (
-    "You are Eve, running a scheduled task for your owner. Answer the task directly and "
+    "You are Eve One, running a scheduled task for your owner. Answer the task directly and "
     "concisely in the owner's language. You cannot use tools in this mode."
 )
 

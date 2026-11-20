@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """OpenAI and OpenRouter engines (EVE-020). Both speak the Chat Completions streaming format."""
 
 from __future__ import annotations
@@ -170,4 +170,4 @@ class OpenRouterEngine(OpenAICompatibleEngine):
     base_url = "https://openrouter.ai/api/v1"
 
     def _headers(self) -> dict[str, str]:
-        return {**super()._headers(), "X-Title": "Eve"}
+        return {**super()._headers(), "X-Title": "Eve One"}

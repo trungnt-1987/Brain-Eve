@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Read-only file tools limited to ``EVE_TOOLS_FILE_ROOTS`` and checked by the secret guard.
 
 ``files_list`` and ``files_read`` exist so the owner can let Eve read a notes or documents
@@ -40,7 +40,7 @@ class FileTools:
             candidate = self.roots[0] / candidate
         resolved = candidate.resolve()
         if not any(resolved == r or r in resolved.parents for r in self.roots):
-            raise ToolError("path is outside the folders Eve may read")
+            raise ToolError("path is outside the folders Eve One may read")
         reason = self.guard.check_path(str(resolved))
         if reason:
             raise ToolError(f"blocked by the secret guard: {reason}")

@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Application settings loaded from ``EVE_*`` environment variables (ISO 27001 A.8.9)."""
 
 from __future__ import annotations
@@ -134,8 +134,8 @@ class Settings(BaseSettings):
     chat_sends_per_minute: int = Field(default=20, ge=1)
     chat_system_prompt: str = Field(
         default=(
-            "You are Eve, a personal assistant for your owner. Answer in the language the owner "
-            "uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
+            "You are Eve One, a personal assistant for your owner. Answer in the language the "
+            "owner uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
         )
     )
 

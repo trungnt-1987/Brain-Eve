@@ -5,8 +5,8 @@
 
 ## [0.0.0] - chưa phát hành (bản ứng viên, M8)
 
-Bản đầu tiên của Eve, viết mới hoàn toàn (ADR 0003). Một người dùng (chủ), tự host bằng
-Docker Compose.
+Bản đầu tiên của Eve One (trước đây gọi là Eve / Brain Eve), viết mới hoàn toàn (ADR 0003). Một
+người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0011).
 
 ### Tính năng
 
@@ -33,10 +33,15 @@ Docker Compose.
   thoại, đăng xuất.
 - Rà soát bảo mật độc lập toàn sản phẩm theo OWASP ASVS 4.0.3 (EVE-055) và báo cáo đánh giá
   ISO/IEC 27001:2022 Annex A (EVE-056) trong `docs/isms/danh-gia/`.
-- Kiểm tra SPDX Apache-2.0 trên toàn bộ mã và cấu hình (EVE-057).
+- Kiểm tra header SPDX trên toàn bộ mã và cấu hình (EVE-057).
 - Giấy phép: `NOTICE` và `THIRD_PARTY_NOTICES.md` ghi rõ Eve viết mới hoàn toàn, dự án tham khảo
   chỉ dùng để đọc hành vi, không sao chép mã (D1). v0.0.0 không phát hành image Docker công
   khai, người dùng tự build (D2).
+- Giấy phép và tên (ADR 0011, 20/11): dự án dùng **MIT** (không phải Apache-2.0 như bản nháp
+  19/11); harness2 giữ Apache-2.0 của Google. Tên hiển thị đổi thành **Eve One** trên giao
+  diện, kênh nhắn tin, thông báo đẩy, TOTP (nhà phát hành `Eve One`), User-Agent (`Eve-One`).
+  Định danh kỹ thuật (`eve`, `EVE_*`, `eve-server`, `/var/lib/eve`, `eve_session`) giữ nguyên,
+  không phải sửa `.env` hay dữ liệu khi cập nhật.
 
 ### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
 

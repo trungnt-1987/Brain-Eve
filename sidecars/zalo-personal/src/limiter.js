@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Outgoing message pacing (risk R02: the unofficial client can get the account locked).
 // At most one message every `minIntervalMs` (plus random jitter, like a person typing) and
 // at most `maxPerHour` per rolling hour. Messages are queued, never sent in bursts.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2026 Ngô Thành Trung and Brain Eve contributors
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
 #
 # Start a throw-away Eve server for the Playwright run (EVE-054). Wipes and recreates
 # tests/e2e/.e2e on every start; never point EVE_DATA_DIR at real data.

@@ -53,3 +53,19 @@
 - Thêm SPDX vào 14 tệp cấu hình/CSS/Dockerfile còn thiếu; thêm test toàn repo.
 - Cập nhật `THIRD_PARTY_NOTICES.md`: trạng thái dòng 1, ghi chú phụ thuộc trong image.
 - Sau quyết định D1/D2 (20/11): thêm tuyên bố mã gốc vào `NOTICE`, `README.md`; đóng `REUSED-CODE.md` mục 3.
+
+## Phụ lục 20/11/2026: đổi giấy phép dự án về MIT (ADR 0011)
+
+Chủ dự án quyết định giữ **MIT** thay cho Apache-2.0 (N1), trước khi phát hành v0.0.0, và đổi tên
+hiển thị thành **Eve One**. Dòng "Giấy phép dự án Apache-2.0" ở mục 1 được thay thế như sau:
+
+| Kiểm tra | Kết quả | Bằng chứng |
+|---|---|---|
+| Giấy phép dự án | MIT (`LICENSE`, `NOTICE`), `Copyright (c) 2026 Ngô Thành Trung and Eve One contributors` | ADR 0011 |
+| Header SPDX | 233 tệp đổi thành `SPDX-License-Identifier: MIT`; test header Python và test header toàn repo kiểm tra MIT | `server/tests/test_license_headers.py`, `server/tests/test_license_headers_repo.py` |
+| Metadata gói và image | `pyproject.toml`, 3 `package.json` (và gói gốc trong lockfile), 3 nhãn `org.opencontainers.image.licenses` đổi thành `MIT` | PR đổi giấy phép |
+| harness2 | Giữ Apache-2.0, `LICENSE` nguyên văn, nêu tên trong `NOTICE`. Kèm thành phần Apache-2.0 trong dự án MIT là hợp lệ khi giữ giấy phép và thông tin bản quyền của nó | `licenses/harness2-Apache-2.0.txt` |
+| Phụ thuộc chạy | Không đổi; mọi giấy phép ở mục 3 tương thích với dự án MIT | Mục 3 |
+
+Kết luận của báo cáo không đổi: **Đạt.**
+
