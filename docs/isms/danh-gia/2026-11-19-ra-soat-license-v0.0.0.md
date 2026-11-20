@@ -6,7 +6,7 @@
 | Phạm vi | Mã Eve, mã vendor, phụ thuộc chạy (Python, web, sidecar), image Docker |
 | Kiểm soát | ISO/IEC 27001:2022 A.5.32 Quyền sở hữu trí tuệ; rủi ro R03, R04 |
 | Người rà | Claude (phiên M8); chủ dự án duyệt qua PR |
-| Kết luận | **Đạt.** Không có thành phần copyleft mạnh trong mã hoặc phụ thuộc chạy; 2 điểm cần anh quyết định (mục 5) |
+| Kết luận | **Đạt.** Không có thành phần copyleft mạnh trong mã hoặc phụ thuộc chạy; 2 điểm D1, D2 anh đã chốt ngày 20/11/2026 (mục 5) |
 
 ## 1. Mã của Eve
 
@@ -41,14 +41,15 @@
 | `eve-web` (nginx-unprivileged 1.28-alpine) | nginx (BSD-2-Clause), Alpine | Không có nghĩa vụ đặc biệt |
 | `zalo-personal` (node:22-alpine) | Node.js (MIT), gói npm mục 3 | Giữ tệp license trong `node_modules/` |
 
-## 5. Điểm cần anh quyết định
+## 5. Quyết định của chủ dự án (20/11/2026)
 
-| # | Vấn đề | Đề xuất của em | Lý do |
+| # | Vấn đề | Quyết định | Thực hiện |
 |---|---|---|---|
-| D1 | `THIRD_PARTY_NOTICES.md` dòng 1 và `licenses/javis-os-MIT.txt` vẫn ghi bản mẫu dù không chép mã nào | **[Khuyến nghị] Giữ nguyên ở v0.0.0**, đổi trạng thái thành "không có mã chép trong v0.0.0" | Ghi nhận nguồn tham khảo không gây hại; xoá chỉ khi anh chắc chắn không muốn ghi nhận |
-| D2 | Phát hành image Docker công khai (Docker Hub/GHCR) | Chưa làm ở v0.0.0; khi làm thì thêm `docs/licenses/image-sources.md` | Nghĩa vụ GPL của `git` trong image (mục 4) |
+| D1 | `THIRD_PARTY_NOTICES.md` dòng 1 và `licenses/javis-os-MIT.txt` ghi bản mẫu dù không chép mã nào | **A. Giữ làm ghi nhận**, ghi rõ Eve chỉ tham khảo hành vi, không sao chép hay sử dụng lại mã nguồn, Eve viết mới hoàn toàn | Câu tuyên bố "Original work" trong `NOTICE`; dòng 1 và ghi chú MIT trong `THIRD_PARTY_NOTICES.md`; mục Giấy phép trong `README.md`; `REUSED-CODE.md` mục 3 đóng |
+| D2 | Phát hành image Docker công khai (Docker Hub/GHCR) | **A. Chưa phát hành ở v0.0.0** (chỉ chủ dự án dùng và kiểm thử); người dùng tự build bằng `docker compose build` | Khi công khai: ưu tiên bộ cài thuận tiện nhất (image dựng sẵn + một lệnh cài), kèm `docs/licenses/image-sources.md` cho nghĩa vụ GPL của `git` (mục 4) và quét image |
 
 ## 6. Việc đã làm trong M8
 
 - Thêm SPDX vào 14 tệp cấu hình/CSS/Dockerfile còn thiếu; thêm test toàn repo.
 - Cập nhật `THIRD_PARTY_NOTICES.md`: trạng thái dòng 1, ghi chú phụ thuộc trong image.
+- Sau quyết định D1/D2 (20/11): thêm tuyên bố mã gốc vào `NOTICE`, `README.md`; đóng `REUSED-CODE.md` mục 3.

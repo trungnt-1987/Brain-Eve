@@ -34,6 +34,9 @@ Docker Compose.
 - Rà soát bảo mật độc lập toàn sản phẩm theo OWASP ASVS 4.0.3 (EVE-055) và báo cáo đánh giá
   ISO/IEC 27001:2022 Annex A (EVE-056) trong `docs/isms/danh-gia/`.
 - Kiểm tra SPDX Apache-2.0 trên toàn bộ mã và cấu hình (EVE-057).
+- Giấy phép: `NOTICE` và `THIRD_PARTY_NOTICES.md` ghi rõ Eve viết mới hoàn toàn, dự án tham khảo
+  chỉ dùng để đọc hành vi, không sao chép mã (D1). v0.0.0 không phát hành image Docker công
+  khai, người dùng tự build (D2).
 
 ### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
 

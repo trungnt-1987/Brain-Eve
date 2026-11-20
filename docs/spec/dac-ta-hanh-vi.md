@@ -160,5 +160,5 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 
 ## 13. Việc còn lại
 
-1. Chốt danh sách module chép ở `REUSED-CODE.md` mục 3 (câu N11). Mặc định hiện tại: không chép mã bản mẫu.
+1. ~~Chốt danh sách module chép ở `REUSED-CODE.md` mục 3 (câu N11).~~ Đã chốt: không chép module nào, Eve viết mới hoàn toàn (D1, 20/11/2026).
 2. Mỗi PR giai đoạn ghi rõ mã yêu cầu (CHAT-xx, MCP-xx...) mà nó thực hiện.

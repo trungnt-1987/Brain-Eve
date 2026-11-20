@@ -28,12 +28,13 @@ Mức độ: `verbatim` (nguyên văn), `adapted` (sửa đổi), `inspired` (ch
 |---|---|---|---|
 | `third_party/harness2/` | harness2 (Google LLC), github.com/google-research/harness2 commit `1cfe254e8d25b15f37048c3730134686abe60335` | Apache-2.0 | Đã vendor nguyên văn 19/11/2026 (EVE-041, PR #7); danh sách tệp và SHA-256 trong `third_party/harness2/EVE-VENDOR.md` |
 
-## 3. Ứng viên chờ duyệt (câu N11)
+## 3. Ứng viên đã xét (câu N11, đã đóng)
 
-Các module nhỏ của bản mẫu tham chiếu có thể chép kèm ghi chú MIT. **Mặc định Eve viết mới;**
-chỉ chép khi chủ dự án duyệt từng dòng. Danh sách sẽ chốt sau khi đọc mã bản 0.593.0.
+Kết luận: **không chép module nào**. Eve v0.0.0 viết mới hoàn toàn; bản mẫu tham chiếu chỉ dùng
+để đọc hành vi (chủ dự án chốt N11 ngày 18/11/2026 và D1 ngày 20/11/2026). Mọi ý định chép mã
+về sau phải được chủ dự án duyệt trước và ghi vào bảng 1.
 
-| Module gốc | Đích dự kiến | Đề xuất hiện tại |
+| Module gốc | Đích | Kết quả |
 |---|---|---|
 | `server/totp.py` | `server/eve/auth/totp.py` | Viết mới bằng `pyotp` (chuẩn RFC 6238, không cần chép) |
 | `server/web_security.py` | `server/eve/security/web.py` | Viết mới theo OWASP, chỉ tham khảo hành vi |

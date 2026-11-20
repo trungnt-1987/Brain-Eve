@@ -47,3 +47,7 @@ python -m eve --version
 
 Apache-2.0, xem [LICENSE](LICENSE) và [NOTICE](NOTICE) (chủ dự án chốt câu N1 ngày 19/11/2026). Mã và dữ liệu của bên thứ ba giữ giấy phép riêng, liệt kê ở
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Toàn bộ mã nguồn của Eve được viết mới hoàn toàn. Dự án tham khảo (giấy phép MIT, dòng 1 trong
+THIRD_PARTY_NOTICES) chỉ được dùng để tìm hiểu hành vi; Eve không sao chép, chuyển thể hay sử
+dụng lại mã nguồn, văn bản hay tài nguyên nào của dự án đó ([ADR 0003](docs/adr/0003-viet-moi-thay-vi-chep-ban-mau.md)).

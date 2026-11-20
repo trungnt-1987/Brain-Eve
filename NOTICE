@@ -3,6 +3,12 @@ Copyright 2026 Ngô Thành Trung <Trungnt.1987@outlook.com>
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
+Original work: all source code of Brain Eve was written from scratch for this
+project. During design, the observable behaviour of an earlier MIT-licensed
+project was studied for reference only (THIRD_PARTY_NOTICES.md, entry 1). No
+source code, text, user-interface strings or other material from that project
+is copied, adapted or reused in Brain Eve.
+
 This product includes or may include software developed by third parties.
 Their copyright notices and licenses are listed in THIRD_PARTY_NOTICES.md and
 the licenses/ folder.
