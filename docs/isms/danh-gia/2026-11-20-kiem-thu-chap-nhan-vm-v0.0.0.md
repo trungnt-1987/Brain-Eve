@@ -3,10 +3,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Ngày | 20/11/2026, 10:30–11:10 (Asia/Ho_Chi_Minh) |
-| Bản kiểm thử | `eve-dev` tại `ab3850f` (merge PR #17). So với `876957d` (PR #16) chỉ khác tài liệu giấy phép, không đổi mã |
+| Bản kiểm thử | Lần 1: `eve-dev` tại `ab3850f` (merge PR #17; so với `876957d` chỉ khác tài liệu giấy phép). Lần 2 (kiểm thử lại): `7713ded`, bản phát hành, gồm thêm PR #18 (sửa N-2) và PR #19 (biên bản này), xem mục 7 |
 | Căn cứ | [docs/release/v0.0.0.md](../../release/v0.0.0.md) mục 6; ISO/IEC 27001:2022 A.8.29 (kiểm thử bảo mật), A.8.32 (quản lý thay đổi), A.8.13 (sao lưu) |
 | Người thực hiện | Chủ dự án (thao tác trên VM và trình duyệt), Claude (hướng dẫn từng bước, phân tích kết quả) |
-| Kết luận | **Đạt, không có lỗi chặn phát hành.** 2 hạng mục hoãn có lý do (chat thật, điện thoại thật), 3 lỗi nhỏ ghi nhận |
+| Kết luận | **Đạt, không có lỗi chặn phát hành, cả trên `ab3850f` và bản phát hành `7713ded`.** 2 hạng mục hoãn có lý do (chat thật, điện thoại thật), 3 lỗi nhỏ ghi nhận, N-2 đã sửa và kiểm chứng |
 
 ## 1. Môi trường
 
@@ -59,7 +59,7 @@ Không chạy `--rotate` (mục 6 không yêu cầu, tránh đổi `master.key`)
 | Mã | Mức | Phát hiện | Xử lý |
 |---|---|---|---|
 | N-1 | Thấp | Script `eve062-vm-check.sh` đọc mã TOTP bằng `read -rp` (thiếu `-s`), nên mã hiện trên màn hình khi gõ. Mã không vào tệp log (terminal tự hiện ký tự gõ, không qua `tee`) và chỉ dùng được một lần, nhưng có thể lộ qua ảnh chụp màn hình hoặc người nhìn | Việc riêng: đổi thành `read -rsp` |
-| N-2 | Thấp (hiển thị) | Lỗi tạo nhắc hẹn hiện nguyên văn tiếng Anh từ API (`run_at must be in the future`) trên giao diện tiếng Việt | Việc riêng: trả mã lỗi và dịch ở web |
+| N-2 | Thấp (hiển thị) | Lỗi tạo nhắc hẹn hiện nguyên văn tiếng Anh từ API (`run_at must be in the future`) trên giao diện tiếng Việt | Đã sửa ở PR #18 (mã lỗi riêng cho từng lý do, dịch ở web); kiểm chứng trên VM ở mục 7 |
 | N-3 | Tài liệu | `docs/release/v0.0.0.md` mục 6 và `docs/ops/van-hanh.md` ghi "Mọi dòng `PASS`", trong khi script in `[DAT]`/`[LOI]` và dòng `KET QUA: N dat, 0 loi` | Đã sửa cùng biên bản này |
 
 ## 6. Việc còn lại
@@ -69,5 +69,23 @@ Không chạy `--rotate` (mục 6 không yêu cầu, tránh đổi `master.key`)
 | Kiểm thử chat với engine thật | EVE-063 (khoá API) hoặc EVE-064 (Ollama) |
 | Kiểm thử trên điện thoại thật | EVE-071 (Cloudflare Tunnel, HTTPS); kiểm luôn thông báo đẩy |
 | Xác nhận bộ lập lịch tự chạy | Nhắc hẹn `Kiểm thử v0.0.0` được giữ lại, đến hạn 10:59 21/11/2026. Mong đợi: Hộp thư có thêm 1 mục, nhắc hẹn chuyển "không còn lần nào". Sau đó có thể xoá |
-| Sửa N-1, N-2 | Ngoài phạm vi PR phát hành |
+| Sửa N-1 | Ngoài phạm vi phát hành v0.0.0 |
 | Dọn sao lưu tạm | Xoá `/root/eve-before-v0.0.0-*.tgz` khi v0.0.0 đã ổn định. Tệp chứa CSDL và khoá chủ chưa mã hoá |
+
+## 7. Kiểm thử lại trên bản phát hành `7713ded` (20/11/2026, 12:00–12:05)
+
+Sau lần 1, `eve-dev` nhận PR #18 (sửa N-2, đổi mã nguồn server và web: mã lỗi API của nhắc hẹn
+chuyển từ `invalid_schedule`/`invalid_job` sang mã chi tiết) và PR #19 (biên bản này). Bản phát
+hành vì thế khác bản đã kiểm thử, nên phải chạy lại phần liên quan trước khi merge vào `eve`
+(A.8.32). PR #18 không có migration CSDL, nên không sao lưu lại; bản sao lưu ở mục 2 vẫn là điểm
+rollback.
+
+| Bước | Việc | Kết quả |
+|---|---|---|
+| R.1 | `git pull --ff-only` | `ab3850f..7713ded` fast-forward, 17 tệp (đúng PR #18, #19) |
+| R.2 | `docker compose build && docker compose up -d` | 2 image build xong; `eve-server` `healthy` sau 6,7 s; `eve-web` `healthy` (script kiểm ở bước 0) |
+| R.3 | `bash tests/security/eve062-vm-check.sh` | **38 đạt, 0 lỗi**, trùng từng nhóm với mục 4. Log `~/eve062-20261120-120107.log` |
+| R.4 | Tạo nhắc hẹn "Một lần" với thời điểm `11/20/2026 12:03 PM` (đã qua) | Bị từ chối; hiện **"Có lỗi: Thời điểm nhắc phải ở tương lai."**, không còn câu tiếng Anh. **N-2 đóng** |
+
+Không kiểm lại ghi chú, sao lưu và khôi phục: PR #18 chỉ đổi phần nhắc hẹn và cũng không có
+migration. CI trên `7713ded` đạt 20/20 check, gồm E2E Playwright.
