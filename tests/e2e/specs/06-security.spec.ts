@@ -5,7 +5,7 @@
 // OWASP ASVS 4.0.3 V3 session, V4 access control, V5 output encoding, V13 API, V14 headers).
 import { expect, request as apiRequest, test } from '@playwright/test';
 
-import { openEnglish, owner, PASSWORD, wrongTotp } from './helpers';
+import { goTo, openEnglish, owner, PASSWORD, wrongTotp } from './helpers';
 
 const API = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 const DIRECT = 'http://127.0.0.1:8000';
@@ -71,6 +71,7 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
     void d.dismiss();
   });
   await openEnglish(page);
+  await goTo(page, 'Chat');
   const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
@@ -80,7 +81,7 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
   await expect(chat.locator('.msg-assistant').last()).toContainText('Eve E2E: <img src=x');
   await expect(chat.locator('.messages img, .messages script')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Open Second Brain' }).click();
+  await goTo(page, 'Second Brain');
   await page.getByRole('textbox', { name: /New note/ }).fill('memory/xss.md');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('heading', { name: 'xss' })).toBeVisible();

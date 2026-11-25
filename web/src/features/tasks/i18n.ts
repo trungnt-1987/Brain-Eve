@@ -6,9 +6,9 @@ import i18n from '../../i18n';
 
 const vi = {
   tasks: {
-    tabs: { chat: 'Trò chuyện', jobs: 'Nhắc hẹn', kanban: 'Kanban', inbox: 'Hộp thư' },
+    tabs: { chat: 'Trò chuyện', jobs: 'Nhắc hẹn', kanban: 'Kanban', inbox: 'Thông báo' },
     inbox: {
-      title: 'Hộp thư',
+      title: 'Thông báo',
       empty: 'Chưa có gì mới.',
       unreadOnly: 'Chỉ chưa đọc',
       readAll: 'Đánh dấu đã đọc hết',
@@ -43,7 +43,7 @@ const vi = {
       cronHint: 'Ví dụ: 0 8 * * 1-5 = 8:00 thứ Hai đến thứ Sáu. Chủ nhật = 0.',
       interval: 'Số phút (tối thiểu 5)',
       action: 'Hành động',
-      actions: { remind: 'Nhắc tôi', prompt: 'Hỏi AI và gửi kết quả vào Hộp thư' },
+      actions: { remind: 'Nhắc tôi', prompt: 'Hỏi AI và gửi kết quả vào Thông báo' },
       payload: 'Nội dung',
       create: 'Tạo',
       next: 'Lần tới: {{when}}',
@@ -76,7 +76,7 @@ const vi = {
       name: 'Tên',
       scheme: 'Kiểu ký',
       action: 'Đưa vào',
-      actions: { inbox: 'Hộp thư', kanban: 'Kanban (Backlog)' },
+      actions: { inbox: 'Thông báo', kanban: 'Kanban (Backlog)' },
       create: 'Tạo webhook',
       secretOnce: 'Khoá bí mật (chỉ hiện một lần, hãy lưu vào trình quản lý mật khẩu):',
       url: 'Đường dẫn',
@@ -105,9 +105,9 @@ const vi = {
 
 const en: typeof vi = {
   tasks: {
-    tabs: { chat: 'Chat', jobs: 'Reminders', kanban: 'Kanban', inbox: 'Inbox' },
+    tabs: { chat: 'Chat', jobs: 'Reminders', kanban: 'Kanban', inbox: 'Notifications' },
     inbox: {
-      title: 'Inbox',
+      title: 'Notifications',
       empty: 'Nothing new.',
       unreadOnly: 'Unread only',
       readAll: 'Mark all read',
@@ -175,7 +175,7 @@ const en: typeof vi = {
       name: 'Name',
       scheme: 'Signature',
       action: 'Deliver to',
-      actions: { inbox: 'Inbox', kanban: 'Kanban (Backlog)' },
+      actions: { inbox: 'Notifications', kanban: 'Kanban (Backlog)' },
       create: 'Create webhook',
       secretOnce: 'Secret (shown once, store it in a password manager):',
       url: 'Path',

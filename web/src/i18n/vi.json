@@ -164,7 +164,16 @@
       "save": "Không lưu được ghi chú.",
       "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
     },
-    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git."
+    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git.",
+    "picker": {
+      "title": "Chọn bộ não",
+      "default": "Brain chính",
+      "current": "Bộ não đang dùng: {{name}}. Mở danh sách",
+      "inUse": "Đang dùng",
+      "create": "Tạo bộ não",
+      "upload": "Tải lên bộ não (.zip)",
+      "soon": "Tạo nhiều bộ não tách biệt sẽ có sau khi anh chốt bảng câu hỏi vòng 4."
+    }
   },
   "learning": {
     "title": "Tự học",
@@ -259,5 +268,91 @@
       "invalid": "Đề xuất không hợp lệ (đường dẫn, nội dung có bí mật, hoặc không thay đổi gì).",
       "generic": "Thao tác không thành công."
     }
+  },
+  "nav": {
+    "overview": "Tổng quan",
+    "chat": "Trò chuyện",
+    "brain": "Second Brain",
+    "tasks": "Công việc",
+    "reminders": "Nhắc hẹn",
+    "learning": "Tự học",
+    "backup": "Sao lưu",
+    "settings": "Cài đặt",
+    "notifications": "Thông báo",
+    "projects": "Dự án",
+    "tools": "Công cụ",
+    "connections": "Kết nối MCP",
+    "channels": "Kênh nhắn tin",
+    "engine": "Engine AI",
+    "account": "Tài khoản",
+    "group": {
+      "brain": "Bộ não",
+      "skills": "Năng lực",
+      "work": "Việc",
+      "connect": "Kết nối",
+      "system": "Hệ thống"
+    }
+  },
+  "shell": {
+    "sidebar": "Thanh bên",
+    "mainNav": "Điều hướng chính",
+    "skip": "Bỏ qua, tới nội dung chính",
+    "collapse": "Thu gọn thanh bên",
+    "expand": "Mở rộng thanh bên",
+    "openMenu": "Mở menu",
+    "closeMenu": "Đóng menu",
+    "theme": "Giao diện",
+    "themes": {
+      "light": "Sáng",
+      "dark": "Tối",
+      "system": "Theo hệ thống"
+    },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "role": {
+      "owner": "Chủ sở hữu",
+      "other": "Người dùng"
+    },
+    "toggleTheme": "Chuyển sang chế độ {{mode}}",
+    "bellUnread": "Thông báo, {{count}} chưa đọc",
+    "soon": "Sắp có"
+  },
+  "overview": {
+    "lead": "Màn hình Tổng quan đầy đủ (nhắc hẹn hôm nay, việc cần xử lý, trạng thái chatbot và hệ thống) sẽ có ở bước tiếp theo. Anh có thể đi tới:"
+  },
+  "planned": {
+    "generic": "Màn hình này đang được xây dựng.",
+    "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
+    "projects": "Dự án (giống Dự án trong Claude): hướng dẫn riêng, tài liệu tri thức, hội thoại của từng dự án. Đang chờ anh chốt bảng câu hỏi vòng 4.",
+    "tools": "Danh sách plugin và công cụ đang được xây dựng. Plugin trên máy chủ vẫn chạy như cũ.",
+    "connections": "Quản lý máy chủ MCP trên giao diện đang được xây dựng.",
+    "channels": "Quản lý kênh Telegram, Zalo, Messenger trên giao diện đang được xây dựng.",
+    "engine": "Chọn mô hình AI chính và nhà cung cấp trên giao diện đang được xây dựng."
+  },
+  "settings": {
+    "display": "Hiển thị",
+    "browserOnly": "Giao diện và ngôn ngữ được lưu trên trình duyệt này."
+  },
+  "sub": {
+    "chat": "Trò chuyện với Eve, lịch sử hội thoại",
+    "projects": "Hướng dẫn, tài liệu và hội thoại theo từng dự án",
+    "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
+    "brain": "Đồ thị tri thức và ghi chú của bộ não",
+    "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
+    "tools": "Plugin và công cụ Eve dùng được",
+    "tasks": "Việc của anh và việc Eve làm",
+    "reminders": "Nhắc hẹn, việc định kỳ và webhook",
+    "connections": "Máy chủ MCP: nguồn dữ liệu và công cụ",
+    "channels": "Telegram, Zalo, Messenger",
+    "engine": "Mô hình AI chính và nhà cung cấp",
+    "backup": "Trạng thái, lịch sử, nơi lưu bản sao lưu",
+    "settings": "Hiển thị, ngôn ngữ và tuỳ chọn khác",
+    "account": "Đăng nhập, bảo mật",
+    "notifications": "Cập nhật và tin từ Eve"
+  },
+  "account": {
+    "later": "Đổi mật khẩu, TOTP và quản lý thiết bị sẽ có ở bước tiếp theo."
   }
 }

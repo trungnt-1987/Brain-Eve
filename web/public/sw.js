@@ -14,7 +14,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(String(data.title).slice(0, 200), {
       body: String(data.body || '').slice(0, 1000),
       tag: data.tag,
-      icon: '/favicon.svg',
+      icon: '/android-chrome-192x192.png',
       data: { url: data.url },
     }),
   );

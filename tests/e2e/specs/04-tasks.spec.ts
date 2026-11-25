@@ -2,13 +2,12 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
 test('reminders: create, run now, result lands in the inbox', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await page.getByRole('tab', { name: 'Reminders' }).click();
-  await expect(page.getByRole('heading', { name: /Reminders/ })).toBeVisible();
+  await goTo(page, 'Reminders');
   await expectAccessibleBasics(page);
 
   const form = page.locator('form.job-form');
@@ -21,11 +20,11 @@ test('reminders: create, run now, result lands in the inbox', async ({ page }) =
   await expect(job).toBeVisible();
   await job.getByRole('button', { name: 'Run now' }).click();
 
-  await page.getByRole('tab', { name: /Inbox/ }).click();
+  await page.getByRole('banner').getByRole('link', { name: /^Notifications/ }).click();
   await expect(page.getByText('Uống nước').first()).toBeVisible();
   await expectAccessibleBasics(page);
 
-  await page.getByRole('tab', { name: 'Reminders' }).click();
+  await goTo(page, 'Reminders');
   page.once('dialog', (d) => void d.accept());
   await job.getByRole('button', { name: 'Delete' }).click();
   await expect(job).toHaveCount(0);
@@ -35,7 +34,7 @@ test('reminders: create, run now, result lands in the inbox', async ({ page }) =
 test('kanban: add a card and move it across columns', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await page.getByRole('tab', { name: 'Kanban' }).click();
+  await goTo(page, 'Tasks');
   await page.getByRole('textbox', { name: /New task/ }).fill('E2E card');
   await page.getByRole('button', { name: 'Add card' }).click();
   const card = page.locator('li', { hasText: 'E2E card' });

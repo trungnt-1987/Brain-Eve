@@ -1,42 +1,19 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-:root {
-  --bg: #f6f7fb;
-  --fg: #1c1f2a;
-  --muted: #5c6378;
-  --card: #ffffff;
-  --border: #d9dce6;
-  --accent: #3b5bdb;
-  --accent-fg: #ffffff;
-  --error: #c92a2a;
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12141b;
-    --fg: #e7e9f0;
-    --muted: #9aa1b5;
-    --card: #1b1e28;
-    --border: #2d3140;
-    --accent: #7b93f0;
-    --accent-fg: #0e1018;
-    --error: #ff8787;
-  }
-}
-
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--bg) linear-gradient(180deg, var(--bg), var(--bg2)) fixed;
+  color: var(--ink);
+  font-family: var(--f-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 .shell { max-width: 960px; margin: 0 auto; padding: 16px; }
 
-header {
+.shell-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -45,7 +22,7 @@ header {
   margin-bottom: 32px;
 }
 
-header .tagline { color: var(--muted); flex: 1; font-size: 0.9rem; }
+.shell-head .tagline { color: var(--muted); flex: 1; font-size: 0.9rem; }
 
 .card {
   max-width: 400px;

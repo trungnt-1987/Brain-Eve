@@ -2,11 +2,12 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { openEnglish } from './helpers';
+import { goTo, openEnglish } from './helpers';
 
 test('sign out ends the session on the server, not only in the browser', async ({ page }) => {
   await openEnglish(page);
   const cookies = await page.context().cookies();
+  await goTo(page, 'Account');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
