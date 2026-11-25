@@ -198,6 +198,11 @@ class ChatService:
         conv = session.get(Conversation, conversation_id)
         if conv is None or conv.user_id != user_id:
             raise NotFoundError("conversation not found")
+        if conv.project_id:
+            project = session.get(Project, conv.project_id)
+            if project is not None and project.deleted_at is not None:
+                # A project in the trash hides its chats until it is restored (round 5, Y1).
+                raise NotFoundError("conversation not found")
         return conv
 
     @staticmethod

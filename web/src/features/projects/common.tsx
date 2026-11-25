@@ -72,6 +72,7 @@ export function projectError(err: unknown, t: TFunction, maxBytes = 20 * 1024 * 
     'account_locked',
     'too_large',
     'not_found',
+    'rate_limited',
   ];
   if (known.includes(err.code)) {
     return t(`projects.errors.${err.code}`, { mb, limit: String(err.details.limit ?? '') });

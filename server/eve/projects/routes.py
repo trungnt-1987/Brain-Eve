@@ -41,6 +41,15 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 #: At most this many uploads are parsed at the same time (each in its own process).
 _PARSING = asyncio.Semaphore(2)
+#: At most this many uploads are written to disk at the same time; others get 429.
+_UPLOADS = asyncio.Semaphore(4)
+
+
+class TooManyUploadsError(EveError):
+    """Too many uploads at once."""
+
+    status_code = 429
+    code = "rate_limited"
 
 
 class PayloadTooLargeError(EveError):
@@ -353,7 +362,24 @@ async def upload_document(
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:
         raise PayloadTooLargeError("file is too large", limit=limit)
-    files = await asyncio.to_thread(service.files_dir, info.user_id, project_id)
+    # Type, project and document limit are checked before a byte is written (no wasted disk).
+    files = await asyncio.to_thread(service.upload_dir, info.user_id, project_id, name)
+    if _UPLOADS.locked():
+        raise TooManyUploadsError("too many uploads at once; try again shortly")
+    async with _UPLOADS:
+        return await _store_upload(request, state, info, project_id, name, files, limit)
+
+
+async def _store_upload(
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    project_id: str,
+    name: str,
+    files: Path,
+    limit: int,
+) -> DocumentOut:
+    service = state.projects
     fd, tmp = tempfile.mkstemp(dir=files, prefix=".upload-", suffix=".part")
     path = Path(tmp)
     try:

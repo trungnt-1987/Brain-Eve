@@ -32,6 +32,10 @@
   đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần anh xác nhận.
 - Thông tin Eve tự rút ra về anh trong hội thoại dự án không ghi thẳng vào bộ nhớ: thành đề xuất
   chờ duyệt ở trang Tự học.
+- Rà soát bảo mật độc lập M10 (`docs/isms/danh-gia/2026-11-25-ra-soat-m10.md`): hội thoại bị
+  đánh dấu chưa tin cậy ngay khi dự án có tệp tải lên; rào tài liệu chống ký tự giả và ký tự vô
+  hình; kiểm tra loại tệp và giới hạn trước khi ghi ra đĩa, tối đa 4 tệp tải cùng lúc; hội thoại
+  của dự án trong Thùng rác bị ẩn cho tới khi khôi phục.
 - `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
   màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
 

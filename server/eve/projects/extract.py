@@ -248,7 +248,9 @@ def run_extraction(path: Path, ext: str, max_chars: int) -> Extracted:
                 ext,
                 str(max_chars),
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,  # never kept: a noisy parser cannot fill memory
+            cwd=path.parent,
             timeout=WORKER_TIMEOUT,
             env=env,
             check=False,

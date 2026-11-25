@@ -26,6 +26,7 @@ import os
 import re
 import secrets
 import threading
+import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -279,11 +280,23 @@ def is_active_project(session: Session, project_id: str) -> bool:
 
 
 def _fence(text_: str) -> str:
-    """Keep document text from opening or closing the fences it is placed in."""
-    return _FENCE_TAG.sub(lambda m: m.group(0).replace("<", "\u2039"), text_)
+    """Keep document text from opening or closing the fences it is placed in.
+
+    Look-alike forms (fullwidth brackets, zero-width characters) are folded first, then every
+    angle bracket becomes a harmless single guillemet, so no text inside a fence can look
+    like a fence tag.
+    """
+    folded = unicodedata.normalize("NFKC", _INVISIBLE.sub("", text_))
+    return folded.replace("<", "\u2039").replace(">", "\u203a")
 
 
-_FENCE_TAG = re.compile(r"<\s*/?\s*(tai_lieu|danh_muc)", re.IGNORECASE)
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+
+
+def _ascii_slug(text_: str, limit: int) -> str:
+    """File-name stem with ASCII letters, digits and hyphens only (memory ids, folders)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", slugify(text_, limit).lower()).strip("-")[:limit]
+    return slug.strip("-") or "item"
 
 
 #: Turns a candidate fact about the owner into a proposal on the Learning page (W2).
@@ -386,7 +399,7 @@ class ProjectService:
             raise InvalidProjectError("the project needs a name")
         self._check_look(icon, color)
         pid = uuid.uuid4().hex
-        folder = f"{slugify(name, 40)}-{pid[:6]}"
+        folder = f"{_ascii_slug(name, 40)}-{pid[:6]}"
         with self._db.session() as session:
             total = session.scalar(
                 select(func.count()).select_from(Project).where(Project.user_id == user_id)
@@ -549,6 +562,10 @@ class ProjectService:
 
     async def purge_loop(self, every: timedelta = timedelta(hours=6)) -> None:
         """Background task: empty the trash of projects older than 30 days."""
+        try:
+            await asyncio.to_thread(self.sweep_partial_uploads)
+        except Exception:
+            logger.exception("sweeping partial uploads failed")
         while True:
             try:
                 count = await asyncio.to_thread(self.purge_due)
@@ -645,7 +662,7 @@ class ProjectService:
         self, folder: str, content: str, *, source: str, conversation_id: str | None, actor: str
     ) -> MemoryView:
         now = self._clock()
-        stem = f"{now:%Y%m%d-%H%M%S}-{slugify(content, 32)}"
+        stem = f"{now:%Y%m%d-%H%M%S}-{_ascii_slug(content, 32)}"
         with self._lock:
             memory_id = stem
             while self.brain.exists(self._memory_path(folder, memory_id)):
@@ -785,6 +802,30 @@ class ProjectService:
         """``<vault>/projects/<folder>/files``, created owner-only; refuses symlinks."""
         folder, _ = self._folder(user_id, project_id)
         return self._files_dir(folder)
+
+    def upload_dir(self, user_id: int, project_id: str, filename: str) -> Path:
+        """Checks that need no file content, done before an upload is written to disk: the
+        project, the file type and the document limit. Returns :meth:`files_dir`."""
+        try:
+            file_type(clean_filename(filename))
+        except ExtractError as exc:
+            raise InvalidDocumentError("file refused", reason=exc.code) from exc
+        with self._db.session() as session:
+            folder = self._owned(session, user_id, project_id).folder
+            self._check_room(session, project_id)
+        return self._files_dir(folder)
+
+    def sweep_partial_uploads(self) -> int:
+        """Delete ``.upload-*.part`` files an interrupted upload left behind (at start-up)."""
+        base = self.brain.root / PROJECTS_DIR
+        if not base.is_dir() or base.is_symlink():
+            return 0
+        removed = 0
+        for part in base.glob("*/files/.upload-*.part"):
+            if part.is_file() and not part.is_symlink():
+                part.unlink(missing_ok=True)
+                removed += 1
+        return removed
 
     def _files_dir(self, folder: str) -> Path:
         root = self.brain.root
@@ -1013,7 +1054,11 @@ class ProjectService:
             # Linked notes are read now, so the prompt always has their latest text (W4).
             notes = {d.id: self._note_text(d.note_path) for d in docs if d.kind == "note"}
             excerpts, sources = self._excerpts(project_id, docs, notes, query, budget_chars)
-            read_files = any(s["kind"] == "file" for s in sources)
+            # The catalog carries each file's summary (its first sentences), so file text is
+            # in the prompt whenever the project has a ready file, excerpt or not (SR-01).
+            read_files = any(d.kind == "file" for d in docs[:40]) or any(
+                s["kind"] == "file" for s in sources
+            )
             catalog = "\n".join(
                 _fence(
                     f"- {d.name} ({'ghi chú' if d.kind == 'note' else d.file_type.upper()}): "

@@ -183,6 +183,7 @@ const vi = {
       account_locked: 'Tài khoản tạm khoá vì nhập sai nhiều lần. Thử lại sau.',
       too_large: 'Tệp vượt quá {{mb}} MB.',
       not_found: 'Không tìm thấy.',
+      rate_limited: 'Đang tải nhiều tệp cùng lúc. Chờ một chút rồi thử lại.',
       generic: 'Có lỗi: {{message}}',
       reasons: {
         unsupported_type: 'Chỉ nhận PDF, DOCX, XLSX, TXT, MD, CSV.',
@@ -380,6 +381,7 @@ const en: typeof vi = {
       account_locked: 'The account is locked for a while after too many wrong codes.',
       too_large: 'The file is larger than {{mb}} MB.',
       not_found: 'Not found.',
+      rate_limited: 'Too many uploads at once. Wait a moment and try again.',
       generic: 'Error: {{message}}',
       reasons: {
         unsupported_type: 'Only PDF, DOCX, XLSX, TXT, MD and CSV are accepted.',
