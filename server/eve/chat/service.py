@@ -15,7 +15,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
@@ -34,22 +34,34 @@ from eve.engines.base import (
     TextDelta,
     ToolCall,
     ToolCallEvent,
+    ToolSpec,
     Usage,
 )
 from eve.engines.registry import SPECS, EngineRegistry
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, Mode, ToolContext
+from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
+from eve.projects.models import Project
+from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
 from eve.security.audit import AuditLog
+
+if TYPE_CHECKING:
+    from eve.projects.service import ProjectService
 
 logger = logging.getLogger("eve.chat")
 
 #: Extra system-prompt text for a user message (the Second Brain plugs in here in M4).
-ContextHook = Callable[[str], str]
+#: ``include_memory=False`` leaves the Brain's memory out (project setting, round 5 W1).
+ContextHook = Callable[..., str]
 
 MARK_START = "\x02"
 MARK_END = "\x03"
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 TITLE_CHARS = 60
+#: Share of the engine's context window for project knowledge (~3 characters per token).
+PROJECT_KNOWLEDGE_SHARE = 0.25
+PROJECT_KNOWLEDGE_MAX = 16_000
+PROJECT_KNOWLEDGE_MIN = 3_000
+_UNSET: Any = object()
 
 
 class InvalidChatError(EveError):
@@ -69,6 +81,7 @@ class ConversationView:
     has_summary: bool
     created_at: datetime
     updated_at: datetime
+    project_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +98,7 @@ class MessageView:
     tokens_estimated: bool
     status: str
     created_at: datetime
+    meta: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +111,7 @@ class SearchHit:
     role: str
     snippet: list[tuple[str, bool]]
     created_at: datetime
+    project_id: str | None = None
 
 
 def _conv_view(c: Conversation) -> ConversationView:
@@ -108,6 +123,7 @@ def _conv_view(c: Conversation) -> ConversationView:
         has_summary=bool(c.summary),
         created_at=c.created_at,
         updated_at=c.updated_at,
+        project_id=c.project_id,
     )
 
 
@@ -123,6 +139,7 @@ def _msg_view(m: ChatMessage) -> MessageView:
         tokens_estimated=m.tokens_estimated,
         status=m.status,
         created_at=m.created_at,
+        meta=m.meta,
     )
 
 
@@ -165,6 +182,7 @@ class ChatService:
         self._audit = audit
         self.context_hook = context_hook
         self.hub = hub
+        self.projects: ProjectService | None = None
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -172,34 +190,80 @@ class ChatService:
         if engine not in SPECS and engine not in {e.id for e in self.registry.available()}:
             raise InvalidChatError(f"unknown engine {engine!r}")
 
+    def check_engine(self, engine: str) -> None:
+        """Raise :class:`InvalidChatError` for an engine id Eve does not know."""
+        self._check_engine(engine)
+
     def _owned(self, session: Session, user_id: int, conversation_id: str) -> Conversation:
         conv = session.get(Conversation, conversation_id)
         if conv is None or conv.user_id != user_id:
             raise NotFoundError("conversation not found")
+        if conv.project_id:
+            project = session.get(Project, conv.project_id)
+            if project is not None and project.deleted_at is not None:
+                # A project in the trash hides its chats until it is restored (round 5, Y1).
+                raise NotFoundError("conversation not found")
         return conv
 
+    @staticmethod
+    def _project(session: Session, user_id: int, project_id: str) -> Project:
+        """A live project of the owner, or 404 (EVE-095)."""
+        row = session.get(Project, project_id)
+        if row is None or row.user_id != user_id or row.deleted_at is not None:
+            raise NotFoundError("project not found")
+        return row
+
     def create(
-        self, user_id: int, *, engine: str | None = None, model: str | None = None, title: str = ""
+        self,
+        user_id: int,
+        *,
+        engine: str | None = None,
+        model: str | None = None,
+        title: str = "",
+        project_id: str | None = None,
     ) -> ConversationView:
-        """Start an empty conversation."""
-        engine = engine or self._settings.engine_default
-        self._check_engine(engine)
-        conv = Conversation(
-            id=uuid.uuid4().hex, user_id=user_id, title=title[:200], engine=engine, model=model
-        )
+        """Start an empty conversation, optionally inside a project."""
         with self._db.session() as session:
+            if project_id:
+                project = self._project(session, user_id, project_id)
+                if engine is None and project.engine:
+                    engine, model = project.engine, model or project.model
+            engine = engine or self._settings.engine_default
+            self._check_engine(engine)
+            conv = Conversation(
+                id=uuid.uuid4().hex,
+                user_id=user_id,
+                title=title[:200],
+                engine=engine,
+                model=model,
+                project_id=project_id or None,
+            )
             session.add(conv)
         return _conv_view(conv)
 
     def conversations(
-        self, user_id: int, *, limit: int = 50, offset: int = 0
+        self,
+        user_id: int,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        project_id: str | None = None,
+        outside_projects: bool = False,
     ) -> list[ConversationView]:
-        """Newest first."""
+        """Newest first. ``project_id`` keeps one project's chats; ``outside_projects`` keeps
+        chats that belong to no project. Chats of trashed projects are never listed."""
         with self._db.session() as session:
-            rows = session.scalars(
+            stmt = (
                 select(Conversation)
-                .where(Conversation.user_id == user_id)
-                .order_by(Conversation.updated_at.desc(), Conversation.id)
+                .outerjoin(Project, Project.id == Conversation.project_id)
+                .where(Conversation.user_id == user_id, Project.deleted_at.is_(None))
+            )
+            if project_id:
+                stmt = stmt.where(Conversation.project_id == project_id)
+            elif outside_projects:
+                stmt = stmt.where(Conversation.project_id.is_(None))
+            rows = session.scalars(
+                stmt.order_by(Conversation.updated_at.desc(), Conversation.id)
                 .limit(limit)
                 .offset(offset)
             )
@@ -218,12 +282,24 @@ class ChatService:
         title: str | None = None,
         engine: str | None = None,
         model: str | None = None,
+        project_id: str | None = _UNSET,
     ) -> ConversationView:
-        """Rename or switch engine/model. An empty ``model`` string resets to the default."""
+        """Rename, switch engine/model, or move into a project (``project_id``) or out of one
+        (``None``). An empty ``model`` string resets to the default."""
         if engine is not None:
             self._check_engine(engine)
         with self._db.session() as session:
             conv = self._owned(session, user_id, conversation_id)
+            if project_id is not _UNSET and project_id != conv.project_id:
+                if project_id:
+                    self._project(session, user_id, project_id)
+                conv.project_id = project_id or None
+                self._audit.record(
+                    "chat.move",
+                    "success",
+                    target=conversation_id,
+                    details={"project": conv.project_id},
+                )
             if title is not None:
                 conv.title = title.strip()[:200]
             if engine is not None and engine != conv.engine:
@@ -304,9 +380,23 @@ class ChatService:
                 .where(ChatMessage.id.in_([r[0] for r in rows]))
             )
         }
+        project_ids = {c.project_id for _, c in found.values() if c.project_id}
+        trashed = (
+            set(
+                session.scalars(
+                    select(Project.id).where(
+                        Project.id.in_(project_ids), Project.deleted_at.is_not(None)
+                    )
+                )
+            )
+            if project_ids
+            else set()
+        )
         hits = []
         for message_id, snip in rows:
             message, conv = found[message_id]
+            if conv.project_id in trashed:
+                continue  # a project in the trash hides its chats (round 5, Y1)
             hits.append(
                 SearchHit(
                     message_id=message_id,
@@ -315,6 +405,7 @@ class ChatService:
                     role=message.role,
                     snippet=split_snippet(snip),
                     created_at=message.created_at,
+                    project_id=conv.project_id,
                 )
             )
         return hits
@@ -328,6 +419,7 @@ class ChatService:
         content: str,
         engine: str | None,
         model: str | None,
+        project_id: str | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see."""
         with self._db.session() as session:
@@ -340,10 +432,19 @@ class ChatService:
                 if model is not None:
                     conv.model = model or None
             else:
+                if project_id:
+                    project = self._project(session, user_id, project_id)
+                    if not engine and project.engine:
+                        engine, model = project.engine, model or project.model
                 chosen = engine or self._settings.engine_default
                 self._check_engine(chosen)
                 conv = Conversation(
-                    id=uuid.uuid4().hex, user_id=user_id, title="", engine=chosen, model=model
+                    id=uuid.uuid4().hex,
+                    user_id=user_id,
+                    title="",
+                    engine=chosen,
+                    model=model,
+                    project_id=project_id or None,
                 )
                 session.add(conv)
                 session.flush()  # the conversation row must exist before its messages
@@ -406,6 +507,100 @@ class ChatService:
                 .values(untrusted=True)
             )
 
+    async def _remember(
+        self, call: ToolCall, ctx: ToolContext, project_id: str, confirm: Confirmer | None
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Run the project-memory tool (round 4 U3, round 5 Y3).
+
+        In a chat that holds untrusted content (uploaded files, web pages, channels) the
+        owner confirms each save, so a planted text cannot become a lasting project memory
+        on its own (SR-01). Yields protocol events and one ``_tool_text`` for the model.
+        """
+        if self.projects is None:  # pragma: no cover - guarded by the caller
+            return
+        args = call.arguments if isinstance(call.arguments, dict) else {}
+        text_arg = " ".join(str(args.get("text", "")).split())[:2000]
+        about_owner = args.get("about_owner") is True
+        yield {
+            "type": "tool_call",
+            "id": call.id,
+            "name": call.name,
+            "level": Level.SAFE.value,
+            "source": "project",
+        }
+        tainted = (
+            await asyncio.to_thread(self.hub.tainted, ctx)
+            if self.hub is not None
+            else await asyncio.to_thread(self._is_untrusted, ctx.conversation_id or "")
+        )
+        if tainted:
+            approved = False
+            if confirm is not None:
+                decision = await confirm(
+                    ConfirmRequest(
+                        id=uuid.uuid4().hex,
+                        tool=call.name,
+                        description=(
+                            "Eve muốn lưu một điều vào ghi nhớ của dự án. Cuộc trò chuyện này "
+                            "có nội dung từ tài liệu, trang web hoặc kênh nhắn tin, nên cần anh "
+                            "xác nhận."
+                        ),
+                        level=Level.SAFE,
+                        source="project",
+                        arguments=text_arg[:500],
+                        max_grant_minutes=0,
+                    )
+                )
+                approved = decision.approved
+            if not approved:
+                yield {
+                    "type": "tool_result",
+                    "id": call.id,
+                    "name": call.name,
+                    "status": "denied",
+                    "preview": "",
+                }
+                yield {"type": "_tool_text", "text": "Not saved: the owner did not approve."}
+                return
+        result = await asyncio.to_thread(
+            self.projects.remember,
+            project_id,
+            text_arg,
+            conversation_id=ctx.conversation_id or "",
+            about_owner=about_owner,
+        )
+        ok = result.status in ("saved", "proposed", "duplicate")
+        yield {
+            "type": "tool_result",
+            "id": call.id,
+            "name": call.name,
+            "status": "ok" if ok else "denied",
+            "preview": result.text[:300],
+        }
+        if result.status in ("saved", "proposed"):
+            yield {
+                "type": "memory_saved",
+                "status": result.status,
+                "id": result.id,
+                "text": result.text,
+                "project_id": project_id,
+            }
+        model_text = {
+            "saved": "Saved to the project memory.",
+            "proposed": "Sent to the owner as a proposal on the Learning page.",
+            "duplicate": "Already remembered; nothing new saved.",
+            "full": "Not saved: the project memory is full.",
+        }.get(result.status, f"Not saved ({result.reason or 'refused'}).")
+        yield {"type": "_tool_text", "text": model_text}
+
+    def _is_untrusted(self, conversation_id: str) -> bool:
+        with self._db.session() as session:
+            return bool(
+                session.scalar(
+                    select(Conversation.untrusted).where(Conversation.id == conversation_id)
+                )
+            )
+
     async def reply(
         self,
         user_id: int,
@@ -418,6 +613,7 @@ class ChatService:
         actor: str | None = None,
         tool_mode: Mode | None = None,
         confirm: Confirmer | None = None,
+        project_id: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
 
@@ -435,7 +631,7 @@ class ChatService:
             )
         cancel = cancel or CancelToken()
         conv, user_message_id, history = await asyncio.to_thread(
-            self._begin_turn, user_id, conversation_id, content, engine, model
+            self._begin_turn, user_id, conversation_id, content, engine, model, project_id
         )
         if (actor or "").startswith("channel:"):
             # Text from a messaging channel may be forwarded third-party content: mark the
@@ -448,14 +644,44 @@ class ChatService:
             "user_message_id": user_message_id,
             "engine": conv.engine,
             "model": conv.model,
+            "project_id": conv.project_id,
         }
         parts: list[str] = []
+        meta: dict[str, Any] = {}
         engine_obj = None
         try:
             engine_obj = await asyncio.to_thread(self.registry.get, conv.engine)
             system = self._settings.chat_system_prompt
+            project = None
+            if conv.project_id and self.projects is not None:
+                knowledge_chars = int(
+                    min(
+                        PROJECT_KNOWLEDGE_MAX,
+                        max(
+                            PROJECT_KNOWLEDGE_MIN,
+                            engine_obj.context_window * 3 * PROJECT_KNOWLEDGE_SHARE,
+                        ),
+                    )
+                )
+                project = await asyncio.to_thread(
+                    self.projects.context, conv.project_id, content, budget_chars=knowledge_chars
+                )
             if self.context_hook is not None:
-                system += await asyncio.to_thread(self.context_hook, content)
+                if project is not None and not project.include_brain_memory:
+                    system += await asyncio.to_thread(
+                        self.context_hook, content, include_memory=False
+                    )
+                else:
+                    system += await asyncio.to_thread(self.context_hook, content)
+            if project is not None:
+                # Project instructions come after the general style so they take precedence
+                # (round 4, U4); documents inside are fenced as data.
+                system += "\n\n" + project.text
+                if project.sources:
+                    meta["sources"] = project.sources
+                    yield {"type": "sources", "sources": project.sources}
+                if project.read_files:
+                    await asyncio.to_thread(self._mark_untrusted, conv.id)
             summary = conv.summary
             messages = [m for _, m in history]
             budget = compaction.make_budget(
@@ -479,12 +705,22 @@ class ChatService:
                     )
             if summary:
                 system += compaction.summary_preamble(summary)
+            if tool_mode is None and project is not None and project.tool_mode:
+                tool_mode = Mode(project.tool_mode)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
-            tools = (
+            tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
                 if self.hub is not None and engine_obj.supports_tools and mode is not Mode.OFF
                 else ()
             )
+            memory_tool = (
+                project is not None and engine_obj.supports_tools and allowed(Level.SAFE, mode)
+            )
+            if memory_tool:
+                tools = (
+                    *tools,
+                    ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
+                )
             ctx = ToolContext(actor=actor, user_id=user_id, conversation_id=conv.id)
             convo = list(messages)
             usage_in = usage_out = 0
@@ -518,12 +754,42 @@ class ChatService:
                         estimated = estimated or event.usage.estimated
                 if done is None or done.stop_reason == "cancelled" or not calls:
                     break
-                if self.hub is None or not tools:
+                if not tools:
                     for call in calls:  # engine asked for tools we did not offer
                         yield {"type": "tool_call", "id": call.id, "name": call.name}
                     break
                 convo.append(Message(Role.ASSISTANT, "".join(round_text), tool_calls=tuple(calls)))
                 for call in calls:
+                    if memory_tool and project is not None and call.name == MEMORY_TOOL:
+                        async for mem_event in self._remember(
+                            call, ctx, project.project_id, confirm
+                        ):
+                            if mem_event["type"] == "memory_saved":
+                                meta.setdefault("memories", []).append(
+                                    {k: mem_event[k] for k in ("status", "id", "text")}
+                                )
+                            if mem_event["type"] == "_tool_text":
+                                convo.append(
+                                    Message(
+                                        Role.TOOL,
+                                        mem_event["text"],
+                                        tool_call_id=call.id,
+                                        name=call.name,
+                                    )
+                                )
+                            else:
+                                yield mem_event
+                        continue
+                    if self.hub is None:
+                        convo.append(
+                            Message(
+                                Role.TOOL,
+                                f"Tool {call.name!r} does not exist.",
+                                tool_call_id=call.id,
+                                name=call.name,
+                            )
+                        )
+                        continue
                     tool = await asyncio.to_thread(self.hub.find, call.name)
                     yield {
                         "type": "tool_call",
@@ -564,8 +830,11 @@ class ChatService:
                 output_tokens=usage.output_tokens,
                 tokens_estimated=usage.estimated,
                 status=status,
+                meta=meta or None,
             )
             message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
+            if project is not None and self.projects is not None:
+                await asyncio.to_thread(self.projects.touch, project.project_id)
             logger.info(
                 "chat reply",
                 extra={

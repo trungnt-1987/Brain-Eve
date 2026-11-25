@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
@@ -58,7 +59,11 @@ afterEach(() => {
 });
 
 async function connected() {
-  render(<ChatPage />);
+  render(
+    <MemoryRouter>
+      <ChatPage />
+    </MemoryRouter>,
+  );
   const ws = FakeWebSocket.last();
   act(() => ws.open());
   expect(ws.sent[0]).toEqual({ type: 'hello', csrf: 'tok' });

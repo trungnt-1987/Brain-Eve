@@ -117,6 +117,8 @@ export interface Conversation {
   engine: string;
   model: string | null;
   has_summary: boolean;
+  /** The project the chat belongs to (EVE-095), or null. */
+  project_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -131,6 +133,11 @@ export interface ChatMessage {
   output_tokens: number;
   tokens_estimated: boolean;
   status: 'complete' | 'cancelled' | 'error';
+  /** Project chats: the documents used and memories saved for this answer. */
+  meta?: {
+    sources?: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
+    memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
+  } | null;
   created_at: string;
 }
 
@@ -141,14 +148,16 @@ export interface SearchHit {
   role: string;
   snippet: { text: string; match: boolean }[];
   created_at: string;
+  project_id?: string | null;
 }
 
 export function listEngines(): Promise<EngineList> {
   return request<EngineList>('GET', '/api/engines');
 }
 
+/** Chats outside every project (project chats are listed on the project's page). */
 export function listConversations(): Promise<Conversation[]> {
-  return request<Conversation[]>('GET', '/api/chat/conversations');
+  return request<Conversation[]>('GET', '/api/chat/conversations?outside_projects=true');
 }
 
 export function listMessages(conversationId: string): Promise<ChatMessage[]> {

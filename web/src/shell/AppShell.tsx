@@ -18,6 +18,8 @@ import { JobsPage } from '../features/tasks/JobsPage';
 import { KanbanBoard } from '../features/tasks/KanbanBoard';
 import '../features/tasks/tasks.css';
 import { useInboxStream } from '../features/tasks/useInboxStream';
+import { ProjectPage } from '../features/projects/ProjectPage';
+import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../pages/LearningPage';
@@ -309,7 +311,8 @@ export function AppShell({ session, onSignOut }: Props) {
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
-            <Route path="projects" element={<PlannedPage screen="projects" />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route path="projects/:projectId" element={<ProjectPage />} />
             <Route path="tools" element={<PlannedPage screen="tools" />} />
             <Route path="connections" element={<PlannedPage screen="connections" />} />
             <Route path="channels" element={<PlannedPage screen="channels" />} />

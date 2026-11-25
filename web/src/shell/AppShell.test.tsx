@@ -208,10 +208,10 @@ describe('AppShell', () => {
   it('shows a planned screen with its subtitle', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Dự án'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Dự án' })).toBeInTheDocument();
-    expect(screen.getByText('Hướng dẫn, tài liệu và hội thoại theo từng dự án')).toBeInTheDocument();
-    expect(screen.getByText(/giống Dự án trong Claude/)).toBeInTheDocument();
+    await user.click(nav('Kết nối MCP'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối MCP' })).toBeInTheDocument();
+    expect(screen.getByText('Máy chủ MCP: nguồn dữ liệu và công cụ')).toBeInTheDocument();
+    expect(screen.getByText(/Quản lý máy chủ MCP trên giao diện/)).toBeInTheDocument();
   });
 
   it('brain picker lists the one brain and keeps create and upload off for now', async () => {

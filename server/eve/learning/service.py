@@ -205,6 +205,8 @@ class LearningService:
         query = (
             select(Conversation.id)
             .where(
+                # Chats inside a project never feed the Brain's memory (round 5, W2).
+                Conversation.project_id.is_(None),
                 Conversation.updated_at <= cutoff,
                 new_user >= self._settings.learning_min_user_messages,
                 ~paused,
@@ -469,6 +471,9 @@ class LearningService:
 
     async def _extract(self, conversation_id: str, actor: str) -> RunResult:
         conv, _, messages = await asyncio.to_thread(self._load, conversation_id)
+        if conv.project_id is not None:
+            # Project chats keep what Eve learns inside the project (round 5, W2).
+            return RunResult(conversation_id, "project_chat")
         if not any(m.role == "user" for m in messages):
             return RunResult(conversation_id, "nothing_new")
         transcript, kept = extract.build_transcript(

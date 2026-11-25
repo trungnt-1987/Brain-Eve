@@ -22,6 +22,7 @@ import {
   type Webhook,
   type WebhookSecret,
 } from './api';
+import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import { jobErrorMessage } from './errors';
 
 function useLocaleTime() {
@@ -30,9 +31,13 @@ function useLocaleTime() {
     new Date(iso).toLocaleString(i18n.language === 'vi' ? 'vi-VN' : 'en-GB', { timeZone });
 }
 
-/** Reminders and scheduled jobs (EVE-037) plus incoming webhook management (EVE-040). */
-export function JobsPage() {
+/** Reminders and scheduled jobs (EVE-037) plus incoming webhook management (EVE-040).
+ * With ``projectId`` it shows one project's reminders (a tab of the project page, EVE-096);
+ * without it every reminder is shown with its project label and a project filter (Y2). */
+export function JobsPage({ projectId, compact = false }: { projectId?: string; compact?: boolean } = {}) {
   const { t } = useTranslation();
+  const projects = useProjectNames(!projectId);
+  const [filter, setFilter] = useState('');
   const time = useLocaleTime();
   const [meta, setMeta] = useState<JobsMeta | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -49,7 +54,7 @@ export function JobsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([jobsMeta(), listJobs()])
+    Promise.all([jobsMeta(), listJobs(projectId)])
       .then(([m, list]) => {
         if (!active) return;
         setMeta(m);
@@ -61,7 +66,7 @@ export function JobsPage() {
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, projectId]);
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -83,16 +88,17 @@ export function JobsPage() {
           ? { kind, cron }
           : { kind, interval_minutes: intervalMinutes };
     await run(async () => {
-      await createJob({ name, schedule, action, payload });
+      await createJob(projectId ? { name, schedule, action, payload, project_id: projectId } : { name, schedule, action, payload });
       setName('');
       setPayload('');
     });
   }
 
   return (
-    <section className="tasks-panel">
+    <section className={compact ? 'tasks-panel tasks-compact' : 'tasks-panel'}>
       <div className="tasks-toolbar">
-        <h2>{t('tasks.jobs.title')}</h2>
+        {!compact && <h2>{t('tasks.jobs.title')}</h2>}
+        {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
         {meta && <span className="muted">{t('tasks.jobs.timezone', { tz: meta.timezone })}</span>}
         {meta && !meta.scheduler_running && <span className="error">{t('tasks.jobs.schedulerOff')}</span>}
       </div>
@@ -154,7 +160,7 @@ export function JobsPage() {
 
       {jobs.length === 0 && <p className="muted">{t('tasks.jobs.empty')}</p>}
       <ul className="job-list">
-        {jobs.map((job) => (
+        {jobs.filter((job) => matchesProject(job.project_id, filter)).map((job) => (
           <li key={job.id} className={job.enabled ? '' : 'disabled'}>
             <div>
               <strong>{job.name}</strong>{' '}
@@ -166,6 +172,7 @@ export function JobsPage() {
                     : t('tasks.jobs.kinds.once')}
               </span>{' '}
               <span className="tag">{t(`tasks.jobs.actions.${job.action}`)}</span>
+              {!projectId && job.project_id && <ProjectLabel project={projects.get(job.project_id)} />}
             </div>
             <div className="muted">
               {job.next_run_at
@@ -194,7 +201,7 @@ export function JobsPage() {
           </li>
         ))}
       </ul>
-      <WebhooksPanel />
+      {!projectId && <WebhooksPanel />}
     </section>
   );
 }

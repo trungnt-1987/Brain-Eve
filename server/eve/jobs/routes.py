@@ -14,7 +14,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
@@ -70,6 +70,7 @@ class JobCreate(BaseModel):
     action: Literal["remind", "prompt"] = "remind"
     payload: str = Field(min_length=1, max_length=4000)
     engine: str | None = Field(default=None, max_length=32)
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class JobPatch(BaseModel):
@@ -80,6 +81,7 @@ class JobPatch(BaseModel):
     payload: str | None = Field(default=None, max_length=4000)
     engine: str | None = Field(default=None, max_length=32)
     enabled: bool | None = None
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class JobOut(BaseModel):
@@ -102,6 +104,7 @@ class JobOut(BaseModel):
     last_error: str | None
     run_count: int
     created_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, view: JobView) -> JobOut:
@@ -137,9 +140,13 @@ def jobs_meta(state: StateDep, _: SessionDep) -> JobsMeta:
 
 
 @router.get("/api/jobs")
-def list_jobs(state: StateDep, _: SessionDep) -> list[JobOut]:
-    """All jobs."""
-    return [JobOut.of(v) for v in state.jobs.jobs.all()]
+def list_jobs(
+    state: StateDep,
+    _: SessionDep,
+    project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
+) -> list[JobOut]:
+    """All jobs, or one project's."""
+    return [JobOut.of(v) for v in state.jobs.jobs.all(project_id)]
 
 
 @router.post("/api/jobs", status_code=201)
@@ -153,6 +160,7 @@ def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
         body.payload,
         engine=body.engine,
         actor=session.username,
+        project_id=body.project_id,
     )
     return JobOut.of(view)
 
@@ -167,6 +175,9 @@ def get_job(job_id: str, state: StateDep, _: SessionDep) -> JobOut:
 def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep) -> JobOut:
     """Rename, reschedule, pause or resume."""
     jobs = state.jobs.jobs
+    extra: dict[str, Any] = {}
+    if "project_id" in body.model_fields_set:
+        extra["project_id"] = body.project_id
     view = jobs.update(
         job_id,
         name=body.name,
@@ -175,6 +186,7 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
         engine=body.engine,
         enabled=body.enabled,
         actor=session.username,
+        **extra,
     )
     return JobOut.of(view)
 
@@ -211,6 +223,7 @@ class CardOut(BaseModel):
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, view: CardView) -> CardOut:
@@ -227,6 +240,7 @@ class CardCreate(BaseModel):
     priority: Priority = Priority.NORMAL
     labels: list[str] = Field(default_factory=list, max_length=10)
     due_at: datetime | None = None
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class CardPatch(BaseModel):
@@ -239,6 +253,7 @@ class CardPatch(BaseModel):
     labels: list[str] | None = Field(default=None, max_length=10)
     due_at: datetime | None = None
     clear_due: bool = False
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class CardMove(BaseModel):
@@ -250,9 +265,14 @@ class CardMove(BaseModel):
 
 
 @router.get("/api/kanban")
-def board(state: StateDep, _: SessionDep) -> dict[str, list[CardOut]]:
-    """The whole board, column by column."""
-    return {col: [CardOut.of(c) for c in cards] for col, cards in state.jobs.kanban.board().items()}
+def board(
+    state: StateDep,
+    _: SessionDep,
+    project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
+) -> dict[str, list[CardOut]]:
+    """The whole board (or one project's cards), column by column."""
+    cards_by_column = state.jobs.kanban.board(project_id)
+    return {col: [CardOut.of(c) for c in cards] for col, cards in cards_by_column.items()}
 
 
 @router.post("/api/kanban/cards", status_code=201)
@@ -265,6 +285,7 @@ def create_card(body: CardCreate, state: StateDep, _: SessionDep) -> CardOut:
         priority=body.priority,
         labels=body.labels,
         due_at=body.due_at,
+        project_id=body.project_id,
     )
     return CardOut.of(view)
 
@@ -272,6 +293,9 @@ def create_card(body: CardCreate, state: StateDep, _: SessionDep) -> CardOut:
 @router.patch("/api/kanban/cards/{card_id}")
 def patch_card(card_id: str, body: CardPatch, state: StateDep, _: SessionDep) -> CardOut:
     """Edit a card."""
+    extra: dict[str, Any] = {}
+    if "project_id" in body.model_fields_set:
+        extra["project_id"] = body.project_id
     view = state.jobs.kanban.update(
         card_id,
         body.version,
@@ -281,6 +305,7 @@ def patch_card(card_id: str, body: CardPatch, state: StateDep, _: SessionDep) ->
         labels=body.labels,
         due_at=body.due_at,
         clear_due=body.clear_due,
+        **extra,
     )
     return CardOut.of(view)
 

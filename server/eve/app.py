@@ -26,6 +26,7 @@ from eve.core.log import configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.mcp.routes import router as mcp_router
+from eve.projects.routes import router as projects_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
 from eve.state import AppState
@@ -52,7 +53,9 @@ def create_fastapi(state: AppState) -> FastAPI:
             else None
         )
         await state.jobs.start()
+        purger = asyncio.create_task(state.projects.purge_loop(), name="eve-project-trash")
         yield
+        purger.cancel()
         state.jobs.shutdown()
         mcp_refresh.cancel()
         if learner is not None:
@@ -99,6 +102,7 @@ def create_fastapi(state: AppState) -> FastAPI:
     app.include_router(learning_router)
     app.include_router(jobs_router)
     app.include_router(channels_router)
+    app.include_router(projects_router)
     return app
 
 

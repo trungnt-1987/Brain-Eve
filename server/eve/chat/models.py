@@ -5,8 +5,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, false
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -27,6 +28,10 @@ class Conversation(Base):
     # Set once the chat has read web/external content or came from a messaging channel;
     # from then on tools that send data out need the owner's confirmation (SR-01).
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The project this chat belongs to (EVE-095); None for chats outside any project.
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
@@ -48,4 +53,6 @@ class ChatMessage(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     tokens_estimated: Mapped[bool] = mapped_column(default=False)
     status: Mapped[str] = mapped_column(String(16), default="complete")
+    # Extra facts shown under an answer: document sources and memories Eve saved (EVE-095).
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

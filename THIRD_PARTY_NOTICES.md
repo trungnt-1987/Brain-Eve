@@ -45,6 +45,10 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
+- Project documents (EVE-095, M10): `pypdf` (BSD-3-Clause) reads PDF text and
+  `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are
+  runtime dependencies installed from PyPI, used unmodified, and run only in
+  the separate, resource-limited extraction process. No code is copied.
 - OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
   license text travels with the built web assets. The reserved font name is
   not used for any modified version.

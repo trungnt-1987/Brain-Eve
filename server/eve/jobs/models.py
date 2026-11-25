@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Integer, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -35,6 +35,10 @@ class ScheduledJob(Base):
     last_status: Mapped[str | None] = mapped_column(String(16), default=None)
     last_error: Mapped[str | None] = mapped_column(String(500), default=None)
     run_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Project label (EVE-095, round 5 Y2); None when the row belongs to no project.
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -55,6 +59,10 @@ class KanbanCard(Base):
     source: Mapped[str] = mapped_column(String(16), default="web")
     version: Mapped[int] = mapped_column(Integer, default=1)
     completed_at: Mapped[datetime | None] = mapped_column(default=None)
+    # Project label (EVE-095, round 5 Y2); None when the row belongs to no project.
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

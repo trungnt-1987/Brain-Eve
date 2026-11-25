@@ -4,13 +4,18 @@ import { type DragEvent, type FormEvent, useEffect, useReducer, useState } from 
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
+import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import { type Board, type Card, COLUMNS, type ColumnId, createCard, deleteCard, getBoard, moveCard } from './api';
 
 const EMPTY: Board = { backlog: [], todo: [], doing: [], done: [] };
 
-/** Four-column board with drag and drop plus arrow buttons for keyboard and touch (EVE-038). */
-export function KanbanBoard() {
+/** Four-column board with drag and drop plus arrow buttons for keyboard and touch (EVE-038).
+ * With ``projectId`` it shows one project's cards (a tab of the project page, EVE-096);
+ * without it every card is shown with its project label and a project filter (round 5, Y2). */
+export function KanbanBoard({ projectId, compact = false }: { projectId?: string; compact?: boolean } = {}) {
   const { t } = useTranslation();
+  const projects = useProjectNames(!projectId);
+  const [filter, setFilter] = useState('');
   const [board, setBoard] = useState<Board>(EMPTY);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +25,7 @@ export function KanbanBoard() {
 
   useEffect(() => {
     let active = true;
-    getBoard()
+    getBoard(projectId)
       .then((data) => {
         if (active) setBoard({ ...EMPTY, ...data });
       })
@@ -30,7 +35,7 @@ export function KanbanBoard() {
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, projectId]);
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -51,7 +56,7 @@ export function KanbanBoard() {
     const title = draft.trim();
     if (!title) return;
     setDraft('');
-    await run(() => createCard({ title }));
+    await run(() => createCard(projectId ? { title, project_id: projectId } : { title }));
   }
 
   function shift(card: Card, delta: number) {
@@ -67,9 +72,10 @@ export function KanbanBoard() {
   }
 
   return (
-    <section className="tasks-panel">
+    <section className={compact ? 'tasks-panel tasks-compact' : 'tasks-panel'}>
       <div className="tasks-toolbar">
-        <h2>{t('tasks.kanban.title')}</h2>
+        {!compact && <h2>{t('tasks.kanban.title')}</h2>}
+        {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
         <form onSubmit={(e) => void add(e)} className="inline-form">
           <input
             aria-label={t('tasks.kanban.newCard')}
@@ -92,10 +98,11 @@ export function KanbanBoard() {
             onDrop={(e) => drop(e, column)}
           >
             <h3>
-              {t(`tasks.kanban.columns.${column}`)} <span className="muted">{board[column].length}</span>
+              {t(`tasks.kanban.columns.${column}`)}{' '}
+              <span className="muted">{board[column].filter((c) => matchesProject(c.project_id, filter)).length}</span>
             </h3>
             <ul>
-              {board[column].map((card) => (
+              {board[column].filter((c) => matchesProject(c.project_id, filter)).map((card) => (
                 <li
                   key={card.id}
                   className={`kanban-card prio-${card.priority}`}
@@ -103,6 +110,7 @@ export function KanbanBoard() {
                   onDragStart={() => setDragged(card.id)}
                 >
                   <strong>{card.title}</strong>
+                  {!projectId && card.project_id && <ProjectLabel project={projects.get(card.project_id)} />}
                   {card.labels.length > 0 && (
                     <div className="labels">
                       {card.labels.map((label) => (

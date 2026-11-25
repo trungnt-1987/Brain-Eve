@@ -256,6 +256,11 @@ class Settings(BaseSettings):
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
 
+    # -- projects (EVE-095) --
+    project_max_file_mb: int = Field(
+        default=20, ge=1, le=100, description="Largest file the owner may add to a project."
+    )
+
     # Second Brain and backup (M4)
     brain_dir: Path | None = Field(
         default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."

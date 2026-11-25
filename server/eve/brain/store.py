@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import tempfile
 import threading
 from collections.abc import Iterator
@@ -39,7 +40,9 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 | `workflows/` | Quy trình nhiều bước. |
 | `notes/` | Ghi chú tự do. |
 """
-_GITIGNORE = ".obsidian/workspace*.json\n.trash/\n*.tmp\n"
+#: Files uploaded to a project stay out of git (round 5, W5): they are large binaries.
+PROJECT_FILES_IGNORE = "projects/*/files/"
+_GITIGNORE = f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n"
 
 
 class InvalidPathError(EveError):
@@ -104,6 +107,14 @@ class BrainStore:
                 if not (self.root / name).exists():
                     (self.root / name).write_text(text, encoding="utf-8")
                     created.append(name)
+            ignore = self.root / ".gitignore"
+            lines = ignore.read_text(encoding="utf-8").splitlines()
+            if PROJECT_FILES_IGNORE not in lines:  # vaults made before projects existed
+                with ignore.open("a", encoding="utf-8", newline="\n") as handle:
+                    prefix = "" if not lines or lines[-1] == "" else "\n"
+                    handle.write(f"{prefix}{PROJECT_FILES_IGNORE}\n")
+                if ".gitignore" not in created:
+                    created.append(".gitignore")
             new_repo = not self.repo.is_repo()
             if new_repo:
                 self.repo.init()
@@ -148,6 +159,9 @@ class BrainStore:
         found: list[str] = []
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            rel_dir = Path(dirpath).relative_to(self.root).parts
+            if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
+                dirnames.remove("files")  # uploaded project files are not notes
             for name in filenames:
                 if name.lower().endswith(".md") and not name.startswith("."):
                     full = Path(dirpath) / name
@@ -209,6 +223,29 @@ class BrainStore:
                 raise NotFoundError("note not found", path=rel)
             full.unlink()
             return self.repo.commit_paths([rel], f"eve: delete {rel} ({actor})")
+
+    def remove_folder(self, folder: str, *, actor: str) -> str | None:
+        """Delete a whole folder (notes and ignored files) and commit the note deletions."""
+        raw = folder.replace("\\", "/").strip().strip("/")
+        parts = PurePosixPath(raw).parts
+        if not parts or any(
+            p in {"", ".", ".."} or p.startswith(".") or not _SEGMENT.match(p) for p in parts
+        ):
+            raise InvalidPathError("folder has a forbidden segment")
+        rel = "/".join(parts)
+        full = self.root / rel
+        for parent in [full, *full.parents]:
+            if parent == self.root:
+                break
+            if parent.is_symlink():
+                raise InvalidPathError("symlinks are not allowed in the vault")
+        if not full.resolve().is_relative_to(self.root.resolve()):
+            raise InvalidPathError("path escapes the vault")
+        with self._lock:
+            if not full.is_dir():
+                return None
+            shutil.rmtree(full)
+            return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
 
     def history(self, path: str | None = None, limit: int = 20) -> list[Commit]:
         """Commits for the vault or one note, newest first."""

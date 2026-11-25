@@ -13,6 +13,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.models import KanbanCard
+from eve.projects.models import Project
 
 MAX_LABELS = 10
 MAX_LABEL_CHARS = 32
@@ -66,6 +68,7 @@ class CardView:
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, row: KanbanCard) -> CardView:
@@ -84,6 +87,7 @@ class CardView:
             completed_at=row.completed_at,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            project_id=row.project_id,
         )
 
 
@@ -96,6 +100,17 @@ def _labels(labels: list[str] | None) -> list[str]:
     if len(clean) > MAX_LABELS:
         raise InvalidCardError(f"at most {MAX_LABELS} labels")
     return clean
+
+
+_UNSET: Any = object()
+
+
+def check_project(session: Session, project_id: str) -> str:
+    """A live (not trashed) project id, or :class:`InvalidCardError` (round 5, Y2)."""
+    row = session.get(Project, project_id)
+    if row is None or row.deleted_at is not None:
+        raise InvalidCardError("unknown project")
+    return row.id
 
 
 def _title(title: str) -> str:
@@ -111,14 +126,20 @@ class KanbanService:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    def board(self) -> dict[str, list[CardView]]:
-        """Every column with its cards in order."""
+    def board(self, project_id: str | None = None) -> dict[str, list[CardView]]:
+        """Every column with its cards in order, optionally of one project. Cards of a
+        project in the trash are hidden until it is restored."""
         result: dict[str, list[CardView]] = {c.value: [] for c in Column}
         with self._db.session() as session:
+            stmt = (
+                select(KanbanCard)
+                .outerjoin(Project, Project.id == KanbanCard.project_id)
+                .where(Project.deleted_at.is_(None))
+            )
+            if project_id:
+                stmt = stmt.where(KanbanCard.project_id == project_id)
             rows = session.scalars(
-                select(KanbanCard).order_by(
-                    KanbanCard.column, KanbanCard.position, KanbanCard.created_at
-                )
+                stmt.order_by(KanbanCard.column, KanbanCard.position, KanbanCard.created_at)
             )
             for row in rows:
                 result.setdefault(row.column, []).append(CardView.of(row))
@@ -139,9 +160,11 @@ class KanbanService:
         labels: list[str] | None = None,
         due_at: datetime | None = None,
         source: str = "web",
+        project_id: str | None = None,
     ) -> CardView:
         """Add a card at the bottom of ``column``."""
         with self._db.session() as session:
+            project = check_project(session, project_id) if project_id else None
             count = session.scalar(
                 select(func.count(KanbanCard.id)).where(KanbanCard.column == column.value)
             )
@@ -160,6 +183,7 @@ class KanbanService:
                 labels=_labels(labels),
                 due_at=due_at,
                 source=source[:16],
+                project_id=project,
                 version=1,
                 completed_at=utcnow() if column is Column.DONE else None,
             )
@@ -178,10 +202,14 @@ class KanbanService:
         labels: list[str] | None = None,
         due_at: datetime | None = None,
         clear_due: bool = False,
+        project_id: str | None = _UNSET,
     ) -> CardView:
-        """Edit fields. Fields left as None keep their value."""
+        """Edit fields. Fields left as None keep their value; ``project_id=None`` takes the
+        card out of its project."""
         with self._db.session() as session:
             row = self._load(session, card_id, version)
+            if project_id is not _UNSET:
+                row.project_id = check_project(session, project_id) if project_id else None
             if title is not None:
                 row.title = _title(title)
             if description is not None:

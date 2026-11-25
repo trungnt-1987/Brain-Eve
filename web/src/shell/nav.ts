@@ -56,7 +56,7 @@ export interface Screen {
 
 export const SCREENS: readonly Screen[] = [
   { id: 'chat', path: '/chat', icon: MessageCircle },
-  { id: 'projects', path: '/projects', icon: FolderKanban, planned: true },
+  { id: 'projects', path: '/projects', icon: FolderKanban },
   { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'brain', path: '/brain', icon: Network },
   { id: 'learning', path: '/learning', icon: Sparkles },

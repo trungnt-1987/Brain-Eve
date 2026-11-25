@@ -6,12 +6,14 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
-  ``"tool_mode"?`` (off, readonly, safe, full; default safe);
+  ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
+  chat inside a project (EVE-095);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
 * server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
-  ``tool_result``, ``done``, ``error``.
+  ``tool_result``, ``sources`` (project documents used), ``memory_saved`` (Eve saved a
+  project memory), ``done``, ``error``.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -82,6 +85,7 @@ class ConversationOut(BaseModel):
     has_summary: bool
     created_at: datetime
     updated_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -102,6 +106,7 @@ class MessageOut(BaseModel):
     tokens_estimated: bool
     status: str
     created_at: datetime
+    meta: dict[str, Any] | None = None
 
     @classmethod
     def of(cls, view: MessageView) -> MessageOut:
@@ -125,6 +130,7 @@ class SearchHitOut(BaseModel):
     role: str
     snippet: list[SnippetPart]
     created_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, hit: SearchHit) -> SearchHitOut:
@@ -136,6 +142,7 @@ class SearchHitOut(BaseModel):
             role=hit.role,
             snippet=[SnippetPart(text=t, match=m) for t, m in hit.snippet],
             created_at=hit.created_at,
+            project_id=hit.project_id,
         )
 
 
@@ -145,14 +152,17 @@ class ConversationCreate(BaseModel):
     engine: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     title: str = Field(default="", max_length=200)
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class ConversationPatch(BaseModel):
-    """Rename or switch engine/model."""
+    """Rename, switch engine/model, or move into a project (``project_id``; ``null`` moves
+    the chat out of its project)."""
 
     title: str | None = Field(default=None, max_length=200)
     engine: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class RecommendationOut(BaseModel):
@@ -218,9 +228,17 @@ def list_conversations(
     info: SessionDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
+    outside_projects: bool = False,
 ) -> list[ConversationOut]:
-    """The owner's conversations, newest first."""
-    rows = state.chat.conversations(info.user_id, limit=limit, offset=offset)
+    """The owner's conversations, newest first; one project's with ``project_id``."""
+    rows = state.chat.conversations(
+        info.user_id,
+        limit=limit,
+        offset=offset,
+        project_id=project_id,
+        outside_projects=outside_projects,
+    )
     return [ConversationOut.of(c) for c in rows]
 
 
@@ -229,7 +247,13 @@ def create_conversation(
     body: ConversationCreate, state: StateDep, info: SessionDep
 ) -> ConversationOut:
     """Start an empty conversation."""
-    view = state.chat.create(info.user_id, engine=body.engine, model=body.model, title=body.title)
+    view = state.chat.create(
+        info.user_id,
+        engine=body.engine,
+        model=body.model,
+        title=body.title,
+        project_id=body.project_id,
+    )
     return ConversationOut.of(view)
 
 
@@ -243,9 +267,17 @@ def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) ->
 def patch_conversation(
     conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
 ) -> ConversationOut:
-    """Rename or change engine/model."""
+    """Rename, change engine/model, or move into or out of a project."""
+    extra: dict[str, Any] = {}
+    if "project_id" in body.model_fields_set:
+        extra["project_id"] = body.project_id
     view = state.chat.update(
-        info.user_id, conversation_id, title=body.title, engine=body.engine, model=body.model
+        info.user_id,
+        conversation_id,
+        title=body.title,
+        engine=body.engine,
+        model=body.model,
+        **extra,
     )
     return ConversationOut.of(view)
 
@@ -357,6 +389,7 @@ class _Socket:
                 actor=self.info.username,
                 tool_mode=mode,
                 confirm=self.confirm,
+                project_id=_project_id(frame.get("project_id")),
             ):
                 await self.send(event)
         except EveError as exc:
@@ -419,6 +452,12 @@ class _Socket:
                 self.cancel.cancel()
             with contextlib.suppress(Exception, asyncio.CancelledError):
                 await asyncio.wait_for(self.task, timeout=5)
+
+
+def _project_id(value: object) -> str | None:
+    """A project id from a frame (32 hex characters) or None; the service checks ownership."""
+    text = str(value) if isinstance(value, str) else ""
+    return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
 
 
 def _opt_str(value: object, *, allow_empty: bool = False) -> str | None:
