@@ -266,10 +266,10 @@
     "brain": "Second Brain",
     "tasks": "Công việc",
     "reminders": "Nhắc hẹn",
-    "inbox": "Hộp thư",
     "learning": "Tự học",
     "backup": "Sao lưu",
-    "settings": "Cài đặt"
+    "settings": "Cài đặt",
+    "notifications": "Thông báo"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -281,7 +281,6 @@
     "closeMenu": "Đóng menu",
     "account": "Tài khoản",
     "openAccount": "Tài khoản {{username}}, mở menu",
-    "withUnread": "{{label}}, {{count}} chưa đọc",
     "theme": "Giao diện",
     "themes": {
       "light": "Sáng",
@@ -295,7 +294,9 @@
     "role": {
       "owner": "Chủ sở hữu",
       "other": "Người dùng"
-    }
+    },
+    "toggleTheme": "Chuyển sang chế độ {{mode}}",
+    "bellUnread": "Thông báo, {{count}} chưa đọc"
   },
   "overview": {
     "lead": "Màn hình Tổng quan đầy đủ (nhắc hẹn hôm nay, việc cần xử lý, trạng thái chatbot và hệ thống) sẽ có ở bước tiếp theo. Anh có thể đi tới:"

@@ -78,17 +78,6 @@
   border-radius: 0 3px 3px 0;
   background: linear-gradient(180deg, var(--brand), var(--teal));
 }
-.nav-badge {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--brand);
-  color: var(--brand-ink);
-  font-size: 0.72rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
 
 @media (min-width: 721px) {
   .collapsed .eve-wordmark,
@@ -96,7 +85,6 @@
   .collapsed .acct-name,
   .collapsed .acct-chev { display: none; }
   .collapsed .nav-link { justify-content: center; }
-  .collapsed .nav-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; padding: 0 4px; }
   .collapsed .side-head { justify-content: center; padding-inline: 0; }
   .collapsed .acct-btn { justify-content: center; padding: 6px 0; }
 }
@@ -208,6 +196,38 @@
   border-bottom: 1px solid var(--line);
 }
 .topbar h1 { margin: 0; font-size: 1.05rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bell svg { width: 17px; height: 17px; }
+.bell:hover,
+.bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
+.bell-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--err);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -266,6 +286,8 @@
   .only-narrow { display: inline-grid; }
   .only-wide { display: none; }
   .content { padding: 16px; }
+  .bell { padding: 0 10px; }
+  .bell-text { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

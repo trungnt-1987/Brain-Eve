@@ -266,10 +266,10 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "reminders": "Reminders",
-    "inbox": "Inbox",
     "learning": "Self-learning",
     "backup": "Backup",
-    "settings": "Settings"
+    "settings": "Settings",
+    "notifications": "Notifications"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -281,7 +281,6 @@
     "closeMenu": "Close menu",
     "account": "Account",
     "openAccount": "Account {{username}}, open menu",
-    "withUnread": "{{label}}, {{count}} unread",
     "theme": "Appearance",
     "themes": {
       "light": "Light",
@@ -295,7 +294,9 @@
     "role": {
       "owner": "Owner",
       "other": "User"
-    }
+    },
+    "toggleTheme": "Switch to {{mode}} mode",
+    "bellUnread": "Notifications, {{count}} unread"
   },
   "overview": {
     "lead": "The full Overview (today's reminders, items to handle, chatbot and system status) comes in the next step. You can go to:"

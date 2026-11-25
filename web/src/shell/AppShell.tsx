@@ -2,10 +2,10 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Eve One frame: sidebar (logo, screens, account menu) | top bar + the current screen.
 // Each screen has its own URL. On narrow screens the sidebar becomes a drawer.
-import { Menu, PanelLeft, X } from 'lucide-react';
+import { Bell, Menu, Moon, PanelLeft, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 import type { SessionInfo } from '../api';
 import { unreadCount } from '../features/tasks/api';
@@ -23,10 +23,18 @@ import { PlannedPage } from '../pages/PlannedPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { AccountMenu } from './AccountMenu';
 import { EveLockup } from './Logo';
+import { useTheme } from '../ui/theme';
 import { HOME_PATH, MAIN_SCREENS, screenForPath } from './nav';
 import './shell.css';
 
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
+
+/** The mode the page shows now; "system" resolves through the OS setting. */
+function effectiveDark(theme: string): boolean {
+  if (theme === 'dark') return true;
+  if (theme === 'light') return false;
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
 
 function readCollapsed(): boolean {
   try {
@@ -50,6 +58,8 @@ export function AppShell({ session, onSignOut }: Props) {
   const [unread, setUnread] = useState(0);
   const [liveVersion, setLiveVersion] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
+  const [theme, changeTheme] = useTheme();
+  const dark = effectiveDark(theme);
 
   const refresh = useCallback(() => {
     unreadCount()
@@ -69,7 +79,7 @@ export function AppShell({ session, onSignOut }: Props) {
     refresh();
     // A click on a push notification focuses this tab and asks for the inbox.
     const onMessage = (event: MessageEvent<{ type?: string }>) => {
-      if (event.data?.type === 'eve-open') navigate('/inbox');
+      if (event.data?.type === 'eve-open') navigate('/notifications');
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
@@ -130,22 +140,10 @@ export function AppShell({ session, onSignOut }: Props) {
         <nav className="side-nav" aria-label={t('shell.mainNav')}>
           {MAIN_SCREENS.map(({ id, path, icon: Icon }) => {
             const label = t(`nav.${id}`);
-            const badge = id === 'inbox' && unread > 0;
             return (
-              <NavLink
-                key={id}
-                to={path}
-                className="nav-link"
-                title={collapsed ? label : undefined}
-                aria-label={badge ? t('shell.withUnread', { label, count: unread }) : undefined}
-              >
+              <NavLink key={id} to={path} className="nav-link" title={collapsed ? label : undefined}>
                 <Icon aria-hidden="true" />
                 <span className="nav-label">{label}</span>
-                {badge && (
-                  <span className="nav-badge" aria-hidden="true">
-                    {unreadLabel}
-                  </span>
-                )}
               </NavLink>
             );
           })}
@@ -174,6 +172,31 @@ export function AppShell({ session, onSignOut }: Props) {
             <Menu aria-hidden="true" />
           </button>
           <h1>{title}</h1>
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
+              title={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
+              onClick={() => changeTheme(dark ? 'light' : 'dark')}
+            >
+              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
+            <Link
+              to="/notifications"
+              className="bell"
+              aria-current={screen?.id === 'notifications' ? 'page' : undefined}
+              aria-label={unread > 0 ? t('shell.bellUnread', { count: unread }) : t('nav.notifications')}
+            >
+              <Bell aria-hidden="true" />
+              <span className="bell-text">{t('nav.notifications')}</span>
+              {unread > 0 && (
+                <span className="bell-count" aria-hidden="true">
+                  {unreadLabel}
+                </span>
+              )}
+            </Link>
+          </div>
         </header>
         <main id="main" className="content" ref={mainRef} tabIndex={-1}>
           <Routes>
@@ -184,9 +207,10 @@ export function AppShell({ session, onSignOut }: Props) {
             <Route path="tasks" element={<KanbanBoard />} />
             <Route path="reminders" element={<JobsPage />} />
             <Route
-              path="inbox"
+              path="notifications"
               element={<InboxPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
             />
+            <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />

@@ -4,9 +4,9 @@
 // so a link keeps working when the owner switches between Vietnamese and English.
 import {
   Archive,
+  Bell,
   Brain,
   Clock,
-  Inbox,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
@@ -21,7 +21,7 @@ export type ScreenId =
   | 'brain'
   | 'tasks'
   | 'reminders'
-  | 'inbox'
+  | 'notifications'
   | 'learning'
   | 'backup'
   | 'settings';
@@ -38,14 +38,15 @@ export const SCREENS: readonly Screen[] = [
   { id: 'brain', path: '/brain', icon: Brain },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'reminders', path: '/reminders', icon: Clock },
-  { id: 'inbox', path: '/inbox', icon: Inbox },
+  { id: 'notifications', path: '/notifications', icon: Bell },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'backup', path: '/backup', icon: Archive },
   { id: 'settings', path: '/settings', icon: Settings },
 ];
 
-/** Screens in the main list; Settings is reached from the account menu. */
-export const MAIN_SCREENS = SCREENS.filter((s) => s.id !== 'settings');
+/** Screens in the sidebar. Notifications sit behind the bell at the top right and Settings
+ *  in the account menu (owner feedback 25/11). */
+export const MAIN_SCREENS = SCREENS.filter((s) => s.id !== 'settings' && s.id !== 'notifications');
 
 export const HOME_PATH = '/overview';
 

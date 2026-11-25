@@ -130,14 +130,30 @@ function nav(name: string | RegExp) {
 }
 
 describe('AppShell', () => {
-  it('opens on Overview with the brand, the screen list and an unread count on Inbox', async () => {
+  it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
     renderShell('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
     expect(screen.getByText('Xin chào, trung')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Eve' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Tổng quan · Eve One');
-    await waitFor(() => expect(nav('Hộp thư, 1 chưa đọc')).toBeInTheDocument());
+    const bell = await screen.findByRole('link', { name: 'Thông báo, 1 chưa đọc' });
+    expect(within(bell).getByText('1')).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
+  });
+
+  it('toggles light and dark from the top bar', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await user.click(screen.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('keeps old inbox links working', () => {
+    renderShell('/inbox');
+    expect(screen.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
   });
 
   it('gives each screen its own URL and sends unknown paths to Overview', async () => {
@@ -213,7 +229,7 @@ describe('AppShell', () => {
   it('lists inbox items and flags external data', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav(/^Hộp thư/));
+    await user.click(await screen.findByRole('link', { name: /^Thông báo/ }));
     expect(await screen.findByText('[Grafana] CPU cao')).toBeInTheDocument();
     expect(screen.getByText('Dữ liệu bên ngoài, chưa kiểm chứng')).toBeInTheDocument();
     expect(screen.getByText(/không hỗ trợ thông báo đẩy/)).toBeInTheDocument();
