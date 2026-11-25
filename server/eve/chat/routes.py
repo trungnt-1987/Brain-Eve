@@ -130,6 +130,7 @@ class SearchHitOut(BaseModel):
     role: str
     snippet: list[SnippetPart]
     created_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, hit: SearchHit) -> SearchHitOut:
@@ -141,6 +142,7 @@ class SearchHitOut(BaseModel):
             role=hit.role,
             snippet=[SnippetPart(text=t, match=m) for t, m in hit.snippet],
             created_at=hit.created_at,
+            project_id=hit.project_id,
         )
 
 

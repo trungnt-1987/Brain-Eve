@@ -436,8 +436,11 @@ class ProjectService:
         access = changes.get("source_access")
         if access is not None and access not in SOURCE_ACCESS:
             raise InvalidProjectError("unknown access level")
-        if (kind not in (None, "server")) or changes.get("source_remote"):
+        drive_change = kind not in (None, "server") or changes.get("source_remote")
+        if drive_change or access not in (None, "read"):
             # The choice is in the UI already; reading Drive arrives with the rclone PR (X3).
+            # Access levels only mean something for a Drive folder, and "full" will need a
+            # TOTP code then (X2), so nothing but "read" is stored before that PR.
             raise DriveUnavailableError("Drive sources are not available yet")
         with self._db.session() as session:
             row = self._owned(session, user_id, project_id)

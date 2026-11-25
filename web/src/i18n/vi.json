@@ -325,7 +325,6 @@
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
     "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
-    "projects": "Dự án (giống Dự án trong Claude): hướng dẫn riêng, tài liệu tri thức, hội thoại của từng dự án. Đang chờ anh chốt bảng câu hỏi vòng 4.",
     "tools": "Danh sách plugin và công cụ đang được xây dựng. Plugin trên máy chủ vẫn chạy như cũ.",
     "connections": "Quản lý máy chủ MCP trên giao diện đang được xây dựng.",
     "channels": "Quản lý kênh Telegram, Zalo, Messenger trên giao diện đang được xây dựng.",

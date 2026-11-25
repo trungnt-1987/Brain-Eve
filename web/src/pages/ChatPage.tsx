@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import {
   type ChatMessage,
@@ -39,6 +40,7 @@ const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 /** Chat with streaming answers, engine picker, history and full-text search (EVE-022/023). */
 export function ChatPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -274,6 +276,11 @@ export function ChatPage() {
                   type="button"
                   className="link"
                   onClick={() => {
+                    if (hit.project_id) {
+                      // project chats open on their project's page (EVE-096)
+                      void navigate(`/projects/${hit.project_id}?c=${hit.conversation_id}`);
+                      return;
+                    }
                     const conversation = conversations.find((c) => c.id === hit.conversation_id);
                     if (conversation) void openConversation(conversation);
                   }}

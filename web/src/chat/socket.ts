@@ -35,6 +35,17 @@ export type ServerEvent =
       preview: string;
     }
   | {
+      type: 'sources';
+      sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
+    }
+  | {
+      type: 'memory_saved';
+      status: 'saved' | 'proposed';
+      id: string;
+      text: string;
+      project_id: string;
+    }
+  | {
       type: 'done';
       conversation_id: string;
       message_id: number;
@@ -55,6 +66,8 @@ export interface SendFrame {
   conversation_id?: string;
   engine?: string;
   tool_mode?: ToolMode;
+  /** Start the new chat inside this project (ignored when conversation_id is set). */
+  project_id?: string;
 }
 
 export function socketUrl(location: Location = window.location): string {

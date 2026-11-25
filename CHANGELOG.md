@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+### Tính năng
+
+- Dự án (M10, EVE-093..098): mỗi dự án có hướng dẫn riêng, ghi nhớ riêng và tài liệu tri thức
+  (PDF, Word, Excel, TXT, MD, CSV tới 20 MB, hoặc ghi chú Second Brain luôn bản mới nhất). Eve chỉ
+  đưa các đoạn liên quan vào câu trả lời và ghi nguồn bên dưới; khi Eve tự ghi nhớ trong hội
+  thoại, câu trả lời hiện "Eve đã ghi nhớ: …" kèm nút Hoàn tác. Hướng dẫn và ghi nhớ là tệp
+  Markdown trong `projects/<dự án>/` của Second Brain (có trong git); tệp tải lên ở
+  `projects/<dự án>/files/`, không đưa vào git. Mỗi dự án chọn được engine, mức công cụ và
+  "chỉ dùng ghi nhớ của dự án"; ghim, lưu trữ, xoá vào Thùng rác 30 ngày (cần mã TOTP). Thẻ
+  Kanban và nhắc hẹn gắn được vào dự án, có nhãn và bộ lọc ở trang chung. Nguồn Google Drive và
+  OneDrive đã có trên giao diện nhưng chưa bật (chờ EVE-099).
+- Migration `0008_projects`.
+
 ### Sửa lỗi
 
 - Second Brain: kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách sau khi anh đã xoá ô
@@ -13,6 +26,12 @@
 
 ### Bảo mật
 
+- Tệp tải lên được đọc trong một tiến trình Python riêng (`python -I`) có giới hạn bộ nhớ, CPU và
+  thời gian; kiểm tra nội dung khớp đuôi tệp, từ chối macro VBA, giới hạn số mục và dung lượng
+  giải nén của tệp Office, chặn thực thể XML (`defusedxml`). Nội dung tài liệu được rào lại và
+  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần anh xác nhận.
+- Thông tin Eve tự rút ra về anh trong hội thoại dự án không ghi thẳng vào bộ nhớ: thành đề xuất
+  chờ duyệt ở trang Tự học.
 - `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
   màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
 

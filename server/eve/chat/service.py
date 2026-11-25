@@ -111,6 +111,7 @@ class SearchHit:
     role: str
     snippet: list[tuple[str, bool]]
     created_at: datetime
+    project_id: str | None = None
 
 
 def _conv_view(c: Conversation) -> ConversationView:
@@ -374,9 +375,23 @@ class ChatService:
                 .where(ChatMessage.id.in_([r[0] for r in rows]))
             )
         }
+        project_ids = {c.project_id for _, c in found.values() if c.project_id}
+        trashed = (
+            set(
+                session.scalars(
+                    select(Project.id).where(
+                        Project.id.in_(project_ids), Project.deleted_at.is_not(None)
+                    )
+                )
+            )
+            if project_ids
+            else set()
+        )
         hits = []
         for message_id, snip in rows:
             message, conv = found[message_id]
+            if conv.project_id in trashed:
+                continue  # a project in the trash hides its chats (round 5, Y1)
             hits.append(
                 SearchHit(
                     message_id=message_id,
@@ -385,6 +400,7 @@ class ChatService:
                     role=message.role,
                     snippet=split_snippet(snip),
                     created_at=message.created_at,
+                    project_id=conv.project_id,
                 )
             )
         return hits

@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// One project: chats in the middle, instructions, documents, memory, tasks, reminders and
+// settings on the right (round 4 layout, like Projects in Claude).
+import { Archive, ArchiveRestore, ArrowLeft, Pin, PinOff } from 'lucide-react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+
+import { JobsPage } from '../tasks/JobsPage';
+import { KanbanBoard } from '../tasks/KanbanBoard';
+import { getProject, patchProject, type Project, type ProjectsMeta, projectsMeta } from './api';
+import { ProjectTile, projectError } from './common';
+import { DocumentsPanel, InstructionsPanel, MemoryPanel } from './panels';
+import { ProjectChat } from './ProjectChat';
+import { SettingsPanel } from './SettingsPanel';
+import './i18n';
+import './projects.css';
+
+const TABS = ['instructions', 'documents', 'memory', 'tasks', 'reminders', 'settings'] as const;
+type Tab = (typeof TABS)[number];
+
+export function ProjectPage() {
+  const { t } = useTranslation();
+  const { projectId = '' } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [project, setProject] = useState<Project | null>(null);
+  const [meta, setMeta] = useState<ProjectsMeta | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [memoryTick, setMemoryTick] = useState(0);
+
+  const tabParam = params.get('tab');
+  const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as Tab) : 'instructions';
+  const chatParam = params.get('c');
+  const activeChat = chatParam && /^[0-9a-f]{32}$/.test(chatParam) ? chatParam : null;
+
+  const [version, load] = useReducer((n: number) => n + 1, 0);
+
+  useEffect(() => {
+    let active = true;
+    getProject(projectId)
+      .then((found) => {
+        if (!active) return;
+        setProject(found);
+        setMissing(false);
+      })
+      .catch(() => {
+        if (active) setMissing(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId, version]);
+
+  useEffect(() => {
+    let active = true;
+    projectsMeta()
+      .then((m) => {
+        if (active) setMeta(m);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setParam = useCallback(
+    (key: string, value: string | null) => {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: key === 'tab' },
+      );
+    },
+    [setParams],
+  );
+
+  const openChat = useCallback((id: string | null) => setParam('c', id), [setParam]);
+
+  const onChatChanged = useCallback(() => {
+    load();
+    setMemoryTick((n) => n + 1);
+  }, []);
+
+  async function toggle(patch: { pinned?: boolean; archived?: boolean }) {
+    if (!project) return;
+    try {
+      setProject(await patchProject(project.id, patch));
+      setError(null);
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+  }
+
+  if (missing) {
+    return (
+      <section className="page">
+        <p className="muted">{t('projects.page.notFound')}</p>
+        <p>
+          <Link to="/projects">{t('projects.page.back')}</Link>
+        </p>
+      </section>
+    );
+  }
+  if (!project || project.id !== projectId) return <p className="muted">…</p>;
+
+  return (
+    <section className="proj-page">
+      <header className="proj-head">
+        <Link to="/projects" className="btn-soft proj-back">
+          <ArrowLeft aria-hidden="true" />
+          {t('projects.page.back')}
+        </Link>
+        <div className="proj-title">
+          <ProjectTile icon={project.icon} color={project.color} size="lg" />
+          <div>
+            <h2>{project.name}</h2>
+            {project.description && <p className="muted">{project.description}</p>}
+          </div>
+        </div>
+        <span className="spacer" />
+        {!project.archived && (
+          <button type="button" className="btn-soft" onClick={() => void toggle({ pinned: !project.pinned })}>
+            {project.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+            {project.pinned ? t('projects.page.unpin') : t('projects.page.pin')}
+          </button>
+        )}
+        <button type="button" className="btn-soft" onClick={() => void toggle({ archived: !project.archived })}>
+          {project.archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+          {project.archived ? t('projects.page.unarchive') : t('projects.page.archive')}
+        </button>
+      </header>
+      {project.archived && <p className="proj-note">{t('projects.page.archivedNote')}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="proj-body">
+        <ProjectChat project={project} activeId={activeChat} onOpen={openChat} onChanged={onChatChanged} />
+
+        <aside className="proj-side panel" aria-label={t('projects.page.side')}>
+          <div className="proj-tabs" role="tablist" aria-label={t('projects.page.side')}>
+            {TABS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`proj-tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls="proj-tabpanel"
+                className={tab === id ? 'on' : undefined}
+                onClick={() => setParam('tab', id === 'instructions' ? null : id)}
+              >
+                {t(`projects.tabs.${id}`)}
+              </button>
+            ))}
+          </div>
+          <div id="proj-tabpanel" role="tabpanel" aria-labelledby={`proj-tab-${tab}`}>
+            {tab === 'instructions' && <InstructionsPanel project={project} />}
+            {tab === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
+            {tab === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
+            {tab === 'tasks' && <KanbanBoard projectId={project.id} compact />}
+            {tab === 'reminders' && <JobsPage projectId={project.id} compact />}
+            {tab === 'settings' && (
+              <SettingsPanel
+                key={project.id}
+                project={project}
+                meta={meta}
+                onSaved={setProject}
+                onTrashed={() => void navigate('/projects', { replace: true })}
+              />
+            )}
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

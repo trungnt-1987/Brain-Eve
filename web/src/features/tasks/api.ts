@@ -64,6 +64,8 @@ export interface Job {
   last_status: string | null;
   last_error: string | null;
   run_count: number;
+  /** The project the reminder belongs to (EVE-095), or null. */
+  project_id?: string | null;
   created_at: string;
 }
 
@@ -79,10 +81,12 @@ export interface JobInput {
   action: 'remind' | 'prompt';
   payload: string;
   engine?: string | null;
+  project_id?: string | null;
 }
 
 export const jobsMeta = () => call<JobsMeta>('GET', '/api/jobs/meta');
-export const listJobs = () => call<Job[]>('GET', '/api/jobs');
+export const listJobs = (projectId?: string) =>
+  call<Job[]>('GET', projectId ? `/api/jobs?project_id=${encodeURIComponent(projectId)}` : '/api/jobs');
 export const createJob = (input: JobInput) => call<Job>('POST', '/api/jobs', input);
 export const patchJob = (id: string, patch: Partial<JobInput> & { enabled?: boolean }) =>
   call<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch);
@@ -107,14 +111,23 @@ export interface Card {
   source: string;
   version: number;
   completed_at: string | null;
+  /** The project the card belongs to (EVE-095), or null. */
+  project_id?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export type Board = Record<ColumnId, Card[]>;
 
-export const getBoard = () => call<Board>('GET', '/api/kanban');
-export const createCard = (input: { title: string; column?: ColumnId; priority?: Priority; labels?: string[] }) =>
+export const getBoard = (projectId?: string) =>
+  call<Board>('GET', projectId ? `/api/kanban?project_id=${encodeURIComponent(projectId)}` : '/api/kanban');
+export const createCard = (input: {
+  title: string;
+  column?: ColumnId;
+  priority?: Priority;
+  labels?: string[];
+  project_id?: string | null;
+}) =>
   call<Card>('POST', '/api/kanban/cards', input);
 export const patchCard = (id: string, patch: { version: number; title?: string; priority?: Priority }) =>
   call<Card>('PATCH', `/api/kanban/cards/${encodeURIComponent(id)}`, patch);

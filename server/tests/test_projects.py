@@ -167,6 +167,8 @@ def test_create_list_patch(api: TestClient) -> None:
         ({"tool_mode": "god"}, 400, "invalid_project"),
         ({"engine": "nope"}, 400, "invalid_chat"),
         ({"source_kind": "gdrive"}, 409, "drive_unavailable"),
+        ({"source_access": "full"}, 409, "drive_unavailable"),
+        ({"source_access": "root"}, 400, "invalid_project"),
         ({"source_kind": "dropbox"}, 400, "invalid_project"),
         ({"name": "   "}, 400, "invalid_project"),
     ],
@@ -555,6 +557,18 @@ def test_move_chat_into_project(api: TestClient, state: AppState) -> None:
     assert renamed["project_id"] is None
     bad = api.patch(f"/api/chat/conversations/{conv['id']}", json={"project_id": "0" * 32})
     assert bad.status_code == 404
+
+
+def test_search_names_the_project_and_hides_the_trash(state: AppState, owner_id: int) -> None:
+    state.brain.init()
+    p = state.projects.create(owner_id, name="P", actor="t")
+    state.chat.registry.override("fake", lambda: FakeEngine())
+    reply(state, owner_id, "cấu hình fortigate", engine="fake", project_id=p.id)
+    hits = state.chat.search(owner_id, "fortigate")
+    assert hits
+    assert hits[0].project_id == p.id
+    state.projects.trash(owner_id, p.id, actor="t")
+    assert state.chat.search(owner_id, "fortigate") == []
 
 
 def test_learning_skips_project_chats(state: AppState, owner_id: int) -> None:
