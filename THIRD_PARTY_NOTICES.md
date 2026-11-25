@@ -7,7 +7,7 @@ the first release (ADR 0011). No Apache-2.0 version of Eve One was released.
 
 All source code of Eve One is original work, written from scratch for this
 project (ADR 0003). The table below lists the third-party works that Eve One
-includes (entry 2), and the one work it studied for reference only (entry 1),
+includes (entries 2 and 3), and the one work it studied for reference only (entry 1),
 which is kept as an acknowledgement. Each work keeps its own copyright notice
 and license. The full license texts are in the `licenses/` folder. Per-file
 details of any reused code are recorded in `REUSED-CODE.md`.
@@ -16,6 +16,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 |---|------|---------|-----------|-------------------|--------|
 | 1 | Reference project whose behaviour was studied (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | **Nothing.** Reference only: no source code, text, strings or assets are copied, adapted or reused | Acknowledgement only. Eve One is a complete rewrite (ADR 0003, decision N11). Kept by owner decision D1 on 2026-11-20 (`docs/isms/danh-gia/2026-11-19-ra-soat-license-v0.0.0.md`) |
 | 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
+| 3 | Be Vietnam Pro font (The Be Vietnam Pro Project Authors), via `@fontsource/be-vietnam-pro` 5.3.0 | OFL-1.1 | `licenses/be-vietnam-pro-OFL-1.1.txt` | Font files bundled into the built web assets (weights 400–700); the license is also shipped at `/licenses/be-vietnam-pro-OFL-1.1.txt` | Added in M9 PR1 (2026-11-25), unmodified |
 
 ## Notes
 
@@ -44,3 +45,9 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
+- OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
+  license text travels with the built web assets. The reserved font name is
+  not used for any modified version.
+- Web dependencies installed from npm and bundled into the web assets (MIT
+  or ISC, e.g. React, react-router, i18next, lucide-react) are listed with
+  their licenses in `web/package-lock.json`.
