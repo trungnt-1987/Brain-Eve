@@ -18,7 +18,7 @@ export function ZaloSession({ channelId, enabled }: { channelId: string; enabled
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const next = await getSession(channelId);
+    const next = await getSession(channelId, true);
     setSession(next);
     if (!ACTIVE.has(next.state)) setPolling(false);
   }, [channelId]);

@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
+import { notifyAuth } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_engine: string }
@@ -113,8 +114,11 @@ export class ChatSocket {
     ws.onclose = (close: CloseEvent) => {
       this.ws = null;
       this.onState('closed', close.code);
-      // 1008 = refused (bad origin / CSRF), 4401 = session ended: do not hammer the server.
-      if (this.stopped || close.code === 1008 || close.code === 4401) return;
+      // 1008 = refused (bad origin / CSRF), 4401 = session ended, 4423 = session locked:
+      // do not hammer the server.
+      if (close.code === 4423) notifyAuth('locked');
+      if (close.code === 4401) notifyAuth('ended');
+      if (this.stopped || close.code === 1008 || close.code === 4401 || close.code === 4423) return;
       const delay = Math.min(30_000, 1000 * 2 ** this.retry);
       this.retry += 1;
       this.timer = setTimeout(() => this.connect(), delay);

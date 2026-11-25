@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/auth`` endpoints: login, logout, current session."""
+"""``/api/auth`` endpoints: login, logout, current session, lock and PIN unlock."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from eve.auth.service import SessionInfo
-from eve.core.errors import PermissionDeniedError, RateLimitedError
+from eve.auth.service import SessionInfo, UnlockResult
+from eve.core.db import utcnow
+from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
 from eve.security.web import SAFE_METHODS, client_ip
 from eve.state import AppState, get_state
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 CSRF_HEADER = "X-CSRF-Token"
+#: Sent by the web app on requests the owner did not cause (polls, reconnects), so they do
+#: not keep an idle session from locking.
+BACKGROUND_HEADER = "X-Eve-Background"
 
 
 def cookie_name(secure: bool) -> str:
@@ -38,15 +43,63 @@ class SessionResponse(BaseModel):
     username: str
     role: str
     csrf_token: str
+    locked: bool
+    pin_set: bool
+    pin_unlock: bool
+    lock_minutes: int
+    quick_unlock_days: int
+
+    @classmethod
+    def of(cls, info: SessionInfo) -> SessionResponse:
+        return cls(
+            username=info.username,
+            role=info.role,
+            csrf_token=info.csrf_token,
+            locked=info.locked,
+            pin_set=info.pin_set,
+            pin_unlock=info.pin_unlock,
+            lock_minutes=info.lock_minutes,
+            quick_unlock_days=info.quick_unlock_days,
+        )
+
+
+class UnlockRequest(BaseModel):
+    """Either the PIN, or password and TOTP code."""
+
+    pin: str | None = Field(default=None, min_length=1, max_length=16)
+    password: str | None = Field(default=None, min_length=1, max_length=256)
+    totp: str | None = Field(default=None, min_length=6, max_length=8)
+
+
+class PinRequest(BaseModel):
+    """A new 6-digit PIN, confirmed with a fresh TOTP code."""
+
+    pin: str = Field(min_length=1, max_length=16)
+    totp: str = Field(min_length=6, max_length=8)
+
+
+class TotpRequest(BaseModel):
+    """A fresh TOTP code."""
+
+    totp: str = Field(min_length=6, max_length=8)
+
+
+class PreferencesRequest(BaseModel):
+    """Account preferences kept on the server, shared by every device."""
+
+    lock_minutes: int = Field(ge=5, le=60)
 
 
 StateDep = Annotated[AppState, Depends(get_state)]
 
 
-def current_session(request: Request, state: StateDep) -> SessionInfo:
-    """Require a valid session; for unsafe methods also require the CSRF token."""
+def _session(request: Request, state: AppState, *, allow_locked: bool, touch: bool) -> SessionInfo:
     token = request.cookies.get(cookie_name(state.settings.secure_cookies))
-    info = state.auth.validate(token)
+    info = state.auth.validate(
+        token,
+        allow_locked=allow_locked,
+        touch=touch and request.headers.get(BACKGROUND_HEADER) != "1",
+    )
     if request.method not in SAFE_METHODS and not info.csrf_matches(
         request.headers.get(CSRF_HEADER)
     ):
@@ -54,7 +107,38 @@ def current_session(request: Request, state: StateDep) -> SessionInfo:
     return info
 
 
+def current_session(request: Request, state: StateDep) -> SessionInfo:
+    """Require a valid, unlocked session; for unsafe methods also require the CSRF token."""
+    return _session(request, state, allow_locked=False, touch=True)
+
+
+def background_session(request: Request, state: StateDep) -> SessionInfo:
+    """Like :func:`current_session`, but never counts as the owner being active."""
+    return _session(request, state, allow_locked=False, touch=False)
+
+
+def any_session(request: Request, state: StateDep) -> SessionInfo:
+    """A valid session that may be locked: only for session, lock, unlock and logout."""
+    return _session(request, state, allow_locked=True, touch=False)
+
+
 SessionDep = Annotated[SessionInfo, Depends(current_session)]
+BackgroundSessionDep = Annotated[SessionInfo, Depends(background_session)]
+AnySessionDep = Annotated[SessionInfo, Depends(any_session)]
+
+
+def _set_cookie(response: Response, state: AppState, token: str, expires_at: datetime) -> None:
+    """The cookie lives exactly as long as the session row on the server."""
+    secure = state.settings.secure_cookies
+    response.set_cookie(
+        cookie_name(secure),
+        token,
+        max_age=max(1, int((expires_at - utcnow()).total_seconds())),
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="strict",
+    )
 
 
 @router.post("/login")
@@ -73,22 +157,13 @@ def login(
         ip=ip,
         user_agent=request.headers.get("user-agent"),
     )
-    secure = state.settings.secure_cookies
-    response.set_cookie(
-        cookie_name(secure),
-        result.token,
-        max_age=state.settings.session_absolute_hours * 3600,
-        path="/",
-        secure=secure,
-        httponly=True,
-        samesite="strict",
-    )
-    return SessionResponse(username=result.username, role="owner", csrf_token=result.csrf_token)
+    _set_cookie(response, state, result.token, result.expires_at)
+    return SessionResponse.of(state.auth.validate(result.token))
 
 
 @router.post("/logout", status_code=204)
-def logout(request: Request, response: Response, state: StateDep, info: SessionDep) -> None:
-    """End the current session."""
+def logout(request: Request, response: Response, state: StateDep, info: AnySessionDep) -> None:
+    """End the current session. Works while locked, so a locked screen can sign out."""
     state.auth.logout(
         info.session_id,
         actor=info.username,
@@ -99,6 +174,82 @@ def logout(request: Request, response: Response, state: StateDep, info: SessionD
 
 
 @router.get("/session")
-def session(info: SessionDep) -> SessionResponse:
-    """Current session, or 401. The web app calls this on load."""
-    return SessionResponse(username=info.username, role=info.role, csrf_token=info.csrf_token)
+def session(info: AnySessionDep) -> SessionResponse:
+    """Current session (``locked`` says whether it needs unlocking), or 401."""
+    return SessionResponse.of(info)
+
+
+@router.post("/activity", status_code=204)
+def activity(info: SessionDep) -> None:
+    """The owner is using the page (typing, clicking) without calling the API."""
+
+
+@router.post("/lock", status_code=204)
+def lock(request: Request, state: StateDep, info: AnySessionDep) -> None:
+    """Lock this session now."""
+    state.auth.lock(
+        info.session_id,
+        actor=info.username,
+        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+    )
+
+
+@router.post("/unlock")
+def unlock(
+    body: UnlockRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+    info: AnySessionDep,
+) -> SessionResponse:
+    """Open a locked session with the PIN, or with password and TOTP."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"unlock:{ip}")
+    if wait:
+        raise RateLimitedError("too many unlock attempts", retry_after=wait)
+    if body.pin is not None:
+        result: UnlockResult | SessionInfo = state.auth.unlock_with_pin(
+            info.session_id, body.pin, ip=ip
+        )
+    elif body.password is not None and body.totp is not None:
+        result = state.auth.unlock_with_password(info.session_id, body.password, body.totp, ip=ip)
+    else:
+        raise EveError("send the PIN, or the password and code")
+    if isinstance(result, UnlockResult):
+        _set_cookie(response, state, result.token, result.expires_at)
+        return SessionResponse.of(result.info)
+    return SessionResponse.of(result)
+
+
+@router.put("/pin", status_code=204)
+def set_pin(body: PinRequest, request: Request, state: StateDep, info: SessionDep) -> None:
+    """Set or change the PIN (one PIN for every device)."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"pin:{ip}")
+    if wait:
+        raise RateLimitedError("too many attempts", retry_after=wait)
+    state.auth.set_pin(info.user_id, body.pin, body.totp, ip=ip)
+
+
+@router.post("/pin/remove", status_code=204)
+def remove_pin(body: TotpRequest, request: Request, state: StateDep, info: SessionDep) -> None:
+    """Switch PIN unlock off."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"pin:{ip}")
+    if wait:
+        raise RateLimitedError("too many attempts", retry_after=wait)
+    state.auth.remove_pin(info.user_id, body.totp, ip=ip)
+
+
+@router.put("/preferences")
+def preferences(
+    body: PreferencesRequest, request: Request, state: StateDep, info: SessionDep
+) -> SessionResponse:
+    """Save the auto-lock time."""
+    state.auth.set_lock_minutes(
+        info.user_id,
+        body.lock_minutes,
+        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+    )
+    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    return SessionResponse.of(state.auth.validate(token))

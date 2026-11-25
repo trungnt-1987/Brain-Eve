@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for /api/projects (EVE-095/096): projects, instructions, memory and documents.
-import { ApiError, type Conversation, currentCsrfToken, request } from '../../api';
+import { ApiError, type Conversation, currentCsrfToken, notifyAuth, request } from '../../api';
 
 export type ToolModeSetting = 'off' | 'readonly' | 'safe' | 'full';
 export type SourceKind = 'server' | 'gdrive' | 'onedrive';
@@ -166,6 +166,9 @@ export async function uploadDocument(id: string, file: File): Promise<ProjectDoc
       // body was not JSON (for example a proxy refusing a large body)
     }
     if (response.status === 413) code = 'too_large';
+    // Same session handling as request(): a locked or ended session shows its own screen.
+    if (response.status === 423) notifyAuth('locked');
+    else if (response.status === 401 && code === 'unauthenticated') notifyAuth('ended');
     throw new ApiError(response.status, code, message, null, details);
   }
   return (await response.json()) as ProjectDocument;

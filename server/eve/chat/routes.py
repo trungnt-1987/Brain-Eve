@@ -30,7 +30,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep, cookie_name
-from eve.auth.service import SessionInfo
+from eve.auth.service import SessionInfo, SessionLockedError
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
 from eve.engines.base import CancelToken, EngineInfo
@@ -45,6 +45,7 @@ router = APIRouter(tags=["chat"])
 HELLO_TIMEOUT = 10.0
 WS_POLICY_VIOLATION = 1008
 WS_SESSION_ENDED = 4401
+WS_SESSION_LOCKED = 4423
 
 
 # -- models ----------------------------------------------------------------------------------
@@ -413,12 +414,17 @@ class _Socket:
             return True
         kind = frame.get("type")
         if kind == "ping":
+            if not await self._check_session(touch=False):
+                return False
             await self.send({"type": "pong"})
         elif kind == "cancel":
             if self.cancel is not None:
                 self.cancel.cancel()
             self.deny_pending()
         elif kind == "confirm":
+            # A tool call must not be approved from a session that has locked meanwhile.
+            if not await self._check_session(touch=True):
+                return False
             self.answer(frame)
         elif kind == "send":
             return await self._send(frame)
@@ -426,15 +432,35 @@ class _Socket:
             await self.error("bad_frame", "unknown frame type")
         return True
 
+    async def _check_session(self, *, touch: bool) -> bool:
+        """Re-check the session; on lock or sign-out stop any reply and close the socket."""
+        try:
+            self.info = await asyncio.to_thread(self.state.auth.validate, self.token, touch=touch)
+            return True
+        except SessionLockedError:
+            code, message, close = (
+                "session_locked",
+                "session locked; unlock it first",
+                WS_SESSION_LOCKED,
+            )
+        except EveError:
+            code, message, close = (
+                "unauthenticated",
+                "session ended; sign in again",
+                WS_SESSION_ENDED,
+            )
+        if self.cancel is not None:
+            self.cancel.cancel()
+        self.deny_pending()
+        await self.error(code, message)
+        await self.ws.close(code=close)
+        return False
+
     async def _send(self, frame: dict[str, Any]) -> bool:
         if self.task is not None and not self.task.done():
             await self.error("busy", "an answer is still running; cancel it first")
             return True
-        try:
-            self.info = await asyncio.to_thread(self.state.auth.validate, self.token)
-        except EveError:
-            await self.error("unauthenticated", "session ended; sign in again")
-            await self.ws.close(code=WS_SESSION_ENDED)
+        if not await self._check_session(touch=True):
             return False
         wait = self.state.chat_limiter.hit(f"chat:{self.info.user_id}")
         if wait:
@@ -476,6 +502,10 @@ async def chat_socket(ws: WebSocket) -> None:
     token = ws.cookies.get(cookie_name(state.settings.secure_cookies))
     try:
         info = await asyncio.to_thread(state.auth.validate, token)
+    except SessionLockedError:
+        await ws.accept()
+        await ws.close(code=WS_SESSION_LOCKED)
+        return
     except EveError:
         await ws.close(code=WS_POLICY_VIOLATION)
         return

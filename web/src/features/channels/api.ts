@@ -63,8 +63,9 @@ export interface ChannelSession {
   updated_at: string | null;
 }
 
-export function getSession(id: string): Promise<ChannelSession> {
-  return request<ChannelSession>('GET', `${base(id)}/session`);
+/** `background`: a poll while the QR login runs, which must not keep Eve from locking. */
+export function getSession(id: string, background = false): Promise<ChannelSession> {
+  return request<ChannelSession>('GET', `${base(id)}/session`, undefined, { background });
 }
 
 export function loginChannel(id: string): Promise<ChannelSession> {
