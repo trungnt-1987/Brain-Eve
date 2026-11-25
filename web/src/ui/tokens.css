@@ -1,0 +1,104 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Design tokens for Eve One, from the brand identity kit V1.3 (palette approved 22/11/2026).
+ * Theme: <html data-theme="light|dark">; without the attribute the OS setting decides. */
+:root {
+  --bg: #f8fbff;
+  --bg2: #edf4ff;
+  --surface: #ffffff;
+  --surface-2: #f3f7fd;
+  --ink: #172941;
+  --muted: #52647b;
+  --line: #d8e2ef;
+  --brand: #2567cb;
+  --brand-ink: #ffffff;
+  --brand-soft: #e4eefc;
+  --brand-strong: #1b4f9e;
+  --teal: #087d88;
+  --teal-soft: #e0f3f4;
+  --btn: #1c5fc5;
+  --btn-ink: #ffffff;
+  --btn-hover: #164c9f;
+  --ok: #1f8a54;
+  --ok-soft: #e5f4ec;
+  --warn: #b26b00;
+  --warn-soft: #fdf1dc;
+  --err: #c2362c;
+  --err-soft: #fbe7e5;
+  --shadow: 0 1px 2px rgb(23 41 65 / 6%), 0 2px 8px rgb(23 41 65 / 5%);
+  --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
+  --scrim: rgb(2 8 23 / 45%);
+  --r: 8px;
+  --r-sm: 6px;
+  --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --side: 232px;
+  --side-rail: 64px;
+  color-scheme: light;
+
+  /* Older names still used by feature styles; they follow the tokens above. */
+  --fg: var(--ink);
+  --card: var(--surface);
+  --border: var(--line);
+  --accent: var(--btn);
+  --accent-fg: var(--btn-ink);
+  --error: var(--err);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #020817;
+    --bg2: #0f172a;
+    --surface: #0d1626;
+    --surface-2: #111d31;
+    --ink: #edf3ff;
+    --muted: #a5b2c8;
+    --line: #243148;
+    --brand: #79afff;
+    --brand-ink: #071324;
+    --brand-soft: #15284a;
+    --brand-strong: #a9cbff;
+    --teal: #6ee5e7;
+    --teal-soft: #0e3036;
+    --btn: #c3dcff;
+    --btn-ink: #071324;
+    --btn-hover: #dcebff;
+    --ok: #4cc38a;
+    --ok-soft: #163327;
+    --warn: #e8a948;
+    --warn-soft: #3a2c12;
+    --err: #ff8a7d;
+    --err-soft: #3d1d1a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
+    --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #020817;
+  --bg2: #0f172a;
+  --surface: #0d1626;
+  --surface-2: #111d31;
+  --ink: #edf3ff;
+  --muted: #a5b2c8;
+  --line: #243148;
+  --brand: #79afff;
+  --brand-ink: #071324;
+  --brand-soft: #15284a;
+  --brand-strong: #a9cbff;
+  --teal: #6ee5e7;
+  --teal-soft: #0e3036;
+  --btn: #c3dcff;
+  --btn-ink: #071324;
+  --btn-hover: #dcebff;
+  --ok: #4cc38a;
+  --ok-soft: #163327;
+  --warn: #e8a948;
+  --warn-soft: #3a2c12;
+  --err: #ff8a7d;
+  --err-soft: #3d1d1a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+  color-scheme: dark;
+}

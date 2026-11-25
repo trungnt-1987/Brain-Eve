@@ -259,5 +259,53 @@
       "invalid": "Đề xuất không hợp lệ (đường dẫn, nội dung có bí mật, hoặc không thay đổi gì).",
       "generic": "Thao tác không thành công."
     }
+  },
+  "nav": {
+    "overview": "Tổng quan",
+    "chat": "Trò chuyện",
+    "brain": "Second Brain",
+    "tasks": "Công việc",
+    "reminders": "Nhắc hẹn",
+    "inbox": "Hộp thư",
+    "learning": "Tự học",
+    "backup": "Sao lưu",
+    "settings": "Cài đặt"
+  },
+  "shell": {
+    "sidebar": "Thanh bên",
+    "mainNav": "Điều hướng chính",
+    "skip": "Bỏ qua, tới nội dung chính",
+    "collapse": "Thu gọn thanh bên",
+    "expand": "Mở rộng thanh bên",
+    "openMenu": "Mở menu",
+    "closeMenu": "Đóng menu",
+    "account": "Tài khoản",
+    "openAccount": "Tài khoản {{username}}, mở menu",
+    "withUnread": "{{label}}, {{count}} chưa đọc",
+    "theme": "Giao diện",
+    "themes": {
+      "light": "Sáng",
+      "dark": "Tối",
+      "system": "Theo hệ thống"
+    },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "role": {
+      "owner": "Chủ sở hữu",
+      "other": "Người dùng"
+    }
+  },
+  "overview": {
+    "lead": "Màn hình Tổng quan đầy đủ (nhắc hẹn hôm nay, việc cần xử lý, trạng thái chatbot và hệ thống) sẽ có ở bước tiếp theo. Anh có thể đi tới:"
+  },
+  "planned": {
+    "generic": "Màn hình này đang được xây dựng.",
+    "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ."
+  },
+  "settings": {
+    "display": "Hiển thị",
+    "browserOnly": "Giao diện và ngôn ngữ được lưu trên trình duyệt này."
   }
 }

@@ -2,13 +2,15 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import '../../i18n';
-import { setCsrfToken } from '../../api';
-import i18n from '../../i18n';
-import { jsonResponse, routedFetch } from '../../test-utils';
-import { Workspace } from './Workspace';
+import '../i18n';
+import { setCsrfToken } from '../api';
+import i18n from '../i18n';
+import { jsonResponse, routedFetch } from '../test-utils';
+import { setTheme } from '../ui/theme';
+import { AppShell } from './AppShell';
 
 const CARD = {
   id: 'k1',
@@ -103,21 +105,115 @@ beforeEach(async () => {
   });
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
+  window.localStorage.clear();
+  setTheme('system');
+  signOut.mockReset();
   await i18n.changeLanguage('vi');
 });
 
-describe('Workspace', () => {
-  it('shows chat first and an unread badge on the inbox tab', async () => {
-    render(<Workspace chat={<p>chat here</p>} />);
-    expect(screen.getByText('chat here')).toBeVisible();
-    const inboxTab = screen.getByRole('tab', { name: /Hộp thư/ });
-    await waitFor(() => expect(within(inboxTab).getByText('1')).toBeInTheDocument());
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const signOut = vi.fn();
+
+function renderShell(path = '/overview') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppShell session={{ username: 'trung', role: 'owner', csrf_token: 'tok' }} onSignOut={signOut} />
+    </MemoryRouter>,
+  );
+}
+
+function nav(name: string | RegExp) {
+  return within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name });
+}
+
+describe('AppShell', () => {
+  it('opens on Overview with the brand, the screen list and an unread count on Inbox', async () => {
+    renderShell('/');
+    expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
+    expect(screen.getByText('Xin chào, trung')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Eve' })).toBeInTheDocument();
+    expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Tổng quan · Eve One');
+    await waitFor(() => expect(nav('Hộp thư, 1 chưa đọc')).toBeInTheDocument());
+  });
+
+  it('gives each screen its own URL and sends unknown paths to Overview', async () => {
+    const user = userEvent.setup();
+    renderShell('/no-such-screen');
+    expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
+    await user.click(nav('Sao lưu'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
+    expect(nav('Sao lưu')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText(/Sao lưu tự động trên máy chủ vẫn chạy/)).toBeInTheDocument();
+  });
+
+  it('collapses the sidebar to icons and remembers it', async () => {
+    const user = userEvent.setup();
+    const { container } = renderShell();
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh bên' }));
+    expect(container.querySelector('.app')).toHaveClass('collapsed');
+    expect(window.localStorage.getItem('eve.sidebar.collapsed')).toBe('1');
+    expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('account menu: colour mode, language, keyboard and sign-out', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const button = screen.getByRole('button', { name: 'Tài khoản trung, mở menu' });
+    await user.click(button);
+    const menu = screen.getByRole('menu', { name: 'Tài khoản' });
+    expect(within(menu).getByRole('menuitem', { name: 'Cài đặt' })).toHaveFocus();
+    expect(within(menu).getByRole('menuitemradio', { name: 'Theo hệ thống' })).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem('eve.theme')).toBe('dark');
+    expect(within(menu).getByRole('menuitemradio', { name: 'Tối' })).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{End}');
+    expect(within(menu).getByRole('menuitem', { name: 'Đăng xuất' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: 'Cài đặt' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+
+    await user.click(button);
+    await user.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens Settings from the account menu and switches the colour mode there', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, mở menu' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Cài đặt' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    await user.click(screen.getByRole('radio', { name: 'Theo hệ thống' }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('closes the account menu on a click outside', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, mở menu' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('lists inbox items and flags external data', async () => {
     const user = userEvent.setup();
-    render(<Workspace chat={null} />);
-    await user.click(screen.getByRole('tab', { name: /Hộp thư/ }));
+    renderShell();
+    await user.click(nav(/^Hộp thư/));
     expect(await screen.findByText('[Grafana] CPU cao')).toBeInTheDocument();
     expect(screen.getByText('Dữ liệu bên ngoài, chưa kiểm chứng')).toBeInTheDocument();
     expect(screen.getByText(/không hỗ trợ thông báo đẩy/)).toBeInTheDocument();
@@ -131,8 +227,8 @@ describe('Workspace', () => {
 
   it('adds and moves Kanban cards', async () => {
     const user = userEvent.setup();
-    render(<Workspace chat={null} />);
-    await user.click(screen.getByRole('tab', { name: 'Kanban' }));
+    renderShell();
+    await user.click(nav('Công việc'));
     const backlog = await screen.findByTestId('col-backlog');
     expect(await within(backlog).findByText('Cấu hình VLAN')).toBeInTheDocument();
     expect(within(backlog).getByText('Cao')).toBeInTheDocument();
@@ -154,8 +250,8 @@ describe('Workspace', () => {
   it('reloads the board after a version conflict', async () => {
     const user = userEvent.setup();
     api.queue('POST /api/kanban/cards/k1/move', jsonResponse(409, { error: { code: 'conflict', message: 'x' } }));
-    render(<Workspace chat={null} />);
-    await user.click(screen.getByRole('tab', { name: 'Kanban' }));
+    renderShell();
+    await user.click(nav('Công việc'));
     const backlog = await screen.findByTestId('col-backlog');
     await within(backlog).findByText('Cấu hình VLAN');
     await user.click(within(backlog).getByRole('button', { name: 'Chuyển sang phải' }));
@@ -165,8 +261,8 @@ describe('Workspace', () => {
 
   it('creates a cron reminder and a webhook whose secret is shown once', async () => {
     const user = userEvent.setup();
-    render(<Workspace chat={null} />);
-    await user.click(screen.getByRole('tab', { name: 'Nhắc hẹn' }));
+    renderShell();
+    await user.click(nav('Nhắc hẹn'));
     expect(await screen.findByText('Kiểm tra backup')).toBeInTheDocument();
     expect(screen.getByText('Múi giờ: Asia/Ho_Chi_Minh')).toBeInTheDocument();
 
@@ -195,8 +291,8 @@ describe('Workspace', () => {
       'POST /api/jobs',
       jsonResponse(400, { error: { code: 'run_at_in_past', message: 'run_at must be in the future' } }),
     );
-    render(<Workspace chat={null} />);
-    await user.click(screen.getByRole('tab', { name: 'Nhắc hẹn' }));
+    renderShell();
+    await user.click(nav('Nhắc hẹn'));
     await screen.findByText('Kiểm tra backup');
 
     const [jobName] = screen.getAllByLabelText('Tên') as [HTMLElement];

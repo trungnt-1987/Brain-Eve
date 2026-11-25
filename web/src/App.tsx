@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getSession, logout, type SessionInfo } from './api';
+import { BrowserRouter } from 'react-router';
+
 import { LanguageSwitch } from './components/LanguageSwitch';
-import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { AppShell } from './shell/AppShell';
 
 type State = { kind: 'loading' } | { kind: 'anonymous' } | { kind: 'signed-in'; session: SessionInfo };
 
@@ -36,9 +38,17 @@ export function App() {
     }
   }
 
+  if (state.kind === 'signed-in') {
+    return (
+      <BrowserRouter>
+        <AppShell session={state.session} onSignOut={signOut} />
+      </BrowserRouter>
+    );
+  }
+
   return (
     <div className="shell">
-      <header>
+      <header className="shell-head">
         <strong>{t('app.name')}</strong>
         <span className="tagline">{t('app.tagline')}</span>
         <LanguageSwitch />
@@ -47,7 +57,6 @@ export function App() {
       {state.kind === 'anonymous' && (
         <LoginPage onSignedIn={(session) => setState({ kind: 'signed-in', session })} />
       )}
-      {state.kind === 'signed-in' && <HomePage session={state.session} onSignOut={signOut} />}
     </div>
   );
 }

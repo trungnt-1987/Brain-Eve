@@ -259,5 +259,53 @@
       "invalid": "Invalid proposal (path, contains a secret, or changes nothing).",
       "generic": "The action failed."
     }
+  },
+  "nav": {
+    "overview": "Overview",
+    "chat": "Chat",
+    "brain": "Second Brain",
+    "tasks": "Tasks",
+    "reminders": "Reminders",
+    "inbox": "Inbox",
+    "learning": "Self-learning",
+    "backup": "Backup",
+    "settings": "Settings"
+  },
+  "shell": {
+    "sidebar": "Sidebar",
+    "mainNav": "Main navigation",
+    "skip": "Skip to main content",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "account": "Account",
+    "openAccount": "Account {{username}}, open menu",
+    "withUnread": "{{label}}, {{count}} unread",
+    "theme": "Appearance",
+    "themes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "role": {
+      "owner": "Owner",
+      "other": "User"
+    }
+  },
+  "overview": {
+    "lead": "The full Overview (today's reminders, items to handle, chatbot and system status) comes in the next step. You can go to:"
+  },
+  "planned": {
+    "generic": "This screen is being built.",
+    "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running."
+  },
+  "settings": {
+    "display": "Display",
+    "browserOnly": "Appearance and language are saved in this browser."
   }
 }

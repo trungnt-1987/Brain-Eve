@@ -1,11 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* ---- Background work: tabs, reminders, Kanban, inbox (M5) ---------------------------- */
-
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
-.tab { background: none; color: var(--muted); border-radius: 8px 8px 0 0; padding: 8px 14px; }
-.tab.active { color: var(--fg); background: var(--card); border: 1px solid var(--border); border-bottom-color: var(--card); margin-bottom: -1px; }
-.badge { margin-left: 6px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.75rem; }
+/* ---- Background work: reminders, Kanban, inbox (M5) ---------------------------------- */
 
 .tasks-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .tasks-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
