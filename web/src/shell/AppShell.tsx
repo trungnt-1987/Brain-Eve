@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Eve One frame, laid out like the JAVIS OS dashboard at the owner's request (25/11):
+// Eve One frame, laid out like the ma_nguon-mau dashboard at the owner's request (25/11):
 // sidebar (logo, top rows, folding groups, System pinned at the bottom, language and collapse
 // at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
 // + the current screen under its title. Each screen has its own URL. On narrow screens the

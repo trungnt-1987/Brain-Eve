@@ -175,7 +175,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('groups the sidebar like JAVIS OS and remembers a folded group', async () => {
+  it('groups the sidebar like ma_nguon-mau and remembers a folded group', async () => {
     const user = userEvent.setup();
     renderShell();
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });

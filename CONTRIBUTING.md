@@ -8,11 +8,11 @@ ISO/IEC 27001:2022 A.8.25–A.8.32.
 
 | Nhánh | Mục đích | Ai được push |
 |---|---|---|
-| `eve` | Nhánh chính, chỉ chứa bản phát hành | Chỉ merge từ `eve/release-*`, chủ dự án duyệt |
+| `eve` | Nhánh chính, chỉ chứa bản phát hành | Chỉ merge từ `eve-release-*`, chủ dự án duyệt |
 | `eve-dev` | Nhánh tích hợp | Chỉ merge qua PR có CI xanh và được duyệt |
-| `eve/feat-*` | Tính năng mới | Người phát triển |
-| `eve/fix-*` | Sửa lỗi | Người phát triển |
-| `eve/release-*` | Chuẩn bị phát hành, gắn tag `eve-v*` | Chủ dự án |
+| `eve-feat-*` | Tính năng mới | Người phát triển |
+| `eve-fix-*` | Sửa lỗi | Người phát triển |
+| `eve-release-*` | Chuẩn bị phát hành, gắn tag `eve-v*` | Chủ dự án |
 
 ## 2. Commit
 

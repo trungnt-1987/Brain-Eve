@@ -8,8 +8,8 @@
 
 ## 1. Vòng đời (A.8.25)
 
-Mỗi thay đổi đi qua: đầu việc trên bảng tiến độ → nhánh `eve/feat-*` hoặc `eve/fix-*` → PR vào
-`eve-dev` → CI xanh → chủ dự án duyệt → merge. Phát hành qua `eve/release-*`, tag `eve-v*`.
+Mỗi thay đổi đi qua: đầu việc trên bảng tiến độ → nhánh `eve-feat-*` hoặc `eve-fix-*` → PR vào
+`eve-dev` → CI xanh → chủ dự án duyệt → merge. Phát hành qua `eve-release-*`, tag `eve-v*`.
 
 ## 2. Yêu cầu bảo mật (A.8.26)
 
