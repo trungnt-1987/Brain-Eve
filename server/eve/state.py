@@ -22,6 +22,7 @@ from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
+from eve.projects.service import ProjectService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -50,10 +51,17 @@ class AppState:
     improvements: ImprovementService
     jobs: JobsModule
     channels: ChannelService
+    projects: ProjectService
 
     def __post_init__(self) -> None:
         self.jobs.bind_engines(self.chat.registry)
         self.learning.proposer = self.improvements.propose_learned
+        # Projects (EVE-095): chats load project context; facts about the owner become
+        # proposals (round 5 W2); purged projects drop their scheduler triggers.
+        self.chat.projects = self.projects
+        self.projects.proposer = self.improvements.propose_learned
+        self.projects.engine_check = self.chat.check_engine
+        self.projects.on_jobs_removed = self.jobs.jobs.forget
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
@@ -90,6 +98,9 @@ class AppState:
             improvements=ImprovementService(db, brain, evidence, audit),
             jobs=JobsModule.build(settings, db, secrets, audit),
             channels=ChannelService(db, secrets, audit, chat, settings),
+            projects=ProjectService(
+                db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
+            ),
         )
 
 

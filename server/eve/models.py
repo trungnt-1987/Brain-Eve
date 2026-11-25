@@ -9,6 +9,7 @@ from eve.core.db import Base
 from eve.jobs.models import InboxItem, KanbanCard, PushSubscription, ScheduledJob, WebhookEndpoint
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
+from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.security.models import AuditEvent, SecretRecord
 
 metadata = Base.metadata
@@ -26,6 +27,9 @@ __all__ = [
     "LearningRun",
     "McpServer",
     "PluginState",
+    "Project",
+    "ProjectChunk",
+    "ProjectDocument",
     "Proposal",
     "PushSubscription",
     "ScheduledJob",

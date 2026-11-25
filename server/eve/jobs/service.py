@@ -39,6 +39,7 @@ from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
+from eve.projects.models import Project
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.jobs")
@@ -51,6 +52,8 @@ PROMPT_SYSTEM = (
     "You are Eve One, running a scheduled task for your owner. Answer the task directly and "
     "concisely in the owner's language. You cannot use tools in this mode."
 )
+
+_UNSET: Any = object()
 
 
 class JobAction(StrEnum):
@@ -111,6 +114,7 @@ class JobView:
     last_error: str | None
     run_count: int
     created_at: datetime
+    project_id: str | None = None
 
     @classmethod
     def of(cls, row: ScheduledJob) -> JobView:
@@ -133,6 +137,7 @@ class JobView:
             last_error=row.last_error,
             run_count=row.run_count,
             created_at=row.created_at,
+            project_id=row.project_id,
         )
 
 
@@ -177,11 +182,19 @@ class JobsService:
 
     # -- CRUD ---------------------------------------------------------------------------------
 
-    def all(self) -> list[JobView]:
-        """All jobs, soonest first."""
+    def all(self, project_id: str | None = None) -> list[JobView]:
+        """All jobs (optionally of one project), soonest first. Jobs of a project in the
+        trash are hidden and do not run until it is restored."""
         with self._db.session() as session:
+            stmt = (
+                select(ScheduledJob)
+                .outerjoin(Project, Project.id == ScheduledJob.project_id)
+                .where(Project.deleted_at.is_(None))
+            )
+            if project_id:
+                stmt = stmt.where(ScheduledJob.project_id == project_id)
             rows = session.scalars(
-                select(ScheduledJob).order_by(
+                stmt.order_by(
                     ScheduledJob.enabled.desc(), ScheduledJob.next_run_at, ScheduledJob.created_at
                 )
             )
@@ -201,11 +214,13 @@ class JobsService:
         *,
         engine: str | None = None,
         actor: str | None = None,
+        project_id: str | None = None,
     ) -> JobView:
         """Store and schedule a new job."""
         name, payload = self._check(name, payload, action, engine)
         now = self._clock()
         with self._db.session() as session:
+            project = self._project(session, project_id) if project_id else None
             total = session.scalar(select(func.count(ScheduledJob.id))) or 0
             if total >= MAX_JOBS:
                 raise TooManyJobsError(f"at most {MAX_JOBS} jobs", max=MAX_JOBS)
@@ -222,6 +237,7 @@ class JobsService:
                 engine=engine,
                 enabled=True,
                 created_at=now,
+                project_id=project,
             )
             row.next_run_at = schedule.next_after(now, start=_interval_start(row))
             session.add(row)
@@ -241,11 +257,14 @@ class JobsService:
         engine: str | None = None,
         enabled: bool | None = None,
         actor: str | None = None,
+        project_id: str | None = _UNSET,
     ) -> JobView:
-        """Change a job and reschedule it."""
+        """Change a job and reschedule it. ``project_id=None`` takes it out of its project."""
         now = self._clock()
         with self._db.session() as session:
             row = self._load(session, job_id)
+            if project_id is not _UNSET:
+                row.project_id = self._project(session, project_id) if project_id else None
             new_name, new_payload = self._check(
                 name if name is not None else row.name,
                 payload if payload is not None else row.payload,
@@ -294,6 +313,24 @@ class JobsService:
         return name, payload
 
     @staticmethod
+    def _project(session: Any, project_id: str) -> str:
+        row: Project | None = session.get(Project, project_id)
+        if row is None or row.deleted_at is not None:
+            raise NotFoundError("project not found")
+        return row.id
+
+    def _in_trash(self, job_id: str) -> bool:
+        with self._db.session() as session:
+            return bool(
+                session.scalar(
+                    select(func.count())
+                    .select_from(ScheduledJob)
+                    .join(Project, Project.id == ScheduledJob.project_id)
+                    .where(ScheduledJob.id == job_id, Project.deleted_at.is_not(None))
+                )
+            )
+
+    @staticmethod
     def _load(session: Any, job_id: str) -> ScheduledJob:
         row: ScheduledJob | None = session.get(ScheduledJob, job_id)
         if row is None:
@@ -305,6 +342,10 @@ class JobsService:
     async def run_job(self, job_id: str, *, manual: bool = False) -> JobView:
         """Execute a job now, record the outcome and put the result in the inbox."""
         job = await asyncio.to_thread(self.get, job_id)
+        trashed = bool(job.project_id) and await asyncio.to_thread(self._in_trash, job_id)
+        if trashed:
+            # The project is in the trash: nothing reaches the inbox (EVE-095).
+            return await asyncio.to_thread(self._finish, job_id, "skipped", None, manual)
         status, error = "ok", None
         try:
             if job.action == JobAction.PROMPT:
@@ -362,6 +403,11 @@ class JobsService:
         return view
 
     # -- scheduler bridge ---------------------------------------------------------------------
+
+    def forget(self, job_ids: list[str]) -> None:
+        """Drop scheduler triggers of jobs deleted elsewhere (a purged project)."""
+        for job_id in job_ids:
+            self._unschedule(job_id)
 
     @property
     def running(self) -> bool:

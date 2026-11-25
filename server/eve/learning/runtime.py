@@ -97,13 +97,14 @@ class ContextRuntime:
         self.max_chars = max_chars
         self.learned_item_chars = learned_item_chars
 
-    def build(self, query: str) -> ContextPack:
-        """Pick context for ``query`` without side effects."""
+    def build(self, query: str, *, include_memory: bool = True) -> ContextPack:
+        """Pick context for ``query`` without side effects. ``include_memory=False`` keeps
+        only skills (a project set to "only project memory", round 5 W1)."""
         if not self.brain.store.root.is_dir():
             return ContextPack(items=[])
-        candidates: list[tuple[SectionKind, Note]] = [
-            ("memory", n) for n in self.brain.memories(query)
-        ]
+        candidates: list[tuple[SectionKind, Note]] = (
+            [("memory", n) for n in self.brain.memories(query)] if include_memory else []
+        )
         candidates += [("skill", n) for n in self.brain.skills(query)]
         signals: dict[str, float] = {}
         if self.evidence:
@@ -138,9 +139,9 @@ class ContextRuntime:
             items.append(ContextItem(kind, note.path, note.title, text, learned))
         return ContextPack(items=items, skipped=skipped)
 
-    def hook(self, query: str) -> str:
+    def hook(self, query: str, *, include_memory: bool = True) -> str:
         """``ChatService.context_hook``: build, record evidence, return prompt text."""
-        pack = self.build(query)
+        pack = self.build(query, include_memory=include_memory)
         if self.evidence and pack.items:
             try:
                 self.evidence.record_many("context.used", pack.paths, source="chat")

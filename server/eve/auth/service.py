@@ -44,6 +44,12 @@ class AccountLockedError(PermissionDeniedError):
     code = "account_locked"
 
 
+class WrongCodeError(EveError):
+    """A TOTP code given to confirm an action is wrong or already used."""
+
+    code = "wrong_code"
+
+
 class InvalidUsernameError(EveError):
     """Username does not meet the rules."""
 
@@ -271,6 +277,50 @@ class AuthService:
         self.throttle.success(client)
         self._audit.record("auth.login", "success", actor=name, ip=ip)
         return LoginResult(token, csrf, user.id, user.username, expires)
+
+    def confirm_totp(self, user_id: int, code: str, *, ip: str | None = None) -> None:
+        """Re-check the owner's TOTP before a destructive action (EVE-095: delete a project).
+
+        The matched step is claimed atomically, so the same code cannot confirm twice or be
+        reused for a login. A wrong code counts towards the login lockout and raises
+        :class:`WrongCodeError` (400, not 401: the web app treats 401 as "signed out").
+        """
+        now = utcnow()
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active or not user.totp_secret_enc:
+            raise WrongCodeError("the code is not valid")
+        if user.locked_until and user.locked_until > now:
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        secret = self._vault.decrypt(user.totp_secret_enc)
+        step = totp.verify(secret, code, user.totp_last_step)
+        claimed = 0
+        if step is not None:
+            with self._db.session() as session:
+                result = session.execute(
+                    update(User)
+                    .where(
+                        User.id == user.id,
+                        or_(User.totp_last_step.is_(None), User.totp_last_step < step),
+                    )
+                    .values(totp_last_step=step)
+                    .execution_options(synchronize_session=False)
+                )
+                claimed = cast("CursorResult[Any]", result).rowcount
+        if claimed != 1:
+            locked = self._register_account_failure(user.id, now)
+            self._audit.record(
+                "auth.totp_confirm",
+                "failure",
+                actor=user.username,
+                ip=ip,
+                details={"account_locked": locked},
+            )
+            raise WrongCodeError("the code is not valid")
+        self._audit.record("auth.totp_confirm", "success", actor=user.username, ip=ip)
 
     def _register_account_failure(self, user_id: int, now: datetime) -> bool:
         """Atomically count an account-wide failure. Returns True if the account got locked."""
