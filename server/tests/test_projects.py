@@ -485,7 +485,7 @@ def test_project_chat_turn(state: AppState, owner_id: int) -> None:
     events = reply(state, owner_id, "Tên miền là eveos.vn", engine="fake", project_id=p.id)
     start = events[0]
     assert start["project_id"] == p.id
-    system = engine.requests[0].system
+    system = engine.requests[0].system or ""
     assert "Luôn trả lời bằng bảng." in system
     assert "Ký ức chung của Brain." in system
     assert system.index("Ký ức chung") < system.index("Luôn trả lời bằng bảng")
@@ -504,8 +504,9 @@ def test_project_chat_turn(state: AppState, owner_id: int) -> None:
     engine2 = FakeEngine()
     state.chat.registry.override("fake", lambda: engine2)
     reply(state, owner_id, "tiếp", conversation_id=cid)
-    assert "Ký ức chung của Brain." not in engine2.requests[0].system
-    assert "eveos.vn" in engine2.requests[0].system
+    system2 = engine2.requests[0].system or ""
+    assert "Ký ức chung của Brain." not in system2
+    assert "eveos.vn" in system2
 
 
 def test_memory_tool_needs_confirmation_in_untrusted_chat(state: AppState, owner_id: int) -> None:
