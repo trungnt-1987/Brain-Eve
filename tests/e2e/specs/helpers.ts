@@ -62,6 +62,17 @@ export function watchErrors(page: Page): () => void {
   return () => expect(problems, problems.join('\n')).toEqual([]);
 }
 
+/** Follow a sidebar link; on a phone the sidebar is a drawer behind the menu button. */
+export async function goTo(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('button', { name: /^(Open menu|Mở menu)$/ });
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole('navigation', { name: /^(Main navigation|Điều hướng chính)$/ })
+    .getByRole('link', { name, exact: true })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
 /** Open the app in English (stored language survives reloads, like a real user's choice). */
 export async function openEnglish(page: Page): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem('eve.lang', 'en'));

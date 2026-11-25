@@ -2,13 +2,12 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
 test('second brain: create, edit with wiki link, search, graph, delete', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await page.getByRole('button', { name: 'Open Second Brain' }).click();
-  await expect(page.getByRole('heading', { name: 'Second Brain' })).toBeVisible();
+  await goTo(page, 'Second Brain');
 
   await page.getByRole('textbox', { name: /New note/ }).fill('memory/e2e-target.md');
   await page.getByRole('button', { name: 'Create' }).click();
@@ -39,7 +38,7 @@ test('second brain: create, edit with wiki link, search, graph, delete', async (
   await expect(page.getByText('Linked from')).toBeVisible();
 
   await page.getByRole('button', { name: 'Graph' }).click();
-  await expect(page.locator('svg').first()).toBeVisible();
+  await expect(page.locator('svg.graph')).toBeVisible();
   await page.getByRole('button', { name: 'Notes' }).click();
 
   await page.locator('.note-list li', { hasText: 'memory/e2e-source.md' }).getByRole('button').click();
@@ -48,6 +47,6 @@ test('second brain: create, edit with wiki link, search, graph, delete', async (
   await expect(page.getByRole('status')).toHaveText('Deleted (recoverable from git history).');
   await expect(page.locator('.note-list')).not.toContainText('memory/e2e-source.md');
 
-  await page.getByRole('button', { name: 'Back to home' }).click();
+  await goTo(page, 'Overview');
   done();
 });

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, type Page, test } from '@playwright/test';
 
-import { expectAccessibleBasics, openEnglish } from './helpers';
+import { expectAccessibleBasics, goTo, openEnglish } from './helpers';
 
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -11,17 +11,14 @@ async function noHorizontalScroll(page: Page) {
   expect(overflow, 'page must not scroll sideways on a phone').toBeLessThanOrEqual(1);
 }
 
-test('phone layout: home, chat, brain and learning fit the screen', async ({ page }) => {
+test('phone layout: every screen fits the drawer navigation and the screen width', async ({ page }) => {
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const tab of ['Reminders', 'Kanban', 'Inbox', 'Chat']) {
-    await page.getByRole('tab', { name: new RegExp(tab) }).click();
+  for (const screen of ['Reminders', 'Tasks', 'Chat', 'Second Brain', 'Self-learning', 'Projects', 'Account']) {
+    await goTo(page, screen);
     await noHorizontalScroll(page);
   }
-  await page.getByRole('button', { name: 'Open Second Brain' }).click();
-  await noHorizontalScroll(page);
-  await page.getByRole('button', { name: 'Back to home' }).click();
-  await page.getByRole('button', { name: 'Learning and improvement' }).click();
+  await page.getByRole('banner').getByRole('link', { name: /^Notifications/ }).click();
   await noHorizontalScroll(page);
 });

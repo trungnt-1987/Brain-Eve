@@ -17,7 +17,9 @@ test('language: Vietnamese by default, English on request, choice survives reloa
   await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: `Hello, ${username}` })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Chat' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Chat', exact: true }),
+  ).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('heading', { name: `Hello, ${username}` })).toBeVisible();

@@ -2,13 +2,14 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
 test('chat: stream an answer, find it in history search, delete the conversation', async ({
   page,
 }) => {
   const done = watchErrors(page);
   await openEnglish(page);
+  await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
   await expect(chat.getByRole('combobox', { name: 'Engine' })).toHaveValue('ollama');
@@ -53,6 +54,7 @@ test('chat: stream an answer, find it in history search, delete the conversation
 
 test('chat: reload keeps the conversation (stored server-side)', async ({ page }) => {
   await openEnglish(page);
+  await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
   const box = chat.getByRole('textbox', { name: /Type a message/ });
