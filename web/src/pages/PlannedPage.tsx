@@ -10,7 +10,7 @@ export function PlannedPage({ screen }: { screen: ScreenId }) {
   return (
     <div className="page">
       <section className="panel">
-        <h2 className="page-title">{t(`nav.${screen}`)}</h2>
+        <h2 className="page-title">{t('shell.soon')}</h2>
         <p className="muted">{t(`planned.${screen}`, { defaultValue: t('planned.generic') })}</p>
       </section>
     </div>

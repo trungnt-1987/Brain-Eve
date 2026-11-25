@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import type { SessionInfo } from '../api';
-import { MAIN_SCREENS } from '../shell/nav';
+import { SCREENS } from '../shell/nav';
+
+const QUICK = SCREENS.filter((s) => !s.planned && !['overview', 'settings', 'account'].includes(s.id));
 
 export function OverviewPage({ session }: { session: SessionInfo }) {
   const { t } = useTranslation();
@@ -16,7 +18,7 @@ export function OverviewPage({ session }: { session: SessionInfo }) {
         <h2 className="page-title">{t('home.welcome', { username: session.username })}</h2>
         <p className="muted">{t('overview.lead')}</p>
         <ul className="quick-links">
-          {MAIN_SCREENS.filter((s) => s.id !== 'overview').map(({ id, path, icon: Icon }) => (
+          {QUICK.map(({ id, path, icon: Icon }) => (
             <li key={id}>
               <Link to={path}>
                 <Icon aria-hidden="true" />

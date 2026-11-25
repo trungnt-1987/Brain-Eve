@@ -164,7 +164,16 @@
       "save": "Could not save the note.",
       "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
     },
-    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history."
+    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history.",
+    "picker": {
+      "title": "Choose a brain",
+      "default": "Main brain",
+      "current": "Brain in use: {{name}}. Open the list",
+      "inUse": "In use",
+      "create": "New brain",
+      "upload": "Upload a brain (.zip)",
+      "soon": "Several separate brains come once the round 4 questions are settled."
+    }
   },
   "learning": {
     "title": "Self-learning",
@@ -269,7 +278,20 @@
     "learning": "Self-learning",
     "backup": "Backup",
     "settings": "Settings",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "projects": "Projects",
+    "tools": "Tools",
+    "connections": "MCP connections",
+    "channels": "Messaging channels",
+    "engine": "AI engine",
+    "account": "Account",
+    "group": {
+      "brain": "Brain",
+      "skills": "Skills",
+      "work": "Work",
+      "connect": "Connect",
+      "system": "System"
+    }
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -279,8 +301,6 @@
     "expand": "Expand sidebar",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
-    "account": "Account",
-    "openAccount": "Account {{username}}, open menu",
     "theme": "Appearance",
     "themes": {
       "light": "Light",
@@ -296,17 +316,43 @@
       "other": "User"
     },
     "toggleTheme": "Switch to {{mode}} mode",
-    "bellUnread": "Notifications, {{count}} unread"
+    "bellUnread": "Notifications, {{count}} unread",
+    "soon": "Soon"
   },
   "overview": {
     "lead": "The full Overview (today's reminders, items to handle, chatbot and system status) comes in the next step. You can go to:"
   },
   "planned": {
     "generic": "This screen is being built.",
-    "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running."
+    "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
+    "projects": "Projects (like Projects in Claude): their own instructions, knowledge documents and chats. Waiting on the round 4 questions.",
+    "tools": "The list of plugins and tools is being built. Plugins on the server keep working.",
+    "connections": "Managing MCP servers from the web is being built.",
+    "channels": "Managing Telegram, Zalo and Messenger from the web is being built.",
+    "engine": "Choosing the main AI model and provider from the web is being built."
   },
   "settings": {
     "display": "Display",
     "browserOnly": "Appearance and language are saved in this browser."
+  },
+  "sub": {
+    "chat": "Talk with Eve, conversation history",
+    "projects": "Instructions, documents and chats per project",
+    "overview": "Today's reminders, items to handle, system status",
+    "brain": "The brain's knowledge graph and notes",
+    "learning": "Self-learning proposals: memory, skills (safe, undoable)",
+    "tools": "Plugins and tools Eve can use",
+    "tasks": "Your tasks and the ones Eve works on",
+    "reminders": "Reminders, scheduled jobs and webhooks",
+    "connections": "MCP servers: data sources and tools",
+    "channels": "Telegram, Zalo, Messenger",
+    "engine": "Main AI model and providers",
+    "backup": "Status, history and where backups go",
+    "settings": "Display, language and other options",
+    "account": "Sign-in and security",
+    "notifications": "Updates and messages from Eve"
+  },
+  "account": {
+    "later": "Password, TOTP and device settings come in a later step."
   }
 }

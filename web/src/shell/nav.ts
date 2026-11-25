@@ -1,52 +1,100 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The screens of Eve One, in sidebar order (decision round 2). Paths are language-neutral
-// so a link keeps working when the owner switches between Vietnamese and English.
+// The screens of Eve One and how the sidebar groups them. Owner feedback 25/11: lay the menu
+// out the way the JAVIS OS dashboard does (a few rows on top, then groups that fold, with
+// "System" pinned to the bottom); names and places get tuned later. Only the layout idea is
+// taken from that project, nothing of its code. Paths are language-neutral so a link keeps
+// working when the owner switches between Vietnamese and English.
 import {
   Archive,
   Bell,
   Brain,
-  Clock,
+  ClipboardCheck,
+  Cpu,
+  FolderKanban,
   LayoutDashboard,
+  Lightbulb,
+  Link2,
   type LucideIcon,
   MessageCircle,
+  Network,
+  Plug,
+  Send,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   SquareKanban,
+  Clock,
+  Toolbox,
+  UserRound,
 } from 'lucide-react';
 
 export type ScreenId =
-  | 'overview'
   | 'chat'
+  | 'projects'
+  | 'overview'
   | 'brain'
+  | 'learning'
+  | 'tools'
   | 'tasks'
   | 'reminders'
-  | 'notifications'
-  | 'learning'
+  | 'connections'
+  | 'channels'
+  | 'engine'
   | 'backup'
-  | 'settings';
+  | 'settings'
+  | 'account'
+  | 'notifications';
 
 export interface Screen {
   id: ScreenId;
   path: string;
   icon: LucideIcon;
+  /** The screen's web view is not built yet; it shows a placeholder. */
+  planned?: boolean;
 }
 
 export const SCREENS: readonly Screen[] = [
-  { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'chat', path: '/chat', icon: MessageCircle },
-  { id: 'brain', path: '/brain', icon: Brain },
+  { id: 'projects', path: '/projects', icon: FolderKanban, planned: true },
+  { id: 'overview', path: '/overview', icon: LayoutDashboard },
+  { id: 'brain', path: '/brain', icon: Network },
+  { id: 'learning', path: '/learning', icon: Sparkles },
+  { id: 'tools', path: '/tools', icon: Toolbox, planned: true },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'reminders', path: '/reminders', icon: Clock },
-  { id: 'notifications', path: '/notifications', icon: Bell },
-  { id: 'learning', path: '/learning', icon: Sparkles },
-  { id: 'backup', path: '/backup', icon: Archive },
+  { id: 'connections', path: '/connections', icon: Plug, planned: true },
+  { id: 'channels', path: '/channels', icon: Send, planned: true },
+  { id: 'engine', path: '/engine', icon: Cpu, planned: true },
+  { id: 'backup', path: '/backup', icon: Archive, planned: true },
   { id: 'settings', path: '/settings', icon: Settings },
+  { id: 'account', path: '/account', icon: UserRound },
+  { id: 'notifications', path: '/notifications', icon: Bell },
 ];
 
-/** Screens in the sidebar. Notifications sit behind the bell at the top right and Settings
- *  in the account menu (owner feedback 25/11). */
-export const MAIN_SCREENS = SCREENS.filter((s) => s.id !== 'settings' && s.id !== 'notifications');
+const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
+
+export type GroupId = 'brain' | 'skills' | 'work' | 'connect' | 'system';
+
+export interface NavGroup {
+  id: GroupId;
+  icon: LucideIcon;
+  items: readonly Screen[];
+  /** Pinned to the bottom of the sidebar. */
+  foot?: boolean;
+}
+
+/** Rows that stand alone at the top of the sidebar, outside every group. */
+export const NAV_TOP: readonly Screen[] = [BY_ID.chat, BY_ID.projects];
+
+/** Notifications sit behind the bell at the top right, so they are in no group. */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'brain', icon: Brain, items: [BY_ID.overview, BY_ID.brain, BY_ID.learning] },
+  { id: 'skills', icon: Lightbulb, items: [BY_ID.tools] },
+  { id: 'work', icon: ClipboardCheck, items: [BY_ID.tasks, BY_ID.reminders] },
+  { id: 'connect', icon: Link2, items: [BY_ID.connections, BY_ID.channels] },
+  { id: 'system', icon: SlidersHorizontal, items: [BY_ID.engine, BY_ID.backup, BY_ID.settings, BY_ID.account], foot: true },
+];
 
 export const HOME_PATH = '/overview';
 

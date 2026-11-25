@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Eve One frame: sidebar (logo, screens, account menu) | top bar + the current screen.
-// Each screen has its own URL. On narrow screens the sidebar becomes a drawer.
-import { Bell, Menu, Moon, PanelLeft, Sun, X } from 'lucide-react';
+// Eve One frame, laid out like the JAVIS OS dashboard at the owner's request (25/11):
+// sidebar (logo, top rows, folding groups, System pinned at the bottom, language and collapse
+// at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
+// + the current screen under its title. Each screen has its own URL. On narrow screens the
+// sidebar becomes a drawer.
+import { Bell, ChevronRight, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -21,13 +24,17 @@ import { LearningPage } from '../pages/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { PlannedPage } from '../pages/PlannedPage';
 import { SettingsPage } from '../pages/SettingsPage';
-import { AccountMenu } from './AccountMenu';
-import { EveLockup } from './Logo';
+import { version } from '../../package.json';
+import { LanguageSwitch } from '../components/LanguageSwitch';
+import { AccountPage } from '../pages/AccountPage';
 import { useTheme } from '../ui/theme';
-import { HOME_PATH, MAIN_SCREENS, screenForPath } from './nav';
+import { BrainPicker } from './BrainPicker';
+import { EveLockup } from './Logo';
+import { type GroupId, HOME_PATH, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
+const CLOSED_GROUPS_KEY = 'eve.nav.closed';
 
 /** The mode the page shows now; "system" resolves through the OS setting. */
 function effectiveDark(theme: string): boolean {
@@ -44,6 +51,15 @@ function readCollapsed(): boolean {
   }
 }
 
+function readClosedGroups(): GroupId[] {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(CLOSED_GROUPS_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((id): id is GroupId => NAV_GROUPS.some((g) => g.id === id)) : [];
+  } catch {
+    return [];
+  }
+}
+
 interface Props {
   session: SessionInfo;
   onSignOut: () => void;
@@ -54,6 +70,7 @@ export function AppShell({ session, onSignOut }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [closedGroups, setClosedGroups] = useState(readClosedGroups);
   const [drawer, setDrawer] = useState(false);
   const [unread, setUnread] = useState(0);
   const [liveVersion, setLiveVersion] = useState(0);
@@ -114,7 +131,67 @@ export function AppShell({ session, onSignOut }: Props) {
     });
   }
 
+  function toggleGroup(id: GroupId) {
+    setClosedGroups((list) => {
+      const next = list.includes(id) ? list.filter((g) => g !== id) : [...list, id];
+      try {
+        window.localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore: the choice just will not survive a reload
+      }
+      return next;
+    });
+  }
+
+  function navLink({ id, path, icon: Icon, planned }: Screen) {
+    const label = t(`nav.${id}`);
+    return (
+      <NavLink key={id} to={path} className="nav-link" title={collapsed ? label : undefined}>
+        <Icon aria-hidden="true" />
+        <span className="nav-label">{label}</span>
+        {planned && (
+          <span className="nav-soon" aria-hidden="true">
+            {t('shell.soon')}
+          </span>
+        )}
+      </NavLink>
+    );
+  }
+
+  function navGroup(group: (typeof NAV_GROUPS)[number]) {
+    const open = !closedGroups.includes(group.id);
+    const label = t(`nav.group.${group.id}`);
+    const GroupIcon = group.icon;
+    const hasActive = group.items.some((item) => item.id === screen?.id);
+    return (
+      <div key={group.id} className={`nav-group${open ? '' : ' closed'}${hasActive ? ' has-active' : ''}`}>
+        <button
+          type="button"
+          className="nav-grp-btn"
+          aria-expanded={open}
+          aria-controls={`nav-grp-${group.id}`}
+          onClick={() => toggleGroup(group.id)}
+        >
+          <GroupIcon aria-hidden="true" />
+          <span className="nav-label">{label}</span>
+          <ChevronRight className="nav-grp-chev" aria-hidden="true" />
+        </button>
+        {/* A folded group still shows its icons on the collapsed rail. */}
+        <div
+          className="nav-grp-items"
+          id={`nav-grp-${group.id}`}
+          role="group"
+          aria-label={label}
+          hidden={!open && !collapsed}
+        >
+          {group.items.map(navLink)}
+        </div>
+      </div>
+    );
+  }
+
   const unreadLabel = unread > 99 ? '99+' : String(unread);
+  const ScreenIcon = screen?.icon;
 
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}${drawer ? ' drawer-open' : ''}`}>
@@ -138,30 +215,34 @@ export function AppShell({ session, onSignOut }: Props) {
           </button>
         </div>
         <nav className="side-nav" aria-label={t('shell.mainNav')}>
-          {MAIN_SCREENS.map(({ id, path, icon: Icon }) => {
-            const label = t(`nav.${id}`);
-            return (
-              <NavLink key={id} to={path} className="nav-link" title={collapsed ? label : undefined}>
-                <Icon aria-hidden="true" />
-                <span className="nav-label">{label}</span>
-              </NavLink>
-            );
-          })}
+          <div className="nav-top">{NAV_TOP.map(navLink)}</div>
+          <div className="nav-groups">{NAV_GROUPS.filter((g) => !g.foot).map(navGroup)}</div>
+          <div className="nav-foot">{NAV_GROUPS.filter((g) => g.foot).map(navGroup)}</div>
         </nav>
-        <AccountMenu session={session} onSignOut={onSignOut} />
+        <div className="side-foot">
+          <div className="side-lang">
+            <LanguageSwitch />
+          </div>
+          <div className="side-meta">
+            <button
+              type="button"
+              className="icon-btn only-wide"
+              aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
+              title={collapsed ? t('shell.expand') : t('shell.collapse')}
+              aria-pressed={collapsed}
+              onClick={toggleCollapsed}
+            >
+              <PanelLeft aria-hidden="true" />
+            </button>
+            <span className="side-ver">
+              {t('app.name')} v{version}
+            </span>
+          </div>
+        </div>
       </aside>
       <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />
       <div className="main">
         <header className="topbar">
-          <button
-            type="button"
-            className="icon-btn only-wide"
-            aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
-            aria-pressed={collapsed}
-            onClick={toggleCollapsed}
-          >
-            <PanelLeft aria-hidden="true" />
-          </button>
           <button
             type="button"
             className="icon-btn only-narrow"
@@ -171,17 +252,8 @@ export function AppShell({ session, onSignOut }: Props) {
           >
             <Menu aria-hidden="true" />
           </button>
-          <h1>{title}</h1>
+          <BrainPicker />
           <div className="topbar-actions">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
-              title={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
-              onClick={() => changeTheme(dark ? 'light' : 'dark')}
-            >
-              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-            </button>
             <Link
               to="/notifications"
               className="bell"
@@ -196,9 +268,34 @@ export function AppShell({ session, onSignOut }: Props) {
                 </span>
               )}
             </Link>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
+              title={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
+              onClick={() => changeTheme(dark ? 'light' : 'dark')}
+            >
+              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
+            <Link
+              to="/settings"
+              className="icon-btn"
+              aria-label={t('nav.settings')}
+              title={t('nav.settings')}
+              aria-current={screen?.id === 'settings' ? 'page' : undefined}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </Link>
           </div>
         </header>
         <main id="main" className="content" ref={mainRef} tabIndex={-1}>
+          <div className="page-head">
+            {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
+            <div>
+              <h1>{title}</h1>
+              {screen && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
+            </div>
+          </div>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
             <Route path="overview" element={<OverviewPage session={session} />} />
@@ -212,8 +309,14 @@ export function AppShell({ session, onSignOut }: Props) {
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
+            <Route path="projects" element={<PlannedPage screen="projects" />} />
+            <Route path="tools" element={<PlannedPage screen="tools" />} />
+            <Route path="connections" element={<PlannedPage screen="connections" />} />
+            <Route path="channels" element={<PlannedPage screen="channels" />} />
+            <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="account" element={<AccountPage session={session} onSignOut={onSignOut} />} />
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
         </main>

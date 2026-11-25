@@ -23,6 +23,7 @@ function withChat(): void {
 
 beforeEach(async () => {
   fetchMock.mockReset();
+  window.history.replaceState(null, '', '/');
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('WebSocket', FakeWebSocket);
   withChat();
@@ -59,8 +60,8 @@ describe('App', () => {
       totp: '123456',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, mở menu' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Đăng xuất' }));
+    await user.click(screen.getByRole('link', { name: 'Tài khoản' }));
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
@@ -95,8 +96,7 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText('Xin chào, trung')).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, mở menu' }));
-    await user.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
     await waitFor(() => expect(screen.getByText('Hello, trung')).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
