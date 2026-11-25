@@ -69,8 +69,13 @@ def file_type(filename: str) -> str:
     return ext
 
 
-def check_magic(path: Path, ext: str) -> None:
-    """Refuse a file whose bytes do not match its extension."""
+def check_magic(path: Path, ext: str, *, deep: bool = False) -> None:
+    """Refuse a file whose bytes do not match its extension.
+
+    The server process calls this with ``deep=False``: it only reads the first bytes. Reading
+    a ZIP's directory (``deep=True``) can cost a lot of memory for a crafted archive, so that
+    part runs in the limited child process only.
+    """
     with path.open("rb") as handle:
         head = handle.read(8192)
     if not head:
@@ -81,6 +86,8 @@ def check_magic(path: Path, ext: str) -> None:
     elif ext in ("docx", "xlsx"):
         if not head.startswith(b"PK\x03\x04"):
             raise ExtractError("content_mismatch")
+        if not deep:
+            return
         part = "word/document.xml" if ext == "docx" else "xl/workbook.xml"
         try:
             with zipfile.ZipFile(path) as archive:
@@ -200,7 +207,7 @@ def _text(path: Path) -> str:
 
 def extract_text(path: Path, ext: str, max_chars: int) -> Extracted:
     """Parse one file (call in the child process). Raises :class:`ExtractError`."""
-    check_magic(path, ext)
+    check_magic(path, ext, deep=True)
     parser = {"pdf": _pdf, "docx": _docx, "xlsx": _xlsx}.get(ext, _text)
     try:
         text = parser(path)

@@ -163,7 +163,7 @@ export function ProjectPage() {
               </button>
             ))}
           </div>
-          <div id="proj-tabpanel" role="tabpanel" aria-labelledby={`proj-tab-${tab}`}>
+          <div id="proj-tabpanel" className="proj-tabpanel" role="tabpanel" aria-labelledby={`proj-tab-${tab}`}>
             {tab === 'instructions' && <InstructionsPanel project={project} />}
             {tab === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
             {tab === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}

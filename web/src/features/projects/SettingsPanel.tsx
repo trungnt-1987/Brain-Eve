@@ -43,6 +43,7 @@ export function SettingsPanel({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trashing, setTrashing] = useState(false);
+  const [trashError, setTrashError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const driveAvailable = meta?.drive_available ?? false;
@@ -84,7 +85,7 @@ export function SettingsPanel({
       await trashProject(project.id, code.trim());
       onTrashed();
     } catch (err) {
-      setError(projectError(err, t));
+      setTrashError(projectError(err, t));
       setCode('');
     } finally {
       setBusy(false);
@@ -258,9 +259,21 @@ export function SettingsPanel({
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               />
             </label>
+            {trashError && (
+              <p className="error" role="alert">
+                {trashError}
+              </p>
+            )}
             <div className="proj-row">
               <span className="spacer" />
-              <button type="button" className="btn-soft" onClick={() => setTrashing(false)}>
+              <button
+                type="button"
+                className="btn-soft"
+                onClick={() => {
+                  setTrashing(false);
+                  setTrashError(null);
+                }}
+              >
                 {t('projects.settings.cancel')}
               </button>
               <button type="submit" className="btn-danger" disabled={busy || code.length !== 6}>
