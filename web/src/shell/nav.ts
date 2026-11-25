@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The screens of Eve One and how the sidebar groups them. Owner feedback 25/11: lay the menu
-// out the way the JAVIS OS dashboard does (a few rows on top, then groups that fold, with
+// out the way the ma_nguon-mau dashboard does (a few rows on top, then groups that fold, with
 // "System" pinned to the bottom); names and places get tuned later. Only the layout idea is
 // taken from that project, nothing of its code. Paths are language-neutral so a link keeps
 // working when the owner switches between Vietnamese and English.

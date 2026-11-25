@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* App frame, laid out like the JAVIS OS dashboard (owner, 25/11): sidebar with folding groups
+/* App frame, laid out like the ma_nguon-mau dashboard (owner, 25/11): sidebar with folding groups
    | top bar + page head + content. Below 720px the sidebar becomes a drawer. */
 
 .app {
