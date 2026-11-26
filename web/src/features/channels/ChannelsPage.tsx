@@ -20,14 +20,26 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
-} from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import type { TFunction } from 'i18next';
-import { useTranslation } from 'react-i18next';
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 
-import { ApiError } from '../../api';
-import { TotpPrompt } from '../../components/TotpPrompt';
-import { deleteSecret, listSecrets, type SecretInfo, setSecrets } from '../credentials/api';
+import { ApiError } from "../../api";
+import { TotpPrompt } from "../../components/TotpPrompt";
+import {
+  deleteSecret,
+  listSecrets,
+  type SecretInfo,
+  setSecrets,
+} from "../credentials/api";
 import {
   type ChannelInfo,
   checkChannel,
@@ -39,15 +51,15 @@ import {
   setChannelEnabled,
   startPairing,
   unpairChannel,
-} from './api';
-import { ZaloSession } from './ZaloSession';
-import '../mcp/connections.css';
-import './channels.css';
-import './i18n';
+} from "./api";
+import { ZaloSession } from "./ZaloSession";
+import "../mcp/connections.css";
+import "./channels.css";
+import "./i18n";
 
 /** Keys the owner chooses (not copied from the platform), so Eve can offer a random one. */
-const GENERATED = new Set(['verify_token']);
-const TAB_KEY = 'eve.channelTab';
+const GENERATED = new Set(["verify_token"]);
+const TAB_KEY = "eve.channelTab";
 
 const ICONS: Record<string, LucideIcon> = {
   telegram: Send,
@@ -58,45 +70,48 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 function errorText(err: unknown, t: TFunction): string {
-  if (!(err instanceof ApiError)) return t('channels.failed');
-  if (err.code === 'wrong_code') return t('totp.wrong');
-  if (err.code === 'account_locked') return t('totp.locked');
-  if (err.code === 'rate_limited') return t('channels.err.rate');
-  if (err.code === 'risk_not_accepted') return t('channels.err.risk');
-  if (err.code === 'invalid_secret') return t('channels.err.empty');
-  if (/EVE_PUBLIC_URL/.test(err.message)) return t('channels.err.publicUrl');
-  if (/refused|not accepted/.test(err.message)) return t('channels.err.refused');
-  if (/cannot reach/.test(err.message)) return t('channels.err.unreachable');
-  if (/switch the channel on/.test(err.message)) return t('channels.testNeedRun');
-  if (/pair your account/.test(err.message)) return t('channels.testNeedRun');
-  if (/could not be sent/.test(err.message)) return t('channels.err.testFailed');
+  if (!(err instanceof ApiError)) return t("channels.failed");
+  if (err.code === "wrong_code") return t("totp.wrong");
+  if (err.code === "account_locked") return t("totp.locked");
+  if (err.code === "rate_limited") return t("channels.err.rate");
+  if (err.code === "risk_not_accepted") return t("channels.err.risk");
+  if (err.code === "invalid_secret") return t("channels.err.empty");
+  if (/EVE_PUBLIC_URL/.test(err.message)) return t("channels.err.publicUrl");
+  if (/refused|not accepted/.test(err.message))
+    return t("channels.err.refused");
+  if (/cannot reach/.test(err.message)) return t("channels.err.unreachable");
+  if (/switch the channel on/.test(err.message))
+    return t("channels.testNeedRun");
+  if (/pair your account/.test(err.message)) return t("channels.testNeedRun");
+  if (/could not be sent/.test(err.message))
+    return t("channels.err.testFailed");
   return err.message;
 }
 
 function randomToken(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function when(value: string, language: string): string {
-  return new Date(value).toLocaleString(language === 'en' ? 'en-GB' : 'vi-VN');
+  return new Date(value).toLocaleString(language === "en" ? "en-GB" : "vi-VN");
 }
 
 function statusOf(ch: ChannelInfo): string {
-  if (!ch.available) return 'unavailable';
-  if (ch.missing_secrets.length > 0) return 'setup';
-  if (!ch.enabled) return 'off';
-  if (!ch.owner_bound) return 'pair';
-  return 'ok';
+  if (!ch.available) return "unavailable";
+  if (ch.missing_secrets.length > 0) return "setup";
+  if (!ch.enabled) return "off";
+  if (!ch.owner_bound) return "pair";
+  return "ok";
 }
 
 const STATUS_CLASS: Record<string, string> = {
-  unavailable: 'off',
-  setup: 'idle',
-  off: 'off',
-  pair: 'signin',
-  ok: 'ok',
+  unavailable: "off",
+  setup: "idle",
+  off: "off",
+  pair: "signin",
+  ok: "ok",
 };
 
 function readTab(): string | null {
@@ -129,9 +144,10 @@ export function ChannelsPage() {
     setCurrent((cur) => {
       if (cur && rows.some((c) => c.id === cur)) return cur;
       const remembered = readTab();
-      if (remembered && rows.some((c) => c.id === remembered)) return remembered;
+      if (remembered && rows.some((c) => c.id === remembered))
+        return remembered;
       // First visit: the first channel that is live, else the first one.
-      const live = rows.find((c) => ['ok', 'pair'].includes(statusOf(c)));
+      const live = rows.find((c) => ["ok", "pair"].includes(statusOf(c)));
       return (live ?? rows[0])?.id ?? null;
     });
   }, []);
@@ -148,7 +164,7 @@ export function ChannelsPage() {
         if (active) apply(rows, values);
       })
       .catch(() => {
-        if (active) setError(t('channels.loadFailed'));
+        if (active) setError(t("channels.loadFailed"));
       });
     return () => {
       active = false;
@@ -165,13 +181,13 @@ export function ChannelsPage() {
     const list = channels ?? [];
     const last = list.length - 1;
     const next =
-      event.key === 'ArrowRight'
+      event.key === "ArrowRight"
         ? (index + 1) % list.length
-        : event.key === 'ArrowLeft'
+        : event.key === "ArrowLeft"
           ? (index + last) % list.length
-          : event.key === 'Home'
+          : event.key === "Home"
             ? 0
-            : event.key === 'End'
+            : event.key === "End"
               ? last
               : -1;
     const target = next >= 0 ? list[next] : undefined;
@@ -182,20 +198,20 @@ export function ChannelsPage() {
   }
 
   const noPublicUrl = (channels ?? []).some(
-    (c) => c.available && c.id !== 'zalo_personal' && c.webhook_url === null,
+    (c) => c.available && c.id !== "zalo_personal" && c.webhook_url === null,
   );
   const shown = (channels ?? []).find((c) => c.id === current);
 
   return (
     <section className="page connections-page channels-page">
-      <p className="muted">{t('channels.help')}</p>
+      <p className="muted">{t("channels.help")}</p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {noPublicUrl && <p className="conn-warn">{t('channels.noPublicUrl')}</p>}
-      <div className="ch-tabs" role="tablist" aria-label={t('channels.title')}>
+      {noPublicUrl && <p className="conn-warn">{t("channels.noPublicUrl")}</p>}
+      <div className="ch-tabs" role="tablist" aria-label={t("channels.title")}>
         {(channels ?? []).map((ch, index) => {
           const Icon = ICONS[ch.id] ?? MessageCircle;
           const on = ch.id === current;
@@ -217,21 +233,34 @@ export function ChannelsPage() {
             >
               <Icon aria-hidden="true" />
               <span>{ch.label}</span>
-              <i className={`ch-dot ch-dot-${STATUS_CLASS[statusOf(ch)]}`} aria-hidden="true" />
+              <i
+                className={`ch-dot ch-dot-${STATUS_CLASS[statusOf(ch)]}`}
+                aria-hidden="true"
+              />
             </button>
           );
         })}
       </div>
       {shown && (
-        <section id="ch-panel" role="tabpanel" aria-labelledby={`ch-tab-${shown.id}`} className="ch-panel">
-          <ChannelPanel key={shown.id} channel={shown} secrets={secrets} onChanged={load} />
+        <section
+          id="ch-panel"
+          role="tabpanel"
+          aria-labelledby={`ch-tab-${shown.id}`}
+          className="ch-panel"
+        >
+          <ChannelPanel
+            key={shown.id}
+            channel={shown}
+            secrets={secrets}
+            onChanged={load}
+          />
         </section>
       )}
     </section>
   );
 }
 
-type Mode = 'save' | 'remove' | 'pair' | 'unpair' | 'rotate' | 'risk' | null;
+type Mode = "save" | "remove" | "pair" | "unpair" | "rotate" | "risk" | null;
 
 function ChannelPanel({
   channel: ch,
@@ -255,14 +284,22 @@ function ChannelPanel({
   const [copied, setCopied] = useState(false);
   const status = statusOf(ch);
   const Icon = ICONS[ch.id] ?? MessageCircle;
-  const steps = t(`channels.guides.${ch.id}`, { returnObjects: true }) as unknown;
-  const label = (name: string) => secrets[name]?.label ?? name.split('.').pop() ?? name;
-  const typed = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+  const steps = t(`channels.guides.${ch.id}`, {
+    returnObjects: true,
+  }) as unknown;
+  const label = (name: string) =>
+    secrets[name]?.label ?? name.split(".").pop() ?? name;
+  const typed = Object.fromEntries(
+    Object.entries(values).filter(([, v]) => v.trim()),
+  );
   // "Save and turn on" when the channel is off and nothing else (risk tick) stands in the way.
   const saveTurnsOn = ch.available && !ch.enabled && !ch.needs_risk_ack;
   const botToken = secrets[`channel.${ch.id}.bot_token`];
 
-  async function run(action: () => Promise<unknown>, done?: string): Promise<boolean> {
+  async function run(
+    action: () => Promise<unknown>,
+    done?: string,
+  ): Promise<boolean> {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -283,10 +320,13 @@ function ChannelPanel({
   function toggle(on: boolean) {
     if (on && ch.needs_risk_ack) {
       setRisk(false);
-      setMode('risk');
+      setMode("risk");
       return;
     }
-    void run(() => setChannelEnabled(ch.id, on), on ? undefined : t('channels.turnedOff'));
+    void run(
+      () => setChannelEnabled(ch.id, on),
+      on ? undefined : t("channels.turnedOff"),
+    );
   }
 
   function save() {
@@ -295,31 +335,43 @@ function ChannelPanel({
     if (saveTurnsOn) {
       const missing = ch.secrets.filter((n) => !secrets[n]?.set && !typed[n]);
       if (missing.length > 0) {
-        setError(t('channels.needField', { field: missing.map(label).join(', ') }));
+        setError(
+          t("channels.needField", { field: missing.map(label).join(", ") }),
+        );
         return;
       }
     }
     if (Object.keys(typed).length > 0) {
-      setMode('save');
+      setMode("save");
       return;
     }
-    if (saveTurnsOn) void run(() => setChannelEnabled(ch.id, true), t('channels.turnedOn'));
-    else setNotice(t('channels.nothingToSave'));
+    if (saveTurnsOn)
+      void run(() => setChannelEnabled(ch.id, true), t("channels.turnedOn"));
+    else setNotice(t("channels.nothingToSave"));
   }
 
   async function saveWith(code: string) {
-    const tokenChanged = ch.auto_webhook && Object.keys(typed).some((n) => n.endsWith('.bot_token'));
+    const tokenChanged =
+      ch.auto_webhook &&
+      Object.keys(typed).some((n) => n.endsWith(".bot_token"));
     const ok = await run(async () => {
       await setSecrets(typed, code);
       setValues({});
       setShown({});
       if (saveTurnsOn) await setChannelEnabled(ch.id, true);
     });
-    if (ok) setNotice(tokenChanged ? t('channels.tokenChanged') : saveTurnsOn ? t('channels.turnedOn') : t('channels.saved'));
+    if (ok)
+      setNotice(
+        tokenChanged
+          ? t("channels.tokenChanged")
+          : saveTurnsOn
+            ? t("channels.turnedOn")
+            : t("channels.saved"),
+      );
   }
 
   // The sidecar posts on the private Docker network, so Zalo personal needs only the path.
-  const internal = ch.id === 'zalo_personal';
+  const internal = ch.id === "zalo_personal";
   const where = internal ? ch.webhook_path : ch.webhook_url;
 
   async function copyUrl() {
@@ -334,38 +386,58 @@ function ChannelPanel({
   }
 
   let line: ReactNode = t(`channels.line.${status}`);
-  if (status === 'ok') {
+  if (status === "ok") {
     line = (
       <>
-        {t('channels.line.ok', { owner: ch.owner_label ?? '✓' })}{' '}
+        {t("channels.line.ok", { owner: ch.owner_label ?? "✓" })}{" "}
         <span className="muted">
-          {t('channels.stats', { received: ch.received_count, rejected: ch.rejected_count })} ·{' '}
+          {t("channels.stats", {
+            received: ch.received_count,
+            rejected: ch.rejected_count,
+          })}{" "}
+          ·{" "}
           {ch.last_received_at
-            ? t('channels.lastAt', { at: when(ch.last_received_at, i18n.language) })
-            : t('channels.never')}
+            ? t("channels.lastAt", {
+                at: when(ch.last_received_at, i18n.language),
+              })
+            : t("channels.never")}
         </span>
       </>
     );
   }
 
-  const confirmBox = (kind: 'unpair' | 'rotate') => (
+  const confirmBox = (kind: "unpair" | "rotate") => (
     <div
       className="conn-confirm"
       role="group"
-      aria-label={kind === 'unpair' ? t('channels.unpair') : t('channels.rotate')}
+      aria-label={
+        kind === "unpair" ? t("channels.unpair") : t("channels.rotate")
+      }
     >
-      <p>{kind === 'unpair' ? t('channels.unpairAsk', { label: ch.label }) : t('channels.rotateAsk', { label: ch.label })}</p>
+      <p>
+        {kind === "unpair"
+          ? t("channels.unpairAsk", { label: ch.label })
+          : t("channels.rotateAsk", { label: ch.label })}
+      </p>
       <div className="conn-actions">
-        <button type="button" className="btn-soft" onClick={() => setMode(null)}>
-          {t('channels.cancel')}
+        <button
+          type="button"
+          className="btn-soft"
+          onClick={() => setMode(null)}
+        >
+          {t("channels.cancel")}
         </button>
         <button
           type="button"
           className="btn-danger"
           disabled={busy}
-          onClick={() => void run(() => (kind === 'unpair' ? unpairChannel(ch.id) : rotatePath(ch.id)))}
+          onClick={() =>
+            void run(() =>
+              kind === "unpair" ? unpairChannel(ch.id) : rotatePath(ch.id),
+            )
+          }
         >
-          {t('channels.confirm')}
+          {t("channels.confirm")}
         </button>
       </div>
     </div>
@@ -377,51 +449,77 @@ function ChannelPanel({
         <div className="ch-name">
           <Icon aria-hidden="true" className="conn-icon" />
           <h2>{ch.label}</h2>
-          <span className={`conn-status conn-${STATUS_CLASS[status]}`}>{t(`channels.status.${status}`)}</span>
+          <span className={`conn-status conn-${STATUS_CLASS[status]}`}>
+            {t(`channels.status.${status}`)}
+          </span>
         </div>
         {ch.available && (
-          <label className="ch-switch" title={t('channels.switchTitle')}>
+          <label className="ch-switch" title={t("channels.switchTitle")}>
             <input
               type="checkbox"
               role="switch"
-              aria-label={t('channels.switchOf', { label: ch.label })}
+              aria-label={t("channels.switchOf", { label: ch.label })}
               checked={ch.enabled}
               disabled={busy || (!ch.enabled && ch.missing_secrets.length > 0)}
               onChange={(e) => toggle(e.target.checked)}
             />
             <span className="ch-track" aria-hidden="true" />
-            <span>{t('channels.on')}</span>
+            <span>{t("channels.on")}</span>
           </label>
         )}
       </div>
 
-      <p className={`ch-status ch-status-${STATUS_CLASS[status]}`} role="status">
+      <p
+        className={`ch-status ch-status-${STATUS_CLASS[status]}`}
+        role="status"
+      >
         {line}
       </p>
 
-      {ch.id === 'zalo_personal' && <p className="conn-warn">{t('channels.zalo.warn')}</p>}
+      {ch.id === "zalo_personal" && (
+        <p className="conn-warn">{t("channels.zalo.warn")}</p>
+      )}
 
-      {mode === 'risk' && (
-        <div className="conn-confirm" role="group" aria-label={t('channels.riskTitle')}>
+      {mode === "risk" && (
+        <div
+          className="conn-confirm"
+          role="group"
+          aria-label={t("channels.riskTitle")}
+        >
           <p>
-            <strong>{t('channels.riskTitle')}</strong>
+            <strong>{t("channels.riskTitle")}</strong>
           </p>
           <label className="ch-check">
-            <input type="checkbox" checked={risk} onChange={(e) => setRisk(e.target.checked)} />
-            <span>{t('channels.riskAccept')}</span>
+            <input
+              type="checkbox"
+              checked={risk}
+              onChange={(e) => setRisk(e.target.checked)}
+            />
+            <span>{t("channels.riskAccept")}</span>
           </label>
-          {!risk && <p className="muted conn-sub">{t('channels.riskNeeded')}</p>}
+          {!risk && (
+            <p className="muted conn-sub">{t("channels.riskNeeded")}</p>
+          )}
           <div className="conn-actions">
-            <button type="button" className="btn-soft" onClick={() => setMode(null)}>
-              {t('channels.cancel')}
+            <button
+              type="button"
+              className="btn-soft"
+              onClick={() => setMode(null)}
+            >
+              {t("channels.cancel")}
             </button>
             <button
               type="button"
               className="btn-primary"
               disabled={busy || !risk}
-              onClick={() => void run(() => setChannelEnabled(ch.id, true, true), t('channels.turnedOn'))}
+              onClick={() =>
+                void run(
+                  () => setChannelEnabled(ch.id, true, true),
+                  t("channels.turnedOn"),
+                )
+              }
             >
-              {t('channels.on')}
+              {t("channels.on")}
             </button>
           </div>
         </div>
@@ -431,7 +529,7 @@ function ChannelPanel({
         <>
           {Array.isArray(steps) && (
             <details className="ch-guide">
-              <summary>{t('channels.guide')}</summary>
+              <summary>{t("channels.guide")}</summary>
               <ol className="conn-steps">
                 {(steps as string[]).map((step) => (
                   <li key={step}>{step}</li>
@@ -444,69 +542,83 @@ function ChannelPanel({
             <h3>
               <span className="ch-num">1</span> {t(`channels.step1.${ch.id}`)}
             </h3>
-            {ch.secrets.map((name) => {
-              const info = secrets[name];
-              const key = name.split('.').pop() ?? name;
-              const id = `ch-${ch.id}-${key}`;
-              return (
-                <div key={name} className="ch-field">
-                  <div className="ch-field-label">
-                    <label htmlFor={id}>{label(name)}</label>
-                    {info?.set && (
-                      <span className="conn-set ch-saved">
-                        <Check aria-hidden="true" /> {t('channels.savedBadge')}
-                        {info.hint && <code className="ch-hint"> ••••{info.hint}</code>}
-                      </span>
-                    )}
-                    {info?.set && (
-                      <button
-                        type="button"
-                        className="conn-more-btn"
-                        disabled={busy}
-                        aria-label={t('channels.removeOf', { label: label(name) })}
-                        onClick={() => {
-                          setRemoving(name);
-                          setMode('remove');
+            {/* Two columns on a wide screen: the fields are short (owner feedback 26/11). */}
+            <div className="ch-fields">
+              {ch.secrets.map((name) => {
+                const info = secrets[name];
+                const key = name.split(".").pop() ?? name;
+                const id = `ch-${ch.id}-${key}`;
+                return (
+                  <div key={name} className="ch-field">
+                    <div className="ch-field-label">
+                      <label htmlFor={id}>{label(name)}</label>
+                      {info?.set && (
+                        <span className="conn-set ch-saved">
+                          <Check aria-hidden="true" />{" "}
+                          {t("channels.savedBadge")}
+                          {info.hint && (
+                            <code className="ch-hint"> ••••{info.hint}</code>
+                          )}
+                        </span>
+                      )}
+                      {info?.set && (
+                        <button
+                          type="button"
+                          className="conn-more-btn"
+                          disabled={busy}
+                          aria-label={t("channels.removeOf", {
+                            label: label(name),
+                          })}
+                          onClick={() => {
+                            setRemoving(name);
+                            setMode("remove");
+                          }}
+                        >
+                          {t("channels.remove")}
+                        </button>
+                      )}
+                    </div>
+                    <div className="ch-input-row">
+                      <input
+                        id={id}
+                        type={shown[name] ? "text" : "password"}
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={4096}
+                        placeholder={info?.set ? t("channels.keepSaved") : ""}
+                        value={values[name] ?? ""}
+                        onChange={(e) => {
+                          setValues((v) => ({ ...v, [name]: e.target.value }));
+                          setShown((s) => ({ ...s, [name]: false }));
                         }}
-                      >
-                        {t('channels.remove')}
-                      </button>
+                      />
+                      {GENERATED.has(key) && (
+                        <button
+                          type="button"
+                          className="btn-soft ch-small"
+                          onClick={() => {
+                            setValues((v) => ({ ...v, [name]: randomToken() }));
+                            setShown((s) => ({ ...s, [name]: true }));
+                          }}
+                        >
+                          {t("channels.generate")}
+                        </button>
+                      )}
+                    </div>
+                    {shown[name] && (
+                      <small className="muted">{t("channels.generated")}</small>
                     )}
                   </div>
-                  <div className="ch-input-row">
-                    <input
-                      id={id}
-                      type={shown[name] ? 'text' : 'password'}
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={4096}
-                      placeholder={info?.set ? t('channels.keepSaved') : ''}
-                      value={values[name] ?? ''}
-                      onChange={(e) => {
-                        setValues((v) => ({ ...v, [name]: e.target.value }));
-                        setShown((s) => ({ ...s, [name]: false }));
-                      }}
-                    />
-                    {GENERATED.has(key) && (
-                      <button
-                        type="button"
-                        className="btn-soft ch-small"
-                        onClick={() => {
-                          setValues((v) => ({ ...v, [name]: randomToken() }));
-                          setShown((s) => ({ ...s, [name]: true }));
-                        }}
-                      >
-                        {t('channels.generate')}
-                      </button>
-                    )}
-                  </div>
-                  {shown[name] && <small className="muted">{t('channels.generated')}</small>}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
 
             <div className="ch-hook">
-              <span className="ch-field-label">{internal ? t('channels.webhookPath') : t('channels.webhookUrl')}</span>
+              <span className="ch-field-label">
+                {internal
+                  ? t("channels.webhookPath")
+                  : t("channels.webhookUrl")}
+              </span>
               {where ? (
                 <p className="conn-where">
                   <code>{where}</code>
@@ -514,80 +626,112 @@ function ChannelPanel({
                     type="button"
                     className="btn-icon"
                     onClick={() => void copyUrl()}
-                    aria-label={copied ? t('channels.copied') : t('channels.copy')}
-                    title={copied ? t('channels.copied') : t('channels.copy')}
+                    aria-label={
+                      copied ? t("channels.copied") : t("channels.copy")
+                    }
+                    title={copied ? t("channels.copied") : t("channels.copy")}
                   >
-                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? (
+                      <Check aria-hidden="true" />
+                    ) : (
+                      <Copy aria-hidden="true" />
+                    )}
                   </button>
                 </p>
               ) : (
-                <p className="muted conn-sub">{t('channels.err.publicUrl')}</p>
+                <p className="muted conn-sub">{t("channels.err.publicUrl")}</p>
               )}
               <div className="conn-more">
                 {ch.auto_webhook ? (
-                  <span className={ch.webhook_set ? 'conn-set' : 'muted'}>
-                    {ch.webhook_set ? t('channels.webhookSet') : t('channels.webhookNotSet')}
+                  <span className={ch.webhook_set ? "conn-set" : "muted"}>
+                    {ch.webhook_set
+                      ? t("channels.webhookSet")
+                      : t("channels.webhookNotSet")}
                   </span>
                 ) : (
-                  where && <span className="muted">{internal ? t('channels.webhookSidecar') : t('channels.webhookManual')}</span>
+                  where && (
+                    <span className="muted">
+                      {internal
+                        ? t("channels.webhookSidecar")
+                        : t("channels.webhookManual")}
+                    </span>
+                  )
                 )}
                 {ch.auto_webhook && (
                   <button
                     type="button"
                     className="conn-more-btn"
                     disabled={busy || !ch.webhook_url || !botToken?.set}
-                    onClick={() => void run(() => registerWebhook(ch.id), t('channels.webhookDone', { label: ch.label }))}
+                    onClick={() =>
+                      void run(
+                        () => registerWebhook(ch.id),
+                        t("channels.webhookDone", { label: ch.label }),
+                      )
+                    }
                   >
-                    {t('channels.webhook')}
+                    {t("channels.webhook")}
                   </button>
                 )}
-                <button type="button" className="conn-more-btn" disabled={busy} onClick={() => setMode('rotate')}>
-                  <RefreshCw aria-hidden="true" /> {t('channels.rotate')}
+                <button
+                  type="button"
+                  className="conn-more-btn"
+                  disabled={busy}
+                  onClick={() => setMode("rotate")}
+                >
+                  <RefreshCw aria-hidden="true" /> {t("channels.rotate")}
                 </button>
               </div>
-              {mode === 'rotate' && confirmBox('rotate')}
+              {mode === "rotate" && confirmBox("rotate")}
             </div>
 
-            {ch.id === 'zalo_personal' && <ZaloSession channelId={ch.id} enabled={ch.enabled} />}
+            {ch.id === "zalo_personal" && (
+              <ZaloSession channelId={ch.id} enabled={ch.enabled} />
+            )}
           </div>
 
           <div className="ch-step">
             <h3>
-              <span className="ch-num">2</span> {t('channels.step2')}
+              <span className="ch-num">2</span> {t("channels.step2")}
             </h3>
-            <p className="muted conn-sub">{t('channels.whoHelp')}</p>
+            <p className="muted conn-sub">{t("channels.whoHelp")}</p>
             {ch.owner_bound ? (
               <div className="conn-more">
                 <span className="conn-set">
-                  <ShieldCheck aria-hidden="true" /> {t('channels.pairedWith', { owner: ch.owner_label ?? '✓' })}
+                  <ShieldCheck aria-hidden="true" />{" "}
+                  {t("channels.pairedWith", { owner: ch.owner_label ?? "✓" })}
                 </span>
-                <button type="button" className="conn-more-btn" disabled={busy} onClick={() => setMode('unpair')}>
-                  {t('channels.unpair')}
+                <button
+                  type="button"
+                  className="conn-more-btn"
+                  disabled={busy}
+                  onClick={() => setMode("unpair")}
+                >
+                  {t("channels.unpair")}
                 </button>
               </div>
             ) : (
               <div className="conn-actions">
-                <span className="muted">{t('channels.notPairedYet')}</span>
+                <span className="muted">{t("channels.notPairedYet")}</span>
                 <button
                   type="button"
                   className="btn-soft"
-                  disabled={busy || mode === 'pair' || !ch.enabled}
-                  title={ch.enabled ? undefined : t('channels.pairOff')}
+                  disabled={busy || mode === "pair" || !ch.enabled}
+                  title={ch.enabled ? undefined : t("channels.pairOff")}
                   onClick={() => {
                     setError(null);
-                    setMode('pair');
+                    setMode("pair");
                   }}
                 >
-                  {t('channels.pair')}
+                  {t("channels.pair")}
                 </button>
               </div>
             )}
-            {mode === 'unpair' && confirmBox('unpair')}
-            {mode === 'pair' && (
+            {mode === "unpair" && confirmBox("unpair")}
+            {mode === "pair" && (
               <TotpPrompt
-                title={t('channels.totpPair', { label: ch.label })}
-                help={t('channels.totpPairHelp')}
-                confirmLabel={t('channels.pair')}
+                title={t("channels.totpPair", { label: ch.label })}
+                help={t("channels.totpPairHelp")}
+                confirmLabel={t("channels.pair")}
                 busy={busy}
                 error={error}
                 onConfirm={(code) =>
@@ -603,18 +747,24 @@ function ChannelPanel({
             )}
             {pairing && (
               <div className="ch-pair" role="status">
-                <p>{t('channels.pairHint')}</p>
+                <p>{t("channels.pairHint")}</p>
                 <code className="ch-pair-code">/pair {pairing.code}</code>
-                <p className="muted conn-sub">{t('channels.pairUntil', { at: when(pairing.expires_at, i18n.language) })}</p>
+                <p className="muted conn-sub">
+                  {t("channels.pairUntil", {
+                    at: when(pairing.expires_at, i18n.language),
+                  })}
+                </p>
               </div>
             )}
           </div>
 
-          {mode === 'save' && (
+          {mode === "save" && (
             <TotpPrompt
-              title={t('channels.totpSave', { channel: ch.label })}
-              help={t('channels.totpHelp')}
-              confirmLabel={saveTurnsOn ? t('channels.saveOff') : t('channels.saveOn')}
+              title={t("channels.totpSave", { channel: ch.label })}
+              help={t("channels.totpHelp")}
+              confirmLabel={
+                saveTurnsOn ? t("channels.saveOff") : t("channels.saveOn")
+              }
               busy={busy}
               error={error}
               onConfirm={(code) => void saveWith(code)}
@@ -624,14 +774,22 @@ function ChannelPanel({
               }}
             />
           )}
-          {mode === 'remove' && removing && (
+          {mode === "remove" && removing && (
             <TotpPrompt
-              title={t('channels.totpRemove', { label: label(removing), channel: ch.label })}
-              help={t('channels.totpHelp')}
-              confirmLabel={t('channels.remove')}
+              title={t("channels.totpRemove", {
+                label: label(removing),
+                channel: ch.label,
+              })}
+              help={t("channels.totpHelp")}
+              confirmLabel={t("channels.remove")}
               busy={busy}
               error={error}
-              onConfirm={(code) => void run(() => deleteSecret(removing, code), t('channels.removed'))}
+              onConfirm={(code) =>
+                void run(
+                  () => deleteSecret(removing, code),
+                  t("channels.removed"),
+                )
+              }
               onCancel={() => {
                 setMode(null);
                 setError(null);
@@ -644,7 +802,7 @@ function ChannelPanel({
               {notice}
             </p>
           )}
-          {error && !['pair', 'save', 'remove'].includes(mode ?? '') && (
+          {error && !["pair", "save", "remove"].includes(mode ?? "") && (
             <p className="error conn-error" role="alert">
               {error}
             </p>
@@ -659,29 +817,41 @@ function ChannelPanel({
                 onClick={() =>
                   void run(async () => {
                     const { account } = await checkChannel(ch.id);
-                    setNotice(t('channels.checkOk', { account }));
+                    setNotice(t("channels.checkOk", { account }));
                   })
                 }
               >
-                {t('channels.check')}
+                {t("channels.check")}
               </button>
             )}
             <button
               type="button"
               className="btn-soft"
-              disabled={busy || status !== 'ok'}
-              title={status === 'ok' ? undefined : t('channels.testNeedRun')}
-              onClick={() => void run(() => sendTest(ch.id), t('channels.testSent', { owner: ch.owner_label ?? '' }))}
+              disabled={busy || status !== "ok"}
+              title={status === "ok" ? undefined : t("channels.testNeedRun")}
+              onClick={() =>
+                void run(
+                  () => sendTest(ch.id),
+                  t("channels.testSent", { owner: ch.owner_label ?? "" }),
+                )
+              }
             >
-              {t('channels.test')}
+              {t("channels.test")}
             </button>
-            <button type="button" className="btn-primary" disabled={busy || mode === 'save'} onClick={save}>
-              {saveTurnsOn ? t('channels.saveOff') : t('channels.saveOn')}
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy || mode === "save"}
+              onClick={save}
+            >
+              {saveTurnsOn ? t("channels.saveOff") : t("channels.saveOn")}
             </button>
           </div>
         </>
       )}
-      {!ch.available && <p className="muted conn-desc">{t('channels.unavailableHelp')}</p>}
+      {!ch.available && (
+        <p className="muted conn-desc">{t("channels.unavailableHelp")}</p>
+      )}
     </div>
   );
 }
