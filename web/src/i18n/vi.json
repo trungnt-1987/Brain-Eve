@@ -125,28 +125,6 @@
       "totpApprove": "Duyệt mã mới của plugin \"{{name}}\"",
       "toolsOf": "Công cụ của {{name}}"
     },
-    "servers": {
-      "title": "Máy chủ MCP ngoài",
-      "toolCount": "{{count}} công cụ",
-      "oauthOk": "OAuth đã kết nối",
-      "oauthNeeded": "cần đăng nhập OAuth",
-      "refresh": "Kết nối và đọc công cụ",
-      "connect": "Đăng nhập OAuth",
-      "delete": "Xoá",
-      "confirmDelete": "Xoá máy chủ MCP \"{{id}}\" và token OAuth của nó?",
-      "add": "Thêm máy chủ MCP",
-      "id": "Mã (chữ thường, số, _)",
-      "name": "Tên hiển thị",
-      "transport": "Kiểu kết nối",
-      "command": "Lệnh",
-      "args": "Tham số (mỗi dòng một tham số)",
-      "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
-      "headers": "Header (Tên: giá trị, mỗi dòng một header)",
-      "defaultLevel": "Mức quyền mặc định cho công cụ",
-      "trust": "Tin khai báo readOnly/destructive của máy chủ",
-      "warning": "Lệnh stdio chạy trên máy chủ Eve One. Biến môi trường và header được lưu mã hoá và không hiện lại.",
-      "save": "Lưu"
-    },
     "tabs": {
       "tools": "Công cụ",
       "plugins": "Plugin"
@@ -440,5 +418,110 @@
     "cancel": "Huỷ",
     "wrong": "Mã TOTP không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
     "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút."
+  },
+  "connections": {
+    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ danh mục chính thức, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
+    "addCustom": "Tự thêm máy chủ",
+    "mine": "Kết nối của anh",
+    "none": "Chưa có kết nối nào. Anh chọn một máy chủ trong danh mục bên dưới.",
+    "catalogTitle": "Danh mục máy chủ chính thức",
+    "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; anh chỉ cần dán token hoặc đăng nhập.",
+    "loadFailed": "Không tải được danh sách kết nối.",
+    "failed": "Không lưu được. Anh thử lại.",
+    "idTaken": "Mã kết nối này đã có. Anh đổi mã khác.",
+    "reenter": "Địa chỉ hoặc lệnh đã đổi nên giá trị bí mật cũ không được giữ: anh nhập lại {{key}}.",
+    "required": "Anh dán token trước khi thêm.",
+    "status": {
+      "ok": "sẵn sàng",
+      "idle": "chưa kết nối",
+      "off": "đang tắt",
+      "error": "lỗi kết nối",
+      "signin": "cần đăng nhập"
+    },
+    "level": "Mặc định: {{level}}",
+    "trusted": "tin khai báo",
+    "toolCount": "{{count}} công cụ",
+    "secrets": "Giá trị bí mật đã lưu",
+    "isSet": "đã đặt",
+    "oauthOk": "Đã đăng nhập OAuth.",
+    "oauthNeeded": "Chưa đăng nhập OAuth.",
+    "refresh": "Kết nối và đọc công cụ",
+    "signIn": "Đăng nhập",
+    "edit": "Sửa",
+    "editOf": "Sửa {{name}}",
+    "delete": "Xoá",
+    "deleteOf": "Xoá {{name}}",
+    "deleteTitle": "Xác nhận xoá {{name}}",
+    "deleteAsk": "Xoá kết nối \"{{name}}\"? Eve xoá luôn token đã lưu, đăng nhập OAuth và mức quyền anh đã chỉnh cho các công cụ của nó.",
+    "added": "đã thêm",
+    "add": "Thêm",
+    "addOf": "Thêm {{name}}",
+    "docs": "Tài liệu",
+    "needsTotp": "cần mã TOTP",
+    "auth": {
+      "none": "Không cần đăng nhập",
+      "token": "Dán token",
+      "oauth": "Đăng nhập OAuth"
+    },
+    "categories": {
+      "docs": "Tài liệu",
+      "dev": "Lập trình",
+      "infra": "Hạ tầng",
+      "office": "Văn phòng"
+    },
+    "id": "Mã kết nối (chữ thường, số, _)",
+    "name": "Tên hiển thị",
+    "transport": "Kiểu kết nối",
+    "command": "Lệnh",
+    "args": "Tham số (mỗi dòng một tham số)",
+    "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
+    "headers": "Header (Tên: giá trị, mỗi dòng một header)",
+    "keepHint": "Để trống phần giá trị để giữ giá trị đã lưu. Nếu đổi địa chỉ hoặc lệnh, anh phải nhập lại.",
+    "useOauth": "Đăng nhập bằng OAuth 2.1",
+    "defaultLevel": "Mức quyền mặc định cho công cụ",
+    "levelHelp": "Toàn quyền: Eve luôn hỏi anh trước khi chạy. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mã TOTP.",
+    "trust": "Tin khai báo readOnly/destructive của máy chủ",
+    "enabled": "Đang bật",
+    "save": "Lưu",
+    "editTitle": "Sửa kết nối {{name}}",
+    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mã TOTP.",
+    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mã TOTP để xác nhận.",
+    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin khai báo). Anh nhập mã TOTP để xác nhận.",
+    "totpAdd": "Thêm kết nối \"{{name}}\"",
+    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mã TOTP để xác nhận.",
+    "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
+    "catalog": {
+      "mslearn": {
+        "desc": "Tra cứu tài liệu chính thức của Microsoft: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Chỉ đọc, không cần tài khoản."
+      },
+      "github": {
+        "desc": "Đọc và quản lý repo, issue, pull request trên GitHub bằng token của anh. Quyền thực tế theo quyền của token.",
+        "steps": [
+          "Mở trang tạo Fine-grained token của GitHub.",
+          "Chọn repo cần cho Eve dùng và cấp quyền tối thiểu (ví dụ Contents, Issues, Pull requests: Read). Đặt hạn dùng.",
+          "Sao chép token rồi dán vào ô bên dưới."
+        ],
+        "setup": "Mở trang tạo token GitHub",
+        "token": "Personal access token"
+      },
+      "cloudflare": {
+        "desc": "Quản lý DNS, Tunnel, Workers và các dịch vụ khác của Cloudflare qua API chính thức. Quyền thực tế theo quyền của token.",
+        "steps": [
+          "Mở trang API Tokens của Cloudflare, bấm Create Token, chọn Create Custom Token.",
+          "Chỉ cấp quyền cần dùng (ví dụ Zone: DNS: Read). Thêm Account: Account Resources: Read nếu dùng account token.",
+          "Không bật Client IP Address Filtering: máy chủ MCP của Cloudflare chưa hỗ trợ.",
+          "Sao chép token rồi dán vào ô bên dưới."
+        ],
+        "setup": "Mở trang API Tokens của Cloudflare",
+        "token": "API token"
+      },
+      "notion": {
+        "desc": "Tìm, đọc và cập nhật trang, cơ sở dữ liệu Notion bằng tài khoản Notion của anh (đăng nhập OAuth).",
+        "steps": [
+          "Bấm Thêm, rồi bấm Đăng nhập trên thẻ Notion.",
+          "Chọn workspace và các trang cho phép Eve truy cập, rồi đồng ý."
+        ]
+      }
+    }
   }
 }

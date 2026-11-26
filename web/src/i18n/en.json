@@ -125,28 +125,6 @@
       "totpApprove": "Approve the new code of plugin \"{{name}}\"",
       "toolsOf": "Tools of {{name}}"
     },
-    "servers": {
-      "title": "External MCP servers",
-      "toolCount": "{{count}} tools",
-      "oauthOk": "OAuth connected",
-      "oauthNeeded": "OAuth sign-in needed",
-      "refresh": "Connect and list tools",
-      "connect": "Sign in with OAuth",
-      "delete": "Delete",
-      "confirmDelete": "Delete MCP server \"{{id}}\" and its OAuth tokens?",
-      "add": "Add MCP server",
-      "id": "Id (lowercase, digits, _)",
-      "name": "Display name",
-      "transport": "Transport",
-      "command": "Command",
-      "args": "Arguments (one per line)",
-      "env": "Environment (KEY=value, one per line)",
-      "headers": "Headers (Name: value, one per line)",
-      "defaultLevel": "Default tool level",
-      "trust": "Trust the server's readOnly/destructive hints",
-      "warning": "stdio commands run on the Eve One server. Environment values and headers are stored encrypted and never shown again.",
-      "save": "Save"
-    },
     "tabs": {
       "tools": "Tools",
       "plugins": "Plugins"
@@ -440,5 +418,110 @@
     "cancel": "Cancel",
     "wrong": "The TOTP code is wrong or already used. Wait for a new code and try again.",
     "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes."
+  },
+  "connections": {
+    "help": "MCP servers give Eve more tools and data sources. Add one from the official catalog, or add your own. Tokens and secret variables are write-only and never shown again.",
+    "addCustom": "Add a server",
+    "mine": "Your connections",
+    "none": "No connections yet. Pick a server from the catalog below.",
+    "catalogTitle": "Official server catalog",
+    "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
+    "loadFailed": "Could not load the connections.",
+    "failed": "Could not save. Please try again.",
+    "idTaken": "This connection id is taken. Choose another one.",
+    "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
+    "required": "Paste the token before adding.",
+    "status": {
+      "ok": "ready",
+      "idle": "not connected",
+      "off": "off",
+      "error": "connection error",
+      "signin": "sign-in needed"
+    },
+    "level": "Default: {{level}}",
+    "trusted": "trusts hints",
+    "toolCount": "{{count}} tools",
+    "secrets": "Stored secret values",
+    "isSet": "set",
+    "oauthOk": "Signed in with OAuth.",
+    "oauthNeeded": "Not signed in with OAuth yet.",
+    "refresh": "Connect and read tools",
+    "signIn": "Sign in",
+    "edit": "Edit",
+    "editOf": "Edit {{name}}",
+    "delete": "Delete",
+    "deleteOf": "Delete {{name}}",
+    "deleteTitle": "Confirm deleting {{name}}",
+    "deleteAsk": "Delete the connection \"{{name}}\"? Eve also deletes its stored token, OAuth sign-in and the tool levels you set for it.",
+    "added": "added",
+    "add": "Add",
+    "addOf": "Add {{name}}",
+    "docs": "Documentation",
+    "needsTotp": "needs a TOTP code",
+    "auth": {
+      "none": "No sign-in",
+      "token": "Paste a token",
+      "oauth": "OAuth sign-in"
+    },
+    "categories": {
+      "docs": "Documentation",
+      "dev": "Development",
+      "infra": "Infrastructure",
+      "office": "Office"
+    },
+    "id": "Connection id (lowercase, digits, _)",
+    "name": "Display name",
+    "transport": "Transport",
+    "command": "Command",
+    "args": "Arguments (one per line)",
+    "env": "Environment (KEY=value, one per line)",
+    "headers": "Headers (Name: value, one per line)",
+    "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
+    "useOauth": "Sign in with OAuth 2.1",
+    "defaultLevel": "Default level for its tools",
+    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs a TOTP code.",
+    "trust": "Trust the server's readOnly/destructive hints",
+    "enabled": "On",
+    "save": "Save",
+    "editTitle": "Edit connection {{name}}",
+    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs a TOTP code.",
+    "totpStdio": "The stdio command runs on the Eve One server. Enter a TOTP code to confirm.",
+    "totpWiden": "This change widens what the server's tools may do (Full or trusted hints). Enter a TOTP code to confirm.",
+    "totpAdd": "Add the connection \"{{name}}\"",
+    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter a TOTP code to confirm.",
+    "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
+    "catalog": {
+      "mslearn": {
+        "desc": "Search Microsoft's official documentation: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Read-only, no account needed."
+      },
+      "github": {
+        "desc": "Read and manage repositories, issues and pull requests with your token. What it can do follows the token's permissions.",
+        "steps": [
+          "Open GitHub's fine-grained token page.",
+          "Pick the repositories Eve may use and grant the least it needs (for example Contents, Issues, Pull requests: Read). Set an expiry.",
+          "Copy the token and paste it below."
+        ],
+        "setup": "Open GitHub's token page",
+        "token": "Personal access token"
+      },
+      "cloudflare": {
+        "desc": "Manage DNS, Tunnels, Workers and other Cloudflare services through the official API. What it can do follows the token's permissions.",
+        "steps": [
+          "Open Cloudflare's API Tokens page, press Create Token, then Create Custom Token.",
+          "Grant only what you need (for example Zone: DNS: Read). Add Account: Account Resources: Read for an account token.",
+          "Do not turn on Client IP Address Filtering: Cloudflare's MCP server does not support it yet.",
+          "Copy the token and paste it below."
+        ],
+        "setup": "Open Cloudflare's API Tokens page",
+        "token": "API token"
+      },
+      "notion": {
+        "desc": "Search, read and update Notion pages and databases with your Notion account (OAuth sign-in).",
+        "steps": [
+          "Press Add, then Sign in on the Notion card.",
+          "Choose the workspace and pages Eve may access, then allow."
+        ]
+      }
+    }
   }
 }

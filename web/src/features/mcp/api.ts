@@ -97,9 +97,40 @@ export const enablePlugin = (id: string, code: string) =>
 export const disablePlugin = (id: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/disable`);
 
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  url: string;
+  auth: 'none' | 'token' | 'oauth';
+  default_level: ToolLevel;
+  trust_annotations: boolean;
+  docs: string;
+  setup_url: string | null;
+  category: string;
+  fields: { key: string; header: string }[];
+  needs_totp: boolean;
+}
+
+export interface FromCatalog {
+  catalog_id: string;
+  id?: string;
+  values?: Record<string, string>;
+  code?: string;
+}
+
+export const listCatalog = () => request<CatalogEntry[]>('GET', '/api/mcp/catalog');
+export const createFromCatalog = (body: FromCatalog) =>
+  request<ServerInfo>('POST', '/api/mcp/servers/from-catalog', body);
+
 export const listServers = () => request<ServerInfo[]>('GET', '/api/mcp/servers');
-export const createServer = (body: ServerInput) =>
-  request<ServerInfo>('POST', '/api/mcp/servers', body);
+/** ``code`` (TOTP) is needed for stdio servers and for widening a server's levels (round 6, C3). */
+export const createServer = (body: ServerInput, code?: string) =>
+  request<ServerInfo>('POST', '/api/mcp/servers', { ...body, code });
+/** Blank env/header values keep the stored ones while the server stays at the same place. */
+export const updateServer = (body: ServerInput, code?: string) =>
+  request<ServerInfo>('PUT', `/api/mcp/servers/${encodeURIComponent(body.id)}`, { ...body, code });
+export const serverConfig = (id: string) =>
+  request<ServerConfig>('GET', `/api/mcp/servers/${encodeURIComponent(id)}/config`);
 export const deleteServer = (id: string) =>
   request<null>('DELETE', `/api/mcp/servers/${encodeURIComponent(id)}`);
 export const refreshServer = (id: string) =>

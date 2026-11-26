@@ -28,6 +28,12 @@
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang
   riêng; thanh Trò chuyện bỏ hai nút Công cụ/Kênh, thay bằng biểu tượng mở màn hình Công cụ.
+- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mức quyền, số công cụ,
+  tên header/biến bí mật kèm "đã đặt", không hiện giá trị), sửa, xoá có xác nhận ngay trên thẻ, đăng
+  nhập OAuth. Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
+  khoản), GitHub và Cloudflare (dán token), Notion (OAuth). Địa chỉ, header và mức quyền lấy từ
+  danh mục trên máy chủ, không lấy từ yêu cầu. Danh mục chỉ có máy chủ HTTP vì image chưa có Node.js
+  hay uv cho `npx`/`uvx`.
 
 ### Sửa lỗi
 
@@ -37,6 +43,12 @@
 
 ### Bảo mật
 
+- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "tin khai báo"
+  của máy chủ đều cần mã TOTP mới (vòng 6, C3). Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
+  giữ nếu máy chủ vẫn ở cùng origin URL hoặc cùng lệnh; đổi chỗ thì phải nhập lại, và Eve bỏ đăng
+  nhập OAuth cùng mức quyền đã chỉnh cho công cụ của chỗ cũ, nên một lần sửa không thể gửi token
+  đã lưu tới máy khác. Xoá máy chủ cũng xoá mức quyền đã chỉnh cho công cụ của nó, để máy chủ mới
+  trùng mã không thừa hưởng (rà soát EVE-103, F2 và F3).
 - Để công cụ ở trạng thái bật với mức Toàn quyền (khi trước đó chưa phải), bật plugin hoặc duyệt
   lại plugin đã đổi mã đều cần mã TOTP mới, kiểm tra trên máy chủ (thiếu mã: 400
   `totp_required`, không tính vào lần khoá; sai mã: `wrong_code`, có tính).
