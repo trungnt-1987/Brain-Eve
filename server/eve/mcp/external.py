@@ -405,6 +405,45 @@ class ExternalServers:
         self._load()
         return self.view(data.id)
 
+    async def disconnect(self, server_id: str, *, actor: str | None = None) -> ServerView:
+        """Stop using a server without forgetting it (M11, "Ngắt kết nối").
+
+        The server is switched off, its live connection closed and its OAuth sign-in dropped, so
+        nothing keeps a session open on the remote side. Header and env values stay: connecting
+        again does not need them typed in once more.
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            row.enabled = False
+            row.updated_at = utcnow()
+        await self._drop(server_id)
+        self._tools.pop(server_id, None)
+        self._errors.pop(server_id, None)
+        await asyncio.to_thread(SecretTokenStorage(self._secrets, server_id).clear)
+        self._audit.record("mcp.server_disconnect", "success", actor=actor, target=server_id)
+        self._load()
+        return self.view(server_id)
+
+    async def connect(self, server_id: str, *, actor: str | None = None) -> ServerView:
+        """Switch a disconnected server back on and read its tools (best effort).
+
+        The caller decides whether this needs TOTP. A failure to reach the server is shown on
+        the card (``last_error``); the server stays switched on.
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            row.enabled = True
+            row.updated_at = utcnow()
+        self._audit.record("mcp.server_connect", "success", actor=actor, target=server_id)
+        self._load()
+        with contextlib.suppress(McpServerError):
+            await self.refresh(server_id, actor=actor)
+        return self.view(server_id)
+
     async def delete(self, server_id: str, *, actor: str | None = None) -> None:
         """Remove a server, its connection and its OAuth tokens."""
         with self._db.session() as session:

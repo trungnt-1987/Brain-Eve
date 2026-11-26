@@ -47,3 +47,21 @@ bị xoá cùng máy chủ và không truyền sang máy chủ mới trùng mã.
   cổng không hợp lệ).
 - `vitest`: 90/90 (thêm `ConnectionsPage.test.tsx`, 7 ca); Playwright E2E 21/21 (kịch bản
   `05-panels` thêm/xoá Microsoft Learn từ danh mục); ruff, mypy, eslint, tsc sạch.
+
+## Bổ sung sau thử nghiệm trên VM (26/11)
+
+Anh Trung góp ý sau khi thử GitHub MCP trên VM, tham khảo ma_nguon-mau (nút "Tắt tạm", "Kết nối
+lại (đăng nhập / đổi key)"):
+
+| Thay đổi | Kiểm soát |
+|---|---|
+| `POST /api/mcp/servers/{id}/disconnect`: tắt máy chủ, đóng kết nối, xoá token OAuth, giữ header/biến bí mật | Chỉ thu hẹp quyền nên không cần TOTP; cần phiên đăng nhập và CSRF như các route khác; audit `mcp.server_disconnect` |
+| `POST /api/mcp/servers/{id}/connect` `{code?}`: bật lại và đọc công cụ | Cùng quy tắc C3: máy chủ stdio, Toàn quyền hoặc tin nhãn của máy chủ cần mã TOTP mới; tra 404 trước khi dùng mã; mã sai đi qua `confirm_totp` (đếm khoá, chống dùng lại); audit `mcp.server_connect` |
+| "Đăng nhập lại" máy chủ dùng token | Dùng lại `PUT` sẵn có: ô trống giữ giá trị cũ chỉ khi cùng origin/lệnh; stdio luôn cần TOTP; ô nhập kiểu password, không hiện lại giá trị |
+| "Đăng nhập lại" máy chủ OAuth | Dùng lại `oauth/start` (đã xoá token cũ trước khi mở luồng mới) |
+| Thẻ bỏ địa chỉ HTTP và số công cụ | Chỉ là hiển thị; lệnh stdio vẫn hiện vì nó chạy trên máy chủ Eve |
+
+Kiểm thử thêm: `test_mcp_servers_totp.py` thêm 3 ca (ngắt giữ token và xoá OAuth; bật lại máy
+chủ full cần mã, đã bật thì không hỏi; mã sai giữ trạng thái tắt); `ConnectionsPage.test.tsx`
+thêm 4 ca (ngắt có xác nhận rồi kết nối lại, kết nối lại cần mã, đăng nhập lại bằng token mới,
+đăng nhập lại OAuth).

@@ -420,6 +420,46 @@ async def refresh_server(server_id: str, state: StateDep, info: SessionDep) -> S
     return ServerOut.of(await state.tooling.servers.refresh(server_id, actor=info.username))
 
 
+class ConnectIn(BaseModel):
+    """``code``: the owner's TOTP code, needed when switching the server on widens Eve's reach."""
+
+    code: str | None = Field(default=None, max_length=12)
+
+
+@router.post("/api/mcp/servers/{server_id}/disconnect")
+async def disconnect_server(server_id: str, state: StateDep, info: SessionDep) -> ServerOut:
+    """Switch the server off, close its connection and drop its OAuth sign-in (narrows: no code)."""
+    return ServerOut.of(await state.tooling.servers.disconnect(server_id, actor=info.username))
+
+
+@router.post("/api/mcp/servers/{server_id}/connect")
+async def connect_server(
+    server_id: str,
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    body: ConnectIn | None = None,
+) -> ServerOut:
+    """Switch a disconnected server back on, then read its tools.
+
+    Same rule as an edit that sets ``enabled`` (C3): a stdio server, or one left at level
+    ``full`` or trusting its own hints, needs a fresh TOTP code to come back on.
+    """
+    servers = state.tooling.servers
+    before = await asyncio.to_thread(servers.view, server_id)  # 404 before spending a code
+    if not before.enabled:
+        old = _Shape(
+            transport=before.transport,
+            default_level=Level(before.default_level),
+            trust_annotations=before.trust_annotations,
+            enabled=False,
+        )
+        new = old.model_copy(update={"enabled": True})
+        if server_needs_totp(old, new):
+            confirm_with_totp(state, request, info.user_id, body.code if body else None)
+    return ServerOut.of(await servers.connect(server_id, actor=info.username))
+
+
 @router.post("/api/mcp/servers/{server_id}/oauth/start")
 async def oauth_start(server_id: str, state: StateDep, info: SessionDep) -> OAuthStartOut:
     url = await state.tooling.servers.start_oauth(server_id, actor=info.username)

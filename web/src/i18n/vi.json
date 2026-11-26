@@ -439,12 +439,10 @@
       "signin": "cần đăng nhập"
     },
     "level": "Mặc định: {{level}}",
-    "trusted": "Tự nhận chỉ đọc",
-    "trustedHelp": "Eve tin nhãn \"chỉ đọc\" do chính máy chủ khai cho từng công cụ: công cụ tự nhận chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi anh.",
-    "toolCount": "{{count}} công cụ",
+    "trusted": "Chỉ đọc",
+    "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi anh.",
     "secrets": "Giá trị bí mật đã lưu",
     "isSet": "đã đặt",
-    "oauthOk": "Đã đăng nhập OAuth.",
     "oauthNeeded": "Chưa đăng nhập OAuth.",
     "refresh": "Kết nối và đọc công cụ",
     "signIn": "Đăng nhập",
@@ -488,7 +486,7 @@
     "editTitle": "Sửa kết nối {{name}}",
     "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mã TOTP.",
     "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mã TOTP để xác nhận.",
-    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin khai báo). Anh nhập mã TOTP để xác nhận.",
+    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Anh nhập mã TOTP để xác nhận.",
     "totpAdd": "Thêm kết nối \"{{name}}\"",
     "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mã TOTP để xác nhận.",
     "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
@@ -526,6 +524,16 @@
       }
     },
     "secretSet": "Token đã đặt",
-    "secretsSet": "{{count}} bí mật đã đặt"
+    "secretsSet": "{{count}} bí mật đã đặt",
+    "relogin": "Đăng nhập lại",
+    "disconnect": "Ngắt kết nối",
+    "reconnect": "Kết nối lại",
+    "reconnectOf": "Kết nối lại {{name}}",
+    "disconnectTitle": "Xác nhận ngắt kết nối {{name}}",
+    "disconnectAsk": "Ngắt kết nối \"{{name}}\"? Eve ngừng dùng công cụ của máy chủ này cho đến khi anh bấm Kết nối lại. Đăng nhập OAuth (nếu có) bị xoá; token và cấu hình vẫn giữ.",
+    "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mã TOTP.",
+    "rekeyTitle": "Đăng nhập lại {{name}}",
+    "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
+    "rekeyEmpty": "Anh nhập ít nhất một giá trị mới."
   }
 }

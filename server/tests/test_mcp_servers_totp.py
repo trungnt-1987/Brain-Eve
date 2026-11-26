@@ -237,3 +237,57 @@ def test_invalid_port_counts_as_a_move() -> None:
 
     assert _origin("https://h.example:99999/mcp") is None
     assert _origin("https://H.example/mcp") == ("https", "h.example", None)
+
+
+def test_disconnect_switches_off_and_signs_out(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    assert api.post("/api/mcp/servers", json=http()).status_code == 201
+    state.secrets.set("mcp.own.oauth_tokens", '{"access_token": "x", "token_type": "Bearer"}')
+    assert SecretTokenStorage(state.secrets, "own").connected()
+    off = api.post("/api/mcp/servers/own/disconnect")
+    assert off.status_code == 200, off.text
+    assert off.json()["enabled"] is False
+    assert not SecretTokenStorage(state.secrets, "own").connected()
+    # The header token stays, so connecting again needs nothing typed in.
+    assert state.tooling.servers.stored_config("own").headers == {"Authorization": "tok-1"}
+    # A read-only http server comes back on without a code; the refresh failure is only shown.
+    on = api.post("/api/mcp/servers/own/connect")
+    assert on.status_code == 200, on.text
+    assert on.json()["enabled"] is True
+    assert calls == []
+    assert api.post("/api/mcp/servers/nope/disconnect").status_code == 404
+    assert api.post("/api/mcp/servers/nope/connect").status_code == 404
+
+
+def test_connecting_a_wide_server_again_needs_a_code(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    wide = http(default_level="full")
+    assert api.post("/api/mcp/servers", json={**wide, "code": "1"}).status_code == 201
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    assert calls == ["1"]
+    assert err(api.post("/api/mcp/servers/own/connect")) == "totp_required"
+    assert state.tooling.servers.view("own").enabled is False
+    assert api.post("/api/mcp/servers/own/connect", json={"code": "2"}).status_code == 200
+    assert calls == ["1", "2"]
+    # Already on: nothing to widen, no code asked.
+    assert api.post("/api/mcp/servers/own/connect").status_code == 200
+    assert calls == ["1", "2"]
+
+
+def test_connect_with_a_wrong_code_stays_off(api: TestClient, owner_secret: str) -> None:
+    assert (
+        api.post(
+            "/api/mcp/servers", json={**http(default_level="full"), "code": code(owner_secret)}
+        ).status_code
+        == 201
+    )
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    bad = api.post("/api/mcp/servers/own/connect", json={"code": "000000"})
+    assert err(bad) == "wrong_code"
+    assert api.get("/api/mcp/servers").json()[0]["enabled"] is False

@@ -28,9 +28,11 @@
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang
   riêng; thanh Trò chuyện bỏ hai nút Công cụ/Kênh, thay bằng biểu tượng mở màn hình Công cụ.
-- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mức quyền, số công cụ,
-  tên header/biến bí mật kèm "đã đặt", không hiện giá trị), sửa, xoá có xác nhận ngay trên thẻ, đăng
-  nhập OAuth. Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
+- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mã kết nối, mức quyền,
+  biểu tượng chìa khoá "Token đã đặt" với tên header khi rê chuột, không hiện giá trị), sửa, xoá có
+  xác nhận ngay trên thẻ, đăng nhập OAuth. Thẻ có thêm "Ngắt kết nối" (tắt máy chủ, đóng kết nối,
+  bỏ đăng nhập OAuth, giữ token), "Kết nối lại" và "Đăng nhập lại" (OAuth: đăng nhập mới; máy chủ
+  dùng token: dán token mới, ô trống giữ giá trị cũ). Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
   khoản), GitHub và Cloudflare (dán token), Notion (OAuth). Địa chỉ, header và mức quyền lấy từ
   danh mục trên máy chủ, không lấy từ yêu cầu. Danh mục chỉ có máy chủ HTTP vì image chưa có Node.js
   hay uv cho `npx`/`uvx`.
@@ -64,8 +66,9 @@
   giao diện (hoặc `eve channel enable zalo_personal --accept-risk`), không cần TOTP. Nhật ký ghi
   `channel.enable` kèm `accept_risk`. `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` vẫn dùng được để chấp
   nhận một lần trong cấu hình.
-- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "tin khai báo"
-  của máy chủ đều cần mã TOTP mới (vòng 6, C3). Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
+- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "Chỉ đọc" (tin
+  nhãn chỉ đọc do máy chủ tự khai) đều cần mã TOTP mới (vòng 6, C3). Kết nối lại một máy chủ stdio,
+  Toàn quyền hoặc tin nhãn của máy chủ cũng cần mã. Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
   giữ nếu máy chủ vẫn ở cùng origin URL hoặc cùng lệnh; đổi chỗ thì phải nhập lại, và Eve bỏ đăng
   nhập OAuth cùng mức quyền đã chỉnh cho công cụ của chỗ cũ, nên một lần sửa không thể gửi token
   đã lưu tới máy khác. Xoá máy chủ cũng xoá mức quyền đã chỉnh cho công cụ của nó, để máy chủ mới

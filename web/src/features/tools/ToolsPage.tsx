@@ -89,7 +89,7 @@ export function ToolsPage() {
       </div>
       <div role="tabpanel" id={`tools-panel-${tab}`} aria-labelledby={`tools-tab-${tab}`}>
         {tab === 'tools' ? (
-          <ToolsTab onCount={countTools} initialQuery={params.get('q') ?? ''} />
+          <ToolsTab onCount={countTools} />
         ) : (
           <PluginsTab onCount={countPlugins} />
         )}
@@ -103,12 +103,12 @@ interface Pending {
   patch: ToolPatch;
 }
 
-function ToolsTab({ onCount, initialQuery }: { onCount: (n: number) => void; initialQuery: string }) {
+function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   const { t } = useTranslation();
   const [tools, setTools] = useState<ToolInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [level, setLevel] = useState<'all' | ToolLevel | 'off'>('all');
   const [pending, setPending] = useState<Pending | null>(null);
