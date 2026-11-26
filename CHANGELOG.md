@@ -53,6 +53,10 @@
 
 ### Sửa lỗi
 
+- Kênh nhắn tin (kiểm thử lại độc lập 26/11): mất mạng ngắn không còn làm bỏ tin anh gửi trong
+  lúc đó (Telegram giữ tin chờ, Zalo Bot giữ mốc thời gian); lưu token khi đang polling không còn
+  báo nhầm "chưa đăng ký được webhook"; khung TOTP đóng ngay khi token đã lưu; một update Telegram
+  sai kiểu không còn làm mất cả lượt tin; ngày giờ Zalo theo giây cũng được nhận.
 - Second Brain: kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách sau khi anh đã xoá ô
   tìm kiếm hoặc tìm từ khoá khác; lỗi khi tìm hiện thông báo thay vì im lặng. Đây là nguyên nhân
   kịch bản E2E Second Brain thỉnh thoảng thất bại.

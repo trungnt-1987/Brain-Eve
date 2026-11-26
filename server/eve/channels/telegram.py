@@ -69,8 +69,10 @@ class TelegramAdapter(ChannelAdapter):
         message = data.get("message")
         if not isinstance(message, dict):
             return []  # edited messages, channel posts, callbacks: ignored in v0
-        chat = message.get("chat") or {}
-        sender = message.get("from") or {}
+        chat = message.get("chat")
+        sender = message.get("from")
+        if not isinstance(chat, dict) or not isinstance(sender, dict):
+            return []
         if chat.get("type") != "private" or sender.get("is_bot"):
             return []
         text = message.get("text")
@@ -118,17 +120,19 @@ class TelegramAdapter(ChannelAdapter):
             raise ChannelError(f"{self.label}: the token changed, register the webhook again")
         self._secrets.set(self.secret_name("webhook_secret"), secret, actor="channels")
 
-    async def start_polling(self) -> None:
-        # Pending updates are dropped: messages sent while the channel was off stay unanswered.
+    async def start_polling(self, *, fresh: bool = True) -> None:
+        # A fresh start drops pending updates: messages sent while the channel was off stay
+        # unanswered. After an outage they are kept and the offset carries on.
         result = await self.request_json(
             "POST",
             self._url("deleteWebhook"),
-            json_body={"drop_pending_updates": True},
+            json_body={"drop_pending_updates": fresh},
             action="deleteWebhook",
         )
         if not result.get("ok"):
             raise ChannelSendError("Telegram: deleteWebhook was refused")
-        self._offset = None
+        if fresh:
+            self._offset = None
 
     async def poll(self) -> list[Inbound]:
         body: dict[str, Any] = {"timeout": POLL_SECONDS, "allowed_updates": ["message"]}

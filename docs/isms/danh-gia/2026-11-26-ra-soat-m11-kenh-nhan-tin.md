@@ -110,3 +110,19 @@ chống trùng dùng chung `SeenCache`; token không xuất hiện trong log, l�
 lỗi); hàng đợi vẫn giới hạn `MAX_PENDING`; chỉ nhận tin riêng, bỏ tin nhóm và tin từ bot; tin lấy
 qua polling đi qua cùng bước kiểm tra chủ kênh và mã ghép như webhook. Kiểm thử: 10 bài mới trong
 `tests/test_channel_polling.py`; kiểm thử thật với bot Zalo vẫn là việc EVE-069 của anh.
+
+## Bổ sung 26/11 (tối): kiểm thử lại độc lập toàn luồng M11
+
+Anh Trung yêu cầu kiểm thử lại độc lập trên eve-dev 757cc71. Kết quả: pytest 951 đạt (2 lỗi chỉ
+do thư mục `.venv` cục bộ, không có trên CI), vitest 103/103, Playwright 21/21, ruff, mypy, bandit,
+tsc, eslint sạch; khoá i18n vi/en đủ. Người rà soát độc lập không thấy lỗi cao; các mục dưới đã sửa.
+
+| Mục | Phát hiện | Xử lý |
+|---|---|---|
+| R1 (trung bình) | Sau 3 lần poll lỗi liên tiếp (khoảng 15–45 giây mất mạng), lần khởi động lại gọi `deleteWebhook drop_pending_updates=true` (Zalo: đặt lại mốc thời gian), nên tin anh gửi trong lúc mất mạng bị bỏ | `start_polling(fresh=False)` khi cùng token quay lại sau sự cố: Telegram giữ tin chờ và offset, Zalo giữ mốc cũ. Chỉ lần bật kênh hoặc đổi token mới bỏ tin cũ |
+| R2 (trung bình, giao diện) | Ở chế độ polling, lưu token Telegram/Zalo Bot luôn báo "chưa đăng ký được webhook" dù không cần webhook | Không báo khi kênh đang polling; thêm bài kiểm thử |
+| R3 (thấp, giao diện) | Lưu token xong nhưng bật kênh lỗi thì khung TOTP vẫn mở; xác nhận lại gửi danh sách rỗng, máy chủ trả 422 | Đóng khung TOTP ngay khi token đã lưu |
+| R4 (thấp) | Một update Telegram có `chat`/`from` sai kiểu làm lỗi cả lượt poll, tin hợp lệ cùng lượt bị mất | Bỏ qua riêng update sai kiểu |
+| R5 (chưa chắc) | Zalo có thể gửi `date` theo giây thay vì mili giây, khi đó mọi tin bị coi là cũ | Giá trị nhỏ hơn 10^11 được đổi từ giây sang mili giây; cần xác nhận khi anh thử bot thật (EVE-069) |
+
+Ghi nhận (không đổi): bật/tắt kênh và lấy mã ghép không cần TOTP theo quyết định của anh Trung.

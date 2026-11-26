@@ -216,6 +216,36 @@ describe('ChannelsPage', () => {
     expect(calls('PUT /api/secrets')).toHaveLength(1);
   });
 
+  it('saves a token while Telegram polls without any webhook notice', async () => {
+    const polling = { ...BASE, polling: true, webhook_url: null };
+    api.queue('GET /api/channels', jsonResponse(200, [polling, MESSENGER, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(await within(panel).findByText('Đã lưu và bật kênh.')).toBeInTheDocument();
+    expect(within(panel).queryByText(/chưa đăng ký được webhook/)).toBeNull();
+    expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(0);
+  });
+
+  it('closes the code prompt once the tokens are saved, even if turning on fails', async () => {
+    api.queue(
+      'PUT /api/channels/telegram/enabled',
+      jsonResponse(503, { error: { code: 'unavailable', message: 'down' } }),
+    );
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
+    await waitFor(() => expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull());
+    expect(calls('PUT /api/secrets')).toHaveLength(1);
+  });
+
   it('turns on without a code when nothing was typed and every token is saved', async () => {
     const { user, panel } = await openTab('Telegram');
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));

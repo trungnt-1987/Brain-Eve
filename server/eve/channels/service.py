@@ -175,6 +175,8 @@ class PollState:
     """Per-channel polling state: which token the webhook was removed for, failure streak."""
 
     mark: str | None = None
+    #: Mark before an outage reset it: the same token coming back is not a fresh start.
+    resume: str | None = None
     failures: int = 0
 
 
@@ -570,13 +572,14 @@ class ChannelService:
         try:
             token = await asyncio.to_thread(self._poll_token, channel_id)
             if token is None:
-                state.mark = None
+                state.mark = state.resume = None
                 return POLL_IDLE_SECONDS
             mark = hashlib.sha256(token.encode()).hexdigest()
             if state.mark != mark:
                 # First poll since the channel came on or the token changed.
-                await adapter.start_polling()
-                state.mark = mark
+                # After an outage with the same token, keep what the owner sent meanwhile.
+                await adapter.start_polling(fresh=state.resume != mark)
+                state.mark, state.resume = mark, None
                 await self._record("channel.poll_start", "success", target=channel_id)
             started = time.monotonic()
             messages = await adapter.poll()
@@ -588,8 +591,10 @@ class ChannelService:
                     "channel.poll", "failure", target=channel_id, details={"code": exc.code}
                 )
             if state.failures >= POLL_RESTART_AFTER:
-                # Still failing: remove the webhook again (someone may have set one). Not on
-                # the first failures, which would drop the owner's messages sent meanwhile.
+                # Still failing: remove the webhook again (someone may have set one), keeping
+                # the messages the owner sent meanwhile (independent review, 26/11).
+                if state.mark is not None:
+                    state.resume = state.mark
                 state.mark = None
             return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
         state.failures = 0

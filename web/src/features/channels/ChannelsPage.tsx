@@ -364,6 +364,8 @@ function ChannelPanel({
       await setSecrets(typed, code);
       setValues({});
       setShown({});
+      // Saved: a retry after a later step fails must not send the (now empty) form again.
+      setMode(null);
       if (saveTurnsOn) await setChannelEnabled(ch.id, true);
       if (tokenChanged && ch.webhook_url) {
         try {
@@ -375,7 +377,7 @@ function ChannelPanel({
     });
     if (ok)
       setNotice(
-        tokenChanged && (hookFailed || !ch.webhook_url)
+        tokenChanged && !ch.polling && (hookFailed || !ch.webhook_url)
           ? t("channels.tokenChanged")
           : saveTurnsOn
             ? t("channels.turnedOn")
