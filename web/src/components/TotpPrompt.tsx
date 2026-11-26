@@ -18,6 +18,8 @@ export interface TotpPromptProps {
   error?: string | null;
   /** Further condition for the confirm button besides a 6-digit code. */
   ready?: boolean;
+  /** Shown while ``ready`` is false, so a greyed-out button says what is missing. */
+  notReadyHint?: string;
   onConfirm: (code: string) => void;
   onCancel: () => void;
 }
@@ -30,6 +32,7 @@ export function TotpPrompt({
   busy = false,
   error,
   ready = true,
+  notReadyHint,
   onConfirm,
   onCancel,
 }: TotpPromptProps) {
@@ -61,6 +64,7 @@ export function TotpPrompt({
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
         />
       </label>
+      {!ready && notReadyHint && <p className="totp-hint">{notReadyHint}</p>}
       {error && (
         <p className="error" role="alert">
           {error}

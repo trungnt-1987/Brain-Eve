@@ -46,6 +46,18 @@ label:has(> input[type='radio']) {
   gap: 8px;
   color: var(--fg);
 }
+/* Checkboxes and radios keep their native size: the text-field padding below would squash them
+   into a dot (M11 preview feedback). :where() keeps this at zero specificity so custom controls
+   such as .switch still win. */
+:where(input[type='checkbox'], input[type='radio']) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 /* Visible keyboard focus everywhere (WCAG 2.1 SC 2.4.7). */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

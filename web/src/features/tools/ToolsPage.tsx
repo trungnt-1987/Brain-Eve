@@ -437,6 +437,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
                 busy={busy}
                 error={totpError}
                 ready={ack}
+                notReadyHint={t('tools.plugins.ackHint')}
                 onConfirm={(code) => void confirmEnable(plugin, code)}
                 onCancel={() => {
                   setEnabling(null);

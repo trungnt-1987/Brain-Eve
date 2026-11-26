@@ -154,7 +154,11 @@ describe('ToolsPage', () => {
     await user.type(within(form).getByLabelText(/Mã TOTP/), '654321');
     const confirm = within(form).getByRole('button', { name: 'Bật' });
     expect(confirm).toBeDisabled();
-    await user.click(within(form).getByRole('checkbox'));
+    expect(within(form).getByText(/đánh dấu ô xác nhận/)).toBeInTheDocument();
+    // The whole sentence is the label, so clicking the text ticks the box.
+    await user.click(within(form).getByText(/Tôi đã đọc mã plugin này/));
+    expect(within(form).getByRole('checkbox')).toBeChecked();
+    expect(within(form).queryByText(/đánh dấu ô xác nhận/)).toBeNull();
     await user.click(confirm);
     await waitFor(() => expect(calls('POST /api/plugins/hello/enable')).toHaveLength(1));
     expect(body('POST /api/plugins/hello/enable')).toEqual({ acknowledge_code: true, code: '654321' });

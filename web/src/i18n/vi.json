@@ -117,6 +117,7 @@
       },
       "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần mã TOTP.",
       "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve One.",
+      "ackHint": "Anh đánh dấu ô xác nhận ở trên thì nút mới bật được.",
       "totpEnable": "Bật plugin \"{{name}}\"",
       "totpApprove": "Duyệt mã mới của plugin \"{{name}}\"",
       "toolsOf": "Công cụ của {{name}}"

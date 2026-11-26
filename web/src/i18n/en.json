@@ -117,6 +117,7 @@
       },
       "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs your TOTP code.",
       "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
+      "ackHint": "Tick the box above to enable the button.",
       "totpEnable": "Enable plugin \"{{name}}\"",
       "totpApprove": "Approve the new code of plugin \"{{name}}\"",
       "toolsOf": "Tools of {{name}}"
