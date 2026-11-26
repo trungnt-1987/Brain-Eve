@@ -27,10 +27,19 @@ Chỉ dùng cho chính anh. Bản thương mại cho khách phải để mỗi k
 
 ## 2. Claude Code engine
 
-Ảnh Docker mặc định không kèm Claude Code (nặng khoảng 360 MB). Muốn dùng thì build lại:
+Ảnh Docker mặc định không kèm Claude Code (nặng khoảng 360 MB). Muốn dùng thì thêm dòng sau vào
+`deploy/.env` rồi build lại. Đặt trong `.env` để các lần `docker compose build` sau vẫn giữ Claude Code:
 
 ```bash
-docker compose build --build-arg EVE_EXTRAS=claude-code eve-server && docker compose up -d
+echo 'EVE_EXTRAS=claude-code' >> .env
+docker compose build eve-server && docker compose up -d
+```
+
+Đăng nhập bằng tài khoản Claude (Pro/Max): trên máy có Claude Code, chạy `claude setup-token`,
+đăng nhập trên trình duyệt, rồi đặt token in ra vào Eve (dán vào lệnh, không hiện ra màn hình):
+
+```bash
+docker compose exec eve-server eve secret set engine.claude_code.oauth_token
 ```
 
 Ở M2, Claude Code chỉ trò chuyện: mọi công cụ (Bash, đọc/ghi tệp, web) bị tắt. Công cụ sẽ bật

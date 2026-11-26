@@ -9,6 +9,9 @@ services:
     build:
       context: ..
       dockerfile: server/Dockerfile
+      args:
+        # Set EVE_EXTRAS=claude-code in .env to keep the Claude Code engine on every rebuild.
+        EVE_EXTRAS: ${EVE_EXTRAS:-}
     image: eve-server:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
     env_file:
