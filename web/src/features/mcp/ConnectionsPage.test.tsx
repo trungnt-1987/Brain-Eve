@@ -122,8 +122,9 @@ describe('ConnectionsPage', () => {
     renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
     expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
-    expect(within(card).getByText('Authorization')).toBeInTheDocument();
-    expect(within(card).getByText('đã đặt')).toBeInTheDocument();
+    expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
+    expect(within(card).getByText('192.168.116.20:5678')).toHaveAttribute('title', SERVER.url);
+    expect(within(card).getByRole('link', { name: '1 công cụ' })).toHaveAttribute('href', '/tools?q=mcp%3An8n');
     expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
     expect(screen.getByText('cần mã TOTP')).toBeInTheDocument();

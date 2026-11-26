@@ -439,7 +439,8 @@
       "signin": "sign-in needed"
     },
     "level": "Default: {{level}}",
-    "trusted": "trusts hints",
+    "trusted": "Self-declared read-only",
+    "trustedHelp": "Eve trusts the server's own read-only labels: tools it marks read-only run without asking, the others still ask you.",
     "toolCount": "{{count}} tools",
     "secrets": "Stored secret values",
     "isSet": "set",
@@ -523,6 +524,8 @@
           "Choose the workspace and pages Eve may access, then allow."
         ]
       }
-    }
+    },
+    "secretSet": "Token set",
+    "secretsSet": "{{count}} secrets set"
   }
 }

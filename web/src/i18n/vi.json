@@ -439,7 +439,8 @@
       "signin": "cần đăng nhập"
     },
     "level": "Mặc định: {{level}}",
-    "trusted": "tin khai báo",
+    "trusted": "Tự nhận chỉ đọc",
+    "trustedHelp": "Eve tin nhãn \"chỉ đọc\" do chính máy chủ khai cho từng công cụ: công cụ tự nhận chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi anh.",
     "toolCount": "{{count}} công cụ",
     "secrets": "Giá trị bí mật đã lưu",
     "isSet": "đã đặt",
@@ -523,6 +524,8 @@
           "Chọn workspace và các trang cho phép Eve truy cập, rồi đồng ý."
         ]
       }
-    }
+    },
+    "secretSet": "Token đã đặt",
+    "secretsSet": "{{count}} bí mật đã đặt"
   }
 }

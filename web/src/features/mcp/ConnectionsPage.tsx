@@ -5,10 +5,11 @@
 // Secrets are write-only: the screen shows which keys are set, never their values (C2). Adding or
 // editing a stdio server, or widening a server's levels, needs a fresh TOTP code (C3); the server
 // enforces it with 400 totp_required and the prompt opens either way.
-import { BookOpen, ExternalLink, Pencil, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { BookOpen, ExternalLink, KeyRound, Pencil, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
@@ -51,6 +52,14 @@ export function needsServerTotp(old: Shape | null, next: Shape): boolean {
   if (!old || old.enabled === false) return true;
   if (next.default_level === 'full' && old.default_level !== 'full') return true;
   return next.trust_annotations && !old.trust_annotations;
+}
+
+function hostOf(url: string | null): string {
+  try {
+    return new URL(url ?? '').host;
+  } catch {
+    return url ?? '';
+  }
 }
 
 function errorText(err: unknown, t: TFunction): string {
@@ -221,6 +230,7 @@ function ServerCard({
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const secrets = [...server.header_keys, ...server.env_keys];
+  const stdio = server.transport === 'stdio';
   return (
     <li className="conn-card">
       <div className="conn-top">
@@ -229,26 +239,36 @@ function ServerCard({
         <code className="muted">{server.id}</code>
         <Status server={server} />
       </div>
+      {/* Where the stored token goes: the host is enough on the card, the full URL is on hover. */}
       <p className="conn-where">
-        <span className="conn-kind">{server.transport === 'stdio' ? 'stdio' : 'HTTP'}</span>
-        <code>{server.transport === 'stdio' ? [server.command, ...server.args].join(' ') : server.url}</code>
+        {stdio && <span className="conn-kind">stdio</span>}
+        <code title={stdio ? undefined : (server.url ?? undefined)}>
+          {stdio ? [server.command, ...server.args].join(' ') : hostOf(server.url)}
+        </code>
       </p>
       <p className="conn-meta">
         <span className={`lvl lvl-${server.default_level}`}>
           {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
         </span>
-        {server.trust_annotations && <span className="conn-chip">{t('connections.trusted')}</span>}
-        <span>{t('connections.toolCount', { count: server.tools.length })}</span>
+        {server.trust_annotations && (
+          <span className="conn-chip" title={t('connections.trustedHelp')}>
+            {t('connections.trusted')}
+          </span>
+        )}
+        {server.tools.length > 0 ? (
+          <Link className="conn-tools-link" to={`/tools?q=${encodeURIComponent(`mcp:${server.id}`)}`}>
+            {t('connections.toolCount', { count: server.tools.length })}
+          </Link>
+        ) : (
+          <span>{t('connections.toolCount', { count: 0 })}</span>
+        )}
+        {secrets.length > 0 && (
+          <span className="conn-key" title={secrets.join(', ')}>
+            <KeyRound aria-hidden="true" />
+            {secrets.length === 1 ? t('connections.secretSet') : t('connections.secretsSet', { count: secrets.length })}
+          </span>
+        )}
       </p>
-      {secrets.length > 0 && (
-        <ul className="conn-secrets" aria-label={t('connections.secrets')}>
-          {secrets.map((key) => (
-            <li key={key}>
-              <code>{key}</code> <span className="conn-set">{t('connections.isSet')}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       {server.oauth && (
         <p className="conn-meta">
           {server.oauth_connected ? t('connections.oauthOk') : t('connections.oauthNeeded')}
