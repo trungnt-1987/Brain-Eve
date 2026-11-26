@@ -8,7 +8,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
   chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
-  deletes that question and everything after it first: edit a question or ask again (M9 PR4);
+  deletes that question and everything after it first: edit a question (M9 PR4);
+  ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
+  used by engines that take one and ignored by the others (M9 PR4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -34,7 +36,7 @@ from eve.auth.routes import SessionDep, StateDep, cookie_name
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
-from eve.engines.base import CancelToken, EngineInfo
+from eve.engines.base import EFFORT_LEVELS, CancelToken, EngineInfo
 from eve.engines.ollama import OllamaEngine, recommend_hardware
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.state import AppState
@@ -63,8 +65,10 @@ class EngineOut(BaseModel):
     offline: bool
     configured: bool
     note: str | None
-    #: Level menu under the chat box, fastest first; always holds the default model.
+    #: Model menu under the chat box, fastest first; always holds the default model.
     models: list[str]
+    #: Whether the Effort slider applies to this engine.
+    effort: bool = False
 
     @classmethod
     def of(cls, info: EngineInfo) -> EngineOut:
@@ -391,6 +395,10 @@ class _Socket:
         except ValueError:
             await self.error("bad_frame", "tool_mode must be off, readonly, safe or full")
             return
+        effort = frame.get("effort")
+        if effort is not None and effort not in EFFORT_LEVELS:
+            await self.error("bad_frame", "effort must be one of " + ", ".join(EFFORT_LEVELS))
+            return
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -404,6 +412,7 @@ class _Socket:
                 confirm=self.confirm,
                 project_id=_project_id(frame.get("project_id")),
                 replace_from=_message_id(frame.get("replace_from")),
+                effort=effort,
             ):
                 await self.send(event)
         except EveError as exc:

@@ -4,15 +4,25 @@ import { expect, test } from '@playwright/test';
 
 import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
-test('chat: stream, edit, regenerate, pin, save as note, search and delete', async ({ page }) => {
+test('chat: stream, edit, pin, save as note, search and delete', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  await expect(chat.getByRole('combobox', { name: 'Engine' })).toHaveValue('ollama');
-  // One model configured for Ollama: the level menu shows it and cannot open.
-  await expect(chat.getByRole('combobox', { name: 'Model level' })).toBeDisabled();
+  // Model button like ma_nguon-mau: a searchable list grouped by engine, the current model ticked.
+  const modelButton = chat.getByRole('button', { name: 'Model: Qwen3 4b' });
+  await modelButton.click();
+  const picker = chat.getByRole('dialog', { name: 'Choose a model' });
+  await expect(picker.getByRole('button', { name: 'qwen3:4b' })).toHaveAttribute('aria-current', 'true');
+  await expectAccessibleBasics(page);
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(modelButton).toBeFocused();
+  // Ollama takes no thinking level: the Effort list says so instead of showing the slider.
+  await chat.getByRole('button', { name: 'Thinking level: Medium' }).click();
+  await expect(chat.getByText(/does not take a thinking level yet/)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expectAccessibleBasics(page);
 
   const box = chat.getByRole('textbox', { name: /Type a message/ });
@@ -21,7 +31,9 @@ test('chat: stream, edit, regenerate, pin, save as note, search and delete', asy
   await expect(chat.locator('.cx-msg-user')).toContainText('kiểm thử E2E số một');
   const answers = chat.locator('.cx-msg-assistant');
   await expect(answers.last()).toContainText('Eve E2E: Xin chào Eve, kiểm thử E2E số một');
-  await expect(answers.last().locator('footer')).toContainText('qwen3:4b');
+  // No model or token line under the answer; the model is named on hover of the time.
+  await expect(answers.last().locator('footer')).toHaveCount(0);
+  await expect(answers.last().locator('time')).toHaveAttribute('title', 'qwen3:4b');
 
   // Second turn in the same conversation.
   await box.fill('Câu hỏi thứ hai');
@@ -37,10 +49,6 @@ test('chat: stream, edit, regenerate, pin, save as note, search and delete', asy
   await expect(chat.locator('.cx-msg-user')).toHaveCount(2);
   await expect(chat.getByText('Eve E2E: Câu hỏi thứ hai')).toHaveCount(0);
 
-  // Regenerate keeps the same number of messages.
-  await answers.last().getByRole('button', { name: 'Regenerate' }).click();
-  await expect(answers.last()).toContainText('Eve E2E: Câu hỏi đã sửa');
-  await expect(chat.locator('.cx-msg-user')).toHaveCount(2);
   await expect(answers).toHaveCount(2);
 
   // Save the answer as a Second Brain note.

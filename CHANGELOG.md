@@ -36,14 +36,19 @@
   (`PATCH … {"pinned": true}`, migration `0011_chat_pin`); xoá hỏi ngay trên dòng. Câu trả lời
   hiển thị Markdown an toàn (bảng, danh sách, code tô màu có nút chép; không hiện HTML thô, không
   tải ảnh, link mở tab mới không gửi nguồn). Mỗi tin có Chép, Sửa câu hỏi (gửi lại, xoá các tin
-  sau), Tạo lại, Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết
-  Eve đang dùng ghi chú, kỹ năng nào (sự kiện `context` mới), quyền công cụ và các công cụ đã dùng
-  trong hội thoại. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
+  sau), Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết Eve đang
+  dùng ghi chú, kỹ năng nào (sự kiện `context` mới); mục Công cụ (quyền công cụ, công cụ đã dùng)
+  chỉ hiện khi máy chủ bật công cụ trong trò chuyện. Tên model hiện khi rê chuột lên giờ của câu
+  trả lời; dưới câu trả lời chỉ ghi trạng thái khi bị dừng hoặc lỗi. Chấm kết nối chỉ hiện khi mất
+  kết nối. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
   trong Dự án cũng hiển thị Markdown. Thêm thư viện react-markdown, remark-gfm, rehype-highlight
   (MIT) và highlight.js (BSD-3-Clause, xem THIRD_PARTY_NOTICES.md).
-  Dưới ô nhập, góc phải: chọn Engine (chấm xanh khi đã cấu hình), chọn mức model (Nhanh, Cân
-  bằng, Mạnh nhất; danh sách theo `EVE_<ENGINE>_MODELS`, `GET /api/engines` có thêm `models`) và
-  vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
+  Dưới ô nhập, góc phải, bố cục như mã nguồn mẫu: nút model (chấm xanh, tên model, ghim khi cuộc
+  trò chuyện có model riêng) mở danh sách có ô tìm, nhóm theo engine đã cấu hình (danh sách theo
+  `EVE_<ENGINE>_MODELS`, `GET /api/engines` có thêm `models`); nút Effort mở thanh trượt
+  Faster/Smarter 6 mức (Off, Light, Medium, High, Extra, Ultra; nhớ trên trình duyệt), gửi qua
+  `/ws/chat` trường `effort` và chỉ engine Claude (Anthropic API, Claude Code) dùng
+  (`GET /api/engines` có thêm `effort`); vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
   cụ" không còn nằm trong hội thoại, chỉ hiện ở khung bên phải. Thanh cuộn mảnh, theo màu giao
   diện sáng/tối.
   Menu dự án trên danh sách trò chuyện: xem tất cả, chỉ cuộc trò chuyện chưa thuộc dự án, hoặc của
@@ -51,7 +56,7 @@
   tạo khi đang chọn một dự án sẽ thuộc dự án đó; trò chuyện của dự án mở được ngay ở trang Trò
   chuyện (kể cả từ kết quả tìm kiếm).
 - Công tắc `EVE_CHAT_TOOLS_ENABLED`, mặc định tắt: Eve không gọi công cụ khi trò chuyện (web, kênh,
-  dự án) cho tới khi bật lại; khung bên phải ghi rõ "đang tắt". `GET /api/engines` có thêm
+  dự án) cho tới khi bật lại; khi tắt, khung bên phải ẩn mục Công cụ. `GET /api/engines` có thêm
   `tools_enabled`.
 - Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin

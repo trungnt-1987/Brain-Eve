@@ -67,12 +67,14 @@ export interface SendFrame {
   text: string;
   conversation_id?: string;
   engine?: string;
-  /** Model of the level menu; an empty string goes back to the engine's default. */
+  /** Model chosen under the chat box; an empty string goes back to the engine's default. */
   model?: string;
+  /** Thinking level of the Effort slider; only sent for engines that take one. */
+  effort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'ultra';
   tool_mode?: ToolMode;
   /** Start the new chat inside this project (ignored when conversation_id is set). */
   project_id?: string;
-  /** Delete this question of the chat and everything after it first (edit, ask again). */
+  /** Delete this question of the chat and everything after it first (edit a question). */
   replace_from?: number;
 }
 

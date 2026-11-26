@@ -35,11 +35,17 @@ class _Spec:
     supports_tools: bool = True
     offline: bool = False
     note: str | None = None
+    #: Takes a thinking level from the Effort slider (Claude engines for now).
+    effort: bool = False
 
 
 SPECS: dict[str, _Spec] = {
     "anthropic": _Spec(
-        "Anthropic API", ANTHROPIC_KEY, 1_000_000, note=f"eve secret set {ANTHROPIC_KEY}"
+        "Anthropic API",
+        ANTHROPIC_KEY,
+        1_000_000,
+        note=f"eve secret set {ANTHROPIC_KEY}",
+        effort=True,
     ),
     "claude_code": _Spec(
         "Claude Code",
@@ -47,6 +53,7 @@ SPECS: dict[str, _Spec] = {
         1_000_000,
         supports_tools=False,
         note=f"eve secret set {CLAUDE_CODE_TOKEN} (or the Anthropic API key)",
+        effort=True,
     ),
     "openai": _Spec("OpenAI", OPENAI_KEY, 128_000, note=f"eve secret set {OPENAI_KEY}"),
     "openrouter": _Spec(
@@ -84,6 +91,7 @@ class EngineRegistry:
                     configured=self._configured(engine_id, names),
                     note=spec.note,
                     models=self.models(engine_id),
+                    effort=spec.effort,
                 )
             )
         out.extend(f().info() for k, f in self._overrides.items() if k not in SPECS)

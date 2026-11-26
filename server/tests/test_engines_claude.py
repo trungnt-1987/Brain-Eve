@@ -29,6 +29,7 @@ from eve.engines.base import (
     ToolSpec,
 )
 from eve.engines.claude_code import ClaudeCodeEngine, render_transcript
+from eve.engines.effort import claude_effort
 
 
 def anthropic_sse(text_parts: list[str], *, stop: str = "end_turn", tool: bool = False) -> str:
@@ -167,6 +168,39 @@ def test_anthropic_refusal_notice_and_no_fallback_for_other_models() -> None:
 
 
 @pytest.mark.parametrize(
+    ("model", "level", "sent"),
+    [
+        ("claude-opus-5-5", "ultra", "max"),
+        ("claude-opus-5-5", "off", "low"),
+        ("claude-sonnet-5-5", "xhigh", "xhigh"),
+        ("claude-haiku-5-5", "medium", "medium"),
+        ("claude-opus-4-6", "xhigh", "high"),
+        ("claude-haiku-4-5", "high", None),
+        ("claude-opus-5-5", None, None),
+    ],
+)
+def test_anthropic_effort(model: str, level: str | None, sent: str | None) -> None:
+    captured: dict[str, Any] = {}
+    engine = anthropic_engine(anthropic_sse(["x"]), captured)
+    request = EngineRequest(messages=REQ.messages, model=model, effort=level)
+    asyncio.run(_collect(engine, request))
+    if sent is None:
+        assert "output_config" not in captured["json"]
+    else:
+        assert captured["json"]["output_config"] == {"effort": sent}
+    assert "thinking" not in captured["json"]
+
+
+def test_claude_effort_names() -> None:
+    assert claude_effort("opus-5-5", "high") == "high"
+    assert claude_effort("claude-mythos-5-2", "ultra") == "max"
+    assert claude_effort("claude-opus-4-8", "xhigh") == "xhigh"
+    assert claude_effort("claude-opus-4-5", "high") is None
+    assert claude_effort("claude-opus-5-5", "extreme") is None
+    assert claude_effort(None, "high") is None
+
+
+@pytest.mark.parametrize(
     ("status", "phrase"),
     [(401, "rejected"), (403, "not allowed"), (404, "not found"), (429, "rate"), (500, "HTTP 500")],
 )
@@ -272,6 +306,18 @@ def test_claude_code_streams_with_tools_disabled(tmp_path: Path) -> None:
     assert (tmp_path / "ws").is_dir()
     assert seen["prompt"].endswith("q2")
     assert "User: q1" in seen["prompt"]
+
+
+def test_claude_code_passes_effort(tmp_path: Path) -> None:
+    seen: dict[str, Any] = {}
+    engine = claude_code(tmp_path, [AssistantMessage("ok"), ResultMessage()], seen)
+    request = EngineRequest(
+        messages=[Message(Role.USER, "q")], model="claude-opus-5-5", effort="ultra"
+    )
+    asyncio.run(_collect(engine, request))
+    assert seen["options"].effort == "max"
+    asyncio.run(_collect(engine, EngineRequest(messages=[Message(Role.USER, "q")])))
+    assert seen["options"].effort is None
 
 
 def test_claude_code_falls_back_to_full_message(tmp_path: Path) -> None:

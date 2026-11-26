@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ChatMessage, EngineInfo } from '../api';
 import '../i18n';
-import { ComposerTools, contextTokens, levelsOf, modelsOf } from './ComposerTools';
+import { ComposerTools, contextTokens, type Effort, modelsOf, prettyModel, rowName } from './ComposerTools';
 
-const engine: EngineInfo = {
+const ollama: EngineInfo = {
   id: 'ollama',
   label: 'Ollama (offline)',
   default_model: 'qwen3:4b',
@@ -16,6 +17,31 @@ const engine: EngineInfo = {
   offline: true,
   configured: false,
   note: null,
+};
+
+const anthropic: EngineInfo = {
+  id: 'anthropic',
+  label: 'Anthropic API',
+  default_model: 'claude-opus-5-5',
+  context_window: 1000000,
+  supports_tools: true,
+  offline: false,
+  configured: true,
+  note: null,
+  models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+  effort: true,
+};
+
+const openai: EngineInfo = {
+  id: 'openai',
+  label: 'OpenAI',
+  default_model: 'gpt-5',
+  context_window: 128000,
+  supports_tools: true,
+  offline: false,
+  configured: true,
+  note: null,
+  models: ['gpt-5-mini', 'gpt-5'],
 };
 
 function answer(input: number, output: number): ChatMessage {
@@ -33,40 +59,104 @@ function answer(input: number, output: number): ChatMessage {
   };
 }
 
-describe('ComposerTools', () => {
-  it('names levels from the list order', () => {
-    expect(levelsOf(['a'])).toEqual(['default']);
-    expect(levelsOf(['a', 'b'])).toEqual(['fast', 'best']);
-    expect(levelsOf(['a', 'b', 'c', 'd'])).toEqual(['fast', 'balanced', 'balanced', 'best']);
-  });
+function setup(over: Partial<Parameters<typeof ComposerTools>[0]> = {}) {
+  const onPick = vi.fn();
+  const onEffort = vi.fn();
+  render(
+    <ComposerTools
+      engines={[anthropic, openai, ollama]}
+      defaultEngine="anthropic"
+      engine="anthropic"
+      model=""
+      onPick={onPick}
+      effort={'medium' as Effort}
+      onEffort={onEffort}
+      used={0}
+      disabled={false}
+      locale="vi-VN"
+      {...over}
+    />,
+  );
+  return { onPick, onEffort };
+}
 
-  it('falls back to the default model and counts the newest answer', () => {
-    expect(modelsOf(engine)).toEqual(['qwen3:4b']);
+describe('ComposerTools', () => {
+  it('names models shortly and counts the newest answer', () => {
+    expect(prettyModel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(prettyModel('claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(prettyModel('gpt-5-mini')).toBe('GPT-5 mini');
+    expect(prettyModel('gemini-2.5-flash')).toBe('Gemini 2.5 flash');
+    expect(prettyModel('openrouter/auto')).toBe('Auto');
+    expect(rowName('claude-sonnet-5-5')).toBe('sonnet-5-5');
+    expect(modelsOf(ollama)).toEqual(['qwen3:4b']);
     expect(modelsOf(undefined)).toEqual([]);
     expect(contextTokens([answer(100, 20), answer(0, 0)])).toBe(120);
     expect(contextTokens([])).toBe(0);
   });
 
-  it('marks an engine that is not set up and warns when the context is nearly full', () => {
-    render(
-      <ComposerTools
-        engines={[engine]}
-        engine="ollama"
-        model=""
-        onEngine={() => undefined}
-        onModel={() => undefined}
-        used={7800}
-        disabled={false}
-        locale="vi-VN"
-      />,
-    );
-    expect(screen.getByRole('combobox', { name: 'Engine' })).toHaveAttribute(
-      'title',
-      'Ollama (offline) · chưa cấu hình',
-    );
-    // One model only: the level menu cannot open.
-    expect(screen.getByRole('combobox', { name: 'Mức model' })).toBeDisabled();
+  it('lists the models of configured engines, searches them and picks one', async () => {
+    const user = userEvent.setup();
+    const { onPick } = setup();
+    const chip = screen.getByRole('button', { name: 'Model: Opus 5.5' });
+    await user.click(chip);
+    const pop = screen.getByRole('dialog', { name: 'Chọn model' });
+    // Engines without a key are not listed; the current engine is unfolded with a tick on its model.
+    expect(within(pop).queryByText(/Ollama/)).not.toBeInTheDocument();
+    expect(within(pop).getByRole('button', { name: /opus-5-5/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(pop).getByLabelText('Engine mặc định cho cuộc trò chuyện mới')).toBeInTheDocument();
+    expect(within(pop).queryByRole('button', { name: /5-mini/ })).not.toBeInTheDocument();
+
+    await user.type(within(pop).getByRole('searchbox', { name: 'Tìm model...' }), 'mini');
+    await user.click(within(pop).getByRole('button', { name: /5-mini/ }));
+    expect(onPick).toHaveBeenCalledWith('openai', 'gpt-5-mini');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(chip);
+    await user.type(screen.getByRole('searchbox'), 'zzz');
+    expect(screen.getByText('Không có model khớp.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
+  });
+
+  it('picking the default model stores no model and a pin marks a chat model', async () => {
+    const user = userEvent.setup();
+    const { onPick } = setup({ model: 'claude-haiku-5-5' });
+    await user.click(screen.getByRole('button', { name: 'Model: Haiku 5.5, ghim riêng cho cuộc trò chuyện này' }));
+    await user.click(screen.getByRole('button', { name: /opus-5-5/ }));
+    expect(onPick).toHaveBeenCalledWith('anthropic', '');
+  });
+
+  it('sets the thinking level with the Effort slider', async () => {
+    const user = userEvent.setup();
+    const { onEffort } = setup();
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' }));
+    const pop = screen.getByRole('dialog', { name: 'Mức suy nghĩ' });
+    expect(within(pop).getByText('Recommended')).toBeInTheDocument();
+    const slider = within(pop).getByRole('slider', { name: 'Mức suy nghĩ' });
+    expect(slider).toHaveAttribute('aria-valuetext', 'Medium');
+    fireEvent.change(slider, { target: { value: '5' } });
+    expect(onEffort).toHaveBeenCalledWith('ultra');
+  });
+
+  it('says when an engine takes no thinking level and warns when the context is nearly full', async () => {
+    const user = userEvent.setup();
+    setup({ engine: 'openai', used: 121600 });
+    const chip = screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' });
+    await user.click(chip);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByText(/OpenAI chưa nhận mức suy nghĩ/)).toBeInTheDocument();
+    // Escape closes it even though nothing inside could take the focus.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
     const ring = screen.getByRole('img', { name: /\(95%\)/ });
     expect(ring).toHaveClass('cx-ring-high');
+  });
+
+  it('cannot open while Eve is answering', () => {
+    setup({ disabled: true });
+    expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' })).toBeDisabled();
   });
 });

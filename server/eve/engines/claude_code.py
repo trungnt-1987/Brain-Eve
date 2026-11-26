@@ -28,6 +28,7 @@ from eve.engines.base import (
     Usage,
     UsageEvent,
 )
+from eve.engines.effort import claude_effort
 
 QueryFn = Callable[..., AsyncIterator[Any]]
 
@@ -55,6 +56,7 @@ class ClaudeCodeEngine(Engine):
     id = "claude_code"
     label = "Claude Code"
     supports_tools = False  # built-in tools disabled until the MCP Hub (M3)
+    supports_effort = True
 
     def __init__(
         self,
@@ -85,6 +87,10 @@ class ClaudeCodeEngine(Engine):
     async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
         query, options_cls = self._load()
         self._workspace.mkdir(parents=True, exist_ok=True)
+        extra: dict[str, Any] = {}
+        effort = claude_effort(request.model, request.effort)
+        if effort:
+            extra["effort"] = effort  # passed to the CLI as --effort
         options = options_cls(
             model=request.model,
             system_prompt=request.system or "",
@@ -99,6 +105,7 @@ class ClaudeCodeEngine(Engine):
                 # Keep Claude Code's own state inside the sandbox (the image root is read-only).
                 "CLAUDE_CONFIG_DIR": str(self._workspace / ".claude"),
             },
+            **extra,
         )
         streamed = False
         fallback: list[str] = []

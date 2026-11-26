@@ -157,14 +157,6 @@
       "started": "Started",
       "summarized": "The early part was summarised to save context."
     },
-    "level": "Model level",
-    "levels": {
-      "fast": "Fast",
-      "balanced": "Balanced",
-      "best": "Strongest",
-      "default": "Default"
-    },
-    "engineReady": "ready",
     "tokenRing": "Context used: {{used}} / {{total}} tokens ({{percent}}%)",
     "tokenRingEmpty": "No token count yet: send a first question to see how much context is used",
     "scope": {
@@ -188,7 +180,35 @@
     },
     "noChatsHere": "No chats here yet.",
     "inProject": "The new chat will belong to the {{name}} project: Eve uses its instructions, documents and memory.",
-    "projectOf": "In the {{name}} project. Select to open the project page."
+    "projectOf": "In the {{name}} project. Select to open the project page.",
+    "model": {
+      "label": "Model",
+      "dialog": "Choose a model",
+      "search": "Search models...",
+      "pinned": "pinned to this chat",
+      "pinnedHint": "Model pinned to this chat (changing it in another chat does not affect this one).",
+      "defaultHint": "Follows the engine's default model.",
+      "defaultEngine": "Default engine for new chats",
+      "noMatch": "No matching model.",
+      "none": "No engine is configured yet. Add an API key with eve secret set on the server."
+    },
+    "effort": {
+      "label": "Thinking level",
+      "head": "Effort",
+      "faster": "Faster",
+      "smarter": "Smarter",
+      "recommended": "Recommended",
+      "ultraHint": "max effort",
+      "locked": "{{engine}} does not take a thinking level yet. Only Anthropic API and Claude Code use this slider for now.",
+      "levels": {
+        "off": "Off",
+        "low": "Light",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra",
+        "ultra": "Ultra"
+      }
+    }
   },
   "tools": {
     "open": "Tools",

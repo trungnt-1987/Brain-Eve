@@ -34,7 +34,7 @@ import {
 } from '../api';
 import { saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
-import { ComposerTools, contextTokens } from '../chat/ComposerTools';
+import { ComposerTools, contextTokens, DEFAULT_EFFORT, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
@@ -58,6 +58,17 @@ type Panel = 'list' | 'side' | null;
 
 
 const SCOPE_KEY = 'eve.chat.scope';
+const EFFORT_KEY = 'eve.chat.effort';
+
+/** The Effort slider's last level in this browser; Medium (Recommended) when nothing is stored. */
+function savedEffort(): Effort {
+  try {
+    const stored = localStorage.getItem(EFFORT_KEY);
+    return isEffort(stored) ? stored : DEFAULT_EFFORT;
+  } catch {
+    return DEFAULT_EFFORT;
+  }
+}
 
 /** The project menu's last choice in this browser; every chat when nothing is stored. */
 function savedScope(): ChatScope {
@@ -81,9 +92,12 @@ export function ChatPage() {
   const location = useLocation();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
+  /** Engine for new chats, from the server (ticked in the model list). */
+  const [defaultEngine, setDefaultEngine] = useState('');
   const [toolsEnabled, setToolsEnabled] = useState(false);
-  /** Model picked in the level menu; '' means the engine's default model. */
+  /** Model picked in the model menu; '' means the engine's default model. */
   const [model, setModel] = useState('');
+  const [effort, setEffort] = useState<Effort>(savedEffort);
   const [chats, setChats] = useState<Conversation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [scope, setScope] = useState<ChatScope>(savedScope);
@@ -251,6 +265,7 @@ export function ChatPage() {
       .then((list) => {
         if (!active) return;
         setEngines(list.engines);
+        setDefaultEngine(list.default);
         setToolsEnabled(list.tools_enabled ?? true);
         setEngine((current) => current || list.default);
       })
@@ -334,6 +349,8 @@ export function ChatPage() {
       // In a project the project's tool setting applies on the server (EVE-096).
       tool_mode: projectId ? undefined : toolMode,
       replace_from: replaceFrom,
+      // Only engines that take a thinking level get one (Claude engines for now).
+      effort: current?.effort ? effort : undefined,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -760,13 +777,22 @@ export function ChatPage() {
           </div>
           <ComposerTools
             engines={engines}
+            defaultEngine={defaultEngine}
             engine={engine}
             model={model}
-            onEngine={(id) => {
+            onPick={(id, chosen) => {
               setEngine(id);
-              setModel('');
+              setModel(chosen);
             }}
-            onModel={setModel}
+            effort={effort}
+            onEffort={(level) => {
+              setEffort(level);
+              try {
+                localStorage.setItem(EFFORT_KEY, level);
+              } catch {
+                // the level then lasts until the page closes
+              }
+            }}
             used={contextTokens(messages)}
             disabled={busy}
             locale={locale}

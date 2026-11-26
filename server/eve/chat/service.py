@@ -676,6 +676,7 @@ class ChatService:
         confirm: Confirmer | None = None,
         project_id: str | None = None,
         replace_from: int | None = None,
+        effort: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
 
@@ -814,6 +815,7 @@ class ChatService:
                     model=conv.model,
                     tools=tools if round_no < max_rounds else (),
                     max_tokens=self._settings.chat_max_output_tokens,
+                    effort=effort,
                 )
                 calls: list[ToolCall] = []
                 round_text: list[str] = []

@@ -52,6 +52,7 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
           configured: true,
           note: null,
           models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+          effort: true,
         },
         {
           id: 'ollama',

@@ -67,6 +67,11 @@ class Usage:
     estimated: bool = False
 
 
+#: Thinking levels offered under the chat box (M9 PR4), from fastest to most thorough. The
+#: names follow ma_nguon-mau's Effort slider; each engine maps them onto what its API takes.
+EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
+
+
 @dataclass(frozen=True)
 class EngineRequest:
     """Everything an engine needs for one completion."""
@@ -76,6 +81,9 @@ class EngineRequest:
     model: str | None = None
     tools: Sequence[ToolSpec] = ()
     max_tokens: int = 8192
+    #: Thinking level chosen under the chat box (one of :data:`EFFORT_LEVELS`), or None for
+    #: the engine's own default. Engines that cannot set it ignore it.
+    effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -127,8 +135,10 @@ class EngineInfo:
     offline: bool
     configured: bool
     note: str | None = None
-    #: Models for the level menu, fastest first (M9 PR4); empty means the default only.
+    #: Models for the model menu, fastest first (M9 PR4); empty means the default only.
     models: tuple[str, ...] = ()
+    #: Whether the engine takes a thinking level (the Effort slider under the chat box).
+    effort: bool = False
 
 
 @dataclass(frozen=True)
@@ -197,6 +207,8 @@ class Engine(ABC):
     label: str = ""
     supports_tools: bool = True
     offline: bool = False
+    #: Whether :attr:`EngineRequest.effort` changes anything for this engine.
+    supports_effort: bool = False
 
     def __init__(self, *, default_model: str, context_window: int, timeout: float) -> None:
         self.default_model = default_model
@@ -214,6 +226,7 @@ class Engine(ABC):
             offline=self.offline,
             configured=configured,
             note=note,
+            effort=self.supports_effort,
         )
 
     @abstractmethod

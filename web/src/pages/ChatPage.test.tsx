@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,6 +74,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchApi.fn);
   vi.stubGlobal('WebSocket', FakeWebSocket);
   localStorage.removeItem('eve.chat.scope');
+  localStorage.removeItem('eve.chat.effort');
   setCsrfToken('tok');
   await i18n.changeLanguage('vi');
 });
@@ -102,9 +103,7 @@ describe('ChatPage', () => {
   it('streams an answer and reloads the stored messages', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    const picker = screen.getByLabelText('Engine');
-    await waitFor(() => expect(picker).toHaveValue('anthropic'));
-    expect(within(picker).getByRole('option', { name: /Ollama/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Xin chào{Enter}');
     expect(ws.sent[1]).toEqual({
@@ -112,6 +111,7 @@ describe('ChatPage', () => {
       text: 'Xin chào',
       engine: 'anthropic',
       tool_mode: 'safe',
+      effort: 'medium',
     });
     expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
 
@@ -283,6 +283,7 @@ describe('ChatPage', () => {
       engine: 'anthropic',
       tool_mode: 'safe',
       replace_from: 1,
+      effort: 'medium',
     });
     expect(screen.queryByText('Chào anh')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
@@ -408,7 +409,7 @@ describe('ChatPage', () => {
       'ws://192.168.1.50:8080/ws/chat',
     );
   });
-  it('picks the engine and model level under the chat box and shows the context ring', async () => {
+  it('picks the model and thinking level under the chat box and shows the context ring', async () => {
     fetchApi.queue(
       'GET /api/chat/conversations/c1/messages',
       jsonResponse(200, [
@@ -418,24 +419,29 @@ describe('ChatPage', () => {
     );
     const ws = await connected();
     const user = userEvent.setup();
-    const engine = screen.getByRole('combobox', { name: 'Engine' });
-    const level = screen.getByRole('combobox', { name: 'Mức model' });
-    expect(engine).toHaveValue('anthropic');
-    expect(level).toHaveValue('claude-opus-5-5');
-    expect(screen.getByText('Mạnh nhất')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Chưa có số token/ })).toBeInTheDocument();
 
-    await user.selectOptions(level, 'claude-haiku-5-5');
-    expect(screen.getByText('Nhanh')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Model: Opus 5.5' }));
+    await user.click(screen.getByRole('button', { name: /haiku-5-5/ }));
+    expect(screen.getByRole('button', { name: /^Model: Haiku 5.5, ghim/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Mức suy nghĩ' }), { target: { value: '4' } });
+    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Extra' })).toBeInTheDocument();
+    expect(localStorage.getItem('eve.chat.effort')).toBe('xhigh');
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
-    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', engine: 'anthropic', model: 'claude-haiku-5-5' });
+    expect(ws.sent.at(-1)).toMatchObject({
+      type: 'send',
+      engine: 'anthropic',
+      model: 'claude-haiku-5-5',
+      effort: 'xhigh',
+    });
 
     // Opening a chat shows how full its context is (150K of 1M tokens).
     act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
     expect(await screen.findByRole('img', { name: /150.*1.*\(15%\)/ })).toBeInTheDocument();
     // The default model is not stored on the chat: no model in the frame.
-    expect(level).toHaveValue('claude-opus-5-5');
+    expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('model');
   });
@@ -499,7 +505,13 @@ describe('ChatPage', () => {
 
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Lên sitemap{Enter}');
     // the project's own tool setting applies on the server, so no tool_mode is sent
-    expect(ws.sent[1]).toEqual({ type: 'send', text: 'Lên sitemap', project_id: PROJECT.id, engine: 'anthropic' });
+    expect(ws.sent[1]).toEqual({
+      type: 'send',
+      text: 'Lên sitemap',
+      project_id: PROJECT.id,
+      engine: 'anthropic',
+      effort: 'medium',
+    });
   });
 
   it('moves a chat into a project from its row', async () => {

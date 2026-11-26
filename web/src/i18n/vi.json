@@ -157,14 +157,6 @@
       "started": "Bắt đầu",
       "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh."
     },
-    "level": "Mức model",
-    "levels": {
-      "fast": "Nhanh",
-      "balanced": "Cân bằng",
-      "best": "Mạnh nhất",
-      "default": "Mặc định"
-    },
-    "engineReady": "sẵn sàng",
     "tokenRing": "Ngữ cảnh đã dùng: {{used}} / {{total}} token ({{percent}}%)",
     "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng",
     "scope": {
@@ -188,7 +180,35 @@
     },
     "noChatsHere": "Mục này chưa có cuộc trò chuyện nào.",
     "inProject": "Cuộc trò chuyện mới sẽ thuộc dự án {{name}}: Eve dùng hướng dẫn, tài liệu và bộ nhớ của dự án.",
-    "projectOf": "Thuộc dự án {{name}}. Bấm để mở trang dự án."
+    "projectOf": "Thuộc dự án {{name}}. Bấm để mở trang dự án.",
+    "model": {
+      "label": "Model",
+      "dialog": "Chọn model",
+      "search": "Tìm model...",
+      "pinned": "ghim riêng cho cuộc trò chuyện này",
+      "pinnedHint": "Model ghim riêng cho cuộc trò chuyện này (đổi ở cuộc khác không ảnh hưởng).",
+      "defaultHint": "Theo model mặc định của engine.",
+      "defaultEngine": "Engine mặc định cho cuộc trò chuyện mới",
+      "noMatch": "Không có model khớp.",
+      "none": "Chưa có engine nào được cấu hình. Thêm khoá API bằng lệnh eve secret set trên máy chủ."
+    },
+    "effort": {
+      "label": "Mức suy nghĩ",
+      "head": "Effort",
+      "faster": "Faster",
+      "smarter": "Smarter",
+      "recommended": "Recommended",
+      "ultraHint": "max effort",
+      "locked": "{{engine}} chưa nhận mức suy nghĩ. Hiện chỉ Anthropic API và Claude Code dùng thanh này.",
+      "levels": {
+        "off": "Off",
+        "low": "Light",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra",
+        "ultra": "Ultra"
+      }
+    }
   },
   "tools": {
     "open": "Công cụ",

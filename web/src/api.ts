@@ -210,8 +210,10 @@ export interface EngineInfo {
   offline: boolean;
   configured: boolean;
   note: string | null;
-  /** Models for the level menu, fastest first (M9 PR4); always holds the default. */
+  /** Models for the model menu, fastest first (M9 PR4); always holds the default. */
   models?: string[];
+  /** Whether the engine takes a thinking level from the Effort slider (M9 PR4). */
+  effort?: boolean;
 }
 
 export interface EngineList {
