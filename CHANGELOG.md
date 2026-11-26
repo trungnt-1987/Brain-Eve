@@ -31,6 +31,16 @@
   mã thẻ và cỡ đã biết), điện thoại xếp một cột. Trang tự làm mới mỗi phút bằng yêu cầu nền nên
   không cản khoá phiên. Danh sách ghi chú có thêm `modified_at`; kênh có thêm `poll_failures` (số
   lần lấy tin lỗi liên tiếp). Migration `0010_ui_layout`.
+- Trò chuyện (M9 PR4, EVE-088): ba cột kéo đổi độ rộng và ẩn từng cột (nhớ trên trình duyệt),
+  danh sách nhóm theo Đã ghim, Hôm nay, Hôm qua, 7 ngày, 30 ngày, Cũ hơn; ghim hội thoại
+  (`PATCH … {"pinned": true}`, migration `0011_chat_pin`); xoá hỏi ngay trên dòng. Câu trả lời
+  hiển thị Markdown an toàn (bảng, danh sách, code tô màu có nút chép; không hiện HTML thô, không
+  tải ảnh, link mở tab mới không gửi nguồn). Mỗi tin có Chép, Sửa câu hỏi (gửi lại, xoá các tin
+  sau), Tạo lại, Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết
+  Eve đang dùng ghi chú, kỹ năng nào (sự kiện `context` mới), quyền công cụ và các công cụ đã dùng
+  trong hội thoại. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
+  trong Dự án cũng hiển thị Markdown. Thêm thư viện react-markdown, remark-gfm, rehype-highlight
+  (MIT) và highlight.js (BSD-3-Clause, xem THIRD_PARTY_NOTICES.md).
 - Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang

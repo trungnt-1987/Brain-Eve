@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Right column of the chat screen (mockup v4): the Second Brain notes Eve is using, the tool
+// permission for the next message and the tools used in this chat, and facts about the chat.
+import { BookOpen, Brain, Settings2, Sparkles, Wrench } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import type { ContextNote, Conversation, EngineInfo } from '../api';
+import type { ToolUse } from './groups';
+import type { ToolMode } from './socket';
+
+const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
+
+interface Props {
+  chat: Conversation | null;
+  context: ContextNote[];
+  tools: ToolUse[];
+  toolMode: ToolMode;
+  onToolMode: (mode: ToolMode) => void;
+  engine: EngineInfo | undefined;
+  messageCount: number;
+  busy: boolean;
+  locale: string;
+}
+
+export function ContextPanel({ chat, context, tools, toolMode, onToolMode, engine, messageCount, busy, locale }: Props) {
+  const { t } = useTranslation();
+  const memories = context.filter((c) => c.kind === 'memory');
+  const skills = context.filter((c) => c.kind === 'skill');
+
+  const noteList = (items: ContextNote[]) => (
+    <ul className="cx-notes">
+      {items.map((item) => (
+        <li key={item.path}>
+          <Link to={`/brain?note=${encodeURIComponent(item.path)}`}>{item.title || item.path}</Link>
+          {item.learned && <span className="pill">{t('chat.side.learned')}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <aside className="cx-side" aria-label={t('chat.side.title')}>
+      <section aria-labelledby="cx-side-memory">
+        <h3 id="cx-side-memory">
+          <Brain aria-hidden="true" />
+          {t('chat.side.memory')}
+        </h3>
+        {memories.length > 0 ? noteList(memories) : <p className="muted">{t('chat.side.noMemory')}</p>}
+      </section>
+
+      {skills.length > 0 && (
+        <section aria-labelledby="cx-side-skills">
+          <h3 id="cx-side-skills">
+            <Sparkles aria-hidden="true" />
+            {t('chat.side.skills')}
+          </h3>
+          {noteList(skills)}
+        </section>
+      )}
+
+      <section aria-labelledby="cx-side-tools">
+        <h3 id="cx-side-tools">
+          <Wrench aria-hidden="true" />
+          {t('chat.side.tools')}
+        </h3>
+        <label className="cx-field" htmlFor="cx-tool-mode">
+          {t('chat.toolMode')}
+        </label>
+        <select
+          id="cx-tool-mode"
+          value={toolMode}
+          onChange={(e) => onToolMode(e.target.value as ToolMode)}
+          disabled={busy}
+        >
+          {TOOL_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`chat.toolModes.${mode}`)}
+            </option>
+          ))}
+        </select>
+        <p className="muted">{t(`chat.side.modeHelp.${toolMode}`)}</p>
+        {tools.length > 0 ? (
+          <>
+            <p className="cx-field">{t('chat.side.usedHere')}</p>
+            <ul className="cx-tool-uses">
+              {tools.map((tool) => (
+                <li key={tool.name}>
+                  <code>{tool.name}</code>
+                  <span className="muted">
+                    {t('chat.side.times', { count: tool.count })}
+                    {tool.failed > 0 && ` · ${t('chat.side.failed', { count: tool.failed })}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="muted">{t('chat.side.noTools')}</p>
+        )}
+        <Link to="/tools" className="cx-side-link">
+          <Settings2 aria-hidden="true" />
+          {t('tools.manage')}
+        </Link>
+      </section>
+
+      {chat && (
+        <section aria-labelledby="cx-side-chat">
+          <h3 id="cx-side-chat">
+            <BookOpen aria-hidden="true" />
+            {t('chat.side.about')}
+          </h3>
+          <dl className="cx-facts">
+            <div>
+              <dt>{t('chat.engine')}</dt>
+              <dd>{engine ? `${engine.label} · ${chat.model ?? engine.default_model}` : chat.engine}</dd>
+            </div>
+            <div>
+              <dt>{t('chat.side.messages')}</dt>
+              <dd>{messageCount}</dd>
+            </div>
+            <div>
+              <dt>{t('chat.side.started')}</dt>
+              <dd>
+                {new Date(chat.created_at).toLocaleString(locale, {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </dd>
+            </div>
+          </dl>
+          {chat.has_summary && <p className="muted">{t('chat.side.summarized')}</p>}
+        </section>
+      )}
+    </aside>
+  );
+}

@@ -130,7 +130,7 @@ describe('ChatPage', () => {
   it('opens history, searches and highlights matches as text', async () => {
     await connected();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Kế hoạch backup' }));
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
     expect(await screen.findByText('Chào anh')).toBeInTheDocument();
 
     fetchApi.queue(
@@ -210,7 +210,8 @@ describe('ChatPage', () => {
     act(() =>
       ws.emit({ type: 'tool_result', id: 't1', name: 'm__fs__delete', status: 'ok', preview: 'deleted 3' }),
     );
-    expect(screen.getByText(/Công cụ "m__fs__delete" · xong/)).toBeInTheDocument();
+    expect(screen.getByText('Đã dùng 1 công cụ: m__fs__delete')).toBeInTheDocument();
+    expect(screen.getByText(/· xong/)).toBeInTheDocument();
     expect(screen.getByText('deleted 3')).toBeInTheDocument();
 
     act(() =>
@@ -228,6 +229,152 @@ describe('ChatPage', () => {
     expect(screen.queryByRole('button', { name: /phút/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Từ chối' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q2', approve: false, minutes: 0 });
+  });
+
+  it('edits a question: sends replace_from and drops the old tail from view', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sửa' }));
+    const box = screen.getByLabelText('Sửa câu hỏi');
+    expect(box).toHaveValue('Xin chào');
+    expect(screen.getByText(/xoá câu trả lời và các tin nhắn sau/)).toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, 'Chào Eve');
+    await user.click(screen.getByRole('button', { name: 'Gửi lại' }));
+
+    expect(ws.sent.at(-1)).toEqual({
+      type: 'send',
+      text: 'Chào Eve',
+      conversation_id: 'c1',
+      engine: 'anthropic',
+      tool_mode: 'safe',
+      replace_from: 1,
+    });
+    expect(screen.queryByText('Chào anh')).not.toBeInTheDocument();
+    expect(screen.getByText('Chào Eve')).toBeInTheDocument();
+  });
+
+  it('regenerates the last answer from its question', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await screen.findByText('Chào anh');
+    await user.click(screen.getByRole('button', { name: 'Tạo lại' }));
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Xin chào', replace_from: 1 });
+  });
+
+  it('pins a chat and deletes one after asking inside the row', async () => {
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, pinned: true }));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, pinned: true }]));
+    fetchApi.queue('DELETE /api/chat/conversations/c1', new Response(null, { status: 204 }));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, []));
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Ghim "Kế hoạch backup"' }));
+    expect(await screen.findByRole('heading', { name: 'Đã ghim' })).toBeInTheDocument();
+    const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ pinned: true });
+
+    await user.click(screen.getByRole('button', { name: 'Xoá "Kế hoạch backup"' }));
+    const ask = screen.getByRole('group', { name: 'Xoá cuộc trò chuyện' });
+    expect(ask).toHaveTextContent('Xoá vĩnh viễn?');
+    expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    await user.click(within(ask).getByRole('button', { name: 'Xoá' }));
+    expect(await screen.findByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
+    expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('shows the notes Eve used and the tools of this chat in the side panel', async () => {
+    fetchApi.queue(
+      'GET /api/chat/conversations/c1/messages',
+      jsonResponse(200, [
+        message(1, 'user', 'Lịch backup?'),
+        {
+          ...message(2, 'assistant', 'Theo ghi chú, **backup** chạy lúc 2 giờ.'),
+          meta: {
+            context: [{ kind: 'memory', path: 'ha-tang/backup.md', title: 'Lịch backup', learned: false }],
+            tools: [
+              { name: 'brain_search', status: 'ok' },
+              { name: 'brain_search', status: 'error' },
+            ],
+          },
+        },
+      ]),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('backup', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Dùng 1 ghi chú từ Second Brain')).toBeInTheDocument();
+
+    const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
+    expect(within(side).getByRole('link', { name: 'Lịch backup' })).toHaveAttribute(
+      'href',
+      '/brain?note=ha-tang%2Fbackup.md',
+    );
+    expect(within(side).getByText('brain_search')).toBeInTheDocument();
+    expect(within(side).getByText(/2 lần · 1 lỗi/)).toBeInTheDocument();
+    expect(within(side).getByText('2')).toBeInTheDocument();
+  });
+
+  it('fills the panel from the live context event', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
+    act(() =>
+      ws.emit({
+        type: 'context',
+        items: [{ kind: 'skill', path: 'ky-nang/viet-email.md', title: 'Viết email', learned: true }],
+      }),
+    );
+    const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
+    expect(within(side).getByRole('heading', { name: 'Kỹ năng đang dùng' })).toBeInTheDocument();
+    expect(within(side).getByRole('link', { name: 'Viết email' })).toBeInTheDocument();
+    expect(within(side).getByText('tự học')).toBeInTheDocument();
+  });
+
+  it('saves an answer as a note and links to it', async () => {
+    const put = vi.fn((url: string, init?: RequestInit) => {
+      void url;
+      void init;
+      return Promise.resolve(jsonResponse(200, { note: {}, commit: null }));
+    });
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'PUT' && String(input).startsWith('/api/brain/notes/')
+        ? put(String(input), init)
+        : fetchApi.fn(input, init),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await screen.findByText('Chào anh');
+    await user.click(screen.getByRole('button', { name: 'Lưu thành ghi chú' }));
+
+    const status = (await screen.findByText(/Đã lưu vào/)).closest('p') as HTMLElement;
+    expect(status).toHaveAttribute('role', 'status');
+    const link = within(status).getByRole('link');
+    expect(link.textContent).toMatch(/^tro-chuyen\/\d{4}-\d{2}-\d{2}-\d{6}-ke-hoach-backup\.md$/);
+    expect(put).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(put.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({
+      body: 'Chào anh\n',
+      frontmatter: { title: 'Kế hoạch backup', source: 'chat', conversation: 'c1' },
+      base_hash: null,
+    });
+    expect(screen.getByRole('button', { name: 'Đã lưu' })).toBeDisabled();
+  });
+
+  it('starts a new chat with Alt+N', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await screen.findByText('Chào anh');
+    await user.keyboard('{Alt>}n{/Alt}');
+    await waitFor(() => expect(screen.queryByText('Chào anh')).not.toBeInTheDocument());
   });
 
   it('builds the socket URL from the page scheme', () => {

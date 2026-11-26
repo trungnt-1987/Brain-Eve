@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { Toolbox } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+// The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
+// middle with Markdown answers and message actions, and on the right what Eve is using. Both
+// side columns can be resized or hidden; on a phone they open over the conversation.
+import { Check, MessageSquareText, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import {
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import {
   type ChatMessage,
+  type ContextNote,
   type Conversation,
   currentCsrfToken,
   deleteConversation,
@@ -16,35 +29,46 @@ import {
   listMessages,
   searchMessages,
   type SearchHit,
+  updateConversation,
 } from '../api';
-import { MessageError, MessageFooter } from '../chat/MessageFooter';
+import { saveNote } from '../brainApi';
+import { ChatList } from '../chat/ChatList';
+import { ContextPanel } from '../chat/ContextPanel';
+import { lastAnswerIndex, latestContext, notePathFor, questionBefore, toolsUsed } from '../chat/groups';
+import { type LiveTool, MessageView } from '../chat/MessageView';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
-
-interface ToolActivity {
-  id: string;
-  name: string;
-  status: string | null;
-  preview: string;
-}
+import { useColumns } from '../chat/useColumns';
+import { EveSymbol } from '../shell/Logo';
+import '../chat/chat.css';
 
 interface Pending {
   text: string;
   compacting: boolean;
-  tools: ToolActivity[];
+  tools: LiveTool[];
+  context: ContextNote[];
+  startedAt: string;
 }
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
+type Panel = 'list' | 'side' | null;
 
-const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
+const SUGGESTIONS = ['one', 'two', 'three'] as const;
 
-/** Chat with streaming answers, engine picker, history and full-text search (EVE-022/023). */
+const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
+
+function newPending(): Pending {
+  return { text: '', compacting: false, tools: [], context: [], startedAt: new Date().toISOString() };
+}
+
 export function ChatPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
   const location = useLocation();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  const [now, setNow] = useState(() => new Date());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // A question typed on the Overview arrives as the draft; the owner still presses Send.
@@ -59,6 +83,9 @@ export function ChatPage() {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [toolMode, setToolMode] = useState<ToolMode>('safe');
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const { columns, change, handle } = useColumns();
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -80,24 +107,36 @@ export function ChatPage() {
     activeRef.current = activeId;
   }, [activeId]);
 
-  const refreshConversations = useCallback(async () => {
+  const refreshChats = useCallback(async () => {
     try {
-      setConversations(await listConversations());
+      const rows = await listConversations();
+      setChats(rows);
+      setNow(new Date());
     } catch {
       // keep the old list; the next action will show an error if the server is down
     }
   }, []);
 
-  const openConversation = useCallback(async (conversation: Conversation | null) => {
-    setActiveId(conversation?.id ?? null);
+  const openChat = useCallback(async (chat: Conversation | null) => {
+    setActiveId(chat?.id ?? null);
     setError(null);
     setHits(null);
-    if (!conversation) {
+    setQuery('');
+    setRenaming(null);
+    setPanel(null);
+    if (!chat) {
       setMessages([]);
+      composer.current?.focus();
       return;
     }
-    setEngine(conversation.engine);
-    setMessages(await listMessages(conversation.id));
+    setEngine(chat.engine);
+    setMessages(await listMessages(chat.id));
+  }, []);
+
+  const reload = useCallback((conversationId: string) => {
+    void listMessages(conversationId).then((rows) => {
+      if (activeRef.current === conversationId) setMessages(rows);
+    });
   }, []);
 
   const handleEvent = useCallback(
@@ -105,7 +144,15 @@ export function ChatPage() {
       switch (event.type) {
         case 'start':
           setActiveId(event.conversation_id);
-          setPending({ text: '', compacting: false, tools: [] });
+          // The question sent a moment ago gets its real id, so it can be edited at once.
+          setMessages((rows) =>
+            rows.map((m) => (m.id < 0 && m.role === 'user' ? { ...m, id: event.user_message_id } : m)),
+          );
+          setPending((p) => p ?? newPending());
+          void refreshChats();
+          break;
+        case 'context':
+          setPending((p) => (p ? { ...p, context: event.items } : p));
           break;
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
@@ -145,28 +192,21 @@ export function ChatPage() {
         case 'done':
           setPending(null);
           setConfirming(null);
-          void listMessages(event.conversation_id).then((rows) => {
-            if (activeRef.current === event.conversation_id) setMessages(rows);
-          });
-          void refreshConversations();
+          reload(event.conversation_id);
+          void refreshChats();
           break;
         case 'error':
           setPending(null);
           setConfirming(null);
           setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
-          if (activeRef.current) {
-            const id = activeRef.current;
-            void listMessages(id).then((rows) => {
-              if (activeRef.current === id) setMessages(rows);
-            });
-          }
-          void refreshConversations();
+          if (activeRef.current) reload(activeRef.current);
+          void refreshChats();
           break;
         default:
           break;
       }
     },
-    [refreshConversations, t],
+    [refreshChats, reload, t],
   );
 
   useEffect(() => {
@@ -180,7 +220,9 @@ export function ChatPage() {
       .catch(() => undefined);
     listConversations()
       .then((rows) => {
-        if (active) setConversations(rows);
+        if (!active) return;
+        setChats(rows);
+        setNow(new Date());
       })
       .catch(() => undefined);
     const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
@@ -192,32 +234,45 @@ export function ChatPage() {
       active = false;
       client.close();
     };
-  }, [handleEvent, refreshConversations]);
+  }, [handleEvent, refreshChats]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages, pending]);
 
-  function send(event?: FormEvent) {
-    event?.preventDefault();
-    const text = draft.trim();
-    if (!text || pending) return;
+  // Alt+N starts a new chat (Ctrl+N belongs to the browser and cannot be taken over).
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyN') {
+        event.preventDefault();
+        void openChat(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openChat]);
+
+  /** Send a question; with ``replaceFrom`` it replaces that question and what came after. */
+  function sendText(raw: string, replaceFrom?: number): boolean {
+    const text = raw.trim();
+    if (!text || pending) return false;
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
       engine: engine || undefined,
       tool_mode: toolMode,
+      replace_from: replaceFrom,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
-      return;
+      return false;
     }
     setError(null);
-    setDraft('');
+    const sentAt = new Date();
     setMessages((rows) => [
-      ...rows,
+      ...(replaceFrom ? rows.filter((m) => m.id > 0 && m.id < replaceFrom) : rows),
       {
-        id: -Date.now(),
+        id: -sentAt.getTime(),
         role: 'user',
         content: text,
         engine: null,
@@ -226,14 +281,21 @@ export function ChatPage() {
         output_tokens: 0,
         tokens_estimated: false,
         status: 'complete',
-        created_at: new Date().toISOString(),
+        created_at: sentAt.toISOString(),
       },
     ]);
-    setPending({ text: '', compacting: false, tools: [] });
+    setPending(newPending());
+    return true;
+  }
+
+  function send(event?: FormEvent) {
+    event?.preventDefault();
+    if (sendText(draft)) setDraft('');
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
       send();
     }
   }
@@ -247,13 +309,69 @@ export function ChatPage() {
     setHits(await searchMessages(query.trim()));
   }
 
-  async function remove(conversation: Conversation) {
-    if (!window.confirm(t('chat.confirmDelete', { title: conversation.title || t('chat.untitled') }))) {
+  function openHit(hit: SearchHit) {
+    if (hit.project_id) {
+      // project chats open on their project's page (EVE-096)
+      void navigate(`/projects/${hit.project_id}?c=${hit.conversation_id}`);
       return;
     }
-    await deleteConversation(conversation.id);
-    if (activeId === conversation.id) await openConversation(null);
-    await refreshConversations();
+    const chat = chats.find((c) => c.id === hit.conversation_id);
+    if (chat) void openChat(chat);
+  }
+
+  async function togglePin(chat: Conversation) {
+    try {
+      await updateConversation(chat.id, { pinned: !chat.pinned });
+      await refreshChats();
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  async function remove(chat: Conversation) {
+    try {
+      await deleteConversation(chat.id);
+      if (activeId === chat.id) await openChat(null);
+      await refreshChats();
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const title = renaming?.trim();
+    setRenaming(null);
+    if (!activeId || !title) return;
+    try {
+      await updateConversation(activeId, { title });
+      await refreshChats();
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  function regenerate() {
+    const question = questionBefore(messages, lastAnswerIndex(messages));
+    if (question) sendText(question.content, question.id);
+  }
+
+  async function saveAsNote(message: ChatMessage): Promise<string | null> {
+    const chat = chats.find((c) => c.id === activeId);
+    const title = chat?.title || t('chat.untitled');
+    const path = notePathFor(title, new Date());
+    try {
+      await saveNote(
+        path,
+        `${message.content.trim()}\n`,
+        { title, source: 'chat', conversation: activeId ?? '' },
+        null,
+      );
+      return path;
+    } catch {
+      setError(t('chat.saveNoteFailed'));
+      return null;
+    }
   }
 
   function answer(approve: boolean, minutes = 0) {
@@ -262,174 +380,221 @@ export function ChatPage() {
     setConfirming(null);
   }
 
+  function togglePanel(which: 'list' | 'side') {
+    if (narrow()) {
+      setPanel((p) => (p === which ? null : which));
+      return;
+    }
+    change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
+  }
+
   const selected = engines.find((e) => e.id === engine);
+  const chat = chats.find((c) => c.id === activeId) ?? null;
+  const lastAnswer = lastAnswerIndex(messages);
+  const context = pending ? pending.context : latestContext(messages);
+  const tools = useMemo(() => toolsUsed(messages), [messages]);
+  const busy = pending !== null;
+  const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
+    columns.sideOpen ? ` 6px ${columns.side}px` : ''
+  }`;
 
   return (
-    <div className="chat">
-      <aside className="chat-side">
-        <button type="button" onClick={() => void openConversation(null)}>
-          {t('chat.new')}
-        </button>
-        <form className="search" role="search" onSubmit={(e) => void runSearch(e)}>
-          <label className="visually-hidden" htmlFor="chat-search">
-            {t('chat.search')}
-          </label>
-          <input
-            id="chat-search"
-            type="search"
-            placeholder={t('chat.search')}
-            value={query}
-            maxLength={200}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </form>
-        {hits ? (
-          <ul className="hits" aria-label={t('chat.results')}>
-            {hits.length === 0 && <li className="muted">{t('chat.noResults')}</li>}
-            {hits.map((hit) => (
-              <li key={hit.message_id}>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    if (hit.project_id) {
-                      // project chats open on their project's page (EVE-096)
-                      void navigate(`/projects/${hit.project_id}?c=${hit.conversation_id}`);
-                      return;
-                    }
-                    const conversation = conversations.find((c) => c.id === hit.conversation_id);
-                    if (conversation) void openConversation(conversation);
-                  }}
-                >
-                  <strong>{hit.conversation_title || t('chat.untitled')}</strong>
-                  <span>
-                    {hit.snippet.map((part, i) =>
-                      part.match ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <ul className="conversations" aria-label={t('chat.history')}>
-            {conversations.map((c) => (
-              <li key={c.id} className={c.id === activeId ? 'active' : undefined}>
-                <button type="button" className="link" onClick={() => void openConversation(c)}>
-                  {c.title || t('chat.untitled')}
-                </button>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={t('chat.delete')}
-                  onClick={() => void remove(c)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+    <div
+      className="cx"
+      data-list={columns.listOpen ? 'open' : 'closed'}
+      data-side={columns.sideOpen ? 'open' : 'closed'}
+      data-panel={panel ?? undefined}
+      style={{ '--cx-cols': template } as CSSProperties}
+    >
+      <ChatList
+        chats={chats}
+        activeId={activeId}
+        hits={hits}
+        query={query}
+        now={now}
+        busy={busy}
+        onQuery={setQuery}
+        onSearch={(e) => void runSearch(e)}
+        onClearSearch={() => {
+          setHits(null);
+          setQuery('');
+        }}
+        onOpen={(c) => void openChat(c)}
+        onOpenHit={openHit}
+        onPin={(c) => void togglePin(c)}
+        onDelete={(c) => void remove(c)}
+      />
+      <div
+        className="cx-resize cx-resize-list"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('chat.resizeList')}
+        aria-valuemin={200}
+        aria-valuemax={420}
+        aria-valuenow={columns.list}
+        tabIndex={0}
+        {...handle('list')}
+      />
 
-      <section className="chat-main" aria-label={t('chat.title')}>
-        <div className="chat-toolbar">
-          <label>
-            {t('chat.engine')}
-            <select value={engine} onChange={(e) => setEngine(e.target.value)} disabled={!!pending}>
-              {engines.map((e) => (
-                <option key={e.id} value={e.id} disabled={!e.configured}>
-                  {e.label}
-                  {e.configured ? '' : ` (${t('chat.notConfigured')})`}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selected && <span className="muted">{selected.default_model}</span>}
-          <label>
-            {t('chat.toolMode')}
-            <select
-              value={toolMode}
-              onChange={(e) => setToolMode(e.target.value as ToolMode)}
-              disabled={!!pending}
-            >
-              {TOOL_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(`chat.toolModes.${mode}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Link to="/tools" className="chat-tools-link" title={t('tools.manage')} aria-label={t('tools.manage')}>
-            <Toolbox aria-hidden="true" />
-          </Link>
-          <span className={`status status-${connection}`} role="status">
+      <section className="cx-main" aria-label={t('chat.title')}>
+        <div className="cx-head">
+          <button
+            type="button"
+            className="cx-icon"
+            onClick={() => togglePanel('list')}
+            aria-label={t('chat.toggleList')}
+            title={t('chat.toggleList')}
+          >
+            <PanelLeft aria-hidden="true" />
+          </button>
+          {renaming !== null ? (
+            <form className="cx-rename" onSubmit={(e) => void rename(e)}>
+              <label className="visually-hidden" htmlFor="cx-rename">
+                {t('chat.renameLabel')}
+              </label>
+              <input
+                id="cx-rename"
+                value={renaming}
+                maxLength={200}
+                autoFocus
+                onChange={(e) => setRenaming(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setRenaming(null);
+                }}
+              />
+              <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
+                <Check aria-hidden="true" />
+              </button>
+              <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
+                <X aria-hidden="true" />
+              </button>
+            </form>
+          ) : (
+            <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
+          )}
+          {chat && renaming === null && (
+            <>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => setRenaming(chat.title)}
+                aria-label={t('chat.rename')}
+                title={t('chat.rename')}
+              >
+                <Pencil aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => void togglePin(chat)}
+                aria-pressed={chat.pinned ? 'true' : 'false'}
+                aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+              >
+                {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+              </button>
+            </>
+          )}
+          <span className={`cx-conn cx-conn-${connection}`} role="status">
             {t(`chat.connection.${connection}`)}
           </span>
+          <button
+            type="button"
+            className="cx-icon"
+            onClick={() => togglePanel('side')}
+            aria-label={t('chat.toggleSide')}
+            title={t('chat.toggleSide')}
+          >
+            <PanelRight aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="messages" aria-live="polite">
-          {messages.length === 0 && !pending && <p className="muted">{t('chat.empty')}</p>}
-          {messages.map((m) => (
-            <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              {m.content && <div className="msg-text">{m.content}</div>}
-              {m.role === 'assistant' && (
-                <>
-                  <MessageError message={m} />
-                  <MessageFooter message={m} />
-                </>
-              )}
-            </article>
+        <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
+          {messages.length === 0 && !pending && (
+            <div className="cx-welcome">
+              <EveSymbol size={48} />
+              <p>{t('chat.empty')}</p>
+              <ul>
+                {SUGGESTIONS.map((key) => (
+                  <li key={key}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft(t(`chat.suggest.${key}`));
+                        composer.current?.focus();
+                      }}
+                    >
+                      <MessageSquareText aria-hidden="true" />
+                      {t(`chat.suggest.${key}`)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {messages.map((m, i) => (
+            <MessageView
+              key={m.id}
+              message={m}
+              locale={locale}
+              busy={busy}
+              onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
+              onRegenerate={m.role === 'assistant' && i === lastAnswer ? regenerate : undefined}
+              onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
+            />
           ))}
           {pending && (
-            <article className="msg msg-assistant msg-pending">
-              {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
-              {pending.tools.map((tool) => (
-                <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
-                  <summary>
-                    {t('chat.toolUsed', { name: tool.name })} ·{' '}
-                    {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
-                  </summary>
-                  {tool.preview && <pre>{tool.preview}</pre>}
-                </details>
-              ))}
-              <div className="msg-text">{pending.text || '…'}</div>
-            </article>
+            <MessageView
+              message={{
+                id: 0,
+                role: 'assistant',
+                content: pending.text,
+                engine: engine || null,
+                model: null,
+                input_tokens: 0,
+                output_tokens: 0,
+                tokens_estimated: false,
+                status: 'complete',
+                created_at: pending.startedAt,
+              }}
+              live={{ tools: pending.tools, compacting: pending.compacting, context: pending.context }}
+              locale={locale}
+              busy
+            />
+          )}
+          {confirming && (
+            <div className="cx-confirm" role="alertdialog" aria-labelledby="confirm-title">
+              <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
+              <p>{confirming.description}</p>
+              <p className="muted">
+                {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+              </p>
+              <pre>{confirming.arguments}</pre>
+              <div className="cx-confirm-actions">
+                <button type="button" className="cx-primary" onClick={() => answer(true)}>
+                  {t('chat.confirm.once')}
+                </button>
+                {confirming.max_minutes > 0 && (
+                  <button type="button" className="cx-ghost" onClick={() => answer(true, confirming.max_minutes)}>
+                    {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+                  </button>
+                )}
+                <button type="button" className="cx-ghost" onClick={() => answer(false)}>
+                  {t('chat.confirm.deny')}
+                </button>
+              </div>
+            </div>
           )}
           <div ref={bottom} />
         </div>
 
-        {confirming && (
-          <div className="confirm" role="alertdialog" aria-labelledby="confirm-title">
-            <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
-            <p>{confirming.description}</p>
-            <p className="muted">
-              {confirming.source} · {t(`tools.levels.${confirming.level}`)}
-            </p>
-            <pre>{confirming.arguments}</pre>
-            <div className="confirm-actions">
-              <button type="button" onClick={() => answer(true)}>
-                {t('chat.confirm.once')}
-              </button>
-              {confirming.max_minutes > 0 && (
-                <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
-                  {t('chat.confirm.minutes', { count: confirming.max_minutes })}
-                </button>
-              )}
-              <button type="button" onClick={() => answer(false)}>
-                {t('chat.confirm.deny')}
-              </button>
-            </div>
-          </div>
-        )}
-
         {error && (
-          <p className="error" role="alert">
+          <p className="error cx-error" role="alert">
             {error}
           </p>
         )}
 
-        <form className="composer" onSubmit={send}>
+        <form className="cx-composer" onSubmit={send}>
           <label className="visually-hidden" htmlFor="chat-input">
             {t('chat.input')}
           </label>
@@ -443,17 +608,57 @@ export function ChatPage() {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKey}
           />
-          {pending ? (
-            <button type="button" onClick={() => socket.current?.cancel()}>
-              {t('chat.stop')}
-            </button>
-          ) : (
-            <button type="submit" disabled={!draft.trim() || connection !== 'open'}>
-              {t('chat.send')}
-            </button>
-          )}
+          <div className="cx-composer-bar">
+            <label className="visually-hidden" htmlFor="cx-engine">
+              {t('chat.engine')}
+            </label>
+            <select id="cx-engine" value={engine} onChange={(e) => setEngine(e.target.value)} disabled={busy}>
+              {engines.map((e) => (
+                <option key={e.id} value={e.id} disabled={!e.configured}>
+                  {e.label}
+                  {e.configured ? '' : ` (${t('chat.notConfigured')})`}
+                </option>
+              ))}
+            </select>
+            {selected && <span className="muted cx-model">{selected.default_model}</span>}
+            {pending ? (
+              <button type="button" className="cx-ghost cx-send" onClick={() => socket.current?.cancel()}>
+                <Square aria-hidden="true" />
+                {t('chat.stop')}
+              </button>
+            ) : (
+              <button type="submit" className="cx-primary cx-send" disabled={!draft.trim() || connection !== 'open'}>
+                <Send aria-hidden="true" />
+                {t('chat.send')}
+              </button>
+            )}
+          </div>
         </form>
       </section>
+
+      <div
+        className="cx-resize cx-resize-side"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('chat.resizeSide')}
+        aria-valuemin={220}
+        aria-valuemax={420}
+        aria-valuenow={columns.side}
+        tabIndex={0}
+        {...handle('side')}
+      />
+      <ContextPanel
+        chat={chat}
+        context={context}
+        tools={tools}
+        toolMode={toolMode}
+        onToolMode={setToolMode}
+        engine={engines.find((e) => e.id === (chat?.engine ?? engine))}
+        messageCount={messages.filter((m) => m.id > 0).length}
+        busy={busy}
+        locale={locale}
+      />
+      {panel && <button type="button" className="cx-scrim" aria-label={t('chat.closePanel')} onClick={() => setPanel(null)} />}
     </div>
   );
 }

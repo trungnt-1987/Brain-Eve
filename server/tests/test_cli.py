@@ -36,7 +36,7 @@ def test_full_cli_flow(
     assert "re-encrypted 0 secrets, 1 TOTP" in capsys.readouterr().out
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0
-    assert capsys.readouterr().out.strip() == "0010_ui_layout"
+    assert capsys.readouterr().out.strip() == "0011_chat_pin"
     assert cli.main(["db", "downgrade", "base"]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0

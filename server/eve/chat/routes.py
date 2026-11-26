@@ -7,13 +7,14 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
-  chat inside a project (EVE-095);
+  chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
+  deletes that question and everything after it first: edit a question or ask again (M9 PR4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
 * server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
-  ``tool_result``, ``sources`` (project documents used), ``memory_saved`` (Eve saved a
-  project memory), ``done``, ``error``.
+  ``tool_result``, ``sources`` (project documents used), ``context`` (Second Brain notes
+  used: kind, path, title), ``memory_saved`` (Eve saved a project memory), ``done``, ``error``.
 """
 
 from __future__ import annotations
@@ -87,6 +88,7 @@ class ConversationOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     project_id: str | None = None
+    pinned: bool = False
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -157,10 +159,11 @@ class ConversationCreate(BaseModel):
 
 
 class ConversationPatch(BaseModel):
-    """Rename, switch engine/model, or move into a project (``project_id``; ``null`` moves
-    the chat out of its project)."""
+    """Rename, pin, switch engine/model, or move into a project (``project_id``; ``null``
+    moves the chat out of its project)."""
 
     title: str | None = Field(default=None, max_length=200)
+    pinned: bool | None = None
     engine: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
@@ -268,7 +271,7 @@ def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) ->
 def patch_conversation(
     conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
 ) -> ConversationOut:
-    """Rename, change engine/model, or move into or out of a project."""
+    """Rename, pin, change engine/model, or move into or out of a project."""
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
@@ -276,6 +279,7 @@ def patch_conversation(
         info.user_id,
         conversation_id,
         title=body.title,
+        pinned=body.pinned,
         engine=body.engine,
         model=body.model,
         **extra,
@@ -391,6 +395,7 @@ class _Socket:
                 tool_mode=mode,
                 confirm=self.confirm,
                 project_id=_project_id(frame.get("project_id")),
+                replace_from=_message_id(frame.get("replace_from")),
             ):
                 await self.send(event)
         except EveError as exc:
@@ -484,6 +489,11 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _message_id(value: object) -> int | None:
+    """A positive message id from a frame, or None; the service checks it belongs to the chat."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 def _opt_str(value: object, *, allow_empty: bool = False) -> str | None:

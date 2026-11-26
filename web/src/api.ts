@@ -225,8 +225,18 @@ export interface Conversation {
   has_summary: boolean;
   /** The project the chat belongs to (EVE-095), or null. */
   project_id?: string | null;
+  /** Pinned chats stay at the top of the list (M9 PR4). */
+  pinned?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** A Second Brain note the answer was given (memory or skill); never the note's text. */
+export interface ContextNote {
+  kind: 'memory' | 'skill';
+  path: string;
+  title: string;
+  learned: boolean;
 }
 
 export interface ChatMessage {
@@ -245,6 +255,10 @@ export interface ChatMessage {
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
     /** Failed answers: the error code, e.g. "engine_unavailable". */
     error?: string;
+    /** Second Brain notes the answer was given (M9 PR4). */
+    context?: ContextNote[];
+    /** Tools the answer used: names and outcomes only (M9 PR4). */
+    tools?: { name: string; status: string }[];
   } | null;
   created_at: string;
 }
@@ -277,7 +291,7 @@ export function listMessages(conversationId: string): Promise<ChatMessage[]> {
 
 export function updateConversation(
   conversationId: string,
-  patch: { title?: string; engine?: string; model?: string },
+  patch: { title?: string; engine?: string; model?: string; pinned?: boolean },
 ): Promise<Conversation> {
   return request<Conversation>(
     'PATCH',

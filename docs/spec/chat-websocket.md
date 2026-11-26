@@ -6,15 +6,16 @@ Khung JSON dạng văn bản. Bắt tay cần cookie phiên hợp lệ, `Host` v
 |---|---|---|
 | client → | `{"type":"hello","csrf":"<token>"}` | Bắt buộc là khung đầu, trong 10 giây; sai thì đóng mã 1008 |
 | ← server | `{"type":"ready","default_engine":"anthropic"}` | Sẵn sàng |
-| client → | `{"type":"send","text":"…","conversation_id"?,"engine"?,"model"?,"tool_mode"?}` | Không có `conversation_id` thì tạo hội thoại mới. `tool_mode`: `off`, `readonly`, `safe` (mặc định), `full` |
+| client → | `{"type":"send","text":"…","conversation_id"?,"engine"?,"model"?,"tool_mode"?,"replace_from"?}` | Không có `conversation_id` thì tạo hội thoại mới. `tool_mode`: `off`, `readonly`, `safe` (mặc định), `full`. `replace_from` (M9 PR4): mã một câu hỏi của chính hội thoại này; câu hỏi đó và mọi tin sau nó bị xoá rồi `text` được gửi thay (sửa câu hỏi, tạo lại câu trả lời). Phải đi kèm `conversation_id`; sai thì `invalid_chat`. Nếu bản tóm tắt đã gồm phần bị xoá thì tóm tắt bị bỏ. Nhật ký kiểm toán ghi `chat.truncate` (số tin bị xoá, không ghi nội dung) |
 | ← server | `start` (conversation_id, title, user_message_id, engine, model) | Đã lưu tin của chủ |
 | ← server | `compacting` | Đang tóm tắt lượt cũ (tuỳ chọn) |
+| ← server | `context` (items: `[{kind: memory/skill, path, title, learned}]`) | Ghi chú Second Brain Eve đưa vào câu trả lời này (M9 PR4); chỉ gửi đường dẫn và tiêu đề, không gửi nội dung. Cũng được lưu trong `meta.context` của câu trả lời |
 | ← server | `delta` (text) | Từng đoạn câu trả lời |
 | ← server | `tool_call` (id, name, level, source) | Model gọi công cụ; MCP Hub chạy (M3) |
 | ← server | `tool_confirm` (id, tool, description, level, source, arguments, max_minutes) | Công cụ `full` chờ chủ cho phép; `arguments` đã che bí mật |
 | client → | `{"type":"confirm","id":"…","approve":true,"minutes"?:0}` | Trả lời `tool_confirm`; `minutes` > 0 cho phép công cụ này trong cuộc trò chuyện này tối đa `max_minutes` |
 | ← server | `tool_result` (id, name, status ok/error/denied/timeout/cancelled, preview) | Kết quả (300 ký tự đầu) |
-| ← server | `done` (message_id, status complete/cancelled, stop_reason, model, usage) | Đã lưu câu trả lời |
+| ← server | `done` (message_id, status complete/cancelled, stop_reason, model, usage) | Đã lưu câu trả lời. `meta.tools` của câu trả lời giữ tên và trạng thái từng công cụ đã chạy (không giữ tham số hay kết quả) |
 | ← server | `error` (code, message) | `engine_unavailable`, `engine_error`, `busy`, `rate_limited`, `invalid_chat`, `bad_frame`, `frame_too_large`, `unauthenticated` |
 | client → | `{"type":"cancel"}` | Dừng câu trả lời đang chạy, từ chối mọi xác nhận đang chờ; phần đã nhận được lưu với status `cancelled` |
 | client → | `{"type":"ping"}` → `pong` | Giữ kết nối |

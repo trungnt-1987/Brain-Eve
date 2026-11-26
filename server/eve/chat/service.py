@@ -13,7 +13,7 @@ import logging
 import re
 import uuid
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -49,9 +49,23 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.chat")
 
-#: Extra system-prompt text for a user message (the Second Brain plugs in here in M4).
+
+@dataclass(frozen=True)
+class ContextUsed:
+    """What the Second Brain added to the prompt: the text and the notes it came from.
+
+    ``items`` holds ``kind`` (memory or skill), ``path``, ``title`` and ``learned`` of each
+    note, so the chat can show "what Eve is using" (M9 PR4). Never the note text.
+    """
+
+    text: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+
+
+#: Extra system-prompt text for a user message (the Second Brain plugs in here in M4): a
+#: plain string, or :class:`ContextUsed` when the hook can also say which notes it used.
 #: ``include_memory=False`` leaves the Brain's memory out (project setting, round 5 W1).
-ContextHook = Callable[..., str]
+ContextHook = Callable[..., "str | ContextUsed"]
 
 MARK_START = "\x02"
 MARK_END = "\x03"
@@ -82,6 +96,7 @@ class ConversationView:
     created_at: datetime
     updated_at: datetime
     project_id: str | None = None
+    pinned: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,6 +139,7 @@ def _conv_view(c: Conversation) -> ConversationView:
         created_at=c.created_at,
         updated_at=c.updated_at,
         project_id=c.project_id,
+        pinned=bool(c.pinned),
     )
 
 
@@ -250,8 +266,9 @@ class ChatService:
         project_id: str | None = None,
         outside_projects: bool = False,
     ) -> list[ConversationView]:
-        """Newest first. ``project_id`` keeps one project's chats; ``outside_projects`` keeps
-        chats that belong to no project. Chats of trashed projects are never listed."""
+        """Pinned first, then newest first. ``project_id`` keeps one project's chats;
+        ``outside_projects`` keeps chats that belong to no project. Chats of trashed projects
+        are never listed."""
         with self._db.session() as session:
             stmt = (
                 select(Conversation)
@@ -263,7 +280,9 @@ class ChatService:
             elif outside_projects:
                 stmt = stmt.where(Conversation.project_id.is_(None))
             rows = session.scalars(
-                stmt.order_by(Conversation.updated_at.desc(), Conversation.id)
+                stmt.order_by(
+                    Conversation.pinned.desc(), Conversation.updated_at.desc(), Conversation.id
+                )
                 .limit(limit)
                 .offset(offset)
             )
@@ -283,9 +302,10 @@ class ChatService:
         engine: str | None = None,
         model: str | None = None,
         project_id: str | None = _UNSET,
+        pinned: bool | None = None,
     ) -> ConversationView:
-        """Rename, switch engine/model, or move into a project (``project_id``) or out of one
-        (``None``). An empty ``model`` string resets to the default."""
+        """Rename, pin, switch engine/model, or move into a project (``project_id``) or out of
+        one (``None``). An empty ``model`` string resets to the default."""
         if engine is not None:
             self._check_engine(engine)
         with self._db.session() as session:
@@ -307,6 +327,8 @@ class ChatService:
                 conv.model = None
             if model is not None:
                 conv.model = model or None
+            if pinned is not None:
+                conv.pinned = pinned
             return _conv_view(conv)
 
     def delete(self, user_id: int, conversation_id: str, *, actor: str) -> None:
@@ -420,11 +442,22 @@ class ChatService:
         engine: str | None,
         model: str | None,
         project_id: str | None = None,
+        replace_from: int | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
-        """Store the user message and load the history the model will see."""
+        """Store the user message and load the history the model will see.
+
+        ``replace_from`` is the id of one of the chat's own questions: that question and
+        everything after it are deleted first, so an edited question or a new answer
+        continues from there (M9 PR4).
+        """
+        if replace_from is not None and not conversation_id:
+            raise InvalidChatError("replace_from needs a conversation")
+        removed: int | None = None
         with self._db.session() as session:
             if conversation_id:
                 conv = self._owned(session, user_id, conversation_id)
+                if replace_from is not None:
+                    removed = self._truncate(session, conv, replace_from)
                 if engine and engine != conv.engine:
                     self._check_engine(engine)
                     conv.engine = engine
@@ -466,7 +499,35 @@ class ChatService:
                 for m in session.scalars(stmt.order_by(ChatMessage.id))
                 if m.content
             ]
-            return conv, user_message.id, history
+            result = conv, user_message.id, history
+        if removed is not None:
+            # Recorded after the commit: the audit log writes on its own connection.
+            self._audit.record(
+                "chat.truncate",
+                "success",
+                target=result[0].id,
+                details={"from": replace_from, "removed": removed},
+            )
+        return result
+
+    def _truncate(self, session: Session, conv: Conversation, from_id: int) -> int:
+        """Delete question ``from_id`` of ``conv`` and every later message; return how many."""
+        first = session.get(ChatMessage, from_id)
+        if first is None or first.conversation_id != conv.id or first.role != "user":
+            raise InvalidChatError("replace_from must be a question of this chat")
+        doomed = select(ChatMessage).where(
+            ChatMessage.conversation_id == conv.id, ChatMessage.id >= from_id
+        )
+        removed = 0
+        for message in session.scalars(doomed):
+            session.delete(message)
+            removed += 1
+        session.flush()
+        if conv.summary_through_id is not None and conv.summary_through_id >= from_id:
+            # The summary covers text that is gone: drop it; the next turn rebuilds one.
+            conv.summary = None
+            conv.summary_through_id = None
+        return removed
 
     def _save_summary(self, conversation_id: str, summary: str, through_id: int) -> None:
         with self._db.session() as session:
@@ -614,6 +675,7 @@ class ChatService:
         tool_mode: Mode | None = None,
         confirm: Confirmer | None = None,
         project_id: str | None = None,
+        replace_from: int | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
 
@@ -631,7 +693,14 @@ class ChatService:
             )
         cancel = cancel or CancelToken()
         conv, user_message_id, history = await asyncio.to_thread(
-            self._begin_turn, user_id, conversation_id, content, engine, model, project_id
+            self._begin_turn,
+            user_id,
+            conversation_id,
+            content,
+            engine,
+            model,
+            project_id,
+            replace_from,
         )
         if (actor or "").startswith("channel:"):
             # Text from a messaging channel may be forwarded third-party content: mark the
@@ -668,11 +737,18 @@ class ChatService:
                 )
             if self.context_hook is not None:
                 if project is not None and not project.include_brain_memory:
-                    system += await asyncio.to_thread(
+                    added = await asyncio.to_thread(
                         self.context_hook, content, include_memory=False
                     )
                 else:
-                    system += await asyncio.to_thread(self.context_hook, content)
+                    added = await asyncio.to_thread(self.context_hook, content)
+                if isinstance(added, ContextUsed):
+                    system += added.text
+                    if added.items:
+                        meta["context"] = added.items
+                        yield {"type": "context", "items": added.items}
+                else:
+                    system += added
             if project is not None:
                 # Project instructions come after the general style so they take precedence
                 # (round 4, U4); documents inside are fenced as data.
@@ -810,6 +886,9 @@ class ChatService:
                         "status": status,
                         "preview": outcome_text[:300],
                     }
+                    # Names and outcomes only, so the chat can still show "used 2 tools"
+                    # after a reload; arguments and results stay out of the database.
+                    meta.setdefault("tools", []).append({"name": call.name, "status": status})
                     convo.append(
                         Message(Role.TOOL, outcome_text, tool_call_id=call.id, name=call.name)
                     )
