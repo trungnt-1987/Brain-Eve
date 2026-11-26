@@ -24,6 +24,10 @@
   CSRF token mới. Thanh trên có nút Khoá và Ẩn nội dung; trang đăng nhập mới có logo và lời chào.
   Migration `0009_session_lock`; biến mới `EVE_SESSION_LOCK_MINUTES_DEFAULT`,
   `EVE_SESSION_QUICK_UNLOCK_DAYS`, `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES`.
+- Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
+  theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
+  có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang
+  riêng; thanh Trò chuyện bỏ hai nút Công cụ/Kênh, thay bằng biểu tượng mở màn hình Công cụ.
 
 ### Sửa lỗi
 
@@ -33,6 +37,9 @@
 
 ### Bảo mật
 
+- Để công cụ ở trạng thái bật với mức Toàn quyền (khi trước đó chưa phải), bật plugin hoặc duyệt
+  lại plugin đã đổi mã đều cần mã TOTP mới, kiểm tra trên máy chủ (thiếu mã: 400
+  `totp_required`, không tính vào lần khoá; sai mã: `wrong_code`, có tính).
 - Tệp tải lên được đọc trong một tiến trình Python riêng (`python -I`) có giới hạn bộ nhớ, CPU và
   thời gian; kiểm tra nội dung khớp đuôi tệp, từ chối macro VBA, giới hạn số mục và dung lượng
   giải nén của tệp Office, chặn thực thể XML (`defusedxml`). Nội dung tài liệu được rào lại và
