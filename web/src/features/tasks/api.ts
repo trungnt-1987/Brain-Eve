@@ -1,38 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for reminders/jobs, Kanban, inbox, push and webhooks (EVE-037..040).
-import { ApiError, currentCsrfToken } from '../../api';
+import { request } from '../../api';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = currentCsrfToken();
-  if (method !== 'GET' && token) headers['X-CSRF-Token'] = token;
-  const response = await fetch(path, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let code = 'http_error';
-    let message = response.statusText;
-    let details: Record<string, unknown> = {};
-    try {
-      const data = (await response.json()) as {
-        error?: { code?: string; message?: string; details?: Record<string, unknown> };
-      };
-      code = data.error?.code ?? code;
-      message = data.error?.message ?? message;
-      details = data.error?.details ?? details;
-    } catch {
-      // not JSON
-    }
-    const retry = response.headers.get('Retry-After');
-    throw new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
-  }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return request<T>(method, path, body);
 }
 
 // -- jobs ------------------------------------------------------------------------------------
@@ -158,7 +130,9 @@ export const listInbox = (params: { unread?: boolean; archived?: boolean } = {})
   const suffix = query.toString() ? `?${query.toString()}` : '';
   return call<InboxItem[]>('GET', `/api/inbox${suffix}`);
 };
-export const unreadCount = () => call<{ count: number }>('GET', '/api/inbox/unread-count');
+// The bell count is refreshed on its own, so it does not count as the owner using Eve.
+export const unreadCount = () =>
+  request<{ count: number }>('GET', '/api/inbox/unread-count', undefined, { background: true });
 export const patchInbox = (id: number, patch: { read?: boolean; archived?: boolean }) =>
   call<InboxItem>('PATCH', `/api/inbox/${id}`, patch);
 export const readAll = () => call<{ count: number }>('POST', '/api/inbox/read-all');

@@ -3,6 +3,8 @@
 // Shared test doubles: URL-routed fetch and a scriptable WebSocket.
 import { vi } from 'vitest';
 
+import type { SessionInfo } from './api';
+
 export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
     status,
@@ -114,3 +116,15 @@ export class FakeWebSocket {
     return ws;
   }
 }
+
+/** A signed-in, unlocked owner session as /api/auth/session returns it. */
+export const SESSION: SessionInfo = {
+  username: 'trung',
+  role: 'owner',
+  csrf_token: 'tok',
+  locked: false,
+  pin_set: false,
+  pin_unlock: false,
+  lock_minutes: 15,
+  quick_unlock_days: 7,
+};

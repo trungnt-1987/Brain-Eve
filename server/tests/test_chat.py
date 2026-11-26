@@ -359,3 +359,44 @@ def test_settings_defaults() -> None:
     settings = Settings(env="test")
     assert settings.anthropic_model == "claude-opus-5-5"
     assert settings.ollama_base_url is None
+
+
+def test_ws_session_locked(
+    client: TestClient, state: AppState, owner_secret: str, fake: FakeEngine
+) -> None:
+    csrf = login(client, owner_secret)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        ws.receive_json()
+        assert client.post("/api/auth/lock", headers={"X-CSRF-Token": csrf}).status_code == 204
+        ws.send_json({"type": "send", "text": "hi", "engine": "fake"})
+        assert ws.receive_json()["code"] == "session_locked"
+        with pytest.raises(WebSocketDisconnect) as info:
+            ws.receive_json()
+    assert info.value.code == 4423
+
+
+def test_ws_confirm_after_lock_closes(
+    client: TestClient, state: AppState, owner_secret: str, fake: FakeEngine
+) -> None:
+    csrf = login(client, owner_secret)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        ws.receive_json()
+        assert client.post("/api/auth/lock", headers={"X-CSRF-Token": csrf}).status_code == 204
+        ws.send_json({"type": "confirm", "id": "x", "decision": "allow"})
+        assert ws.receive_json()["code"] == "session_locked"
+        with pytest.raises(WebSocketDisconnect) as info:
+            ws.receive_json()
+    assert info.value.code == 4423
+
+
+def test_ws_connect_while_locked(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    client.post("/api/auth/lock", headers={"X-CSRF-Token": csrf})
+    with (
+        client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws,
+        pytest.raises(WebSocketDisconnect) as info,
+    ):
+        ws.receive_json()
+    assert info.value.code == 4423

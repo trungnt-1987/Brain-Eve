@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Sign-in with username, password and TOTP code, on the branded page (M9 PR2).
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, login, type SessionInfo } from '../api';
+import { AuthLayout } from '../auth/AuthLayout';
 
 interface Props {
   onSignedIn: (session: SessionInfo) => void;
+  /** Why the owner is back here, e.g. the session ended after too many wrong PINs. */
+  notice?: string | null;
 }
 
-export function LoginPage({ onSignedIn }: Props) {
+export function LoginPage({ onSignedIn, notice }: Props) {
   const { t } = useTranslation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +44,14 @@ export function LoginPage({ onSignedIn }: Props) {
   }
 
   return (
-    <main className="card">
+    <AuthLayout greeting={t('login.greeting')}>
       <h1>{t('login.title')}</h1>
+      <p className="auth-lead">{t('login.lead')}</p>
+      {notice && !error && (
+        <p className="auth-notice" role="status">
+          {notice}
+        </p>
+      )}
       <form onSubmit={submit} noValidate>
         <label>
           {t('login.username')}
@@ -86,6 +96,6 @@ export function LoginPage({ onSignedIn }: Props) {
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }
