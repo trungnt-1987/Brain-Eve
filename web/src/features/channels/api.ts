@@ -29,6 +29,8 @@ export interface ChannelInfo {
   received_count: number;
   rejected_count: number;
   last_received_at: string | null;
+  /** Long polls that failed in a row; 0 when polling works or is not used. */
+  poll_failures?: number;
 }
 
 export interface PairingCode {

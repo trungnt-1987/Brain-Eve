@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from eve.auth.layout import UiLayout
 from eve.auth.service import SessionInfo, UnlockResult
 from eve.core.db import utcnow
 from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
@@ -239,6 +240,18 @@ def remove_pin(body: TotpRequest, request: Request, state: StateDep, info: Sessi
     if wait:
         raise RateLimitedError("too many attempts", retry_after=wait)
     state.auth.remove_pin(info.user_id, body.totp, ip=ip)
+
+
+@router.get("/layout")
+def get_layout(state: StateDep, info: SessionDep) -> UiLayout:
+    """The screen layout saved for every device (Overview cards for now)."""
+    return state.auth.get_layout(info.user_id)
+
+
+@router.put("/layout")
+def put_layout(body: UiLayout, state: StateDep, info: SessionDep) -> UiLayout:
+    """Replace the saved screen layout."""
+    return state.auth.set_layout(info.user_id, body)
 
 
 @router.put("/preferences")

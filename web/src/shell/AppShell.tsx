@@ -335,7 +335,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </div>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
-            <Route path="overview" element={<OverviewPage session={session} />} />
+            <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="brain" element={<BrainPage />} />
             <Route path="tasks" element={<KanbanBoard />} />

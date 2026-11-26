@@ -31,6 +31,8 @@ class User(Base):
     pin_hash: Mapped[str | None] = mapped_column(Text, default=None)
     pin_failed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     lock_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: Screen layout as JSON (M9 PR3), checked by ``eve.auth.layout`` on the way in.
+    ui_layout: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

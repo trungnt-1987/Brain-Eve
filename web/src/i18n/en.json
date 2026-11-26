@@ -333,7 +333,106 @@
     "show": "Show content"
   },
   "overview": {
-    "lead": "The full Overview (today's reminders, items to handle, chatbot and system status) comes in the next step. You can go to:"
+    "greet": {
+      "morning": "Good morning, {{name}}",
+      "afternoon": "Good afternoon, {{name}}",
+      "evening": "Good evening, {{name}}"
+    },
+    "ask": {
+      "label": "Quick question for Eve",
+      "placeholder": "Ask Eve… (Enter opens Chat)",
+      "send": "Ask"
+    },
+    "strip": {
+      "count_one": "Eve has {{count}} background job switched on",
+      "count_other": "Eve has {{count}} background jobs switched on",
+      "next": "next run: {{name}} at {{time}}"
+    },
+    "card": {
+      "todo": "For you to handle",
+      "reminders": "Today's reminders",
+      "bots": "Chatbot connections",
+      "system": "System status",
+      "notes": "Recent notes"
+    },
+    "more": {
+      "reminders": "See all",
+      "bots": "Manage channels",
+      "system": "Settings",
+      "notes": "Open Second Brain"
+    },
+    "open": "Open",
+    "loadError": "Could not load.",
+    "retry": "Try again",
+    "todo": {
+      "none": "Nothing needs your attention.",
+      "channel": "Channel {{name}} needs attention",
+      "inbox_one": "{{count}} unread notification",
+      "inbox_other": "{{count}} unread notifications",
+      "learning_one": "{{count}} learning proposal to review",
+      "learning_other": "{{count}} learning proposals to review",
+      "overdue_one": "{{count}} overdue task",
+      "overdue_other": "{{count}} overdue tasks",
+      "jobError_one": "{{count}} reminder failed on its last run",
+      "jobError_other": "{{count}} reminders failed on their last run"
+    },
+    "problem": {
+      "token": "The channel's token is missing",
+      "owner": "No owner account paired yet, so Eve does not know you on this channel",
+      "webhook": "No webhook registered, so no messages arrive",
+      "polling": "Cannot fetch messages, {{count}} failures in a row"
+    },
+    "reminders": {
+      "none": "No more reminders today.",
+      "create": "Create a reminder",
+      "failed": "failed",
+      "done": "done"
+    },
+    "bots": {
+      "attention_one": "{{count}} needs attention",
+      "attention_other": "{{count}} need attention",
+      "allGood": "All good",
+      "noneOn": "No channel switched on",
+      "off": "Switched off",
+      "polling": "Eve fetches messages",
+      "webhook": "via webhook",
+      "lastMessage": "Working · {{how}} · last message {{when}}",
+      "noMessage": "Working · {{how}} · no message yet",
+      "state": {
+        "ok": "working",
+        "attention": "needs attention",
+        "off": "switched off"
+      }
+    },
+    "system": {
+      "engine": "Default AI engine",
+      "engineMissing": "No key or not set up yet, so Eve cannot answer",
+      "scheduler": "Reminder scheduler",
+      "running": "Running",
+      "stopped": "Stopped",
+      "timezone": "Time zone {{tz}}",
+      "version": "Version"
+    },
+    "notes": {
+      "none": "No notes yet."
+    },
+    "edit": {
+      "start": "Customise layout",
+      "done": "Done",
+      "reset": "Restore default",
+      "help": "Drag a card to move it, or use the arrow buttons. The enlarge button changes a card's size, the eye button hides it. The layout is saved on the server for every device (phones show one column).",
+      "hidden": "Hidden cards:",
+      "noneHidden": "none",
+      "shown": "Card {{card}} shown",
+      "hiddenOne": "Card {{card}} hidden",
+      "moved": "Card {{card}} moved",
+      "sized": "Card {{card}} is {{span}}/12 wide",
+      "earlier": "Move card {{card}} earlier",
+      "later": "Move card {{card}} later",
+      "size": "Change the size of card {{card}} (now {{span}}/12)",
+      "hide": "Hide card {{card}}",
+      "saveError": "The layout could not be saved on the server. Your changes stay on this page; saving is tried again on your next change."
+    }
   },
   "planned": {
     "generic": "This screen is being built.",

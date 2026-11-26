@@ -170,6 +170,27 @@ export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
   return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
 }
 
+// -- screen layout (M9 PR3), one for every device -----------------------------------------
+
+export interface SavedCard {
+  id: string;
+  span: number;
+  hidden: boolean;
+}
+
+export interface UiLayout {
+  version: 1;
+  overview: SavedCard[] | null;
+}
+
+export function getLayout(): Promise<UiLayout> {
+  return request<UiLayout>('GET', '/api/auth/layout');
+}
+
+export function saveLayout(overview: SavedCard[]): Promise<UiLayout> {
+  return request<UiLayout>('PUT', '/api/auth/layout', { version: 1, overview });
+}
+
 export async function logout(): Promise<void> {
   try {
     await request<undefined>('POST', '/api/auth/logout');
