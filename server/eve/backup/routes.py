@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import RateLimitedError
+from eve.core.errors import NotFoundError, RateLimitedError
 from eve.security.web import client_ip
 
 router = APIRouter(tags=["backup"])
@@ -111,14 +111,23 @@ def offer_download(
     confirm_with_totp(state, request, info.user_id, body.code)
     token = state.backup.offer_download(name, info.user_id)
     state.audit.record(
-        "backup.download", "success", actor=info.username, ip=ip, details={"file": name}
+        "backup.download_offer", "success", actor=info.username, ip=ip, details={"file": name}
     )
     return DownloadOut(url=f"/api/backup/download/{token}", expires_in=60)
 
 
 @router.get("/api/backup/download/{token}")
-def download(token: str, state: StateDep, info: SessionDep) -> FileResponse:
-    path = state.backup.take_download(token, info.user_id)
+def download(token: str, request: Request, state: StateDep, info: SessionDep) -> FileResponse:
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    try:
+        path = state.backup.take_download(token, info.user_id)
+    except NotFoundError:
+        state.audit.record("backup.download", "failure", actor=info.username, ip=ip)
+        raise
+    # The archive is plaintext (chats, vault): every copy that leaves is on record (A.8.15).
+    state.audit.record(
+        "backup.download", "success", actor=info.username, ip=ip, details={"file": path.name}
+    )
     return FileResponse(
         path,
         media_type="application/gzip",

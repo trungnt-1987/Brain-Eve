@@ -8,8 +8,12 @@
 | Bản | Nơi | Tần suất | Giữ | Mã hoá |
 |---|---|---|---|---|
 | 1. Dữ liệu gốc | `volumes/data` trên máy chủ Eve | - | - | Bí mật trong CSDL đã mã hoá Fernet |
-| 2. Bản tại chỗ | `volumes/backups` (hoặc thư mục Synology gắn qua NFS/SMB) | Hằng ngày 02:30 | 14 bản mới nhất | Quyền 600, thư mục 700 |
-| 3. Bản ngoài site | Remote rclone **crypt**: Synology (SFTP) và/hoặc Google Drive, OneDrive, Dropbox | Sau mỗi lần sao lưu | 90 ngày | rclone crypt (XSalsa20-Poly1305) trước khi rời máy |
+| 2. Bản tại chỗ | `volumes/backups` | Hằng ngày 02:30 (giờ Việt Nam) | 14 bản mới nhất | Quyền 600, thư mục 700 |
+| 3. Bản ngoài site | Remote rclone **crypt**: một đích **chính** và một đích **dự phòng** (Google Drive, OneDrive) | Sau mỗi lần sao lưu | 90 ngày | rclone crypt (XSalsa20-Poly1305) trước khi rời máy |
+
+**Synology: Đang phát triển, chưa kiểm thử** (quyết định của anh Trung 26/11/2026, chưa có thiết
+bị để thử). Bước 2 và phần SFTP ở bước 3 giữ lại để tham khảo; màn hình Sao lưu hiện Synology là
+"Đang phát triển".
 | Kiểm tra | Khôi phục thử bản mới nhất vào thư mục tạm | Ngày 1 hằng tháng 04:00 | Kết quả trong journal + audit log | - |
 
 **Không bao giờ nằm trong bản sao lưu:** `keys/master.key` và `keys/rclone.conf`. Hai tệp này sao
@@ -55,9 +59,9 @@ docker compose exec -T eve-server eve backup create
 
 Kiểm tra: `ls -l volumes/backups` thấy một tệp `.tar.gz`, quyền `-rw-------`.
 
-### Bước 2 (tuỳ chọn). Ghi thẳng vào Synology qua NFS
+### Bước 2 (tuỳ chọn, ĐANG PHÁT TRIỂN, chưa kiểm thử). Ghi thẳng vào Synology qua NFS
 
-[Khuyến nghị] dùng khi máy chủ Eve và Synology cùng LAN.
+Chưa kiểm thử trên thiết bị thật; chỉ dùng khi đã tự thử kỹ. Phù hợp khi máy chủ Eve và Synology cùng LAN.
 
 > **Cảnh báo (SR-06, rà soát M8):** bản sao lưu tại chỗ **chưa mã hoá**. Trong đó có `eve.db`
 > (lịch sử chat là văn bản thường, chỉ khoá API/token được mã hoá Fernet) và toàn bộ vault.
@@ -87,7 +91,7 @@ sudo mount -a && sudo chown 10001:10001 /mnt/nas-eve && sudo chmod 700 /mnt/nas-
 Bật thêm **Snapshot Replication** cho shared folder `eve-backup` trên DSM (snapshot hằng ngày, giữ
 30) để chống ransomware xoá bản sao lưu. (IP `192.168.1.10` ở trên là ví dụ; thay bằng IP thật.)
 
-### Bước 3. Remote mã hoá (Synology SFTP, Google Drive, OneDrive, Dropbox)
+### Bước 3. Remote mã hoá: Google Drive và OneDrive (một chính, một dự phòng)
 
 1. Tạo cấu hình bằng trình hỏi đáp của rclone (bí mật không đi qua lịch sử shell):
 
@@ -103,7 +107,17 @@ docker compose run --rm -it eve-server rclone config --config /var/lib/eve/keys/
 2. **Lưu hai mật khẩu crypt vào trình quản lý mật khẩu ngay.** Mất chúng thì không đọc được
    bất kỳ bản sao lưu nào trên remote.
 3. `sudo chmod 600 volumes/keys/rclone.conf && sudo chown 10001:10001 volumes/keys/rclone.conf`
-4. Trong `.env`: `EVE_BACKUP_REMOTES=nas-crypt:eve,gdrive-crypt:eve`, rồi `docker compose up -d`.
+4. Trong `.env`: chọn đích chính và (tuỳ chọn) đích dự phòng ở dịch vụ còn lại, rồi
+   `docker compose up -d`:
+
+   ```
+   EVE_BACKUP_PRIMARY_REMOTE=gdrive-crypt:eve
+   EVE_BACKUP_STANDBY_REMOTE=onedrive-crypt:eve
+   ```
+
+   Mỗi lần sao lưu gửi lên đích chính trước rồi tới đích dự phòng; đích chính lỗi thì đích dự
+   phòng vẫn nhận. Đích dự phòng chỉ hợp lệ khi đã có đích chính, và hai đích phải khác nhau.
+   Biến cũ `EVE_BACKUP_REMOTES` vẫn được nhận (gửi sau hai đích trên).
 5. Thử: `docker compose exec -T eve-server eve backup create --push`.
 
 Eve từ chối remote không phải kiểu `crypt` (báo `must be type crypt`), sau khi chép sẽ chạy
@@ -119,6 +133,22 @@ systemctl list-timers 'eve-*'
 ```
 
 Sửa `WorkingDirectory` trong hai tệp `.service` nếu repo không nằm ở `/opt/brain-eve`.
+`eve-backup.timer` ghi rõ múi giờ `Asia/Ho_Chi_Minh`; nếu đổi giờ chạy thì đổi cả
+`EVE_BACKUP_SCHEDULE` (chỉ để màn hình Sao lưu hiện đúng giờ).
+
+### Bước 5. Màn hình Sao lưu (giao diện web)
+
+Menu **Hệ thống > Sao lưu** (M11, EVE-106):
+
+| Mục | Ghi chú |
+|---|---|
+| Lần sao lưu gần nhất, lần chạy tiếp theo, kiểm tra khôi phục gần nhất | Đọc từ thư mục sao lưu và nhật ký kiểm toán, nên thấy cả lần chạy theo lịch và bằng CLI. Quá 26 giờ không có bản mới thì hiện cảnh báo |
+| **Sao lưu ngay**, **Kiểm tra khôi phục** | Không cần TOTP. Mỗi lúc chỉ một việc (dùng chung khoá tệp `.eve-backup.lock` với CLI và lịch), mỗi nút tối đa 1 lần trong 10 phút |
+| Đích đám mây | Nhãn Chính / Dự phòng, nhận biết Google Drive hay OneDrive từ `rclone.conf` (chỉ đọc khoá `type` và `remote`), lần gửi cuối và lỗi |
+| Tải về | Cần mã TOTP; liên kết dùng một lần trong 60 giây. Bản tải về **chưa mã hoá** (có lịch sử trò chuyện): cất nơi an toàn, xoá khi xong. Nhật ký ghi `backup.download_offer` và `backup.download` |
+
+Lịch và số bản giữ lại chỉ xem trên màn hình, đổi bằng cấu hình máy chủ. Khôi phục thật vẫn làm
+bằng lệnh ở mục 5 vì phải dừng Eve One.
 Khi M3 (việc nền) xong, kết quả sẽ được đẩy vào Inbox; hiện tại xem bằng
 `journalctl -u eve-backup -u eve-restore-test --since -2d`.
 

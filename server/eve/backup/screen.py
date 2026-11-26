@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import secrets
 import time
 from collections.abc import Callable
@@ -28,7 +29,7 @@ from eve.backup.archive import _NAME, list_backups
 from eve.backup.rclone import provider_of, remote_providers
 from eve.backup.service import BackupBusyError, BackupService
 from eve.core.config import Settings
-from eve.core.errors import EveError, NotFoundError, RateLimitedError
+from eve.core.errors import ConfigurationError, EveError, NotFoundError, RateLimitedError
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,13 @@ DOWNLOAD_SECONDS = 60.0
 STALE_HOURS = 26
 SYNOLOGY_STATUS = "in_development"
 _ACTIONS = ("backup.create", "backup.push", "backup.restore_test")
+_PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][^\s\\/:'\"]+)+[\\/]?")
+NO_RCLONE = "rclone or its config file (rclone.conf) is missing on the server"
+
+
+def clean(text: object, limit: int = 300) -> str:
+    """Text for the screen: no server paths (independent review 26/11, finding 1-2)."""
+    return _PATH.sub("…", str(text))[:limit]
 
 
 @dataclass
@@ -152,12 +160,12 @@ class BackupScreen:
                         "at": ts,
                         "ok": ok,
                         "file": name,
-                        "errors": [str(e)[:200] for e in errors][:5],
+                        "errors": [clean(e, 200) for e in errors][:5],
                     }
             elif event.action == "backup.push":
                 remote = str(details.get("remote") or "")
                 pushes.setdefault(
-                    remote, {"at": ts, "ok": ok, "message": str(details.get("message") or "")}
+                    remote, {"at": ts, "ok": ok, "message": clean(details.get("message") or "")}
                 )
         good = [e for e in events if e.action == "backup.create" and e.outcome == "success"]
         newest_ok = good[0].ts.replace(tzinfo=UTC) if good else None
@@ -231,8 +239,10 @@ class BackupScreen:
             # The CLI or the timer holds the lock: not the owner's fault, so no 10-minute wait.
             self._started.pop(job.kind, None)
             job.ok, job.summary = False, exc.message
+        except ConfigurationError:
+            job.ok, job.summary = False, NO_RCLONE
         except EveError as exc:
-            job.ok, job.summary = False, exc.message
+            job.ok, job.summary = False, clean(exc.message)
         except Exception:
             logger.exception("backup job %s failed", job.kind)
             job.ok, job.summary = False, "unexpected error, see the server log"
@@ -251,15 +261,23 @@ class BackupScreen:
                 return True, backup.path.name
             try:
                 results = self.service.push(actor=job.actor)
-            except EveError as exc:
-                # rclone or its config missing: the archive is made, the copy is not.
+            except Exception as exc:
+                # rclone or its config missing, or rclone timed out: the archive is made, the
+                # copy is not. Recorded so every target shows the failure.
+                if isinstance(exc, ConfigurationError):
+                    message = NO_RCLONE
+                elif isinstance(exc, EveError):
+                    message = clean(exc.message)
+                else:
+                    logger.exception("backup push failed")
+                    message = "unexpected error, see the server log"
                 self.audit.record(
                     "backup.push",
                     "failure",
                     actor=job.actor,
-                    details={"remote": "*", "message": exc.message},
+                    details={"remote": "*", "message": message},
                 )
-                return False, f"{backup.path.name}: {exc.message}"
+                return False, f"{backup.path.name}: {message}"
             failed = [r.remote for r in results if not r.ok]
             return not failed, backup.path.name
 
@@ -286,7 +304,10 @@ class BackupScreen:
 
     def take_download(self, token: str, user_id: int) -> Path:
         """Use a token once; the same owner session only."""
-        offer = self._downloads.pop(token, None)
-        if offer is None or offer.expires <= self._clock() or offer.user_id != user_id:
+        offer = self._downloads.get(token)
+        if offer is None or offer.user_id != user_id:
+            raise NotFoundError("download link expired")
+        del self._downloads[token]
+        if offer.expires <= self._clock():
             raise NotFoundError("download link expired")
         return self.archive_path(offer.name)

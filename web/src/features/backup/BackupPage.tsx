@@ -125,6 +125,8 @@ export function BackupPage() {
       setNotice(t('backup.downloadStarted'));
       const link = document.createElement('a');
       link.href = offer.url;
+      // Saved as a file: an expired link never replaces the app with an error page.
+      link.download = name;
       link.rel = 'noopener';
       document.body.appendChild(link);
       link.click();

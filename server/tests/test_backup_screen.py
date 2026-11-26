@@ -234,6 +234,9 @@ def test_push_without_rclone_config_keeps_the_archive(
     assert body["rclone_config"] is False
     assert body["targets"][0]["provider"] == "unknown"
     assert body["targets"][0]["last_push"]["ok"] is False
+    # No server path reaches the screen (independent review 26/11).
+    assert "rclone.conf) is missing" in body["last_jobs"]["backup"]["summary"]
+    assert str(settings.resolved_rclone_config.parent) not in str(body)
 
 
 def test_download_needs_a_code_and_a_one_time_link(
@@ -257,8 +260,10 @@ def test_download_needs_a_code_and_a_one_time_link(
     assert "attachment" in got.headers["content-disposition"]
     assert got.headers["cache-control"] == "no-store"
     assert api.get(link).status_code == 404  # used once
-    actions = [e.action for e in state.audit.recent()]
-    assert "backup.download" in actions
+    events = [(e.action, e.outcome) for e in state.audit.recent()]
+    assert ("backup.download_offer", "success") in events
+    assert ("backup.download", "success") in events  # served
+    assert ("backup.download", "failure") in events  # the second, refused use
 
 
 def test_download_link_is_bound_to_the_owner_and_expires(state: AppState) -> None:
@@ -270,6 +275,7 @@ def test_download_link_is_bound_to_the_owner_and_expires(state: AppState) -> Non
     token = screen.offer_download(backup.path.name, user_id=1)
     with pytest.raises(NotFoundError):
         screen.take_download(token, user_id=2)
+    assert screen.take_download(token, user_id=1) == backup.path.resolve()  # not used up
     token = screen.offer_download(backup.path.name, user_id=1)
     clock[0] += 61
     with pytest.raises(NotFoundError):

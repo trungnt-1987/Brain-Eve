@@ -333,6 +333,14 @@
   (cây Brain) và `c0001_core` (cây lõi mới). Xoá Brain, xuất/nhập .zip và mở thư mục có sẵn có ở
   2b-2.
 
+- Màn hình Sao lưu (M11, EVE-106): lần sao lưu gần nhất, lần chạy tiếp theo, kiểm tra khôi phục
+  gần nhất; nút Sao lưu ngay và Kiểm tra khôi phục (mỗi lúc một việc, mỗi nút 1 lần trong 10 phút,
+  dùng chung khoá với CLI và lịch); đích đám mây Chính / Dự phòng với nhận biết Google Drive hay
+  OneDrive; danh sách bản sao lưu và tải về cần mã TOTP (liên kết một lần, 60 giây). Synology hiện
+  "Đang phát triển". Biến mới `EVE_BACKUP_PRIMARY_REMOTE`, `EVE_BACKUP_STANDBY_REMOTE` (đích chính
+  lỗi thì đích dự phòng vẫn nhận), `EVE_BACKUP_SCHEDULE`; `eve-backup.timer` ghi rõ múi giờ
+  Asia/Ho_Chi_Minh. API `/api/backup`.
+
 ### Sửa lỗi
 
 - `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên
