@@ -416,6 +416,7 @@ function CatalogCard({
           <label>
             {t('connections.id')}
             <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value)} />
+            <small className="muted">{t('connections.idHint')}</small>
           </label>
           {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
           {error && (
@@ -553,6 +554,7 @@ function ServerForm({
             maxLength={24}
             onChange={(e) => setId(e.target.value)}
           />
+          <small className="muted">{t('connections.idHint')}</small>
         </label>
         <label>
           {t('connections.name')}

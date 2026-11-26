@@ -470,6 +470,7 @@
       "office": "Office"
     },
     "id": "Connection id (lowercase, digits, _)",
+    "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
     "name": "Display name",
     "transport": "Transport",
     "command": "Command",

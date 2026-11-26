@@ -470,6 +470,7 @@
       "office": "Văn phòng"
     },
     "id": "Mã kết nối (chữ thường, số, _)",
+    "idHint": "Tên nội bộ do anh đặt để phân biệt các kết nối, không phải mã lấy từ nhà cung cấp. Để nguyên nếu chỉ có một kết nối loại này.",
     "name": "Tên hiển thị",
     "transport": "Kiểu kết nối",
     "command": "Lệnh",
