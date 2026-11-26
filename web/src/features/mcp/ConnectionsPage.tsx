@@ -415,7 +415,7 @@ function CatalogCard({
           ))}
           <label>
             {t('connections.id')}
-            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value)} />
+            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value.toLowerCase())} />
             <small className="muted">{t('connections.idHint')}</small>
           </label>
           {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
@@ -552,7 +552,7 @@ function ServerForm({
             disabled={editing}
             pattern={ID_PATTERN}
             maxLength={24}
-            onChange={(e) => setId(e.target.value)}
+            onChange={(e) => setId(e.target.value.toLowerCase())}
           />
           <small className="muted">{t('connections.idHint')}</small>
         </label>
