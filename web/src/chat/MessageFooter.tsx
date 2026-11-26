@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The small line under an assistant message (model, tokens, status) and, for a failed answer,
-// the reason in words. Shared by the main chat and project chats.
+// The small line under an assistant message that did not finish (stopped, failed) and, for a
+// failed answer, the reason in words. Shared by the main chat and project chats. Model and token
+// counts are not shown per answer (review C3, 26/11): the token ring under the chat box has the total.
 import { useTranslation } from 'react-i18next';
 
 import type { ChatMessage } from '../api';
@@ -21,16 +22,9 @@ export function MessageError({ message }: { message: ChatMessage }) {
   );
 }
 
-/** Model, token count and status, leaving out the parts that are empty. */
+/** The status of an answer that did not finish; nothing for a complete one. */
 export function MessageFooter({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
-  const parts: string[] = [];
-  if (message.model) parts.push(message.model);
-  if (message.input_tokens || message.output_tokens) {
-    const estimated = message.tokens_estimated ? ` (${t('chat.estimated')})` : '';
-    parts.push(`${message.input_tokens}+${message.output_tokens} tokens${estimated}`);
-  }
-  if (message.status !== 'complete') parts.push(t(`chat.status.${message.status}`));
-  if (parts.length === 0) return null;
-  return <footer className="muted">{parts.join(' · ')}</footer>;
+  if (message.status === 'complete') return null;
+  return <footer className="muted">{t(`chat.status.${message.status}`)}</footer>;
 }

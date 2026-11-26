@@ -77,7 +77,7 @@ class AppState:
         runtime = ContextRuntime(brain_context, evidence)
         registry = EngineRegistry(settings, secrets)
         chat = ChatService(
-            db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
+            db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
         return cls(
             settings=settings,

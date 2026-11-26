@@ -7,13 +7,16 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
 * client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
-  chat inside a project (EVE-095);
+  chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
+  deletes that question and everything after it first: edit a question (M9 PR4);
+  ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
+  used by engines that take one and ignored by the others (M9 PR4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
 * server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
-  ``tool_result``, ``sources`` (project documents used), ``memory_saved`` (Eve saved a
-  project memory), ``done``, ``error``.
+  ``tool_result``, ``sources`` (project documents used), ``context`` (Second Brain notes
+  used: kind, path, title), ``memory_saved`` (Eve saved a project memory), ``done``, ``error``.
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ from eve.auth.routes import SessionDep, StateDep, cookie_name
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
-from eve.engines.base import CancelToken, EngineInfo
+from eve.engines.base import EFFORT_LEVELS, CancelToken, EngineInfo
 from eve.engines.ollama import OllamaEngine, recommend_hardware
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.state import AppState
@@ -62,11 +65,17 @@ class EngineOut(BaseModel):
     offline: bool
     configured: bool
     note: str | None
+    #: Model menu under the chat box, fastest first; always holds the default model.
+    models: list[str]
+    #: Whether the Effort slider applies to this engine.
+    effort: bool = False
 
     @classmethod
     def of(cls, info: EngineInfo) -> EngineOut:
         """Build from an :class:`EngineInfo`."""
-        return cls(**info.__dict__)
+        data = dict(info.__dict__)
+        data["models"] = list(info.models) or [info.default_model]
+        return cls(**data)
 
 
 class EnginesOut(BaseModel):
@@ -74,6 +83,8 @@ class EnginesOut(BaseModel):
 
     default: str
     engines: list[EngineOut]
+    #: Whether Eve may call tools in a chat at all (``EVE_CHAT_TOOLS_ENABLED``).
+    tools_enabled: bool
 
 
 class ConversationOut(BaseModel):
@@ -87,6 +98,10 @@ class ConversationOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     project_id: str | None = None
+    pinned: bool = False
+    archived: bool = False
+    #: An answer came in that the owner has not had on screen yet.
+    unread: bool = False
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -157,10 +172,13 @@ class ConversationCreate(BaseModel):
 
 
 class ConversationPatch(BaseModel):
-    """Rename, switch engine/model, or move into a project (``project_id``; ``null`` moves
-    the chat out of its project)."""
+    """Rename, pin, archive, mark read or unread, switch engine/model, or move into a project
+    (``project_id``; ``null`` moves the chat out of its project)."""
 
     title: str | None = Field(default=None, max_length=200)
+    pinned: bool | None = None
+    archived: bool | None = None
+    unread: bool | None = None
     engine: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
@@ -187,7 +205,9 @@ def list_engines(state: StateDep, _: SessionDep) -> EnginesOut:
     """Engines and whether each has its key or URL set."""
     infos = state.chat.registry.available()
     return EnginesOut(
-        default=state.settings.engine_default, engines=[EngineOut.of(i) for i in infos]
+        default=state.settings.engine_default,
+        engines=[EngineOut.of(i) for i in infos],
+        tools_enabled=state.settings.chat_tools_enabled,
     )
 
 
@@ -231,14 +251,17 @@ def list_conversations(
     offset: Annotated[int, Query(ge=0)] = 0,
     project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
     outside_projects: bool = False,
+    archived: bool = False,
 ) -> list[ConversationOut]:
-    """The owner's conversations, newest first; one project's with ``project_id``."""
+    """The owner's conversations, pinned then newest first; one project's with ``project_id``.
+    Archived chats are left out, and only they are listed with ``archived=true``."""
     rows = state.chat.conversations(
         info.user_id,
         limit=limit,
         offset=offset,
         project_id=project_id,
         outside_projects=outside_projects,
+        archived=archived,
     )
     return [ConversationOut.of(c) for c in rows]
 
@@ -268,7 +291,8 @@ def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) ->
 def patch_conversation(
     conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
 ) -> ConversationOut:
-    """Rename, change engine/model, or move into or out of a project."""
+    """Rename, pin, archive, mark read or unread, change engine/model, or move into or out of
+    a project."""
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
@@ -276,6 +300,9 @@ def patch_conversation(
         info.user_id,
         conversation_id,
         title=body.title,
+        pinned=body.pinned,
+        archived=body.archived,
+        unread=body.unread,
         engine=body.engine,
         model=body.model,
         **extra,
@@ -379,6 +406,10 @@ class _Socket:
         except ValueError:
             await self.error("bad_frame", "tool_mode must be off, readonly, safe or full")
             return
+        effort = frame.get("effort")
+        if effort is not None and effort not in EFFORT_LEVELS:
+            await self.error("bad_frame", "effort must be one of " + ", ".join(EFFORT_LEVELS))
+            return
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -391,6 +422,8 @@ class _Socket:
                 tool_mode=mode,
                 confirm=self.confirm,
                 project_id=_project_id(frame.get("project_id")),
+                replace_from=_message_id(frame.get("replace_from")),
+                effort=effort,
             ):
                 await self.send(event)
         except EveError as exc:
@@ -484,6 +517,11 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _message_id(value: object) -> int | None:
+    """A positive message id from a frame, or None; the service checks it belongs to the chat."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 def _opt_str(value: object, *, allow_empty: bool = False) -> str | None:

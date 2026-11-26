@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type ChatMessage, type Conversation, currentCsrfToken, listMessages } from '../../api';
+import { Markdown } from '../../chat/Markdown';
 import { MessageError, MessageFooter } from '../../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
@@ -404,7 +405,8 @@ export function ProjectChat({
         <div className="messages proj-messages" aria-live="polite">
           {messages.map((m) => (
             <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              {m.content && <div className="msg-text">{m.content}</div>}
+              {m.content &&
+                (m.role === 'assistant' ? <Markdown text={m.content} /> : <div className="msg-text">{m.content}</div>)}
               {m.role === 'assistant' && (
                 <>
                   <MessageError message={m} />
@@ -426,7 +428,7 @@ export function ProjectChat({
                   {tool.preview && <pre>{tool.preview}</pre>}
                 </details>
               ))}
-              <div className="msg-text">{pending.text || '…'}</div>
+              {pending.text ? <Markdown text={pending.text} /> : <div className="msg-text">…</div>}
               {renderSources(pending.sources)}
               {renderMemories(pending.memories)}
             </article>

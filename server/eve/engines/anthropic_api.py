@@ -28,6 +28,7 @@ from eve.engines.base import (
     Usage,
     UsageEvent,
 )
+from eve.engines.effort import claude_effort
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -73,6 +74,7 @@ class AnthropicEngine(Engine):
 
     id = "anthropic"
     label = "Anthropic API"
+    supports_effort = True
 
     def __init__(
         self,
@@ -106,6 +108,9 @@ class AnthropicEngine(Engine):
                 {"name": t.name, "description": t.description, "input_schema": t.parameters}
                 for t in request.tools
             ]
+        effort = claude_effort(model, request.effort)
+        if effort:
+            params["output_config"] = {"effort": effort}
         if self._use_fallbacks and model.startswith(FALLBACK_MODELS):
             params["betas"] = [FALLBACK_BETA]
             params["fallbacks"] = "default"

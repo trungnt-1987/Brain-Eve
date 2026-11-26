@@ -230,6 +230,9 @@ def test_rest_api(client: TestClient, state: AppState, owner_secret: str, fake: 
     engines = client.get("/api/engines").json()
     assert engines["default"] == "anthropic"
     assert "fake" in [e["id"] for e in engines["engines"]]
+    by_id = {e["id"]: e for e in engines["engines"]}
+    # Only the Claude engines take a thinking level from the Effort slider (M9 PR4).
+    assert [k for k, e in by_id.items() if e["effort"]] == ["anthropic", "claude_code"]
     assert all("key" not in str(e).lower() or "secret set" in str(e) for e in engines["engines"])
 
     assert client.post("/api/chat/conversations", json={"engine": "fake"}).status_code == 403
@@ -311,6 +314,14 @@ def test_ws_chat_flow(
             if event["type"] in {"done", "error"}:
                 break
         assert [e["type"] for e in events] == ["start", "delta", "delta", "done"]
+        assert fake.requests[-1].effort is None
+        # The Effort slider's level reaches the engine; an unknown level is refused (M9 PR4).
+        ws.send_json({"type": "send", "text": "Kỹ hơn", "engine": "fake", "effort": "ultra"})
+        while ws.receive_json()["type"] not in {"done", "error"}:
+            pass
+        assert fake.requests[-1].effort == "ultra"
+        ws.send_json({"type": "send", "text": "x", "engine": "fake", "effort": "max"})
+        assert ws.receive_json()["code"] == "bad_frame"
         ws.send_json({"type": "send", "text": "", "engine": "fake"})
         assert ws.receive_json()["code"] == "invalid_chat"
         ws.send_text("x" * (state.settings.chat_max_message_chars * 4 + 5000))

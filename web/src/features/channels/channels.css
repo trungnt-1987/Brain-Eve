@@ -4,7 +4,7 @@
 .channels-page { display: grid; gap: 12px; }
 
 /* Tab bar: scrolls sideways on a phone instead of wrapping. */
-.ch-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.ch-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .ch-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 7px 12px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
 .ch-tab:hover { background: var(--surface-2); }

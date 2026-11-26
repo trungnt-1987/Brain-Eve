@@ -1,50 +1,116 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { Toolbox } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+// The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
+// middle with Markdown answers and message actions, and on the right what Eve is using. Both
+// side columns can be resized or hidden; on a phone they open over the conversation.
+import { Archive, Check, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import {
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import {
   type ChatMessage,
+  type ContextNote,
   type Conversation,
   currentCsrfToken,
   deleteConversation,
   type EngineInfo,
+  getConversation,
   listConversations,
   listEngines,
   listMessages,
   searchMessages,
   type SearchHit,
+  updateConversation,
 } from '../api';
-import { MessageError, MessageFooter } from '../chat/MessageFooter';
+import { saveNote } from '../brainApi';
+import { ChatList } from '../chat/ChatList';
+import { ComposerTools, contextTokens, DEFAULT_EFFORT, type Effort, isEffort } from '../chat/ComposerTools';
+import { ContextPanel } from '../chat/ContextPanel';
+import { exportChat } from '../chat/export';
+import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
+import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
+import { type LiveTool, MessageView } from '../chat/MessageView';
+import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
-
-interface ToolActivity {
-  id: string;
-  name: string;
-  status: string | null;
-  preview: string;
-}
+import { useColumns } from '../chat/useColumns';
+import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
+import { EveSymbol } from '../shell/Logo';
+import '../chat/chat.css';
 
 interface Pending {
   text: string;
   compacting: boolean;
-  tools: ToolActivity[];
+  tools: LiveTool[];
+  context: ContextNote[];
+  startedAt: string;
 }
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
+type Panel = 'list' | 'side' | null;
 
-const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 
-/** Chat with streaming answers, engine picker, history and full-text search (EVE-022/023). */
+const SCOPE_KEY = 'eve.chat.scope';
+const EFFORT_KEY = 'eve.chat.effort';
+
+/** The Effort slider's last level in this browser; Medium (Recommended) when nothing is stored. */
+function savedEffort(): Effort {
+  try {
+    const stored = localStorage.getItem(EFFORT_KEY);
+    return isEffort(stored) ? stored : DEFAULT_EFFORT;
+  } catch {
+    return DEFAULT_EFFORT;
+  }
+}
+
+/** The project menu's last choice in this browser; every chat when nothing is stored. */
+function savedScope(): ChatScope {
+  try {
+    return localStorage.getItem(SCOPE_KEY) || 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
+
+function newPending(): Pending {
+  return { text: '', compacting: false, tools: [], context: [], startedAt: new Date().toISOString() };
+}
+
 export function ChatPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
   const location = useLocation();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  /** Engine for new chats, from the server (ticked in the model list). */
+  const [defaultEngine, setDefaultEngine] = useState('');
+  const [toolsEnabled, setToolsEnabled] = useState(false);
+  /** Model picked in the model menu; '' means the engine's default model. */
+  const [model, setModel] = useState('');
+  const [effort, setEffort] = useState<Effort>(savedEffort);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  /** Archived chats of the chosen scope, listed in their own view. */
+  const [archivedChats, setArchivedChats] = useState<Conversation[]>([]);
+  const [archivedView, setArchivedView] = useState(false);
+  /** The open chat the owner marked unread keeps its dot until it is opened again. */
+  const [heldUnread, setHeldUnread] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [scope, setScope] = useState<ChatScope>(savedScope);
+  /** The open chat, kept when it is not in the list (another project, or a search hit). */
+  const [opened, setOpened] = useState<Conversation | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // A question typed on the Overview arrives as the draft; the owner still presses Send.
@@ -59,8 +125,13 @@ export function ChatPage() {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [toolMode, setToolMode] = useState<ToolMode>('safe');
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const { columns, change, handle } = useColumns();
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
+  const scopeRef = useRef<ChatScope>(scope);
+  const heldRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
@@ -80,32 +151,98 @@ export function ChatPage() {
     activeRef.current = activeId;
   }, [activeId]);
 
-  const refreshConversations = useCallback(async () => {
+  useEffect(() => {
+    heldRef.current = heldUnread;
+  }, [heldUnread]);
+
+  const refreshChats = useCallback(async () => {
     try {
-      setConversations(await listConversations());
+      const rows = await listConversations(scopeRef.current);
+      setChats(rows);
+      setNow(new Date());
     } catch {
       // keep the old list; the next action will show an error if the server is down
     }
   }, []);
 
-  const openConversation = useCallback(async (conversation: Conversation | null) => {
-    setActiveId(conversation?.id ?? null);
+  const refreshArchived = useCallback(async () => {
+    try {
+      setArchivedChats(await listConversations(scopeRef.current, true));
+    } catch {
+      // keep the old list
+    }
+  }, []);
+
+  /** An answer that finished in the chat on screen is read at once (its dot never shows). */
+  const seen = useCallback(
+    (conversationId: string) => {
+      if (conversationId !== activeRef.current || heldRef.current === conversationId) {
+        void refreshChats();
+        return;
+      }
+      void updateConversation(conversationId, { unread: false })
+        .catch(() => undefined)
+        .finally(() => void refreshChats());
+    },
+    [refreshChats],
+  );
+
+  const refreshProjects = useCallback(async (): Promise<Project[] | null> => {
+    try {
+      const rows = await listProjects('active');
+      setProjects(rows);
+      return rows;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const openChat = useCallback(async (chat: Conversation | null) => {
+    setActiveId(chat?.id ?? null);
+    setOpened(chat);
     setError(null);
     setHits(null);
-    if (!conversation) {
+    setQuery('');
+    setRenaming(null);
+    setPanel(null);
+    setHeldUnread(null);
+    if (!chat) {
       setMessages([]);
+      composer.current?.focus();
       return;
     }
-    setEngine(conversation.engine);
-    setMessages(await listMessages(conversation.id));
+    if (chat.unread) {
+      // Opening a chat reads it; the dot goes at once, the server follows.
+      setChats((rows) => rows.map((c) => (c.id === chat.id ? { ...c, unread: false } : c)));
+      void updateConversation(chat.id, { unread: false }).catch(() => undefined);
+    }
+    setEngine(chat.engine);
+    setModel(chat.model ?? '');
+    setMessages(await listMessages(chat.id));
+  }, []);
+
+  const reload = useCallback((conversationId: string) => {
+    void listMessages(conversationId).then((rows) => {
+      if (activeRef.current === conversationId) setMessages(rows);
+    });
   }, []);
 
   const handleEvent = useCallback(
     (event: ServerEvent) => {
       switch (event.type) {
         case 'start':
+          // a new chat may have joined a project: its count in the project menu changes
+          if (!activeRef.current) void refreshProjects();
           setActiveId(event.conversation_id);
-          setPending({ text: '', compacting: false, tools: [] });
+          // The question sent a moment ago gets its real id, so it can be edited at once.
+          setMessages((rows) =>
+            rows.map((m) => (m.id < 0 && m.role === 'user' ? { ...m, id: event.user_message_id } : m)),
+          );
+          setPending((p) => p ?? newPending());
+          void refreshChats();
+          break;
+        case 'context':
+          setPending((p) => (p ? { ...p, context: event.items } : p));
           break;
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
@@ -145,28 +282,23 @@ export function ChatPage() {
         case 'done':
           setPending(null);
           setConfirming(null);
-          void listMessages(event.conversation_id).then((rows) => {
-            if (activeRef.current === event.conversation_id) setMessages(rows);
-          });
-          void refreshConversations();
+          reload(event.conversation_id);
+          seen(event.conversation_id);
           break;
         case 'error':
           setPending(null);
           setConfirming(null);
           setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
           if (activeRef.current) {
-            const id = activeRef.current;
-            void listMessages(id).then((rows) => {
-              if (activeRef.current === id) setMessages(rows);
-            });
-          }
-          void refreshConversations();
+            reload(activeRef.current);
+            seen(activeRef.current);
+          } else void refreshChats();
           break;
         default:
           break;
       }
     },
-    [refreshConversations, t],
+    [refreshChats, refreshProjects, reload, seen, t],
   );
 
   useEffect(() => {
@@ -175,14 +307,19 @@ export function ChatPage() {
       .then((list) => {
         if (!active) return;
         setEngines(list.engines);
+        setDefaultEngine(list.default);
+        setToolsEnabled(list.tools_enabled ?? true);
         setEngine((current) => current || list.default);
       })
       .catch(() => undefined);
-    listConversations()
+    listConversations(scopeRef.current)
       .then((rows) => {
-        if (active) setConversations(rows);
+        if (!active) return;
+        setChats(rows);
+        setNow(new Date());
       })
       .catch(() => undefined);
+    void refreshArchived();
     const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
       if (active) setConnection(state);
     });
@@ -192,32 +329,87 @@ export function ChatPage() {
       active = false;
       client.close();
     };
-  }, [handleEvent, refreshConversations]);
+  }, [handleEvent, refreshArchived, refreshChats]);
+
+  // Projects for the menu; a remembered project that is gone (trash, archive) falls back to all.
+  useEffect(() => {
+    let active = true;
+    listProjects('active')
+      .then((rows) => {
+        if (!active) return;
+        setProjects(rows);
+        const current = scopeRef.current;
+        if (current !== 'all' && current !== 'none' && !rows.some((p) => p.id === current)) {
+          scopeRef.current = 'all';
+          setScope('all');
+          void refreshChats();
+          void refreshArchived();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [refreshArchived, refreshChats]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages, pending]);
 
-  function send(event?: FormEvent) {
-    event?.preventDefault();
-    const text = draft.trim();
-    if (!text || pending) return;
+  // Alt+N starts a new chat (Ctrl+N belongs to the browser and cannot be taken over).
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyN') {
+        event.preventDefault();
+        void openChat(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openChat]);
+
+  /** The open chat, from the list or as it was opened. */
+  function currentChat(): Conversation | null {
+    return (
+      chats.find((c) => c.id === activeId) ??
+      archivedChats.find((c) => c.id === activeId) ??
+      (opened && opened.id === activeId ? opened : null)
+    );
+  }
+
+  /** The project a new chat joins: the one chosen in the project menu. */
+  const scopeProject = projects.find((p) => p.id === scope) ?? null;
+
+  /** Send a question; with ``replaceFrom`` it replaces that question and what came after. */
+  function sendText(raw: string, replaceFrom?: number): boolean {
+    const text = raw.trim();
+    if (!text || pending) return false;
+    const current = engines.find((e) => e.id === engine);
+    const shown = currentChat();
+    const projectId = activeId ? shown?.project_id : scopeProject?.id;
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
+      project_id: activeId ? undefined : (scopeProject?.id ?? undefined),
       engine: engine || undefined,
-      tool_mode: toolMode,
+      // Only a non-default choice is stored; '' resets a chat that had one back to default.
+      model: model && model !== current?.default_model ? model : shown?.model ? '' : undefined,
+      // In a project the project's tool setting applies on the server (EVE-096).
+      tool_mode: projectId ? undefined : toolMode,
+      replace_from: replaceFrom,
+      // Only engines that take a thinking level get one (Claude engines for now).
+      effort: current?.effort ? effort : undefined,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
-      return;
+      return false;
     }
     setError(null);
-    setDraft('');
+    const sentAt = new Date();
     setMessages((rows) => [
-      ...rows,
+      ...(replaceFrom ? rows.filter((m) => m.id > 0 && m.id < replaceFrom) : rows),
       {
-        id: -Date.now(),
+        id: -sentAt.getTime(),
         role: 'user',
         content: text,
         engine: null,
@@ -226,14 +418,21 @@ export function ChatPage() {
         output_tokens: 0,
         tokens_estimated: false,
         status: 'complete',
-        created_at: new Date().toISOString(),
+        created_at: sentAt.toISOString(),
       },
     ]);
-    setPending({ text: '', compacting: false, tools: [] });
+    setPending(newPending());
+    return true;
+  }
+
+  function send(event?: FormEvent) {
+    event?.preventDefault();
+    if (sendText(draft)) setDraft('');
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
       send();
     }
   }
@@ -247,13 +446,179 @@ export function ChatPage() {
     setHits(await searchMessages(query.trim()));
   }
 
-  async function remove(conversation: Conversation) {
-    if (!window.confirm(t('chat.confirmDelete', { title: conversation.title || t('chat.untitled') }))) {
-      return;
+  /** Project chats open here too, since the project menu lists them (feedback 26/11). */
+  async function openHit(hit: SearchHit) {
+    const found =
+      chats.find((c) => c.id === hit.conversation_id) ??
+      (await getConversation(hit.conversation_id).catch(() => null));
+    if (found) await openChat(found);
+    else setError(t('chat.actionFailed'));
+  }
+
+  /** A project's own engine and model, when it has one, for the next new chat. */
+  function applyProjectEngine(project: Project | undefined) {
+    if (!project?.engine) return;
+    setEngine(project.engine);
+    setModel(project.model ?? '');
+  }
+
+  function chooseScope(next: ChatScope, known: Project[] = projects) {
+    scopeRef.current = next;
+    setScope(next);
+    try {
+      localStorage.setItem(SCOPE_KEY, next);
+    } catch {
+      // the choice then lasts until the page closes
     }
-    await deleteConversation(conversation.id);
-    if (activeId === conversation.id) await openConversation(null);
-    await refreshConversations();
+    void refreshChats();
+    void refreshArchived();
+    if (!activeId) applyProjectEngine(known.find((p) => p.id === next));
+  }
+
+  async function addProject(name: string): Promise<boolean> {
+    try {
+      const project = await createProject({ name });
+      const rows = (await refreshProjects()) ?? [...projects, project];
+      chooseScope(project.id, rows);
+      return true;
+    } catch {
+      setError(t('chat.scope.createFailed'));
+      return false;
+    }
+  }
+
+  async function move(target: Conversation, projectId: string | null) {
+    try {
+      const moved = await moveChat(target.id, projectId);
+      if (moved.id === activeId) setOpened(moved);
+      await Promise.all([refreshChats(), refreshProjects()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  /** Change a chat from its row menu or the header, then refresh both lists. */
+  async function patchChat(chat: Conversation, patch: Parameters<typeof updateConversation>[1]) {
+    try {
+      const updated = await updateConversation(chat.id, patch);
+      if (updated.id === activeId) setOpened(updated);
+      await Promise.all([refreshChats(), refreshArchived()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  async function togglePin(chat: Conversation) {
+    await patchChat(chat, { pinned: !chat.pinned });
+  }
+
+  async function remove(chat: Conversation) {
+    try {
+      await deleteConversation(chat.id);
+      if (activeId === chat.id) await openChat(null);
+      await Promise.all([refreshChats(), refreshArchived()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  async function moveToNewProject(chat: Conversation, name: string) {
+    try {
+      const project = await createProject({ name });
+      await refreshProjects();
+      await move(chat, project.id);
+    } catch {
+      setError(t('chat.scope.createFailed'));
+    }
+  }
+
+  async function exportOne(chat: Conversation) {
+    try {
+      const done = await exportChat(
+        chat,
+        {
+          untitled: t('chat.untitled'),
+          you: t('chat.you'),
+          exported: (when) => t('chat.menu.exportedAt', { when }),
+        },
+        locale,
+      );
+      if (!done) setError(t('chat.menu.exportEmpty'));
+    } catch {
+      setError(t('chat.menu.exportFailed'));
+    }
+  }
+
+  function rowAction(chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) {
+    switch (action.type) {
+      case 'pin':
+        void togglePin(chat);
+        break;
+      case 'move':
+        void move(chat, action.projectId);
+        break;
+      case 'newProject':
+        void moveToNewProject(chat, action.name);
+        break;
+      case 'export':
+        void exportOne(chat);
+        break;
+      case 'unread':
+        // Marking the chat on screen unread keeps its dot until it is opened again.
+        if (chat.id === activeId) setHeldUnread(chat.id);
+        void patchChat(chat, { unread: true });
+        break;
+      case 'read':
+        if (heldUnread === chat.id) setHeldUnread(null);
+        void patchChat(chat, { unread: false });
+        break;
+      case 'archive':
+        void patchChat(chat, { archived: true });
+        break;
+      case 'restore':
+        void patchChat(chat, { archived: false });
+        break;
+      case 'delete':
+        void remove(chat);
+        break;
+    }
+  }
+
+  function openArchived(open: boolean) {
+    setArchivedView(open);
+    setHits(null);
+    setQuery('');
+    if (open) void refreshArchived();
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const title = renaming?.trim();
+    setRenaming(null);
+    if (!activeId || !title) return;
+    try {
+      await updateConversation(activeId, { title });
+      await Promise.all([refreshChats(), refreshArchived()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  async function saveAsNote(message: ChatMessage): Promise<string | null> {
+    const title = currentChat()?.title || t('chat.untitled');
+    const path = notePathFor(title, new Date());
+    try {
+      await saveNote(
+        path,
+        `${message.content.trim()}\n`,
+        { title, source: 'chat', conversation: activeId ?? '' },
+        null,
+      );
+      return path;
+    } catch {
+      setError(t('chat.saveNoteFailed'));
+      return null;
+    }
   }
 
   function answer(approve: boolean, minutes = 0) {
@@ -262,198 +627,341 @@ export function ChatPage() {
     setConfirming(null);
   }
 
-  const selected = engines.find((e) => e.id === engine);
+  function togglePanel(which: 'list' | 'side') {
+    if (narrow()) {
+      setPanel((p) => (p === which ? null : which));
+      return;
+    }
+    change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
+  }
+
+  const chat = currentChat();
+  // The chat on screen counts as read, unless the owner marked it unread.
+  const readOnScreen = (rows: Conversation[]) =>
+    rows.map((c) => (c.unread && c.id === activeId && c.id !== heldUnread ? { ...c, unread: false } : c));
+  const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
+  const context = pending ? pending.context : latestContext(messages);
+  const tools = useMemo(() => toolsUsed(messages), [messages]);
+  const busy = pending !== null;
+  const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
+    columns.sideOpen ? ` 6px ${columns.side}px` : ''
+  }`;
 
   return (
-    <div className="chat">
-      <aside className="chat-side">
-        <button type="button" onClick={() => void openConversation(null)}>
-          {t('chat.new')}
-        </button>
-        <form className="search" role="search" onSubmit={(e) => void runSearch(e)}>
-          <label className="visually-hidden" htmlFor="chat-search">
-            {t('chat.search')}
-          </label>
-          <input
-            id="chat-search"
-            type="search"
-            placeholder={t('chat.search')}
-            value={query}
-            maxLength={200}
-            onChange={(e) => setQuery(e.target.value)}
+    <div
+      className="cx"
+      data-list={columns.listOpen ? 'open' : 'closed'}
+      data-side={columns.sideOpen ? 'open' : 'closed'}
+      data-panel={panel ?? undefined}
+      style={{ '--cx-cols': template } as CSSProperties}
+    >
+      <ChatList
+        chats={readOnScreen(archivedView ? archivedChats : chats)}
+        activeId={activeId}
+        hits={hits}
+        query={query}
+        now={now}
+        busy={busy}
+        onQuery={setQuery}
+        onSearch={(e) => void runSearch(e)}
+        onClearSearch={() => {
+          setHits(null);
+          setQuery('');
+        }}
+        onOpen={(c) => {
+          void openChat(c);
+          if (!c) applyProjectEngine(scopeProject ?? undefined);
+        }}
+        onOpenHit={(hit) => void openHit(hit)}
+        onAction={rowAction}
+        onRename={(c, title) => void patchChat(c, { title })}
+        scopeMenu={
+          <ProjectScope
+            projects={projects}
+            scope={scope}
+            disabled={busy}
+            onScope={(next) => chooseScope(next)}
+            onCreate={addProject}
+            onOpenProject={(id) => void navigate(`/projects/${id}`)}
           />
-        </form>
-        {hits ? (
-          <ul className="hits" aria-label={t('chat.results')}>
-            {hits.length === 0 && <li className="muted">{t('chat.noResults')}</li>}
-            {hits.map((hit) => (
-              <li key={hit.message_id}>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    if (hit.project_id) {
-                      // project chats open on their project's page (EVE-096)
-                      void navigate(`/projects/${hit.project_id}?c=${hit.conversation_id}`);
-                      return;
-                    }
-                    const conversation = conversations.find((c) => c.id === hit.conversation_id);
-                    if (conversation) void openConversation(conversation);
-                  }}
-                >
-                  <strong>{hit.conversation_title || t('chat.untitled')}</strong>
-                  <span>
-                    {hit.snippet.map((part, i) =>
-                      part.match ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <ul className="conversations" aria-label={t('chat.history')}>
-            {conversations.map((c) => (
-              <li key={c.id} className={c.id === activeId ? 'active' : undefined}>
-                <button type="button" className="link" onClick={() => void openConversation(c)}>
-                  {c.title || t('chat.untitled')}
-                </button>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={t('chat.delete')}
-                  onClick={() => void remove(c)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+        }
+        projects={projects}
+        showProject={scope === 'all'}
+        emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
+        archivedView={archivedView}
+        archivedCount={archivedChats.length}
+        onArchivedView={openArchived}
+      />
+      <div
+        className="cx-resize cx-resize-list"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('chat.resizeList')}
+        aria-valuemin={200}
+        aria-valuemax={420}
+        aria-valuenow={columns.list}
+        tabIndex={0}
+        {...handle('list')}
+      />
 
-      <section className="chat-main" aria-label={t('chat.title')}>
-        <div className="chat-toolbar">
-          <label>
-            {t('chat.engine')}
-            <select value={engine} onChange={(e) => setEngine(e.target.value)} disabled={!!pending}>
-              {engines.map((e) => (
-                <option key={e.id} value={e.id} disabled={!e.configured}>
-                  {e.label}
-                  {e.configured ? '' : ` (${t('chat.notConfigured')})`}
-                </option>
-              ))}
-            </select>
-          </label>
-          {selected && <span className="muted">{selected.default_model}</span>}
-          <label>
-            {t('chat.toolMode')}
-            <select
-              value={toolMode}
-              onChange={(e) => setToolMode(e.target.value as ToolMode)}
-              disabled={!!pending}
+      <section className="cx-main" aria-label={t('chat.title')}>
+        <div className="cx-head">
+          <button
+            type="button"
+            className="cx-icon"
+            onClick={() => togglePanel('list')}
+            aria-label={t('chat.toggleList')}
+            title={t('chat.toggleList')}
+          >
+            <PanelLeft aria-hidden="true" />
+          </button>
+          {renaming !== null ? (
+            <form className="cx-rename" onSubmit={(e) => void rename(e)}>
+              <label className="visually-hidden" htmlFor="cx-rename">
+                {t('chat.renameLabel')}
+              </label>
+              <input
+                id="cx-rename"
+                value={renaming}
+                maxLength={200}
+                autoFocus
+                onChange={(e) => setRenaming(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setRenaming(null);
+                }}
+              />
+              <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
+                <Check aria-hidden="true" />
+              </button>
+              <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
+                <X aria-hidden="true" />
+              </button>
+            </form>
+          ) : (
+            <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
+          )}
+          {chatProject && renaming === null && (
+            <button
+              type="button"
+              className="cx-proj-chip"
+              onClick={() => void navigate(`/projects/${chatProject.id}`)}
+              title={t('chat.projectOf', { name: chatProject.name })}
             >
-              {TOOL_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(`chat.toolModes.${mode}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Link to="/tools" className="chat-tools-link" title={t('tools.manage')} aria-label={t('tools.manage')}>
-            <Toolbox aria-hidden="true" />
-          </Link>
-          <span className={`status status-${connection}`} role="status">
+              <Folder aria-hidden="true" />
+              <span>{chatProject.name}</span>
+            </button>
+          )}
+          {chat?.archived && renaming === null && (
+            <span className="cx-arch-chip">
+              <Archive aria-hidden="true" />
+              <span>{t('chat.archived.chip')}</span>
+              <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
+                {t('chat.menu.restore')}
+              </button>
+            </span>
+          )}
+          {chat && renaming === null && (
+            <>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => setRenaming(chat.title)}
+                aria-label={t('chat.rename')}
+                title={t('chat.rename')}
+              >
+                <Pencil aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => void togglePin(chat)}
+                aria-pressed={chat.pinned ? 'true' : 'false'}
+                aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+              >
+                {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+              </button>
+            </>
+          )}
+          {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
+              when connected it stays for screen readers only. */}
+          <span
+            className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
+            role="status"
+          >
             {t(`chat.connection.${connection}`)}
           </span>
+          <button
+            type="button"
+            className="cx-icon"
+            onClick={() => togglePanel('side')}
+            aria-label={t('chat.toggleSide')}
+            title={t('chat.toggleSide')}
+          >
+            <PanelRight aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="messages" aria-live="polite">
-          {messages.length === 0 && !pending && <p className="muted">{t('chat.empty')}</p>}
-          {messages.map((m) => (
-            <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              {m.content && <div className="msg-text">{m.content}</div>}
-              {m.role === 'assistant' && (
-                <>
-                  <MessageError message={m} />
-                  <MessageFooter message={m} />
-                </>
+        <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
+          {messages.length === 0 && !pending && (
+            <div className="cx-welcome">
+              <EveSymbol size={48} />
+              <p>{t('chat.empty')}</p>
+              {!activeId && scopeProject && (
+                <p className="cx-in-project">
+                  <Folder aria-hidden="true" />
+                  {t('chat.inProject', { name: scopeProject.name })}
+                </p>
               )}
-            </article>
+            </div>
+          )}
+          {messages.map((m) => (
+            <MessageView
+              key={m.id}
+              message={m}
+              locale={locale}
+              busy={busy}
+              onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
+              onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
+            />
           ))}
           {pending && (
-            <article className="msg msg-assistant msg-pending">
-              {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
-              {pending.tools.map((tool) => (
-                <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
-                  <summary>
-                    {t('chat.toolUsed', { name: tool.name })} ·{' '}
-                    {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
-                  </summary>
-                  {tool.preview && <pre>{tool.preview}</pre>}
-                </details>
-              ))}
-              <div className="msg-text">{pending.text || '…'}</div>
-            </article>
+            <MessageView
+              message={{
+                id: 0,
+                role: 'assistant',
+                content: pending.text,
+                engine: engine || null,
+                model: null,
+                input_tokens: 0,
+                output_tokens: 0,
+                tokens_estimated: false,
+                status: 'complete',
+                created_at: pending.startedAt,
+              }}
+              live={{ tools: pending.tools, compacting: pending.compacting, context: pending.context }}
+              locale={locale}
+              busy
+            />
+          )}
+          {confirming && (
+            <div className="cx-confirm" role="alertdialog" aria-labelledby="confirm-title">
+              <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
+              <p>{confirming.description}</p>
+              <p className="muted">
+                {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+              </p>
+              <pre>{confirming.arguments}</pre>
+              <div className="cx-confirm-actions">
+                <button type="button" className="cx-primary" onClick={() => answer(true)}>
+                  {t('chat.confirm.once')}
+                </button>
+                {confirming.max_minutes > 0 && (
+                  <button type="button" className="cx-ghost" onClick={() => answer(true, confirming.max_minutes)}>
+                    {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+                  </button>
+                )}
+                <button type="button" className="cx-ghost" onClick={() => answer(false)}>
+                  {t('chat.confirm.deny')}
+                </button>
+              </div>
+            </div>
           )}
           <div ref={bottom} />
         </div>
 
-        {confirming && (
-          <div className="confirm" role="alertdialog" aria-labelledby="confirm-title">
-            <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
-            <p>{confirming.description}</p>
-            <p className="muted">
-              {confirming.source} · {t(`tools.levels.${confirming.level}`)}
-            </p>
-            <pre>{confirming.arguments}</pre>
-            <div className="confirm-actions">
-              <button type="button" onClick={() => answer(true)}>
-                {t('chat.confirm.once')}
-              </button>
-              {confirming.max_minutes > 0 && (
-                <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
-                  {t('chat.confirm.minutes', { count: confirming.max_minutes })}
-                </button>
-              )}
-              <button type="button" onClick={() => answer(false)}>
-                {t('chat.confirm.deny')}
-              </button>
-            </div>
-          </div>
-        )}
-
         {error && (
-          <p className="error" role="alert">
+          <p className="error cx-error" role="alert">
             {error}
           </p>
         )}
 
-        <form className="composer" onSubmit={send}>
-          <label className="visually-hidden" htmlFor="chat-input">
-            {t('chat.input')}
-          </label>
-          <textarea
-            ref={composer}
-            id="chat-input"
-            rows={3}
-            value={draft}
-            maxLength={32000}
-            placeholder={t('chat.input')}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKey}
+        <form className="cx-composer" onSubmit={send}>
+          <div className="cx-composer-box">
+            <label className="visually-hidden" htmlFor="chat-input">
+              {t('chat.input')}
+            </label>
+            <textarea
+              ref={composer}
+              id="chat-input"
+              rows={3}
+              value={draft}
+              maxLength={32000}
+              placeholder={t('chat.input')}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onKey}
+            />
+            {pending ? (
+              <button
+                type="button"
+                className="cx-send cx-send-stop"
+                onClick={() => socket.current?.cancel()}
+                aria-label={t('chat.stop')}
+                title={t('chat.stop')}
+              >
+                <Square aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="cx-send"
+                disabled={!draft.trim() || connection !== 'open'}
+                aria-label={t('chat.send')}
+                title={`${t('chat.send')} (Enter)`}
+              >
+                <Send aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <ComposerTools
+            engines={engines}
+            defaultEngine={defaultEngine}
+            engine={engine}
+            model={model}
+            onPick={(id, chosen) => {
+              setEngine(id);
+              setModel(chosen);
+            }}
+            effort={effort}
+            onEffort={(level) => {
+              setEffort(level);
+              try {
+                localStorage.setItem(EFFORT_KEY, level);
+              } catch {
+                // the level then lasts until the page closes
+              }
+            }}
+            used={contextTokens(messages)}
+            disabled={busy}
+            locale={locale}
           />
-          {pending ? (
-            <button type="button" onClick={() => socket.current?.cancel()}>
-              {t('chat.stop')}
-            </button>
-          ) : (
-            <button type="submit" disabled={!draft.trim() || connection !== 'open'}>
-              {t('chat.send')}
-            </button>
-          )}
         </form>
       </section>
+
+      <div
+        className="cx-resize cx-resize-side"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('chat.resizeSide')}
+        aria-valuemin={220}
+        aria-valuemax={420}
+        aria-valuenow={columns.side}
+        tabIndex={0}
+        {...handle('side')}
+      />
+      <ContextPanel
+        chat={chat}
+        context={context}
+        tools={tools}
+        toolMode={toolMode}
+        onToolMode={setToolMode}
+        toolsEnabled={toolsEnabled}
+        engine={engines.find((e) => e.id === (chat?.engine ?? engine))}
+        messageCount={messages.filter((m) => m.id > 0).length}
+        busy={busy}
+        locale={locale}
+      />
+      {panel && <button type="button" className="cx-scrim" aria-label={t('chat.closePanel')} onClick={() => setPanel(null)} />}
     </div>
   );
 }

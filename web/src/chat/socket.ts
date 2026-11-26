@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
-import { notifyAuth } from '../api';
+import { type ContextNote, notifyAuth } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_engine: string }
@@ -35,6 +35,7 @@ export type ServerEvent =
       status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled';
       preview: string;
     }
+  | { type: 'context'; items: ContextNote[] }
   | {
       type: 'sources';
       sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
@@ -66,9 +67,15 @@ export interface SendFrame {
   text: string;
   conversation_id?: string;
   engine?: string;
+  /** Model chosen under the chat box; an empty string goes back to the engine's default. */
+  model?: string;
+  /** Thinking level of the Effort slider; only sent for engines that take one. */
+  effort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'ultra';
   tool_mode?: ToolMode;
   /** Start the new chat inside this project (ignored when conversation_id is set). */
   project_id?: string;
+  /** Delete this question of the chat and everything after it first (edit a question). */
+  replace_from?: number;
 }
 
 export function socketUrl(location: Location = window.location): string {

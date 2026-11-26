@@ -32,7 +32,8 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `EVE_TOOLS_DEFAULT_MODE` | `safe` | Chế độ khi client không gửi |
+| `EVE_CHAT_TOOLS_ENABLED` | `false` | Có cho Eve gọi công cụ khi trò chuyện không. Tắt từ 26/11/2026 theo quyết định của chủ dự án: mọi chế độ bên dưới coi như `off`, câu trả lời chỉ dựa trên ngữ cảnh Second Brain. Màn hình Công cụ vẫn dùng được để chuẩn bị |
+| `EVE_TOOLS_DEFAULT_MODE` | `safe` | Chế độ khi client không gửi (chỉ có tác dụng khi `EVE_CHAT_TOOLS_ENABLED=true`) |
 | `EVE_TOOL_TIMEOUT_SECONDS` | `60` | Thời gian tối đa một lần gọi |
 | `EVE_TOOL_CONFIRM_TIMEOUT_SECONDS` | `120` | Thời gian chờ chủ xác nhận |
 | `EVE_TOOL_GRANT_MAX_MINUTES` | `15` | Thời gian cho phép tối đa (0 = luôn hỏi từng lần) |

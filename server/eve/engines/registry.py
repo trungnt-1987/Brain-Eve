@@ -35,11 +35,17 @@ class _Spec:
     supports_tools: bool = True
     offline: bool = False
     note: str | None = None
+    #: Takes a thinking level from the Effort slider (Claude engines for now).
+    effort: bool = False
 
 
 SPECS: dict[str, _Spec] = {
     "anthropic": _Spec(
-        "Anthropic API", ANTHROPIC_KEY, 1_000_000, note=f"eve secret set {ANTHROPIC_KEY}"
+        "Anthropic API",
+        ANTHROPIC_KEY,
+        1_000_000,
+        note=f"eve secret set {ANTHROPIC_KEY}",
+        effort=True,
     ),
     "claude_code": _Spec(
         "Claude Code",
@@ -47,6 +53,7 @@ SPECS: dict[str, _Spec] = {
         1_000_000,
         supports_tools=False,
         note=f"eve secret set {CLAUDE_CODE_TOKEN} (or the Anthropic API key)",
+        effort=True,
     ),
     "openai": _Spec("OpenAI", OPENAI_KEY, 128_000, note=f"eve secret set {OPENAI_KEY}"),
     "openrouter": _Spec(
@@ -83,6 +90,8 @@ class EngineRegistry:
                     offline=spec.offline,
                     configured=self._configured(engine_id, names),
                     note=spec.note,
+                    models=self.models(engine_id),
+                    effort=spec.effort,
                 )
             )
         out.extend(f().info() for k, f in self._overrides.items() if k not in SPECS)
@@ -116,6 +125,23 @@ class EngineRegistry:
             "gemini": s.gemini_model,
             "ollama": s.ollama_model,
         }[engine_id]
+
+    def models(self, engine_id: str) -> tuple[str, ...]:
+        """Models offered for ``engine_id``, fastest first; the default is always included."""
+        s = self._settings
+        listed = {
+            "anthropic": s.anthropic_models,
+            "claude_code": s.claude_code_models,
+            "openai": s.openai_models,
+            "openrouter": s.openrouter_models,
+            "gemini": s.gemini_models,
+            "ollama": s.ollama_models,
+        }[engine_id]
+        default = self.default_model(engine_id)
+        out = list(dict.fromkeys(listed))
+        if default not in out:
+            out.append(default)
+        return tuple(out)
 
     def _context(self, engine_id: str) -> int:
         if engine_id == "ollama":

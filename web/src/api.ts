@@ -210,11 +210,17 @@ export interface EngineInfo {
   offline: boolean;
   configured: boolean;
   note: string | null;
+  /** Models for the model menu, fastest first (M9 PR4); always holds the default. */
+  models?: string[];
+  /** Whether the engine takes a thinking level from the Effort slider (M9 PR4). */
+  effort?: boolean;
 }
 
 export interface EngineList {
   default: string;
   engines: EngineInfo[];
+  /** Whether Eve may call tools in a chat at all (server switch, off since 26/11). */
+  tools_enabled?: boolean;
 }
 
 export interface Conversation {
@@ -225,8 +231,22 @@ export interface Conversation {
   has_summary: boolean;
   /** The project the chat belongs to (EVE-095), or null. */
   project_id?: string | null;
+  /** Pinned chats stay at the top of the list (M9 PR4). */
+  pinned?: boolean;
+  /** Archived chats leave the list but keep their messages (M9 PR4). */
+  archived?: boolean;
+  /** An answer came in that the owner has not had on screen yet (M9 PR4). */
+  unread?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** A Second Brain note the answer was given (memory or skill); never the note's text. */
+export interface ContextNote {
+  kind: 'memory' | 'skill';
+  path: string;
+  title: string;
+  learned: boolean;
 }
 
 export interface ChatMessage {
@@ -245,6 +265,10 @@ export interface ChatMessage {
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
     /** Failed answers: the error code, e.g. "engine_unavailable". */
     error?: string;
+    /** Second Brain notes the answer was given (M9 PR4). */
+    context?: ContextNote[];
+    /** Tools the answer used: names and outcomes only (M9 PR4). */
+    tools?: { name: string; status: string }[];
   } | null;
   created_at: string;
 }
@@ -263,21 +287,49 @@ export function listEngines(): Promise<EngineList> {
   return request<EngineList>('GET', '/api/engines');
 }
 
-/** Chats outside every project (project chats are listed on the project's page). */
-export function listConversations(): Promise<Conversation[]> {
-  return request<Conversation[]>('GET', '/api/chat/conversations?outside_projects=true');
+/**
+ * The owner's chats: ``all``, ``none`` (outside every project) or one project's (its id).
+ * The chat screen picks one in its project menu (feedback 26/11).
+ */
+/** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
+export function listConversations(scope = 'none', archived = false): Promise<Conversation[]> {
+  const query =
+    scope === 'all'
+      ? '?limit=100'
+      : scope === 'none'
+        ? '?limit=100&outside_projects=true'
+        : `?limit=100&project_id=${encodeURIComponent(scope)}`;
+  return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
 }
 
-export function listMessages(conversationId: string): Promise<ChatMessage[]> {
+export function getConversation(conversationId: string): Promise<Conversation> {
+  return request<Conversation>('GET', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
+}
+
+/** Messages in time order; ``page`` reads up to ``limit`` messages before ``beforeId``. */
+export function listMessages(
+  conversationId: string,
+  page?: { limit: number; beforeId?: number },
+): Promise<ChatMessage[]> {
+  const query = page
+    ? `?limit=${page.limit}${page.beforeId !== undefined ? `&before_id=${page.beforeId}` : ''}`
+    : '';
   return request<ChatMessage[]>(
     'GET',
-    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages${query}`,
   );
 }
 
 export function updateConversation(
   conversationId: string,
-  patch: { title?: string; engine?: string; model?: string },
+  patch: {
+    title?: string;
+    engine?: string;
+    model?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    unread?: boolean;
+  },
 ): Promise<Conversation> {
   return request<Conversation>(
     'PATCH',

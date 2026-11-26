@@ -31,6 +31,39 @@
   mã thẻ và cỡ đã biết), điện thoại xếp một cột. Trang tự làm mới mỗi phút bằng yêu cầu nền nên
   không cản khoá phiên. Danh sách ghi chú có thêm `modified_at`; kênh có thêm `poll_failures` (số
   lần lấy tin lỗi liên tiếp). Migration `0010_ui_layout`.
+- Trò chuyện (M9 PR4, EVE-088): ba cột kéo đổi độ rộng và ẩn từng cột (nhớ trên trình duyệt),
+  danh sách nhóm theo Đã ghim, Chưa đọc, Hôm nay, Hôm qua, 7 ngày, 30 ngày, Cũ hơn. Mỗi dòng có menu
+  "..." (cả chuột phải, nhấn giữ trên điện thoại; điện thoại hiện dạng tấm dưới đáy): Ghim lên đầu,
+  Chuyển vào dự án, Đổi tên ngay trên dòng, Xuất ra file .md (tạo trên trình duyệt), Đánh dấu chưa
+  đọc/đã đọc, Lưu trữ, Xoá (hỏi ngay trong menu, gợi ý Lưu trữ thay vì xoá hẳn). Hội thoại lưu trữ
+  rời danh sách, xem lại ở mục "Đã lưu trữ" cuối danh sách. Câu trả lời xong ở hội thoại không mở
+  trên màn hình thì có chấm Chưa đọc. `PATCH …` nhận `pinned`, `archived`, `unread`;
+  `GET /api/chat/conversations?archived=true` liệt kê hội thoại lưu trữ (migration `0011_chat_list`).
+  Nút "Brain chính" trên thanh trên rộng bằng nút "Cuộc trò chuyện mới". Câu trả lời
+  hiển thị Markdown an toàn (bảng, danh sách, code tô màu có nút chép; không hiện HTML thô, không
+  tải ảnh, link mở tab mới không gửi nguồn). Mỗi tin có Chép, Sửa câu hỏi (gửi lại, xoá các tin
+  sau), Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết Eve đang
+  dùng ghi chú, kỹ năng nào (sự kiện `context` mới); mục Công cụ (quyền công cụ, công cụ đã dùng)
+  chỉ hiện khi máy chủ bật công cụ trong trò chuyện. Tên model hiện khi rê chuột lên giờ của câu
+  trả lời; dưới câu trả lời chỉ ghi trạng thái khi bị dừng hoặc lỗi. Chấm kết nối chỉ hiện khi mất
+  kết nối. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
+  trong Dự án cũng hiển thị Markdown. Thêm thư viện react-markdown, remark-gfm, rehype-highlight
+  (MIT) và highlight.js (BSD-3-Clause, xem THIRD_PARTY_NOTICES.md).
+  Dưới ô nhập, góc phải, bố cục như mã nguồn mẫu: nút model (chấm xanh, tên model, ghim khi cuộc
+  trò chuyện có model riêng) mở danh sách có ô tìm, nhóm theo engine đã cấu hình (danh sách theo
+  `EVE_<ENGINE>_MODELS`, `GET /api/engines` có thêm `models`); nút Effort mở thanh trượt
+  Faster/Smarter 6 mức (Off, Light, Medium, High, Extra, Ultra; nhớ trên trình duyệt), gửi qua
+  `/ws/chat` trường `effort` và chỉ engine Claude (Anthropic API, Claude Code) dùng
+  (`GET /api/engines` có thêm `effort`); vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
+  cụ" không còn nằm trong hội thoại, chỉ hiện ở khung bên phải. Thanh cuộn mảnh, theo màu giao
+  diện sáng/tối.
+  Menu dự án trên danh sách trò chuyện: xem tất cả, chỉ cuộc trò chuyện chưa thuộc dự án, hoặc của
+  một dự án; nút tạo dự án ngay tại chỗ; mỗi dòng có menu chuyển vào dự án. Cuộc trò chuyện mới
+  tạo khi đang chọn một dự án sẽ thuộc dự án đó; trò chuyện của dự án mở được ngay ở trang Trò
+  chuyện (kể cả từ kết quả tìm kiếm).
+- Công tắc `EVE_CHAT_TOOLS_ENABLED`, mặc định tắt: Eve không gọi công cụ khi trò chuyện (web, kênh,
+  dự án) cho tới khi bật lại; khi tắt, khung bên phải ẩn mục Công cụ. `GET /api/engines` có thêm
+  `tools_enabled`.
 - Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang

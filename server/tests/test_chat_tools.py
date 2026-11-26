@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.auth import totp
+from eve.core.config import Settings
 from eve.engines.base import Role, ToolCall
 from eve.mcp.types import Level, Mode, Tool, ToolContext
 from eve.state import AppState
@@ -190,3 +191,26 @@ def test_channel_turn_marks_the_chat_untrusted(state: AppState, owner_id: int) -
         actor="trung", user_id=owner_id, conversation_id=channel[0]["conversation_id"]
     )
     assert state.tooling.hub.tainted(ctx)
+
+
+def test_server_switch_turns_every_tool_off(state: AppState, owner_id: int) -> None:
+    """EVE_CHAT_TOOLS_ENABLED=false (the default since 26/11) beats any mode a chat asks for."""
+    assert Settings().chat_tools_enabled is False
+    state.settings = state.settings.model_copy(update={"chat_tools_enabled": False})
+    state.chat._settings = state.settings
+    calls: list[dict[str, Any]] = []
+    register(state, "danger", Level.FULL, calls)
+    engine = FakeEngine(tool=ToolCall("t1", "danger", {}))
+    state.chat.registry.override("fake", lambda: engine)
+    reply(state, owner_id, "hi", engine="fake", tool_mode=Mode.FULL)
+    assert engine.requests[0].tools == ()
+    assert calls == []
+
+
+def test_engines_say_whether_tools_are_on(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    login(client, owner_secret)
+    assert client.get("/api/engines").json()["tools_enabled"] is True
+    state.settings = state.settings.model_copy(update={"chat_tools_enabled": False})
+    assert client.get("/api/engines").json()["tools_enabled"] is False

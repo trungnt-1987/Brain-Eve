@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from eve.chat.service import ContextUsed
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
@@ -82,9 +83,18 @@ def test_note_lifecycle(client: TestClient, owner_secret: str, state: AppState) 
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None
-    assert hook("anything") == ""
+    empty = hook("anything")
+    assert isinstance(empty, ContextUsed)
+    assert empty.text == ""
+    assert empty.items == []
     state.brain.init()
     state.brain.write("memory/me.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
-    block = hook("xin chào")
-    assert block.startswith("\n\n## Ký ức (memory)")
-    assert "Gọi chủ là anh." in block
+    used = hook("xin chào")
+    assert isinstance(used, ContextUsed)
+    assert used.text.startswith("\n\n## Ký ức (memory)")
+    assert "Gọi chủ là anh." in used.text
+    # The chat learns which notes were used, never their text.
+    assert [(i["kind"], i["path"], i["learned"]) for i in used.items] == [
+        ("memory", "memory/me.md", False)
+    ]
+    assert set(used.items[0]) == {"kind", "path", "title", "learned"}

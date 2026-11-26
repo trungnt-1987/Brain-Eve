@@ -24,8 +24,11 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
-  await chat.getByRole('link', { name: 'Manage tools' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible();
+  // Tool calls in chat are off on the server, so the chat panel has no Tools section.
+  await expect(
+    page.getByRole('complementary', { name: 'About this chat' }).getByRole('link', { name: 'Manage tools' }),
+  ).toHaveCount(0);
+  await goTo(page, 'Tools');
   await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('switch', { name: 'Enable web_fetch' })).toBeVisible();
   await expectAccessibleBasics(page);
