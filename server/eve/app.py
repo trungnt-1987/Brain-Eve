@@ -63,6 +63,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         yield
         for poller in pollers:
             poller.cancel()
+        state.channels.cancel_pending()
         purger.cancel()
         state.jobs.shutdown()
         mcp_refresh.cancel()

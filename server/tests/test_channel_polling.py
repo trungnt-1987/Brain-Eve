@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from eve.channels.service import PAIRED_TEXT, POLL_IDLE_SECONDS, PollState
+from eve.channels.service import PAIRED_TEXT, POLL_IDLE_SECONDS, POLL_MIN_SECONDS, PollState
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.test_channels import Recorder, set_secrets
@@ -120,7 +120,8 @@ def test_telegram_pairs_and_answers_through_polling(state: AppState, platform: P
     async def run() -> None:
         assert await state.channels.poll_once("telegram", poll) == 0.0
         await settle(state)
-        assert await state.channels.poll_once("telegram", poll) == 0.0
+        # Empty and instant: a short pause instead of calling again at once (review L3).
+        assert await state.channels.poll_once("telegram", poll) == POLL_MIN_SECONDS
 
     asyncio.run(run())
     # Webhook removed once, then two polls; the second confirms update 7.
@@ -170,12 +171,22 @@ def test_failures_back_off_and_are_audited_once(state: AppState, platform: Platf
     platform.recorder.handler = lambda _: httpx.Response(401, json={"ok": False})
     poll = PollState()
     first = asyncio.run(state.channels.poll_once("telegram", poll))
-    second = asyncio.run(state.channels.poll_once("telegram", poll))
-    assert 0 < first < second <= 60
-    assert audit_actions(state).count("channel.poll") == 1
-    assert poll.mark is None
+    assert poll.mark is None  # deleteWebhook itself failed
     platform.recorder.handler = Platform()._answer
-    assert asyncio.run(state.channels.poll_once("telegram", poll)) == 0.0
+    asyncio.run(state.channels.poll_once("telegram", poll))
+    assert poll.mark is not None
+    platform.recorder.handler = lambda _: httpx.Response(401, json={"ok": False})
+    second = asyncio.run(state.channels.poll_once("telegram", poll))
+    third = asyncio.run(state.channels.poll_once("telegram", poll))
+    assert 0 < first <= second < third <= 60
+    # A short outage keeps the started session (no drop of pending messages) ...
+    assert poll.mark is not None
+    asyncio.run(state.channels.poll_once("telegram", poll))
+    # ... a longer one removes the webhook again on recovery.
+    assert poll.mark is None
+    assert audit_actions(state).count("channel.poll") == 2  # once per failure streak
+    platform.recorder.handler = Platform()._answer
+    assert asyncio.run(state.channels.poll_once("telegram", poll)) == POLL_MIN_SECONDS
     assert poll.failures == 0
     # The token never shows in what the audit kept.
     with state.db.session() as session:
@@ -197,7 +208,7 @@ def test_zalo_bot_polling_shapes_and_repeats(state: AppState, platform: Platform
 
     async def run() -> None:
         for _ in range(5):
-            assert await state.channels.poll_once("zalo_bot", poll) == 0.0
+            assert await state.channels.poll_once("zalo_bot", poll) in (0.0, POLL_MIN_SECONDS)
         await settle(state)
 
     asyncio.run(run())
@@ -216,3 +227,39 @@ def test_zalo_bot_group_and_bot_messages_are_ignored(state: AppState, platform: 
     bot["message"]["from"]["is_bot"] = True
     assert adapter._parse_update(group) == []  # type: ignore[attr-defined]
     assert adapter._parse_update(bot) == []  # type: ignore[attr-defined]
+
+
+def test_webhook_route_is_closed_while_polling(
+    state: AppState, platform: Platform, client: Any
+) -> None:
+    """Review L1: an old webhook secret must not inject messages once the channel polls."""
+    set_secrets(state, "telegram", bot_token="123:abc", webhook_secret="s3cret-value")
+    path = state.channels.set_enabled("telegram", True, actor="t").webhook_path
+    response = client.post(
+        path,
+        content=json.dumps(tg_message(3, "hi")).encode(),
+        headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value"},
+    )
+    assert response.status_code == 401
+    state.settings.public_url = "https://eve.example.com"
+    response = client.post(
+        path,
+        content=json.dumps(tg_message(4, "hi")).encode(),
+        headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret-value"},
+    )
+    assert response.status_code == 200
+
+
+def test_zalo_skips_messages_sent_before_polling_started(
+    state: AppState, platform: Platform
+) -> None:
+    """Review L2: Zalo cannot drop its queue, so older messages are skipped by date."""
+    set_secrets(state, "zalo_bot", bot_token="z:tok")
+    state.channels.set_enabled("zalo_bot", True, actor="t")
+    old = zalo_message("old", "sent while off")
+    old["message"]["date"] = 1_000
+    new = zalo_message("new", "after")
+    new["message"]["date"] = 9_999_999_999_999
+    platform.updates.append(httpx.Response(200, json={"ok": True, "result": [old, new]}))
+    asyncio.run(state.channels.poll_once("zalo_bot", PollState()))
+    assert state.channels.get("zalo_bot").received_count == 1

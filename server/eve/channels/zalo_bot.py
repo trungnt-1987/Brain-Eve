@@ -20,6 +20,7 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
+import time
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
@@ -48,6 +49,8 @@ class ZaloBotAdapter(ChannelAdapter):
     auto_webhook = True
     can_check = True
     can_poll = True
+    #: Polling start, in Zalo's milliseconds: older queued messages are skipped.
+    _since_ms: int = 0
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self.require('bot_token')}/{method}"
@@ -129,6 +132,8 @@ class ZaloBotAdapter(ChannelAdapter):
         )
         if not result.get("ok"):
             raise ChannelSendError("Zalo Bot: deleteWebhook was refused")
+        # Zalo keeps no "drop pending" option: skip what was sent while the channel was off.
+        self._since_ms = int(time.time() * 1000)
 
     async def poll(self) -> list[Inbound]:
         result = await self.request_json(
@@ -152,6 +157,10 @@ class ZaloBotAdapter(ChannelAdapter):
             return []
         messages: list[Inbound] = []
         for update in updates:
+            message = update.get("message") if isinstance(update, dict) else None
+            sent = message.get("date") if isinstance(message, dict) else None
+            if isinstance(sent, int) and not isinstance(sent, bool) and sent < self._since_ms:
+                continue
             messages.extend(self._parse_update(update))
         return messages
 

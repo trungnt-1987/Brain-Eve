@@ -99,6 +99,8 @@ PAIR_MAX_SENDERS = 1_000
 MAX_PENDING = 20  # queued messages per channel; more are dropped (stranger floods)
 POLL_IDLE_SECONDS = 5.0  # how often a switched-off polling channel looks again
 POLL_MAX_BACKOFF = 60.0  # longest wait after the platform keeps failing
+POLL_MIN_SECONDS = 1.0  # shortest gap between two empty polls
+POLL_RESTART_AFTER = 3  # failures in a row before the webhook is removed again
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
@@ -502,6 +504,8 @@ class ChannelService:
         """Verify one webhook call and return the new messages in it."""
         wall = time.time() if now is None else now
         adapter, ok = self._check_path(channel_id, token)
+        if adapter is not None and self.polling_mode(adapter):
+            ok = False  # the platform no longer posts here: close the old webhook (review L1)
         try:
             verified = adapter is not None and adapter.verify(body, headers, wall)
         except Exception:  # a malformed request must get the same 401, never a 500
@@ -574,6 +578,7 @@ class ChannelService:
                 await adapter.start_polling()
                 state.mark = mark
                 await self._record("channel.poll_start", "success", target=channel_id)
+            started = time.monotonic()
             messages = await adapter.poll()
         except (ChannelError, ChannelSendError) as exc:
             state.failures += 1
@@ -582,9 +587,15 @@ class ChannelService:
                 await self._record(
                     "channel.poll", "failure", target=channel_id, details={"code": exc.code}
                 )
-            state.mark = None  # start again cleanly once the platform answers
+            if state.failures >= POLL_RESTART_AFTER:
+                # Still failing: remove the webhook again (someone may have set one). Not on
+                # the first failures, which would drop the owner's messages sent meanwhile.
+                state.mark = None
             return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
         state.failures = 0
+        if not messages and time.monotonic() - started < POLL_MIN_SECONDS:
+            # The platform answered at once instead of holding the call: do not spin (review L3).
+            return POLL_MIN_SECONDS
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
             for message in await asyncio.to_thread(self._accept, channel_id, messages):
@@ -593,6 +604,11 @@ class ChannelService:
                     self._tasks.add(task)
                     task.add_done_callback(self._tasks.discard)
         return 0.0
+
+    def cancel_pending(self) -> None:
+        """Stop messages still being answered (shutdown)."""
+        for task in list(self._tasks):
+            task.cancel()
 
     async def poll_loop(self, channel_id: str) -> None:
         """Poll one channel until cancelled (started by the app for each pollable channel)."""
