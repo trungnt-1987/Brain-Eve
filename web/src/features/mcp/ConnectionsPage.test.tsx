@@ -293,4 +293,23 @@ describe('ConnectionsPage', () => {
     await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://auth.example/authorize', '_blank', 'noopener,noreferrer'));
   });
+
+  it('asks for a code before giving a stdio server a new secret', async () => {
+    const user = userEvent.setup();
+    const stdio = { ...SERVER, transport: 'stdio' as const, url: null, command: 'npx', args: ['x'], header_keys: [], env_keys: ['API_KEY'] };
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
+    api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
+    const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
+    await user.type(await within(form).findByLabelText('API_KEY'), 'k-new');
+    await user.click(within(form).getByRole('button', { name: 'Lưu' }));
+    expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(0);
+    const totp = within(card).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '112233');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(1));
+    expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({ code: '112233', config: { env: { API_KEY: 'k-new' } } });
+  });
 });

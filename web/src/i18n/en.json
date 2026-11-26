@@ -534,6 +534,7 @@
     "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs a TOTP code.",
     "rekeyTitle": "Sign in to {{name}} again",
     "rekeyHelp": "Paste the new token. A blank field keeps the stored value.",
-    "rekeyEmpty": "Enter at least one new value."
+    "rekeyEmpty": "Enter at least one new value.",
+    "changedMeanwhile": "The server was changed while connecting. Check it and press Connect again."
   }
 }

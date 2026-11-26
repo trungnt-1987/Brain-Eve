@@ -61,7 +61,17 @@ lại (đăng nhập / đổi key)"):
 | "Đăng nhập lại" máy chủ OAuth | Dùng lại `oauth/start` (đã xoá token cũ trước khi mở luồng mới) |
 | Thẻ bỏ địa chỉ HTTP và số công cụ | Chỉ là hiển thị; lệnh stdio vẫn hiện vì nó chạy trên máy chủ Eve |
 
+Rà soát độc lập phần bổ sung (26/11):
+
+| ID | Mức | Phát hiện | Xử lý |
+|---|---|---|---|
+| F1 | Trung bình | `connect` quyết định TOTP trên bản đọc trước, rồi mới bật ở giao dịch khác: một lần sửa (vẫn tắt, nâng lên Toàn quyền, không cần mã) chen vào giữa thì máy chủ được bật mà không có mã | Đã sửa: quyết định dựa trên `snapshot` có `updated_at`; `connect` chỉ bật khi `updated_at` chưa đổi, nếu đổi trả 409 và giao diện tải lại để anh quyết định lại |
+| F2 | Thấp | `POST /refresh` vẫn mở lại kết nối tới máy chủ đã ngắt | Đã sửa: `refresh` và `_request` từ chối máy chủ đang tắt (409 `server_disabled`) |
+| F3 | Ghi chú | Ngắt kết nối không thu hồi quyền tạm "cho phép N phút" của công cụ | Đã sửa: `hub.revoke_tool_grants("m__<id>__")` khi ngắt |
+| F4 | Ghi chú | Thiếu test: stdio/tin nhãn cần mã khi kết nối lại, race, đăng nhập lại stdio cần mã | Đã thêm test |
+
 Kiểm thử thêm: `test_mcp_servers_totp.py` thêm 3 ca (ngắt giữ token và xoá OAuth; bật lại máy
 chủ full cần mã, đã bật thì không hỏi; mã sai giữ trạng thái tắt); `ConnectionsPage.test.tsx`
 thêm 4 ca (ngắt có xác nhận rồi kết nối lại, kết nối lại cần mã, đăng nhập lại bằng token mới,
-đăng nhập lại OAuth).
+đăng nhập lại OAuth). Sau rà soát: thêm 4 ca server (race F1, stdio và tin nhãn cần mã, máy
+chủ đã ngắt không mở lại, thu hồi quyền tạm) và 1 ca web (đăng nhập lại stdio cần mã).

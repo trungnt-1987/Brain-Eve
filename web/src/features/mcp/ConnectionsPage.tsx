@@ -246,7 +246,12 @@ function ServerCard({
       await onChanged();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'totp_required') setMode('connect');
-      else setError(errorText(err, t));
+      else if (err instanceof ApiError && err.code === 'conflict') {
+        // The server was edited while connecting (review F1): show the new state, decide again.
+        setMode(null);
+        setError(t('connections.changedMeanwhile'));
+        await onChanged();
+      } else setError(errorText(err, t));
     } finally {
       setWorking(false);
     }

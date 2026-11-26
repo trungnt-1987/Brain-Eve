@@ -534,6 +534,7 @@
     "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mã TOTP.",
     "rekeyTitle": "Đăng nhập lại {{name}}",
     "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
-    "rekeyEmpty": "Anh nhập ít nhất một giá trị mới."
+    "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",
+    "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại."
   }
 }

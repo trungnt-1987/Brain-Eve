@@ -206,6 +206,11 @@ class McpHub:
             for key in [k for k in self._grants if k[0] == conversation_id]:
                 del self._grants[key]
 
+    def revoke_tool_grants(self, prefix: str) -> None:
+        """Drop every chat's grants for tools whose name starts with ``prefix`` (a source)."""
+        for key in [k for k in self._grants if k[1].startswith(prefix)]:
+            del self._grants[key]
+
     # -- untrusted content (SR-01) ------------------------------------------------------------
 
     def tainted(self, ctx: ToolContext) -> bool:

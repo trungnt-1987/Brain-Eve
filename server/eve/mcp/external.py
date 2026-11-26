@@ -30,6 +30,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
@@ -58,6 +59,13 @@ class McpServerError(EveError):
     """External MCP server problem (shown to the owner)."""
 
     code = "mcp_server_error"
+
+
+class ServerDisabledError(McpServerError):
+    """The server was disconnected; Eve does not open it until the owner connects it again."""
+
+    status_code = 409
+    code = "server_disabled"
 
 
 class McpAuthRequiredError(McpServerError):
@@ -426,16 +434,34 @@ class ExternalServers:
         self._load()
         return self.view(server_id)
 
-    async def connect(self, server_id: str, *, actor: str | None = None) -> ServerView:
-        """Switch a disconnected server back on and read its tools (best effort).
+    def snapshot(self, server_id: str) -> tuple[ServerView, datetime]:
+        """The server as stored now, with the time of its last change.
 
-        The caller decides whether this needs TOTP. A failure to reach the server is shown on
-        the card (``last_error``); the server stays switched on.
+        ``connect`` only switches the server on if nothing changed since, so the TOTP decision
+        made from this snapshot cannot be raced by an edit in between (review F1).
         """
         with self._db.session() as session:
             row = session.get(McpServer, server_id)
             if row is None:
                 raise NotFoundError(f"MCP server {server_id!r} not found")
+            stamp = row.updated_at
+        return self.view(server_id), stamp
+
+    async def connect(
+        self, server_id: str, *, seen: datetime, actor: str | None = None
+    ) -> ServerView:
+        """Switch a disconnected server back on and read its tools (best effort).
+
+        ``seen`` is the ``updated_at`` the caller decided on; if the server changed since, the
+        request is refused (409) and the owner decides again. A failure to reach the server is
+        shown on the card (``last_error``); the server stays switched on.
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            if row.updated_at != seen:
+                raise ConflictError("the server changed meanwhile; try again")
             row.enabled = True
             row.updated_at = utcnow()
         self._audit.record("mcp.server_connect", "success", actor=actor, target=server_id)
@@ -574,6 +600,9 @@ class ExternalServers:
     ) -> Any:
         conn = self._connections.get(server_id)
         if conn is None or not conn.alive:
+            entry = self._rows.get(server_id)
+            if entry is None or not entry[1]:
+                raise ServerDisabledError("the server is disconnected")
             conn = self._open(server_id)
             self._connections[server_id] = conn
         try:
@@ -586,8 +615,10 @@ class ExternalServers:
         return result
 
     async def refresh(self, server_id: str, *, actor: str | None = None) -> ServerView:
-        """Connect and read the tool list."""
-        self._config(server_id)
+        """Connect and read the tool list. A disconnected server stays closed (review F2)."""
+        row, _ = self._config(server_id)
+        if not row.enabled:
+            raise ServerDisabledError("the server is disconnected; connect it again first")
         try:
             listing = await self._request(server_id, _list_all_tools, self.timeout)
         except McpAuthRequiredError:

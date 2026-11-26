@@ -22,7 +22,7 @@ from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp import catalog
 from eve.mcp.external import SERVER_ID, McpServerError, ServerConfig, ServerInput, ServerView
-from eve.mcp.types import Level
+from eve.mcp.types import Level, safe_name
 from eve.plugins.manager import PluginInfo
 
 router = APIRouter(tags=["mcp"])
@@ -428,8 +428,13 @@ class ConnectIn(BaseModel):
 
 @router.post("/api/mcp/servers/{server_id}/disconnect")
 async def disconnect_server(server_id: str, state: StateDep, info: SessionDep) -> ServerOut:
-    """Switch the server off, close its connection and drop its OAuth sign-in (narrows: no code)."""
-    return ServerOut.of(await state.tooling.servers.disconnect(server_id, actor=info.username))
+    """Switch the server off, close its connection and drop its OAuth sign-in (narrows: no code).
+
+    "Allow for N minutes" grants for its tools end too, so connecting again asks again (F3).
+    """
+    view = await state.tooling.servers.disconnect(server_id, actor=info.username)
+    state.tooling.hub.revoke_tool_grants(safe_name("m", server_id) + "__")
+    return ServerOut.of(view)
 
 
 @router.post("/api/mcp/servers/{server_id}/connect")
@@ -443,10 +448,11 @@ async def connect_server(
     """Switch a disconnected server back on, then read its tools.
 
     Same rule as an edit that sets ``enabled`` (C3): a stdio server, or one left at level
-    ``full`` or trusting its own hints, needs a fresh TOTP code to come back on.
+    ``full`` or trusting its own hints, needs a fresh TOTP code to come back on. The decision is
+    made on a snapshot and the switch only happens if the server did not change since (F1).
     """
     servers = state.tooling.servers
-    before = await asyncio.to_thread(servers.view, server_id)  # 404 before spending a code
+    before, seen = await asyncio.to_thread(servers.snapshot, server_id)  # 404 before a code
     if not before.enabled:
         old = _Shape(
             transport=before.transport,
@@ -457,7 +463,7 @@ async def connect_server(
         new = old.model_copy(update={"enabled": True})
         if server_needs_totp(old, new):
             confirm_with_totp(state, request, info.user_id, body.code if body else None)
-    return ServerOut.of(await servers.connect(server_id, actor=info.username))
+    return ServerOut.of(await servers.connect(server_id, seen=seen, actor=info.username))
 
 
 @router.post("/api/mcp/servers/{server_id}/oauth/start")
