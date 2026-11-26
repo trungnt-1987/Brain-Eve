@@ -93,6 +93,17 @@
 
 ### Sửa lỗi
 
+- Migration không còn làm mất dữ liệu trò chuyện (sửa gấp sau PR4). `0011_chat_list` thêm cột
+  bằng `ALTER TABLE ADD COLUMN` thay vì dựng lại bảng `conversations`. Bản đầu dựng lại bảng: khi
+  xoá bảng cũ với khoá ngoại bật, SQLite xoá theo dây chuyền toàn bộ `chat_messages`. Trên VM thử
+  nghiệm, lần chạy đầu dừng ở lỗi `database table is locked` và để lại bảng tạm rỗng, nên máy chủ
+  khởi động lại liên tục. Migration mới tự xoá bảng tạm đó khi bảng `conversations` còn nguyên.
+  `eve db upgrade` và `eve db downgrade` giờ chạy với khoá ngoại tắt trên SQLite. Sau mỗi
+  revision, lệnh kiểm tra `PRAGMA foreign_key_check`; có dòng trỏ sai mới phát sinh thì lệnh báo
+  lỗi và revision đó không được ghi nhận, nên máy chủ không khởi động trên CSDL hỏng. Dòng trỏ sai
+  có từ trước chỉ được cảnh báo. Lỗi này cũng có ở các bước hạ 0007–0011 (dựng lại `conversations` hoặc
+  `users`, xoá theo dây chuyền hội thoại, dự án, phiên), nên cách B ở mục rollback trước đây không
+  an toàn.
 - Kênh nhắn tin (kiểm thử lại độc lập 26/11): mất mạng ngắn không còn làm bỏ tin anh gửi trong
   lúc đó (Telegram giữ tin chờ, Zalo Bot giữ mốc thời gian); lưu token khi đang polling không còn
   báo nhầm "chưa đăng ký được webhook"; khung TOTP đóng ngay khi token đã lưu; một update Telegram
