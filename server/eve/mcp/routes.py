@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import TotpRequiredError
-from eve.core.errors import EveError
+from eve.core.errors import EveError, NotFoundError
 from eve.mcp.external import ServerConfig, ServerInput, ServerView
 from eve.mcp.types import Level
 from eve.plugins.manager import PluginInfo
@@ -178,18 +178,19 @@ def patch_tool(
     default, or switching on a ``full`` tool) needs the owner's TOTP code.
     """
     row = next((r for r in state.tooling.hub.catalog() if r[0].name == name), None)
-    if row is not None:
-        original, effective, on = row
-        if body.level == "":
-            target = effective.level
-        elif body.level is None:
-            target = original.level
-        else:
-            target = Level(body.level)
-        target_on = on if body.enabled is None else body.enabled
-        was_full = on and effective.level is Level.FULL
-        if target_on and target is Level.FULL and not was_full:
-            confirm_with_totp(state, request, info.user_id, body.code)
+    if row is None:  # fail closed: never write a setting the check above could not see
+        raise NotFoundError(f"tool {name!r} not found")
+    original, effective, on = row
+    if body.level == "":
+        target = effective.level
+    elif body.level is None:
+        target = original.level
+    else:
+        target = Level(body.level)
+    target_on = on if body.enabled is None else body.enabled
+    was_full = on and effective.level is Level.FULL
+    if target_on and target is Level.FULL and not was_full:
+        confirm_with_totp(state, request, info.user_id, body.code)
     state.tooling.hub.configure(name, level=body.level, enabled=body.enabled, actor=info.username)
     return list_tools(state, info)
 
