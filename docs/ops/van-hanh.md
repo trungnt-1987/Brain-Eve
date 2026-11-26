@@ -41,7 +41,7 @@
 
 | Tín hiệu | Cách lấy | Ghi chú |
 |---|---|---|
-| Sống/chết | `curl -s http://127.0.0.1:8080/api/health` | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
+| Sống/chết | `curl -s http://127.0.0.1:8080/api/health` (nếu `.env` đặt `EVE_WEB_BIND`, thay `127.0.0.1` bằng địa chỉ đó, ví dụ `192.168.116.15`) | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
@@ -99,7 +99,7 @@ sudo chmod 600 ~/eve-truoc-cap-nhat-*.tgz
 git -C /opt/brain-eve fetch --tags && git -C /opt/brain-eve checkout eve-v0.0.0   # 3. lấy bản mới (tag)
 docker compose build                                                    # 4. build
 docker compose up -d                                                    # 5. chạy, tự "eve db upgrade"
-docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra
+docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra (chờ eve-web "healthy"; .env có EVE_WEB_BIND thì dùng địa chỉ đó)
 bash /opt/brain-eve/tests/security/eve062-vm-check.sh                   # 7. kiểm thử hồi quy
 ```
 
