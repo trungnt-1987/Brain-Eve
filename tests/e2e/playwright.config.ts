@@ -70,6 +70,8 @@ export default defineConfig({
         EVE_PYTHON: python,
         EVE_E2E_PASSWORD: 'E2e-only-Passw0rd-not-real',
         EVE_ALLOWED_ORIGINS: new URL(baseURL).origin,
+        // Never reach a real bot API from a test run.
+        EVE_CHANNEL_POLLING: 'false',
       },
       reuseExistingServer: false,
       timeout: 60_000,

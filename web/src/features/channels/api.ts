@@ -12,6 +12,8 @@ export interface ChannelInfo {
   unavailable_reason: string;
   enabled: boolean;
   auto_webhook: boolean;
+  /** Eve fetches messages itself (no public address): no webhook needed. */
+  polling: boolean;
   can_check: boolean;
   needs_risk_ack: boolean;
   /** Full secret names the channel needs, such as channel.telegram.bot_token. */

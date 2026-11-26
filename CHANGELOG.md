@@ -45,6 +45,12 @@
   `GET /api/secrets`, `PUT`/`DELETE /api/secrets/{name}`, danh sách tên do
   `eve.core.secrets_registry` quản lý. Lệnh mới `POST /api/channels/{id}/check`.
 
+- Telegram và Zalo Bot nhận tin khi chưa có địa chỉ công khai (anh Trung chọn 26/11): không đặt
+  `EVE_PUBLIC_URL` thì Eve tự hỏi nền tảng tin mới (long polling, chỉ gọi ra ngoài), gỡ webhook cũ
+  trước khi bắt đầu, chống trùng theo mã tin, chờ lâu dần khi nền tảng lỗi (tối đa 60 giây). Tắt
+  bằng `EVE_CHANNEL_POLLING=false`. Màn Kênh nhắn tin chỉ cảnh báo thiếu địa chỉ công khai ở
+  Zalo OA và Messenger.
+
 ### Sửa lỗi
 
 - Second Brain: kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách sau khi anh đã xoá ô

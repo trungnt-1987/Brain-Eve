@@ -20,6 +20,7 @@ const BASE: ChannelInfo = {
   unavailable_reason: '',
   enabled: false,
   auto_webhook: true,
+  polling: false,
   can_check: true,
   needs_risk_ack: false,
   secrets: ['channel.telegram.bot_token'],
@@ -40,6 +41,7 @@ const ZALO: ChannelInfo = {
   id: 'zalo_personal',
   label: 'Zalo cá nhân',
   auto_webhook: false,
+  polling: false,
   can_check: false,
   needs_risk_ack: true,
   secrets: ['channel.zalo_personal.sidecar_secret'],
@@ -53,6 +55,7 @@ const MESSENGER: ChannelInfo = {
   id: 'messenger',
   label: 'Messenger',
   auto_webhook: false,
+  polling: false,
   can_check: false,
   secrets: ['channel.messenger.verify_token'],
   missing_secrets: ['channel.messenger.verify_token'],
@@ -270,6 +273,17 @@ describe('ChannelsPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Gửi test' }));
     await waitFor(() => expect(calls('POST /api/channels/telegram/test')).toHaveLength(1));
     expect(await within(panel).findByText(/Đã gửi tin thử tới @trung/)).toBeInTheDocument();
+  });
+
+  it('says nothing about webhooks while Telegram polls, and warns on a channel that needs an address', async () => {
+    const polling = { ...BASE, enabled: true, polling: true, webhook_url: null, webhook_set: false };
+    const messenger = { ...MESSENGER, webhook_url: null };
+    api.queue('GET /api/channels', jsonResponse(200, [polling, messenger, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    expect(within(panel).queryByText('chưa đăng ký webhook')).toBeNull();
+    expect(within(panel).queryByText(/Cloudflare Tunnel/)).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Messenger' }));
+    expect(within(screen.getByRole('tabpanel')).getByText(/Cloudflare Tunnel/)).toBeInTheDocument();
   });
 
   it('keeps the Messenger webhook address and path change folded away', async () => {

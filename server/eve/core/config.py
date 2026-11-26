@@ -207,6 +207,13 @@ class Settings(BaseSettings):
         default=None,
         description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
     )
+    channel_polling: bool = Field(
+        default=True,
+        description=(
+            "Without public_url, Telegram and Zalo Bot ask the platform for new messages "
+            "(long polling, outbound only) instead of waiting for a webhook."
+        ),
+    )
     channel_tool_mode: str = Field(
         default="readonly",
         pattern="^(off|readonly|safe)$",

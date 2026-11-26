@@ -7,11 +7,11 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
-    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu, xoá token và lấy mã ghép cần mã TOTP.',
+    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mã TOTP.',
     loadFailed: 'Không tải được danh sách kênh.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     noPublicUrl:
-      'Chưa đặt EVE_PUBLIC_URL (địa chỉ HTTPS công khai qua Cloudflare Tunnel), nên các nền tảng chưa gửi tin về Eve One được.',
+      'Kênh này cần địa chỉ Internet công khai để nhận tin: làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL trên máy chủ. Telegram và Zalo Bot không cần, Eve One tự lấy tin.',
     status: {
       unavailable: 'chưa triển khai',
       setup: 'chưa cấu hình',
@@ -98,12 +98,12 @@ const vi = {
     guides: {
       telegram: [
         'Trên Telegram, chat với @BotFather > /newbot > đặt tên > nhận token. Nên chọn /setjoingroups > Disable.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP. Eve One tự đăng ký webhook.',
+        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP.',
         'Bấm Lấy mã ghép và gửi đúng dòng /pair cho bot trong 10 phút.',
       ],
       zalo_bot: [
         'Trong ứng dụng Zalo, tìm Zalo Bot Manager > tạo bot > nhận Bot Token.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP. Eve One tự đăng ký webhook.',
+        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP.',
         'Bấm Lấy mã ghép và gửi /pair <mã> cho bot.',
       ],
       zalo_oa: [
@@ -148,11 +148,11 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
-    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token and getting a pairing code need a TOTP code.',
+    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs a TOTP code.',
     loadFailed: 'Could not load channels.',
     failed: 'That did not work. Please try again later.',
     noPublicUrl:
-      'EVE_PUBLIC_URL is not set (the public HTTPS address through Cloudflare Tunnel), so platforms cannot deliver messages to Eve One yet.',
+      'This channel needs a public Internet address to receive messages: set up Cloudflare Tunnel, then set EVE_PUBLIC_URL on the server. Telegram and Zalo Bot do not need it; Eve One fetches their messages itself.',
     status: {
       unavailable: 'not deployed',
       setup: 'not set up',
@@ -238,12 +238,12 @@ const en = {
     guides: {
       telegram: [
         'In Telegram, chat with @BotFather > /newbot > pick a name > get the token. Also choose /setjoingroups > Disable.',
-        'Paste the token into Bot token, press Save and turn on, enter a TOTP code. Eve One registers the webhook itself.',
+        'Paste the token into Bot token, press Save and turn on, enter a TOTP code.',
         'Press Get pairing code and send the /pair line to the bot within 10 minutes.',
       ],
       zalo_bot: [
         'In the Zalo app, find Zalo Bot Manager > create a bot > get the Bot Token.',
-        'Paste the token into Bot token, press Save and turn on, enter a TOTP code. Eve One registers the webhook itself.',
+        'Paste the token into Bot token, press Save and turn on, enter a TOTP code.',
         'Press Get pairing code and send /pair <code> to the bot.',
       ],
       zalo_oa: [

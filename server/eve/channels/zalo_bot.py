@@ -8,6 +8,11 @@ the public documentation at the time of writing; parsing is defensive and the ad
 checked against a real bot (owner task EVE-069) before release.
 
 Secrets: ``channel.zalo_bot.bot_token`` (owner) and ``channel.zalo_bot.webhook_secret`` (Eve).
+
+Without a public address Eve uses long polling (``getUpdates``, outbound only) after deleting
+the webhook. Zalo's ``getUpdates`` has no offset: it hands each message out once, may answer
+with one update, a list or nothing, and HTTP 408 when the wait ends empty. The service drops
+repeats by ``message_id``.
 """
 
 from __future__ import annotations
@@ -15,10 +20,17 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
+import time
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
-from eve.channels.base import ChannelAdapter, ChannelError, ChannelSendError, Inbound
+from eve.channels.base import (
+    POLL_SECONDS,
+    ChannelAdapter,
+    ChannelError,
+    ChannelSendError,
+    Inbound,
+)
 
 API = "https://bot-api.zaloplatforms.com"
 HEADER = "x-bot-api-secret-token"
@@ -36,6 +48,9 @@ class ZaloBotAdapter(ChannelAdapter):
     }
     auto_webhook = True
     can_check = True
+    can_poll = True
+    #: Polling start, in Zalo's milliseconds: older queued messages are skipped.
+    _since_ms: int = 0
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self.require('bot_token')}/{method}"
@@ -51,7 +66,10 @@ class ZaloBotAdapter(ChannelAdapter):
         data: Any = json.loads(body)
         if not isinstance(data, dict):
             return []
-        result = data.get("result", data)
+        return self._parse_update(data.get("result", data))
+
+    def _parse_update(self, result: Any) -> list[Inbound]:
+        """One update (``event_name`` + ``message``), from a webhook call or ``getUpdates``."""
         if not isinstance(result, dict):
             return []
         event = str(result.get("event_name", ""))
@@ -107,6 +125,44 @@ class ZaloBotAdapter(ChannelAdapter):
             # webhook secret, so storing this one would let the old bot back in.
             raise ChannelError(f"{self.label}: the token changed, register the webhook again")
         self._secrets.set(self.secret_name("webhook_secret"), secret, actor="channels")
+
+    async def start_polling(self) -> None:
+        result = await self.request_json(
+            "POST", self._url("deleteWebhook"), json_body={}, action="deleteWebhook"
+        )
+        if not result.get("ok"):
+            raise ChannelSendError("Zalo Bot: deleteWebhook was refused")
+        # Zalo keeps no "drop pending" option: skip what was sent while the channel was off.
+        self._since_ms = int(time.time() * 1000)
+
+    async def poll(self) -> list[Inbound]:
+        result = await self.request_json(
+            "POST",
+            self._url("getUpdates"),
+            json_body={"timeout": POLL_SECONDS},
+            action="getUpdates",
+            read_timeout=POLL_SECONDS + 10,
+            empty_on=frozenset({408}),
+        )
+        if not result:
+            return []
+        if not result.get("ok"):
+            if result.get("error_code") == 408:  # the wait ended with no message
+                return []
+            raise ChannelSendError("Zalo Bot: getUpdates was refused")
+        updates = result.get("result")
+        if isinstance(updates, dict):
+            updates = [updates]
+        if not isinstance(updates, list):
+            return []
+        messages: list[Inbound] = []
+        for update in updates:
+            message = update.get("message") if isinstance(update, dict) else None
+            sent = message.get("date") if isinstance(message, dict) else None
+            if isinstance(sent, int) and not isinstance(sent, bool) and sent < self._since_ms:
+                continue
+            messages.extend(self._parse_update(update))
+        return messages
 
     async def check(self) -> str:
         result = await self.request_json("GET", self._url("getMe"), action="getMe")

@@ -89,3 +89,24 @@ test CSRF, mã sai, dùng lại mã, quá 8 mục) đã bổ sung.
 | Số tin nhận/từ chối chuyển vào chú thích khi rê chuột | Chỉ là hiển thị |
 
 Kiểm thử: pytest kênh và secrets 73/73, vitest 101/101, tsc/eslint sạch, Playwright 21/21.
+
+## Bổ sung 26/11 (chiều): chế độ polling cho Telegram và Zalo Bot
+
+Anh Trung chọn trên thẻ quyết định: VM thử nghiệm chưa có Cloudflare Tunnel, nên khi không đặt
+`EVE_PUBLIC_URL` (và `EVE_CHANNEL_POLLING` mặc định bật), Eve tự gọi `getUpdates` của nền tảng
+(chỉ gọi ra ngoài, không mở cổng vào). Rà soát bảo mật độc lập: không có lỗi cao/trung bình; 3
+mục thấp đã sửa cùng đợt.
+
+| Mục | Phát hiện | Xử lý |
+|---|---|---|
+| L1 | Ở chế độ polling, đường webhook cũ vẫn nhận tin nếu ai đó còn giữ đường dẫn và webhook secret cũ | `receive()` trả 401 cho kênh đang polling |
+| L2 | Zalo không có tuỳ chọn bỏ tin chờ: tin gửi lúc kênh tắt có thể được xử lý khi bật lại | Bỏ qua tin có `date` trước lúc bắt đầu polling (Telegram dùng `drop_pending_updates`) |
+| L3 | Nếu nền tảng trả về ngay thay vì giữ kết nối, vòng lặp gọi liên tục, có thể bị khoá token | Lần poll rỗng và nhanh thì nghỉ 1 giây |
+| Ghi chú | Lỗi tạm thời làm gọi lại `deleteWebhook` và mất tin gửi trong lúc gián đoạn | Chỉ gỡ webhook lại sau 3 lần lỗi liên tiếp |
+| Ghi chú | Khi tắt máy chủ, các tin đang trả lời chưa được huỷ | `cancel_pending()` trong lifespan |
+
+Đã kiểm tra và ổn: tin đến sau khi tắt kênh bị bỏ (kiểm tra lại trạng thái sau mỗi lần chờ);
+chống trùng dùng chung `SeenCache`; token không xuất hiện trong log, lỗi hay nhật ký (chỉ ghi mã
+lỗi); hàng đợi vẫn giới hạn `MAX_PENDING`; chỉ nhận tin riêng, bỏ tin nhóm và tin từ bot; tin lấy
+qua polling đi qua cùng bước kiểm tra chủ kênh và mã ghép như webhook. Kiểm thử: 10 bài mới trong
+`tests/test_channel_polling.py`; kiểm thử thật với bot Zalo vẫn là việc EVE-069 của anh.

@@ -35,6 +35,8 @@ logger = logging.getLogger("eve.channels")
 
 USER_AGENT = "Eve-One (self-hosted assistant)"
 HTTP_TIMEOUT = 20.0
+#: Long-polling wait the platform may hold a getUpdates call open for, in seconds.
+POLL_SECONDS = 25
 
 
 class ChannelError(EveError):
@@ -155,6 +157,8 @@ class ChannelAdapter(ABC):
     auto_webhook: ClassVar[bool] = False
     #: Whether :meth:`check` can ask the platform which account the token belongs to.
     can_check: ClassVar[bool] = False
+    #: Whether Eve can fetch messages itself (long polling) when it has no public address.
+    can_poll: ClassVar[bool] = False
     #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
     needs_risk_ack: ClassVar[bool] = False
     #: False when the channel is switched off by configuration (Zalo personal by default).
@@ -242,12 +246,20 @@ class ChannelAdapter(ABC):
         """Ask the platform which account the stored token belongs to (only if ``can_check``)."""
         raise ChannelError(f"{self.label}: the token cannot be checked from Eve One")
 
+    async def start_polling(self) -> None:
+        """Remove the platform webhook so long polling works (only if ``can_poll``)."""
+        raise ChannelError(f"{self.label}: polling is not supported")
+
+    async def poll(self) -> list[Inbound]:
+        """Wait up to :data:`POLL_SECONDS` for new private messages (only if ``can_poll``)."""
+        raise ChannelError(f"{self.label}: polling is not supported")
+
     # -- HTTP -----------------------------------------------------------------------------
 
-    def client(self) -> httpx.AsyncClient:
+    def client(self, read_timeout: float = HTTP_TIMEOUT) -> httpx.AsyncClient:
         """HTTP client: fixed timeouts, no redirects (a redirect could leak the token)."""
         return httpx.AsyncClient(
-            timeout=httpx.Timeout(HTTP_TIMEOUT, connect=10.0),
+            timeout=httpx.Timeout(read_timeout, connect=10.0),
             headers={"User-Agent": USER_AGENT},
             transport=self._transport,
             follow_redirects=False,
@@ -263,10 +275,16 @@ class ChannelAdapter(ABC):
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         action: str = "request",
+        read_timeout: float = HTTP_TIMEOUT,
+        empty_on: frozenset[int] = frozenset(),
     ) -> dict[str, Any]:
-        """Call the platform and return its JSON object. Errors never include the URL."""
+        """Call the platform and return its JSON object. Errors never include the URL.
+
+        ``empty_on``: HTTP statuses that mean "nothing new" (a long poll that timed out) and
+        give ``{}`` instead of an error.
+        """
         try:
-            async with self.client() as client:
+            async with self.client(read_timeout) as client:
                 response = await client.request(
                     method, url, json=json_body, content=content, data=data, headers=headers
                 )
@@ -278,6 +296,8 @@ class ChannelAdapter(ABC):
                 extra={"channel": self.id, "action": action, "error": type(exc).__name__},
             )
             raise ChannelSendError(f"{self.label}: cannot reach the platform") from None
+        if response.status_code in empty_on:
+            return {}
         try:
             payload = response.json()
         except ValueError:

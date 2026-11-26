@@ -45,6 +45,7 @@ class ChannelOut(BaseModel):
     unavailable_reason: str
     enabled: bool
     auto_webhook: bool
+    polling: bool
     can_check: bool
     needs_risk_ack: bool
     secrets: list[str]
