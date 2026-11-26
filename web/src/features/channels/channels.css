@@ -82,3 +82,5 @@
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
 @media (max-width: 760px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
+/* A tab with a single field keeps it full width (owner feedback 26/11). */
+.ch-fields > .ch-field:only-child { grid-column: 1 / -1; }
