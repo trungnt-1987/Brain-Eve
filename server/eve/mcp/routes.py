@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import html
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
@@ -19,7 +20,8 @@ from pydantic import BaseModel, Field
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import TotpRequiredError
 from eve.core.errors import EveError, NotFoundError
-from eve.mcp.external import ServerConfig, ServerInput, ServerView
+from eve.mcp import catalog
+from eve.mcp.external import SERVER_ID, McpServerError, ServerConfig, ServerInput, ServerView
 from eve.mcp.types import Level
 from eve.plugins.manager import PluginInfo
 from eve.security.web import client_ip
@@ -198,14 +200,142 @@ def patch_tool(
 # -- external servers --------------------------------------------------------------------------
 
 
+class ServerIn(ServerInput):
+    """A server definition plus the owner's TOTP ``code`` when the change needs one (C3)."""
+
+    code: str | None = Field(default=None, max_length=12)
+
+    def definition(self) -> ServerInput:
+        return ServerInput.model_validate(self.model_dump(exclude={"code"}))
+
+
+class CatalogFieldOut(BaseModel):
+    key: str
+    header: str
+
+
+class CatalogEntryOut(BaseModel):
+    """A catalog template. Names and help text are in the web app's language files."""
+
+    id: str
+    name: str
+    url: str
+    auth: str
+    default_level: Level
+    trust_annotations: bool
+    docs: str
+    setup_url: str | None
+    category: str
+    fields: list[CatalogFieldOut]
+    needs_totp: bool
+
+
+class FromCatalogIn(BaseModel):
+    """Add a server from a catalog entry. ``values`` holds the pasted secrets by field key."""
+
+    catalog_id: str = Field(max_length=40)
+    id: str | None = Field(default=None, pattern=SERVER_ID)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    values: dict[str, str] = Field(default_factory=dict, max_length=8)
+    code: str | None = Field(default=None, max_length=12)
+
+
+class _Shape(BaseModel):
+    """The parts of a server definition that decide whether a change needs TOTP."""
+
+    transport: str
+    default_level: Level
+    trust_annotations: bool
+
+
+def server_needs_totp(old: _Shape | None, new: _Shape) -> bool:
+    """Round 6, C3: adding or editing a stdio server, or widening a server's levels.
+
+    Widening means the default level becomes ``full`` or the owner starts trusting the server's
+    own read-only/destructive hints (a server can lie about them, MCP-09). Changes that keep or
+    narrow an http server's reach (rename, new token, lower level) need no code.
+    """
+    if new.transport == "stdio":
+        return True
+    if new.default_level is Level.FULL and (old is None or old.default_level is not Level.FULL):
+        return True
+    return new.trust_annotations and (old is None or not old.trust_annotations)
+
+
+def _shape(entry: catalog.CatalogEntry) -> _Shape:
+    return _Shape(
+        transport="http",
+        default_level=entry.default_level,
+        trust_annotations=entry.trust_annotations,
+    )
+
+
+@router.get("/api/mcp/catalog")
+def list_catalog(_: SessionDep) -> list[CatalogEntryOut]:
+    """Official MCP servers that can be added in one step (EVE-104, C1)."""
+    return [
+        CatalogEntryOut(
+            id=e.id,
+            name=e.name,
+            url=e.url,
+            auth=e.auth,
+            default_level=e.default_level,
+            trust_annotations=e.trust_annotations,
+            docs=e.docs,
+            setup_url=e.setup_url,
+            category=e.category,
+            fields=[CatalogFieldOut(key=f.key, header=f.header) for f in e.fields],
+            needs_totp=server_needs_totp(None, _shape(e)),
+        )
+        for e in catalog.CATALOG
+    ]
+
+
+@router.post("/api/mcp/servers/from-catalog", status_code=201)
+def create_from_catalog(
+    body: FromCatalogIn, request: Request, state: StateDep, info: SessionDep
+) -> ServerOut:
+    """Add a server from the catalog. URL, headers and levels come from the catalog only."""
+    entry = catalog.get(body.catalog_id)
+    if entry is None:
+        raise NotFoundError(f"catalog entry {body.catalog_id!r} not found")
+    headers: dict[str, str] = {}
+    for f in entry.fields:
+        value = (body.values.get(f.key) or "").strip()
+        if not value:
+            raise McpServerError(f"{f.key} is required")
+        if len(value) > f.max_length or any(c in value for c in "\r\n\0"):
+            raise McpServerError(f"{f.key} is not a valid value")
+        headers[f.header] = f.template.replace("{value}", value)
+    unknown = set(body.values) - {f.key for f in entry.fields}
+    if unknown:
+        raise McpServerError(f"unknown fields: {', '.join(sorted(unknown))}")
+    if server_needs_totp(None, _shape(entry)):
+        confirm_with_totp(state, request, info.user_id, body.code)
+    data = ServerInput(
+        id=body.id or entry.id,
+        name=body.name or entry.name,
+        transport="http",
+        enabled=True,
+        default_level=entry.default_level,
+        trust_annotations=entry.trust_annotations,
+        config=ServerConfig(url=entry.url, headers=headers, oauth=entry.auth == "oauth"),
+    )
+    return ServerOut.of(state.tooling.servers.create(data, actor=info.username))
+
+
 @router.get("/api/mcp/servers")
 def list_servers(state: StateDep, _: SessionDep) -> list[ServerOut]:
     return [ServerOut.of(v) for v in state.tooling.servers.views()]
 
 
 @router.post("/api/mcp/servers", status_code=201)
-def create_server(body: ServerInput, state: StateDep, info: SessionDep) -> ServerOut:
-    return ServerOut.of(state.tooling.servers.create(body, actor=info.username))
+def create_server(body: ServerIn, request: Request, state: StateDep, info: SessionDep) -> ServerOut:
+    """Add a server by hand. A stdio command runs on the Eve host, so it needs TOTP (C3)."""
+    data = body.definition()
+    if server_needs_totp(None, _Shape.model_validate(data, from_attributes=True)):
+        confirm_with_totp(state, request, info.user_id, body.code)
+    return ServerOut.of(state.tooling.servers.create(data, actor=info.username))
 
 
 @router.get("/api/mcp/servers/{server_id}/config")
@@ -216,22 +346,56 @@ def server_config(server_id: str, state: StateDep, _: SessionDep) -> ServerConfi
 
 @router.put("/api/mcp/servers/{server_id}")
 async def update_server(
-    server_id: str, body: ServerInput, state: StateDep, info: SessionDep
+    server_id: str, body: ServerIn, request: Request, state: StateDep, info: SessionDep
 ) -> ServerOut:
-    """Replace a server. Blank env/header values keep the stored value."""
-    if body.id != server_id:
+    """Replace a server. Blank env/header values keep the stored value.
+
+    Stored values are only carried over while the server stays where it was: a different URL
+    origin or stdio command must get its secrets typed again, so an edit can never send a
+    saved token somewhere new. Editing a stdio server, or widening its levels, needs TOTP (C3).
+    """
+    data = body.definition()
+    if data.id != server_id:
         raise EveError("id in the body must match the URL")
     servers = state.tooling.servers
+    before = await asyncio.to_thread(servers.view, server_id)
     old = await asyncio.to_thread(servers.stored_config, server_id)
-    cfg = body.config
-    merged = cfg.model_copy(
-        update={
-            "env": {k: v or old.env.get(k, "") for k, v in cfg.env.items()},
-            "headers": {k: v or old.headers.get(k, "") for k, v in cfg.headers.items()},
-        }
+    same_place = before.transport == data.transport and (
+        _origin(old.url) == _origin(data.config.url)
+        if data.transport == "http"
+        else old.command == data.config.command
     )
-    body = body.model_copy(update={"config": merged})
-    return ServerOut.of(await servers.update(body, actor=info.username))
+
+    def keep(new: dict[str, str], stored: dict[str, str]) -> dict[str, str]:
+        out = {}
+        for key, value in new.items():
+            if not value:
+                if not same_place or key not in stored:
+                    raise McpServerError(f"enter the value of {key} again")
+                value = stored[key]
+            out[key] = value
+        return out
+
+    cfg = data.config
+    merged = cfg.model_copy(
+        update={"env": keep(cfg.env, old.env), "headers": keep(cfg.headers, old.headers)}
+    )
+    old_shape = _Shape(
+        transport=before.transport,
+        default_level=Level(before.default_level),
+        trust_annotations=before.trust_annotations,
+    )
+    if server_needs_totp(old_shape, _Shape.model_validate(data, from_attributes=True)):
+        confirm_with_totp(state, request, info.user_id, body.code)
+    data = data.model_copy(update={"config": merged})
+    return ServerOut.of(await servers.update(data, actor=info.username, moved=not same_place))
+
+
+def _origin(url: str | None) -> tuple[str, str, int | None] | None:
+    if not url:
+        return None
+    parts = urlsplit(url)
+    return (parts.scheme, (parts.hostname or "").lower(), parts.port)
 
 
 @router.delete("/api/mcp/servers/{server_id}", status_code=204)

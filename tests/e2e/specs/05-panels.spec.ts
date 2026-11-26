@@ -33,7 +33,19 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();
   await expectAccessibleBasics(page);
   await goTo(page, 'MCP connections');
-  await expect(page.getByRole('heading', { name: 'External MCP servers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Official server catalog' })).toBeVisible();
+  // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
+  // until "Connect and read tools" is pressed.
+  const learn = page.getByRole('listitem').filter({ hasText: 'Microsoft Learn' }).last();
+  await learn.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('form', { name: 'Add Microsoft Learn' }).getByRole('button', { name: 'Add' }).click();
+  const mine = page.getByRole('region', { name: /Your connections/ });
+  await expect(mine.getByText('Microsoft Learn')).toBeVisible();
+  await expect(mine.getByText('Default: Read only')).toBeVisible();
+  await expectAccessibleBasics(page);
+  await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();
+  await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
+  await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
   await goTo(page, 'Messaging channels');
   await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
   for (const label of ['Telegram', 'Messenger']) {

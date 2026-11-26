@@ -39,7 +39,7 @@ from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.mcp.models import McpServer
+from eve.mcp.models import McpServer, ToolSetting
 from eve.mcp.types import Level, Tool, ToolContext, ToolError, safe_name
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -369,8 +369,14 @@ class ExternalServers:
         self._load()
         return self.view(data.id)
 
-    async def update(self, data: ServerInput, *, actor: str | None = None) -> ServerView:
-        """Replace a server definition and reconnect on next use."""
+    async def update(
+        self, data: ServerInput, *, actor: str | None = None, moved: bool = False
+    ) -> ServerView:
+        """Replace a server definition and reconnect on next use.
+
+        ``moved``: the server now lives somewhere else (new URL origin or command). Its OAuth
+        sign-in and the owner's per-tool settings belonged to the old one and are dropped.
+        """
         self._validate(data)
         with self._db.session() as session:
             row = session.get(McpServer, data.id)
@@ -383,8 +389,15 @@ class ExternalServers:
             row.default_level = data.default_level.value
             row.trust_annotations = data.trust_annotations
             row.updated_at = utcnow()
+            if moved:
+                self._forget_tool_settings(session, data.id)
         await self._drop(data.id)
-        self._audit.record("mcp.server_update", "success", actor=actor, target=data.id)
+        if moved:
+            self._tools.pop(data.id, None)
+            await asyncio.to_thread(SecretTokenStorage(self._secrets, data.id).clear)
+        self._audit.record(
+            "mcp.server_update", "success", actor=actor, target=data.id, details={"moved": moved}
+        )
         self._load()
         return self.view(data.id)
 
@@ -395,12 +408,25 @@ class ExternalServers:
             if row is None:
                 raise NotFoundError(f"MCP server {server_id!r} not found")
             session.delete(row)
+            self._forget_tool_settings(session, server_id)
         await self._drop(server_id)
         self._tools.pop(server_id, None)
         self._errors.pop(server_id, None)
         await asyncio.to_thread(SecretTokenStorage(self._secrets, server_id).clear)
         self._audit.record("mcp.server_delete", "success", actor=actor, target=server_id)
         self._load()
+
+    @staticmethod
+    def _forget_tool_settings(session: Any, server_id: str) -> None:
+        """Drop per-tool levels set for this server's tools (review EVE-103, F3).
+
+        Settings are keyed by tool name. Without this, a later server reusing the id (or this one
+        after it moved) would inherit levels the owner chose for different tools.
+        """
+        prefix = safe_name("m", server_id) + "__"
+        for setting in session.scalars(select(ToolSetting)):
+            if setting.name.startswith(prefix):
+                session.delete(setting)
 
     def stored_config(self, server_id: str) -> ServerConfig:
         """Full decrypted config (server side only, never returned by the API)."""
