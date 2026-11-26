@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Left column of the chat screen: new chat, search, and the chats in groups (pinned, today,
-// yesterday, this week, ...). Delete asks inside the row instead of a browser dialog.
-import { MessageSquarePlus, Pin, PinOff, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+// Left column of the chat screen: new chat, the project menu, search, and the chats in groups
+// (pinned, today, yesterday, this week, ...). Delete asks inside the row instead of a browser
+// dialog; a chat moves into or out of a project from the folder menu on its row.
+import { Folder, FolderInput, MessageSquarePlus, Pin, PinOff, Search, Trash2, X } from 'lucide-react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Conversation, SearchHit } from '../api';
+import type { Project } from '../features/projects/api';
 import { groupChats } from './groups';
 
 interface Props {
@@ -23,6 +25,13 @@ interface Props {
   onOpenHit: (hit: SearchHit) => void;
   onPin: (chat: Conversation) => void;
   onDelete: (chat: Conversation) => void;
+  /** The project menu, shown under the new chat button. */
+  scopeMenu?: ReactNode;
+  projects?: Project[];
+  /** Show each chat's project on its row (when every chat is listed). */
+  showProject?: boolean;
+  onMove?: (chat: Conversation, projectId: string | null) => void;
+  emptyText?: string;
 }
 
 export function ChatList({
@@ -39,9 +48,15 @@ export function ChatList({
   onOpenHit,
   onPin,
   onDelete,
+  scopeMenu,
+  projects = [],
+  showProject = false,
+  onMove,
+  emptyText,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const byId = new Map(projects.map((p) => [p.id, p]));
   const loc = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const when = (iso: string) => {
     const d = new Date(iso);
@@ -63,6 +78,7 @@ export function ChatList({
         <span>{t('chat.new')}</span>
         <kbd>{t('chat.newShortcut')}</kbd>
       </button>
+      {scopeMenu}
       <form className="cx-search" role="search" onSubmit={onSearch}>
         <Search aria-hidden="true" />
         <label className="visually-hidden" htmlFor="chat-search">
@@ -100,7 +116,7 @@ export function ChatList({
           ))}
         </ul>
       ) : chats.length === 0 ? (
-        <p className="muted cx-list-empty">{t('chat.noChats')}</p>
+        <p className="muted cx-list-empty">{emptyText ?? t('chat.noChats')}</p>
       ) : (
         <div className="cx-groups">
           {groupChats(chats, now).map((group) => (
@@ -138,9 +154,42 @@ export function ChatList({
                             {c.pinned && <Pin aria-hidden="true" className="cx-pin" />}
                             {c.title || t('chat.untitled')}
                           </span>
-                          <small>{when(c.updated_at)}</small>
+                          <small>
+                            {when(c.updated_at)}
+                            {showProject && c.project_id && byId.get(c.project_id) && (
+                              <span className="cx-item-proj">
+                                <Folder aria-hidden="true" />
+                                {byId.get(c.project_id)?.name}
+                              </span>
+                            )}
+                          </small>
                         </button>
                         <span className="cx-item-tools">
+                          {onMove && (
+                            <span className="cx-pick cx-move" data-disabled={busy || undefined}>
+                              <span className="cx-icon" aria-hidden="true">
+                                <FolderInput />
+                              </span>
+                              <select
+                                aria-label={t('chat.move.label', { title: c.title || t('chat.untitled') })}
+                                title={t('chat.move.title')}
+                                value={c.project_id ?? ''}
+                                disabled={busy}
+                                onChange={(e) => onMove(c, e.target.value || null)}
+                              >
+                                <option value="">{t('chat.move.none')}</option>
+                                {projects.length > 0 && (
+                                  <optgroup label={t('chat.scope.projects')}>
+                                    {projects.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.name}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                            </span>
+                          )}
                           <button
                             type="button"
                             className="cx-icon"

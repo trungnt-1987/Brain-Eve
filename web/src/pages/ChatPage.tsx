@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Check, MessageSquareText, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Check, Folder, MessageSquareText, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -24,6 +24,7 @@ import {
   currentCsrfToken,
   deleteConversation,
   type EngineInfo,
+  getConversation,
   listConversations,
   listEngines,
   listMessages,
@@ -35,10 +36,12 @@ import { saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerTools, contextTokens } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
+import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { lastAnswerIndex, latestContext, notePathFor, questionBefore, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
+import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
 import { EveSymbol } from '../shell/Logo';
 import '../chat/chat.css';
 
@@ -54,6 +57,17 @@ type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 type Panel = 'list' | 'side' | null;
 
 const SUGGESTIONS = ['one', 'two', 'three'] as const;
+
+const SCOPE_KEY = 'eve.chat.scope';
+
+/** The project menu's last choice in this browser; every chat when nothing is stored. */
+function savedScope(): ChatScope {
+  try {
+    return localStorage.getItem(SCOPE_KEY) || 'all';
+  } catch {
+    return 'all';
+  }
+}
 
 const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
 
@@ -72,6 +86,10 @@ export function ChatPage() {
   /** Model picked in the level menu; '' means the engine's default model. */
   const [model, setModel] = useState('');
   const [chats, setChats] = useState<Conversation[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [scope, setScope] = useState<ChatScope>(savedScope);
+  /** The open chat, kept when it is not in the list (another project, or a search hit). */
+  const [opened, setOpened] = useState<Conversation | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -92,6 +110,7 @@ export function ChatPage() {
   const { columns, change, handle } = useColumns();
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
+  const scopeRef = useRef<ChatScope>(scope);
   const bottom = useRef<HTMLDivElement | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
@@ -113,7 +132,7 @@ export function ChatPage() {
 
   const refreshChats = useCallback(async () => {
     try {
-      const rows = await listConversations();
+      const rows = await listConversations(scopeRef.current);
       setChats(rows);
       setNow(new Date());
     } catch {
@@ -121,8 +140,19 @@ export function ChatPage() {
     }
   }, []);
 
+  const refreshProjects = useCallback(async (): Promise<Project[] | null> => {
+    try {
+      const rows = await listProjects('active');
+      setProjects(rows);
+      return rows;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const openChat = useCallback(async (chat: Conversation | null) => {
     setActiveId(chat?.id ?? null);
+    setOpened(chat);
     setError(null);
     setHits(null);
     setQuery('');
@@ -148,6 +178,8 @@ export function ChatPage() {
     (event: ServerEvent) => {
       switch (event.type) {
         case 'start':
+          // a new chat may have joined a project: its count in the project menu changes
+          if (!activeRef.current) void refreshProjects();
           setActiveId(event.conversation_id);
           // The question sent a moment ago gets its real id, so it can be edited at once.
           setMessages((rows) =>
@@ -211,7 +243,7 @@ export function ChatPage() {
           break;
       }
     },
-    [refreshChats, reload, t],
+    [refreshChats, refreshProjects, reload, t],
   );
 
   useEffect(() => {
@@ -224,7 +256,7 @@ export function ChatPage() {
         setEngine((current) => current || list.default);
       })
       .catch(() => undefined);
-    listConversations()
+    listConversations(scopeRef.current)
       .then((rows) => {
         if (!active) return;
         setChats(rows);
@@ -242,6 +274,26 @@ export function ChatPage() {
     };
   }, [handleEvent, refreshChats]);
 
+  // Projects for the menu; a remembered project that is gone (trash, archive) falls back to all.
+  useEffect(() => {
+    let active = true;
+    listProjects('active')
+      .then((rows) => {
+        if (!active) return;
+        setProjects(rows);
+        const current = scopeRef.current;
+        if (current !== 'all' && current !== 'none' && !rows.some((p) => p.id === current)) {
+          scopeRef.current = 'all';
+          setScope('all');
+          void refreshChats();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [refreshChats]);
+
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages, pending]);
@@ -258,19 +310,30 @@ export function ChatPage() {
     return () => document.removeEventListener('keydown', onKey);
   }, [openChat]);
 
+  /** The open chat, from the list or as it was opened. */
+  function currentChat(): Conversation | null {
+    return chats.find((c) => c.id === activeId) ?? (opened && opened.id === activeId ? opened : null);
+  }
+
+  /** The project a new chat joins: the one chosen in the project menu. */
+  const scopeProject = projects.find((p) => p.id === scope) ?? null;
+
   /** Send a question; with ``replaceFrom`` it replaces that question and what came after. */
   function sendText(raw: string, replaceFrom?: number): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
     const current = engines.find((e) => e.id === engine);
-    const shown = chats.find((c) => c.id === activeId);
+    const shown = currentChat();
+    const projectId = activeId ? shown?.project_id : scopeProject?.id;
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
+      project_id: activeId ? undefined : (scopeProject?.id ?? undefined),
       engine: engine || undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
       model: model && model !== current?.default_model ? model : shown?.model ? '' : undefined,
-      tool_mode: toolMode,
+      // In a project the project's tool setting applies on the server (EVE-096).
+      tool_mode: projectId ? undefined : toolMode,
       replace_from: replaceFrom,
     });
     if (!ok) {
@@ -319,14 +382,54 @@ export function ChatPage() {
     setHits(await searchMessages(query.trim()));
   }
 
-  function openHit(hit: SearchHit) {
-    if (hit.project_id) {
-      // project chats open on their project's page (EVE-096)
-      void navigate(`/projects/${hit.project_id}?c=${hit.conversation_id}`);
-      return;
+  /** Project chats open here too, since the project menu lists them (feedback 26/11). */
+  async function openHit(hit: SearchHit) {
+    const found =
+      chats.find((c) => c.id === hit.conversation_id) ??
+      (await getConversation(hit.conversation_id).catch(() => null));
+    if (found) await openChat(found);
+    else setError(t('chat.actionFailed'));
+  }
+
+  /** A project's own engine and model, when it has one, for the next new chat. */
+  function applyProjectEngine(project: Project | undefined) {
+    if (!project?.engine) return;
+    setEngine(project.engine);
+    setModel(project.model ?? '');
+  }
+
+  function chooseScope(next: ChatScope, known: Project[] = projects) {
+    scopeRef.current = next;
+    setScope(next);
+    try {
+      localStorage.setItem(SCOPE_KEY, next);
+    } catch {
+      // the choice then lasts until the page closes
     }
-    const chat = chats.find((c) => c.id === hit.conversation_id);
-    if (chat) void openChat(chat);
+    void refreshChats();
+    if (!activeId) applyProjectEngine(known.find((p) => p.id === next));
+  }
+
+  async function addProject(name: string): Promise<boolean> {
+    try {
+      const project = await createProject({ name });
+      const rows = (await refreshProjects()) ?? [...projects, project];
+      chooseScope(project.id, rows);
+      return true;
+    } catch {
+      setError(t('chat.scope.createFailed'));
+      return false;
+    }
+  }
+
+  async function move(target: Conversation, projectId: string | null) {
+    try {
+      const moved = await moveChat(target.id, projectId);
+      if (moved.id === activeId) setOpened(moved);
+      await Promise.all([refreshChats(), refreshProjects()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
   }
 
   async function togglePin(chat: Conversation) {
@@ -367,8 +470,7 @@ export function ChatPage() {
   }
 
   async function saveAsNote(message: ChatMessage): Promise<string | null> {
-    const chat = chats.find((c) => c.id === activeId);
-    const title = chat?.title || t('chat.untitled');
+    const title = currentChat()?.title || t('chat.untitled');
     const path = notePathFor(title, new Date());
     try {
       await saveNote(
@@ -398,7 +500,8 @@ export function ChatPage() {
     change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
   }
 
-  const chat = chats.find((c) => c.id === activeId) ?? null;
+  const chat = currentChat();
+  const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
   const lastAnswer = lastAnswerIndex(messages);
   const context = pending ? pending.context : latestContext(messages);
   const tools = useMemo(() => toolsUsed(messages), [messages]);
@@ -428,10 +531,27 @@ export function ChatPage() {
           setHits(null);
           setQuery('');
         }}
-        onOpen={(c) => void openChat(c)}
-        onOpenHit={openHit}
+        onOpen={(c) => {
+          void openChat(c);
+          if (!c) applyProjectEngine(scopeProject ?? undefined);
+        }}
+        onOpenHit={(hit) => void openHit(hit)}
         onPin={(c) => void togglePin(c)}
         onDelete={(c) => void remove(c)}
+        scopeMenu={
+          <ProjectScope
+            projects={projects}
+            scope={scope}
+            disabled={busy}
+            onScope={(next) => chooseScope(next)}
+            onCreate={addProject}
+            onOpenProject={(id) => void navigate(`/projects/${id}`)}
+          />
+        }
+        projects={projects}
+        showProject={scope === 'all'}
+        onMove={(c, projectId) => void move(c, projectId)}
+        emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
       />
       <div
         className="cx-resize cx-resize-list"
@@ -481,6 +601,17 @@ export function ChatPage() {
           ) : (
             <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
           )}
+          {chatProject && renaming === null && (
+            <button
+              type="button"
+              className="cx-proj-chip"
+              onClick={() => void navigate(`/projects/${chatProject.id}`)}
+              title={t('chat.projectOf', { name: chatProject.name })}
+            >
+              <Folder aria-hidden="true" />
+              <span>{chatProject.name}</span>
+            </button>
+          )}
           {chat && renaming === null && (
             <>
               <button
@@ -523,6 +654,12 @@ export function ChatPage() {
             <div className="cx-welcome">
               <EveSymbol size={48} />
               <p>{t('chat.empty')}</p>
+              {!activeId && scopeProject && (
+                <p className="cx-in-project">
+                  <Folder aria-hidden="true" />
+                  {t('chat.inProject', { name: scopeProject.name })}
+                </p>
+              )}
               <ul>
                 {SUGGESTIONS.map((key) => (
                   <li key={key}>

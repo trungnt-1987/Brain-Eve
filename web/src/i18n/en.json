@@ -175,7 +175,29 @@
     },
     "engineReady": "ready",
     "tokenRing": "Context used: {{used}} / {{total}} tokens ({{percent}}%)",
-    "tokenRingEmpty": "No token count yet: send a first question to see how much context is used"
+    "tokenRingEmpty": "No token count yet: send a first question to see how much context is used",
+    "scope": {
+      "label": "Show chats by project",
+      "all": "All chats",
+      "none": "Not in a project",
+      "projects": "Projects",
+      "count": "{{name}} ({{count}})",
+      "new": "+ New project…",
+      "create": "Create a project",
+      "nameLabel": "Project name",
+      "namePlaceholder": "New project name",
+      "createSave": "Create project",
+      "createFailed": "The project could not be created. Please try again.",
+      "open": "Open the {{name}} project page (instructions, documents, settings)"
+    },
+    "move": {
+      "label": "Move \"{{title}}\" to a project",
+      "title": "Move to a project",
+      "none": "Not in a project"
+    },
+    "noChatsHere": "No chats here yet.",
+    "inProject": "The new chat will belong to the {{name}} project: Eve uses its instructions, documents and memory.",
+    "projectOf": "In the {{name}} project. Select to open the project page."
   },
   "tools": {
     "open": "Tools",

@@ -66,6 +66,7 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
       ],
     }),
   'GET /api/chat/conversations': () => jsonResponse(200, []),
+  'GET /api/projects': () => jsonResponse(200, []),
 };
 
 export class FakeWebSocket {

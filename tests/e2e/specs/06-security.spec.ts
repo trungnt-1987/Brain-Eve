@@ -79,7 +79,8 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
   await box.fill(payload);
   await box.press('Enter');
   await expect(chat.locator('.cx-msg-assistant').last()).toContainText('Eve E2E: <img src=x');
-  await expect(chat.locator('.cx-messages img, .cx-messages script')).toHaveCount(0);
+  // Eve's own avatar is the only image allowed in the conversation
+  await expect(chat.locator('.cx-messages img:not(.eve-symbol), .cx-messages script')).toHaveCount(0);
 
   await goTo(page, 'Second Brain');
   await page.getByRole('textbox', { name: /New note/ }).fill('memory/xss.md');

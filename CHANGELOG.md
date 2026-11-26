@@ -46,6 +46,10 @@
   vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
   cụ" không còn nằm trong hội thoại, chỉ hiện ở khung bên phải. Thanh cuộn mảnh, theo màu giao
   diện sáng/tối.
+  Menu dự án trên danh sách trò chuyện: xem tất cả, chỉ cuộc trò chuyện chưa thuộc dự án, hoặc của
+  một dự án; nút tạo dự án ngay tại chỗ; mỗi dòng có menu chuyển vào dự án. Cuộc trò chuyện mới
+  tạo khi đang chọn một dự án sẽ thuộc dự án đó; trò chuyện của dự án mở được ngay ở trang Trò
+  chuyện (kể cả từ kết quả tìm kiếm).
 - Công tắc `EVE_CHAT_TOOLS_ENABLED`, mặc định tắt: Eve không gọi công cụ khi trò chuyện (web, kênh,
   dự án) cho tới khi bật lại; khung bên phải ghi rõ "đang tắt". `GET /api/engines` có thêm
   `tools_enabled`.

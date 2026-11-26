@@ -175,7 +175,29 @@
     },
     "engineReady": "sẵn sàng",
     "tokenRing": "Ngữ cảnh đã dùng: {{used}} / {{total}} token ({{percent}}%)",
-    "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng"
+    "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng",
+    "scope": {
+      "label": "Xem cuộc trò chuyện theo dự án",
+      "all": "Tất cả cuộc trò chuyện",
+      "none": "Chưa thuộc dự án",
+      "projects": "Dự án",
+      "count": "{{name}} ({{count}})",
+      "new": "+ Dự án mới…",
+      "create": "Tạo dự án mới",
+      "nameLabel": "Tên dự án",
+      "namePlaceholder": "Tên dự án mới",
+      "createSave": "Tạo dự án",
+      "createFailed": "Không tạo được dự án. Vui lòng thử lại.",
+      "open": "Mở trang dự án {{name}} (hướng dẫn, tài liệu, cài đặt)"
+    },
+    "move": {
+      "label": "Chuyển \"{{title}}\" vào dự án",
+      "title": "Chuyển vào dự án",
+      "none": "Không thuộc dự án"
+    },
+    "noChatsHere": "Mục này chưa có cuộc trò chuyện nào.",
+    "inProject": "Cuộc trò chuyện mới sẽ thuộc dự án {{name}}: Eve dùng hướng dẫn, tài liệu và bộ nhớ của dự án.",
+    "projectOf": "Thuộc dự án {{name}}. Bấm để mở trang dự án."
   },
   "tools": {
     "open": "Công cụ",

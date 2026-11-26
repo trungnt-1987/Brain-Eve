@@ -281,9 +281,22 @@ export function listEngines(): Promise<EngineList> {
   return request<EngineList>('GET', '/api/engines');
 }
 
-/** Chats outside every project (project chats are listed on the project's page). */
-export function listConversations(): Promise<Conversation[]> {
-  return request<Conversation[]>('GET', '/api/chat/conversations?outside_projects=true');
+/**
+ * The owner's chats: ``all``, ``none`` (outside every project) or one project's (its id).
+ * The chat screen picks one in its project menu (feedback 26/11).
+ */
+export function listConversations(scope = 'none'): Promise<Conversation[]> {
+  const query =
+    scope === 'all'
+      ? '?limit=100'
+      : scope === 'none'
+        ? '?limit=100&outside_projects=true'
+        : `?limit=100&project_id=${encodeURIComponent(scope)}`;
+  return request<Conversation[]>('GET', `/api/chat/conversations${query}`);
+}
+
+export function getConversation(conversationId: string): Promise<Conversation> {
+  return request<Conversation>('GET', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
 }
 
 export function listMessages(conversationId: string): Promise<ChatMessage[]> {

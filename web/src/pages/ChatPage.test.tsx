@@ -12,6 +12,30 @@ import { socketUrl } from '../chat/socket';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
 import { ChatPage } from './ChatPage';
 
+const PROJECT = {
+  id: 'a'.repeat(32),
+  name: 'WebSite-OutOffice',
+  description: '',
+  icon: 'folder',
+  color: 'blue',
+  folder: 'du-an/website-outoffice',
+  pinned: false,
+  archived: false,
+  deleted_at: null,
+  purge_at: null,
+  engine: null,
+  model: null,
+  tool_mode: null,
+  memory_only: false,
+  source_kind: 'server',
+  source_access: 'read',
+  source_remote: null,
+  chats: 2,
+  documents: 0,
+  created_at: '2026-11-18T00:00:00Z',
+  updated_at: '2026-11-18T00:00:00Z',
+};
+
 const CONV = {
   id: 'c1',
   title: 'Kế hoạch backup',
@@ -49,6 +73,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal('fetch', fetchApi.fn);
   vi.stubGlobal('WebSocket', FakeWebSocket);
+  localStorage.removeItem('eve.chat.scope');
   setCsrfToken('tok');
   await i18n.changeLanguage('vi');
 });
@@ -445,5 +470,69 @@ describe('ChatPage', () => {
     expect(await within(side).findByText(/không dùng công cụ khi trò chuyện/)).toBeInTheDocument();
     expect(within(side).queryByLabelText('Quyền công cụ')).not.toBeInTheDocument();
     expect(within(side).getByRole('link', { name: 'Quản lý công cụ' })).toBeInTheDocument();
+  });
+
+  it('lists every chat, the chats outside projects or one project, and starts new chats in it', async () => {
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [PROJECT]));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, project_id: PROJECT.id }]));
+    const ws = await connected();
+    const user = userEvent.setup();
+    const menu = screen.getByRole('combobox', { name: 'Xem cuộc trò chuyện theo dự án' });
+    expect(menu).toHaveValue('all');
+    expect(await within(menu).findByRole('option', { name: 'WebSite-OutOffice (2)' })).toBeInTheDocument();
+    // with every chat listed, a row says which project it belongs to
+    const row = await screen.findByRole('button', { name: /^Kế hoạch backup/ });
+    expect(within(row).getByText('WebSite-OutOffice')).toBeInTheDocument();
+    expect(fetchApi.fn.mock.calls.some(([url]) => String(url) === '/api/chat/conversations?limit=100')).toBe(true);
+
+    await user.selectOptions(menu, 'none');
+    await waitFor(() =>
+      expect(
+        fetchApi.fn.mock.calls.some(([url]) => String(url).endsWith('outside_projects=true')),
+      ).toBe(true),
+    );
+    expect(localStorage.getItem('eve.chat.scope')).toBe('none');
+
+    await user.selectOptions(menu, PROJECT.id);
+    await waitFor(() =>
+      expect(
+        fetchApi.fn.mock.calls.some(([url]) => String(url).endsWith(`project_id=${PROJECT.id}`)),
+      ).toBe(true),
+    );
+    expect(screen.getByText(/Cuộc trò chuyện mới sẽ thuộc dự án WebSite-OutOffice/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mở trang dự án WebSite-OutOffice/ })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Lên sitemap{Enter}');
+    // the project's own tool setting applies on the server, so no tool_mode is sent
+    expect(ws.sent[1]).toEqual({ type: 'send', text: 'Lên sitemap', project_id: PROJECT.id, engine: 'anthropic' });
+  });
+
+  it('moves a chat into a project from its row', async () => {
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [PROJECT]));
+    await connected();
+    const user = userEvent.setup();
+    const move = await screen.findByRole('combobox', { name: 'Chuyển "Kế hoạch backup" vào dự án' });
+    await waitFor(() => expect(within(move).getByRole('option', { name: 'WebSite-OutOffice' })).toBeInTheDocument());
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, project_id: PROJECT.id }));
+    await user.selectOptions(move, PROJECT.id);
+    await waitFor(() => {
+      const call = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(call && JSON.parse(String(call[1]?.body))).toEqual({ project_id: PROJECT.id });
+    });
+  });
+
+  it('creates a project from the menu and switches to it', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Tạo dự án mới' }));
+    const created = { ...PROJECT, id: 'b'.repeat(32), name: 'Hạ tầng mạng', chats: 0 };
+    fetchApi.queue('POST /api/projects', jsonResponse(201, created));
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [created]));
+    await user.type(screen.getByLabelText('Tên dự án'), 'Hạ tầng mạng');
+    await user.click(screen.getByRole('button', { name: 'Tạo dự án' }));
+    const menu = await screen.findByRole('combobox', { name: 'Xem cuộc trò chuyện theo dự án' });
+    await waitFor(() => expect(menu).toHaveValue(created.id));
+    const post = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Hạ tầng mạng' });
   });
 });
