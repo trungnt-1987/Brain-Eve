@@ -691,9 +691,7 @@ function ChannelPanel({
 
             {/* Only what needs the owner stays in view; the address and path tools sit under
                 "Webhook (nâng cao)" (owner feedback 26/11). */}
-            {!ch.webhook_url && !internal && (
-              <p className="muted conn-sub">{t("channels.err.publicUrl")}</p>
-            )}
+            {/* A missing public address is said once, in the banner above the tabs. */}
             {ch.auto_webhook && ch.webhook_url && !ch.webhook_set && (
               <div className="conn-more">
                 <span className="ch-warn-text">

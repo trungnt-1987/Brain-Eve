@@ -7,11 +7,11 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
-    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu, xoá token và lấy mã ghép cần mã TOTP.',
+    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mã TOTP.',
     loadFailed: 'Không tải được danh sách kênh.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     noPublicUrl:
-      'Chưa đặt EVE_PUBLIC_URL (địa chỉ HTTPS công khai qua Cloudflare Tunnel), nên các nền tảng chưa gửi tin về Eve One được.',
+      'Eve One chưa có địa chỉ Internet công khai, nên Telegram, Zalo và Messenger chưa gửi tin về được. Cần làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL trên máy chủ.',
     status: {
       unavailable: 'chưa triển khai',
       setup: 'chưa cấu hình',
@@ -148,11 +148,11 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
-    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token and getting a pairing code need a TOTP code.',
+    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs a TOTP code.',
     loadFailed: 'Could not load channels.',
     failed: 'That did not work. Please try again later.',
     noPublicUrl:
-      'EVE_PUBLIC_URL is not set (the public HTTPS address through Cloudflare Tunnel), so platforms cannot deliver messages to Eve One yet.',
+      'Eve One has no public Internet address yet, so Telegram, Zalo and Messenger cannot deliver messages. Set up Cloudflare Tunnel, then set EVE_PUBLIC_URL on the server.',
     status: {
       unavailable: 'not deployed',
       setup: 'not set up',
