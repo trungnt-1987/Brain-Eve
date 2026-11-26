@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Check, Folder, MessageSquareText, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Check, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -37,7 +37,7 @@ import { ChatList } from '../chat/ChatList';
 import { ComposerTools, contextTokens } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
-import { lastAnswerIndex, latestContext, notePathFor, questionBefore, toolsUsed } from '../chat/groups';
+import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
@@ -56,7 +56,6 @@ interface Pending {
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 type Panel = 'list' | 'side' | null;
 
-const SUGGESTIONS = ['one', 'two', 'three'] as const;
 
 const SCOPE_KEY = 'eve.chat.scope';
 
@@ -464,11 +463,6 @@ export function ChatPage() {
     }
   }
 
-  function regenerate() {
-    const question = questionBefore(messages, lastAnswerIndex(messages));
-    if (question) sendText(question.content, question.id);
-  }
-
   async function saveAsNote(message: ChatMessage): Promise<string | null> {
     const title = currentChat()?.title || t('chat.untitled');
     const path = notePathFor(title, new Date());
@@ -502,7 +496,6 @@ export function ChatPage() {
 
   const chat = currentChat();
   const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
-  const lastAnswer = lastAnswerIndex(messages);
   const context = pending ? pending.context : latestContext(messages);
   const tools = useMemo(() => toolsUsed(messages), [messages]);
   const busy = pending !== null;
@@ -635,7 +628,12 @@ export function ChatPage() {
               </button>
             </>
           )}
-          <span className={`cx-conn cx-conn-${connection}`} role="status">
+          {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
+              when connected it stays for screen readers only. */}
+          <span
+            className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
+            role="status"
+          >
             {t(`chat.connection.${connection}`)}
           </span>
           <button
@@ -660,32 +658,15 @@ export function ChatPage() {
                   {t('chat.inProject', { name: scopeProject.name })}
                 </p>
               )}
-              <ul>
-                {SUGGESTIONS.map((key) => (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(t(`chat.suggest.${key}`));
-                        composer.current?.focus();
-                      }}
-                    >
-                      <MessageSquareText aria-hidden="true" />
-                      {t(`chat.suggest.${key}`)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
-          {messages.map((m, i) => (
+          {messages.map((m) => (
             <MessageView
               key={m.id}
               message={m}
               locale={locale}
               busy={busy}
               onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
-              onRegenerate={m.role === 'assistant' && i === lastAnswer ? regenerate : undefined}
               onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
             />
           ))}

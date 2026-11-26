@@ -64,23 +64,6 @@ export function toolsUsed(messages: readonly ChatMessage[]): ToolUse[] {
   return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** Index of the newest answer, or -1 (Array.findLastIndex needs ES2023). */
-export function lastAnswerIndex(messages: readonly ChatMessage[]): number {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i]?.role === 'assistant') return i;
-  }
-  return -1;
-}
-
-/** The stored question an answer replied to: the newest user message before `index`. */
-export function questionBefore(messages: readonly ChatMessage[], index: number): ChatMessage | undefined {
-  for (let i = Math.min(index, messages.length) - 1; i >= 0; i -= 1) {
-    const m = messages[i];
-    if (m?.role === 'user' && m.id > 0) return m;
-  }
-  return undefined;
-}
-
 /** The notes the newest answer used (the "Eve is using" panel). */
 export function latestContext(messages: readonly ChatMessage[]) {
   for (let i = messages.length - 1; i >= 0; i -= 1) {

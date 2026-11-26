@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // One message of the chat screen: who and when, the text (Markdown for Eve's answers) and the
-// actions (copy, edit the question, save as a note, ask again). What Eve used is in the panel.
+// actions (copy, edit the question, save as a note). What Eve used is in the panel.
 import {
   Check,
   Copy,
   NotebookPen,
   Pencil,
-  RotateCcw,
   User,
   Wrench,
 } from 'lucide-react';
@@ -36,8 +35,6 @@ interface Props {
   busy: boolean;
   /** Edit this question (user messages that are already stored). */
   onEdit?: (message: ChatMessage, text: string) => void;
-  /** Ask the question before this answer again. */
-  onRegenerate?: () => void;
   onSaveNote?: (message: ChatMessage) => Promise<string | null>;
 }
 
@@ -57,7 +54,7 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, locale, busy, onEdit, onRegenerate, onSaveNote }: Props) {
+export function MessageView({ message, live, locale, busy, onEdit, onSaveNote }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -93,8 +90,10 @@ export function MessageView({ message, live, locale, busy, onEdit, onRegenerate,
       <div className="cx-msg-body">
         <header>
           <b>{mine ? t('chat.you') : 'Eve'}</b>
-          <time dateTime={message.created_at}>{time}</time>
-          {!mine && message.model && <span className="muted">· {message.model}</span>}
+          {/* The model is named on hover only, as in ma_nguon-mau (review C3, 26/11). */}
+          <time dateTime={message.created_at} title={!mine && message.model ? message.model : undefined}>
+            {time}
+          </time>
         </header>
         {live && <RunningTools tools={live.tools} />}
         {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
@@ -167,12 +166,6 @@ export function MessageView({ message, live, locale, busy, onEdit, onRegenerate,
               <button type="button" onClick={() => void save()} disabled={saved !== null}>
                 <NotebookPen aria-hidden="true" />
                 <span>{saved ? t('chat.savedNote') : t('chat.saveNote')}</span>
-              </button>
-            )}
-            {!mine && onRegenerate && (
-              <button type="button" onClick={onRegenerate} disabled={busy}>
-                <RotateCcw aria-hidden="true" />
-                <span>{message.status === 'error' ? t('chat.retry') : t('chat.regenerate')}</span>
               </button>
             )}
           </div>

@@ -210,10 +210,6 @@
 .cx-welcome p { margin: 0; }
 .cx-welcome .cx-in-project { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink); font-size: 0.88rem; text-align: left; }
 .cx-welcome .cx-in-project svg { width: 15px; height: 15px; flex: none; color: var(--brand); }
-.cx-welcome ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; width: 100%; }
-.cx-welcome button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: left; }
-.cx-welcome button:hover { border-color: var(--brand); }
-.cx-welcome button svg { width: 16px; height: 16px; flex: none; color: var(--brand); }
 
 .cx-msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; max-width: 860px; }
 .cx-avatar {

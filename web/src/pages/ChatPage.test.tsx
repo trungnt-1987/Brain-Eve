@@ -93,7 +93,8 @@ async function connected() {
   act(() => ws.open());
   expect(ws.sent[0]).toEqual({ type: 'hello', csrf: 'tok' });
   act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
-  expect(await screen.findByText('Đã kết nối')).toBeInTheDocument();
+  // Connected is said to screen readers only; the dot shows only while the link is down.
+  expect(await screen.findByText('Đã kết nối')).toHaveClass('visually-hidden');
   return ws;
 }
 
@@ -139,7 +140,9 @@ describe('ChatPage', () => {
         usage: { input_tokens: 12, output_tokens: 3, estimated: false },
       }),
     );
-    expect(await screen.findByText(/claude-opus-5-5 · 12\+3 tokens/)).toBeInTheDocument();
+    // No model or token line under the answer (review C3, 26/11).
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Dừng' })).not.toBeInTheDocument());
+    expect(screen.queryByText(/12\+3 tokens/)).not.toBeInTheDocument();
   });
 
   it('cancels and shows engine errors', async () => {
@@ -283,15 +286,6 @@ describe('ChatPage', () => {
     });
     expect(screen.queryByText('Chào anh')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
-  });
-
-  it('regenerates the last answer from its question', async () => {
-    const ws = await connected();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    await screen.findByText('Chào anh');
-    await user.click(screen.getByRole('button', { name: 'Tạo lại' }));
-    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Xin chào', replace_from: 1 });
   });
 
   it('pins a chat and deletes one after asking inside the row', async () => {
@@ -445,7 +439,7 @@ describe('ChatPage', () => {
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('model');
   });
-  it('says tools are off instead of offering a permission level when the server turned them off', async () => {
+  it('hides the tools section when the server turned tool calls in chat off', async () => {
     fetchApi.queue(
       'GET /api/engines',
       jsonResponse(200, {
@@ -467,9 +461,10 @@ describe('ChatPage', () => {
     );
     await connected();
     const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
-    expect(await within(side).findByText(/không dùng công cụ khi trò chuyện/)).toBeInTheDocument();
+    expect(await within(side).findByRole('heading', { name: 'Ký ức đang dùng' })).toBeInTheDocument();
+    expect(within(side).queryByRole('heading', { name: 'Công cụ' })).not.toBeInTheDocument();
     expect(within(side).queryByLabelText('Quyền công cụ')).not.toBeInTheDocument();
-    expect(within(side).getByRole('link', { name: 'Quản lý công cụ' })).toBeInTheDocument();
+    expect(within(side).queryByRole('link', { name: 'Quản lý công cụ' })).not.toBeInTheDocument();
   });
 
   it('lists every chat, the chats outside projects or one project, and starts new chats in it', async () => {

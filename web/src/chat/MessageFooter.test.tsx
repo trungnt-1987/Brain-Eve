@@ -36,7 +36,7 @@ describe('MessageFooter and MessageError', () => {
     await i18n.changeLanguage('vi');
   });
 
-  it('says why an answer failed and leaves out the empty model and tokens', () => {
+  it('says why an answer failed and shows its status', () => {
     const { container } = both({ ...BASE, meta: { error: 'engine_unavailable' } });
     expect(screen.getByRole('note')).toHaveTextContent('Engine này chưa được cấu hình khoá API hoặc địa chỉ.');
     expect(container.querySelector('footer')).toHaveTextContent(/^lỗi$/);
@@ -47,7 +47,7 @@ describe('MessageFooter and MessageError', () => {
     expect(screen.getByRole('note')).toHaveTextContent('Engine báo lỗi');
   });
 
-  it('shows model and tokens for a normal answer, without a reason', () => {
+  it('shows nothing under a complete answer, not even model or tokens', () => {
     const { container } = both({
       ...BASE,
       content: 'Xin chào',
@@ -57,6 +57,6 @@ describe('MessageFooter and MessageError', () => {
       status: 'complete',
     });
     expect(screen.queryByRole('note')).toBeNull();
-    expect(container.querySelector('footer')).toHaveTextContent('claude-x · 12+3 tokens');
+    expect(container.querySelector('footer')).toBeNull();
   });
 });

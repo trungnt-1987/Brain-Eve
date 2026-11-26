@@ -47,7 +47,6 @@
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
-    "estimated": "ước lượng",
     "status": {
       "cancelled": "đã dừng",
       "error": "lỗi"
@@ -114,11 +113,6 @@
     "resizeList": "Kéo để đổi độ rộng danh sách",
     "resizeSide": "Kéo để đổi độ rộng khung thông tin",
     "closePanel": "Đóng khung",
-    "suggest": {
-      "one": "Tóm tắt các ghi chú gần đây của anh",
-      "two": "Lập kế hoạch công việc cho tuần này",
-      "three": "Kiểm tra tình trạng hệ thống Eve One"
-    },
     "you": "Anh",
     "writing": "Eve đang viết…",
     "toolsRunning_one": "Đang chạy {{count}} công cụ…",
@@ -134,8 +128,6 @@
     "editLabel": "Sửa câu hỏi",
     "editNote": "Gửi lại sẽ xoá câu trả lời và các tin nhắn sau câu hỏi này.",
     "resend": "Gửi lại",
-    "regenerate": "Tạo lại",
-    "retry": "Thử lại",
     "saveNote": "Lưu thành ghi chú",
     "savedNote": "Đã lưu",
     "savedAs": "Đã lưu vào",
@@ -163,8 +155,7 @@
       "about": "Về cuộc trò chuyện",
       "messages": "Tin nhắn",
       "started": "Bắt đầu",
-      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh.",
-      "toolsOff": "Eve đang không dùng công cụ khi trò chuyện (đã tắt trên máy chủ). Câu trả lời chỉ dựa trên ghi chú trong Second Brain."
+      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh."
     },
     "level": "Mức model",
     "levels": {

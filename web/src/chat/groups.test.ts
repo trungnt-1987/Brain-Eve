@@ -6,10 +6,8 @@ import type { ChatMessage, Conversation } from '../api';
 import {
   groupChats,
   groupOf,
-  lastAnswerIndex,
   latestContext,
   notePathFor,
-  questionBefore,
   toolsUsed,
 } from './groups';
 
@@ -83,15 +81,6 @@ describe('chat helpers', () => {
     expect(latestContext([msg(2, 'assistant', { context: [note] }), msg(3, 'user')])).toEqual([note]);
     expect(latestContext([msg(2, 'assistant', { context: [note] }), msg(4, 'assistant')])).toEqual([]);
     expect(latestContext([])).toEqual([]);
-  });
-
-  it('finds the last answer and the stored question before it', () => {
-    const rows = [msg(1, 'user'), msg(2, 'assistant'), msg(3, 'user'), msg(4, 'assistant'), msg(-9, 'user')];
-    expect(lastAnswerIndex(rows)).toBe(3);
-    expect(questionBefore(rows, 3)?.id).toBe(3);
-    expect(questionBefore(rows, 1)?.id).toBe(1);
-    expect(questionBefore([msg(-1, 'user'), msg(2, 'assistant')], 1)).toBeUndefined();
-    expect(lastAnswerIndex([msg(1, 'user')])).toBe(-1);
   });
 
   it('builds a safe note path from a Vietnamese title', () => {

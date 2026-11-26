@@ -47,7 +47,6 @@
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
-    "estimated": "estimated",
     "status": {
       "cancelled": "stopped",
       "error": "error"
@@ -114,11 +113,6 @@
     "resizeList": "Drag to resize the chat list",
     "resizeSide": "Drag to resize the info panel",
     "closePanel": "Close panel",
-    "suggest": {
-      "one": "Summarise my recent notes",
-      "two": "Plan my work for this week",
-      "three": "Check the health of Eve One"
-    },
     "you": "You",
     "writing": "Eve is writing…",
     "toolsRunning_one": "Running {{count}} tool…",
@@ -134,8 +128,6 @@
     "editLabel": "Edit question",
     "editNote": "Sending again removes the answer and every message after this question.",
     "resend": "Send again",
-    "regenerate": "Regenerate",
-    "retry": "Retry",
     "saveNote": "Save as note",
     "savedNote": "Saved",
     "savedAs": "Saved to",
@@ -163,8 +155,7 @@
       "about": "About this chat",
       "messages": "Messages",
       "started": "Started",
-      "summarized": "The early part was summarised to save context.",
-      "toolsOff": "Eve does not use tools in chats (turned off on the server). Answers rely on Second Brain notes only."
+      "summarized": "The early part was summarised to save context."
     },
     "level": "Model level",
     "levels": {

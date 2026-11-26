@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Right column of the chat screen (mockup v4): the Second Brain notes Eve is using, the tool
-// permission for the next message and the tools used in this chat, and facts about the chat.
+// permission for the next message and the tools used in this chat (only while tool calls in chat
+// are on), and facts about the chat.
 import { BookOpen, Brain, Settings2, Sparkles, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -73,13 +74,13 @@ export function ContextPanel({
         </section>
       )}
 
-      <section aria-labelledby="cx-side-tools">
-        <h3 id="cx-side-tools">
-          <Wrench aria-hidden="true" />
-          {t('chat.side.tools')}
-        </h3>
-        {toolsEnabled ? (
-          <>
+      {/* Hidden while the server keeps tool calls in chat off (review C6, 26/11). */}
+      {toolsEnabled && (
+        <section aria-labelledby="cx-side-tools">
+          <h3 id="cx-side-tools">
+            <Wrench aria-hidden="true" />
+            {t('chat.side.tools')}
+          </h3>
           <label className="cx-field" htmlFor="cx-tool-mode">
             {t('chat.toolMode')}
           </label>
@@ -96,33 +97,30 @@ export function ContextPanel({
             ))}
           </select>
           <p className="muted">{t(`chat.side.modeHelp.${toolMode}`)}</p>
-          </>
-        ) : (
-          <p className="muted">{t('chat.side.toolsOff')}</p>
-        )}
-        {tools.length > 0 ? (
-          <>
-            <p className="cx-field">{t('chat.side.usedHere')}</p>
-            <ul className="cx-tool-uses">
-              {tools.map((tool) => (
-                <li key={tool.name}>
-                  <code>{tool.name}</code>
-                  <span className="muted">
-                    {t('chat.side.times', { count: tool.count })}
-                    {tool.failed > 0 && ` · ${t('chat.side.failed', { count: tool.failed })}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="muted">{t('chat.side.noTools')}</p>
-        )}
-        <Link to="/tools" className="cx-side-link">
-          <Settings2 aria-hidden="true" />
-          {t('tools.manage')}
-        </Link>
-      </section>
+          {tools.length > 0 ? (
+            <>
+              <p className="cx-field">{t('chat.side.usedHere')}</p>
+              <ul className="cx-tool-uses">
+                {tools.map((tool) => (
+                  <li key={tool.name}>
+                    <code>{tool.name}</code>
+                    <span className="muted">
+                      {t('chat.side.times', { count: tool.count })}
+                      {tool.failed > 0 && ` · ${t('chat.side.failed', { count: tool.failed })}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="muted">{t('chat.side.noTools')}</p>
+          )}
+          <Link to="/tools" className="cx-side-link">
+            <Settings2 aria-hidden="true" />
+            {t('tools.manage')}
+          </Link>
+        </section>
+      )}
 
       {chat && (
         <section aria-labelledby="cx-side-chat">
