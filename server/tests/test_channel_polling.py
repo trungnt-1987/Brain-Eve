@@ -182,12 +182,15 @@ def test_failures_back_off_and_are_audited_once(state: AppState, platform: Platf
     # A short outage keeps the started session (no drop of pending messages) ...
     assert poll.mark is not None
     asyncio.run(state.channels.poll_once("telegram", poll))
-    # ... a longer one removes the webhook again on recovery.
+    # ... a longer one removes the webhook again on recovery, but keeps what was sent meanwhile.
     assert poll.mark is None
     assert audit_actions(state).count("channel.poll") == 2  # once per failure streak
     platform.recorder.handler = Platform()._answer
     assert asyncio.run(state.channels.poll_once("telegram", poll)) == POLL_MIN_SECONDS
     assert poll.failures == 0
+    hooks = platform.bodies("deleteWebhook")
+    assert hooks[0] == {"drop_pending_updates": True}
+    assert hooks[-1] == {"drop_pending_updates": False}  # independent review 26/11
     # The token never shows in what the audit kept.
     with state.db.session() as session:
         assert all("123:abc" not in str(e.details) for e in session.query(AuditEvent).all())
@@ -261,5 +264,52 @@ def test_zalo_skips_messages_sent_before_polling_started(
     new = zalo_message("new", "after")
     new["message"]["date"] = 9_999_999_999_999
     platform.updates.append(httpx.Response(200, json={"ok": True, "result": [old, new]}))
+    asyncio.run(state.channels.poll_once("zalo_bot", PollState()))
+    assert state.channels.get("zalo_bot").received_count == 1
+
+
+def test_outage_keeps_the_telegram_offset_and_zalo_start(
+    state: AppState, platform: Platform
+) -> None:
+    """After an outage the same token resumes: nothing the owner sent meanwhile is skipped."""
+    telegram = state.channels.adapter("telegram")
+    zalo = state.channels.adapter("zalo_bot")
+    set_secrets(state, "telegram", bot_token="123:abc")
+    set_secrets(state, "zalo_bot", bot_token="z:tok")
+    asyncio.run(telegram.start_polling())
+    telegram._offset = 42  # type: ignore[attr-defined]
+    asyncio.run(telegram.start_polling(fresh=False))
+    assert telegram._offset == 42  # type: ignore[attr-defined]
+    asyncio.run(zalo.start_polling())
+    since = zalo._since_ms  # type: ignore[attr-defined]
+    asyncio.run(zalo.start_polling(fresh=False))
+    assert zalo._since_ms == since  # type: ignore[attr-defined]
+
+
+def test_malformed_telegram_update_does_not_lose_the_batch(
+    state: AppState, platform: Platform
+) -> None:
+    set_secrets(state, "telegram", bot_token="123:abc")
+    state.channels.set_enabled("telegram", True, actor="t")
+    broken = tg_message(5, "x")
+    broken["message"]["chat"] = "not-a-dict"
+    platform.updates.append(
+        httpx.Response(200, json={"ok": True, "result": [tg_message(4, "hi"), broken]})
+    )
+
+    async def run() -> None:
+        assert await state.channels.poll_once("telegram", PollState()) == 0.0
+        await settle(state)
+
+    asyncio.run(run())
+    assert state.channels.get("telegram").received_count == 1
+
+
+def test_zalo_dates_in_seconds_are_not_taken_as_old(state: AppState, platform: Platform) -> None:
+    set_secrets(state, "zalo_bot", bot_token="z:tok")
+    state.channels.set_enabled("zalo_bot", True, actor="t")
+    seconds = zalo_message("s1", "now")
+    seconds["message"]["date"] = 9_999_999_999  # year 2286 in seconds, after the start
+    platform.updates.append(httpx.Response(200, json={"ok": True, "result": [seconds]}))
     asyncio.run(state.channels.poll_once("zalo_bot", PollState()))
     assert state.channels.get("zalo_bot").received_count == 1

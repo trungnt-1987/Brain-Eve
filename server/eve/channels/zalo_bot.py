@@ -126,14 +126,16 @@ class ZaloBotAdapter(ChannelAdapter):
             raise ChannelError(f"{self.label}: the token changed, register the webhook again")
         self._secrets.set(self.secret_name("webhook_secret"), secret, actor="channels")
 
-    async def start_polling(self) -> None:
+    async def start_polling(self, *, fresh: bool = True) -> None:
         result = await self.request_json(
             "POST", self._url("deleteWebhook"), json_body={}, action="deleteWebhook"
         )
         if not result.get("ok"):
             raise ChannelSendError("Zalo Bot: deleteWebhook was refused")
-        # Zalo keeps no "drop pending" option: skip what was sent while the channel was off.
-        self._since_ms = int(time.time() * 1000)
+        # Zalo keeps no "drop pending" option: skip what was sent while the channel was off,
+        # but not what was sent during a network outage.
+        if fresh or not self._since_ms:
+            self._since_ms = int(time.time() * 1000)
 
     async def poll(self) -> list[Inbound]:
         result = await self.request_json(
@@ -159,7 +161,10 @@ class ZaloBotAdapter(ChannelAdapter):
         for update in updates:
             message = update.get("message") if isinstance(update, dict) else None
             sent = message.get("date") if isinstance(message, dict) else None
-            if isinstance(sent, int) and not isinstance(sent, bool) and sent < self._since_ms:
+            if isinstance(sent, int) and not isinstance(sent, bool):
+                # Milliseconds per the docs; a value in seconds is scaled, not taken as old.
+                sent = sent * 1000 if sent < 10**11 else sent
+            if isinstance(sent, int) and sent < self._since_ms:
                 continue
             messages.extend(self._parse_update(update))
         return messages

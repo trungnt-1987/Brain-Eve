@@ -246,8 +246,12 @@ class ChannelAdapter(ABC):
         """Ask the platform which account the stored token belongs to (only if ``can_check``)."""
         raise ChannelError(f"{self.label}: the token cannot be checked from Eve One")
 
-    async def start_polling(self) -> None:
-        """Remove the platform webhook so long polling works (only if ``can_poll``)."""
+    async def start_polling(self, *, fresh: bool = True) -> None:
+        """Remove the platform webhook so long polling works (only if ``can_poll``).
+
+        ``fresh``: the channel just came on or got a new token, so messages sent before are
+        skipped. ``False`` after a network outage: messages sent meanwhile are still answered.
+        """
         raise ChannelError(f"{self.label}: polling is not supported")
 
     async def poll(self) -> list[Inbound]:
