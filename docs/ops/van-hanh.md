@@ -132,6 +132,16 @@ git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker com
 
 > **Cảnh báo:** hạ migration có thể xoá cột/bảng mà bản mới thêm vào, cùng dữ liệu trong đó.
 > Luôn làm bước sao lưu 5.2.2 trước. Nếu không chắc, dùng cách A.
+>
+> Từ bản sửa migration sau PR4 (26/11/2026), `eve db upgrade`/`downgrade` chạy với khoá ngoại tắt
+> trên SQLite, nên việc dựng lại bảng không còn xoá dây chuyền dữ liệu bảng con. Sau mỗi revision,
+> lệnh kiểm tra `PRAGMA foreign_key_check`. Nếu có dòng trỏ sai mới phát sinh, lệnh báo lỗi và
+> revision đó không được ghi nhận, nên lần khởi động sau lại lỗi đúng chỗ đó (xử lý như đoạn dưới).
+> Image cũ hơn bản này **không** có bảo vệ đó: đừng dùng cách B với image cũ.
+>
+> SQLite không hoàn tác được DDL nếu migration dừng giữa chừng. Nếu máy chủ khởi động lại liên tục
+> sau khi cập nhật, chạy `docker compose stop` ngay, gửi `docker compose logs eve-server`, rồi dùng
+> cách A.
 
 Sau rollback: chạy lại `eve062-vm-check.sh`, ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
 nguyên nhân, cách xử lý).

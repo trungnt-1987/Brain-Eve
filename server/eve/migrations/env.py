@@ -4,7 +4,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
+from typing import Any
+
 from alembic import context
+from alembic.runtime.migration import MigrationContext, MigrationInfo
 from sqlalchemy import Connection
 
 from eve.core.config import get_settings
@@ -20,12 +24,26 @@ def _url() -> str:
 
 
 def _configure(connection: Connection | None = None, url: str | None = None) -> None:
+    check = config.attributes.get("after_each_migration")
+
+    def after_step(
+        ctx: MigrationContext,
+        step: MigrationInfo,
+        heads: Collection[Any],
+        run_args: Mapping[str, Any],
+    ) -> None:
+        # Runs after each revision and its version stamp, before that revision's transaction
+        # commits: raising rolls back the stamp, so the revision is not marked as applied.
+        if check is not None and ctx.connection is not None:
+            check(ctx.connection)
+
     context.configure(
         connection=connection,
         url=url,
         target_metadata=metadata,
         render_as_batch=True,  # SQLite needs batch mode for ALTER TABLE
         compare_type=True,
+        on_version_apply=after_step,
     )
 
 
