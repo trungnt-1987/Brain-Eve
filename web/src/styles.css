@@ -138,6 +138,7 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 .msg-user { align-self: flex-end; background: var(--bg); }
 .msg-assistant { align-self: flex-start; }
 .msg-error { border-color: var(--error); }
+.msg-reason { margin: 0; color: var(--error); }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg footer { margin-top: 6px; }
 

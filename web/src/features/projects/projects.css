@@ -163,7 +163,8 @@
 .proj-pane { display: grid; gap: 12px; padding: 16px; }
 .proj-pane > p { margin: 0; }
 .proj-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.proj-row input { flex: 1; min-width: 160px; }
+.proj-row input { flex: 1; min-width: 0; }
+.proj-field-label { display: block; margin: 4px 0 -4px; font-size: 0.88rem; font-weight: 600; color: var(--ink); }
 .proj-instructions { width: 100%; resize: vertical; min-height: 220px; font-family: var(--f-body); line-height: 1.5; }
 .proj-drop {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;

@@ -133,10 +133,12 @@ export interface ChatMessage {
   output_tokens: number;
   tokens_estimated: boolean;
   status: 'complete' | 'cancelled' | 'error';
-  /** Project chats: the documents used and memories saved for this answer. */
+  /** Project chats: the documents used and memories saved; failed answers: the error code. */
   meta?: {
     sources?: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
+    /** Failed answers: the error code, e.g. "engine_unavailable". */
+    error?: string;
   } | null;
   created_at: string;
 }

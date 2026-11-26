@@ -16,6 +16,7 @@ import {
   searchMessages,
   type SearchHit,
 } from '../api';
+import { MessageError, MessageFooter } from '../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { ChannelsPanel } from '../features/channels/ChannelsPanel';
 import { ToolsPanel } from '../features/mcp/ToolsPanel';
@@ -378,13 +379,12 @@ export function ChatPage() {
           {messages.length === 0 && !pending && <p className="muted">{t('chat.empty')}</p>}
           {messages.map((m) => (
             <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              <div className="msg-text">{m.content}</div>
+              {m.content && <div className="msg-text">{m.content}</div>}
               {m.role === 'assistant' && (
-                <footer className="muted">
-                  {m.model} · {m.input_tokens}+{m.output_tokens} tokens
-                  {m.tokens_estimated ? ` (${t('chat.estimated')})` : ''}
-                  {m.status !== 'complete' ? ` · ${t(`chat.status.${m.status}`)}` : ''}
-                </footer>
+                <>
+                  <MessageError message={m} />
+                  <MessageFooter message={m} />
+                </>
               )}
             </article>
           ))}

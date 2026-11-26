@@ -251,14 +251,14 @@ export function DocumentsPanel({
       </div>
       <p className="muted small">{t('projects.documents.notInGit')}</p>
 
+      <label className="proj-field-label" htmlFor="proj-note-path">
+        {t('projects.documents.linkNote')}
+      </label>
       <form className="proj-row" onSubmit={(e) => void addNote(e)}>
-        <label className="visually-hidden" htmlFor="proj-note-path">
-          {t('projects.documents.notePath')}
-        </label>
         <input
           id="proj-note-path"
           list="proj-note-list"
-          placeholder={t('projects.documents.linkNote')}
+          placeholder={t('projects.documents.notePlaceholder')}
           maxLength={400}
           value={notePath}
           onChange={(e) => setNotePath(e.target.value)}
