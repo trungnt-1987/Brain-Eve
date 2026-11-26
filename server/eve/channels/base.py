@@ -149,8 +149,14 @@ class ChannelAdapter(ABC):
     max_text: ClassVar[int] = 2000
     #: Secret keys (after ``channel.<id>.``) the owner must set before enabling.
     required_secrets: ClassVar[tuple[str, ...]] = ()
+    #: Display names of the required secrets (shown in the web UI, round 6 D1).
+    secret_labels: ClassVar[dict[str, str]] = {}
     #: Whether Eve can register its webhook URL with the platform by API.
     auto_webhook: ClassVar[bool] = False
+    #: Whether :meth:`check` can ask the platform which account the token belongs to.
+    can_check: ClassVar[bool] = False
+    #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
+    needs_risk_ack: ClassVar[bool] = False
     #: False when the channel is switched off by configuration (Zalo personal by default).
     available: bool = True
     #: Why the channel is unavailable, shown to the owner.
@@ -191,9 +197,7 @@ class ChannelAdapter(ABC):
         """A secret that must exist for the current operation."""
         value = self.secret(key)
         if not value:
-            raise ChannelError(
-                f"{self.secret_name(key)} is not set; run: eve secret set {self.secret_name(key)}"
-            )
+            raise ChannelError(f"{self.secret_name(key)} is not set; set it on the Channels screen")
         return value
 
     # -- platform behaviour ---------------------------------------------------------------
@@ -234,6 +238,10 @@ class ChannelAdapter(ABC):
         """Tell the platform where to send updates (only if ``auto_webhook``)."""
         raise ChannelError(f"{self.label}: set the webhook URL in the platform's console")
 
+    async def check(self) -> str:
+        """Ask the platform which account the stored token belongs to (only if ``can_check``)."""
+        raise ChannelError(f"{self.label}: the token cannot be checked from Eve One")
+
     # -- HTTP -----------------------------------------------------------------------------
 
     def client(self) -> httpx.AsyncClient:
@@ -262,8 +270,9 @@ class ChannelAdapter(ABC):
                 response = await client.request(
                     method, url, json=json_body, content=content, data=data, headers=headers
                 )
-        except (httpx.HTTPError, httpx.InvalidURL) as exc:
-            # InvalidURL is not an HTTPError (e.g. a token pasted with a newline).
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            # InvalidURL is not an HTTPError (e.g. a token pasted with a newline); a non-ASCII
+            # value in a header raises UnicodeEncodeError.
             logger.warning(
                 "channel http failure",
                 extra={"channel": self.id, "action": action, "error": type(exc).__name__},

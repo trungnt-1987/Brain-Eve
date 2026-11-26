@@ -16,9 +16,9 @@ import hmac
 import json
 import secrets
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, ClassVar
 
-from eve.channels.base import ChannelAdapter, ChannelSendError, Inbound
+from eve.channels.base import ChannelAdapter, ChannelError, ChannelSendError, Inbound
 
 API = "https://bot-api.zaloplatforms.com"
 HEADER = "x-bot-api-secret-token"
@@ -31,7 +31,9 @@ class ZaloBotAdapter(ChannelAdapter):
     label = "Zalo Bot"
     max_text = 2000
     required_secrets = ("bot_token",)
+    secret_labels: ClassVar[dict[str, str]] = {"bot_token": "Bot token"}
     auto_webhook = True
+    can_check = True
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self.require('bot_token')}/{method}"
@@ -88,13 +90,26 @@ class ZaloBotAdapter(ChannelAdapter):
             raise ChannelSendError("Zalo Bot: the message was not accepted")
 
     async def register_webhook(self, url: str) -> None:
+        token = self.require("bot_token")
         secret = secrets.token_urlsafe(32)
         result = await self.request_json(
             "POST",
-            self._url("setWebhook"),
+            f"{API}/bot{token}/setWebhook",
             json_body={"url": url, "secret_token": secret},
             action="setWebhook",
         )
         if not result.get("ok"):
             raise ChannelSendError("Zalo Bot: setWebhook was refused")
+        if self.secret("bot_token") != token:
+            # The owner changed the token meanwhile; that change already dropped the old
+            # webhook secret, so storing this one would let the old bot back in.
+            raise ChannelError(f"{self.label}: the token changed, register the webhook again")
         self._secrets.set(self.secret_name("webhook_secret"), secret, actor="channels")
+
+    async def check(self) -> str:
+        result = await self.request_json("GET", self._url("getMe"), action="getMe")
+        info = result.get("result")
+        if not result.get("ok") or not isinstance(info, dict):
+            raise ChannelSendError("Zalo Bot: the token was not accepted")
+        name = info.get("account_name") or info.get("display_name") or info.get("id") or ""
+        return str(name)[:100]

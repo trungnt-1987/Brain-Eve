@@ -27,6 +27,7 @@ from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.mcp.routes import router as mcp_router
 from eve.projects.routes import router as projects_router
+from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
 from eve.state import AppState
@@ -103,6 +104,7 @@ def create_fastapi(state: AppState) -> FastAPI:
     app.include_router(jobs_router)
     app.include_router(channels_router)
     app.include_router(projects_router)
+    app.include_router(secrets_router)
     return app
 
 

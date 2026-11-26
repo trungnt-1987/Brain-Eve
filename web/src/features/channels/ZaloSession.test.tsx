@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,10 +37,8 @@ describe('ZaloSession', () => {
       jsonResponse(200, { state: 'logged_in', display_name: 'Trung phụ', updated_at: null }),
     );
     vi.stubGlobal('fetch', api.fn);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     render(<ZaloSession channelId="zalo_personal" enabled />);
-    expect(screen.getByText(/tài khoản Zalo phụ/)).toBeInTheDocument();
     expect(await screen.findByText(/chưa đăng nhập/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đăng nhập bằng mã QR' }));
@@ -49,6 +47,9 @@ describe('ZaloSession', () => {
     expect(await screen.findByText(/đã đăng nhập \(Trung phụ\)/, {}, { timeout: 5000 })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đăng xuất Zalo' }));
+    const ask = screen.getByRole('group', { name: 'Đăng xuất Zalo' });
+    expect(ask).toHaveTextContent(/xoá dữ liệu đăng nhập/);
+    await user.click(within(ask).getByRole('button', { name: 'Đăng xuất Zalo' }));
     await waitFor(() => expect(screen.getByText(/chưa đăng nhập/)).toBeInTheDocument());
   }, 15000);
 

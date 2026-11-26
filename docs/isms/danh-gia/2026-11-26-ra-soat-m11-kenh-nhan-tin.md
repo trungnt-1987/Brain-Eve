@@ -1,0 +1,65 @@
+# Rà soát bảo mật độc lập M11: màn hình Kênh nhắn tin (26/11/2026)
+
+- Phạm vi: EVE-105, so với `b5fbe89` (PR #42, EVE-104):
+  - `eve.core.secrets_registry` (mới): danh sách bí mật được đặt từ giao diện;
+  - `eve.secrets_api` (mới): `GET /api/secrets`, `PUT`/`DELETE /api/secrets/{name}`;
+  - `eve.auth.confirm` (chuyển `confirm_with_totp` từ `eve.mcp.routes`);
+  - `eve.channels`: đăng ký bí mật kênh, `check()` (getMe), `accept_risk`, các trường mới của
+    thẻ kênh, mã TOTP khi lấy mã ghép;
+  - giao diện `web/src/features/channels/ChannelsPage.tsx`, `ZaloSession.tsx`,
+    `web/src/features/credentials/api.ts`.
+- Căn cứ: ISO/IEC 27001:2022 A.5.15, A.8.2, A.8.5, A.8.24, A.8.25, A.8.28.
+- Cách làm: một tác tử riêng, chỉ đọc. Kẻ tấn công giả định có phiên đăng nhập và CSRF token
+  nhưng không có TOTP. Các đường tấn công được rà:
+  - đọc hoặc ghi bí mật ngoài danh sách (mã hoá %, `..`, chữ hoa, ký tự thừa);
+  - lộ giá trị trong phản hồi, lỗi, audit, log;
+  - chèn header hoặc đường dẫn qua token;
+  - SSRF qua nút Kiểm tra token;
+  - bật Zalo cá nhân không qua bước chấp nhận rủi ro;
+  - bot cũ còn gửi tin vào sau khi đổi token;
+  - XSS.
+
+## Kết quả
+
+Không có phát hiện mức cao hoặc trung bình. Bảy quy tắc đều giữ được:
+
+1. giá trị chỉ ghi, chỉ hiện 4 ký tự cuối khi dài từ 16 ký tự;
+2. đặt hoặc xoá cần TOTP mới (thiếu mã không tính khoá; sai mã có tính, chống dùng lại);
+3. chỉ ghi được tên đã đăng ký;
+4. đổi bot token thì bỏ webhook secret cũ;
+5. từ chối ký tự điều khiển, tối đa 4096 ký tự;
+6. Kiểm tra token không lộ token, không có SSRF (máy đích cố định, không theo chuyển hướng);
+7. Zalo cá nhân cần `accept_risk`.
+
+Các nhận xét dưới ngưỡng đã xử lý trong cùng thay đổi:
+
+| Mã | Nhận xét | Xử lý |
+|---|---|---|
+| L1 | Token có dấu cách, `/`, ký tự ngoài ASCII vẫn được nhận: có thể đi tới đường dẫn khác trên cùng máy chủ nền tảng, hoặc gây lỗi 500 khi nằm trong header | Chỉ nhận ký tự ASCII in được, không dấu cách (`[\x21-\x7e]+`); `request_json` bắt thêm `UnicodeError` |
+| L2 | Audit ghi `accept_risk: true` cả khi rủi ro được chấp nhận trong cấu hình | Ghi `accept_risk: "tick"` hoặc `"config"` |
+| N1, N2 | Người cầm phiên có thể lấy mã ghép (không cần TOTP), ghép tài khoản của họ làm chủ kênh và tiếp tục nói chuyện với Eve sau khi phiên hết; với Zalo cá nhân có thể bật kênh và đăng nhập tài khoản của họ | Lấy mã ghép trên giao diện cần TOTP mới. Bật Zalo cá nhân vẫn chỉ cần "Tôi hiểu rủi ro" theo quyết định vòng 6 (D3); không ghép được thì không nói chuyện được với Eve |
+| N3 | Đổi token đúng lúc đang đăng ký webhook có thể lưu webhook secret cho bot cũ | Đọc lại token sau `setWebhook`; đã đổi thì không lưu, báo đăng ký lại |
+| N6 | Nút Kiểm tra token không giới hạn | Tối đa 6 lần mỗi phút cho mỗi kênh |
+
+Giữ nguyên, ghi nhận rủi ro:
+
+- N4: việc có hiện 4 ký tự cuối hay không cho biết giá trị dài hơn hay ngắn hơn 16 ký tự.
+- N5: nhập sai mã nhiều lần có thể khoá tạm tài khoản. Đây là cơ chế chung của mọi màn hình xác
+  nhận TOTP.
+- N7: danh sách bí mật được nạp khi import `eve.channels.service`; nếu thiếu thì danh sách
+  rỗng, tức là an toàn.
+
+## Kiểm thử
+
+- `pytest`: `tests/test_secrets_api.py` có 29 ca, gồm:
+  - danh sách chỉ có tên đã đăng ký, không có giá trị;
+  - thiếu mã, sai mã, dùng lại mã;
+  - giá trị xấu bị từ chối trước khi tiêu mã;
+  - tên ngoài danh sách cho kết quả 404;
+  - đổi hoặc xoá bot token thì bỏ webhook secret;
+  - cần phiên và CSRF;
+  - Kiểm tra token, giới hạn tần suất, đổi token giữa chừng;
+  - Zalo cá nhân cần "Tôi hiểu rủi ro";
+  - lấy mã ghép cần mã.
+- `vitest`: `ChannelsPage.test.tsx`, 6 ca.
+- Playwright `05-panels`: thẻ Telegram, form token dừng ở bước mã TOTP.

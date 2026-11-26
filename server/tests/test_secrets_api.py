@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""EVE-105: write-only secrets API (round 6, D1), channel token check, Zalo personal risk (D3)."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.auth import totp
+from eve.channels.base import ChannelError
+from eve.channels.service import ChannelService
+from eve.core import secrets_registry
+from eve.state import AppState
+from tests.conftest import login
+
+TOKEN = "123456789:AAH-telegram-token-abcd"  # fake
+
+
+@pytest.fixture
+def api(client: TestClient, owner_secret: str) -> TestClient:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    return client
+
+
+def code(secret: str, step: int = 1) -> str:
+    # The login used the current step; each confirm in a test needs a later one.
+    return totp.current_code(secret, time.time() + 30 * step)
+
+
+def err(response: Any) -> str:
+    return str(response.json()["error"]["code"])
+
+
+def rows(api: TestClient, **params: str) -> dict[str, dict[str, Any]]:
+    return {r["name"]: r for r in api.get("/api/secrets", params=params).json()}
+
+
+def test_registry_rules() -> None:
+    with pytest.raises(ValueError, match="already registered"):
+        secrets_registry.register("channel.telegram.bot_token", "x", "channel_telegram")
+    with pytest.raises(ValueError, match="invalid secret name"):
+        secrets_registry.register("Bad Name", "x", "g")
+    with pytest.raises(ValueError, match="invalid secret group"):
+        secrets_registry.register("ok.name.unused", "x", "Bad-Group")
+    assert secrets_registry.hint("a" * 15) is None
+    assert secrets_registry.hint("a" * 12 + "wxyz") == "wxyz"
+
+
+def test_list_shows_registered_names_only_and_no_values(api: TestClient, state: AppState) -> None:
+    state.secrets.set("channel.telegram.webhook_secret", "generated-by-eve-xyz")
+    state.secrets.set("internal.key", "do-not-list-me")
+    state.secrets.set("channel.messenger.verify_token", "short")
+    listing = rows(api)
+    assert "channel.telegram.webhook_secret" not in listing
+    assert "internal.key" not in listing
+    assert listing["channel.telegram.bot_token"] == {
+        "name": "channel.telegram.bot_token",
+        "label": "Bot token",
+        "group": "channel_telegram",
+        "set": False,
+        "hint": None,
+        "updated_at": None,
+    }
+    short = listing["channel.messenger.verify_token"]
+    assert short["set"] is True
+    assert short["hint"] is None
+    assert "short" not in api.get("/api/secrets").text
+    assert set(rows(api, group="channel_zalo_oa")) == {
+        f"channel.zalo_oa.{k}"
+        for k in ("app_id", "app_secret", "oa_secret_key", "access_token", "refresh_token")
+    }
+
+
+def test_set_needs_a_code_and_never_returns_the_value(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    url = "/api/secrets/channel.telegram.bot_token"
+    missing = api.put(url, json={"value": TOKEN})
+    assert (missing.status_code, err(missing)) == (400, "totp_required")
+    wrong = api.put(url, json={"value": TOKEN, "code": "000000"})
+    assert (wrong.status_code, err(wrong)) == (400, "wrong_code")
+    # The missing code did not count; the wrong one did, but one miss does not lock.
+    assert api.get("/api/auth/session").status_code == 200
+    ok = api.put(url, json={"value": f"  {TOKEN}\n", "code": code(owner_secret)})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["set"] is True
+    assert ok.json()["hint"] == "abcd"
+    assert TOKEN not in ok.text
+    assert state.secrets.get("channel.telegram.bot_token") == TOKEN
+    events = [(e.action, e.target) for e in state.audit.recent(10)]
+    assert ("secret.set", "channel.telegram.bot_token") in events
+    assert all(TOKEN not in str(e.details) for e in state.audit.recent(10))
+
+
+def test_set_replay_of_the_same_code_is_refused(api: TestClient, owner_secret: str) -> None:
+    url = "/api/secrets/channel.zalo_bot.bot_token"
+    one = code(owner_secret)
+    assert api.put(url, json={"value": "zalo-bot-token-0001", "code": one}).status_code == 200
+    again = api.put(url, json={"value": "zalo-bot-token-0002", "code": one})
+    assert (again.status_code, err(again)) == (400, "wrong_code")
+
+
+@pytest.mark.parametrize(
+    ("value", "status"),
+    [
+        ("", 400),
+        ("   ", 400),
+        ("a\nb", 400),
+        ("a\rb", 400),
+        ("a\x00b", 400),
+        ("a b", 400),
+        ("x/../../y z", 400),
+        ("tokén", 400),
+        ("a\u2028b", 400),
+        ("a\x85b", 400),
+        ("x" * 4097, 422),
+    ],
+)
+def test_bad_values_are_refused_before_the_code(
+    api: TestClient, state: AppState, owner_secret: str, value: str, status: int
+) -> None:
+    response = api.put(
+        "/api/secrets/channel.telegram.bot_token", json={"value": value, "code": "000000"}
+    )
+    assert response.status_code == status
+    # No code was spent or counted on a bad value.
+    assert api.get("/api/auth/session").status_code == 200
+    assert "channel.telegram.bot_token" not in state.secrets.names()
+
+
+@pytest.mark.parametrize(
+    "name", ["channel.telegram.webhook_secret", "internal.key", "../etc", "engine.unknown.key"]
+)
+def test_unregistered_names_cannot_be_written(
+    api: TestClient, state: AppState, owner_secret: str, name: str
+) -> None:
+    state.secrets.set("internal.key", "keep-me")
+    put = api.put(f"/api/secrets/{name}", json={"value": "attacker", "code": code(owner_secret)})
+    assert put.status_code == 404
+    gone = api.request("DELETE", f"/api/secrets/{name}", json={"code": code(owner_secret, 2)})
+    assert gone.status_code == 404
+    assert state.secrets.get("internal.key") == "keep-me"
+
+
+def test_new_bot_token_forgets_the_old_webhook_secret(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+    state.secrets.set("channel.telegram.webhook_secret", "old-bot-webhook-secret")
+    assert state.channels.get("telegram").webhook_set is True
+    response = api.put(
+        "/api/secrets/channel.telegram.bot_token",
+        json={"value": "987654321:new-bot-token-zzzz", "code": code(owner_secret)},
+    )
+    assert response.status_code == 200
+    assert "channel.telegram.webhook_secret" not in state.secrets.names()
+    assert state.channels.get("telegram").webhook_set is False
+
+
+def test_delete_needs_a_code(api: TestClient, state: AppState, owner_secret: str) -> None:
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+    state.secrets.set("channel.telegram.webhook_secret", "old-bot-webhook-secret")
+    url = "/api/secrets/channel.telegram.bot_token"
+    missing = api.request("DELETE", url, json={})
+    assert (missing.status_code, err(missing)) == (400, "totp_required")
+    ok = api.request("DELETE", url, json={"code": code(owner_secret)})
+    assert ok.status_code == 200
+    assert ok.json()["set"] is False
+    assert not {"channel.telegram.bot_token", "channel.telegram.webhook_secret"} & set(
+        state.secrets.names()
+    )
+    view = api.get("/api/channels/telegram").json()
+    assert view["missing_secrets"] == ["channel.telegram.bot_token"]
+
+
+def test_requires_session_and_csrf(client: TestClient, owner_secret: str) -> None:
+    assert client.get("/api/secrets").status_code == 401
+    login(client, owner_secret)  # signed in, but no CSRF header
+    response = client.put("/api/secrets/channel.telegram.bot_token", json={"value": TOKEN})
+    assert response.status_code == 403
+
+
+def test_channel_view_lists_its_secrets(api: TestClient) -> None:
+    views = {v["id"]: v for v in api.get("/api/channels").json()}
+    assert views["telegram"]["secrets"] == ["channel.telegram.bot_token"]
+    assert views["telegram"]["can_check"] is True
+    assert views["telegram"]["webhook_set"] is False
+    assert views["messenger"]["can_check"] is False
+    assert views["messenger"]["webhook_set"] is None
+    assert views["zalo_personal"]["needs_risk_ack"] is True
+    assert views["telegram"]["needs_risk_ack"] is False
+
+
+def test_check_asks_the_platform_for_the_bot(api: TestClient, state: AppState) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if "bad" in request.url.path:
+            return httpx.Response(401, json={"ok": False, "description": TOKEN})
+        return httpx.Response(200, json={"ok": True, "result": {"username": "eve_one_bot"}})
+
+    transport = httpx.MockTransport(handler)
+    for adapter in state.channels.adapters.values():
+        adapter._transport = transport
+    missing = api.post("/api/channels/telegram/check")
+    assert missing.status_code == 400
+    assert "bot_token" in missing.text
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+    ok = api.post("/api/channels/telegram/check")
+    assert ok.json() == {"channel": "telegram", "account": "@eve_one_bot"}
+    assert seen == [f"/bot{TOKEN}/getMe"]
+    state.secrets.set("channel.telegram.bot_token", "bad-token")
+    refused = api.post("/api/channels/telegram/check")
+    assert refused.status_code >= 400
+    assert "bad-token" not in refused.text
+    assert TOKEN not in refused.text
+    assert api.post("/api/channels/messenger/check").status_code == 400
+
+
+@pytest.fixture
+def zalo_on(state: AppState) -> AppState:
+    """Sidecar deployed (EVE_ZALO_PERSONAL_ENABLED) but no risk accepted in the config."""
+    settings = state.settings.model_copy(update={"zalo_personal_enabled": True})
+    state.channels = ChannelService(state.db, state.secrets, state.audit, state.chat, settings)
+    state.secrets.set("channel.zalo_personal.sidecar_secret", "s" * 64)
+    return state
+
+
+def test_zalo_personal_needs_the_risk_tick(api: TestClient, zalo_on: AppState) -> None:
+    url = "/api/channels/zalo_personal/enabled"
+    refused = api.put(url, json={"enabled": True})
+    assert (refused.status_code, err(refused)) == (400, "risk_not_accepted")
+    assert zalo_on.channels.get("zalo_personal").enabled is False
+    ok = api.put(url, json={"enabled": True, "accept_risk": True})
+    assert ok.status_code == 200
+    assert ok.json()["enabled"] is True
+    event = next(e for e in zalo_on.audit.recent(10) if e.action == "channel.enable")
+    assert event.details == {"accept_risk": "tick"}
+    # Switching off never needs the tick.
+    assert api.put(url, json={"enabled": False}).json()["enabled"] is False
+
+
+def test_config_can_accept_the_risk_once(state: AppState) -> None:
+    settings = state.settings.model_copy(
+        update={"zalo_personal_enabled": True, "zalo_personal_accept_risk": True}
+    )
+    service = ChannelService(state.db, state.secrets, state.audit, state.chat, settings)
+    state.secrets.set("channel.zalo_personal.sidecar_secret", "s" * 64)
+    assert service.get("zalo_personal").needs_risk_ack is False
+    assert service.set_enabled("zalo_personal", True, actor="t").enabled is True
+    event = next(e for e in state.audit.recent(5) if e.action == "channel.enable")
+    assert event.details == {"accept_risk": "config"}
+
+
+def test_pairing_needs_a_code(api: TestClient, state: AppState, owner_secret: str) -> None:
+    url = "/api/channels/telegram/pairing"
+    missing = api.post(url)
+    assert (missing.status_code, err(missing)) == (400, "totp_required")
+    assert state.channels.get("telegram").pairing_active is False
+    assert api.post("/api/channels/nope/pairing", json={"code": "000000"}).status_code == 404
+    wrong = api.post(url, json={"code": "000000"})
+    assert err(wrong) == "wrong_code"
+    ok = api.post(url, json={"code": code(owner_secret)})
+    assert ok.status_code == 201
+    assert len(ok.json()["code"]) == 8
+
+
+def test_check_is_rate_limited(api: TestClient, state: AppState) -> None:
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(200, json={"ok": True, "result": {"username": "b"}})
+    )
+    state.channels.adapter("telegram")._transport = transport
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+    answers = [api.post("/api/channels/telegram/check").status_code for _ in range(7)]
+    assert answers == [200] * 6 + [429]
+
+
+def test_webhook_secret_is_not_stored_if_the_token_changed_meanwhile(state: AppState) -> None:
+    adapter = state.channels.adapter("telegram")
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        state.secrets.set("channel.telegram.bot_token", "987:other-bot-token")
+        return httpx.Response(200, json={"ok": True})
+
+    adapter._transport = httpx.MockTransport(handler)
+    with pytest.raises(ChannelError, match="token changed"):
+        asyncio.run(adapter.register_webhook("https://eve.example.com/webhooks/ch/telegram/x"))
+    assert "channel.telegram.webhook_secret" not in state.secrets.names()

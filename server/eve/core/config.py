@@ -222,7 +222,7 @@ class Settings(BaseSettings):
     )
     zalo_personal_accept_risk: bool = Field(
         default=False,
-        description="Owner confirms the account-lock risk (R02); required with enabled.",
+        description="Owner accepts the account-lock risk (R02) once, instead of each time.",
     )
     zalo_personal_url: str = Field(
         default="http://zalo-personal:3000",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Client for /api/channels (EVE-046..052). Tokens are never sent to or shown in the browser:
-// they are set on the server with `eve secret set`.
+// Client for /api/channels (EVE-046..052, M11 EVE-105). Channel tokens are set through the
+// write-only secrets API (features/credentials/api.ts); this client never sees a token.
 
 import { request } from '../../api';
 
@@ -12,7 +12,13 @@ export interface ChannelInfo {
   unavailable_reason: string;
   enabled: boolean;
   auto_webhook: boolean;
+  can_check: boolean;
+  needs_risk_ack: boolean;
+  /** Full secret names the channel needs, such as channel.telegram.bot_token. */
+  secrets: string[];
   missing_secrets: string[];
+  /** Auto-webhook channels: whether Eve registered a webhook for the current token. */
+  webhook_set: boolean | null;
   owner_bound: boolean;
   owner_label: string | null;
   pairing_active: boolean;
@@ -35,12 +41,19 @@ export function listChannels(): Promise<ChannelInfo[]> {
   return request<ChannelInfo[]>('GET', '/api/channels');
 }
 
-export function setChannelEnabled(id: string, enabled: boolean): Promise<ChannelInfo> {
-  return request<ChannelInfo>('PUT', `${base(id)}/enabled`, { enabled });
+/** `acceptRisk`: the owner ticked "I understand the risk" (Zalo personal, round 6 D3). */
+export function setChannelEnabled(id: string, enabled: boolean, acceptRisk = false): Promise<ChannelInfo> {
+  return request<ChannelInfo>('PUT', `${base(id)}/enabled`, { enabled, accept_risk: acceptRisk });
 }
 
-export function startPairing(id: string): Promise<PairingCode> {
-  return request<PairingCode>('POST', `${base(id)}/pairing`);
+/** Ask the platform which bot the stored token belongs to (Telegram, Zalo Bot). */
+export function checkChannel(id: string): Promise<{ channel: string; account: string }> {
+  return request<{ channel: string; account: string }>('POST', `${base(id)}/check`);
+}
+
+/** Needs a fresh TOTP code: whoever pairs becomes the channel's owner (missing: totp_required). */
+export function startPairing(id: string, code?: string): Promise<PairingCode> {
+  return request<PairingCode>('POST', `${base(id)}/pairing`, { code });
 }
 
 export function unpairChannel(id: string): Promise<ChannelInfo> {

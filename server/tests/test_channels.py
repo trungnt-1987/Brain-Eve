@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve import __main__ as cli
+from eve.auth import totp
 from eve.channels.base import (
     ChannelError,
     ChannelSendError,
@@ -197,7 +198,7 @@ def test_telegram_register_webhook(state: AppState, recorder: Recorder) -> None:
 
 def test_telegram_send_errors(state: AppState, recorder: Recorder) -> None:
     adapter = state.channels.adapter("telegram")
-    with pytest.raises(ChannelError, match=r"eve secret set channel\.telegram\.bot_token"):
+    with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token is not set"):
         asyncio.run(adapter.send("1", "hi"))
     set_secrets(state, "telegram", bot_token="123:abc")
     recorder.handler = lambda _: httpx.Response(200, json={"ok": False})
@@ -408,13 +409,13 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
         state.channels.set_enabled("telegram", True, actor="t")
     assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
-        state.channels.set_enabled("zalo_personal", True, actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
+        state.channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    with pytest.raises(ChannelError, match="sidecar"):
         state.channels.start_pairing("zalo_personal", actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.login("zalo_personal", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
         asyncio.run(state.channels.session("telegram"))
@@ -609,7 +610,12 @@ def test_owner_api(
     response = client.put("/api/channels/telegram/enabled", json={"enabled": True}, headers=headers)
     assert response.json()["enabled"] is True
     assert "123:abc" not in response.text
-    code = client.post("/api/channels/telegram/pairing", headers=headers).json()
+    asked = client.post("/api/channels/telegram/pairing", headers=headers)
+    assert asked.json()["error"]["code"] == "totp_required"
+    totp_code = totp.current_code(owner_secret, time.time() + 30)
+    code = client.post(
+        "/api/channels/telegram/pairing", json={"code": totp_code}, headers=headers
+    ).json()
     assert len(code["code"]) == 8
     assert client.get("/api/channels/telegram").json()["pairing_active"] is True
     old_path = client.get("/api/channels/telegram").json()["webhook_path"]

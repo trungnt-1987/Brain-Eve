@@ -24,7 +24,7 @@ import hashlib
 import hmac
 import json
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, ClassVar
 
 from eve.channels.base import (
     ChannelAdapter,
@@ -54,6 +54,13 @@ class ZaloOaAdapter(ChannelAdapter):
     label = "Zalo OA"
     max_text = 2000
     required_secrets = ("app_id", "app_secret", "oa_secret_key", "access_token", "refresh_token")
+    secret_labels: ClassVar[dict[str, str]] = {
+        "app_id": "App ID",
+        "app_secret": "App secret",
+        "oa_secret_key": "OA secret key",
+        "access_token": "Access token",
+        "refresh_token": "Refresh token",
+    }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

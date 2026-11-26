@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from sqlalchemy import select
 
@@ -71,6 +72,21 @@ class SecretStore:
                 raise NotFoundError(f"secret {name!r} not found")
             session.delete(record)
         self._audit.record("secret.delete", "success", actor=actor, target=name)
+
+    def updated(self, names: list[str]) -> dict[str, datetime]:
+        """When each of ``names`` that exists was last set. No values."""
+        if not names:
+            return {}
+        with self._db.session() as session:
+            rows = session.execute(
+                select(SecretRecord.name, SecretRecord.updated_at).where(
+                    SecretRecord.name.in_(names)
+                )
+            )
+            found: dict[str, datetime] = {}
+            for name, stamp in rows.tuples():
+                found[name] = stamp
+            return found
 
     def names(self) -> list[str]:
         """Secret names only; values never leave the store in a listing."""

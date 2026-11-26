@@ -53,9 +53,10 @@ from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.service import ChatService
+from eve.core import secrets_registry
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
-from eve.core.errors import AuthenticationError, EveError, NotFoundError
+from eve.core.errors import AuthenticationError, EveError, NotFoundError, RateLimitedError
 from eve.engines.base import CancelToken
 from eve.mcp.types import RANK, Mode
 from eve.security.audit import AuditLog
@@ -71,6 +72,26 @@ CHANNELS: tuple[type[ChannelAdapter], ...] = (
     MessengerAdapter,
     ZaloPersonalAdapter,
 )
+
+
+def _register_secrets() -> None:
+    """Let the owner set every channel token from the Channels screen (round 6, D1).
+
+    Changing a bot token also forgets the webhook secret Eve generated for the old bot, so the
+    old bot's deliveries stop being accepted until the webhook is registered again.
+    """
+    for cls in CHANNELS:
+        for key in cls.required_secrets:
+            clears = (cls.secret_name("webhook_secret"),) if cls.auto_webhook else ()
+            secrets_registry.register(
+                cls.secret_name(key),
+                cls.secret_labels.get(key, key),
+                f"channel_{cls.id}",
+                clears=clears if key == "bot_token" else (),
+            )
+
+
+_register_secrets()
 
 PAIR_TTL = timedelta(minutes=10)
 PAIR_MAX_ATTEMPTS = 5  # wrong codes per sender; then that sender is ignored
@@ -101,6 +122,12 @@ def _hash_code(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode()).hexdigest()
 
 
+class RiskNotAcceptedError(ChannelError):
+    """Zalo personal is switched on only after "I understand the risk" (round 6, D3)."""
+
+    code = "risk_not_accepted"
+
+
 class Decision(StrEnum):
     """What to do with one verified inbound message."""
 
@@ -120,7 +147,11 @@ class ChannelView:
     unavailable_reason: str
     enabled: bool
     auto_webhook: bool
+    can_check: bool
+    needs_risk_ack: bool
+    secrets: list[str]
     missing_secrets: list[str]
+    webhook_set: bool | None
     owner_bound: bool
     owner_label: str | None
     pairing_active: bool
@@ -154,6 +185,7 @@ class ChannelService:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._db = db
+        self._secrets = secrets_store
         self._audit = audit
         self._chat = chat
         self._settings = settings
@@ -164,6 +196,7 @@ class ChannelService:
         self._owner_limiter = RateLimiter(settings.channel_owner_rate_per_minute)
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
+        self._check_limiter = RateLimiter(6)
         self._locks: dict[str, asyncio.Lock] = {}
         self._pending: dict[str, int] = {}
         self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
@@ -210,7 +243,15 @@ class ChannelService:
             unavailable_reason=adapter.unavailable_reason,
             enabled=row.enabled,
             auto_webhook=adapter.auto_webhook,
+            can_check=adapter.can_check,
+            needs_risk_ack=adapter.needs_risk_ack and not self._settings.zalo_personal_accept_risk,
+            secrets=[adapter.secret_name(k) for k in adapter.required_secrets],
             missing_secrets=adapter.missing_secrets() if adapter.available else [],
+            webhook_set=(
+                adapter.secret_name("webhook_secret") in self._secrets.names()
+                if adapter.auto_webhook
+                else None
+            ),
             owner_bound=row.owner_ref is not None,
             owner_label=row.owner_label,
             pairing_active=bool(
@@ -233,16 +274,25 @@ class ChannelService:
         with self._db.session() as session:
             return self._view(self._row(session, channel_id))
 
-    def set_enabled(self, channel_id: str, enabled: bool, *, actor: str | None) -> ChannelView:
-        """Switch a channel on or off. On needs every required secret."""
+    def set_enabled(
+        self, channel_id: str, enabled: bool, *, actor: str | None, accept_risk: bool = False
+    ) -> ChannelView:
+        """Switch a channel on or off. On needs every required secret.
+
+        Zalo personal also needs ``accept_risk`` (the owner ticked "I understand the risk"),
+        unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK`` already says so.
+        """
         adapter = self.adapter(channel_id)
+        risk = adapter.needs_risk_ack and enabled
         if enabled:
             if not adapter.available:
                 raise ChannelError(adapter.unavailable_reason)
             missing = adapter.missing_secrets()
             if missing:
-                raise ChannelError(
-                    "set these secrets first with 'eve secret set': " + ", ".join(missing)
+                raise ChannelError("set these secrets first: " + ", ".join(missing))
+            if risk and not accept_risk and not self._settings.zalo_personal_accept_risk:
+                raise RiskNotAcceptedError(
+                    f"{adapter.label}: confirm that you understand the account-lock risk"
                 )
         with self._db.session() as session:
             row = self._row(session, channel_id)
@@ -253,6 +303,7 @@ class ChannelService:
             "success",
             actor=actor,
             target=channel_id,
+            details={"accept_risk": "tick" if accept_risk else "config"} if risk else None,
         )
         return view
 
@@ -340,6 +391,24 @@ class ChannelService:
             raise
         await self._record("channel.webhook", "success", actor=actor, target=channel_id)
         return view
+
+    async def check(self, channel_id: str, *, actor: str | None) -> str:
+        """Ask the platform which account the stored token belongs to (Telegram, Zalo Bot)."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        if not adapter.can_check:
+            raise ChannelError(f"{adapter.label}: the token cannot be checked from Eve One")
+        wait = self._check_limiter.hit(channel_id)
+        if wait:
+            raise RateLimitedError("too many token checks", retry_after=wait)
+        try:
+            account = await adapter.check()
+        except EveError:
+            await self._record("channel.check", "failure", actor=actor, target=channel_id)
+            raise
+        await self._record("channel.check", "success", actor=actor, target=channel_id)
+        return account
 
     # -- inbound ------------------------------------------------------------------------------
 

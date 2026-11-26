@@ -1,33 +1,26 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-.channel {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.75rem;
-  margin-bottom: 0.75rem;
-}
-.channel h3 {
-  margin: 0 0 0.25rem;
-}
-.channel p {
-  margin: 0.25rem 0;
-  overflow-wrap: anywhere;
-}
-.channel .row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-.channel .warning {
-  color: var(--error);
-  font-weight: 600;
-}
-.zalo-session figure {
-  margin: 0.5rem 0;
-}
-.zalo-session img {
-  background: #fff;
-  padding: 8px;
-  border-radius: 4px;
-}
+/* ---- Messaging channels screen (M11, EVE-105): one card per channel ------------------------- */
+.ch-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.ch-card { gap: 10px; }
+.ch-switch, .ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; cursor: pointer; }
+.ch-switch input, .ch-check input { margin-top: 2px; }
+.ch-block { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ch-sub { margin: 0; font-size: 0.85rem; display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; }
+.ch-sub svg { width: 15px; height: 15px; }
+.ch-secrets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ch-secret-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; font-size: 0.85rem; }
+.ch-secret-label { min-width: 0; overflow-wrap: anywhere; }
+.ch-hint { font-size: 0.8rem; color: var(--muted); }
+.ch-small { padding: 3px 10px; font-size: 0.8rem; }
+.ch-editor { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.ch-guide summary { cursor: pointer; font-size: 0.85rem; color: var(--brand-strong); }
+.ch-guide .conn-steps { margin-top: 6px; }
+.ch-pair { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--brand); border-radius: var(--r-sm); }
+.ch-pair p { margin: 0; font-size: 0.85rem; }
+.ch-pair-code { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.04em; user-select: all; }
+.ch-notice { margin: 0; font-size: 0.85rem; color: var(--ok); overflow-wrap: anywhere; }
+.zalo-session { display: grid; gap: 6px; font-size: 0.88rem; }
+.zalo-session p { margin: 0; }
+.zalo-session figure { margin: 0.5rem 0; }
+.zalo-session img { background: #fff; padding: 8px; border-radius: 4px; }

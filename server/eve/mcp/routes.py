@@ -10,24 +10,20 @@ from __future__ import annotations
 
 import asyncio
 import html
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep, StateDep
-from eve.auth.service import TotpRequiredError
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp import catalog
 from eve.mcp.external import SERVER_ID, McpServerError, ServerConfig, ServerInput, ServerView
 from eve.mcp.types import Level
 from eve.plugins.manager import PluginInfo
-from eve.security.web import client_ip
-
-if TYPE_CHECKING:
-    from eve.state import AppState
 
 router = APIRouter(tags=["mcp"])
 
@@ -137,18 +133,6 @@ class EnableIn(BaseModel):
 
     acknowledge_code: bool = Field(default=False)
     code: str | None = Field(default=None, max_length=12)
-
-
-def confirm_with_totp(state: AppState, request: Request, user_id: int, code: str | None) -> None:
-    """Re-check the owner's TOTP before an action that widens what Eve may do.
-
-    A missing code is refused with ``totp_required`` without touching the lockout counter; a
-    wrong one goes through :meth:`AuthService.confirm_totp` (400 ``wrong_code``, counted).
-    """
-    if not code or not code.strip():
-        raise TotpRequiredError("this change needs a TOTP code")
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    state.auth.confirm_totp(user_id, code.strip(), ip=ip)
 
 
 # -- tools -----------------------------------------------------------------------------------

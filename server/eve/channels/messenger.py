@@ -20,7 +20,7 @@ import hmac
 import json
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, ClassVar
 
 from eve.channels.base import ChannelAdapter, Inbound
 
@@ -41,6 +41,11 @@ class MessengerAdapter(ChannelAdapter):
     label = "Messenger"
     max_text = 2000
     required_secrets = ("page_token", "app_secret", "verify_token")
+    secret_labels: ClassVar[dict[str, str]] = {
+        "page_token": "Page access token",
+        "app_secret": "App secret",
+        "verify_token": "Verify token",
+    }
 
     def verify(self, body: bytes, headers: Mapping[str, str], now: float) -> bool:
         secret = self.secret("app_secret")
