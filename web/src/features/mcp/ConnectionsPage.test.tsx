@@ -117,7 +117,7 @@ describe('ConnectionsPage', () => {
   it('shows connections with secret keys but no values, and the catalog', async () => {
     renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
-    expect(within(card).getByText('đang kết nối')).toBeInTheDocument();
+    expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Authorization')).toBeInTheDocument();
     expect(within(card).getByText('đã đặt')).toBeInTheDocument();
     expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();

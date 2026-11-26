@@ -63,3 +63,18 @@ ngoài có thể khai báo sai, plugin là mã Python chạy trên máy chủ.
   nên về kỹ thuật vẫn đọc được tệp Eve đọc được (kể cả `data/` và `keys/`). Biện pháp hiện tại:
   chỉ chủ thêm được, mặc định tắt, cảnh báo, duyệt theo hash, audit. [Khuyến nghị] sau v0.0.0
   chạy chúng bằng UID riêng hoặc container riêng (sandbox mạnh hơn).
+
+## Bổ sung 26/11/2026 (M11, EVE-103/104, vòng câu hỏi 6)
+
+- **Xác nhận TOTP cho thay đổi nới quyền.** Các thay đổi sau cần mã TOTP mới, kiểm tra trên máy
+  chủ: để một công cụ ở trạng thái bật với mức `full` khi trước đó chưa phải; bật hoặc duyệt lại
+  plugin; thêm hoặc sửa máy chủ MCP stdio; đặt mức mặc định `full` cho máy chủ; bật "tin khai báo"
+  (`trust_annotations`). Thiếu mã trả 400 `totp_required` và không tính vào lần khoá; mã sai đi qua
+  `AuthService.confirm_totp` (có tính, chống dùng lại).
+- **Danh mục máy chủ chính thức** (`eve/mcp/catalog.py`): Microsoft Learn, GitHub, Cloudflare,
+  Notion, đều là Streamable HTTP. URL, tên header và mức quyền lấy từ danh mục, không lấy từ yêu
+  cầu. Mục stdio (khi có) phải ghim đúng phiên bản gói, không dùng `@latest`; image hiện chưa có
+  Node.js/uv nên chưa có mục stdio.
+- **Sửa máy chủ không mang bí mật đi chỗ khác.** Giá trị header/env để trống chỉ được giữ khi
+  origin URL (http) hoặc lệnh (stdio) không đổi. Máy chủ "chuyển chỗ" phải nhập lại bí mật, và mất
+  đăng nhập OAuth cùng các thiết lập công cụ `m__<id>__*`. Xoá máy chủ cũng xoá các thiết lập đó.

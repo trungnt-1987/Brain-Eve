@@ -54,6 +54,7 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 .conn-panel { padding: 16px; background: var(--surface); border: 1px solid var(--brand); border-radius: var(--r); box-shadow: var(--shadow); }
 .conn-form { display: grid; gap: 12px; }
 .conn-form textarea, .conn-form input:not([type='checkbox']) { font-family: var(--f-mono); font-size: 0.85rem; }
+.conn-form input.conn-plain { font-family: inherit; font-size: inherit; }
 .conn-form label small { font-size: 0.78rem; }
 .conn-row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .conn-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink); }

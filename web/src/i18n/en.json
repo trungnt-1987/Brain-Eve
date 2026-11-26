@@ -432,7 +432,7 @@
     "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
     "required": "Paste the token before adding.",
     "status": {
-      "ok": "connected",
+      "ok": "ready",
       "idle": "not connected",
       "off": "off",
       "error": "connection error",

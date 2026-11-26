@@ -514,7 +514,7 @@ function ServerForm({
 
   if (asking) {
     return (
-      <div className="conn-panel">
+      <div>
         <TotpPrompt
           title={title}
           help={transport === 'stdio' ? t('connections.totpStdio') : t('connections.totpWiden')}
@@ -547,7 +547,7 @@ function ServerForm({
         </label>
         <label>
           {t('connections.name')}
-          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          <input className="conn-plain" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           {t('connections.transport')}
