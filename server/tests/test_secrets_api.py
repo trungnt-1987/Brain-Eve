@@ -366,7 +366,9 @@ def test_send_test_goes_to_the_paired_owner_only(api: TestClient, state: AppStat
     assert api.post("/api/channels/nope/test").status_code == 404
 
 
-def test_batch_is_one_transaction(api: TestClient, state: AppState, owner_secret: str) -> None:
+def test_batch_is_one_transaction(
+    api: TestClient, state: AppState, owner_secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Review F1: a storage error half way leaves the old values and the webhook secret."""
     state.secrets.set("channel.telegram.bot_token", "old-token-1234567890")
     state.secrets.set("channel.telegram.webhook_secret", "old-hook-secret-123")
@@ -379,14 +381,14 @@ def test_batch_is_one_transaction(api: TestClient, state: AppState, owner_secret
             raise RuntimeError("vault down")
         return real(value)
 
-    state.secrets._vault.encrypt = failing  # type: ignore[method-assign]
+    monkeypatch.setattr(state.secrets._vault, "encrypt", failing)
     values = {
         "channel.telegram.bot_token": "new-token-1234567890",
         "channel.zalo_bot.bot_token": "z",
     }
     with pytest.raises(RuntimeError):
         api.put("/api/secrets", json={"values": values, "code": code(owner_secret)})
-    state.secrets._vault.encrypt = real  # type: ignore[method-assign]
+    monkeypatch.undo()
     assert state.secrets.get("channel.telegram.bot_token") == "old-token-1234567890"
     assert state.secrets.get("channel.telegram.webhook_secret") == "old-hook-secret-123"
 
