@@ -146,13 +146,12 @@ def set_secrets(
     values = [_clean(body.values[spec.name]) for spec in specs]
     _limit(request, state)
     confirm_with_totp(state, request, info.user_id, body.code)
-    written = {spec.name for spec in specs}
-    for spec, value in zip(specs, values, strict=True):
-        state.secrets.set(spec.name, value, actor=info.username)
-    for spec in specs:
-        for other in spec.clears:
-            if other not in written:
-                _forget(state, other, actor=info.username)
+    # One transaction: a storage error half way leaves every old value in place.
+    state.secrets.replace_many(
+        {spec.name: value for spec, value in zip(specs, values, strict=True)},
+        forget=tuple(other for spec in specs for other in spec.clears),
+        actor=info.username,
+    )
     return _out(state, specs)
 
 

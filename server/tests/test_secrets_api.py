@@ -367,3 +367,44 @@ def test_send_test_goes_to_the_paired_owner_only(api: TestClient, state: AppStat
     assert sent[0][0] == f"/bot{TOKEN}/sendMessage"
     assert "424242" in sent[0][1]
     assert api.post("/api/channels/nope/test").status_code == 404
+
+
+def test_batch_is_one_transaction(api: TestClient, state: AppState, owner_secret: str) -> None:
+    """Review F1: a storage error half way leaves the old values and the webhook secret."""
+    state.secrets.set("channel.telegram.bot_token", "old-token-1234567890")
+    state.secrets.set("channel.telegram.webhook_secret", "old-hook-secret-123")
+    real = state.secrets._vault.encrypt
+    seen: list[str] = []
+
+    def failing(value: str) -> str:
+        seen.append(value)
+        if len(seen) == 2:
+            raise RuntimeError("vault down")
+        return real(value)
+
+    state.secrets._vault.encrypt = failing  # type: ignore[method-assign]
+    values = {
+        "channel.telegram.bot_token": "new-token-1234567890",
+        "channel.zalo_bot.bot_token": "z",
+    }
+    with pytest.raises(RuntimeError):
+        api.put("/api/secrets", json={"values": values, "code": code(owner_secret)})
+    state.secrets._vault.encrypt = real  # type: ignore[method-assign]
+    assert state.secrets.get("channel.telegram.bot_token") == "old-token-1234567890"
+    assert state.secrets.get("channel.telegram.webhook_secret") == "old-hook-secret-123"
+
+
+def test_batch_wrong_code_too_many_and_no_csrf(
+    client: TestClient, api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    one = {"channel.telegram.bot_token": TOKEN}
+    wrong = api.put("/api/secrets", json={"values": one, "code": "000000"})
+    assert err(wrong) == "wrong_code"
+    good = code(owner_secret)
+    assert api.put("/api/secrets", json={"values": one, "code": good}).status_code == 200
+    assert err(api.put("/api/secrets", json={"values": one, "code": good})) == "wrong_code"
+    nine = {f"channel.x{i}.token": "v" for i in range(9)}
+    assert api.put("/api/secrets", json={"values": nine}).status_code == 422
+    del client.headers["X-CSRF-Token"]
+    assert client.put("/api/secrets", json={"values": one}).status_code == 403
+    assert client.post("/api/channels/telegram/test").status_code == 403

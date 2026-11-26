@@ -63,3 +63,19 @@ Giữ nguyên, ghi nhận rủi ro:
   - lấy mã ghép cần mã.
 - `vitest`: `ChannelsPage.test.tsx`, 6 ca.
 - Playwright `05-panels`: thẻ Telegram, form token dừng ở bước mã TOTP.
+
+## Bổ sung: bố cục dạng tab (26/11)
+
+Anh Trung yêu cầu bố cục dạng tab như ma_nguon-mau (mỗi kênh một tab, bước 1 Kết nối, bước 2 Ai
+được dùng, Gửi test, Lưu). Phần mới:
+
+| Thay đổi | Kiểm soát |
+|---|---|
+| `PUT /api/secrets` `{values, code}` (1 đến 8 mục) | Mọi tên phải có trong registry, mọi giá trị qua `_clean` trước khi ghi; một mã TOTP mới (thiếu mã không đếm, mã sai đếm khoá, chống dùng lại); chung giới hạn tần suất với PUT đơn; ghi và xoá `clears` trong một giao dịch (`SecretStore.replace_many`); audit chỉ ghi tên |
+| `POST /api/channels/{id}/test` | Chỉ gửi nội dung cố định tới tài khoản đã ghép (`owner_ref`), chỉ khi kênh bật; 6 lần/phút mỗi kênh; audit `channel.test` cả thành công và thất bại kèm người bấm |
+| "Ai được dùng" | Giữ ghép tài khoản chủ bằng mã /pair (cần TOTP), không dùng danh sách Chat ID gõ tay như mẫu: chỉ một tài khoản đã xác minh được trả lời |
+| Giao diện | Ô token luôn trống, kiểu password; sau khi lưu xoá giá trị khỏi bộ nhớ trang; localStorage chỉ giữ id tab |
+
+Rà soát độc lập: không có phát hiện mức Cao/Trung bình. F1 (Thấp: lỗi lưu trữ giữa chừng có
+thể ghi dở) đã sửa bằng một giao dịch; F2 (thiếu audit khi gửi thử thất bại) đã sửa; F3 (thiếu
+test CSRF, mã sai, dùng lại mã, quá 8 mục) đã bổ sung.

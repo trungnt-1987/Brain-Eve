@@ -433,6 +433,7 @@ class ChannelService:
         if wait:
             raise RateLimitedError("too many test messages", retry_after=wait)
         if not await self.deliver(adapter, owner, TEST_TEXT):
+            await self._record("channel.test", "failure", actor=actor, target=channel_id)
             raise ChannelError(f"{adapter.label}: the test message could not be sent")
         await self._record("channel.test", "success", actor=actor, target=channel_id)
 

@@ -56,6 +56,37 @@ class SecretStore:
                     record.description = description
         self._audit.record("secret.set", "success", actor=actor, target=name)
 
+    def replace_many(
+        self, values: dict[str, str], *, forget: tuple[str, ...] = (), actor: str | None = None
+    ) -> None:
+        """Set several secrets and remove others in one transaction: all of it or none."""
+        for name in (*values, *forget):
+            _check_name(name)
+        encrypted: dict[str, str] = {}
+        for name, value in values.items():
+            if not value or len(value.encode("utf-8")) > MAX_SECRET_BYTES:
+                raise InvalidSecretError("secret value must be 1 byte to 64 KiB")
+            encrypted[name] = self._vault.encrypt(value)
+        removed: list[str] = []
+        with self._db.session() as session:
+            for name, ciphertext in encrypted.items():
+                record = session.get(SecretRecord, name)
+                if record is None:
+                    session.add(SecretRecord(name=name, ciphertext=ciphertext))
+                else:
+                    record.ciphertext = ciphertext
+            for name in forget:
+                if name in encrypted:
+                    continue
+                record = session.get(SecretRecord, name)
+                if record is not None:
+                    session.delete(record)
+                    removed.append(name)
+        for name in encrypted:
+            self._audit.record("secret.set", "success", actor=actor, target=name)
+        for name in removed:
+            self._audit.record("secret.delete", "success", actor=actor, target=name)
+
     def get(self, name: str) -> str:
         """Return the plaintext value. Not audited: called on every engine/channel use."""
         with self._db.session() as session:
