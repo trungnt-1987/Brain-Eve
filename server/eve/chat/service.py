@@ -867,6 +867,8 @@ class ChatService:
                 engine=engine_obj.id if engine_obj else conv.engine,
                 model=conv.model,
                 status="error",
+                # The code lets the page say why, also after a reload; it holds no message text.
+                meta={**meta, "error": exc.code},
             )
             await asyncio.to_thread(self._finish_turn, conv.id, failed)
             self._audit.record(

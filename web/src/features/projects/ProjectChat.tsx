@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type ChatMessage, type Conversation, currentCsrfToken, listMessages } from '../../api';
+import { MessageError, MessageFooter } from '../../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
   chatsOutsideProjects,
@@ -403,16 +404,13 @@ export function ProjectChat({
         <div className="messages proj-messages" aria-live="polite">
           {messages.map((m) => (
             <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
-              <div className="msg-text">{m.content}</div>
+              {m.content && <div className="msg-text">{m.content}</div>}
               {m.role === 'assistant' && (
                 <>
+                  <MessageError message={m} />
                   {renderSources(m.meta?.sources)}
                   {renderMemories(m.meta?.memories)}
-                  <footer className="muted">
-                    {m.model} · {m.input_tokens}+{m.output_tokens} tokens
-                    {m.tokens_estimated ? ` (${t('chat.estimated')})` : ''}
-                    {m.status !== 'complete' ? ` · ${t(`chat.status.${m.status}`)}` : ''}
-                  </footer>
+                  <MessageFooter message={m} />
                 </>
               )}
             </article>

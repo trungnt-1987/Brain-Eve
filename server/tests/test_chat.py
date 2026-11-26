@@ -100,6 +100,7 @@ def test_engine_error_is_stored_and_audited(state: AppState, owner_id: int) -> N
     assert events[-1] == {"type": "error", "code": "engine_error", "message": "fake failure"}
     msgs = state.chat.messages(owner_id, events[0]["conversation_id"])
     assert (msgs[-1].status, msgs[-1].content) == ("error", "part")
+    assert msgs[-1].meta == {"error": "engine_error"}
     with state.db.engine.connect() as conn:
         actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
     assert "chat.engine_error" in actions
@@ -108,6 +109,12 @@ def test_engine_error_is_stored_and_audited(state: AppState, owner_id: int) -> N
 def test_unconfigured_engine_reports_error(state: AppState, owner_id: int) -> None:
     events = reply(state, owner_id, "hello", engine="anthropic")
     assert events[-1]["code"] == "engine_unavailable"
+    msgs = state.chat.messages(owner_id, events[0]["conversation_id"])
+    assert (msgs[-1].status, msgs[-1].content, msgs[-1].meta) == (
+        "error",
+        "",
+        {"error": "engine_unavailable"},
+    )
 
 
 def test_tool_call_is_reported(state: AppState, owner_id: int) -> None:
