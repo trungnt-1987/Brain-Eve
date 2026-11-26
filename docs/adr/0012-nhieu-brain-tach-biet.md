@@ -1,0 +1,195 @@
+# ADR 0012: Nhiều Brain tách biệt (lưu trữ, khoá, định tuyến)
+
+- Trạng thái: Đề xuất (26/11/2026), áp dụng từ PR 2b-1 (EVE-092)
+- Căn cứ: vòng 4 (25/11/2026, câu về Brain) và vòng 7 (26/11/2026, B1 đến B7) của chủ dự án;
+  ISO/IEC 27001:2022 A.5.12 (phân loại thông tin), A.8.3 (hạn chế truy cập thông tin),
+  A.8.13 (sao lưu), A.8.24 (mật mã), A.8.32 (quản lý thay đổi)
+
+## Bối cảnh
+
+Đến v0.0.x Eve One có một kho dữ liệu duy nhất: `data/eve.db` (mọi bảng), thư mục ghi chú
+`data/brain/` và khoá chính `keys/master.key`. `AppState.build` tạo mỗi dịch vụ một lần với cùng
+một `Database`.
+
+Chủ dự án muốn nhiều "Brain" tách biệt hoàn toàn. Mỗi Brain có thư mục ghi chú, cơ sở dữ liệu và
+khoá mã hoá riêng, và không Brain nào được thấy dữ liệu của Brain khác. Đăng nhập, PIN, động cơ AI
+và cài đặt giao diện dùng chung. Mỗi bot kênh gắn cố định với một Brain. URL mang mã Brain để mỗi
+tab mở một Brain khác nhau.
+
+## Quyết định
+
+### 1. Phân chia dữ liệu
+
+| Thuộc lõi (`core.db`, dùng chung) | Thuộc từng Brain (`brain.db` riêng) |
+|---|---|
+| `users` (tài khoản, TOTP, PIN, bố cục và tuỳ chọn giao diện) | `conversations`, `chat_messages` |
+| `auth_sessions` (phiên, khoá phiên) | `learned_memories`, `improvement_proposals`, `learning_evidence`, `learning_runs` |
+| `audit_events`, thêm cột `brain_id` (B3) | `inbox_items`, `kanban_cards`, `scheduled_jobs`, `webhook_endpoints` |
+| `push_subscriptions` (đăng ký theo thiết bị) | `projects`, `project_documents`, `project_chunks` |
+| `secrets` loại lõi: khoá động cơ AI, khoá VAPID, khoá Brave | `channel_states`, `secrets` loại Brain: token bot, secret webhook, token MCP |
+| `brains` (bảng mới: danh mục Brain) | `mcp_servers`, `plugin_states`, `tool_settings`, `tool_results` |
+
+Mã plugin đã cài (`data/plugins/`) và danh sách thư mục cho công cụ tệp (`EVE_TOOLS_FILE_ROOTS`)
+là cấu hình máy chủ, dùng chung. Mỗi Brain tự bật/tắt và duyệt plugin trong `plugin_states` của
+mình.
+
+Bảng `brains`: `id`, `label`, `position`, `is_default`, `paused`, `legacy_webhooks`, `created_at`,
+`trashed_at` (2b-2 mới dùng). Mã Brain là 8 ký tự `[a-z0-9]` ngẫu nhiên (`secrets.choice`),
+không đổi khi đổi tên. Thư mục Brain đặt theo mã, nên tên hiển thị không bao giờ đi vào đường dẫn
+tệp.
+
+### 2. Bố cục thư mục
+
+```
+data/
+  core.db
+  plugins/                      mã plugin (dùng chung)
+  brains/<id>/
+    brain.db
+    vault/                      ghi chú (git), cũng chứa thư mục dự án
+    engine-workspace/           thư mục làm việc của động cơ Claude Code cho Brain này
+    logs/                       log stderr của máy chủ MCP
+keys/
+  master.key                    khoá lõi: TOTP và secret lõi
+  brains/<id>.key               khoá riêng từng Brain (Fernet, cùng định dạng master.key)
+backups/
+```
+
+Khoá nằm ngoài `data/`, nên một bản sao lưu dữ liệu không chứa khoá (giữ nguyên nguyên tắc ADR
+0006). `SecretGuard` vẫn chặn công cụ đọc `data/` và `keys/`, nên công cụ tệp của Brain A không đọc
+được thư mục của Brain B.
+
+### 3. Dịch vụ theo Brain
+
+`AppState` tách thành hai phần:
+
+- `CoreState` (một bản): `settings`, `core_db`, `master_vault`, `audit`, `core_secrets`, `auth`,
+  các bộ giới hạn tốc độ, `push`, `brains` (quản lý danh mục, tạo, đổi tên, sắp xếp, đặt mặc định).
+- `BrainState` (mỗi Brain một bản): `id`, `db`, `vault` (khoá Brain), `secrets`, `brain` (kho ghi
+  chú), `brain_context`, `chat`, `tooling`, `context_runtime`, `learning`, `improvements`, `jobs`,
+  `channels`, `projects`. `audit` của Brain là `AuditLog` của lõi gắn sẵn `brain_id`. `EngineRegistry`
+  tạo cho từng Brain, đọc khoá động cơ từ `core_secrets` và dùng `engine-workspace` của Brain đó.
+
+`BrainState` cũng cho đọc `settings`, `auth`, `audit` và các bộ giới hạn của lõi, để mã route hiện
+có (`state.chat`, `state.db`, `state.settings`) không phải đổi. Trong route thuộc Brain, `state.db`
+luôn là `brain.db` của Brain đang mở; cần lõi thì dùng `state.core.db`.
+
+`BrainManager` giữ các `BrainState` đang mở (tối đa `EVE_MAX_BRAINS`, mặc định 10, B7), bật và tắt
+việc nền của từng Brain: lịch APScheduler, vòng tự học, dọn thùng rác dự án, lấy tin kênh, kết nối
+MCP. Brain có `paused = true` (B6, nút "Tạm dừng Brain") vẫn mở được trên giao diện nhưng không chạy
+việc nền, và webhook gửi tới Brain đó nhận 503 để bên gửi thử lại sau.
+
+### 4. Định tuyến
+
+| Loại | Đường dẫn mới | Ghi chú |
+|---|---|---|
+| API thuộc Brain | `/api/b/{id}/chat/...`, `/api/b/{id}/brain/...`, `/api/b/{id}/inbox/...` và các nhóm khác | Giao diện web luôn gửi kèm mã Brain |
+| WebSocket trò chuyện | `/ws/b/{id}/chat` | |
+| Dòng sự kiện Inbox | `/api/b/{id}/inbox/stream` | |
+| Webhook vào | `/webhooks/b/{id}/in/{endpoint}` | |
+| Webhook kênh | `/webhooks/b/{id}/ch/{channel}/{token}` | |
+| API lõi | `/api/auth/*`, `/api/brains/*`, `/api/engines/*`, `/api/push/*`, `/api/health` | Không mang mã Brain |
+
+Một ASGI middleware nhỏ (`BrainPathMiddleware`, nằm trong lớp bảo vệ Host/Origin/CSRF hiện có) kiểm
+tra mã theo regex `^[a-z0-9]{8}$`, đổi `/api/b/{id}/x` thành `/api/x` và ghi mã vào `scope["state"]`.
+Nhờ vậy route và 997 kiểm thử hiện có giữ nguyên đường dẫn. Dependency `get_state` trả `BrainState`
+của mã đó. Mã sai định dạng, không tồn tại hoặc nằm trong thùng rác đều trả cùng một lỗi 404
+`brain_not_found`. Đường dẫn API lõi đi kèm `/b/{id}` bị từ chối.
+
+Đường dẫn không có mã Brain vẫn chạy và trỏ tới Brain mặc định, để CLI, `curl` trong tài liệu vận
+hành và kiểm thử cũ không gãy. Webhook không có mã chỉ trỏ tới Brain có `legacy_webhooks = true` (Brain
+tạo ra khi chuyển đổi), không đi theo Brain mặc định. Lý do: bên ngoài đã lưu URL cũ, và nếu
+anh đổi Brain mặc định thì URL đó vẫn phải về đúng Brain cũ. Màn hình luôn hiện URL mới có mã.
+
+Giao diện web: `request()` trong `web/src/api.ts` tự thêm `/b/{id}` cho các nhóm đường dẫn thuộc
+Brain, nên các chỗ gọi API không phải sửa. URL trang là `/b/{id}/chat`, `/b/{id}/brain`, ...; `/chat`
+chuyển tới Brain mặc định. Bộ chọn "Chọn bộ não" nằm ở thanh trên.
+
+### 5. Secret và khoá
+
+- `SecretSpec` có thêm trường `scope` (`core` hoặc `brain`). `/api/secrets` ghi secret `core` vào
+  `core.db` (khoá chính) và secret `brain` vào `brain.db` của Brain đang mở (khoá Brain).
+- Mỗi khoá Brain tạo bằng `init_master_key` với quyền 600, thư mục `keys/brains/` quyền 700.
+- Cùng một token bot không được gắn vào hai Brain. Khi lưu token, `BrainManager` so token với các
+  Brain khác và từ chối nếu trùng. Lý do: hai Brain cùng lấy tin một bot sẽ tranh nhau tin nhắn.
+- Zalo cá nhân chạy qua một sidecar, nên chỉ một Brain được bật kênh này.
+- `eve keys rotate` có thêm `--brain <id>` và `--all`. Lệnh này mã hoá lại mọi cột đã mã hoá:
+  `secrets`, TOTP, `mcp_servers.config`, `tool_results.ciphertext`. Hiện tại lệnh chưa mã hoá lại
+  hai cột MCP, nên sau khi xoay khoá thì cấu hình MCP bên ngoài không giải mã được nữa. 2b-1 sửa
+  lỗi này bằng một danh sách cột mã hoá dùng chung cho cả xoay khoá và chuyển đổi.
+
+### 6. Migration
+
+- Hai cây Alembic. Cây Brain giữ thư mục `eve/migrations/` hiện có. Cây lõi là thư mục mới
+  `eve/migrations_core/`.
+- Cây Brain thêm `0012_split_core`: xoá `users`, `auth_sessions`, `audit_events` và
+  `push_subscriptions` khỏi `brain.db`, đồng thời bỏ khoá ngoại `conversations.user_id` và
+  `projects.user_id` tới `users`. Hai cột này vẫn giữ giá trị.
+- Cây lõi bắt đầu bằng `c0001_core`: tạo các bảng lõi, thêm `audit_events.brain_id` và tạo bảng
+  `brains`.
+- Brain mới chạy cây Brain tới head. M10 và M11 thêm bảng thuộc Brain từ `0013`, bảng lõi từ
+  `c0002`.
+- `eve db upgrade` nâng `core.db` và mọi `brain.db`; `eve db current` in phiên bản của từng tệp.
+
+### 7. Chuyển dữ liệu cũ sang "Brain chính"
+
+Thực hiện bằng lệnh riêng, không tự chạy khi khởi động:
+
+1. `eve brains split --dry-run`: chỉ đọc. In số dòng từng bảng, dung lượng, chỗ trống còn lại và
+   danh sách secret sẽ chuyển sang lõi hay sang Brain. Không ghi gì.
+2. `eve brains split`:
+   - tạo bản sao lưu đầy đủ trước (bắt buộc, lệnh dừng nếu sao lưu lỗi);
+   - kiểm tra còn trống ít nhất 1 GB cộng hai lần dung lượng `eve.db`;
+   - làm mọi việc trong `data/.split-tmp/`.
+3. Các bước bên trong:
+   - chép `eve.db` thành `brains/<id>/brain.db` bằng API sao lưu của SQLite;
+   - tạo `core.db`, rồi chép sang đó `users`, `auth_sessions`, `audit_events` (`brain_id` để trống,
+     nghĩa là "trước khi tách"), `push_subscriptions` và secret lõi (giữ nguyên bản mã hoá vì cùng
+     khoá chính);
+   - chạy `0012_split_core` trên `brain.db` và xoá secret lõi khỏi đó;
+   - tạo `keys/brains/<id>.key`, rồi giải mã bằng khoá chính và mã hoá lại bằng khoá Brain các
+     secret Brain, cấu hình MCP và kết quả công cụ;
+   - ghi Brain "Brain chính" (`is_default`, `legacy_webhooks`) vào `core.db`.
+4. Kiểm tra số dòng từng bảng khớp trước và sau, mở thử mọi secret bằng khoá mới, chạy kiểm tra
+   toàn vẹn SQLite.
+5. Chỉ khi mọi kiểm tra đạt mới đổi tên vào vị trí cuối:
+   - `data/brain/` thành `data/brains/<id>/vault/` (cùng ổ đĩa nên là thao tác đổi tên);
+   - `eve.db` thành `eve.db.truoc-tach`. Tệp này không tự xoá; anh tự xoá sau khi đã dùng ổn.
+6. Lệnh chạy lại được. Nếu `core.db` đã có thì lệnh báo "đã tách" và thoát. Nếu dở dang trong
+   `.split-tmp/` thì lệnh dọn và làm lại từ đầu; dữ liệu cũ chưa bị đụng tới.
+
+Nếu `EVE_BRAIN_DIR` trỏ ra ngoài `data/`, lệnh không di chuyển thư mục ghi chú mà ghi đường dẫn
+đó cho "Brain chính".
+
+Máy chủ gặp bố cục cũ (`eve.db` còn, `core.db` chưa có) thì không khởi động. Nó thoát mã 78 với
+hướng dẫn chạy hai lệnh trên, giống cách `server-entrypoint.sh` đang báo thiếu khoá chính. Không
+tự tách lúc khởi động, vì anh muốn chạy thử trên VM trước.
+
+Rollback: dừng Eve, xoá `core.db`, `brains/` và `keys/brains/`, đổi `eve.db.truoc-tach` về
+`eve.db`, chuyển `vault/` về `data/brain/`. Nếu không chắc thì khôi phục từ bản sao lưu ở bước 2.
+Ảnh chụp VM trước khi chạy vẫn là đường lui chắc nhất.
+
+### 7b. Sao lưu
+
+Định dạng lưu trữ nâng lên `FORMAT_VERSION = 2`, gồm `core/core.db`, `brains/<id>/brain.db`,
+`brains/<id>/vault/` và `manifest.json` liệt kê từng Brain. `restore_test` đọc được cả bản 1 và 2.
+Một lần `eve backup create` sao lưu lõi và mọi Brain. Lịch và đích sao lưu riêng cho từng Brain
+nằm trong M11 (EVE-106).
+
+## Hệ quả
+
+- Tích cực: dữ liệu và khoá tách hẳn theo Brain. Xoá, xuất hay mở Brain (2b-2) chỉ đụng một thư
+  mục và một khoá. Các route hiện có gần như không đổi.
+- Chi phí: tối đa 10 bộ lịch và 10 vòng tự học; mỗi Brain bật máy chủ MCP của riêng nó. Brain tạm
+  dừng không tốn tài nguyên nền.
+- Quy tắc cho mã mới (M10, M11 và các PR sau):
+  1. Bảng mới mặc định thuộc Brain (cây `eve/migrations/`). Chỉ dữ liệu tài khoản, thiết bị hoặc
+     cấu hình máy chủ mới vào lõi.
+  2. Route mới mặc định thuộc Brain. Thêm nhóm API lõi phải ghi vào danh sách lõi của
+     `BrainPathMiddleware`.
+  3. Không giữ `Database`, `SecretStore` hay `BrainStore` ở biến cấp module; luôn lấy từ `state`.
+  4. Việc nền mới đăng ký qua `BrainState.start()` và `BrainState.stop()`, để chạy theo từng Brain
+     và dừng khi tạm dừng Brain.
+  5. Cột mới có mã hoá phải thêm vào danh sách cột mã hoá, để xoay khoá và chuyển đổi xử lý được.
+- Ngoài phạm vi 2b-1 (thuộc 2b-2): xoá Brain (thùng rác 30 ngày + TOTP), xuất và nhập zip, mở thư
+  mục có sẵn trên máy chủ.
