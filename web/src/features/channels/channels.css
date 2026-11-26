@@ -1,26 +1,79 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* ---- Messaging channels screen (M11, EVE-105): one card per channel ------------------------- */
-.ch-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-.ch-card { gap: 10px; }
-.ch-switch, .ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; cursor: pointer; }
-.ch-switch input, .ch-check input { margin-top: 2px; }
-.ch-block { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.ch-sub { margin: 0; font-size: 0.85rem; display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; }
-.ch-sub svg { width: 15px; height: 15px; }
-.ch-secrets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ch-secret-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; font-size: 0.85rem; }
-.ch-secret-label { min-width: 0; overflow-wrap: anywhere; }
+/* ---- Messaging channels screen (M11, EVE-105): one tab per channel -------------------------- */
+.channels-page { display: grid; gap: 12px; }
+
+/* Tab bar: scrolls sideways on a phone instead of wrapping. */
+.ch-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.ch-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 7px 12px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
+.ch-tab:hover { background: var(--surface-2); }
+.ch-tab[aria-selected='true'] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-strong); }
+.ch-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.ch-dot-ok { background: var(--ok); }
+.ch-dot-signin { background: var(--warn); }
+.ch-dot-error { background: var(--err); }
+
+/* The panel of the chosen channel. */
+.ch-card { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.ch-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ch-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.ch-name h2 { margin: 0; font-size: 1.15rem; }
+.ch-name .conn-status { margin-left: 0; }
+.ch-status { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.9rem; overflow-wrap: anywhere; }
+.ch-status::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--line); vertical-align: 1px; }
+.ch-status-ok::before { background: var(--ok); }
+.ch-status-signin::before { background: var(--warn); }
+
+/* On/off switch: a real checkbox with role="switch", drawn as a track. */
+.ch-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; position: relative; }
+.ch-switch input { position: absolute; opacity: 0; width: 44px; height: 24px; margin: 0; cursor: pointer; }
+.ch-track { width: 44px; height: 24px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.15s; flex: none; }
+.ch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.15s; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); }
+.ch-switch input:checked + .ch-track { background: var(--ok); }
+.ch-switch input:checked + .ch-track::after { transform: translateX(20px); }
+.ch-switch input:focus-visible + .ch-track { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ch-switch input:disabled + .ch-track { opacity: 0.5; }
+.ch-switch:has(input:disabled) { cursor: not-allowed; }
+
+.ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; cursor: pointer; }
+.ch-check input { margin-top: 2px; }
+
+/* Numbered steps. */
+.ch-step { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ch-step h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.ch-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-size: 0.8rem; font-weight: 700; flex: none; }
+.ch-field { display: grid; gap: 4px; }
+.ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.85rem; color: var(--muted); }
+.ch-field-label label { color: var(--muted); }
+.ch-saved { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8rem; }
+.ch-saved svg { width: 13px; height: 13px; }
+.ch-input-row { display: flex; gap: 8px; align-items: center; }
+.ch-input-row input { flex: 1; min-width: 0; }
 .ch-hint { font-size: 0.8rem; color: var(--muted); }
-.ch-small { padding: 3px 10px; font-size: 0.8rem; }
-.ch-editor { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.ch-small { padding: 5px 10px; font-size: 0.8rem; flex: none; }
+.ch-hook { display: grid; gap: 4px; }
+.ch-hook .conn-where { margin: 0; }
+.ch-step .conn-set { display: inline-flex; align-items: center; gap: 4px; }
+.ch-step .conn-set svg { width: 15px; height: 15px; }
+
 .ch-guide summary { cursor: pointer; font-size: 0.85rem; color: var(--brand-strong); }
 .ch-guide .conn-steps { margin-top: 6px; }
 .ch-pair { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--brand); border-radius: var(--r-sm); }
 .ch-pair p { margin: 0; font-size: 0.85rem; }
 .ch-pair-code { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.04em; user-select: all; }
 .ch-notice { margin: 0; font-size: 0.85rem; color: var(--ok); overflow-wrap: anywhere; }
+.ch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.ch-actions .btn-primary { padding: 8px 16px; }
+
 .zalo-session { display: grid; gap: 6px; font-size: 0.88rem; }
 .zalo-session p { margin: 0; }
 .zalo-session figure { margin: 0.5rem 0; }
 .zalo-session img { background: #fff; padding: 8px; border-radius: 4px; }
+
+@media (max-width: 560px) {
+  .ch-card { padding: 14px; }
+  .ch-actions { justify-content: stretch; }
+  .ch-actions button { flex: 1 1 auto; }
+}

@@ -152,6 +152,12 @@ async def check_token(channel_id: str, state: StateDep, info: SessionDep) -> Che
     return CheckOut(channel=channel_id, account=account)
 
 
+@router.post("/api/channels/{channel_id}/test", status_code=204)
+async def send_test(channel_id: str, state: StateDep, info: SessionDep) -> None:
+    """Send a short test message to the paired owner account."""
+    await state.channels.send_test(channel_id, actor=info.username)
+
+
 @router.get("/api/channels/{channel_id}/session")
 async def channel_session(channel_id: str, state: StateDep, _: SessionDep) -> dict[str, object]:
     """Login state; for Zalo personal it includes the QR image while a login runs."""

@@ -29,3 +29,8 @@ export function setSecret(name: string, value: string, code?: string): Promise<S
 export function deleteSecret(name: string, code?: string): Promise<SecretInfo> {
   return request<SecretInfo>('DELETE', path(name), { code });
 }
+
+/** Several values with one TOTP code (a channel tab saves its fields together). All or nothing. */
+export function setSecrets(values: Record<string, string>, code?: string): Promise<SecretInfo[]> {
+  return request<SecretInfo[]>('PUT', '/api/secrets', { values, code });
+}

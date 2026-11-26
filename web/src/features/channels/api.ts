@@ -56,6 +56,11 @@ export function startPairing(id: string, code?: string): Promise<PairingCode> {
   return request<PairingCode>('POST', `${base(id)}/pairing`, { code });
 }
 
+/** "Gửi test": a short message to the paired owner account (channel on and paired). */
+export function sendTest(id: string): Promise<null> {
+  return request<null>('POST', `${base(id)}/test`);
+}
+
 export function unpairChannel(id: string): Promise<ChannelInfo> {
   return request<ChannelInfo>('DELETE', `${base(id)}/owner`);
 }

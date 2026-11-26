@@ -89,18 +89,19 @@ const VERIFY: SecretInfo = {
 let api: ReturnType<typeof routedFetch>;
 
 beforeEach(async () => {
+  window.localStorage.clear();
   api = routedFetch({
     'GET /api/channels': () => jsonResponse(200, [BASE, MESSENGER, ZALO]),
     'GET /api/secrets': () => jsonResponse(200, [TOKEN, VERIFY, SIDECAR]),
-    'PUT /api/secrets/channel.telegram.bot_token': () => jsonResponse(200, TOKEN),
+    'PUT /api/secrets': () => jsonResponse(200, [TOKEN]),
     'DELETE /api/secrets/channel.telegram.bot_token': () => jsonResponse(200, { ...TOKEN, set: false, hint: null }),
-    'PUT /api/secrets/channel.messenger.verify_token': () => jsonResponse(200, { ...VERIFY, set: true }),
     'POST /api/channels/telegram/check': () => jsonResponse(200, { channel: 'telegram', account: '@eve_bot' }),
     'PUT /api/channels/telegram/enabled': () => jsonResponse(200, { ...BASE, enabled: true }),
     'PUT /api/channels/zalo_personal/enabled': () => jsonResponse(200, { ...ZALO, enabled: true }),
     'POST /api/channels/telegram/pairing': () =>
       jsonResponse(201, { channel: 'telegram', code: 'K7M2QX9A', expires_at: '2026-11-26T06:10:00Z' }),
     'POST /api/channels/telegram/rotate-path': () => jsonResponse(200, BASE),
+    'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
     'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
   });
   vi.stubGlobal('fetch', api.fn);
@@ -121,11 +122,6 @@ function body(key: string, index = 0): unknown {
   return JSON.parse(String(calls(key)[index]?.[1]?.body));
 }
 
-async function card(label: string) {
-  renderPage();
-  return (await screen.findByRole('listitem', { name: label })) as HTMLElement;
-}
-
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -134,102 +130,132 @@ function renderPage() {
   );
 }
 
+async function openTab(label: string) {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('tab', { name: label }));
+  return { user, panel: screen.getByRole('tabpanel') };
+}
+
 const TOTP_FORM = { name: 'Xác nhận bằng mã TOTP' };
 
 describe('ChannelsPage', () => {
-  it('shows each channel with its state and only the last four characters of a token', async () => {
-    const telegram = await card('Telegram');
-    expect(within(telegram).getByText('đang tắt')).toBeInTheDocument();
-    expect(within(telegram).getByText('Bot token')).toBeInTheDocument();
-    expect(within(telegram).getByText(/••••abcd/)).toBeInTheDocument();
-    expect(within(telegram).getByText(BASE.webhook_url as string)).toBeInTheDocument();
-    expect(within(telegram).getByText('chưa đăng ký webhook')).toBeInTheDocument();
-    const messenger = screen.getByRole('listitem', { name: 'Messenger' });
+  it('shows one tab per channel and the chosen channel in the panel', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Telegram', 'Messenger', 'Zalo cá nhân']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('heading', { name: 'Telegram' })).toBeInTheDocument();
+    expect(within(panel).getByText('đang tắt')).toBeInTheDocument();
+    expect(within(panel).getByText(/Gạt công tắc để bật/)).toBeInTheDocument();
+    const token = within(panel).getByLabelText('Bot token');
+    expect(token).toHaveAttribute('type', 'password');
+    expect(token).toHaveValue('');
+    expect(token).toHaveAttribute('placeholder', 'Đã lưu. Để trống nếu không đổi');
+    expect(within(panel).getByText(/••••abcd/)).toBeInTheDocument();
+    expect(within(panel).getByText(BASE.webhook_url as string)).toBeInTheDocument();
+    expect(within(panel).getByText('chưa đăng ký webhook')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Gửi test' })).toBeDisabled();
+    // Arrow keys move between tabs and the choice is remembered.
+    tabs[0]?.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Messenger' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.localStorage.getItem('eve.channelTab')).toBe('messenger');
+    const messenger = screen.getByRole('tabpanel');
     expect(within(messenger).getByText('chưa cấu hình')).toBeInTheDocument();
     expect(within(messenger).getByRole('switch')).toBeDisabled();
-    const zalo = screen.getByRole('listitem', { name: 'Zalo cá nhân' });
+    await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
+    const zalo = screen.getByRole('tabpanel');
     expect(within(zalo).getByText(ZALO.webhook_path)).toBeInTheDocument();
     expect(within(zalo).getByText(/chỉ dùng tài khoản Zalo phụ/)).toBeInTheDocument();
   });
 
-  it('saves a token only after a TOTP code and never shows it again', async () => {
-    const user = userEvent.setup();
-    const telegram = await card('Telegram');
-    await user.click(within(telegram).getByRole('button', { name: 'Đặt Bot token' }));
-    const form = within(telegram).getByRole('form', { name: 'Đặt Bot token' });
-    const input = within(form).getByLabelText(/Giá trị mới/);
-    expect(input).toHaveAttribute('type', 'password');
-    await user.type(input, '123:new-token');
-    await user.click(within(form).getByRole('button', { name: 'Tiếp tục' }));
-    expect(calls('PUT /api/secrets/channel.telegram.bot_token')).toHaveLength(0);
-    const totp = within(telegram).getByRole('form', TOTP_FORM);
+  it('saves the typed tokens together with one TOTP code, then turns the channel on', async () => {
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(calls('PUT /api/secrets')).toHaveLength(0);
+    const totp = within(panel).getByRole('form', TOTP_FORM);
     await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
-    await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
-    await waitFor(() => expect(calls('PUT /api/secrets/channel.telegram.bot_token')).toHaveLength(1));
-    expect(body('PUT /api/secrets/channel.telegram.bot_token')).toEqual({ value: '123:new-token', code: '123456' });
-    expect(await within(telegram).findByText(/đăng ký lại webhook/)).toBeInTheDocument();
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
+    expect(body('PUT /api/secrets')).toEqual({
+      values: { 'channel.telegram.bot_token': '123:new-token' },
+      code: '123456',
+    });
+    expect(await within(panel).findByText(/đăng ký lại webhook/)).toBeInTheDocument();
     expect(screen.queryByDisplayValue('123:new-token')).toBeNull();
   });
 
-  it('shows a wrong code inside the prompt', async () => {
-    const user = userEvent.setup();
+  it('turns on without a code when nothing was typed and every token is saved', async () => {
+    const { user, panel } = await openTab('Telegram');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
+    expect(calls('PUT /api/secrets')).toHaveLength(0);
+  });
+
+  it('removes a saved token after a TOTP code and shows a wrong code in the prompt', async () => {
     api.queue(
       'DELETE /api/secrets/channel.telegram.bot_token',
       jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
     );
-    const telegram = await card('Telegram');
-    await user.click(within(telegram).getByRole('button', { name: 'Đặt Bot token' }));
-    await user.click(within(telegram).getByRole('button', { name: 'Xoá giá trị' }));
-    const totp = within(telegram).getByRole('form', TOTP_FORM);
+    const { user, panel } = await openTab('Telegram');
+    await user.click(within(panel).getByRole('button', { name: 'Xoá Bot token' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
     await user.type(within(totp).getByLabelText(/Mã TOTP/), '000000');
-    await user.click(within(totp).getByRole('button', { name: 'Xoá giá trị' }));
+    await user.click(within(totp).getByRole('button', { name: 'Xoá' }));
     expect(await within(totp).findByRole('alert')).toHaveTextContent(/Mã TOTP không đúng/);
     expect(body('DELETE /api/secrets/channel.telegram.bot_token')).toEqual({ code: '000000' });
   });
 
-  it('offers a random verify token for Messenger and shows it before saving', async () => {
-    const user = userEvent.setup();
-    const messenger = await card('Messenger');
-    await user.click(within(messenger).getByRole('button', { name: 'Đặt Verify token' }));
-    await user.click(within(messenger).getByRole('button', { name: 'Tạo chuỗi ngẫu nhiên' }));
-    const input = within(messenger).getByLabelText(/Giá trị mới/);
+  it('offers a random verify token for Messenger and names what is still missing', async () => {
+    const { user, panel } = await openTab('Messenger');
+    await user.click(within(panel).getByRole('button', { name: 'Tạo chuỗi ngẫu nhiên' }));
+    const input = within(panel).getByLabelText('Verify token');
     expect(input).toHaveAttribute('type', 'text');
     expect((input as HTMLInputElement).value).toMatch(/^[0-9a-f]{48}$/);
-    expect(within(messenger).getByText(/Chép chuỗi này/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Chép chuỗi này/)).toBeInTheDocument();
+    await user.clear(input);
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(within(panel).getByRole('alert')).toHaveTextContent('Còn thiếu: Verify token.');
   });
 
-  it('checks the token, enables, pairs and asks before changing the path', async () => {
-    const user = userEvent.setup();
-    api.queue('GET /api/channels', jsonResponse(200, [BASE, MESSENGER, ZALO]));
-    api.queue('GET /api/channels', jsonResponse(200, [BASE, MESSENGER, ZALO]));
-    api.queue('GET /api/channels', jsonResponse(200, [{ ...BASE, enabled: true }, MESSENGER, ZALO]));
-    const telegram = await card('Telegram');
-    expect(within(telegram).getByRole('button', { name: 'Lấy mã ghép' })).toBeDisabled();
-    await user.click(within(telegram).getByRole('button', { name: 'Kiểm tra token' }));
-    expect(await within(telegram).findByText('Token đúng, bot: @eve_bot')).toBeInTheDocument();
-    await user.click(within(telegram).getByRole('switch'));
-    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
-    expect(body('PUT /api/channels/telegram/enabled')).toEqual({ enabled: true, accept_risk: false });
-    await user.click(within(telegram).getByRole('button', { name: 'Lấy mã ghép' }));
+  it('checks the token, pairs with a code, sends a test and asks before changing the path', async () => {
+    const on = { ...BASE, enabled: true };
+    const paired = { ...on, owner_bound: true, owner_label: '@trung' };
+    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [paired, MESSENGER, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    expect(within(panel).getByText(/chưa ghép tài khoản chủ/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Kiểm tra token' }));
+    expect(await within(panel).findByText('Token đúng, bot: @eve_bot')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Lấy mã ghép' }));
     expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(0);
-    const totp = within(telegram).getByRole('form', TOTP_FORM);
+    const totp = within(panel).getByRole('form', TOTP_FORM);
     await user.type(within(totp).getByLabelText(/Mã TOTP/), '246810');
     await user.click(within(totp).getByRole('button', { name: 'Lấy mã ghép' }));
-    expect(await within(telegram).findByText('/pair K7M2QX9A')).toBeInTheDocument();
+    expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
     expect(body('POST /api/channels/telegram/pairing')).toEqual({ code: '246810' });
-    await user.click(within(telegram).getByRole('button', { name: 'Đổi đường dẫn' }));
+    await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
     expect(calls('POST /api/channels/telegram/rotate-path')).toHaveLength(0);
-    const ask = within(telegram).getByRole('group', { name: 'Đổi đường dẫn' });
+    const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });
     await user.click(within(ask).getByRole('button', { name: 'Xác nhận' }));
     await waitFor(() => expect(calls('POST /api/channels/telegram/rotate-path')).toHaveLength(1));
+    expect(await within(panel).findByText('Đã ghép: @trung')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Gửi test' }));
+    await waitFor(() => expect(calls('POST /api/channels/telegram/test')).toHaveLength(1));
+    expect(await within(panel).findByText(/Đã gửi tin thử tới @trung/)).toBeInTheDocument();
   });
 
   it('turns Zalo personal on only after "I understand the risk", with no TOTP', async () => {
-    const user = userEvent.setup();
-    const zalo = await card('Zalo cá nhân');
-    await user.click(within(zalo).getByRole('switch'));
+    const { user, panel } = await openTab('Zalo cá nhân');
+    await user.click(within(panel).getByRole('switch'));
     expect(calls('PUT /api/channels/zalo_personal/enabled')).toHaveLength(0);
-    const ask = within(zalo).getByRole('group', { name: 'Bật Zalo cá nhân' });
+    const ask = within(panel).getByRole('group', { name: 'Bật Zalo cá nhân' });
     const on = within(ask).getByRole('button', { name: 'Bật kênh' });
     expect(on).toBeDisabled();
     await user.click(within(ask).getByRole('checkbox', { name: /Tôi hiểu rủi ro/ }));

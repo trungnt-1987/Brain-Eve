@@ -294,3 +294,76 @@ def test_webhook_secret_is_not_stored_if_the_token_changed_meanwhile(state: AppS
     with pytest.raises(ChannelError, match="token changed"):
         asyncio.run(adapter.register_webhook("https://eve.example.com/webhooks/ch/telegram/x"))
     assert "channel.telegram.webhook_secret" not in state.secrets.names()
+
+
+def test_batch_sets_several_with_one_code(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    names = ("channel.messenger.page_token", "channel.messenger.app_secret")
+    missing = api.put("/api/secrets", json={"values": dict.fromkeys(names, "v-1234567890abcdef")})
+    assert err(missing) == "totp_required"
+    done = api.put(
+        "/api/secrets",
+        json={"values": dict.fromkeys(names, "v-1234567890abcdef"), "code": code(owner_secret)},
+    )
+    assert done.status_code == 200, done.text
+    assert [(r["name"], r["set"], r["hint"]) for r in done.json()] == [
+        (n, True, "cdef") for n in names
+    ]
+    assert "v-1234567890abcdef" not in done.text
+    assert all(state.secrets.get(n) == "v-1234567890abcdef" for n in names)
+
+
+def test_batch_with_one_bad_entry_writes_nothing(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    for values in (
+        {"channel.messenger.page_token": "good-value", "internal.key": "x"},
+        {"channel.messenger.page_token": "good-value", "channel.messenger.app_secret": "a b"},
+    ):
+        bad = api.put("/api/secrets", json={"values": values, "code": code(owner_secret)})
+        assert bad.status_code in {400, 404}
+        assert "channel.messenger.page_token" not in state.secrets.names()
+    assert api.put("/api/secrets", json={"values": {}}).status_code == 422
+
+
+def test_batch_new_bot_token_forgets_the_old_webhook_secret(
+    api: TestClient, state: AppState, owner_secret: str
+) -> None:
+    state.secrets.set("channel.telegram.webhook_secret", "old-hook-secret-123")
+    done = api.put(
+        "/api/secrets",
+        json={"values": {"channel.telegram.bot_token": TOKEN}, "code": code(owner_secret)},
+    )
+    assert done.status_code == 200, done.text
+    assert "channel.telegram.webhook_secret" not in state.secrets.names()
+
+
+def test_send_test_goes_to_the_paired_owner_only(api: TestClient, state: AppState) -> None:
+    from eve.channels.models import ChannelState
+
+    sent: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = request.read().decode()
+        sent.append((request.url.path, payload))
+        return httpx.Response(200, json={"ok": True, "result": {}})
+
+    for adapter in state.channels.adapters.values():
+        adapter._transport = httpx.MockTransport(handler)
+    url = "/api/channels/telegram/test"
+    state.secrets.set("channel.telegram.bot_token", TOKEN)
+    off = api.post(url)
+    assert off.status_code == 400
+    assert "switch the channel on" in off.text
+    assert api.put("/api/channels/telegram/enabled", json={"enabled": True}).status_code == 200
+    unpaired = api.post(url)
+    assert unpaired.status_code == 400
+    assert "pair your account" in unpaired.text
+    with state.db.session() as session:
+        session.get(ChannelState, "telegram").owner_ref = "424242"  # type: ignore[union-attr]
+    assert api.post(url).status_code == 204
+    assert len(sent) == 1
+    assert sent[0][0] == f"/bot{TOKEN}/sendMessage"
+    assert "424242" in sent[0][1]
+    assert api.post("/api/channels/nope/test").status_code == 404

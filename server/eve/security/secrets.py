@@ -84,7 +84,7 @@ class SecretStore:
                 )
             )
             found: dict[str, datetime] = {}
-            for name, stamp in rows.tuples():
+            for name, stamp in rows:
                 found[name] = stamp
             return found
 

@@ -108,6 +108,8 @@ HELP_TEXT = (
 )
 UNSUPPORTED_TEXT = "Eve One hiện chỉ đọc tin nhắn chữ trên kênh này."
 SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve One tạm dừng {wait} giây rồi nhận tiếp."
+TEST_TEXT = "Eve One: tin thử từ màn Kênh nhắn tin. Kênh này gửi và nhận tin được."
+
 PAIRED_TEXT = (
     "Đã ghép tài khoản này với Eve One. Từ giờ Eve One chỉ trả lời tài khoản này trên kênh."
 )
@@ -197,6 +199,7 @@ class ChannelService:
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
         self._check_limiter = RateLimiter(6)
+        self._test_limiter = RateLimiter(6)
         self._locks: dict[str, asyncio.Lock] = {}
         self._pending: dict[str, int] = {}
         self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
@@ -409,6 +412,29 @@ class ChannelService:
             raise
         await self._record("channel.check", "success", actor=actor, target=channel_id)
         return account
+
+    async def send_test(self, channel_id: str, *, actor: str | None) -> None:
+        """Send a short test message to the paired owner ("Gửi test").
+
+        Only to the account bound by pairing, never to a chat ID typed in the UI, so the button
+        cannot be used to message anyone else.
+        """
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            enabled, owner = row.enabled, row.owner_ref
+        if not enabled:
+            raise ChannelError(f"{adapter.label}: switch the channel on first")
+        if owner is None:
+            raise ChannelError(f"{adapter.label}: pair your account first")
+        wait = self._test_limiter.hit(channel_id)
+        if wait:
+            raise RateLimitedError("too many test messages", retry_after=wait)
+        if not await self.deliver(adapter, owner, TEST_TEXT):
+            raise ChannelError(f"{adapter.label}: the test message could not be sent")
+        await self._record("channel.test", "success", actor=actor, target=channel_id)
 
     # -- inbound ------------------------------------------------------------------------------
 

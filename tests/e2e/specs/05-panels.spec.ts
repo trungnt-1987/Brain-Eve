@@ -48,17 +48,20 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
   await goTo(page, 'Messaging channels');
   await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
-  const telegram = page.getByRole('listitem', { name: 'Telegram' });
+  // One tab per channel (layout like ma_nguon-mau, 26/11).
+  await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
+  const telegram = page.getByRole('tabpanel');
   await expect(telegram.getByText('not set up')).toBeVisible();
   await expect(telegram.getByRole('switch', { name: 'Turn Telegram on or off' })).toBeDisabled();
   // A token is write-only and needs a TOTP code: the form never sends it without one.
-  await telegram.getByRole('button', { name: 'Set Bot token' }).click();
-  await telegram.getByLabel(/New value/).fill('123:fake-token');
-  await telegram.getByRole('button', { name: 'Continue' }).click();
+  await telegram.getByLabel('Bot token').fill('123:fake-token');
+  await telegram.getByRole('button', { name: 'Save and turn on' }).click();
   await expect(telegram.getByRole('form', { name: 'Confirm with a TOTP code' })).toBeVisible();
   await expectAccessibleBasics(page);
   await telegram.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('listitem', { name: 'Messenger' })).toBeVisible();
-  await expect(page.getByRole('listitem', { name: 'Zalo cá nhân' }).getByText('not deployed')).toBeVisible();
+  await page.getByRole('tab', { name: 'Messenger' }).click();
+  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Messenger' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Zalo cá nhân' }).click();
+  await expect(page.getByRole('tabpanel').getByText('not deployed', { exact: true })).toBeVisible();
   done();
 });

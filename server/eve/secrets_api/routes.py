@@ -6,6 +6,9 @@
   a value.
 * ``PUT /api/secrets/{name}`` ``{value, code}``: create or replace. Needs a fresh TOTP code.
 * ``DELETE /api/secrets/{name}`` ``{code}``: remove. Needs a fresh TOTP code.
+* ``PUT /api/secrets`` ``{values: {name: value}, code}``: set several at once with one TOTP code
+  (a channel tab saves all its fields together). All names are checked before anything is
+  written, so a bad entry changes nothing.
 
 Only names in :mod:`eve.core.secrets_registry` are accepted, so the UI can never overwrite a
 generated or internal secret. A missing code is refused with ``totp_required`` (not counted); a
@@ -18,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import re
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
@@ -48,6 +52,16 @@ class SecretOut(BaseModel):
 
 class SecretIn(BaseModel):
     value: str = Field(max_length=MAX_VALUE_LENGTH)
+    code: str | None = Field(default=None, max_length=16)
+
+
+MAX_BATCH = 8
+
+
+class BatchIn(BaseModel):
+    values: dict[str, Annotated[str, Field(max_length=MAX_VALUE_LENGTH)]] = Field(
+        min_length=1, max_length=MAX_BATCH
+    )
     code: str | None = Field(default=None, max_length=16)
 
 
@@ -122,6 +136,24 @@ def set_secret(
     for other in spec.clears:
         _forget(state, other, actor=info.username)
     return _out(state, [spec])[0]
+
+
+@router.put("/api/secrets")
+def set_secrets(
+    body: BatchIn, request: Request, state: StateDep, info: SessionDep
+) -> list[SecretOut]:
+    specs = [_spec(name) for name in body.values]
+    values = [_clean(body.values[spec.name]) for spec in specs]
+    _limit(request, state)
+    confirm_with_totp(state, request, info.user_id, body.code)
+    written = {spec.name for spec in specs}
+    for spec, value in zip(specs, values, strict=True):
+        state.secrets.set(spec.name, value, actor=info.username)
+    for spec in specs:
+        for other in spec.clears:
+            if other not in written:
+                _forget(state, other, actor=info.username)
+    return _out(state, specs)
 
 
 @router.delete("/api/secrets/{name}")
