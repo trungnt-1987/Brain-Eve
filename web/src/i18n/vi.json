@@ -121,12 +121,8 @@
     },
     "you": "Anh",
     "writing": "Eve đang viết…",
-    "contextUsed_one": "Dùng {{count}} ghi chú từ Second Brain",
-    "contextUsed_other": "Dùng {{count}} ghi chú từ Second Brain",
     "toolsRunning_one": "Đang chạy {{count}} công cụ…",
     "toolsRunning_other": "Đang chạy {{count}} công cụ…",
-    "toolsUsed_one": "Đã dùng {{count}} công cụ: {{names}}",
-    "toolsUsed_other": "Đã dùng {{count}} công cụ: {{names}}",
     "copy": "Chép",
     "copied": "Đã chép",
     "copyMessage": "Chép tin nhắn",
@@ -167,8 +163,19 @@
       "about": "Về cuộc trò chuyện",
       "messages": "Tin nhắn",
       "started": "Bắt đầu",
-      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh."
-    }
+      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh.",
+      "toolsOff": "Eve đang không dùng công cụ khi trò chuyện (đã tắt trên máy chủ). Câu trả lời chỉ dựa trên ghi chú trong Second Brain."
+    },
+    "level": "Mức model",
+    "levels": {
+      "fast": "Nhanh",
+      "balanced": "Cân bằng",
+      "best": "Mạnh nhất",
+      "default": "Mặc định"
+    },
+    "engineReady": "sẵn sàng",
+    "tokenRing": "Ngữ cảnh đã dùng: {{used}} / {{total}} token ({{percent}}%)",
+    "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng"
   },
   "tools": {
     "open": "Công cụ",

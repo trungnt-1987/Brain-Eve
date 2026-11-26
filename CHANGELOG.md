@@ -41,6 +41,14 @@
   trong hội thoại. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
   trong Dự án cũng hiển thị Markdown. Thêm thư viện react-markdown, remark-gfm, rehype-highlight
   (MIT) và highlight.js (BSD-3-Clause, xem THIRD_PARTY_NOTICES.md).
+  Dưới ô nhập, góc phải: chọn Engine (chấm xanh khi đã cấu hình), chọn mức model (Nhanh, Cân
+  bằng, Mạnh nhất; danh sách theo `EVE_<ENGINE>_MODELS`, `GET /api/engines` có thêm `models`) và
+  vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
+  cụ" không còn nằm trong hội thoại, chỉ hiện ở khung bên phải. Thanh cuộn mảnh, theo màu giao
+  diện sáng/tối.
+- Công tắc `EVE_CHAT_TOOLS_ENABLED`, mặc định tắt: Eve không gọi công cụ khi trò chuyện (web, kênh,
+  dự án) cho tới khi bật lại; khung bên phải ghi rõ "đang tắt". `GET /api/engines` có thêm
+  `tools_enabled`.
 - Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang

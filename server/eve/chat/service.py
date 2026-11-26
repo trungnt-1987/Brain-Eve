@@ -784,6 +784,10 @@ class ChatService:
             if tool_mode is None and project is not None and project.tool_mode:
                 tool_mode = Mode(project.tool_mode)
             mode = tool_mode or Mode(self._settings.tools_default_mode)
+            if not self._settings.chat_tools_enabled:
+                # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
+                # model, whatever the chat, the project or the client asks for.
+                mode = Mode.OFF
             tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
                 if self.hub is not None and engine_obj.supports_tools and mode is not Mode.OFF

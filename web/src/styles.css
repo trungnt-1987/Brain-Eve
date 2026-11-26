@@ -2,6 +2,10 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 * { box-sizing: border-box; }
 
+/* Scroll bars take the theme's colours instead of the system's (feedback 26/11: a black bar on the
+ * light theme looked out of place). */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+
 body {
   margin: 0;
   background: var(--bg) linear-gradient(180deg, var(--bg), var(--bg2)) fixed;

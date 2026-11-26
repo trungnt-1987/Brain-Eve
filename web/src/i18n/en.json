@@ -121,12 +121,8 @@
     },
     "you": "You",
     "writing": "Eve is writing…",
-    "contextUsed_one": "Used {{count}} note from Second Brain",
-    "contextUsed_other": "Used {{count}} notes from Second Brain",
     "toolsRunning_one": "Running {{count}} tool…",
     "toolsRunning_other": "Running {{count}} tools…",
-    "toolsUsed_one": "Used {{count}} tool: {{names}}",
-    "toolsUsed_other": "Used {{count}} tools: {{names}}",
     "copy": "Copy",
     "copied": "Copied",
     "copyMessage": "Copy message",
@@ -167,8 +163,19 @@
       "about": "About this chat",
       "messages": "Messages",
       "started": "Started",
-      "summarized": "The early part was summarised to save context."
-    }
+      "summarized": "The early part was summarised to save context.",
+      "toolsOff": "Eve does not use tools in chats (turned off on the server). Answers rely on Second Brain notes only."
+    },
+    "level": "Model level",
+    "levels": {
+      "fast": "Fast",
+      "balanced": "Balanced",
+      "best": "Strongest",
+      "default": "Default"
+    },
+    "engineReady": "ready",
+    "tokenRing": "Context used: {{used}} / {{total}} tokens ({{percent}}%)",
+    "tokenRingEmpty": "No token count yet: send a first question to see how much context is used"
   },
   "tools": {
     "open": "Tools",

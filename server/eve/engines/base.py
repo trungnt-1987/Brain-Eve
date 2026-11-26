@@ -127,6 +127,8 @@ class EngineInfo:
     offline: bool
     configured: bool
     note: str | None = None
+    #: Models for the level menu, fastest first (M9 PR4); empty means the default only.
+    models: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

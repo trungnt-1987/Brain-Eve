@@ -18,13 +18,26 @@ interface Props {
   tools: ToolUse[];
   toolMode: ToolMode;
   onToolMode: (mode: ToolMode) => void;
+  /** False when the server switched tool calls in chat off (EVE_CHAT_TOOLS_ENABLED). */
+  toolsEnabled: boolean;
   engine: EngineInfo | undefined;
   messageCount: number;
   busy: boolean;
   locale: string;
 }
 
-export function ContextPanel({ chat, context, tools, toolMode, onToolMode, engine, messageCount, busy, locale }: Props) {
+export function ContextPanel({
+  chat,
+  context,
+  tools,
+  toolMode,
+  onToolMode,
+  toolsEnabled,
+  engine,
+  messageCount,
+  busy,
+  locale,
+}: Props) {
   const { t } = useTranslation();
   const memories = context.filter((c) => c.kind === 'memory');
   const skills = context.filter((c) => c.kind === 'skill');
@@ -65,22 +78,28 @@ export function ContextPanel({ chat, context, tools, toolMode, onToolMode, engin
           <Wrench aria-hidden="true" />
           {t('chat.side.tools')}
         </h3>
-        <label className="cx-field" htmlFor="cx-tool-mode">
-          {t('chat.toolMode')}
-        </label>
-        <select
-          id="cx-tool-mode"
-          value={toolMode}
-          onChange={(e) => onToolMode(e.target.value as ToolMode)}
-          disabled={busy}
-        >
-          {TOOL_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`chat.toolModes.${mode}`)}
-            </option>
-          ))}
-        </select>
-        <p className="muted">{t(`chat.side.modeHelp.${toolMode}`)}</p>
+        {toolsEnabled ? (
+          <>
+          <label className="cx-field" htmlFor="cx-tool-mode">
+            {t('chat.toolMode')}
+          </label>
+          <select
+            id="cx-tool-mode"
+            value={toolMode}
+            onChange={(e) => onToolMode(e.target.value as ToolMode)}
+            disabled={busy}
+          >
+            {TOOL_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`chat.toolModes.${mode}`)}
+              </option>
+            ))}
+          </select>
+          <p className="muted">{t(`chat.side.modeHelp.${toolMode}`)}</p>
+          </>
+        ) : (
+          <p className="muted">{t('chat.side.toolsOff')}</p>
+        )}
         {tools.length > 0 ? (
           <>
             <p className="cx-field">{t('chat.side.usedHere')}</p>

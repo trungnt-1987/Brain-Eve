@@ -37,6 +37,8 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         env="test",
         login_rate_limit_per_minute=50,
         channel_polling=False,
+        # Tool calls in chat are off by default (owner, 26/11); the tool tests need them on.
+        chat_tools_enabled=True,
     )
 
 

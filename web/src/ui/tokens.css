@@ -28,6 +28,7 @@
   --shadow: 0 1px 2px rgb(23 41 65 / 6%), 0 2px 8px rgb(23 41 65 / 5%);
   --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
   --scrim: rgb(2 8 23 / 45%);
+  --scroll: #b7c6da;
   --r: 8px;
   --r-sm: 6px;
   --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -71,6 +72,7 @@
     --err-soft: #3d1d1a;
     --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
     --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+    --scroll: #34445f;
     color-scheme: dark;
   }
 }
@@ -100,5 +102,6 @@
   --err-soft: #3d1d1a;
   --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
   --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+  --scroll: #34445f;
   color-scheme: dark;
 }

@@ -63,11 +63,15 @@ class EngineOut(BaseModel):
     offline: bool
     configured: bool
     note: str | None
+    #: Level menu under the chat box, fastest first; always holds the default model.
+    models: list[str]
 
     @classmethod
     def of(cls, info: EngineInfo) -> EngineOut:
         """Build from an :class:`EngineInfo`."""
-        return cls(**info.__dict__)
+        data = dict(info.__dict__)
+        data["models"] = list(info.models) or [info.default_model]
+        return cls(**data)
 
 
 class EnginesOut(BaseModel):
@@ -75,6 +79,8 @@ class EnginesOut(BaseModel):
 
     default: str
     engines: list[EngineOut]
+    #: Whether Eve may call tools in a chat at all (``EVE_CHAT_TOOLS_ENABLED``).
+    tools_enabled: bool
 
 
 class ConversationOut(BaseModel):
@@ -190,7 +196,9 @@ def list_engines(state: StateDep, _: SessionDep) -> EnginesOut:
     """Engines and whether each has its key or URL set."""
     infos = state.chat.registry.available()
     return EnginesOut(
-        default=state.settings.engine_default, engines=[EngineOut.of(i) for i in infos]
+        default=state.settings.engine_default,
+        engines=[EngineOut.of(i) for i in infos],
+        tools_enabled=state.settings.chat_tools_enabled,
     )
 
 

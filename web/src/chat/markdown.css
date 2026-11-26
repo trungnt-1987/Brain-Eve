@@ -41,7 +41,7 @@
 .md-code-bar button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--code-muted); font-size: 0.75rem; }
 .md-code-bar button:hover { color: var(--code-ink); background: rgb(255 255 255 / 8%); }
 .md-code-bar svg { width: 14px; height: 14px; }
-.md-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+.md-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; scrollbar-color: #3f4d66 transparent; font: 0.84rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
 .md-code code { font: inherit; background: none; border: 0; padding: 0; }
 .md-code .hljs-keyword,
 .md-code .hljs-built_in,

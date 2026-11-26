@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// One message of the chat screen: who and when, the text (Markdown for Eve's answers), what
-// Eve used, and the actions (copy, edit the question, save as a note, ask again).
+// One message of the chat screen: who and when, the text (Markdown for Eve's answers) and the
+// actions (copy, edit the question, save as a note, ask again). What Eve used is in the panel.
 import {
-  BookOpen,
   Check,
-  ChevronRight,
   Copy,
   NotebookPen,
   Pencil,
@@ -43,38 +41,18 @@ interface Props {
   onSaveNote?: (message: ChatMessage) => Promise<string | null>;
 }
 
-function ToolLine({ tools }: { tools: { name: string; status: string | null; preview?: string }[] }) {
+/**
+ * While Eve answers, one short line says tools are running. Notes and tools used are listed in
+ * the right panel (About this chat), so a finished answer carries no such lines (feedback 26/11).
+ */
+function RunningTools({ tools }: { tools: LiveTool[] }) {
   const { t } = useTranslation();
-  if (tools.length === 0) return null;
-  const running = tools.some((tool) => tool.status === null);
+  const running = tools.filter((tool) => tool.status === null).length;
+  if (running === 0) return null;
   return (
-    <details className="cx-tools">
-      <summary>
-        <Wrench aria-hidden="true" />
-        {running
-          ? t('chat.toolsRunning', { count: tools.length })
-          : t('chat.toolsUsed', { count: tools.length, names: [...new Set(tools.map((x) => x.name))].join(', ') })}
-        <ChevronRight aria-hidden="true" className="cx-chevron" />
-      </summary>
-      <ul>
-        {tools.map((tool, i) => (
-          <li key={`${tool.name}-${i}`} className={`tool-${tool.status ?? 'running'}`}>
-            <code>{tool.name}</code> · {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
-            {tool.preview && <pre>{tool.preview}</pre>}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-function ContextLine({ items }: { items: ContextNote[] }) {
-  const { t } = useTranslation();
-  if (items.length === 0) return null;
-  return (
-    <p className="cx-used">
-      <BookOpen aria-hidden="true" />
-      {t('chat.contextUsed', { count: items.length })}
+    <p className="cx-used" role="status">
+      <Wrench aria-hidden="true" />
+      {t('chat.toolsRunning', { count: running })}
     </p>
   );
 }
@@ -104,9 +82,6 @@ export function MessageView({ message, live, locale, busy, onEdit, onRegenerate,
     setSaved(await onSaveNote(message));
   }
 
-  const tools = live ? live.tools : (message.meta?.tools ?? []);
-  const context = live ? live.context : (message.meta?.context ?? []);
-
   return (
     <article
       className={`cx-msg cx-msg-${message.role} cx-msg-${message.status}${live ? ' cx-msg-live' : ''}`}
@@ -121,8 +96,7 @@ export function MessageView({ message, live, locale, busy, onEdit, onRegenerate,
           <time dateTime={message.created_at}>{time}</time>
           {!mine && message.model && <span className="muted">· {message.model}</span>}
         </header>
-        {!mine && <ContextLine items={context} />}
-        {!mine && <ToolLine tools={tools} />}
+        {live && <RunningTools tools={live.tools} />}
         {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
 
         {editing !== null ? (

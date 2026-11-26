@@ -83,6 +83,7 @@ class EngineRegistry:
                     offline=spec.offline,
                     configured=self._configured(engine_id, names),
                     note=spec.note,
+                    models=self.models(engine_id),
                 )
             )
         out.extend(f().info() for k, f in self._overrides.items() if k not in SPECS)
@@ -116,6 +117,23 @@ class EngineRegistry:
             "gemini": s.gemini_model,
             "ollama": s.ollama_model,
         }[engine_id]
+
+    def models(self, engine_id: str) -> tuple[str, ...]:
+        """Models offered for ``engine_id``, fastest first; the default is always included."""
+        s = self._settings
+        listed = {
+            "anthropic": s.anthropic_models,
+            "claude_code": s.claude_code_models,
+            "openai": s.openai_models,
+            "openrouter": s.openrouter_models,
+            "gemini": s.gemini_models,
+            "ollama": s.ollama_models,
+        }[engine_id]
+        default = self.default_model(engine_id)
+        out = list(dict.fromkeys(listed))
+        if default not in out:
+            out.append(default)
+        return tuple(out)
 
     def _context(self, engine_id: str) -> int:
         if engine_id == "ollama":

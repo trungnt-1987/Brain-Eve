@@ -14,6 +14,8 @@ from typing import Annotated
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$")
+
 
 class Environment(StrEnum):
     """Where Eve runs. Production enables the strictest defaults."""
@@ -150,6 +152,22 @@ class Settings(BaseSettings):
     )
     ollama_model: str = "qwen3:4b"
     ollama_context_tokens: int = Field(default=8192, ge=2048, le=262144)
+    # Models offered by the level menu under the chat box (M9 PR4), fastest first. The
+    # engine's default model is added when missing. Comma-separated in the environment.
+    anthropic_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    )
+    claude_code_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    )
+    openai_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["gpt-5-mini", "gpt-5"]
+    )
+    openrouter_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    gemini_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["gemini-2.5-flash", "gemini-2.5-pro"]
+    )
+    ollama_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     # Chat (EVE-022..024)
     chat_max_message_chars: int = Field(default=32000, ge=1000, le=200000)
@@ -171,6 +189,14 @@ class Settings(BaseSettings):
     )
 
     # MCP Hub, plugins and tools (EVE-025..030)
+    chat_tools_enabled: bool = Field(
+        default=False,
+        description=(
+            "Let the model call tools during a chat (MCP, plugins, web, files, project memory). "
+            "Off by default since 26/11/2026 (owner's call): answers use the Second Brain "
+            "context only. The Tools screen still manages tools for later."
+        ),
+    )
     tools_default_mode: str = Field(
         default="safe",
         pattern="^(off|readonly|safe|full)$",
@@ -252,6 +278,26 @@ class Settings(BaseSettings):
     @classmethod
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)
+
+    @field_validator(
+        "anthropic_models",
+        "claude_code_models",
+        "openai_models",
+        "openrouter_models",
+        "gemini_models",
+        "ollama_models",
+        mode="before",
+    )
+    @classmethod
+    def _model_lists(cls, value: object) -> object:
+        items = _split_csv(value)
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, str) or not _MODEL_ID.fullmatch(item):
+                    raise ValueError(f"invalid model id {item!r}")
+            if len(items) > 8:
+                raise ValueError("at most 8 models per engine")
+        return items
 
     # Self-learning and improvement (M6, EVE-042..045)
     learning_enabled: bool = Field(

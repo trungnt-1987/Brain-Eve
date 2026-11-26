@@ -190,6 +190,9 @@ describe('ChatPage', () => {
         model: null,
       });
       ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
+    });
+    expect(screen.getByText('Đang chạy 1 công cụ…')).toBeInTheDocument();
+    act(() => {
       ws.emit({
         type: 'tool_confirm',
         id: 'q1',
@@ -210,9 +213,9 @@ describe('ChatPage', () => {
     act(() =>
       ws.emit({ type: 'tool_result', id: 't1', name: 'm__fs__delete', status: 'ok', preview: 'deleted 3' }),
     );
-    expect(screen.getByText('Đã dùng 1 công cụ: m__fs__delete')).toBeInTheDocument();
-    expect(screen.getByText(/· xong/)).toBeInTheDocument();
-    expect(screen.getByText('deleted 3')).toBeInTheDocument();
+    // Finished tools are listed in the side panel, not as a line in the conversation.
+    expect(screen.queryByText('Đang chạy 1 công cụ…')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã dùng 1 công cụ/)).not.toBeInTheDocument();
 
     act(() =>
       ws.emit({
@@ -309,7 +312,8 @@ describe('ChatPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
     expect(await screen.findByText('backup', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByText('Dùng 1 ghi chú từ Second Brain')).toBeInTheDocument();
+    // Only the panel lists them: no "used notes" line inside the answer (feedback 26/11).
+    expect(screen.queryByText(/ghi chú từ Second Brain/)).not.toBeInTheDocument();
 
     const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
     expect(within(side).getByRole('link', { name: 'Lịch backup' })).toHaveAttribute(
@@ -384,5 +388,62 @@ describe('ChatPage', () => {
     expect(socketUrl({ protocol: 'http:', host: '192.168.1.50:8080' } as Location)).toBe(
       'ws://192.168.1.50:8080/ws/chat',
     );
+  });
+  it('picks the engine and model level under the chat box and shows the context ring', async () => {
+    fetchApi.queue(
+      'GET /api/chat/conversations/c1/messages',
+      jsonResponse(200, [
+        message(1, 'user', 'Lịch backup?'),
+        { ...message(2, 'assistant', 'Hai giờ sáng.'), input_tokens: 120000, output_tokens: 30000 },
+      ]),
+    );
+    const ws = await connected();
+    const user = userEvent.setup();
+    const engine = screen.getByRole('combobox', { name: 'Engine' });
+    const level = screen.getByRole('combobox', { name: 'Mức model' });
+    expect(engine).toHaveValue('anthropic');
+    expect(level).toHaveValue('claude-opus-5-5');
+    expect(screen.getByText('Mạnh nhất')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Chưa có số token/ })).toBeInTheDocument();
+
+    await user.selectOptions(level, 'claude-haiku-5-5');
+    expect(screen.getByText('Nhanh')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', engine: 'anthropic', model: 'claude-haiku-5-5' });
+
+    // Opening a chat shows how full its context is (150K of 1M tokens).
+    act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByRole('img', { name: /150.*1.*\(15%\)/ })).toBeInTheDocument();
+    // The default model is not stored on the chat: no model in the frame.
+    expect(level).toHaveValue('claude-opus-5-5');
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
+    expect(ws.sent.at(-1)).not.toHaveProperty('model');
+  });
+  it('says tools are off instead of offering a permission level when the server turned them off', async () => {
+    fetchApi.queue(
+      'GET /api/engines',
+      jsonResponse(200, {
+        default: 'anthropic',
+        tools_enabled: false,
+        engines: [
+          {
+            id: 'anthropic',
+            label: 'Anthropic API',
+            default_model: 'claude-opus-5-5',
+            context_window: 1000000,
+            supports_tools: true,
+            offline: false,
+            configured: true,
+            note: null,
+          },
+        ],
+      }),
+    );
+    await connected();
+    const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
+    expect(await within(side).findByText(/không dùng công cụ khi trò chuyện/)).toBeInTheDocument();
+    expect(within(side).queryByLabelText('Quyền công cụ')).not.toBeInTheDocument();
+    expect(within(side).getByRole('link', { name: 'Quản lý công cụ' })).toBeInTheDocument();
   });
 });

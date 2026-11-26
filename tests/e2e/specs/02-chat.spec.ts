@@ -11,6 +11,8 @@ test('chat: stream, edit, regenerate, pin, save as note, search and delete', asy
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
   await expect(chat.getByRole('combobox', { name: 'Engine' })).toHaveValue('ollama');
+  // One model configured for Ollama: the level menu shows it and cannot open.
+  await expect(chat.getByRole('combobox', { name: 'Model level' })).toBeDisabled();
   await expectAccessibleBasics(page);
 
   const box = chat.getByRole('textbox', { name: /Type a message/ });

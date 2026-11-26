@@ -67,6 +67,8 @@ export interface SendFrame {
   text: string;
   conversation_id?: string;
   engine?: string;
+  /** Model of the level menu; an empty string goes back to the engine's default. */
+  model?: string;
   tool_mode?: ToolMode;
   /** Start the new chat inside this project (ignored when conversation_id is set). */
   project_id?: string;

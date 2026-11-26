@@ -40,6 +40,7 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
   'GET /api/engines': () =>
     jsonResponse(200, {
       default: 'anthropic',
+      tools_enabled: true,
       engines: [
         {
           id: 'anthropic',
@@ -50,6 +51,7 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
           offline: false,
           configured: true,
           note: null,
+          models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
         },
         {
           id: 'ollama',

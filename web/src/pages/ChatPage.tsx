@@ -33,6 +33,7 @@ import {
 } from '../api';
 import { saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
+import { ComposerTools, contextTokens } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { lastAnswerIndex, latestContext, notePathFor, questionBefore, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
@@ -67,6 +68,9 @@ export function ChatPage() {
   const location = useLocation();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
+  const [toolsEnabled, setToolsEnabled] = useState(false);
+  /** Model picked in the level menu; '' means the engine's default model. */
+  const [model, setModel] = useState('');
   const [chats, setChats] = useState<Conversation[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -130,6 +134,7 @@ export function ChatPage() {
       return;
     }
     setEngine(chat.engine);
+    setModel(chat.model ?? '');
     setMessages(await listMessages(chat.id));
   }, []);
 
@@ -215,6 +220,7 @@ export function ChatPage() {
       .then((list) => {
         if (!active) return;
         setEngines(list.engines);
+        setToolsEnabled(list.tools_enabled ?? true);
         setEngine((current) => current || list.default);
       })
       .catch(() => undefined);
@@ -256,10 +262,14 @@ export function ChatPage() {
   function sendText(raw: string, replaceFrom?: number): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
+    const current = engines.find((e) => e.id === engine);
+    const shown = chats.find((c) => c.id === activeId);
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
       engine: engine || undefined,
+      // Only a non-default choice is stored; '' resets a chat that had one back to default.
+      model: model && model !== current?.default_model ? model : shown?.model ? '' : undefined,
       tool_mode: toolMode,
       replace_from: replaceFrom,
     });
@@ -388,7 +398,6 @@ export function ChatPage() {
     change(which === 'list' ? { listOpen: !columns.listOpen } : { sideOpen: !columns.sideOpen });
   }
 
-  const selected = engines.find((e) => e.id === engine);
   const chat = chats.find((c) => c.id === activeId) ?? null;
   const lastAnswer = lastAnswerIndex(messages);
   const context = pending ? pending.context : latestContext(messages);
@@ -595,44 +604,55 @@ export function ChatPage() {
         )}
 
         <form className="cx-composer" onSubmit={send}>
-          <label className="visually-hidden" htmlFor="chat-input">
-            {t('chat.input')}
-          </label>
-          <textarea
-            ref={composer}
-            id="chat-input"
-            rows={3}
-            value={draft}
-            maxLength={32000}
-            placeholder={t('chat.input')}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKey}
-          />
-          <div className="cx-composer-bar">
-            <label className="visually-hidden" htmlFor="cx-engine">
-              {t('chat.engine')}
+          <div className="cx-composer-box">
+            <label className="visually-hidden" htmlFor="chat-input">
+              {t('chat.input')}
             </label>
-            <select id="cx-engine" value={engine} onChange={(e) => setEngine(e.target.value)} disabled={busy}>
-              {engines.map((e) => (
-                <option key={e.id} value={e.id} disabled={!e.configured}>
-                  {e.label}
-                  {e.configured ? '' : ` (${t('chat.notConfigured')})`}
-                </option>
-              ))}
-            </select>
-            {selected && <span className="muted cx-model">{selected.default_model}</span>}
+            <textarea
+              ref={composer}
+              id="chat-input"
+              rows={3}
+              value={draft}
+              maxLength={32000}
+              placeholder={t('chat.input')}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onKey}
+            />
             {pending ? (
-              <button type="button" className="cx-ghost cx-send" onClick={() => socket.current?.cancel()}>
+              <button
+                type="button"
+                className="cx-send cx-send-stop"
+                onClick={() => socket.current?.cancel()}
+                aria-label={t('chat.stop')}
+                title={t('chat.stop')}
+              >
                 <Square aria-hidden="true" />
-                {t('chat.stop')}
               </button>
             ) : (
-              <button type="submit" className="cx-primary cx-send" disabled={!draft.trim() || connection !== 'open'}>
+              <button
+                type="submit"
+                className="cx-send"
+                disabled={!draft.trim() || connection !== 'open'}
+                aria-label={t('chat.send')}
+                title={`${t('chat.send')} (Enter)`}
+              >
                 <Send aria-hidden="true" />
-                {t('chat.send')}
               </button>
             )}
           </div>
+          <ComposerTools
+            engines={engines}
+            engine={engine}
+            model={model}
+            onEngine={(id) => {
+              setEngine(id);
+              setModel('');
+            }}
+            onModel={setModel}
+            used={contextTokens(messages)}
+            disabled={busy}
+            locale={locale}
+          />
         </form>
       </section>
 
@@ -653,6 +673,7 @@ export function ChatPage() {
         tools={tools}
         toolMode={toolMode}
         onToolMode={setToolMode}
+        toolsEnabled={toolsEnabled}
         engine={engines.find((e) => e.id === (chat?.engine ?? engine))}
         messageCount={messages.filter((m) => m.id > 0).length}
         busy={busy}

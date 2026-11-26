@@ -210,11 +210,15 @@ export interface EngineInfo {
   offline: boolean;
   configured: boolean;
   note: string | null;
+  /** Models for the level menu, fastest first (M9 PR4); always holds the default. */
+  models?: string[];
 }
 
 export interface EngineList {
   default: string;
   engines: EngineInfo[];
+  /** Whether Eve may call tools in a chat at all (server switch, off since 26/11). */
+  tools_enabled?: boolean;
 }
 
 export interface Conversation {

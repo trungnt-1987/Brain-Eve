@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.chat.service import ContextUsed, InvalidChatError
+from eve.core.config import Settings
 from eve.engines.base import ToolCall
 from eve.mcp.types import Level, Tool, ToolContext
 from eve.security.models import AuditEvent
@@ -196,3 +197,31 @@ def test_tool_names_are_kept_without_arguments(state: AppState, owner_id: int) -
     assert stored.meta == {"tools": [{"name": "lookup", "status": "ok"}]}
     assert "mật khẩu wifi" not in str(stored.meta)
     assert "kết quả bí mật" not in str(stored.meta)
+
+
+# -- level menu (M9 PR4 feedback 26/11) -------------------------------------------------------
+
+
+def test_engines_list_models_fastest_first(
+    client: TestClient, state: AppState, owner_secret: str, fake: FakeEngine
+) -> None:
+    login(client, owner_secret)
+    engines = {e["id"]: e for e in client.get("/api/engines").json()["engines"]}
+    assert engines["anthropic"]["models"] == [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+    ]
+    # The default model is always offered, even when the list leaves it out.
+    assert engines["openrouter"]["models"] == ["openrouter/auto"]
+    assert engines["ollama"]["models"] == [engines["ollama"]["default_model"]]
+    assert engines["fake"]["models"] == [engines["fake"]["default_model"]]
+
+
+def test_model_lists_from_environment_are_checked() -> None:
+    settings = Settings(openai_models="gpt-5-mini, gpt-5")
+    assert settings.openai_models == ["gpt-5-mini", "gpt-5"]
+    with pytest.raises(ValueError, match="invalid model id"):
+        Settings(gemini_models="ok, bad model")
+    with pytest.raises(ValueError, match="at most 8"):
+        Settings(ollama_models=",".join(f"m{i}" for i in range(9)))
