@@ -532,7 +532,6 @@
   },
   "planned": {
     "generic": "This screen is being built.",
-    "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
     "engine": "Choosing the main AI model and provider from the web is being built."
   },
   "settings": {

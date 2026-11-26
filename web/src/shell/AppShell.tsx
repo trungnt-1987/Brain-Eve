@@ -23,6 +23,7 @@ import '../features/tasks/tasks.css';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
 import { WebhooksPage } from '../features/tasks/WebhooksPage';
+import { BackupPage } from '../features/backup/BackupPage';
 import { ChannelsPage } from '../features/channels/ChannelsPage';
 import { ConnectionsPage } from '../features/mcp/ConnectionsPage';
 import { ToolsPage } from '../features/tools/ToolsPage';
@@ -426,7 +427,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="connections" element={<ConnectionsPage />} />
             <Route path="channels" element={<ChannelsPage />} />
             <Route path="engine" element={<PlannedPage screen="engine" />} />
-            <Route path="backup" element={<PlannedPage screen="backup" />} />
+            <Route path="backup" element={<BackupPage />} />
             {['settings', 'settings/:section'].map((path) => (
               <Route
                 key={path}

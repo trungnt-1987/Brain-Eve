@@ -16,6 +16,7 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.backup.routes import router as backup_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
@@ -108,6 +109,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(projects_router)
     app.include_router(secrets_router)
     app.include_router(system_router)
+    app.include_router(backup_router)
     return app
 
 

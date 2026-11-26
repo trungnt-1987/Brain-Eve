@@ -20,6 +20,8 @@ from fastapi import Request
 from starlette.requests import HTTPConnection
 
 from eve.auth.service import AuthService
+from eve.backup.screen import BackupScreen
+from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
@@ -66,10 +68,17 @@ class CoreState:
     registry: BrainRegistry
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
+    #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
+    backup: BackupScreen = field(init=False)
 
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
+        self.backup = BackupScreen(
+            self.settings,
+            self.audit,
+            BackupService(self.settings, self.audit, core_db=self.db),
+        )
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:

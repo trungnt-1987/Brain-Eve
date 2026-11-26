@@ -77,3 +77,18 @@ class AuditLog:
             )
         with self._db.session() as session:
             return list(session.scalars(stmt).all())
+
+    def latest(self, actions: tuple[str, ...], limit: int = 200) -> list[AuditEvent]:
+        """Newest events of the given actions first (Backup screen history)."""
+        stmt = (
+            select(AuditEvent)
+            .where(AuditEvent.action.in_(actions))
+            .order_by(AuditEvent.id.desc())
+            .limit(limit)
+        )
+        if self.brain_id is not None:
+            stmt = stmt.where(
+                or_(AuditEvent.brain_id == self.brain_id, AuditEvent.brain_id.is_(None))
+            )
+        with self._db.session() as session:
+            return list(session.scalars(stmt).all())

@@ -532,7 +532,6 @@
   },
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
-    "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
     "engine": "Chọn mô hình AI chính và nhà cung cấp trên giao diện đang được xây dựng."
   },
   "settings": {

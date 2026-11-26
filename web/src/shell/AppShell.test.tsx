@@ -170,10 +170,10 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell('/no-such-screen');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
-    await user.click(nav('Sao lưu'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
-    expect(nav('Sao lưu')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByText(/Sao lưu tự động trên máy chủ vẫn chạy/)).toBeInTheDocument();
+    await user.click(nav('Engine AI'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Engine AI' })).toBeInTheDocument();
+    expect(nav('Engine AI')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText(/Chọn mô hình AI chính/)).toBeInTheDocument();
   });
 
   it('collapses the sidebar to icons and remembers it', async () => {
@@ -218,9 +218,9 @@ describe('AppShell', () => {
   it('shows a planned screen with its subtitle', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Sao lưu'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
-    expect(screen.getByText(/Màn hình Sao lưu \(trạng thái/)).toBeInTheDocument();
+    await user.click(nav('Engine AI'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Engine AI' })).toBeInTheDocument();
+    expect(screen.getByText(/Chọn mô hình AI chính/)).toBeInTheDocument();
   });
 
   it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {
