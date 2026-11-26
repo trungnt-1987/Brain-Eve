@@ -234,7 +234,7 @@ class FromCatalogIn(BaseModel):
     """Add a server from a catalog entry. ``values`` holds the pasted secrets by field key."""
 
     catalog_id: str = Field(max_length=40)
-    id: str | None = Field(default=None, pattern=SERVER_ID)
+    id: str | None = Field(default=None, pattern=SERVER_ID, max_length=24)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     values: dict[str, str] = Field(default_factory=dict, max_length=8)
     code: str | None = Field(default=None, max_length=12)
@@ -246,20 +246,31 @@ class _Shape(BaseModel):
     transport: str
     default_level: Level
     trust_annotations: bool
+    enabled: bool = True
+    # The edit points the server somewhere new (other URL origin, command or arguments).
+    moved: bool = False
 
 
 def server_needs_totp(old: _Shape | None, new: _Shape) -> bool:
     """Round 6, C3: adding or editing a stdio server, or widening a server's levels.
 
-    Widening means the default level becomes ``full`` or the owner starts trusting the server's
-    own read-only/destructive hints (a server can lie about them, MCP-09). Changes that keep or
-    narrow an http server's reach (rename, new token, lower level) need no code.
+    Widening means the server ends up switched on with default level ``full`` or trusting its
+    own read-only/destructive hints (a server can lie about them, MCP-09) when it was not before:
+    a new server, a raised level, trust turned on, a disabled server switched back on, or a server
+    moved to a new place, since what the owner approved was the old one (review EVE-104).
+    Changes that keep or narrow an http server's reach (rename, new token, lower level, switch
+    off) need no code.
     """
     if new.transport == "stdio":
         return True
-    if new.default_level is Level.FULL and (old is None or old.default_level is not Level.FULL):
+    wide = new.default_level is Level.FULL or new.trust_annotations
+    if not new.enabled or not wide:
+        return False
+    if old is None or not old.enabled or new.moved:
         return True
-    return new.trust_annotations and (old is None or not old.trust_annotations)
+    if new.default_level is Level.FULL and old.default_level is not Level.FULL:
+        return True
+    return new.trust_annotations and not old.trust_annotations
 
 
 def _shape(entry: catalog.CatalogEntry) -> _Shape:
@@ -360,11 +371,15 @@ async def update_server(
     servers = state.tooling.servers
     before = await asyncio.to_thread(servers.view, server_id)
     old = await asyncio.to_thread(servers.stored_config, server_id)
-    same_place = before.transport == data.transport and (
-        _origin(old.url) == _origin(data.config.url)
-        if data.transport == "http"
-        else old.command == data.config.command
-    )
+    if data.transport == "http":
+        same_where = _origin(old.url) is not None and _origin(old.url) == _origin(data.config.url)
+    else:
+        same_where = (old.command, old.args, old.cwd) == (
+            data.config.command,
+            data.config.args,
+            data.config.cwd,
+        )
+    same_place = before.transport == data.transport and same_where
 
     def keep(new: dict[str, str], stored: dict[str, str]) -> dict[str, str]:
         out = {}
@@ -384,8 +399,16 @@ async def update_server(
         transport=before.transport,
         default_level=Level(before.default_level),
         trust_annotations=before.trust_annotations,
+        enabled=before.enabled,
     )
-    if server_needs_totp(old_shape, _Shape.model_validate(data, from_attributes=True)):
+    new_shape = _Shape(
+        transport=data.transport,
+        default_level=data.default_level,
+        trust_annotations=data.trust_annotations,
+        enabled=data.enabled,
+        moved=not same_place,
+    )
+    if server_needs_totp(old_shape, new_shape):
         confirm_with_totp(state, request, info.user_id, body.code)
     data = data.model_copy(update={"config": merged})
     return ServerOut.of(await servers.update(data, actor=info.username, moved=not same_place))
@@ -395,7 +418,11 @@ def _origin(url: str | None) -> tuple[str, str, int | None] | None:
     if not url:
         return None
     parts = urlsplit(url)
-    return (parts.scheme, (parts.hostname or "").lower(), parts.port)
+    try:
+        port = parts.port
+    except ValueError:  # not a valid port: treat as "somewhere else", never as the same place
+        return None
+    return (parts.scheme, (parts.hostname or "").lower(), port)
 
 
 @router.delete("/api/mcp/servers/{server_id}", status_code=204)

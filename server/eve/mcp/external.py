@@ -47,7 +47,9 @@ from eve.security.vault import Vault
 
 logger = logging.getLogger("eve.mcp.external")
 
-SERVER_ID = r"^[a-z][a-z0-9_]{0,23}$"
+# Lowercase words joined by single "_" (no "__", no trailing "_"), so the tool-name prefix
+# ``m__<id>__`` of one server is never the start of another server's (review EVE-104).
+SERVER_ID = r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"  # plus max_length=24 where used
 OAUTH_WAIT_SECONDS = 600.0
 CONNECT_TIMEOUT = 60.0
 
@@ -91,7 +93,7 @@ class ServerInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=SERVER_ID)
+    id: str = Field(pattern=SERVER_ID, max_length=24)
     name: str = Field(min_length=1, max_length=100)
     transport: Literal["stdio", "http"]
     enabled: bool = True
@@ -348,6 +350,8 @@ class ExternalServers:
         with self._db.session() as session:
             if session.get(McpServer, data.id) is not None:
                 raise ConflictError(f"MCP server {data.id!r} already exists")
+            # Settings left by an older server with this id must not apply to this one.
+            self._forget_tool_settings(session, data.id)
             session.add(
                 McpServer(
                     id=data.id,

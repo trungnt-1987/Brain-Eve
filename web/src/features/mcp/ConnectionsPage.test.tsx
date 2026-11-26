@@ -110,6 +110,10 @@ describe('needsServerTotp', () => {
     expect(needsServerTotp({ ...http, default_level: 'full' }, { ...http, default_level: 'full' })).toBe(false);
     expect(needsServerTotp(http, { ...http, trust_annotations: true })).toBe(true);
     expect(needsServerTotp({ ...http, trust_annotations: true }, http)).toBe(false);
+    const full = { ...http, default_level: 'full' as const };
+    expect(needsServerTotp({ ...full, enabled: false }, { ...full, enabled: true })).toBe(true);
+    expect(needsServerTotp(full, { ...full, enabled: false })).toBe(false);
+    expect(needsServerTotp(null, { ...full, enabled: false })).toBe(false);
   });
 });
 

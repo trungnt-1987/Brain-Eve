@@ -31,18 +31,26 @@ import {
 import './connections.css';
 
 const LEVELS: ToolLevel[] = ['readonly', 'safe', 'full'];
+// Same as the server: words joined by single "_", so one id is never the prefix of another's tools.
+const ID_PATTERN = '[a-z][a-z0-9]*(_[a-z0-9]+)*';
+const ID_RE = new RegExp(`^${ID_PATTERN}$`);
 
 interface Shape {
   transport: 'stdio' | 'http';
   default_level: ToolLevel;
   trust_annotations: boolean;
+  enabled?: boolean;
 }
 
-/** Same rule as the server (C3): stdio, or the default level becomes full, or hints become trusted. */
+/** Same rule as the server (C3): stdio, or a switched-on server becomes full or trusting when it
+ * was not. A move to another address is only known to the server, which then asks (totp_required). */
 export function needsServerTotp(old: Shape | null, next: Shape): boolean {
   if (next.transport === 'stdio') return true;
-  if (next.default_level === 'full' && old?.default_level !== 'full') return true;
-  return next.trust_annotations && !old?.trust_annotations;
+  const wide = next.default_level === 'full' || next.trust_annotations;
+  if (next.enabled === false || !wide) return false;
+  if (!old || old.enabled === false) return true;
+  if (next.default_level === 'full' && old.default_level !== 'full') return true;
+  return next.trust_annotations && !old.trust_annotations;
 }
 
 function errorText(err: unknown, t: TFunction): string {
@@ -340,7 +348,7 @@ function CatalogCard({
     else void send();
   }
 
-  const ready = entry.fields.every((f) => (values[f.key] ?? '').trim()) && /^[a-z][a-z0-9_]{0,23}$/.test(id);
+  const ready = entry.fields.every((f) => (values[f.key] ?? '').trim()) && ID_RE.test(id) && id.length <= 24;
 
   return (
     <li className={`conn-card conn-cat${open ? ' is-open' : ''}`}>
@@ -407,7 +415,7 @@ function CatalogCard({
           ))}
           <label>
             {t('connections.id')}
-            <input value={id} pattern="[a-z][a-z0-9_]{0,23}" onChange={(e) => setId(e.target.value)} />
+            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value)} />
           </label>
           {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
           {error && (
@@ -505,7 +513,7 @@ function ServerForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const next = { transport, default_level: level, trust_annotations: trust };
+    const next = { transport, default_level: level, trust_annotations: trust, enabled };
     if (needsServerTotp(server, next)) setAsking(true);
     else void send();
   }
@@ -541,7 +549,8 @@ function ServerForm({
             value={id}
             required
             disabled={editing}
-            pattern="[a-z][a-z0-9_]{0,23}"
+            pattern={ID_PATTERN}
+            maxLength={24}
             onChange={(e) => setId(e.target.value)}
           />
         </label>

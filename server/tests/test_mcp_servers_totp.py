@@ -180,3 +180,60 @@ def test_delete_forgets_tool_settings(api: TestClient, state: AppState) -> None:
     add_settings(state, "m__own__a", "m__own__b", "m__own_2__a", "p__own__a")
     assert api.delete("/api/mcp/servers/own").status_code == 204
     assert settings(state) == {"m__own_2__a", "p__own__a"}
+
+
+def test_moving_or_re_enabling_a_wide_server_needs_a_code(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    wide = http(default_level="full", trust_annotations=True)
+    assert api.post("/api/mcp/servers", json={**wide, "code": "1"}).status_code == 201
+    # The owner approved full + trust for this host, not for another one.
+    moved = {"url": "https://other.example/mcp", "headers": {"Authorization": "tok-2"}}
+    assert err(api.put("/api/mcp/servers/own", json={**wide, "config": moved})) == "totp_required"
+    assert (
+        api.put("/api/mcp/servers/own", json={**wide, "config": moved, "code": "2"}).status_code
+        == 200
+    )
+    # Switching off is free; switching back on is not.
+    off = {**wide, "config": {**moved, "headers": {"Authorization": ""}}, "enabled": False}
+    assert api.put("/api/mcp/servers/own", json=off).status_code == 200
+    on = {**off, "enabled": True}
+    assert err(api.put("/api/mcp/servers/own", json=on)) == "totp_required"
+    assert api.put("/api/mcp/servers/own", json={**on, "code": "3"}).status_code == 200
+    assert calls == ["1", "2", "3"]
+
+
+def test_new_stdio_arguments_need_secrets_again(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda *_a, **_k: None)
+    cfg = {"command": "npx", "args": ["-y", "pkg-a@1.0.0"], "env": {"K": "v"}}
+    stdio = http(transport="stdio", config=cfg, code="1")
+    assert api.post("/api/mcp/servers", json=stdio).status_code == 201
+    other = {**stdio, "config": {**cfg, "args": ["-y", "pkg-b@1.0.0"], "env": {"K": ""}}}
+    assert (
+        "enter the value" in api.put("/api/mcp/servers/own", json=other).json()["error"]["message"]
+    )
+    same = {**stdio, "config": {**cfg, "env": {"K": ""}}}
+    assert api.put("/api/mcp/servers/own", json=same).status_code == 200
+    assert state.tooling.servers.stored_config("own").env == {"K": "v"}
+
+
+@pytest.mark.parametrize("bad", ["gh__x", "gh_", "Gh", "1gh", "a" * 25])
+def test_server_ids_cannot_prefix_each_other(api: TestClient, bad: str) -> None:
+    assert api.post("/api/mcp/servers", json=http(bad)).status_code == 422
+
+
+def test_new_server_does_not_inherit_old_settings(api: TestClient, state: AppState) -> None:
+    add_settings(state, "m__own__a", "m__own_x__a")
+    assert api.post("/api/mcp/servers", json=http()).status_code == 201
+    assert settings(state) == {"m__own_x__a"}
+
+
+def test_invalid_port_counts_as_a_move() -> None:
+    from eve.mcp.routes import _origin
+
+    assert _origin("https://h.example:99999/mcp") is None
+    assert _origin("https://H.example/mcp") == ("https", "h.example", None)
