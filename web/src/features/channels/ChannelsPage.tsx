@@ -657,74 +657,60 @@ function ChannelPanel({
                 </button>
               </div>
             )}
-            <details className="ch-guide ch-adv">
-              <summary>{t("channels.webhookAdv")}</summary>
-              <div className="ch-hook">
-                {!ch.auto_webhook && where && (
-                  <>
-                    <span className="ch-field-label">
-                      {internal
-                        ? t("channels.webhookPath")
-                        : t("channels.webhookUrl")}
-                    </span>
-                    <p className="conn-where">
-                      <code>{where}</code>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        onClick={() => void copyUrl()}
-                        aria-label={
-                          copied ? t("channels.copied") : t("channels.copy")
-                        }
-                        title={
-                          copied ? t("channels.copied") : t("channels.copy")
-                        }
-                      >
-                        {copied ? (
-                          <Check aria-hidden="true" />
-                        ) : (
-                          <Copy aria-hidden="true" />
-                        )}
-                      </button>
-                    </p>
-                    <span className="muted ch-hint">
-                      {internal
-                        ? t("channels.webhookSidecar")
-                        : t("channels.webhookManual")}
-                    </span>
-                  </>
-                )}
-                <div className="conn-more">
-                  {ch.auto_webhook && ch.webhook_set && (
-                    <span className="conn-set">{t("channels.webhookSet")}</span>
+            {/* Telegram and Zalo Bot register their webhook themselves, so they show nothing here
+                (owner feedback 26/11); path rotation stays in the CLI for them. */}
+            {!ch.auto_webhook && (
+              <details className="ch-guide ch-adv">
+                <summary>{t("channels.webhookAdv")}</summary>
+                <div className="ch-hook">
+                  {where && (
+                    <>
+                      <span className="ch-field-label">
+                        {internal
+                          ? t("channels.webhookPath")
+                          : t("channels.webhookUrl")}
+                      </span>
+                      <p className="conn-where">
+                        <code>{where}</code>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          onClick={() => void copyUrl()}
+                          aria-label={
+                            copied ? t("channels.copied") : t("channels.copy")
+                          }
+                          title={
+                            copied ? t("channels.copied") : t("channels.copy")
+                          }
+                        >
+                          {copied ? (
+                            <Check aria-hidden="true" />
+                          ) : (
+                            <Copy aria-hidden="true" />
+                          )}
+                        </button>
+                      </p>
+                      <span className="muted ch-hint">
+                        {internal
+                          ? t("channels.webhookSidecar")
+                          : t("channels.webhookManual")}
+                      </span>
+                    </>
                   )}
-                  {ch.auto_webhook && ch.webhook_set && (
+                  <div className="conn-more">
                     <button
                       type="button"
                       className="conn-more-btn"
-                      disabled={busy || !ch.webhook_url || !botToken?.set}
-                      onClick={() =>
-                        void run(
-                          () => registerWebhook(ch.id),
-                          t("channels.webhookDone", { label: ch.label }),
-                        )
-                      }
+                      disabled={busy}
+                      onClick={() => setMode("rotate")}
                     >
-                      {t("channels.webhookAgain")}
+                      <RefreshCw aria-hidden="true" /> {t("channels.rotate")}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="conn-more-btn"
-                    disabled={busy}
-                    onClick={() => setMode("rotate")}
-                  >
-                    <RefreshCw aria-hidden="true" /> {t("channels.rotate")}
-                  </button>
+                  </div>
+                  {mode === "rotate" && confirmBox("rotate")}
                 </div>
-                {mode === "rotate" && confirmBox("rotate")}
-              </div>
-            </details>
+              </details>
+            )}
 
             {ch.id === "zalo_personal" && (
               <ZaloSession channelId={ch.id} enabled={ch.enabled} />

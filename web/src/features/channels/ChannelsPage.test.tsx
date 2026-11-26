@@ -100,7 +100,7 @@ beforeEach(async () => {
     'PUT /api/channels/zalo_personal/enabled': () => jsonResponse(200, { ...ZALO, enabled: true }),
     'POST /api/channels/telegram/pairing': () =>
       jsonResponse(201, { channel: 'telegram', code: 'K7M2QX9A', expires_at: '2026-11-26T06:10:00Z' }),
-    'POST /api/channels/telegram/rotate-path': () => jsonResponse(200, BASE),
+    'POST /api/channels/messenger/rotate-path': () => jsonResponse(200, MESSENGER),
     'POST /api/channels/telegram/webhook': () => jsonResponse(200, { ...BASE, webhook_set: true }),
     'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
     'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
@@ -248,10 +248,9 @@ describe('ChannelsPage', () => {
     expect(within(panel).getByRole('alert')).toHaveTextContent('Còn thiếu: Verify token.');
   });
 
-  it('checks the token, pairs with a code, sends a test and asks before changing the path', async () => {
+  it('checks the token, pairs with a code and sends a test', async () => {
     const on = { ...BASE, enabled: true };
     const paired = { ...on, owner_bound: true, owner_label: '@trung' };
-    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
     api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
     api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
     api.queue('GET /api/channels', jsonResponse(200, [paired, MESSENGER, ZALO]));
@@ -264,15 +263,25 @@ describe('ChannelsPage', () => {
     expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
     expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(1);
     expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull();
-    await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
-    expect(calls('POST /api/channels/telegram/rotate-path')).toHaveLength(0);
-    const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });
-    await user.click(within(ask).getByRole('button', { name: 'Xác nhận' }));
-    await waitFor(() => expect(calls('POST /api/channels/telegram/rotate-path')).toHaveLength(1));
+    // Telegram registers its own webhook: no webhook section at all (owner feedback 26/11).
+    expect(within(panel).queryByText('Webhook (nâng cao)')).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Đổi đường dẫn' })).toBeNull();
     expect(await within(panel).findByText('Đã ghép: @trung')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Gửi test' }));
     await waitFor(() => expect(calls('POST /api/channels/telegram/test')).toHaveLength(1));
     expect(await within(panel).findByText(/Đã gửi tin thử tới @trung/)).toBeInTheDocument();
+  });
+
+  it('keeps the Messenger webhook address and path change folded away', async () => {
+    const { user, panel } = await openTab('Messenger');
+    const adv = within(panel).getByText('Webhook (nâng cao)', { exact: true });
+    expect(adv.closest('details')).not.toHaveAttribute('open');
+    await user.click(adv);
+    await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
+    expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(0);
+    const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });
+    await user.click(within(ask).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(1));
   });
 
   it('turns Zalo personal on only after "I understand the risk", with no TOTP', async () => {

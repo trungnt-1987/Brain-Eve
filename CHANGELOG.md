@@ -61,9 +61,10 @@
 - Lấy mã ghép chủ trên giao diện không cần TOTP (anh Trung chọn 26/11): phiên đăng nhập và CSRF
   bảo vệ, mã dùng một lần trong 10 phút, mỗi lần lấy mã và ghép đều ghi nhật ký. Lệnh CLI
   `eve channel pair` không đổi. Nút Kiểm tra token tối đa 6 lần mỗi phút cho mỗi kênh.
-- Màn Kênh nhắn tin chỉ hiện những gì cần thao tác: địa chỉ webhook, đổi đường dẫn và đăng ký lại
-  nằm trong mục "Webhook (nâng cao)" thu gọn; Telegram và Zalo Bot tự đăng ký webhook khi lưu
-  token mới hoặc bật kênh, chỉ hiện dòng "chưa đăng ký webhook" khi việc này chưa xong.
+- Màn Kênh nhắn tin chỉ hiện những gì cần thao tác. Telegram và Zalo Bot tự đăng ký webhook khi
+  lưu token mới hoặc bật kênh nên không có mục webhook; chỉ hiện dòng "chưa đăng ký webhook" khi
+  việc này chưa xong (đổi đường dẫn của hai kênh này dùng `eve channel rotate-path`). Zalo OA, Messenger
+  và Zalo cá nhân để địa chỉ webhook và nút Đổi đường dẫn trong mục "Webhook (nâng cao)" thu gọn.
 - Zalo cá nhân (vòng 6, D3): kênh có thể dùng khi máy chủ có sidecar và
   `EVE_ZALO_PERSONAL_ENABLED=true`; mỗi lần bật kênh anh phải đánh dấu "Tôi hiểu rủi ro" trên
   giao diện (hoặc `eve channel enable zalo_personal --accept-risk`), không cần TOTP. Nhật ký ghi
