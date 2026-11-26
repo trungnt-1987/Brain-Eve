@@ -62,6 +62,17 @@ describe('chat groups', () => {
     expect(groups.map((g) => g.id)).toEqual(['pinned', 'today', 'older']);
     expect(groups[1]?.items.map((c) => c.id)).toEqual(['t2', 't1']);
   });
+
+  it('puts unread chats under the pinned ones, and only by time in the archived view', () => {
+    const unread = { ...chat('new', daysAgo(3)), unread: true };
+    const rows = [chat('pin', daysAgo(1), true), unread, chat('t', daysAgo(0.1))];
+    expect(groupChats(rows, NOW).map((g) => [g.id, g.items.map((c) => c.id)])).toEqual([
+      ['pinned', ['pin']],
+      ['unread', ['new']],
+      ['today', ['t']],
+    ]);
+    expect(groupChats(rows, NOW, true).map((g) => g.id)).toEqual(['today', 'yesterday', 'week']);
+  });
 });
 
 describe('chat helpers', () => {

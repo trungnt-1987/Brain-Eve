@@ -14,16 +14,35 @@ export function jsonResponse(status: number, body: unknown, headers: Record<stri
 
 type Handler = (init?: RequestInit) => Response;
 
-/** fetch mock answering by "METHOD path" (query string ignored); queued answers first. */
+/** The route of a request: a key with a query (``GET /path?a=1``) wins when the request has
+ * those query values; otherwise the method and path. */
+function routeOf(method: string, url: string, known: Iterable<string>): string {
+  const [path = '', query = ''] = url.split('?');
+  const params = new URLSearchParams(query);
+  for (const key of known) {
+    const [m, target = ''] = key.split(' ');
+    const [kPath, kQuery] = target.split('?');
+    if (m !== method || kQuery === undefined || kPath !== path) continue;
+    if ([...new URLSearchParams(kQuery)].every(([k, v]) => params.get(k) === v)) return key;
+  }
+  return `${method} ${path}`;
+}
+
+/** fetch mock answering by "METHOD path" (or "METHOD path?query", see routeOf); queued answers
+ * first, then the defaults. */
 export function routedFetch(defaults: Record<string, Handler> = {}) {
   const queues = new Map<string, Response[]>();
   const fn = vi.fn<typeof fetch>((input, init) => {
     const url = String(input);
-    const key = `${init?.method ?? 'GET'} ${url.split('?')[0]}`;
-    const queued = queues.get(key);
-    if (queued && queued.length > 0) return Promise.resolve(queued.shift() as Response);
-    const handler = defaults[key];
-    if (handler) return Promise.resolve(handler(init));
+    const method = init?.method ?? 'GET';
+    const keys = [routeOf(method, url, [...queues.keys(), ...Object.keys(defaults)]), `${method} ${url.split('?')[0]}`];
+    for (const key of keys) {
+      const queued = queues.get(key);
+      if (queued && queued.length > 0) return Promise.resolve(queued.shift() as Response);
+      const handler = defaults[key];
+      if (handler) return Promise.resolve(handler(init));
+    }
+    const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
   });
   return {
@@ -37,6 +56,7 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
 }
 
 export const CHAT_DEFAULTS: Record<string, Handler> = {
+  'GET /api/chat/conversations?archived=true': () => jsonResponse(200, []),
   'GET /api/engines': () =>
     jsonResponse(200, {
       default: 'anthropic',

@@ -233,6 +233,10 @@ export interface Conversation {
   project_id?: string | null;
   /** Pinned chats stay at the top of the list (M9 PR4). */
   pinned?: boolean;
+  /** Archived chats leave the list but keep their messages (M9 PR4). */
+  archived?: boolean;
+  /** An answer came in that the owner has not had on screen yet (M9 PR4). */
+  unread?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -287,30 +291,45 @@ export function listEngines(): Promise<EngineList> {
  * The owner's chats: ``all``, ``none`` (outside every project) or one project's (its id).
  * The chat screen picks one in its project menu (feedback 26/11).
  */
-export function listConversations(scope = 'none'): Promise<Conversation[]> {
+/** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
+export function listConversations(scope = 'none', archived = false): Promise<Conversation[]> {
   const query =
     scope === 'all'
       ? '?limit=100'
       : scope === 'none'
         ? '?limit=100&outside_projects=true'
         : `?limit=100&project_id=${encodeURIComponent(scope)}`;
-  return request<Conversation[]>('GET', `/api/chat/conversations${query}`);
+  return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
 }
 
 export function getConversation(conversationId: string): Promise<Conversation> {
   return request<Conversation>('GET', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
 }
 
-export function listMessages(conversationId: string): Promise<ChatMessage[]> {
+/** Messages in time order; ``page`` reads up to ``limit`` messages before ``beforeId``. */
+export function listMessages(
+  conversationId: string,
+  page?: { limit: number; beforeId?: number },
+): Promise<ChatMessage[]> {
+  const query = page
+    ? `?limit=${page.limit}${page.beforeId !== undefined ? `&before_id=${page.beforeId}` : ''}`
+    : '';
   return request<ChatMessage[]>(
     'GET',
-    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages${query}`,
   );
 }
 
 export function updateConversation(
   conversationId: string,
-  patch: { title?: string; engine?: string; model?: string; pinned?: boolean },
+  patch: {
+    title?: string;
+    engine?: string;
+    model?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    unread?: boolean;
+  },
 ): Promise<Conversation> {
   return request<Conversation>(
     'PATCH',

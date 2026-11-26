@@ -38,8 +38,6 @@
     "noResults": "Không tìm thấy.",
     "history": "Lịch sử trò chuyện",
     "untitled": "(chưa đặt tên)",
-    "delete": "Xoá cuộc trò chuyện",
-    "confirmDelete": "Xoá vĩnh viễn \"{{title}}\" và toàn bộ tin nhắn?",
     "engine": "Engine",
     "notConfigured": "chưa cấu hình",
     "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
@@ -92,6 +90,7 @@
     "clearSearch": "Xoá tìm kiếm",
     "groups": {
       "pinned": "Đã ghim",
+      "unread": "Chưa đọc",
       "today": "Hôm nay",
       "yesterday": "Hôm qua",
       "week": "7 ngày qua",
@@ -100,11 +99,6 @@
     },
     "pin": "Ghim",
     "unpin": "Bỏ ghim",
-    "pinOf": "Ghim \"{{title}}\"",
-    "unpinOf": "Bỏ ghim \"{{title}}\"",
-    "deleteOf": "Xoá \"{{title}}\"",
-    "confirmDeleteShort": "Xoá vĩnh viễn?",
-    "deleteYes": "Xoá",
     "rename": "Đổi tên",
     "renameLabel": "Tên cuộc trò chuyện",
     "renameSave": "Lưu tên",
@@ -174,8 +168,6 @@
       "open": "Mở trang dự án {{name}} (hướng dẫn, tài liệu, cài đặt)"
     },
     "move": {
-      "label": "Chuyển \"{{title}}\" vào dự án",
-      "title": "Chuyển vào dự án",
       "none": "Không thuộc dự án"
     },
     "noChatsHere": "Mục này chưa có cuộc trò chuyện nào.",
@@ -208,6 +200,36 @@
         "xhigh": "Extra",
         "ultra": "Ultra"
       }
+    },
+    "menu": {
+      "more": "Thêm thao tác cho \"{{title}}\"",
+      "moreShort": "Thêm thao tác",
+      "label": "Thao tác với \"{{title}}\"",
+      "pin": "Ghim lên đầu",
+      "unpin": "Bỏ ghim",
+      "move": "Chuyển vào dự án",
+      "newProject": "Dự án mới",
+      "renameLabel": "Tên mới cho \"{{title}}\"",
+      "save": "Lưu",
+      "export": "Xuất ra file .md",
+      "exportedAt": "Xuất từ Eve One lúc {{when}}",
+      "exportEmpty": "Cuộc trò chuyện này chưa có tin nhắn để xuất.",
+      "exportFailed": "Không xuất được cuộc trò chuyện. Vui lòng thử lại.",
+      "unread": "Đánh dấu chưa đọc",
+      "read": "Đánh dấu đã đọc",
+      "unreadDot": "Chưa đọc:",
+      "archive": "Lưu trữ",
+      "restore": "Đưa trở lại danh sách",
+      "delete": "Xoá",
+      "deleteForever": "Xoá hẳn",
+      "deleteAsk": "Xoá hẳn \"{{title}}\"? Không khôi phục được. Muốn giữ lại mà danh sách vẫn gọn thì chọn Lưu trữ."
+    },
+    "archived": {
+      "row": "Đã lưu trữ",
+      "viewing": "Đang xem cuộc trò chuyện đã lưu trữ",
+      "back": "Quay lại danh sách",
+      "empty": "Chưa có cuộc trò chuyện nào được lưu trữ.",
+      "chip": "Đã lưu trữ"
     }
   },
   "tools": {

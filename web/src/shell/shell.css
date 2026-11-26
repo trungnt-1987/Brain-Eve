@@ -184,11 +184,14 @@
 .btn-soft svg { width: 16px; height: 16px; flex: none; }
 
 /* ---- brain picker (top bar) ---- */
-.brain-pick { position: relative; min-width: 0; }
+/* As wide as the "New chat" button under it on the Chat screen (feedback 26/11); it gives way on
+   narrow screens. */
+.brain-pick { position: relative; flex: 0 1 256px; min-width: 0; }
 .brain-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   max-width: 100%;
   height: 34px;
   padding: 0 10px;
@@ -203,7 +206,7 @@
 .brain-btn[aria-expanded='true'] { border-color: var(--brand); }
 .brain-btn svg { width: 17px; height: 17px; flex: none; color: var(--brand); }
 .brain-btn .brain-chev { width: 15px; height: 15px; color: var(--muted); }
-.brain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brain-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .brain-pop {
   position: absolute;
   top: calc(100% + 6px);

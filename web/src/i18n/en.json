@@ -38,8 +38,6 @@
     "noResults": "Nothing found.",
     "history": "Chat history",
     "untitled": "(untitled)",
-    "delete": "Delete chat",
-    "confirmDelete": "Permanently delete \"{{title}}\" and all its messages?",
     "engine": "Engine",
     "notConfigured": "not configured",
     "empty": "Send Eve One your first question.",
@@ -92,6 +90,7 @@
     "clearSearch": "Clear search",
     "groups": {
       "pinned": "Pinned",
+      "unread": "Unread",
       "today": "Today",
       "yesterday": "Yesterday",
       "week": "Last 7 days",
@@ -100,11 +99,6 @@
     },
     "pin": "Pin",
     "unpin": "Unpin",
-    "pinOf": "Pin \"{{title}}\"",
-    "unpinOf": "Unpin \"{{title}}\"",
-    "deleteOf": "Delete \"{{title}}\"",
-    "confirmDeleteShort": "Delete for good?",
-    "deleteYes": "Delete",
     "rename": "Rename",
     "renameLabel": "Chat name",
     "renameSave": "Save name",
@@ -174,8 +168,6 @@
       "open": "Open the {{name}} project page (instructions, documents, settings)"
     },
     "move": {
-      "label": "Move \"{{title}}\" to a project",
-      "title": "Move to a project",
       "none": "Not in a project"
     },
     "noChatsHere": "No chats here yet.",
@@ -208,6 +200,36 @@
         "xhigh": "Extra",
         "ultra": "Ultra"
       }
+    },
+    "menu": {
+      "more": "More actions for \"{{title}}\"",
+      "moreShort": "More actions",
+      "label": "Actions for \"{{title}}\"",
+      "pin": "Pin to top",
+      "unpin": "Unpin",
+      "move": "Move to project",
+      "newProject": "New project",
+      "renameLabel": "New name for \"{{title}}\"",
+      "save": "Save",
+      "export": "Export as .md",
+      "exportedAt": "Exported from Eve One on {{when}}",
+      "exportEmpty": "This chat has no messages to export yet.",
+      "exportFailed": "Could not export the chat. Please try again.",
+      "unread": "Mark as unread",
+      "read": "Mark as read",
+      "unreadDot": "Unread:",
+      "archive": "Archive",
+      "restore": "Move back to the list",
+      "delete": "Delete",
+      "deleteForever": "Delete for good",
+      "deleteAsk": "Delete \"{{title}}\" for good? It cannot be undone. To keep it out of the way instead, choose Archive."
+    },
+    "archived": {
+      "row": "Archived",
+      "viewing": "Viewing archived chats",
+      "back": "Back to chats",
+      "empty": "No archived chats yet.",
+      "chip": "Archived"
     }
   },
   "tools": {

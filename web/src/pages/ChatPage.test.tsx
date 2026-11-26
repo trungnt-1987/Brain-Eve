@@ -289,7 +289,7 @@ describe('ChatPage', () => {
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
   });
 
-  it('pins a chat and deletes one after asking inside the row', async () => {
+  it('pins a chat and deletes one after asking inside the row menu', async () => {
     fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, pinned: true }));
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, pinned: true }]));
@@ -297,18 +297,171 @@ describe('ChatPage', () => {
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, []));
     await connected();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Ghim "Kế hoạch backup"' }));
+    const more = await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' });
+    await user.click(more);
+    const menu = screen.getByRole('menu', { name: 'Thao tác với "Kế hoạch backup"' });
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
+      'Ghim lên đầu',
+      'Chuyển vào dự án',
+      'Đổi tên',
+      'Xuất ra file .md',
+      'Đánh dấu chưa đọc',
+      'Lưu trữ',
+      'Xoá',
+    ]);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Ghim lên đầu' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Đã ghim' })).toBeInTheDocument();
     const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ pinned: true });
 
-    await user.click(screen.getByRole('button', { name: 'Xoá "Kế hoạch backup"' }));
-    const ask = screen.getByRole('group', { name: 'Xoá cuộc trò chuyện' });
-    expect(ask).toHaveTextContent('Xoá vĩnh viễn?');
+    await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    expect(screen.getByRole('menuitem', { name: 'Bỏ ghim' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    expect(screen.getByRole('menu')).toHaveTextContent('Xoá hẳn "Kế hoạch backup"? Không khôi phục được.');
+    expect(screen.getByRole('menuitem', { name: 'Lưu trữ' })).toBeInTheDocument();
     expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
-    await user.click(within(ask).getByRole('button', { name: 'Xoá' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá hẳn' }));
     expect(await screen.findByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
     expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('opens the row menu from the keyboard and with a right click', async () => {
+    await connected();
+    const user = userEvent.setup();
+    const more = await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Ghim lên đầu' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Chuyển vào dự án' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: 'Xoá' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Ghim lên đầu' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Kế hoạch backup/ }), { clientX: 40, clientY: 60 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('renames a chat in place from the row menu', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    const box = screen.getByRole('textbox', { name: 'Tên mới cho "Kế hoạch backup"' });
+    expect(box).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: /Tên mới/ })).not.toBeInTheDocument();
+    expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đổi tên' }));
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, title: 'Backup NAS' }));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, title: 'Backup NAS' }]));
+    await user.clear(screen.getByRole('textbox', { name: /Tên mới/ }));
+    await user.type(screen.getByRole('textbox', { name: /Tên mới/ }), 'Backup NAS{Enter}');
+    expect(await screen.findByRole('button', { name: /^Backup NAS/ })).toBeInTheDocument();
+    const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ title: 'Backup NAS' });
+  });
+
+  it('archives a chat, lists it in the archived view and brings it back', async () => {
+    const archived = { ...CONV, archived: true };
+    await connected();
+    const user = userEvent.setup();
+    expect(screen.queryByRole('button', { name: /Đã lưu trữ/ })).not.toBeInTheDocument();
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, archived));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, []));
+    fetchApi.queue('GET /api/chat/conversations?archived=true', jsonResponse(200, [archived]));
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Lưu trữ' }));
+    const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ archived: true });
+    const row = await screen.findByRole('button', { name: 'Đã lưu trữ 1' });
+
+    fetchApi.queue('GET /api/chat/conversations?archived=true', jsonResponse(200, [archived]));
+    await user.click(row);
+    expect(screen.getByText('Đang xem cuộc trò chuyện đã lưu trữ')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    const head = screen.getByText('Đã lưu trữ', { selector: '.cx-arch-chip span' }).parentElement as HTMLElement;
+    expect(within(head).getByRole('button', { name: 'Đưa trở lại danh sách' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
+      'Đưa trở lại danh sách',
+      'Xuất ra file .md',
+      'Xoá hẳn',
+    ]);
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, CONV));
+    fetchApi.queue('GET /api/chat/conversations?archived=true', jsonResponse(200, []));
+    await user.click(within(menu).getByRole('menuitem', { name: 'Đưa trở lại danh sách' }));
+    expect(await screen.findByText('Chưa có cuộc trò chuyện nào được lưu trữ.')).toBeInTheDocument();
+    const restore = fetchApi.fn.mock.calls.filter(([, init]) => init?.method === 'PATCH').at(-1);
+    expect(JSON.parse(String(restore?.[1]?.body))).toEqual({ archived: false });
+    await user.click(screen.getByRole('button', { name: 'Quay lại danh sách' }));
+    expect(await screen.findByRole('button', { name: /^Kế hoạch backup/ })).toBeInTheDocument();
+  });
+
+  it('shows unread chats under their own heading and reads one when it is opened', async () => {
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, unread: true }]));
+    await connected();
+    const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: 'Chưa đọc' })).toBeInTheDocument();
+    const row = screen.getByRole('button', { name: /^Chưa đọc:\s?Kế hoạch backup/ });
+    await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    expect(screen.getByRole('menuitem', { name: 'Đánh dấu đã đọc' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(row);
+    await waitFor(() => {
+      const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(patch && JSON.parse(String(patch[1]?.body))).toEqual({ unread: false });
+    });
+    expect(screen.queryByRole('heading', { name: 'Chưa đọc' })).not.toBeInTheDocument();
+  });
+
+  it('marks the chat on screen unread and keeps its dot', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, unread: true }));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, unread: true }]));
+    await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Đánh dấu chưa đọc' }));
+    expect(await screen.findByRole('heading', { name: 'Chưa đọc' })).toBeInTheDocument();
+    const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ unread: true });
+  });
+
+  it('exports a chat as a Markdown file', async () => {
+    const saved: Blob[] = [];
+    const create = vi.fn((blob: Blob) => {
+      saved.push(blob);
+      return 'blob:eve/1';
+    });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xuất ra file .md' }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    const read = fetchApi.fn.mock.calls.find(([url]) => String(url).includes('/messages?limit=500'));
+    expect(read).toBeDefined();
+    const text = await saved[0]?.text();
+    expect(text).toMatch(/^# Kế hoạch backup\n/);
+    expect(text).toContain('## Anh · ');
+    expect(text).toContain('Chào anh');
+    click.mockRestore();
   });
 
   it('shows the notes Eve used and the tools of this chat in the side panel', async () => {
@@ -514,18 +667,42 @@ describe('ChatPage', () => {
     });
   });
 
-  it('moves a chat into a project from its row', async () => {
+  it('moves a chat into a project from its row menu', async () => {
     fetchApi.queue('GET /api/projects', jsonResponse(200, [PROJECT]));
     await connected();
     const user = userEvent.setup();
-    const move = await screen.findByRole('combobox', { name: 'Chuyển "Kế hoạch backup" vào dự án' });
-    await waitFor(() => expect(within(move).getByRole('option', { name: 'WebSite-OutOffice' })).toBeInTheDocument());
+    const more = await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' });
+    await waitFor(() => expect(fetchApi.fn.mock.calls.some(([url]) => String(url).includes('/api/projects'))).toBe(true));
+    await user.click(more);
+    await user.keyboard('{ArrowDown}{ArrowRight}');
+    const target = await screen.findByRole('menuitemradio', { name: 'WebSite-OutOffice' });
+    expect(target).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('menuitem', { name: 'Không thuộc dự án' })).not.toBeInTheDocument();
     fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, project_id: PROJECT.id }));
-    await user.selectOptions(move, PROJECT.id);
+    await user.click(target);
     await waitFor(() => {
       const call = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
       expect(call && JSON.parse(String(call[1]?.body))).toEqual({ project_id: PROJECT.id });
     });
+  });
+
+  it('creates a project from the row menu when there is none and moves the chat there', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Chuyển vào dự án' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Dự án mới' }));
+    const created = { ...PROJECT, id: 'b'.repeat(32), name: 'Hạ tầng mạng', chats: 0 };
+    fetchApi.queue('POST /api/projects', jsonResponse(201, created));
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [created]));
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, project_id: created.id }));
+    await user.type(screen.getByLabelText('Tên dự án'), 'Hạ tầng mạng{Enter}');
+    await waitFor(() => {
+      const call = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(call && JSON.parse(String(call[1]?.body))).toEqual({ project_id: created.id });
+    });
+    const post = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Hạ tầng mạng' });
   });
 
   it('creates a project from the menu and switches to it', async () => {

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The chat list in groups (mockup v4): pinned first, then by the day of the last message.
+// The chat list in groups (mockup v4): pinned first, then unread (as in ma_nguon-mau), then by
+// the day of the last message.
 import type { ChatMessage, Conversation } from '../api';
 
-export type GroupId = 'pinned' | 'today' | 'yesterday' | 'week' | 'month' | 'older';
+export type GroupId = 'pinned' | 'unread' | 'today' | 'yesterday' | 'week' | 'month' | 'older';
 
 export interface ChatGroup {
   id: GroupId;
@@ -18,8 +19,10 @@ function startOfDay(date: Date): number {
   return d.getTime();
 }
 
-export function groupOf(chat: Conversation, now: Date): GroupId {
-  if (chat.pinned) return 'pinned';
+/** ``byTime`` leaves out the pinned and unread groups (the archived view). */
+export function groupOf(chat: Conversation, now: Date, byTime = false): GroupId {
+  if (!byTime && chat.pinned) return 'pinned';
+  if (!byTime && chat.unread) return 'unread';
   const today = startOfDay(now);
   const at = new Date(chat.updated_at).getTime();
   if (at >= today) return 'today';
@@ -29,13 +32,13 @@ export function groupOf(chat: Conversation, now: Date): GroupId {
   return 'older';
 }
 
-const ORDER: GroupId[] = ['pinned', 'today', 'yesterday', 'week', 'month', 'older'];
+const ORDER: GroupId[] = ['pinned', 'unread', 'today', 'yesterday', 'week', 'month', 'older'];
 
 /** Groups in a fixed order, newest first inside each; empty groups are left out. */
-export function groupChats(chats: readonly Conversation[], now: Date): ChatGroup[] {
+export function groupChats(chats: readonly Conversation[], now: Date, byTime = false): ChatGroup[] {
   const byGroup = new Map<GroupId, Conversation[]>();
   for (const chat of chats) {
-    const id = groupOf(chat, now);
+    const id = groupOf(chat, now, byTime);
     byGroup.set(id, [...(byGroup.get(id) ?? []), chat]);
   }
   return ORDER.filter((id) => byGroup.has(id)).map((id) => ({
@@ -74,8 +77,9 @@ export function latestContext(messages: readonly ChatMessage[]) {
 }
 
 /** A note path for an answer saved from the chat: tro-chuyen/2026-11-26-140805-tieu-de.md */
-export function notePathFor(title: string, when: Date): string {
-  const slug = title
+/** Plain ASCII words joined by "-": "Kế hoạch Đà Nẵng" -> "ke-hoach-da-nang". */
+export function slugify(text: string, max = 48): string {
+  return text
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/đ/g, 'd')
@@ -83,8 +87,12 @@ export function notePathFor(title: string, when: Date): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
+    .slice(0, max)
     .replace(/-+$/, '');
+}
+
+export function notePathFor(title: string, when: Date): string {
+  const slug = slugify(title);
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}`;
   return `tro-chuyen/${stamp}${slug ? `-${slug}` : ''}.md`;

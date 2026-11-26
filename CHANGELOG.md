@@ -32,8 +32,14 @@
   không cản khoá phiên. Danh sách ghi chú có thêm `modified_at`; kênh có thêm `poll_failures` (số
   lần lấy tin lỗi liên tiếp). Migration `0010_ui_layout`.
 - Trò chuyện (M9 PR4, EVE-088): ba cột kéo đổi độ rộng và ẩn từng cột (nhớ trên trình duyệt),
-  danh sách nhóm theo Đã ghim, Hôm nay, Hôm qua, 7 ngày, 30 ngày, Cũ hơn; ghim hội thoại
-  (`PATCH … {"pinned": true}`, migration `0011_chat_pin`); xoá hỏi ngay trên dòng. Câu trả lời
+  danh sách nhóm theo Đã ghim, Chưa đọc, Hôm nay, Hôm qua, 7 ngày, 30 ngày, Cũ hơn. Mỗi dòng có menu
+  "..." (cả chuột phải, nhấn giữ trên điện thoại; điện thoại hiện dạng tấm dưới đáy): Ghim lên đầu,
+  Chuyển vào dự án, Đổi tên ngay trên dòng, Xuất ra file .md (tạo trên trình duyệt), Đánh dấu chưa
+  đọc/đã đọc, Lưu trữ, Xoá (hỏi ngay trong menu, gợi ý Lưu trữ thay vì xoá hẳn). Hội thoại lưu trữ
+  rời danh sách, xem lại ở mục "Đã lưu trữ" cuối danh sách. Câu trả lời xong ở hội thoại không mở
+  trên màn hình thì có chấm Chưa đọc. `PATCH …` nhận `pinned`, `archived`, `unread`;
+  `GET /api/chat/conversations?archived=true` liệt kê hội thoại lưu trữ (migration `0011_chat_list`).
+  Nút "Brain chính" trên thanh trên rộng bằng nút "Cuộc trò chuyện mới". Câu trả lời
   hiển thị Markdown an toàn (bảng, danh sách, code tô màu có nút chép; không hiện HTML thô, không
   tải ảnh, link mở tab mới không gửi nguồn). Mỗi tin có Chép, Sửa câu hỏi (gửi lại, xoá các tin
   sau), Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết Eve đang

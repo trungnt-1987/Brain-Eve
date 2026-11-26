@@ -97,6 +97,8 @@ class ConversationView:
     updated_at: datetime
     project_id: str | None = None
     pinned: bool = False
+    archived: bool = False
+    unread: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,8 @@ def _conv_view(c: Conversation) -> ConversationView:
         updated_at=c.updated_at,
         project_id=c.project_id,
         pinned=bool(c.pinned),
+        archived=bool(c.archived),
+        unread=bool(c.unread),
     )
 
 
@@ -265,15 +269,20 @@ class ChatService:
         offset: int = 0,
         project_id: str | None = None,
         outside_projects: bool = False,
+        archived: bool = False,
     ) -> list[ConversationView]:
         """Pinned first, then newest first. ``project_id`` keeps one project's chats;
-        ``outside_projects`` keeps chats that belong to no project. Chats of trashed projects
-        are never listed."""
+        ``outside_projects`` keeps chats that belong to no project; ``archived`` lists the
+        archived chats instead of the others. Chats of trashed projects are never listed."""
         with self._db.session() as session:
             stmt = (
                 select(Conversation)
                 .outerjoin(Project, Project.id == Conversation.project_id)
-                .where(Conversation.user_id == user_id, Project.deleted_at.is_(None))
+                .where(
+                    Conversation.user_id == user_id,
+                    Project.deleted_at.is_(None),
+                    Conversation.archived == archived,
+                )
             )
             if project_id:
                 stmt = stmt.where(Conversation.project_id == project_id)
@@ -303,9 +312,12 @@ class ChatService:
         model: str | None = None,
         project_id: str | None = _UNSET,
         pinned: bool | None = None,
+        archived: bool | None = None,
+        unread: bool | None = None,
     ) -> ConversationView:
-        """Rename, pin, switch engine/model, or move into a project (``project_id``) or out of
-        one (``None``). An empty ``model`` string resets to the default."""
+        """Rename, pin, archive, mark read or unread, switch engine/model, or move into a
+        project (``project_id``) or out of one (``None``). An empty ``model`` string resets to
+        the default. None of these changes the chat's place in time (``updated_at``)."""
         if engine is not None:
             self._check_engine(engine)
         with self._db.session() as session:
@@ -329,6 +341,10 @@ class ChatService:
                 conv.model = model or None
             if pinned is not None:
                 conv.pinned = pinned
+            if archived is not None:
+                conv.archived = archived
+            if unread is not None:
+                conv.unread = unread
             return _conv_view(conv)
 
     def delete(self, user_id: int, conversation_id: str, *, actor: str) -> None:
@@ -543,7 +559,7 @@ class ChatService:
             session.execute(
                 update(Conversation)
                 .where(Conversation.id == conversation_id)
-                .values(updated_at=utcnow())
+                .values(updated_at=utcnow(), unread=True)
             )
             session.flush()
             return message.id

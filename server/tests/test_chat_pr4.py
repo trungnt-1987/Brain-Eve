@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Chat screen redesign (M9 PR4): pinned chats, edit a question or ask again, what Eve used."""
+"""Chat screen redesign (M9 PR4): pinned, archived and unread chats, edit a question or ask
+again, what Eve used."""
 
 from __future__ import annotations
 
@@ -57,6 +58,62 @@ def test_pin_over_the_api(client: TestClient, state: AppState, owner_secret: str
         headers={"X-CSRF-Token": csrf},
     )
     assert bad.status_code in {400, 422}
+
+
+# -- archived and unread chats -----------------------------------------------------------------
+
+
+def test_archived_chats_leave_the_list_and_come_back(
+    state: AppState, owner_id: int, fake: FakeEngine
+) -> None:
+    kept = state.chat.create(owner_id, engine="fake", title="Giữ")
+    gone = state.chat.create(owner_id, engine="fake", title="Cất")
+    before = state.chat.get(owner_id, gone.id).updated_at
+    assert state.chat.update(owner_id, gone.id, archived=True).archived is True
+    assert [c.id for c in state.chat.conversations(owner_id)] == [kept.id]
+    assert [c.id for c in state.chat.conversations(owner_id, archived=True)] == [gone.id]
+    # Archiving keeps the chat's place in time and its messages.
+    assert state.chat.get(owner_id, gone.id).updated_at == before
+    state.chat.update(owner_id, gone.id, archived=False)
+    assert {c.id for c in state.chat.conversations(owner_id)} == {kept.id, gone.id}
+    assert state.chat.conversations(owner_id, archived=True) == []
+
+
+def test_a_finished_answer_marks_the_chat_unread(
+    state: AppState, owner_id: int, fake: FakeEngine
+) -> None:
+    started = state.chat.create(owner_id, engine="fake", title="Mới")
+    assert started.unread is False
+    frames = reply(state, owner_id, "Chào Eve", conversation_id=started.id)
+    assert frames[-1]["type"] == "done"
+    assert state.chat.get(owner_id, started.id).unread is True
+    assert state.chat.update(owner_id, started.id, unread=False).unread is False
+    assert state.chat.update(owner_id, started.id, unread=True).unread is True
+
+
+def test_archive_and_unread_over_the_api(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    created = client.post("/api/chat/conversations", json={"title": "Lưu"}, headers=headers).json()
+    assert created["archived"] is False
+    assert created["unread"] is False
+    url = f"/api/chat/conversations/{created['id']}"
+    patched = client.patch(url, json={"archived": True, "unread": True}, headers=headers)
+    assert patched.status_code == 200
+    assert patched.json()["archived"] is True
+    assert patched.json()["unread"] is True
+    assert client.get("/api/chat/conversations").json() == []
+    archived = client.get("/api/chat/conversations", params={"archived": "true"}).json()
+    assert [c["id"] for c in archived] == [created["id"]]
+    assert client.patch(url, json={"archived": "maybe"}, headers=headers).status_code in {
+        400,
+        422,
+    }
+    # Without the CSRF token nothing changes.
+    assert client.patch(url, json={"archived": False}).status_code == 403
+    assert client.get(url).json()["archived"] is True
 
 
 # -- edit a question / ask again ---------------------------------------------------------------

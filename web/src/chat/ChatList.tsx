@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Left column of the chat screen: new chat, the project menu, search, and the chats in groups
-// (pinned, today, yesterday, this week, ...). Delete asks inside the row instead of a browser
-// dialog; a chat moves into or out of a project from the folder menu on its row.
-import { Folder, FolderInput, MessageSquarePlus, Pin, PinOff, Search, Trash2, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+// (pinned, unread, today, yesterday, this week, ...). Each row has a "..." menu (also on right
+// click or a long press) like ma_nguon-mau's history: pin, move into a project, rename in place,
+// export as .md, mark read or unread, archive and delete. Archived chats have their own view,
+// opened from the row at the bottom of the list.
+import { Archive, ChevronRight, Folder, MessageSquarePlus, MoreHorizontal, Pin, Search, X } from 'lucide-react';
+import { type FormEvent, type PointerEvent, type ReactNode, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Conversation, SearchHit } from '../api';
 import type { Project } from '../features/projects/api';
 import { groupChats } from './groups';
+import { type MenuAt, type RowAction, RowMenu } from './RowMenu';
+
+/** A long press on a phone opens the row menu, as a right click does with a mouse. */
+const LONG_PRESS_MS = 550;
 
 interface Props {
   chats: Conversation[];
@@ -23,15 +29,26 @@ interface Props {
   onClearSearch: () => void;
   onOpen: (chat: Conversation | null) => void;
   onOpenHit: (hit: SearchHit) => void;
-  onPin: (chat: Conversation) => void;
-  onDelete: (chat: Conversation) => void;
+  /** An item of the row menu (rename is done here and arrives through ``onRename``). */
+  onAction: (chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) => void;
+  onRename: (chat: Conversation, title: string) => void;
   /** The project menu, shown under the new chat button. */
   scopeMenu?: ReactNode;
   projects?: Project[];
   /** Show each chat's project on its row (when every chat is listed). */
   showProject?: boolean;
-  onMove?: (chat: Conversation, projectId: string | null) => void;
   emptyText?: string;
+  /** The list shows the archived chats; ``archivedCount`` is how many there are. */
+  archivedView?: boolean;
+  archivedCount?: number;
+  onArchivedView?: (open: boolean) => void;
+}
+
+interface OpenMenu {
+  id: string;
+  at: MenuAt;
+  /** The "..." button, which gets the focus back when the menu closes from the keyboard. */
+  trigger: HTMLElement | null;
 }
 
 export function ChatList({
@@ -46,16 +63,21 @@ export function ChatList({
   onClearSearch,
   onOpen,
   onOpenHit,
-  onPin,
-  onDelete,
+  onAction,
+  onRename,
   scopeMenu,
   projects = [],
   showProject = false,
-  onMove,
   emptyText,
+  archivedView = false,
+  archivedCount = 0,
+  onArchivedView,
 }: Props) {
   const { t, i18n } = useTranslation();
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const swallowClick = useRef(false);
   const byId = new Map(projects.map((p) => [p.id, p]));
   const loc = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const when = (iso: string) => {
@@ -64,6 +86,77 @@ export function ChatList({
       ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
       : d.toLocaleDateString(loc, { day: '2-digit', month: '2-digit' });
   };
+  const menuChat = menu ? chats.find((c) => c.id === menu.id) : undefined;
+
+  const closeMenu = useCallback(
+    (restoreFocus: boolean) => {
+      const trigger = menu?.trigger;
+      setMenu(null);
+      if (restoreFocus) trigger?.focus();
+    },
+    [menu],
+  );
+
+  function openFromButton(chat: Conversation, button: HTMLElement) {
+    if (menu?.id === chat.id) {
+      setMenu(null);
+      return;
+    }
+    const r = button.getBoundingClientRect();
+    setMenu({ id: chat.id, at: { x: r.right, y: r.bottom + 4, above: r.top - 4, alignRight: true }, trigger: button });
+  }
+
+  function openAt(chat: Conversation, x: number, y: number, row: HTMLElement) {
+    setMenu({
+      id: chat.id,
+      at: { x, y, above: y, alignRight: false },
+      trigger: row.querySelector<HTMLElement>('.cx-more'),
+    });
+  }
+
+  function cancelPress() {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
+  function startPress(chat: Conversation, event: PointerEvent<HTMLLIElement>) {
+    swallowClick.current = false;
+    if (event.pointerType !== 'touch' || renaming?.id === chat.id) return;
+    const { clientX: x, clientY: y } = event;
+    const row = event.currentTarget;
+    cancelPress();
+    press.current = {
+      x,
+      y,
+      timer: window.setTimeout(() => {
+        press.current = null;
+        swallowClick.current = true;
+        openAt(chat, x, y, row);
+      }, LONG_PRESS_MS),
+    };
+  }
+
+  function movePress(event: PointerEvent<HTMLLIElement>) {
+    const p = press.current;
+    if (p && Math.hypot(event.clientX - p.x, event.clientY - p.y) > 10) cancelPress();
+  }
+
+  function act(chat: Conversation, action: RowAction) {
+    if (action.type === 'rename') {
+      closeMenu(false);
+      setRenaming({ id: chat.id, value: chat.title });
+      return;
+    }
+    closeMenu(true);
+    onAction(chat, action);
+  }
+
+  function saveRename(event: FormEvent, chat: Conversation) {
+    event.preventDefault();
+    const title = renaming?.value.trim();
+    setRenaming(null);
+    if (title && title !== chat.title) onRename(chat, title);
+  }
 
   return (
     <nav className="cx-list" aria-label={t('chat.history')}>
@@ -98,6 +191,15 @@ export function ChatList({
           </button>
         )}
       </form>
+      {archivedView && !hits && (
+        <div className="cx-arch-head">
+          <Archive aria-hidden="true" />
+          <span>{t('chat.archived.viewing')}</span>
+          <button type="button" onClick={() => onArchivedView?.(false)}>
+            {t('chat.archived.back')}
+          </button>
+        </div>
+      )}
 
       {hits ? (
         <ul className="cx-hits" aria-label={t('chat.results')}>
@@ -116,109 +218,132 @@ export function ChatList({
           ))}
         </ul>
       ) : chats.length === 0 ? (
-        <p className="muted cx-list-empty">{emptyText ?? t('chat.noChats')}</p>
+        <p className="muted cx-list-empty">
+          {archivedView ? t('chat.archived.empty') : (emptyText ?? t('chat.noChats'))}
+        </p>
       ) : (
         <div className="cx-groups">
-          {groupChats(chats, now).map((group) => (
+          {groupChats(chats, now, archivedView).map((group) => (
             <section key={group.id} aria-labelledby={`cx-g-${group.id}`}>
               <h3 id={`cx-g-${group.id}`}>{t(`chat.groups.${group.id}`)}</h3>
               <ul>
-                {group.items.map((c) => (
-                  <li key={c.id} className={c.id === activeId ? 'active' : undefined}>
-                    {deleting === c.id ? (
-                      <div className="cx-ask" role="group" aria-label={t('chat.delete')}>
-                        <span>{t('chat.confirmDeleteShort')}</span>
-                        <button
-                          type="button"
-                          className="cx-danger"
-                          onClick={() => {
-                            setDeleting(null);
-                            onDelete(c);
-                          }}
-                        >
-                          {t('chat.deleteYes')}
-                        </button>
-                        <button type="button" onClick={() => setDeleting(null)}>
-                          {t('common.cancel')}
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="cx-item"
-                          aria-current={c.id === activeId ? 'true' : undefined}
-                          onClick={() => onOpen(c)}
-                        >
-                          <span className="cx-item-title">
-                            {c.pinned && <Pin aria-hidden="true" className="cx-pin" />}
-                            {c.title || t('chat.untitled')}
-                          </span>
-                          <small>
-                            {when(c.updated_at)}
-                            {showProject && c.project_id && byId.get(c.project_id) && (
-                              <span className="cx-item-proj">
-                                <Folder aria-hidden="true" />
-                                {byId.get(c.project_id)?.name}
-                              </span>
-                            )}
-                          </small>
-                        </button>
-                        <span className="cx-item-tools">
-                          {onMove && (
-                            <span className="cx-pick cx-move" data-disabled={busy || undefined}>
-                              <span className="cx-icon" aria-hidden="true">
-                                <FolderInput />
-                              </span>
-                              <select
-                                aria-label={t('chat.move.label', { title: c.title || t('chat.untitled') })}
-                                title={t('chat.move.title')}
-                                value={c.project_id ?? ''}
-                                disabled={busy}
-                                onChange={(e) => onMove(c, e.target.value || null)}
-                              >
-                                <option value="">{t('chat.move.none')}</option>
-                                {projects.length > 0 && (
-                                  <optgroup label={t('chat.scope.projects')}>
-                                    {projects.map((p) => (
-                                      <option key={p.id} value={p.id}>
-                                        {p.name}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                )}
-                              </select>
+                {group.items.map((c) => {
+                  const title = c.title || t('chat.untitled');
+                  const project = showProject && c.project_id ? byId.get(c.project_id) : undefined;
+                  return (
+                    <li
+                      key={c.id}
+                      className={
+                        [c.id === activeId && 'active', menu?.id === c.id && 'menu-open'].filter(Boolean).join(' ') ||
+                        undefined
+                      }
+                      onContextMenu={(e) => {
+                        if (renaming?.id === c.id) return;
+                        e.preventDefault();
+                        cancelPress();
+                        openAt(c, e.clientX, e.clientY, e.currentTarget);
+                      }}
+                      onPointerDown={(e) => startPress(c, e)}
+                      onPointerMove={movePress}
+                      onPointerUp={cancelPress}
+                      onPointerCancel={cancelPress}
+                    >
+                      {renaming?.id === c.id ? (
+                        <form className="cx-row-rename" onSubmit={(e) => saveRename(e, c)}>
+                          <input
+                            aria-label={t('chat.menu.renameLabel', { title })}
+                            value={renaming.value}
+                            maxLength={200}
+                            autoFocus
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => setRenaming({ id: c.id, value: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setRenaming(null);
+                              }
+                            }}
+                          />
+                          <div>
+                            <button type="button" onClick={() => setRenaming(null)}>
+                              {t('common.cancel')}
+                            </button>
+                            <button type="submit" className="cx-rsave">
+                              {t('chat.menu.save')}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="cx-item"
+                            aria-current={c.id === activeId ? 'true' : undefined}
+                            onClick={() => {
+                              if (swallowClick.current) {
+                                swallowClick.current = false;
+                                return;
+                              }
+                              onOpen(c);
+                            }}
+                          >
+                            <span className="cx-item-title">
+                              {c.unread && (
+                                <span className="cx-dot">
+                                  <span className="visually-hidden">{t('chat.menu.unreadDot')} </span>
+                                </span>
+                              )}
+                              {c.pinned && !archivedView && <Pin aria-hidden="true" className="cx-pin" />}
+                              {title}
                             </span>
-                          )}
-                          <button
-                            type="button"
-                            className="cx-icon"
-                            onClick={() => onPin(c)}
-                            aria-label={t(c.pinned ? 'chat.unpinOf' : 'chat.pinOf', {
-                              title: c.title || t('chat.untitled'),
-                            })}
-                            title={t(c.pinned ? 'chat.unpin' : 'chat.pin')}
-                          >
-                            {c.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                            <small>
+                              {when(c.updated_at)}
+                              {project && (
+                                <span className="cx-item-proj">
+                                  <Folder aria-hidden="true" />
+                                  {project.name}
+                                </span>
+                              )}
+                            </small>
                           </button>
                           <button
                             type="button"
-                            className="cx-icon"
-                            onClick={() => setDeleting(c.id)}
-                            aria-label={t('chat.deleteOf', { title: c.title || t('chat.untitled') })}
-                            title={t('chat.delete')}
+                            className="cx-icon cx-more"
+                            aria-haspopup="menu"
+                            aria-expanded={menu?.id === c.id ? 'true' : 'false'}
+                            aria-label={t('chat.menu.more', { title })}
+                            title={t('chat.menu.moreShort')}
+                            onClick={(e) => openFromButton(c, e.currentTarget)}
                           >
-                            <Trash2 aria-hidden="true" />
+                            <MoreHorizontal aria-hidden="true" />
                           </button>
-                        </span>
-                      </>
-                    )}
-                  </li>
-                ))}
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
         </div>
+      )}
+      {!archivedView && !hits && archivedCount > 0 && (
+        <button type="button" className="cx-arch-row" onClick={() => onArchivedView?.(true)}>
+          <Archive aria-hidden="true" />
+          <span>{t('chat.archived.row')}</span>{' '}
+          <span className="cx-arch-n">{archivedCount}</span>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      )}
+      {menu && menuChat && (
+        <RowMenu
+          chat={menuChat}
+          at={menu.at}
+          projects={projects}
+          busy={busy}
+          onAction={(action) => act(menuChat, action)}
+          onClose={closeMenu}
+        />
       )}
     </nav>
   );

@@ -99,6 +99,9 @@ class ConversationOut(BaseModel):
     updated_at: datetime
     project_id: str | None = None
     pinned: bool = False
+    archived: bool = False
+    #: An answer came in that the owner has not had on screen yet.
+    unread: bool = False
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -169,11 +172,13 @@ class ConversationCreate(BaseModel):
 
 
 class ConversationPatch(BaseModel):
-    """Rename, pin, switch engine/model, or move into a project (``project_id``; ``null``
-    moves the chat out of its project)."""
+    """Rename, pin, archive, mark read or unread, switch engine/model, or move into a project
+    (``project_id``; ``null`` moves the chat out of its project)."""
 
     title: str | None = Field(default=None, max_length=200)
     pinned: bool | None = None
+    archived: bool | None = None
+    unread: bool | None = None
     engine: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
@@ -246,14 +251,17 @@ def list_conversations(
     offset: Annotated[int, Query(ge=0)] = 0,
     project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
     outside_projects: bool = False,
+    archived: bool = False,
 ) -> list[ConversationOut]:
-    """The owner's conversations, newest first; one project's with ``project_id``."""
+    """The owner's conversations, pinned then newest first; one project's with ``project_id``.
+    Archived chats are left out, and only they are listed with ``archived=true``."""
     rows = state.chat.conversations(
         info.user_id,
         limit=limit,
         offset=offset,
         project_id=project_id,
         outside_projects=outside_projects,
+        archived=archived,
     )
     return [ConversationOut.of(c) for c in rows]
 
@@ -283,7 +291,8 @@ def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) ->
 def patch_conversation(
     conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
 ) -> ConversationOut:
-    """Rename, pin, change engine/model, or move into or out of a project."""
+    """Rename, pin, archive, mark read or unread, change engine/model, or move into or out of
+    a project."""
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
@@ -292,6 +301,8 @@ def patch_conversation(
         conversation_id,
         title=body.title,
         pinned=body.pinned,
+        archived=body.archived,
+        unread=body.unread,
         engine=body.engine,
         model=body.model,
         **extra,

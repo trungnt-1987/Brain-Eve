@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
 import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
-test('chat: stream, edit, pin, save as note, search and delete', async ({ page }) => {
+test('chat: stream, edit, pin, export, save as note, search, archive and delete', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Chat');
@@ -57,9 +59,20 @@ test('chat: stream, edit, pin, save as note, search and delete', async ({ page }
 
   const history = page.getByRole('navigation', { name: 'Chat history' });
   await expect(history.getByRole('listitem')).toHaveCount(1);
+  // Row actions sit in the "..." menu of the row, like ma_nguon-mau.
+  const more = history.getByRole('button', { name: /^More actions for "/ });
   await history.getByRole('listitem').first().hover();
-  await history.getByRole('button', { name: /^Pin "/ }).click();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Pin to top' }).click();
   await expect(history.getByRole('heading', { name: 'Pinned' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Export as .md' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^eve-one-[a-z0-9-]+\.md$/);
+  const markdown = await readFile(await file.path(), 'utf8');
+  expect(markdown).toMatch(/^# /);
+  expect(markdown).toContain('## You · ');
 
   // Full-text search over history.
   const search = page.getByRole('searchbox', { name: 'Search history' });
@@ -75,12 +88,24 @@ test('chat: stream, edit, pin, save as note, search and delete', async ({ page }
   await page.getByRole('button', { name: 'New chat' }).click();
   await expect(chat.getByText('Send Eve One your first question.')).toBeVisible();
 
-  // Delete asks inside the row, not with a browser dialog.
-  await history.getByRole('listitem').first().hover();
-  await history.getByRole('button', { name: /^Delete "/ }).click();
-  const ask = history.getByRole('group', { name: 'Delete chat' });
-  await expect(ask).toContainText('Delete for good?');
-  await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+  // Archive leaves the list; the archived view brings the chat back.
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(history.getByRole('listitem')).toHaveCount(0);
+  await history.getByRole('button', { name: /^Archived/ }).click();
+  await expect(history.getByText('Viewing archived chats')).toBeVisible();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Move back to the list' }).click();
+  await expect(history.getByText('No archived chats yet.')).toBeVisible();
+  await history.getByRole('button', { name: 'Back to chats' }).click();
+  await expect(history.getByRole('listitem')).toHaveCount(1);
+
+  // Delete asks inside the menu, not with a browser dialog, and offers Archive instead.
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('menu')).toContainText('It cannot be undone.');
+  await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Delete for good' }).click();
   await expect(history.getByRole('listitem')).toHaveCount(0);
   done();
 });

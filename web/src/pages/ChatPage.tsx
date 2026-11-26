@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Check, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Archive, Check, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -36,9 +36,11 @@ import { saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerTools, contextTokens, DEFAULT_EFFORT, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
+import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
 import { type LiveTool, MessageView } from '../chat/MessageView';
+import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
@@ -99,6 +101,11 @@ export function ChatPage() {
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState<Effort>(savedEffort);
   const [chats, setChats] = useState<Conversation[]>([]);
+  /** Archived chats of the chosen scope, listed in their own view. */
+  const [archivedChats, setArchivedChats] = useState<Conversation[]>([]);
+  const [archivedView, setArchivedView] = useState(false);
+  /** The open chat the owner marked unread keeps its dot until it is opened again. */
+  const [heldUnread, setHeldUnread] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [scope, setScope] = useState<ChatScope>(savedScope);
   /** The open chat, kept when it is not in the list (another project, or a search hit). */
@@ -124,6 +131,7 @@ export function ChatPage() {
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const scopeRef = useRef<ChatScope>(scope);
+  const heldRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
@@ -143,6 +151,10 @@ export function ChatPage() {
     activeRef.current = activeId;
   }, [activeId]);
 
+  useEffect(() => {
+    heldRef.current = heldUnread;
+  }, [heldUnread]);
+
   const refreshChats = useCallback(async () => {
     try {
       const rows = await listConversations(scopeRef.current);
@@ -152,6 +164,28 @@ export function ChatPage() {
       // keep the old list; the next action will show an error if the server is down
     }
   }, []);
+
+  const refreshArchived = useCallback(async () => {
+    try {
+      setArchivedChats(await listConversations(scopeRef.current, true));
+    } catch {
+      // keep the old list
+    }
+  }, []);
+
+  /** An answer that finished in the chat on screen is read at once (its dot never shows). */
+  const seen = useCallback(
+    (conversationId: string) => {
+      if (conversationId !== activeRef.current || heldRef.current === conversationId) {
+        void refreshChats();
+        return;
+      }
+      void updateConversation(conversationId, { unread: false })
+        .catch(() => undefined)
+        .finally(() => void refreshChats());
+    },
+    [refreshChats],
+  );
 
   const refreshProjects = useCallback(async (): Promise<Project[] | null> => {
     try {
@@ -171,10 +205,16 @@ export function ChatPage() {
     setQuery('');
     setRenaming(null);
     setPanel(null);
+    setHeldUnread(null);
     if (!chat) {
       setMessages([]);
       composer.current?.focus();
       return;
+    }
+    if (chat.unread) {
+      // Opening a chat reads it; the dot goes at once, the server follows.
+      setChats((rows) => rows.map((c) => (c.id === chat.id ? { ...c, unread: false } : c)));
+      void updateConversation(chat.id, { unread: false }).catch(() => undefined);
     }
     setEngine(chat.engine);
     setModel(chat.model ?? '');
@@ -243,20 +283,22 @@ export function ChatPage() {
           setPending(null);
           setConfirming(null);
           reload(event.conversation_id);
-          void refreshChats();
+          seen(event.conversation_id);
           break;
         case 'error':
           setPending(null);
           setConfirming(null);
           setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
-          if (activeRef.current) reload(activeRef.current);
-          void refreshChats();
+          if (activeRef.current) {
+            reload(activeRef.current);
+            seen(activeRef.current);
+          } else void refreshChats();
           break;
         default:
           break;
       }
     },
-    [refreshChats, refreshProjects, reload, t],
+    [refreshChats, refreshProjects, reload, seen, t],
   );
 
   useEffect(() => {
@@ -277,6 +319,7 @@ export function ChatPage() {
         setNow(new Date());
       })
       .catch(() => undefined);
+    void refreshArchived();
     const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
       if (active) setConnection(state);
     });
@@ -286,7 +329,7 @@ export function ChatPage() {
       active = false;
       client.close();
     };
-  }, [handleEvent, refreshChats]);
+  }, [handleEvent, refreshArchived, refreshChats]);
 
   // Projects for the menu; a remembered project that is gone (trash, archive) falls back to all.
   useEffect(() => {
@@ -300,13 +343,14 @@ export function ChatPage() {
           scopeRef.current = 'all';
           setScope('all');
           void refreshChats();
+          void refreshArchived();
         }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [refreshChats]);
+  }, [refreshArchived, refreshChats]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
@@ -326,7 +370,11 @@ export function ChatPage() {
 
   /** The open chat, from the list or as it was opened. */
   function currentChat(): Conversation | null {
-    return chats.find((c) => c.id === activeId) ?? (opened && opened.id === activeId ? opened : null);
+    return (
+      chats.find((c) => c.id === activeId) ??
+      archivedChats.find((c) => c.id === activeId) ??
+      (opened && opened.id === activeId ? opened : null)
+    );
   }
 
   /** The project a new chat joins: the one chosen in the project menu. */
@@ -423,6 +471,7 @@ export function ChatPage() {
       // the choice then lasts until the page closes
     }
     void refreshChats();
+    void refreshArchived();
     if (!activeId) applyProjectEngine(known.find((p) => p.id === next));
   }
 
@@ -448,23 +497,98 @@ export function ChatPage() {
     }
   }
 
-  async function togglePin(chat: Conversation) {
+  /** Change a chat from its row menu or the header, then refresh both lists. */
+  async function patchChat(chat: Conversation, patch: Parameters<typeof updateConversation>[1]) {
     try {
-      await updateConversation(chat.id, { pinned: !chat.pinned });
-      await refreshChats();
+      const updated = await updateConversation(chat.id, patch);
+      if (updated.id === activeId) setOpened(updated);
+      await Promise.all([refreshChats(), refreshArchived()]);
     } catch {
       setError(t('chat.actionFailed'));
     }
+  }
+
+  async function togglePin(chat: Conversation) {
+    await patchChat(chat, { pinned: !chat.pinned });
   }
 
   async function remove(chat: Conversation) {
     try {
       await deleteConversation(chat.id);
       if (activeId === chat.id) await openChat(null);
-      await refreshChats();
+      await Promise.all([refreshChats(), refreshArchived()]);
     } catch {
       setError(t('chat.actionFailed'));
     }
+  }
+
+  async function moveToNewProject(chat: Conversation, name: string) {
+    try {
+      const project = await createProject({ name });
+      await refreshProjects();
+      await move(chat, project.id);
+    } catch {
+      setError(t('chat.scope.createFailed'));
+    }
+  }
+
+  async function exportOne(chat: Conversation) {
+    try {
+      const done = await exportChat(
+        chat,
+        {
+          untitled: t('chat.untitled'),
+          you: t('chat.you'),
+          exported: (when) => t('chat.menu.exportedAt', { when }),
+        },
+        locale,
+      );
+      if (!done) setError(t('chat.menu.exportEmpty'));
+    } catch {
+      setError(t('chat.menu.exportFailed'));
+    }
+  }
+
+  function rowAction(chat: Conversation, action: Exclude<RowAction, { type: 'rename' }>) {
+    switch (action.type) {
+      case 'pin':
+        void togglePin(chat);
+        break;
+      case 'move':
+        void move(chat, action.projectId);
+        break;
+      case 'newProject':
+        void moveToNewProject(chat, action.name);
+        break;
+      case 'export':
+        void exportOne(chat);
+        break;
+      case 'unread':
+        // Marking the chat on screen unread keeps its dot until it is opened again.
+        if (chat.id === activeId) setHeldUnread(chat.id);
+        void patchChat(chat, { unread: true });
+        break;
+      case 'read':
+        if (heldUnread === chat.id) setHeldUnread(null);
+        void patchChat(chat, { unread: false });
+        break;
+      case 'archive':
+        void patchChat(chat, { archived: true });
+        break;
+      case 'restore':
+        void patchChat(chat, { archived: false });
+        break;
+      case 'delete':
+        void remove(chat);
+        break;
+    }
+  }
+
+  function openArchived(open: boolean) {
+    setArchivedView(open);
+    setHits(null);
+    setQuery('');
+    if (open) void refreshArchived();
   }
 
   async function rename(event: FormEvent) {
@@ -474,7 +598,7 @@ export function ChatPage() {
     if (!activeId || !title) return;
     try {
       await updateConversation(activeId, { title });
-      await refreshChats();
+      await Promise.all([refreshChats(), refreshArchived()]);
     } catch {
       setError(t('chat.actionFailed'));
     }
@@ -512,6 +636,9 @@ export function ChatPage() {
   }
 
   const chat = currentChat();
+  // The chat on screen counts as read, unless the owner marked it unread.
+  const readOnScreen = (rows: Conversation[]) =>
+    rows.map((c) => (c.unread && c.id === activeId && c.id !== heldUnread ? { ...c, unread: false } : c));
   const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
   const context = pending ? pending.context : latestContext(messages);
   const tools = useMemo(() => toolsUsed(messages), [messages]);
@@ -529,7 +656,7 @@ export function ChatPage() {
       style={{ '--cx-cols': template } as CSSProperties}
     >
       <ChatList
-        chats={chats}
+        chats={readOnScreen(archivedView ? archivedChats : chats)}
         activeId={activeId}
         hits={hits}
         query={query}
@@ -546,8 +673,8 @@ export function ChatPage() {
           if (!c) applyProjectEngine(scopeProject ?? undefined);
         }}
         onOpenHit={(hit) => void openHit(hit)}
-        onPin={(c) => void togglePin(c)}
-        onDelete={(c) => void remove(c)}
+        onAction={rowAction}
+        onRename={(c, title) => void patchChat(c, { title })}
         scopeMenu={
           <ProjectScope
             projects={projects}
@@ -560,8 +687,10 @@ export function ChatPage() {
         }
         projects={projects}
         showProject={scope === 'all'}
-        onMove={(c, projectId) => void move(c, projectId)}
         emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
+        archivedView={archivedView}
+        archivedCount={archivedChats.length}
+        onArchivedView={openArchived}
       />
       <div
         className="cx-resize cx-resize-list"
@@ -621,6 +750,15 @@ export function ChatPage() {
               <Folder aria-hidden="true" />
               <span>{chatProject.name}</span>
             </button>
+          )}
+          {chat?.archived && renaming === null && (
+            <span className="cx-arch-chip">
+              <Archive aria-hidden="true" />
+              <span>{t('chat.archived.chip')}</span>
+              <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
+                {t('chat.menu.restore')}
+              </button>
+            </span>
           )}
           {chat && renaming === null && (
             <>
