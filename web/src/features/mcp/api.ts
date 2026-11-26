@@ -76,14 +76,23 @@ export interface ServerInfo {
 
 export const listTools = () => request<ToolInfo[]>('GET', '/api/mcp/tools');
 
-export const patchTool = (name: string, patch: { level?: ToolLevel | null; enabled?: boolean }) =>
+/** ``level: null`` goes back to the tool's default. ``code`` (TOTP) is needed to leave a tool on at
+ * full when it was not before (round 6, B2). */
+export interface ToolPatch {
+  level?: ToolLevel | null;
+  enabled?: boolean;
+  code?: string;
+}
+
+export const patchTool = (name: string, patch: ToolPatch) =>
   request<ToolInfo[]>('PATCH', `/api/mcp/tools/${encodeURIComponent(name)}`, patch);
 
 export const listPlugins = () => request<PluginInfo[]>('GET', '/api/plugins');
 export const rescanPlugins = () => request<PluginInfo[]>('POST', '/api/plugins/rescan');
-export const enablePlugin = (id: string) =>
+export const enablePlugin = (id: string, code: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/enable`, {
     acknowledge_code: true,
+    code,
   });
 export const disablePlugin = (id: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/disable`);

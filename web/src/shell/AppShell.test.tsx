@@ -185,13 +185,13 @@ describe('AppShell', () => {
       'Tổng quan',
       'Second Brain',
       'Tự học',
-      'Công cụ',
       'Công việc',
       'Nhắc hẹn',
       'Kết nối MCP',
       'Kênh nhắn tin',
       'Engine AI',
       'Sao lưu',
+      'Công cụ',
       'Cài đặt',
       'Tài khoản',
     ].map((name) => expect.stringContaining(name)));
@@ -208,10 +208,9 @@ describe('AppShell', () => {
   it('shows a planned screen with its subtitle', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Kết nối MCP'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối MCP' })).toBeInTheDocument();
-    expect(screen.getByText('Máy chủ MCP: nguồn dữ liệu và công cụ')).toBeInTheDocument();
-    expect(screen.getByText(/Quản lý máy chủ MCP trên giao diện/)).toBeInTheDocument();
+    await user.click(nav('Sao lưu'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
+    expect(screen.getByText(/Màn hình Sao lưu \(trạng thái/)).toBeInTheDocument();
   });
 
   it('brain picker lists the one brain and keeps create and upload off for now', async () => {

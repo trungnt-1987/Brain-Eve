@@ -13,7 +13,6 @@ import {
   Cpu,
   FolderKanban,
   LayoutDashboard,
-  Lightbulb,
   Link2,
   type LucideIcon,
   MessageCircle,
@@ -60,11 +59,11 @@ export const SCREENS: readonly Screen[] = [
   { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'brain', path: '/brain', icon: Network },
   { id: 'learning', path: '/learning', icon: Sparkles },
-  { id: 'tools', path: '/tools', icon: Toolbox, planned: true },
+  { id: 'tools', path: '/tools', icon: Toolbox },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'reminders', path: '/reminders', icon: Clock },
-  { id: 'connections', path: '/connections', icon: Plug, planned: true },
-  { id: 'channels', path: '/channels', icon: Send, planned: true },
+  { id: 'connections', path: '/connections', icon: Plug },
+  { id: 'channels', path: '/channels', icon: Send },
   { id: 'engine', path: '/engine', icon: Cpu, planned: true },
   { id: 'backup', path: '/backup', icon: Archive, planned: true },
   { id: 'settings', path: '/settings', icon: Settings },
@@ -87,13 +86,19 @@ export interface NavGroup {
 /** Rows that stand alone at the top of the sidebar, outside every group. */
 export const NAV_TOP: readonly Screen[] = [BY_ID.chat, BY_ID.projects];
 
-/** Notifications sit behind the bell at the top right, so they are in no group. */
+/** Notifications sit behind the bell at the top right, so they are in no group. Owner, round 6
+ * (B1): Tools lives under System, right below Backup. The Skills group ("Năng lực") comes back
+ * when the skills/agents/workflows screen (EVE-113) is built; an empty group is not shown. */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'brain', icon: Brain, items: [BY_ID.overview, BY_ID.brain, BY_ID.learning] },
-  { id: 'skills', icon: Lightbulb, items: [BY_ID.tools] },
   { id: 'work', icon: ClipboardCheck, items: [BY_ID.tasks, BY_ID.reminders] },
   { id: 'connect', icon: Link2, items: [BY_ID.connections, BY_ID.channels] },
-  { id: 'system', icon: SlidersHorizontal, items: [BY_ID.engine, BY_ID.backup, BY_ID.settings, BY_ID.account], foot: true },
+  {
+    id: 'system',
+    icon: SlidersHorizontal,
+    items: [BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings, BY_ID.account],
+    foot: true,
+  },
 ];
 
 export const HOME_PATH = '/overview';

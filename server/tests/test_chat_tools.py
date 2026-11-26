@@ -4,11 +4,13 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.auth import totp
 from eve.engines.base import Role, ToolCall
 from eve.mcp.types import Level, Mode, Tool, ToolContext
 from eve.state import AppState
@@ -163,7 +165,10 @@ def test_plugins_api(client: TestClient, state: AppState, owner_secret: str) -> 
     assert listed[0]["tools"][0]["name"] == "greet"
     refused = client.post("/api/plugins/hello/enable", json={}, headers=headers)
     assert refused.status_code == 400
-    on = client.post("/api/plugins/hello/enable", json={"acknowledge_code": True}, headers=headers)
+    code = totp.current_code(owner_secret, time.time() + 30)
+    on = client.post(
+        "/api/plugins/hello/enable", json={"acknowledge_code": True, "code": code}, headers=headers
+    )
     assert on.json()["status"] == "on"
     assert client.get("/api/plugins").json()[0]["status"] == "on"
     off = client.post("/api/plugins/hello/disable", headers=headers)

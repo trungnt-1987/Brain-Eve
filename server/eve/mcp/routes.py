@@ -10,17 +10,22 @@ from __future__ import annotations
 
 import asyncio
 import html
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
+from eve.auth.service import TotpRequiredError
 from eve.core.errors import EveError
 from eve.mcp.external import ServerConfig, ServerInput, ServerView
 from eve.mcp.types import Level
 from eve.plugins.manager import PluginInfo
+from eve.security.web import client_ip
+
+if TYPE_CHECKING:
+    from eve.state import AppState
 
 router = APIRouter(tags=["mcp"])
 
@@ -37,10 +42,15 @@ class ToolOut(BaseModel):
 
 
 class ToolPatch(BaseModel):
-    """Owner override. ``level: null`` goes back to the tool's own level."""
+    """Owner override. ``level: null`` goes back to the tool's own level.
+
+    ``code`` is the owner's TOTP code, needed only when the change leaves the tool switched on
+    at level ``full`` while it was not before (round 6, B2).
+    """
 
     level: Level | Literal[""] | None = ""
     enabled: bool | None = None
+    code: str | None = Field(default=None, max_length=12)
 
 
 class ServerOut(BaseModel):
@@ -117,9 +127,26 @@ class PluginOut(BaseModel):
 
 
 class EnableIn(BaseModel):
-    """PLG-03: the owner confirms the plugin runs Python code on the server."""
+    """PLG-03: the owner confirms the plugin runs Python code on the server.
+
+    Turning a plugin on, or approving its changed code, also needs a fresh TOTP ``code``
+    (round 6, B2).
+    """
 
     acknowledge_code: bool = Field(default=False)
+    code: str | None = Field(default=None, max_length=12)
+
+
+def confirm_with_totp(state: AppState, request: Request, user_id: int, code: str | None) -> None:
+    """Re-check the owner's TOTP before an action that widens what Eve may do.
+
+    A missing code is refused with ``totp_required`` without touching the lockout counter; a
+    wrong one goes through :meth:`AuthService.confirm_totp` (400 ``wrong_code``, counted).
+    """
+    if not code or not code.strip():
+        raise TotpRequiredError("this change needs a TOTP code")
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    state.auth.confirm_totp(user_id, code.strip(), ip=ip)
 
 
 # -- tools -----------------------------------------------------------------------------------
@@ -142,8 +169,27 @@ def list_tools(state: StateDep, _: SessionDep) -> list[ToolOut]:
 
 
 @router.patch("/api/mcp/tools/{name}")
-def patch_tool(name: str, body: ToolPatch, state: StateDep, info: SessionDep) -> list[ToolOut]:
-    """Change a tool's level or switch it off."""
+def patch_tool(
+    name: str, body: ToolPatch, request: Request, state: StateDep, info: SessionDep
+) -> list[ToolOut]:
+    """Change a tool's level or switch it off.
+
+    Leaving a tool on at ``full`` when it was not before (raising it, resetting it to a ``full``
+    default, or switching on a ``full`` tool) needs the owner's TOTP code.
+    """
+    row = next((r for r in state.tooling.hub.catalog() if r[0].name == name), None)
+    if row is not None:
+        original, effective, on = row
+        if body.level == "":
+            target = effective.level
+        elif body.level is None:
+            target = original.level
+        else:
+            target = Level(body.level)
+        target_on = on if body.enabled is None else body.enabled
+        was_full = on and effective.level is Level.FULL
+        if target_on and target is Level.FULL and not was_full:
+            confirm_with_totp(state, request, info.user_id, body.code)
     state.tooling.hub.configure(name, level=body.level, enabled=body.enabled, actor=info.username)
     return list_tools(state, info)
 
@@ -244,10 +290,16 @@ def rescan_plugins(state: StateDep, _: SessionDep) -> list[PluginOut]:
 
 
 @router.post("/api/plugins/{plugin_id}/enable")
-def enable_plugin(plugin_id: str, body: EnableIn, state: StateDep, info: SessionDep) -> PluginOut:
-    plugin = state.tooling.plugins.enable(
-        plugin_id, acknowledge_code=body.acknowledge_code, actor=info.username
-    )
+def enable_plugin(
+    plugin_id: str, body: EnableIn, request: Request, state: StateDep, info: SessionDep
+) -> PluginOut:
+    """Turn a plugin on, or approve its changed code. Needs the owner's TOTP code."""
+    plugins = state.tooling.plugins
+    plugins.get(plugin_id)  # 404 before spending a code
+    if not body.acknowledge_code:
+        raise EveError("confirm that this plugin runs Python code on the server")
+    confirm_with_totp(state, request, info.user_id, body.code)
+    plugin = plugins.enable(plugin_id, acknowledge_code=body.acknowledge_code, actor=info.username)
     return PluginOut.of(plugin)
 
 

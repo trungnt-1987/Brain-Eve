@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+.totp-box {
+  display: grid; gap: 10px; padding: 14px 16px;
+  border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft);
+}
+.totp-box p { margin: 0; }
+.totp-help { color: var(--ink); font-size: 0.9rem; }
+.totp-field { display: grid; gap: 6px; }
+.totp-field > span { font-size: 0.85rem; color: var(--muted); }
+.totp-field input { letter-spacing: 0.3em; font-family: var(--f-mono); max-width: 160px; }
+.totp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.totp-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; }
+.totp-check input { margin-top: 3px; }

@@ -305,3 +305,8 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .learn-status dt { color: var(--muted); }
 .learn-status dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .learn-status { grid-template-columns: 1fr; } }
+
+/* Small link from the chat bar to this screen (round 6, F1). */
+.chat-tools-link { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--muted); }
+.chat-tools-link:hover { color: var(--brand); background: var(--surface-2); }
+.chat-tools-link svg { width: 18px; height: 18px; }

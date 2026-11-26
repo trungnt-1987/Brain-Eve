@@ -18,15 +18,23 @@ test('learning page: memories, proposals and status tabs', async ({ page }) => {
   done();
 });
 
-test('tools and channels panels open from the chat toolbar', async ({ page }) => {
+test('tools, MCP connections and channels have their own screens', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
-  await chat.getByRole('button', { name: 'Tools', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Tools/ }).first()).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
+  await chat.getByRole('link', { name: 'Manage tools' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('switch', { name: 'Enable web_fetch' })).toBeVisible();
   await expectAccessibleBasics(page);
-  await chat.getByRole('button', { name: 'Channels', exact: true }).click();
+  await page.getByRole('tab', { name: /Plugins/ }).click();
+  await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();
+  await expectAccessibleBasics(page);
+  await goTo(page, 'MCP connections');
+  await expect(page.getByRole('heading', { name: 'External MCP servers' })).toBeVisible();
+  await goTo(page, 'Messaging channels');
   await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
   for (const label of ['Telegram', 'Messenger']) {
     await expect(page.getByText(label).first()).toBeVisible();
