@@ -106,18 +106,24 @@
     },
     "plugins": {
       "title": "Plugin",
-      "rescan": "Quét lại thư mục plugin",
+      "rescan": "Quét lại",
       "none": "Chưa có plugin nào trong thư mục plugins.",
       "enable": "Bật",
       "approve": "Duyệt lại và bật",
       "disable": "Tắt",
-      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã.",
       "status": {
         "off": "đang tắt",
         "on": "đang bật",
         "changed": "mã đã thay đổi, cần duyệt lại",
         "invalid": "lỗi cấu hình"
-      }
+      },
+      "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần mã TOTP.",
+      "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve One.",
+      "ackHint": "Anh đánh dấu ô xác nhận ở trên thì nút mới bật được.",
+      "totpEnable": "Bật plugin \"{{name}}\"",
+      "totpApprove": "Duyệt mã mới của plugin \"{{name}}\"",
+      "toolsOf": "Công cụ của {{name}}"
     },
     "servers": {
       "title": "Máy chủ MCP ngoài",
@@ -140,6 +146,28 @@
       "trust": "Tin khai báo readOnly/destructive của máy chủ",
       "warning": "Lệnh stdio chạy trên máy chủ Eve One. Biến môi trường và header được lưu mã hoá và không hiện lại.",
       "save": "Lưu"
+    },
+    "tabs": {
+      "tools": "Công cụ",
+      "plugins": "Plugin"
+    },
+    "manage": "Quản lý công cụ",
+    "search": "Tìm theo tên hoặc mô tả",
+    "all": "Tất cả",
+    "offOnly": "Đang tắt",
+    "default": "mặc định",
+    "noMatch": "Không có công cụ nào khớp bộ lọc.",
+    "saveFailed": "Không lưu được thay đổi.",
+    "summary": "{{total}} công cụ · {{on}} đang bật · {{full}} ở mức Toàn quyền",
+    "kinds": {
+      "builtin": "Có sẵn",
+      "mcp": "MCP",
+      "plugin": "Plugin"
+    },
+    "totp": {
+      "title": "Cho phép \"{{name}}\" chạy ở mức Toàn quyền",
+      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (luôn hỏi anh trước mỗi lần chạy). Nhập mã TOTP để xác nhận.",
+      "confirm": "Xác nhận"
     }
   },
   "brain": {
@@ -332,9 +360,6 @@
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
     "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
-    "tools": "Danh sách plugin và công cụ đang được xây dựng. Plugin trên máy chủ vẫn chạy như cũ.",
-    "connections": "Quản lý máy chủ MCP trên giao diện đang được xây dựng.",
-    "channels": "Quản lý kênh Telegram, Zalo, Messenger trên giao diện đang được xây dựng.",
     "engine": "Chọn mô hình AI chính và nhà cung cấp trên giao diện đang được xây dựng."
   },
   "settings": {
@@ -347,7 +372,7 @@
     "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
-    "tools": "Plugin và công cụ Eve dùng được",
+    "tools": "Công cụ Eve được dùng, mức quyền và plugin trên máy chủ",
     "tasks": "Việc của anh và việc Eve làm",
     "reminders": "Nhắc hẹn, việc định kỳ và webhook",
     "connections": "Máy chủ MCP: nguồn dữ liệu và công cụ",
@@ -408,5 +433,12 @@
       "ended": "Nhập sai PIN quá nhiều lần nên phiên đã kết thúc. Vui lòng đăng nhập lại.",
       "generic": "Không mở khoá được. Vui lòng thử lại."
     }
+  },
+  "totp": {
+    "title": "Xác nhận bằng mã TOTP",
+    "label": "Mã TOTP (6 số trong ứng dụng xác thực)",
+    "cancel": "Huỷ",
+    "wrong": "Mã TOTP không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
+    "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút."
   }
 }

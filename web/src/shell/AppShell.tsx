@@ -20,6 +20,9 @@ import { JobsPage } from '../features/tasks/JobsPage';
 import { KanbanBoard } from '../features/tasks/KanbanBoard';
 import '../features/tasks/tasks.css';
 import { useInboxStream } from '../features/tasks/useInboxStream';
+import { ChannelsPanel } from '../features/channels/ChannelsPanel';
+import { ServersPanel } from '../features/mcp/ServersPanel';
+import { ToolsPage } from '../features/tools/ToolsPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { BrainPage } from '../pages/BrainPage';
@@ -345,9 +348,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="learning" element={<LearningPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
-            <Route path="tools" element={<PlannedPage screen="tools" />} />
-            <Route path="connections" element={<PlannedPage screen="connections" />} />
-            <Route path="channels" element={<PlannedPage screen="channels" />} />
+            <Route path="tools" element={<ToolsPage />} />
+            <Route path="connections" element={<ServersPanel />} />
+            <Route
+              path="channels"
+              element={
+                <div className="page">
+                  <ChannelsPanel />
+                </div>
+              }
+            />
             <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />

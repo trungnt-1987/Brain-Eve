@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { Toolbox } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import {
   type ChatMessage,
@@ -18,8 +19,6 @@ import {
 } from '../api';
 import { MessageError, MessageFooter } from '../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
-import { ChannelsPanel } from '../features/channels/ChannelsPanel';
-import { ToolsPanel } from '../features/mcp/ToolsPanel';
 
 interface ToolActivity {
   id: string;
@@ -55,8 +54,6 @@ export function ChatPage() {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [toolMode, setToolMode] = useState<ToolMode>('safe');
   const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
-  const [showTools, setShowTools] = useState(false);
-  const [showChannels, setShowChannels] = useState(false);
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -345,36 +342,14 @@ export function ChatPage() {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            aria-pressed={showTools}
-            onClick={() => {
-              setShowChannels(false);
-              setShowTools((v) => !v);
-            }}
-          >
-            {t('tools.open')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={showChannels}
-            onClick={() => {
-              setShowTools(false);
-              setShowChannels((v) => !v);
-            }}
-          >
-            {t('channels.open')}
-          </button>
+          <Link to="/tools" className="chat-tools-link" title={t('tools.manage')} aria-label={t('tools.manage')}>
+            <Toolbox aria-hidden="true" />
+          </Link>
           <span className={`status status-${connection}`} role="status">
             {t(`chat.connection.${connection}`)}
           </span>
         </div>
 
-        {showChannels ? (
-          <ChannelsPanel />
-        ) : showTools ? (
-          <ToolsPanel />
-        ) : (
         <div className="messages" aria-live="polite">
           {messages.length === 0 && !pending && <p className="muted">{t('chat.empty')}</p>}
           {messages.map((m) => (
@@ -405,7 +380,6 @@ export function ChatPage() {
           )}
           <div ref={bottom} />
         </div>
-        )}
 
         {confirming && (
           <div className="confirm" role="alertdialog" aria-labelledby="confirm-title">

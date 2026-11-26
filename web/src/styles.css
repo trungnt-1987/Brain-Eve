@@ -46,6 +46,18 @@ label:has(> input[type='radio']) {
   gap: 8px;
   color: var(--fg);
 }
+/* Checkboxes and radios keep their native size: the text-field padding below would squash them
+   into a dot (M11 preview feedback). :where() keeps this at zero specificity so custom controls
+   such as .switch still win. */
+:where(input[type='checkbox'], input[type='radio']) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 /* Visible keyboard focus everywhere (WCAG 2.1 SC 2.4.7). */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -305,3 +317,8 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .learn-status dt { color: var(--muted); }
 .learn-status dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .learn-status { grid-template-columns: 1fr; } }
+
+/* Small link from the chat bar to this screen (round 6, F1). */
+.chat-tools-link { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--muted); }
+.chat-tools-link:hover { color: var(--brand); background: var(--surface-2); }
+.chat-tools-link svg { width: 18px; height: 18px; }

@@ -81,6 +81,15 @@ class WrongCodeError(EveError):
     code = "wrong_code"
 
 
+class TotpRequiredError(EveError):
+    """The action widens what Eve may do, so it needs a fresh TOTP code (EVE-103, round 6).
+
+    Raised before any code is checked, so asking for one never counts towards the lockout.
+    """
+
+    code = "totp_required"
+
+
 class WeakPinError(EveError):
     """The PIN is not 6 digits, or is too easy to guess."""
 

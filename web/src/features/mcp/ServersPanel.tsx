@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+// External MCP servers (EVE-026). Moved out of the old chat-bar Tools panel when the Tools screen
+// got its own page (EVE-103); the full "Kết nối MCP" screen with templates and editing is EVE-104.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,51 +10,30 @@ import type { ToolLevel } from '../../chat/socket';
 import {
   createServer,
   deleteServer,
-  disablePlugin,
-  enablePlugin,
-  listPlugins,
   listServers,
-  listTools,
   parsePairs,
-  patchTool,
-  type PluginInfo,
   refreshServer,
-  rescanPlugins,
   type ServerInfo,
   startOAuth,
-  type ToolInfo,
 } from './api';
 
 const LEVELS: ToolLevel[] = ['readonly', 'safe', 'full'];
 
-/** Tools, plugins and external MCP servers (UI-02, EVE-025..027). */
-export function ToolsPanel() {
+export function ServersPanel() {
   const { t } = useTranslation();
-  const [tools, setTools] = useState<ToolInfo[]>([]);
-  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [servers, setServers] = useState<ServerInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [toolRows, pluginRows, serverRows] = await Promise.all([
-      listTools(),
-      listPlugins(),
-      listServers(),
-    ]);
-    setTools(toolRows);
-    setPlugins(pluginRows);
-    setServers(serverRows);
+    setServers(await listServers());
   }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([listTools(), listPlugins(), listServers()])
-      .then(([toolRows, pluginRows, serverRows]) => {
-        if (!active) return;
-        setTools(toolRows);
-        setPlugins(pluginRows);
-        setServers(serverRows);
+    listServers()
+      .then((rows) => {
+        if (active) setServers(rows);
       })
       .catch(() => {
         if (active) setError(t('tools.loadFailed'));
@@ -75,11 +56,6 @@ export function ToolsPanel() {
     }
   }
 
-  function enable(plugin: PluginInfo) {
-    if (!window.confirm(t('tools.plugins.warn', { id: plugin.id }))) return;
-    void run(() => enablePlugin(plugin.id));
-  }
-
   async function connectOAuth(server: ServerInfo) {
     await run(async () => {
       const { authorization_url } = await startOAuth(server.id);
@@ -88,101 +64,12 @@ export function ToolsPanel() {
   }
 
   return (
-    <div className="tools-panel">
+    <div className="page tools-panel">
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-
-      <section aria-labelledby="tools-title">
-        <h2 id="tools-title">{t('tools.title')}</h2>
-        <p className="muted">{t('tools.levelsHelp')}</p>
-        <table>
-          <thead>
-            <tr>
-              <th>{t('tools.name')}</th>
-              <th>{t('tools.source')}</th>
-              <th>{t('tools.level')}</th>
-              <th>{t('tools.enabled')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tools.map((tool) => (
-              <tr key={tool.name}>
-                <td title={tool.description}>{tool.name}</td>
-                <td>{tool.source}</td>
-                <td>
-                  <select
-                    aria-label={t('tools.levelOf', { name: tool.name })}
-                    value={tool.level}
-                    disabled={busy}
-                    onChange={(e) =>
-                      void run(() =>
-                        patchTool(tool.name, {
-                          level:
-                            e.target.value === tool.default_level
-                              ? null
-                              : (e.target.value as ToolLevel),
-                        }),
-                      )
-                    }
-                  >
-                    {LEVELS.map((level) => (
-                      <option key={level} value={level}>
-                        {t(`tools.levels.${level}`)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={t('tools.enabledOf', { name: tool.name })}
-                    checked={tool.enabled}
-                    disabled={busy}
-                    onChange={(e) => void run(() => patchTool(tool.name, { enabled: e.target.checked }))}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section aria-labelledby="plugins-title">
-        <h2 id="plugins-title">{t('tools.plugins.title')}</h2>
-        <button type="button" disabled={busy} onClick={() => void run(rescanPlugins)}>
-          {t('tools.plugins.rescan')}
-        </button>
-        {plugins.length === 0 && <p className="muted">{t('tools.plugins.none')}</p>}
-        <ul className="cards">
-          {plugins.map((plugin) => (
-            <li key={plugin.id}>
-              <strong>{plugin.name ?? plugin.id}</strong> {plugin.version && <span>v{plugin.version}</span>}{' '}
-              <span className={`badge badge-${plugin.status}`}>{t(`tools.plugins.status.${plugin.status}`)}</span>
-              {plugin.description && <p>{plugin.description}</p>}
-              {plugin.error && <p className="error">{plugin.error}</p>}
-              {plugin.tools.length > 0 && (
-                <p className="muted">
-                  {plugin.tools.map((tool) => `${tool.name} (${t(`tools.levels.${tool.level}`)})`).join(', ')}
-                </p>
-              )}
-              {plugin.status === 'on' ? (
-                <button type="button" disabled={busy} onClick={() => void run(() => disablePlugin(plugin.id))}>
-                  {t('tools.plugins.disable')}
-                </button>
-              ) : (
-                plugin.status !== 'invalid' && (
-                  <button type="button" disabled={busy} onClick={() => enable(plugin)}>
-                    {plugin.status === 'changed' ? t('tools.plugins.approve') : t('tools.plugins.enable')}
-                  </button>
-                )
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
 
       <section aria-labelledby="servers-title">
         <h2 id="servers-title">{t('tools.servers.title')}</h2>

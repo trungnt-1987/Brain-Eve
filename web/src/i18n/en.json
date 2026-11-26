@@ -106,18 +106,24 @@
     },
     "plugins": {
       "title": "Plugins",
-      "rescan": "Rescan plugin folder",
+      "rescan": "Rescan",
       "none": "No plugins in the plugins folder.",
       "enable": "Enable",
       "approve": "Approve again and enable",
       "disable": "Disable",
-      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed. Continue?",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed.",
       "status": {
         "off": "off",
         "on": "on",
         "changed": "code changed, needs approval",
         "invalid": "invalid"
-      }
+      },
+      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs your TOTP code.",
+      "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
+      "ackHint": "Tick the box above to enable the button.",
+      "totpEnable": "Enable plugin \"{{name}}\"",
+      "totpApprove": "Approve the new code of plugin \"{{name}}\"",
+      "toolsOf": "Tools of {{name}}"
     },
     "servers": {
       "title": "External MCP servers",
@@ -140,6 +146,28 @@
       "trust": "Trust the server's readOnly/destructive hints",
       "warning": "stdio commands run on the Eve One server. Environment values and headers are stored encrypted and never shown again.",
       "save": "Save"
+    },
+    "tabs": {
+      "tools": "Tools",
+      "plugins": "Plugins"
+    },
+    "manage": "Manage tools",
+    "search": "Search by name or description",
+    "all": "All",
+    "offOnly": "Switched off",
+    "default": "default",
+    "noMatch": "No tool matches the filters.",
+    "saveFailed": "Could not save the change.",
+    "summary": "{{total}} tools · {{on}} on · {{full}} at Full",
+    "kinds": {
+      "builtin": "Built in",
+      "mcp": "MCP",
+      "plugin": "Plugin"
+    },
+    "totp": {
+      "title": "Allow \"{{name}}\" to run at Full",
+      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your TOTP code to confirm.",
+      "confirm": "Confirm"
     }
   },
   "brain": {
@@ -332,9 +360,6 @@
   "planned": {
     "generic": "This screen is being built.",
     "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
-    "tools": "The list of plugins and tools is being built. Plugins on the server keep working.",
-    "connections": "Managing MCP servers from the web is being built.",
-    "channels": "Managing Telegram, Zalo and Messenger from the web is being built.",
     "engine": "Choosing the main AI model and provider from the web is being built."
   },
   "settings": {
@@ -347,7 +372,7 @@
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
-    "tools": "Plugins and tools Eve can use",
+    "tools": "Tools Eve may use, their levels and the server plugins",
     "tasks": "Your tasks and the ones Eve works on",
     "reminders": "Reminders, scheduled jobs and webhooks",
     "connections": "MCP servers: data sources and tools",
@@ -408,5 +433,12 @@
       "ended": "Too many wrong PINs, so the session has ended. Please sign in again.",
       "generic": "Could not unlock. Please try again."
     }
+  },
+  "totp": {
+    "title": "Confirm with a TOTP code",
+    "label": "TOTP code (6 digits from your authenticator app)",
+    "cancel": "Cancel",
+    "wrong": "The TOTP code is wrong or already used. Wait for a new code and try again.",
+    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes."
   }
 }
