@@ -35,7 +35,7 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await goTo(page, 'MCP connections');
   await expect(page.getByRole('heading', { name: 'Official server catalog' })).toBeVisible();
   // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
-  // until "Connect and read tools" is pressed.
+  // until "Connect" is pressed.
   const learn = page.getByRole('listitem').filter({ hasText: 'Microsoft Learn' }).last();
   await learn.getByRole('button', { name: 'Add' }).click();
   await page.getByRole('form', { name: 'Add Microsoft Learn' }).getByRole('button', { name: 'Add' }).click();

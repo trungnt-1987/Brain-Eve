@@ -81,7 +81,7 @@ Mở **Công cụ → Thêm máy chủ MCP**.
   công cụ, hạ mức từng công cụ chỉ đọc xuống `Chỉ đọc` trong bảng Công cụ.
 - **Tin khai báo readOnly/destructive**: chỉ bật cho máy chủ anh tin cậy.
 
-Bấm **Kết nối và đọc công cụ**. Lỗi (nếu có) hiện ngay dưới máy chủ; log stderr của máy chủ
+Bấm **Kết nối** (Eve kết nối và đọc danh sách công cụ). Lỗi (nếu có) hiện ngay dưới máy chủ; log stderr của máy chủ
 stdio nằm ở `<data>/logs/mcp-<id>.log`.
 
 ### OAuth 2.1

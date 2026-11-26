@@ -444,7 +444,7 @@
     "secrets": "Stored secret values",
     "isSet": "set",
     "oauthNeeded": "Not signed in with OAuth yet.",
-    "refresh": "Connect and read tools",
+    "refresh": "Connect",
     "signIn": "Sign in",
     "edit": "Edit",
     "editOf": "Edit {{name}}",

@@ -444,7 +444,7 @@
     "secrets": "Giá trị bí mật đã lưu",
     "isSet": "đã đặt",
     "oauthNeeded": "Chưa đăng nhập OAuth.",
-    "refresh": "Kết nối và đọc công cụ",
+    "refresh": "Kết nối",
     "signIn": "Đăng nhập",
     "edit": "Sửa",
     "editOf": "Sửa {{name}}",
