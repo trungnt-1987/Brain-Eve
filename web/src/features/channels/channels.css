@@ -40,10 +40,13 @@
 .ch-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; cursor: pointer; }
 .ch-check input { margin-top: 2px; }
 
-/* Numbered steps. */
-.ch-step { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
-.ch-step h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
-.ch-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-size: 0.8rem; font-weight: 700; flex: none; }
+/* One section under the status line: tokens and the owner account in one grid. */
+.ch-body { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* The owner account cell is as tall as an input so the grid lines up. */
+.ch-owner { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 4px 6px 4px 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); font-size: 0.9rem; box-sizing: border-box; }
+.ch-owner-ok { border-style: solid; background: var(--surface-2); }
+.ch-owner .conn-set { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.ch-owner .conn-set svg { width: 15px; height: 15px; flex: none; }
 .ch-field { display: grid; gap: 4px; }
 .ch-field-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.85rem; color: var(--muted); }
 .ch-field-label label { color: var(--muted); }
@@ -55,8 +58,8 @@
 .ch-small { padding: 5px 10px; font-size: 0.8rem; flex: none; }
 .ch-hook { display: grid; gap: 4px; }
 .ch-hook .conn-where { margin: 0; }
-.ch-step .conn-set { display: inline-flex; align-items: center; gap: 4px; }
-.ch-step .conn-set svg { width: 15px; height: 15px; }
+.ch-body .conn-set { display: inline-flex; align-items: center; gap: 4px; }
+.ch-body .conn-set svg { width: 15px; height: 15px; }
 
 .ch-guide summary { cursor: pointer; font-size: 0.85rem; color: var(--brand-strong); }
 .ch-guide .conn-steps { margin-top: 6px; }
@@ -77,13 +80,11 @@
   .ch-actions { justify-content: stretch; }
   .ch-actions button { flex: 1 1 auto; }
 }
-.ch-step .conn-more { margin-top: 0; font-size: 0.82rem; align-items: center; }
+.ch-body .conn-more { margin-top: 0; font-size: 0.82rem; align-items: center; }
 .ch-hook .conn-where { align-items: center; }
 /* Token fields: two columns on a wide screen, one on a phone (owner feedback 26/11). */
 .ch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
 @media (max-width: 760px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
-/* A tab with a single field keeps it full width (owner feedback 26/11). */
-.ch-fields > .ch-field:only-child { grid-column: 1 / -1; }
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
 .ch-warn-text { font-size: 0.85rem; color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: 8px; }

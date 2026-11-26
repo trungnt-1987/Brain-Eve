@@ -557,11 +557,9 @@ function ChannelPanel({
             </details>
           )}
 
-          <div className="ch-step">
-            <h3>
-              <span className="ch-num">1</span> {t(`channels.step1.${ch.id}`)}
-            </h3>
-            {/* Two columns on a wide screen: the fields are short (owner feedback 26/11). */}
+          {/* One section: the tokens and the owner account share one grid, two columns on a
+              wide screen (owner feedback 26/11: no numbered steps). */}
+          <div className="ch-body">
             <div className="ch-fields">
               {ch.secrets.map((name) => {
                 const info = secrets[name];
@@ -630,7 +628,66 @@ function ChannelPanel({
                   </div>
                 );
               })}
+              <div className="ch-field">
+                <div className="ch-field-label">
+                  <span>{t("channels.ownerField")}</span>
+                </div>
+                <div
+                  className={`ch-owner${ch.owner_bound ? " ch-owner-ok" : ""}`}
+                >
+                  {ch.owner_bound ? (
+                    <>
+                      <span className="conn-set">
+                        <ShieldCheck aria-hidden="true" />{" "}
+                        {t("channels.pairedWith", {
+                          owner: ch.owner_label ?? "✓",
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        className="conn-more-btn"
+                        disabled={busy}
+                        onClick={() => setMode("unpair")}
+                      >
+                        {t("channels.unpair")}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="muted">
+                        {t("channels.notPairedYet")}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-soft ch-small"
+                        disabled={busy || !ch.enabled}
+                        title={ch.enabled ? undefined : t("channels.pairOff")}
+                        onClick={() =>
+                          void run(async () => {
+                            setPairing(await startPairing(ch.id));
+                          })
+                        }
+                      >
+                        {t("channels.pair")}
+                      </button>
+                    </>
+                  )}
+                </div>
+                <small className="ch-hint">{t("channels.whoHelp")}</small>
+              </div>
             </div>
+            {mode === "unpair" && confirmBox("unpair")}
+            {pairing && (
+              <div className="ch-pair" role="status">
+                <p>{t("channels.pairHint")}</p>
+                <code className="ch-pair-code">/pair {pairing.code}</code>
+                <p className="muted conn-sub">
+                  {t("channels.pairUntil", {
+                    at: when(pairing.expires_at, i18n.language),
+                  })}
+                </p>
+              </div>
+            )}
 
             {/* Only what needs the owner stays in view; the address and path tools sit under
                 "Webhook (nâng cao)" (owner feedback 26/11). */}
@@ -714,58 +771,6 @@ function ChannelPanel({
 
             {ch.id === "zalo_personal" && (
               <ZaloSession channelId={ch.id} enabled={ch.enabled} />
-            )}
-          </div>
-
-          <div className="ch-step">
-            <h3>
-              <span className="ch-num">2</span> {t("channels.step2")}
-            </h3>
-            <p className="muted conn-sub">{t("channels.whoHelp")}</p>
-            {ch.owner_bound ? (
-              <div className="conn-more">
-                <span className="conn-set">
-                  <ShieldCheck aria-hidden="true" />{" "}
-                  {t("channels.pairedWith", { owner: ch.owner_label ?? "✓" })}
-                </span>
-                <button
-                  type="button"
-                  className="conn-more-btn"
-                  disabled={busy}
-                  onClick={() => setMode("unpair")}
-                >
-                  {t("channels.unpair")}
-                </button>
-              </div>
-            ) : (
-              <div className="conn-actions">
-                <span className="muted">{t("channels.notPairedYet")}</span>
-                <button
-                  type="button"
-                  className="btn-soft"
-                  disabled={busy || !ch.enabled}
-                  title={ch.enabled ? undefined : t("channels.pairOff")}
-                  onClick={() =>
-                    void run(async () => {
-                      setPairing(await startPairing(ch.id));
-                    })
-                  }
-                >
-                  {t("channels.pair")}
-                </button>
-              </div>
-            )}
-            {mode === "unpair" && confirmBox("unpair")}
-            {pairing && (
-              <div className="ch-pair" role="status">
-                <p>{t("channels.pairHint")}</p>
-                <code className="ch-pair-code">/pair {pairing.code}</code>
-                <p className="muted conn-sub">
-                  {t("channels.pairUntil", {
-                    at: when(pairing.expires_at, i18n.language),
-                  })}
-                </p>
-              </div>
             )}
           </div>
 
