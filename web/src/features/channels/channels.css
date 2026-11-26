@@ -77,3 +77,5 @@
   .ch-actions { justify-content: stretch; }
   .ch-actions button { flex: 1 1 auto; }
 }
+.ch-step .conn-more { margin-top: 0; font-size: 0.82rem; align-items: center; }
+.ch-hook .conn-where { align-items: center; }
