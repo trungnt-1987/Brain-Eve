@@ -157,6 +157,16 @@
 .acct-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-name small { color: var(--muted); font-size: 0.8rem; }
 .acct-out { margin-left: auto; }
+.acct-card { margin-bottom: 0; }
+.acct-sec { display: grid; gap: 10px; max-width: 640px; }
+.acct-sec h2 { margin: 0; font-size: 1.05rem; }
+.acct-sec .muted { margin: 0; }
+.acct-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
+.acct-state svg { width: 18px; height: 18px; color: var(--brand); }
+.acct-inline { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.acct-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.acct-form { max-width: 320px; gap: 12px; }
+.acct-ok { margin: 0; color: var(--ok); }
 
 .btn-soft {
   display: inline-flex;

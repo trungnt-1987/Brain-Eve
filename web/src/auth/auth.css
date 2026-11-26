@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Sign-in and lock screens (M9 PR2). */
+.auth-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 24px 16px 12px;
+}
+.auth-main {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+.auth-brand { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.auth-hello { margin: 0; font-size: 1.35rem; font-weight: 600; color: var(--ink); }
+.auth-card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 24px;
+  display: grid;
+  gap: 14px;
+}
+.auth-card h1 { margin: 0; font-size: 1.25rem; }
+.auth-lead { margin: -6px 0 0; color: var(--muted); font-size: 0.92rem; }
+.auth-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.auth-card form button[type='submit'] { width: 100%; }
+.auth-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  background: none;
+  color: var(--brand);
+  font-size: 0.9rem;
+}
+.btn-link:hover { text-decoration: underline; }
+.btn-link svg { width: 16px; height: 16px; }
+
+.pin-form { gap: 14px; justify-items: center; }
+.pin-label { width: 100%; justify-items: center; text-align: center; }
+.pin-input {
+  width: 12ch;
+  text-align: center;
+  font-size: 1.4rem;
+  letter-spacing: 0.4em;
+  padding: 8px 0 8px 0.4em;
+  background: var(--surface-2);
+}
+.pin-dots { display: flex; gap: 10px; }
+.pin-dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+.pin-dots span.on { background: var(--brand); border-color: var(--brand); }
+.pin-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 10px;
+}
+.pin-key {
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 500;
+  width: 52px;
+  justify-self: center;
+}
+.pin-key:hover:not(:disabled) { border-color: var(--brand); }
+.pin-del { display: grid; place-items: center; border-color: transparent; background: none; }
+.pin-del svg { width: 20px; height: 20px; }
+
+/* "Hide content": covers the app with an opaque layer until the owner asks to see it again. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+.veil-box { display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--ink); }
+.veil-box p { margin: 0; font-weight: 600; }

@@ -16,7 +16,10 @@
       "rate_limited": "Too many attempts. Please wait a moment.",
       "csrf_origin": "This page was opened from an address that is not allowed.",
       "generic": "Could not sign in. Please try again."
-    }
+    },
+    "greeting": "Hello, I'm Eve",
+    "lead": "Sign in to continue.",
+    "ended": "Your session has ended. Please sign in again."
   },
   "home": {
     "welcome": "Hello, {{username}}",
@@ -345,7 +348,11 @@
     },
     "toggleTheme": "Switch to {{mode}} mode",
     "bellUnread": "Notifications, {{count}} unread",
-    "soon": "Soon"
+    "soon": "Soon",
+    "lock": "Lock",
+    "hide": "Hide content",
+    "veiled": "Content is hidden",
+    "show": "Show content"
   },
   "overview": {
     "lead": "The full Overview (today's reminders, items to handle, chatbot and system status) comes in the next step. You can go to:"
@@ -377,7 +384,55 @@
     "notifications": "Updates and messages from Eve"
   },
   "account": {
-    "later": "Password, TOTP and device settings come in a later step."
+    "later": "Password change and device management come in a later step.",
+    "lockNow": "Lock now",
+    "lockTitle": "Auto-lock",
+    "lockLead": "Eve locks itself when you have not used it for this long. While locked, the server refuses every request of the session until it is opened again. Applies to every device.",
+    "lockAfter": "Lock after",
+    "minutes": "{{count}} min",
+    "saved": "Saved.",
+    "pinTitle": "Quick-unlock PIN",
+    "pinOn": "A PIN is set.",
+    "pinOff": "No PIN set.",
+    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, password and code are needed. Too many wrong PINs end the session. Setting, changing or removing the PIN needs a fresh two-factor code.",
+    "pinServerOff": "PIN unlock is switched off on the server (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
+    "setPin": "Set PIN",
+    "changePin": "Change PIN",
+    "removePin": "Remove PIN",
+    "savePin": "Save PIN",
+    "cancel": "Cancel",
+    "newPin": "New PIN (6 digits)",
+    "confirmPin": "Repeat PIN",
+    "totp": "Two-factor code (6 digits)",
+    "pinSaved": "PIN saved.",
+    "pinRemoved": "PIN removed.",
+    "error": {
+      "mismatch": "The two PINs do not match.",
+      "weak_pin": "The PIN must be 6 digits and not easy to guess (like 111111, 123456, 121212).",
+      "wrong_code": "The code is wrong or already used. Wait for a new code and try again.",
+      "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
+      "rate_limited": "Too many attempts. Please wait a moment.",
+      "generic": "Could not save. Please try again."
+    }
+  },
+  "lock": {
+    "title": "Eve is locked",
+    "hello": "Hello, {{name}}",
+    "leadPin": "Enter your PIN to open it again.",
+    "leadPassword": "Enter your password and code to open it again.",
+    "pin": "6-digit PIN",
+    "delete": "Delete last digit",
+    "unlock": "Unlock",
+    "unlocking": "Unlocking…",
+    "usePassword": "Use password and code",
+    "usePin": "Use PIN",
+    "noPin": "No PIN set. Set one under Account to unlock faster next time.",
+    "error": {
+      "wrong_pin": "Wrong PIN. Tries left: {{count}}.",
+      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password and code.",
+      "ended": "Too many wrong PINs, so the session has ended. Please sign in again.",
+      "generic": "Could not unlock. Please try again."
+    }
   },
   "totp": {
     "title": "Confirm with a TOTP code",

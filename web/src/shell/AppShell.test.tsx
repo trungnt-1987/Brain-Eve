@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
-import { jsonResponse, routedFetch } from '../test-utils';
+import { jsonResponse, routedFetch, SESSION } from '../test-utils';
 import { setTheme } from '../ui/theme';
 import { AppShell } from './AppShell';
 
@@ -108,6 +108,7 @@ beforeEach(async () => {
   window.localStorage.clear();
   setTheme('system');
   signOut.mockReset();
+  lock.mockReset();
   await i18n.changeLanguage('vi');
 });
 
@@ -116,11 +117,12 @@ afterEach(() => {
 });
 
 const signOut = vi.fn();
+const lock = vi.fn();
 
 function renderShell(path = '/overview') {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AppShell session={{ username: 'trung', role: 'owner', csrf_token: 'tok' }} onSignOut={signOut} />
+      <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
     </MemoryRouter>,
   );
 }
@@ -345,5 +347,18 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('Có lỗi: Thời điểm nhắc phải ở tương lai.')).toBeInTheDocument();
     expect(screen.queryByText(/must be in the future/)).not.toBeInTheDocument();
+  });
+
+  it('hides the content until asked, and locks from the top bar', async () => {
+    const user = userEvent.setup();
+    const { container } = renderShell();
+    await user.click(screen.getByRole('button', { name: 'Ẩn nội dung' }));
+    const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
+    expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
+    await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
+    expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
+    expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
+    await user.click(screen.getByRole('button', { name: 'Khoá' }));
+    expect(lock).toHaveBeenCalledTimes(1);
   });
 });

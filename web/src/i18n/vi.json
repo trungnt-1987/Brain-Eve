@@ -16,7 +16,10 @@
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
       "generic": "Không đăng nhập được. Vui lòng thử lại."
-    }
+    },
+    "greeting": "Xin chào, em là Eve",
+    "lead": "Đăng nhập để tiếp tục.",
+    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại."
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
@@ -345,7 +348,11 @@
     },
     "toggleTheme": "Chuyển sang chế độ {{mode}}",
     "bellUnread": "Thông báo, {{count}} chưa đọc",
-    "soon": "Sắp có"
+    "soon": "Sắp có",
+    "lock": "Khoá",
+    "hide": "Ẩn nội dung",
+    "veiled": "Nội dung đang được ẩn",
+    "show": "Hiện nội dung"
   },
   "overview": {
     "lead": "Màn hình Tổng quan đầy đủ (nhắc hẹn hôm nay, việc cần xử lý, trạng thái chatbot và hệ thống) sẽ có ở bước tiếp theo. Anh có thể đi tới:"
@@ -377,7 +384,55 @@
     "notifications": "Cập nhật và tin từ Eve"
   },
   "account": {
-    "later": "Đổi mật khẩu, TOTP và quản lý thiết bị sẽ có ở bước tiếp theo."
+    "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
+    "lockNow": "Khoá ngay",
+    "lockTitle": "Tự động khoá",
+    "lockLead": "Eve tự khoá khi anh không dùng trong khoảng thời gian này. Khi đã khoá, máy chủ từ chối mọi yêu cầu của phiên cho tới khi mở lại. Áp dụng cho mọi thiết bị.",
+    "lockAfter": "Khoá sau",
+    "minutes": "{{count}} phút",
+    "saved": "Đã lưu.",
+    "pinTitle": "PIN mở khoá nhanh",
+    "pinOn": "Đã đặt PIN.",
+    "pinOff": "Chưa đặt PIN.",
+    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị. PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu và mã xác thực. Nhập sai nhiều lần thì phiên kết thúc. Mỗi lần đặt, đổi hay tắt PIN cần mã xác thực 2 lớp mới.",
+    "pinServerOff": "Máy chủ đang tắt mở khoá bằng PIN (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
+    "setPin": "Đặt PIN",
+    "changePin": "Đổi PIN",
+    "removePin": "Tắt PIN",
+    "savePin": "Lưu PIN",
+    "cancel": "Huỷ",
+    "newPin": "PIN mới (6 số)",
+    "confirmPin": "Nhập lại PIN",
+    "totp": "Mã xác thực 2 lớp (6 số)",
+    "pinSaved": "Đã lưu PIN.",
+    "pinRemoved": "Đã tắt PIN.",
+    "error": {
+      "mismatch": "Hai lần nhập PIN không khớp.",
+      "weak_pin": "PIN phải đủ 6 số và không dễ đoán (như 111111, 123456, 121212).",
+      "wrong_code": "Mã xác thực không đúng hoặc đã dùng. Chờ mã mới rồi thử lại.",
+      "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+      "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+      "generic": "Không lưu được. Vui lòng thử lại."
+    }
+  },
+  "lock": {
+    "title": "Eve đang khoá",
+    "hello": "Xin chào, {{name}}",
+    "leadPin": "Nhập PIN để mở lại.",
+    "leadPassword": "Nhập mật khẩu và mã xác thực để mở lại.",
+    "pin": "PIN 6 số",
+    "delete": "Xoá số cuối",
+    "unlock": "Mở khoá",
+    "unlocking": "Đang mở…",
+    "usePassword": "Dùng mật khẩu và mã xác thực",
+    "usePin": "Dùng PIN",
+    "noPin": "Chưa đặt PIN. Đặt PIN trong Tài khoản để lần sau mở nhanh hơn.",
+    "error": {
+      "wrong_pin": "Sai PIN. Còn {{count}} lần thử.",
+      "pin_unavailable": "PIN đã tắt vì nhập sai nhiều lần. Hãy dùng mật khẩu và mã xác thực.",
+      "ended": "Nhập sai PIN quá nhiều lần nên phiên đã kết thúc. Vui lòng đăng nhập lại.",
+      "generic": "Không mở khoá được. Vui lòng thử lại."
+    }
   },
   "totp": {
     "title": "Xác nhận bằng mã TOTP",

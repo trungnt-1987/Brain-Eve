@@ -5,12 +5,14 @@
 // at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
 // + the current screen under its title. Each screen has its own URL. On narrow screens the
 // sidebar becomes a drawer.
-import { Bell, ChevronRight, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { Bell, ChevronRight, Eye, EyeOff, Lock, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 import type { SessionInfo } from '../api';
+import { useIdleLock } from '../auth/useIdleLock';
+import '../auth/auth.css';
 import { unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
 import { InboxPage } from '../features/tasks/InboxPage';
@@ -68,9 +70,13 @@ function readClosedGroups(): GroupId[] {
 interface Props {
   session: SessionInfo;
   onSignOut: () => void;
+  /** Lock the session now (button, or the idle timer). */
+  onLock: () => void;
+  /** The account page changed something the session reports (PIN, lock time). */
+  onSessionChange: (session: SessionInfo) => void;
 }
 
-export function AppShell({ session, onSignOut }: Props) {
+export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -82,6 +88,20 @@ export function AppShell({ session, onSignOut }: Props) {
   const mainRef = useRef<HTMLElement>(null);
   const [theme, changeTheme] = useTheme();
   const dark = effectiveDark(theme);
+  const [veiled, setVeiled] = useState(false);
+  const showRef = useRef<HTMLButtonElement>(null);
+
+  useIdleLock(session.lock_minutes, onLock);
+
+  // While hidden, the app behind the veil cannot be reached with Tab or a screen reader.
+  useEffect(() => {
+    const parts = document.querySelectorAll('.app > .side, .app > .main');
+    for (const el of parts) {
+      if (veiled) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+    if (veiled) showRef.current?.focus();
+  }, [veiled]);
 
   const refresh = useCallback(() => {
     unreadCount()
@@ -282,6 +302,18 @@ export function AppShell({ session, onSignOut }: Props) {
             >
               {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('shell.hide')}
+              title={t('shell.hide')}
+              onClick={() => setVeiled(true)}
+            >
+              <EyeOff aria-hidden="true" />
+            </button>
+            <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
+              <Lock aria-hidden="true" />
+            </button>
             <Link
               to="/settings"
               className="icon-btn"
@@ -329,11 +361,28 @@ export function AppShell({ session, onSignOut }: Props) {
             <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />
-            <Route path="account" element={<AccountPage session={session} onSignOut={onSignOut} />} />
+            <Route
+              path="account"
+              element={
+                <AccountPage session={session} onSignOut={onSignOut} onLock={onLock} onSessionChange={onSessionChange} />
+              }
+            />
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
         </main>
       </div>
+      {veiled && (
+        <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
+          <div className="veil-box">
+            <EyeOff aria-hidden="true" />
+            <p id="veil-title">{t('shell.veiled')}</p>
+            <button type="button" ref={showRef} className="btn-soft" onClick={() => setVeiled(false)}>
+              <Eye aria-hidden="true" />
+              {t('shell.show')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from eve.auth.routes import SessionDep, StateDep
+from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
 from eve.core.errors import EveError, RateLimitedError
 from eve.jobs.inbox import InboxHub, InboxView
 from eve.jobs.kanban import CardView, Column, Priority
@@ -413,12 +413,14 @@ async def inbox_events(
     *,
     ping_seconds: float = STREAM_PING_SECONDS,
     max_seconds: float = STREAM_MAX_SECONDS,
+    alive: Callable[[], bool] | None = None,
 ) -> AsyncIterator[str]:
     """Server-sent events: ``ready``, then ``item`` for each new entry, with keep-alives.
 
     The stream ends after ``max_seconds`` so the session is checked again on reconnect; the
     web client only reconnects while the tab is visible, so a forgotten tab does not keep a
-    session alive (browser push covers hidden tabs).
+    session alive (browser push covers hidden tabs). ``alive`` is asked before every event,
+    so the stream also stops as soon as the session locks or ends.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max_seconds
@@ -428,17 +430,31 @@ async def inbox_events(
             try:
                 item = await asyncio.wait_for(queue.get(), timeout=min(ping_seconds, remaining))
             except TimeoutError:
-                yield ": ping\n\n"
-                continue
-            yield _sse("item", InboxOut.of(item).model_dump(mode="json"))
+                item = None
+            if alive is not None and not await asyncio.to_thread(alive):
+                break
+            yield (
+                ": ping\n\n"
+                if item is None
+                else _sse("item", InboxOut.of(item).model_dump(mode="json"))
+            )
         yield _sse("bye", {})
 
 
 @router.get("/api/inbox/stream")
-def inbox_stream(state: StateDep, _: SessionDep) -> StreamingResponse:
-    """Live inbox updates (``text/event-stream``)."""
+def inbox_stream(request: Request, state: StateDep, _: BackgroundSessionDep) -> StreamingResponse:
+    """Live inbox updates (``text/event-stream``). Opening it does not count as activity."""
+    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+
+    def alive() -> bool:
+        try:
+            state.auth.validate(token, touch=False)
+        except EveError:
+            return False
+        return True
+
     return StreamingResponse(
-        inbox_events(state.jobs.hub, state.jobs.inbox.unread_count()),
+        inbox_events(state.jobs.hub, state.jobs.inbox.unread_count(), alive=alive),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

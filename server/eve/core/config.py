@@ -86,8 +86,39 @@ class Settings(BaseSettings):
     cookie_secure: bool | None = Field(
         default=None, description="Secure cookies. Defaults to true in prod."
     )
-    session_idle_minutes: int = Field(default=60, ge=5, le=24 * 60)
-    session_absolute_hours: int = Field(default=12, ge=1, le=24 * 30)
+    session_idle_minutes: int = Field(
+        default=60,
+        ge=5,
+        le=24 * 60,
+        description="Longest idle time before a session locks, whatever the owner picks.",
+    )
+    session_absolute_hours: int = Field(
+        default=12,
+        ge=1,
+        le=24 * 30,
+        description="Session lifetime when quick unlock is off (session_quick_unlock_days=0).",
+    )
+    session_lock_minutes_default: int = Field(
+        default=15, ge=1, le=24 * 60, description="Idle minutes before a session locks."
+    )
+    session_quick_unlock_days: int = Field(
+        default=7,
+        ge=0,
+        le=30,
+        description=(
+            "Days after a full sign-in during which a locked session opens with the PIN."
+            " 0 turns PIN unlock off and limits sessions to session_absolute_hours."
+        ),
+    )
+    pin_max_failures: int = Field(
+        default=5, ge=3, le=10, description="Wrong PINs before the session ends."
+    )
+    pin_account_max_failures: int = Field(
+        default=10,
+        ge=5,
+        le=50,
+        description="Wrong PINs across all sessions before the PIN is switched off.",
+    )
 
     login_max_failures: int = Field(
         default=5, ge=3, le=20, description="Failures before a client IP is locked out."

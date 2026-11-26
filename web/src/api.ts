@@ -7,6 +7,46 @@ export interface SessionInfo {
   username: string;
   role: string;
   csrf_token: string;
+  /** The server locked this session; only unlock, lock and sign-out work until it opens. */
+  locked: boolean;
+  /** A PIN is set for this account (one PIN for every device). */
+  pin_set: boolean;
+  /** The PIN can open this session now (set, and quick unlock is on). */
+  pin_unlock: boolean;
+  /** Minutes without use before the session locks. */
+  lock_minutes: number;
+  /** Days after a full sign-in during which the PIN works; 0 = PIN unlock is off. */
+  quick_unlock_days: number;
+}
+
+/** What the server said about the session on some request: it locked, or it is gone. */
+export type AuthEvent = 'locked' | 'ended';
+type AuthListener = (event: AuthEvent) => void;
+const authListeners = new Set<AuthListener>();
+
+/** Hear when any API call finds the session locked (423) or ended (401). */
+export function onAuthEvent(listener: AuthListener): () => void {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function notifyAuth(event: AuthEvent): void {
+  for (const listener of authListeners) listener(event);
+}
+
+// Answers from these paths are about the form being filled in, not about the session.
+const AUTH_FORM_PATHS = ['/api/auth/login', '/api/auth/unlock', '/api/auth/session'];
+
+let lastActivitySent = 0;
+
+/** When a request the owner caused last reached the server (it counts as activity). */
+export function lastActivity(): number {
+  return lastActivitySent;
+}
+
+export interface RequestOptions {
+  /** Not caused by the owner (polls, reconnects): does not keep the session from locking. */
+  background?: boolean;
 }
 
 export class ApiError extends Error {
@@ -37,10 +77,17 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  if (options.background) headers['X-Eve-Background'] = '1';
+  else lastActivitySent = Date.now();
   const response = await fetch(path, {
     method,
     headers,
@@ -62,6 +109,9 @@ export async function request<T>(method: string, path: string, body?: unknown): 
       // body was not JSON; keep the defaults
     }
     const retry = response.headers.get('Retry-After');
+    const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
+    if (response.status === 423) notifyAuth('locked');
+    else if (response.status === 401 && code === 'unauthenticated' && !formPath) notifyAuth('ended');
     throw new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
   }
   if (response.status === 204) return undefined as T;
@@ -83,6 +133,41 @@ export async function login(username: string, password: string, totp: string): P
   const info = await request<SessionInfo>('POST', '/api/auth/login', { username, password, totp });
   setCsrfToken(info.csrf_token);
   return info;
+}
+
+function keep(info: SessionInfo): SessionInfo {
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** Lock this session now (the Khoá button, or the idle timer). */
+export function lockSession(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/lock');
+}
+
+export async function unlockWithPin(pin: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { pin }));
+}
+
+export async function unlockWithPassword(password: string, totp: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password, totp }));
+}
+
+/** Tell the server the owner is using the page, when no other request did lately. */
+export function reportActivity(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/activity');
+}
+
+export function setPin(pin: string, totp: string): Promise<void> {
+  return request<undefined>('PUT', '/api/auth/pin', { pin, totp });
+}
+
+export function removePin(totp: string): Promise<void> {
+  return request<undefined>('POST', '/api/auth/pin/remove', { totp });
+}
+
+export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
 }
 
 export async function logout(): Promise<void> {

@@ -17,6 +17,13 @@
   Kanban và nhắc hẹn gắn được vào dự án, có nhãn và bộ lọc ở trang chung. Nguồn Google Drive và
   OneDrive đã có trên giao diện nhưng chưa bật (chờ EVE-099).
 - Migration `0008_projects`.
+- Khoá phiên và PIN (M9 PR2): sau thời gian không dùng (anh chọn 5–60 phút trong Tài khoản), phiên
+  bị khoá ngay trên máy chủ; mọi yêu cầu khác bị từ chối (423) cho tới khi mở bằng PIN 6 số (trong
+  7 ngày kể từ lần đăng nhập đầy đủ) hoặc mật khẩu + mã TOTP. Sai PIN 5 lần thì phiên kết thúc, 10
+  lần trên các thiết bị thì PIN tự tắt; đặt, đổi, tắt PIN cần mã TOTP mới. Mở khoá cấp cookie và
+  CSRF token mới. Thanh trên có nút Khoá và Ẩn nội dung; trang đăng nhập mới có logo và lời chào.
+  Migration `0009_session_lock`; biến mới `EVE_SESSION_LOCK_MINUTES_DEFAULT`,
+  `EVE_SESSION_QUICK_UNLOCK_DAYS`, `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES`.
 
 ### Sửa lỗi
 
