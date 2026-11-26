@@ -169,7 +169,9 @@ def cmd_channel(args: argparse.Namespace) -> int:
             return 0
         name = args.channel
         if args.action in {"enable", "disable"}:
-            view = channels.set_enabled(name, args.action == "enable", actor="cli")
+            view = channels.set_enabled(
+                name, args.action == "enable", actor="cli", accept_risk=args.accept_risk
+            )
             if view.id == "zalo_personal" and view.enabled:
                 print("WARNING: unofficial Zalo API. Use a secondary account; it can be locked.")
             print(f"{view.id}: {'on' if view.enabled else 'off'}")
@@ -338,6 +340,11 @@ def build_parser() -> argparse.ArgumentParser:
         ],
     )
     channel.add_argument("channel", nargs="?")
+    channel.add_argument(
+        "--accept-risk",
+        action="store_true",
+        help="Zalo personal: I understand the account can be locked",
+    )
     channel.set_defaults(func=cmd_channel)
     brain = sub.add_parser("brain", help="Second Brain vault")
     brain.add_argument("action", choices=["init", "history"])

@@ -16,6 +16,7 @@ export function ZaloSession({ channelId, enabled }: { channelId: string; enabled
   const [session, setSession] = useState<ChannelSession | null>(null);
   const [polling, setPolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const refresh = useCallback(async () => {
     const next = await getSession(channelId, true);
@@ -62,7 +63,6 @@ export function ZaloSession({ channelId, enabled }: { channelId: string; enabled
   const state = session?.state ?? 'unknown';
   return (
     <div className="zalo-session">
-      <p className="warning">{t('channels.zalo.warn')}</p>
       <p role="status">
         {t('channels.zalo.state', { state: t(`channels.zalo.states.${state}`) })}
         {session?.display_name ? ` (${session.display_name})` : ''}
@@ -79,24 +79,38 @@ export function ZaloSession({ channelId, enabled }: { channelId: string; enabled
         </figure>
       )}
       {!enabled && <p className="hint">{t('channels.zalo.enableFirst')}</p>}
-      <div className="row">
+      <div className="conn-actions">
         {enabled && (state === 'logged_out' || state === 'unknown') && (
-          <button type="button" onClick={() => void run(() => loginChannel(channelId), true)}>
+          <button type="button" className="btn-primary" onClick={() => void run(() => loginChannel(channelId), true)}>
             {t('channels.zalo.login')}
           </button>
         )}
-        {state !== 'logged_out' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (window.confirm(t('channels.zalo.logoutConfirm')))
-                void run(() => logoutChannel(channelId), false);
-            }}
-          >
+        {state !== 'logged_out' && !asking && (
+          <button type="button" className="btn-soft" onClick={() => setAsking(true)}>
             {t('channels.zalo.logout')}
           </button>
         )}
       </div>
+      {asking && (
+        <div className="conn-confirm" role="group" aria-label={t('channels.zalo.logout')}>
+          <p>{t('channels.zalo.logoutAsk')}</p>
+          <div className="conn-actions">
+            <button type="button" className="btn-soft" onClick={() => setAsking(false)}>
+              {t('channels.cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() => {
+                setAsking(false);
+                void run(() => logoutChannel(channelId), false);
+              }}
+            >
+              {t('channels.zalo.logout')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

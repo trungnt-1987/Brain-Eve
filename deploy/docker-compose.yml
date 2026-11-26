@@ -84,7 +84,7 @@ services:
 
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
   # Off unless started with:  docker compose --profile zalo-personal up -d
-  # and EVE_ZALO_PERSONAL_ENABLED=true + EVE_ZALO_PERSONAL_ACCEPT_RISK=true in .env.
+  # and EVE_ZALO_PERSONAL_ENABLED=true in .env; switching the channel on asks to accept the risk.
   # Settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
   zalo-personal:
     build:

@@ -3,6 +3,11 @@
 Eve trả lời **chỉ anh** qua Telegram, Zalo Bot, Zalo OA và Messenger. Mỗi kênh gắn với đúng một
 tài khoản của anh bằng mã ghép. Người khác nhắn bot sẽ không nhận được trả lời.
 
+**Cách nhanh nhất (từ M11, EVE-105):** màn hình **Kết nối > Kênh nhắn tin** có một thẻ cho
+mỗi kênh với hướng dẫn từng bước, ô đặt token (chỉ ghi, cần mã TOTP, chỉ hiện 4 ký tự cuối), nút
+Kiểm tra token (Telegram, Zalo Bot), Đăng ký webhook, Lấy mã ghép và bật/tắt. Các lệnh CLI bên
+dưới vẫn dùng được, ví dụ khi chưa vào được giao diện.
+
 Lệnh dưới đây chạy trên VM, trong thư mục `deploy`. Viết tắt:
 
 ```bash
@@ -96,7 +101,8 @@ EVE-067.
 ## 5. Zalo cá nhân (EVE-051, việc của anh: EVE-070)
 
 Dùng API không chính thức, mặc định tắt. Làm theo [zalo-ca-nhan.md](zalo-ca-nhan.md): cần tài
-khoản Zalo phụ, 2 cờ cấu hình, container sidecar và đăng nhập bằng mã QR trên giao diện web.
+khoản Zalo phụ, cờ `EVE_ZALO_PERSONAL_ENABLED`, container sidecar, đánh dấu "Tôi hiểu rủi ro" khi
+bật và đăng nhập bằng mã QR trên giao diện web.
 
 ## Vận hành và an toàn
 
@@ -116,6 +122,9 @@ khoản Zalo phụ, 2 cờ cấu hình, container sidecar và đăng nhập bằ
 
 ## API cho giao diện web
 
-`GET /api/channels`, `PUT /api/channels/{id}/enabled`, `POST /api/channels/{id}/pairing`,
-`DELETE /api/channels/{id}/owner`, `POST /api/channels/{id}/rotate-path`,
-`POST /api/channels/{id}/webhook`. Cần đăng nhập và header `X-CSRF-Token`.
+`GET /api/channels`, `PUT /api/channels/{id}/enabled` (`{enabled, accept_risk}`),
+`POST /api/channels/{id}/pairing`, `DELETE /api/channels/{id}/owner`,
+`POST /api/channels/{id}/rotate-path`, `POST /api/channels/{id}/webhook`,
+`POST /api/channels/{id}/check`. Token: `GET /api/secrets`, `PUT /api/secrets/{name}`
+(`{value, code}`), `DELETE /api/secrets/{name}` (`{code}`). Cần đăng nhập và header
+`X-CSRF-Token`.

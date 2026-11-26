@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { jsonResponse, routedFetch } from '../../test-utils';
+import type { SecretInfo } from '../credentials/api';
+import type { ChannelInfo } from './api';
+import { ChannelsPage } from './ChannelsPage';
+
+const BASE: ChannelInfo = {
+  id: 'telegram',
+  label: 'Telegram',
+  available: true,
+  unavailable_reason: '',
+  enabled: false,
+  auto_webhook: true,
+  can_check: true,
+  needs_risk_ack: false,
+  secrets: ['channel.telegram.bot_token'],
+  missing_secrets: [],
+  webhook_set: false,
+  owner_bound: false,
+  owner_label: null,
+  pairing_active: false,
+  webhook_path: '/webhooks/ch/telegram/abc',
+  webhook_url: 'https://eve.example.vn/webhooks/ch/telegram/abc',
+  received_count: 3,
+  rejected_count: 1,
+  last_received_at: null,
+};
+
+const ZALO: ChannelInfo = {
+  ...BASE,
+  id: 'zalo_personal',
+  label: 'Zalo cá nhân',
+  auto_webhook: false,
+  can_check: false,
+  needs_risk_ack: true,
+  secrets: ['channel.zalo_personal.sidecar_secret'],
+  webhook_set: null,
+  webhook_path: '/webhooks/ch/zalo_personal/xyz',
+  webhook_url: null,
+};
+
+const MESSENGER: ChannelInfo = {
+  ...BASE,
+  id: 'messenger',
+  label: 'Messenger',
+  auto_webhook: false,
+  can_check: false,
+  secrets: ['channel.messenger.verify_token'],
+  missing_secrets: ['channel.messenger.verify_token'],
+  webhook_set: null,
+};
+
+const TOKEN: SecretInfo = {
+  name: 'channel.telegram.bot_token',
+  label: 'Bot token',
+  group: 'channel_telegram',
+  set: true,
+  hint: 'abcd',
+  updated_at: '2026-11-26T06:00:00Z',
+};
+
+const SIDECAR: SecretInfo = {
+  name: 'channel.zalo_personal.sidecar_secret',
+  label: 'Sidecar secret',
+  group: 'channel_zalo_personal',
+  set: true,
+  hint: 'wxyz',
+  updated_at: null,
+};
+
+const VERIFY: SecretInfo = {
+  name: 'channel.messenger.verify_token',
+  label: 'Verify token',
+  group: 'channel_messenger',
+  set: false,
+  hint: null,
+  updated_at: null,
+};
+
+let api: ReturnType<typeof routedFetch>;
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  api = routedFetch({
+    'GET /api/channels': () => jsonResponse(200, [BASE, MESSENGER, ZALO]),
+    'GET /api/secrets': () => jsonResponse(200, [TOKEN, VERIFY, SIDECAR]),
+    'PUT /api/secrets': () => jsonResponse(200, [TOKEN]),
+    'DELETE /api/secrets/channel.telegram.bot_token': () => jsonResponse(200, { ...TOKEN, set: false, hint: null }),
+    'POST /api/channels/telegram/check': () => jsonResponse(200, { channel: 'telegram', account: '@eve_bot' }),
+    'PUT /api/channels/telegram/enabled': () => jsonResponse(200, { ...BASE, enabled: true }),
+    'PUT /api/channels/zalo_personal/enabled': () => jsonResponse(200, { ...ZALO, enabled: true }),
+    'POST /api/channels/telegram/pairing': () =>
+      jsonResponse(201, { channel: 'telegram', code: 'K7M2QX9A', expires_at: '2026-11-26T06:10:00Z' }),
+    'POST /api/channels/messenger/rotate-path': () => jsonResponse(200, MESSENGER),
+    'POST /api/channels/telegram/webhook': () => jsonResponse(200, { ...BASE, webhook_set: true }),
+    'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
+    'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
+  });
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('tok');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+function calls(key: string) {
+  return api.fn.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${String(url).split('?')[0]}` === key);
+}
+
+function body(key: string, index = 0): unknown {
+  return JSON.parse(String(calls(key)[index]?.[1]?.body));
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <ChannelsPage />
+    </MemoryRouter>,
+  );
+}
+
+async function openTab(label: string) {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole('tab', { name: label }));
+  return { user, panel: screen.getByRole('tabpanel') };
+}
+
+const TOTP_FORM = { name: 'Xác nhận bằng mã TOTP' };
+
+describe('ChannelsPage', () => {
+  it('shows one tab per channel and the chosen channel in the panel', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Telegram', 'Messenger', 'Zalo cá nhân']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('heading', { name: 'Telegram' })).toBeInTheDocument();
+    expect(within(panel).getByText('đang tắt')).toBeInTheDocument();
+    expect(within(panel).getByText(/Gạt công tắc để bật/)).toBeInTheDocument();
+    const token = within(panel).getByLabelText('Bot token');
+    expect(token).toHaveAttribute('type', 'password');
+    expect(token).toHaveValue('');
+    expect(token).toHaveAttribute('placeholder', 'Đã lưu. Để trống nếu không đổi');
+    expect(within(panel).getByText(/••••abcd/)).toBeInTheDocument();
+    // Telegram registers its webhook itself, so its address is not shown at all.
+    expect(within(panel).queryByText(BASE.webhook_url as string)).toBeNull();
+    expect(within(panel).getByText('chưa đăng ký webhook')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Gửi test' })).toBeDisabled();
+    // Arrow keys move between tabs and the choice is remembered.
+    tabs[0]?.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Messenger' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.localStorage.getItem('eve.channelTab')).toBe('messenger');
+    const messenger = screen.getByRole('tabpanel');
+    expect(within(messenger).getByText('chưa cấu hình')).toBeInTheDocument();
+    expect(within(messenger).getByRole('switch')).toBeDisabled();
+    await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
+    const zalo = screen.getByRole('tabpanel');
+    // The sidecar path sits folded under Webhook (nâng cao).
+    const adv = within(zalo).getByText('Webhook (nâng cao)');
+    expect(adv.closest('details')).not.toHaveAttribute('open');
+    await user.click(adv);
+    expect(adv.closest('details')).toHaveAttribute('open');
+    expect(within(zalo).getByText(ZALO.webhook_path)).toBeVisible();
+    expect(within(zalo).getByText(/chỉ dùng tài khoản Zalo phụ/)).toBeInTheDocument();
+  });
+
+  it('saves the typed tokens together with one TOTP code, then turns the channel on', async () => {
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(calls('PUT /api/secrets')).toHaveLength(0);
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
+    expect(body('PUT /api/secrets')).toEqual({
+      values: { 'channel.telegram.bot_token': '123:new-token' },
+      code: '123456',
+    });
+    // A new bot token registers the webhook straight away.
+    await waitFor(() => expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(1));
+    expect(await within(panel).findByText('Đã lưu và bật kênh.')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('123:new-token')).toBeNull();
+  });
+
+  it('says so when the new bot token is saved but the webhook cannot be registered', async () => {
+    api.queue(
+      'POST /api/channels/telegram/webhook',
+      jsonResponse(400, { error: { code: 'channel_error', message: 'bad token' } }),
+    );
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(await within(panel).findByText(/chưa đăng ký được webhook/)).toBeInTheDocument();
+    expect(calls('PUT /api/secrets')).toHaveLength(1);
+  });
+
+  it('turns on without a code when nothing was typed and every token is saved', async () => {
+    const { user, panel } = await openTab('Telegram');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
+    expect(calls('PUT /api/secrets')).toHaveLength(0);
+    // The webhook was still missing, so turning on registers it too.
+    await waitFor(() => expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(1));
+  });
+
+  it('removes a saved token after a TOTP code and shows a wrong code in the prompt', async () => {
+    api.queue(
+      'DELETE /api/secrets/channel.telegram.bot_token',
+      jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
+    );
+    const { user, panel } = await openTab('Telegram');
+    await user.click(within(panel).getByRole('button', { name: 'Xoá Bot token' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '000000');
+    await user.click(within(totp).getByRole('button', { name: 'Xoá' }));
+    expect(await within(totp).findByRole('alert')).toHaveTextContent(/Mã TOTP không đúng/);
+    expect(body('DELETE /api/secrets/channel.telegram.bot_token')).toEqual({ code: '000000' });
+  });
+
+  it('offers a random verify token for Messenger and names what is still missing', async () => {
+    const { user, panel } = await openTab('Messenger');
+    await user.click(within(panel).getByRole('button', { name: 'Tạo chuỗi ngẫu nhiên' }));
+    const input = within(panel).getByLabelText('Verify token');
+    expect(input).toHaveAttribute('type', 'text');
+    expect((input as HTMLInputElement).value).toMatch(/^[0-9a-f]{48}$/);
+    expect(within(panel).getByText(/Chép chuỗi này/)).toBeInTheDocument();
+    await user.clear(input);
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(within(panel).getByRole('alert')).toHaveTextContent('Còn thiếu: Verify token.');
+  });
+
+  it('checks the token, pairs with a code and sends a test', async () => {
+    const on = { ...BASE, enabled: true };
+    const paired = { ...on, owner_bound: true, owner_label: '@trung' };
+    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [on, MESSENGER, ZALO]));
+    api.queue('GET /api/channels', jsonResponse(200, [paired, MESSENGER, ZALO]));
+    const { user, panel } = await openTab('Telegram');
+    expect(within(panel).getByText(/chưa ghép tài khoản chủ/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Kiểm tra token' }));
+    expect(await within(panel).findByText('Token đúng, bot: @eve_bot')).toBeInTheDocument();
+    // No TOTP for a pairing code (owner decision 26/11): one click shows it.
+    await user.click(within(panel).getByRole('button', { name: 'Lấy mã ghép' }));
+    expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
+    expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(1);
+    expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull();
+    // Telegram registers its own webhook: no webhook section at all (owner feedback 26/11).
+    expect(within(panel).queryByText('Webhook (nâng cao)')).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Đổi đường dẫn' })).toBeNull();
+    expect(await within(panel).findByText('Đã ghép: @trung')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Gửi test' }));
+    await waitFor(() => expect(calls('POST /api/channels/telegram/test')).toHaveLength(1));
+    expect(await within(panel).findByText(/Đã gửi tin thử tới @trung/)).toBeInTheDocument();
+  });
+
+  it('keeps the Messenger webhook address and path change folded away', async () => {
+    const { user, panel } = await openTab('Messenger');
+    const adv = within(panel).getByText('Webhook (nâng cao)', { exact: true });
+    expect(adv.closest('details')).not.toHaveAttribute('open');
+    await user.click(adv);
+    await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
+    expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(0);
+    const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });
+    await user.click(within(ask).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(calls('POST /api/channels/messenger/rotate-path')).toHaveLength(1));
+  });
+
+  it('turns Zalo personal on only after "I understand the risk", with no TOTP', async () => {
+    const { user, panel } = await openTab('Zalo cá nhân');
+    await user.click(within(panel).getByRole('switch'));
+    expect(calls('PUT /api/channels/zalo_personal/enabled')).toHaveLength(0);
+    const ask = within(panel).getByRole('group', { name: 'Bật Zalo cá nhân' });
+    const on = within(ask).getByRole('button', { name: 'Bật kênh' });
+    expect(on).toBeDisabled();
+    await user.click(within(ask).getByRole('checkbox', { name: /Tôi hiểu rủi ro/ }));
+    await user.click(on);
+    await waitFor(() => expect(calls('PUT /api/channels/zalo_personal/enabled')).toHaveLength(1));
+    expect(body('PUT /api/channels/zalo_personal/enabled')).toEqual({ enabled: true, accept_risk: true });
+    expect(screen.queryByRole('form', TOTP_FORM)).toBeNull();
+  });
+});

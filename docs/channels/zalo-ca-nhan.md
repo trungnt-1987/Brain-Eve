@@ -22,7 +22,7 @@
 
 | Biện pháp | Cách làm | Vì sao |
 |---|---|---|
-| Mặc định tắt | Cần cả `EVE_ZALO_PERSONAL_ENABLED=true` và `EVE_ZALO_PERSONAL_ACCEPT_RISK=true`, và chạy profile `zalo-personal` | Không ai bật nhầm |
+| Mặc định tắt | Cần `EVE_ZALO_PERSONAL_ENABLED=true` và chạy profile `zalo-personal`; mỗi lần bật kênh phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI). `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3, 26/11/2026) | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
 | Chỉ chủ | Ghép bằng `/pair <mã>` như các kênh khác | Người lạ nhắn không được trả lời |
 | Chỉ đọc tin chữ 1:1 | Bỏ qua nhóm, ảnh, sticker, tin của chính mình | Giảm hoạt động bất thường |
@@ -39,7 +39,8 @@
 openssl rand -hex 32
 ```
 
-Chép chuỗi kết quả. Lưu vào Eve (gõ ẩn):
+Chép chuỗi kết quả. Lưu vào Eve: màn hình **Kênh nhắn tin** > thẻ Zalo cá nhân > dòng
+**Sidecar secret** > **Đặt** (cần mã TOTP), hoặc bằng lệnh (gõ ẩn):
 
 ```bash
 docker compose exec eve-server eve secret set channel.zalo_personal.sidecar_secret
@@ -49,7 +50,6 @@ docker compose exec eve-server eve secret set channel.zalo_personal.sidecar_secr
 
 ```
 EVE_ZALO_PERSONAL_ENABLED=true
-EVE_ZALO_PERSONAL_ACCEPT_RISK=true
 ```
 
 Rồi `docker compose up -d eve-server` và kiểm tra `docker compose exec eve-server eve channel list`:
@@ -69,7 +69,7 @@ mkdir -p volumes/zalo-personal && sudo chown 1000:1000 volumes/zalo-personal && 
 
 ```bash
 docker compose --profile zalo-personal up -d --build zalo-personal
-docker compose exec eve-server eve channel enable zalo_personal
+docker compose exec eve-server eve channel enable zalo_personal --accept-risk
 docker compose logs --tail=20 zalo-personal
 ```
 

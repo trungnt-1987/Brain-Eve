@@ -135,6 +135,12 @@ export const deleteServer = (id: string) =>
   request<null>('DELETE', `/api/mcp/servers/${encodeURIComponent(id)}`);
 export const refreshServer = (id: string) =>
   request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/refresh`);
+/** Switch off, close the connection and drop the OAuth sign-in; stored tokens stay. */
+export const disconnectServer = (id: string) =>
+  request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/disconnect`);
+/** Switch back on and read tools. ``code`` (TOTP) when the server is stdio, full or trusting. */
+export const connectServer = (id: string, code?: string) =>
+  request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/connect`, { code });
 export const startOAuth = (id: string) =>
   request<{ authorization_url: string }>(
     'POST',

@@ -28,12 +28,22 @@
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang
   riêng; thanh Trò chuyện bỏ hai nút Công cụ/Kênh, thay bằng biểu tượng mở màn hình Công cụ.
-- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mức quyền, số công cụ,
-  tên header/biến bí mật kèm "đã đặt", không hiện giá trị), sửa, xoá có xác nhận ngay trên thẻ, đăng
-  nhập OAuth. Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
+- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mã kết nối, mức quyền,
+  biểu tượng chìa khoá "Token đã đặt" với tên header khi rê chuột, không hiện giá trị), sửa, xoá có
+  xác nhận ngay trên thẻ, đăng nhập OAuth. Thẻ có thêm "Ngắt kết nối" (tắt máy chủ, đóng kết nối,
+  bỏ đăng nhập OAuth, giữ token), "Kết nối lại" và "Đăng nhập lại" (OAuth: đăng nhập mới; máy chủ
+  dùng token: dán token mới, ô trống giữ giá trị cũ). Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
   khoản), GitHub và Cloudflare (dán token), Notion (OAuth). Địa chỉ, header và mức quyền lấy từ
   danh mục trên máy chủ, không lấy từ yêu cầu. Danh mục chỉ có máy chủ HTTP vì image chưa có Node.js
   hay uv cho `npx`/`uvx`.
+- Màn hình Kênh nhắn tin (M11, EVE-105): mỗi kênh một thẻ có trạng thái (chưa cấu hình, đang tắt,
+  chờ ghép chủ, đang hoạt động), số tin nhận/từ chối, tin cuối, bật/tắt, lấy mã ghép, gỡ ghép,
+  địa chỉ webhook có nút chép, đăng ký webhook, đổi đường dẫn (xác nhận ngay trên thẻ) và hướng
+  dẫn thiết lập từng bước. Token đặt ngay trên thẻ (trước đây chỉ bằng `eve secret set`); Telegram
+  và Zalo Bot có nút Kiểm tra token (hỏi nền tảng `getMe`, hiện tên bot). Messenger có nút tạo
+  verify token ngẫu nhiên. API dùng chung cho mọi màn hình nhập bí mật (Engine AI dùng lại):
+  `GET /api/secrets`, `PUT`/`DELETE /api/secrets/{name}`, danh sách tên do
+  `eve.core.secrets_registry` quản lý. Lệnh mới `POST /api/channels/{id}/check`.
 
 ### Sửa lỗi
 
@@ -43,8 +53,26 @@
 
 ### Bảo mật
 
-- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "tin khai báo"
-  của máy chủ đều cần mã TOTP mới (vòng 6, C3). Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
+- Token kênh chỉ ghi (vòng 6, D1): API không bao giờ trả giá trị, chỉ "đã đặt" và 4 ký tự cuối
+  khi giá trị dài từ 16 ký tự; đặt hoặc xoá cần mã TOTP mới. Chỉ ghi được các tên đã đăng ký,
+  nên giao diện không đụng được bí mật nội bộ (ví dụ webhook secret Eve tự sinh). Giá trị có ký
+  tự xuống dòng hoặc ký tự điều khiển bị từ chối, tối đa 4096 ký tự. Đổi bot token thì Eve bỏ
+  webhook secret của bot cũ, nên bot cũ không gửi tin vào được nữa cho tới khi đăng ký lại.
+- Lấy mã ghép chủ trên giao diện không cần TOTP (anh Trung chọn 26/11): phiên đăng nhập và CSRF
+  bảo vệ, mã dùng một lần trong 10 phút, mỗi lần lấy mã và ghép đều ghi nhật ký. Lệnh CLI
+  `eve channel pair` không đổi. Nút Kiểm tra token tối đa 6 lần mỗi phút cho mỗi kênh.
+- Màn Kênh nhắn tin chỉ hiện những gì cần thao tác. Telegram và Zalo Bot tự đăng ký webhook khi
+  lưu token mới hoặc bật kênh nên không có mục webhook; chỉ hiện dòng "chưa đăng ký webhook" khi
+  việc này chưa xong (đổi đường dẫn của hai kênh này dùng `eve channel rotate-path`). Zalo OA, Messenger
+  và Zalo cá nhân để địa chỉ webhook và nút Đổi đường dẫn trong mục "Webhook (nâng cao)" thu gọn.
+- Zalo cá nhân (vòng 6, D3): kênh có thể dùng khi máy chủ có sidecar và
+  `EVE_ZALO_PERSONAL_ENABLED=true`; mỗi lần bật kênh anh phải đánh dấu "Tôi hiểu rủi ro" trên
+  giao diện (hoặc `eve channel enable zalo_personal --accept-risk`), không cần TOTP. Nhật ký ghi
+  `channel.enable` kèm `accept_risk`. `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` vẫn dùng được để chấp
+  nhận một lần trong cấu hình.
+- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "Chỉ đọc" (tin
+  nhãn chỉ đọc do máy chủ tự khai) đều cần mã TOTP mới (vòng 6, C3). Kết nối lại một máy chủ stdio,
+  Toàn quyền hoặc tin nhãn của máy chủ cũng cần mã. Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
   giữ nếu máy chủ vẫn ở cùng origin URL hoặc cùng lệnh; đổi chỗ thì phải nhập lại, và Eve bỏ đăng
   nhập OAuth cùng mức quyền đã chỉnh cho công cụ của chỗ cũ, nên một lần sửa không thể gửi token
   đã lưu tới máy khác. Xoá máy chủ cũng xoá mức quyền đã chỉnh cho công cụ của nó, để máy chủ mới

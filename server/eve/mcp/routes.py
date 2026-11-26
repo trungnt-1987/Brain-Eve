@@ -10,24 +10,20 @@ from __future__ import annotations
 
 import asyncio
 import html
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep, StateDep
-from eve.auth.service import TotpRequiredError
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp import catalog
 from eve.mcp.external import SERVER_ID, McpServerError, ServerConfig, ServerInput, ServerView
-from eve.mcp.types import Level
+from eve.mcp.types import Level, safe_name
 from eve.plugins.manager import PluginInfo
-from eve.security.web import client_ip
-
-if TYPE_CHECKING:
-    from eve.state import AppState
 
 router = APIRouter(tags=["mcp"])
 
@@ -137,18 +133,6 @@ class EnableIn(BaseModel):
 
     acknowledge_code: bool = Field(default=False)
     code: str | None = Field(default=None, max_length=12)
-
-
-def confirm_with_totp(state: AppState, request: Request, user_id: int, code: str | None) -> None:
-    """Re-check the owner's TOTP before an action that widens what Eve may do.
-
-    A missing code is refused with ``totp_required`` without touching the lockout counter; a
-    wrong one goes through :meth:`AuthService.confirm_totp` (400 ``wrong_code``, counted).
-    """
-    if not code or not code.strip():
-        raise TotpRequiredError("this change needs a TOTP code")
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    state.auth.confirm_totp(user_id, code.strip(), ip=ip)
 
 
 # -- tools -----------------------------------------------------------------------------------
@@ -434,6 +418,52 @@ async def delete_server(server_id: str, state: StateDep, info: SessionDep) -> No
 async def refresh_server(server_id: str, state: StateDep, info: SessionDep) -> ServerOut:
     """Connect and read the server's tool list."""
     return ServerOut.of(await state.tooling.servers.refresh(server_id, actor=info.username))
+
+
+class ConnectIn(BaseModel):
+    """``code``: the owner's TOTP code, needed when switching the server on widens Eve's reach."""
+
+    code: str | None = Field(default=None, max_length=12)
+
+
+@router.post("/api/mcp/servers/{server_id}/disconnect")
+async def disconnect_server(server_id: str, state: StateDep, info: SessionDep) -> ServerOut:
+    """Switch the server off, close its connection and drop its OAuth sign-in (narrows: no code).
+
+    "Allow for N minutes" grants for its tools end too, so connecting again asks again (F3).
+    """
+    view = await state.tooling.servers.disconnect(server_id, actor=info.username)
+    state.tooling.hub.revoke_tool_grants(safe_name("m", server_id) + "__")
+    return ServerOut.of(view)
+
+
+@router.post("/api/mcp/servers/{server_id}/connect")
+async def connect_server(
+    server_id: str,
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    body: ConnectIn | None = None,
+) -> ServerOut:
+    """Switch a disconnected server back on, then read its tools.
+
+    Same rule as an edit that sets ``enabled`` (C3): a stdio server, or one left at level
+    ``full`` or trusting its own hints, needs a fresh TOTP code to come back on. The decision is
+    made on a snapshot and the switch only happens if the server did not change since (F1).
+    """
+    servers = state.tooling.servers
+    before, seen = await asyncio.to_thread(servers.snapshot, server_id)  # 404 before a code
+    if not before.enabled:
+        old = _Shape(
+            transport=before.transport,
+            default_level=Level(before.default_level),
+            trust_annotations=before.trust_annotations,
+            enabled=False,
+        )
+        new = old.model_copy(update={"enabled": True})
+        if server_needs_totp(old, new):
+            confirm_with_totp(state, request, info.user_id, body.code if body else None)
+    return ServerOut.of(await servers.connect(server_id, seen=seen, actor=info.username))
 
 
 @router.post("/api/mcp/servers/{server_id}/oauth/start")

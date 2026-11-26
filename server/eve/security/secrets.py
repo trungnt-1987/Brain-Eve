@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from sqlalchemy import select
 
@@ -55,6 +56,37 @@ class SecretStore:
                     record.description = description
         self._audit.record("secret.set", "success", actor=actor, target=name)
 
+    def replace_many(
+        self, values: dict[str, str], *, forget: tuple[str, ...] = (), actor: str | None = None
+    ) -> None:
+        """Set several secrets and remove others in one transaction: all of it or none."""
+        for name in (*values, *forget):
+            _check_name(name)
+        encrypted: dict[str, str] = {}
+        for name, value in values.items():
+            if not value or len(value.encode("utf-8")) > MAX_SECRET_BYTES:
+                raise InvalidSecretError("secret value must be 1 byte to 64 KiB")
+            encrypted[name] = self._vault.encrypt(value)
+        removed: list[str] = []
+        with self._db.session() as session:
+            for name, ciphertext in encrypted.items():
+                record = session.get(SecretRecord, name)
+                if record is None:
+                    session.add(SecretRecord(name=name, ciphertext=ciphertext))
+                else:
+                    record.ciphertext = ciphertext
+            for name in forget:
+                if name in encrypted:
+                    continue
+                record = session.get(SecretRecord, name)
+                if record is not None:
+                    session.delete(record)
+                    removed.append(name)
+        for name in encrypted:
+            self._audit.record("secret.set", "success", actor=actor, target=name)
+        for name in removed:
+            self._audit.record("secret.delete", "success", actor=actor, target=name)
+
     def get(self, name: str) -> str:
         """Return the plaintext value. Not audited: called on every engine/channel use."""
         with self._db.session() as session:
@@ -71,6 +103,21 @@ class SecretStore:
                 raise NotFoundError(f"secret {name!r} not found")
             session.delete(record)
         self._audit.record("secret.delete", "success", actor=actor, target=name)
+
+    def updated(self, names: list[str]) -> dict[str, datetime]:
+        """When each of ``names`` that exists was last set. No values."""
+        if not names:
+            return {}
+        with self._db.session() as session:
+            rows = session.execute(
+                select(SecretRecord.name, SecretRecord.updated_at).where(
+                    SecretRecord.name.in_(names)
+                )
+            )
+            found: dict[str, datetime] = {}
+            for name, stamp in rows:
+                found[name] = stamp
+            return found
 
     def names(self) -> list[str]:
         """Secret names only; values never leave the store in a listing."""

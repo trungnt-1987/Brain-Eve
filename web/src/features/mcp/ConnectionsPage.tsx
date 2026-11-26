@@ -5,7 +5,7 @@
 // Secrets are write-only: the screen shows which keys are set, never their values (C2). Adding or
 // editing a stdio server, or widening a server's levels, needs a fresh TOTP code (C3); the server
 // enforces it with 400 totp_required and the prompt opens either way.
-import { BookOpen, ExternalLink, Pencil, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { BookOpen, ExternalLink, KeyRound, LogIn, Pencil, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -15,14 +15,17 @@ import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import {
   type CatalogEntry,
+  connectServer,
   createFromCatalog,
   createServer,
   deleteServer,
+  disconnectServer,
   listCatalog,
   listServers,
   parsePairs,
   refreshServer,
   serverConfig,
+  type ServerConfig,
   type ServerInfo,
   type ServerInput,
   startOAuth,
@@ -162,6 +165,8 @@ export function ConnectionsPage() {
               onSignIn={() => void signIn(server)}
               onEdit={() => setForm({ mode: 'edit', server })}
               onDelete={() => void run(() => deleteServer(server.id))}
+              onDisconnect={() => void run(() => disconnectServer(server.id))}
+              onChanged={load}
             />
           ))}
         </ul>
@@ -210,6 +215,8 @@ function ServerCard({
   onSignIn,
   onEdit,
   onDelete,
+  onDisconnect,
+  onChanged,
 }: {
   server: ServerInfo;
   busy: boolean;
@@ -217,89 +224,337 @@ function ServerCard({
   onSignIn: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onDisconnect: () => void;
+  onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [confirming, setConfirming] = useState(false);
+  const [mode, setMode] = useState<'delete' | 'disconnect' | 'rekey' | 'connect' | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const secrets = [...server.header_keys, ...server.env_keys];
+  const stdio = server.transport === 'stdio';
+  const locked = busy || working;
+  // A token server "signs in again" by getting a new token; an OAuth one by a new sign-in.
+  const canRelogin = server.oauth ? server.oauth_connected : secrets.length > 0;
+
+  async function connect(code?: string) {
+    setWorking(true);
+    setError(null);
+    try {
+      await connectServer(server.id, code);
+      setMode(null);
+      await onChanged();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'totp_required') setMode('connect');
+      else if (err instanceof ApiError && err.code === 'conflict') {
+        // The server was edited while connecting (review F1): show the new state, decide again.
+        setMode(null);
+        setError(t('connections.changedMeanwhile'));
+        await onChanged();
+      } else setError(errorText(err, t));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  function startConnect() {
+    const shape = { transport: server.transport, default_level: server.default_level, trust_annotations: server.trust_annotations };
+    if (needsServerTotp({ ...shape, enabled: false }, { ...shape, enabled: true })) setMode('connect');
+    else void connect();
+  }
+
+  function relogin() {
+    if (server.oauth) onSignIn();
+    else setMode('rekey');
+  }
+
+  let body: ReactNode;
+  if (mode === 'delete' || mode === 'disconnect') {
+    const del = mode === 'delete';
+    body = (
+      <div
+        className="conn-confirm"
+        role="group"
+        aria-label={del ? t('connections.deleteTitle', { name: server.name }) : t('connections.disconnectTitle', { name: server.name })}
+      >
+        <p>{del ? t('connections.deleteAsk', { name: server.name }) : t('connections.disconnectAsk', { name: server.name })}</p>
+        <div className="conn-actions">
+          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+            {t('totp.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn-danger"
+            disabled={locked}
+            onClick={() => {
+              setMode(null);
+              if (del) onDelete();
+              else onDisconnect();
+            }}
+          >
+            {del ? t('connections.delete') : t('connections.disconnect')}
+          </button>
+        </div>
+      </div>
+    );
+  } else if (mode === 'connect') {
+    body = (
+      <TotpPrompt
+        title={t('connections.reconnectOf', { name: server.name })}
+        help={stdio ? t('connections.totpStdio') : t('connections.totpConnect')}
+        confirmLabel={t('connections.reconnect')}
+        busy={working}
+        error={error}
+        onConfirm={(code) => void connect(code)}
+        onCancel={() => {
+          setMode(null);
+          setError(null);
+        }}
+      />
+    );
+  } else if (mode === 'rekey') {
+    body = (
+      <RekeyForm
+        server={server}
+        onDone={async () => {
+          setMode(null);
+          await onChanged();
+        }}
+        onCancel={() => setMode(null)}
+      />
+    );
+  } else {
+    const icons = (
+      // Edit and delete stay together on one row (VM test feedback, 26/11).
+      <span className="conn-icons">
+        <button
+          type="button"
+          className="btn-icon"
+          disabled={locked}
+          onClick={onEdit}
+          aria-label={t('connections.editOf', { name: server.name })}
+          title={t('connections.edit')}
+        >
+          <Pencil aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="btn-icon btn-icon-danger"
+          disabled={locked}
+          onClick={() => setMode('delete')}
+          aria-label={t('connections.deleteOf', { name: server.name })}
+          title={t('connections.delete')}
+        >
+          <Trash2 aria-hidden="true" />
+        </button>
+      </span>
+    );
+    body = server.enabled ? (
+      <>
+        <div className="conn-actions conn-card-actions">
+          <button type="button" className="btn-soft" disabled={locked} onClick={onRefresh}>
+            <RefreshCw aria-hidden="true" /> {t('connections.refresh')}
+          </button>
+          {server.oauth && !server.oauth_connected && (
+            <button type="button" className="btn-soft" disabled={locked} onClick={onSignIn}>
+              <LogIn aria-hidden="true" /> {t('connections.signIn')}
+            </button>
+          )}
+          {icons}
+        </div>
+        <div className="conn-more">
+          {canRelogin && (
+            <button type="button" className="conn-more-btn" disabled={locked} onClick={relogin}>
+              <LogIn aria-hidden="true" /> {t('connections.relogin')}
+            </button>
+          )}
+          <button type="button" className="conn-more-btn" disabled={locked} onClick={() => setMode('disconnect')}>
+            <Unplug aria-hidden="true" /> {t('connections.disconnect')}
+          </button>
+        </div>
+      </>
+    ) : (
+      <div className="conn-actions conn-card-actions">
+        <button type="button" className="btn-soft" disabled={locked} onClick={startConnect}>
+          <Plug aria-hidden="true" /> {t('connections.reconnect')}
+        </button>
+        {icons}
+      </div>
+    );
+  }
+
   return (
-    <li className="conn-card">
+    <li className="conn-card" aria-label={server.name}>
       <div className="conn-top">
         <Plug aria-hidden="true" className="conn-icon" />
         <strong>{server.name}</strong>
-        <code className="muted">{server.id}</code>
-        <Status server={server} />
+        {/* Status on top, the id under it (VM test feedback, 26/11). */}
+        <span className="conn-badge">
+          <Status server={server} />
+          <code className="conn-id">{server.id}</code>
+        </span>
       </div>
-      <p className="conn-where">
-        <span className="conn-kind">{server.transport === 'stdio' ? 'stdio' : 'HTTP'}</span>
-        <code>{server.transport === 'stdio' ? [server.command, ...server.args].join(' ') : server.url}</code>
-      </p>
+      {/* An http server's address is set by the catalog or the form: the card leaves it out.
+          A stdio command runs on the Eve host, so the card keeps showing what runs. */}
+      {stdio && (
+        <p className="conn-where">
+          <span className="conn-kind">stdio</span>
+          <code>{[server.command, ...server.args].join(' ')}</code>
+        </p>
+      )}
       <p className="conn-meta">
         <span className={`lvl lvl-${server.default_level}`}>
           {t('connections.level', { level: t(`tools.levels.${server.default_level}`) })}
         </span>
-        {server.trust_annotations && <span className="conn-chip">{t('connections.trusted')}</span>}
-        <span>{t('connections.toolCount', { count: server.tools.length })}</span>
+        {server.trust_annotations && (
+          <span className="conn-chip" title={t('connections.trustedHelp')}>
+            {t('connections.trusted')}
+          </span>
+        )}
+        {secrets.length > 0 && (
+          <span className="conn-key" title={secrets.join(', ')}>
+            <KeyRound aria-hidden="true" />
+            {secrets.length === 1 ? t('connections.secretSet') : t('connections.secretsSet', { count: secrets.length })}
+          </span>
+        )}
       </p>
-      {secrets.length > 0 && (
-        <ul className="conn-secrets" aria-label={t('connections.secrets')}>
-          {secrets.map((key) => (
-            <li key={key}>
-              <code>{key}</code> <span className="conn-set">{t('connections.isSet')}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {server.oauth && (
-        <p className="conn-meta">
-          {server.oauth_connected ? t('connections.oauthOk') : t('connections.oauthNeeded')}
-        </p>
+      {server.oauth && server.enabled && !server.oauth_connected && (
+        <p className="conn-meta">{t('connections.oauthNeeded')}</p>
       )}
       {server.last_error && <p className="error conn-error">{server.last_error}</p>}
-      {confirming ? (
-        <div className="conn-confirm" role="group" aria-label={t('connections.deleteTitle', { name: server.name })}>
-          <p>{t('connections.deleteAsk', { name: server.name })}</p>
-          <div className="conn-actions">
-            <button type="button" className="btn-soft" onClick={() => setConfirming(false)}>
-              {t('totp.cancel')}
-            </button>
-            <button type="button" className="btn-danger" disabled={busy} onClick={onDelete}>
-              {t('connections.delete')}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="conn-actions">
-          <button type="button" className="btn-soft" disabled={busy || !server.enabled} onClick={onRefresh}>
-            <RefreshCw aria-hidden="true" /> {t('connections.refresh')}
-          </button>
-          {server.oauth && (
-            <button type="button" className="btn-soft" disabled={busy} onClick={onSignIn}>
-              {t('connections.signIn')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-icon"
-            disabled={busy}
-            onClick={onEdit}
-            aria-label={t('connections.editOf', { name: server.name })}
-            title={t('connections.edit')}
-          >
-            <Pencil aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn-icon"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            aria-label={t('connections.deleteOf', { name: server.name })}
-            title={t('connections.delete')}
-          >
-            <Trash2 aria-hidden="true" />
-          </button>
-        </div>
+      {error && mode === null && (
+        <p className="error conn-error" role="alert">
+          {error}
+        </p>
       )}
+      {body}
     </li>
+  );
+}
+
+/** "Đăng nhập lại" for a token server: type a new token; a blank field keeps the stored one. */
+function RekeyForm({
+  server,
+  onDone,
+  onCancel,
+}: {
+  server: ServerInfo;
+  onDone: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [config, setConfig] = useState<ServerConfig | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = t('connections.rekeyTitle', { name: server.name });
+
+  useEffect(() => {
+    let active = true;
+    serverConfig(server.id)
+      .then((cfg) => {
+        if (active) setConfig(cfg);
+      })
+      .catch(() => {
+        if (active) setError(t('connections.loadFailed'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [server.id, t]);
+
+  const keys = [
+    ...Object.keys(config?.headers ?? {}).map((key) => ({ key, where: 'headers' as const })),
+    ...Object.keys(config?.env ?? {}).map((key) => ({ key, where: 'env' as const })),
+  ];
+
+  async function send(code?: string) {
+    if (!config) return;
+    setBusy(true);
+    setError(null);
+    const fill = (stored: Record<string, string> | undefined, where: 'headers' | 'env') =>
+      Object.fromEntries(Object.keys(stored ?? {}).map((key) => [key, values[`${where}:${key}`]?.trim() ?? '']));
+    try {
+      await updateServer(
+        {
+          id: server.id,
+          name: server.name,
+          transport: server.transport,
+          enabled: server.enabled,
+          default_level: server.default_level,
+          trust_annotations: server.trust_annotations,
+          config: { ...config, headers: fill(config.headers, 'headers'), env: fill(config.env, 'env') },
+        },
+        code,
+      );
+      await onDone();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      else setError(errorText(err, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!Object.values(values).some((v) => v.trim())) {
+      setError(t('connections.rekeyEmpty'));
+      return;
+    }
+    // Only a stdio server needs a code here: a new token at the same place never widens anything.
+    if (server.transport === 'stdio') setAsking(true);
+    else void send();
+  }
+
+  if (asking) {
+    return (
+      <TotpPrompt
+        title={title}
+        help={t('connections.totpStdio')}
+        confirmLabel={t('connections.save')}
+        busy={busy}
+        error={error}
+        onConfirm={(code) => void send(code)}
+        onCancel={() => {
+          setAsking(false);
+          setError(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <form className="conn-rekey" onSubmit={submit} aria-label={title}>
+      <p className="muted">{t('connections.rekeyHelp')}</p>
+      {keys.map(({ key, where }) => (
+        <label key={`${where}:${key}`}>
+          {key}
+          <input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={4096}
+            value={values[`${where}:${key}`] ?? ''}
+            onChange={(e) => setValues((v) => ({ ...v, [`${where}:${key}`]: e.target.value }))}
+          />
+        </label>
+      ))}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="conn-actions">
+        <button type="button" className="btn-soft" onClick={onCancel}>
+          {t('totp.cancel')}
+        </button>
+        <button type="submit" className="btn-primary" disabled={busy || !config}>
+          {t('connections.save')}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -415,7 +670,8 @@ function CatalogCard({
           ))}
           <label>
             {t('connections.id')}
-            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value)} />
+            <input value={id} pattern={ID_PATTERN} maxLength={24} onChange={(e) => setId(e.target.value.toLowerCase())} />
+            <small className="muted">{t('connections.idHint')}</small>
           </label>
           {entry.auth === 'oauth' && <p className="muted">{t('connections.oauthLater')}</p>}
           {error && (
@@ -551,8 +807,9 @@ function ServerForm({
             disabled={editing}
             pattern={ID_PATTERN}
             maxLength={24}
-            onChange={(e) => setId(e.target.value)}
+            onChange={(e) => setId(e.target.value.toLowerCase())}
           />
+          <small className="muted">{t('connections.idHint')}</small>
         </label>
         <label>
           {t('connections.name')}

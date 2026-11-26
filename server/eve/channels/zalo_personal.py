@@ -15,8 +15,10 @@ Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` 
 ``channel.zalo_personal.sidecar_secret``, a 5-minute window and replay rejection. Every body
 carries a random nonce, so equal bodies never share a signature.
 
-Safeguards agreed in N5: off unless both ``EVE_ZALO_PERSONAL_ENABLED`` and
-``EVE_ZALO_PERSONAL_ACCEPT_RISK`` are true; use a secondary account; the sidecar paces and caps
+Safeguards agreed in N5: off unless ``EVE_ZALO_PERSONAL_ENABLED`` is true (the sidecar is
+deployed) and the owner accepts the account-lock risk, either by ticking "I understand the risk"
+each time the channel is switched on in the web UI (round 6, D3) or once with
+``EVE_ZALO_PERSONAL_ACCEPT_RISK=true``; use a secondary account; the sidecar paces and caps
 outgoing messages and replies only to accounts that wrote in the last 24 hours; only private
 text is read; login data is stored encrypted.
 """
@@ -30,7 +32,7 @@ import re
 import secrets
 import time
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, ClassVar
 
 from eve.channels.base import (
     ChannelAdapter,
@@ -48,8 +50,8 @@ _QR = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]{16,200000}$")
 _REASON = re.compile(r"^[a-z0-9_]{1,40}$")
 
 DISABLED = (
-    "Zalo personal is off: set EVE_ZALO_PERSONAL_ENABLED=true and "
-    "EVE_ZALO_PERSONAL_ACCEPT_RISK=true (unofficial API, the account can be locked; "
+    "Zalo personal is off: deploy the zalo-personal sidecar and set "
+    "EVE_ZALO_PERSONAL_ENABLED=true (unofficial API, the account can be locked; "
     "use a secondary account)"
 )
 
@@ -67,11 +69,15 @@ class ZaloPersonalAdapter(ChannelAdapter):
     label = "Zalo cá nhân"
     max_text = 2000
     required_secrets = ("sidecar_secret",)
+    secret_labels: ClassVar[dict[str, str]] = {
+        "sidecar_secret": "Sidecar secret",  # nosec B105 - display label, not a secret
+    }
+    needs_risk_ack = True
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         settings = self._settings
-        self.available = settings.zalo_personal_enabled and settings.zalo_personal_accept_risk
+        self.available = settings.zalo_personal_enabled
         self.unavailable_reason = "" if self.available else DISABLED
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}

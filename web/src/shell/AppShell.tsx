@@ -20,7 +20,7 @@ import { JobsPage } from '../features/tasks/JobsPage';
 import { KanbanBoard } from '../features/tasks/KanbanBoard';
 import '../features/tasks/tasks.css';
 import { useInboxStream } from '../features/tasks/useInboxStream';
-import { ChannelsPanel } from '../features/channels/ChannelsPanel';
+import { ChannelsPage } from '../features/channels/ChannelsPage';
 import { ConnectionsPage } from '../features/mcp/ConnectionsPage';
 import { ToolsPage } from '../features/tools/ToolsPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
@@ -350,14 +350,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="projects/:projectId" element={<ProjectPage />} />
             <Route path="tools" element={<ToolsPage />} />
             <Route path="connections" element={<ConnectionsPage />} />
-            <Route
-              path="channels"
-              element={
-                <div className="page">
-                  <ChannelsPanel />
-                </div>
-              }
-            />
+            <Route path="channels" element={<ChannelsPage />} />
             <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />

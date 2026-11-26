@@ -88,13 +88,11 @@ def message(msg_id: str, text: str | None, sender: str = "u1") -> dict[str, Any]
     }
 
 
-def test_off_by_default_needs_both_flags(state: AppState) -> None:
+def test_off_by_default_until_the_sidecar_is_enabled(state: AppState) -> None:
     adapter = state.channels.adapter("zalo_personal")
     assert not adapter.available
-    half = state.settings.model_copy(update={"zalo_personal_enabled": True})
-    assert not ZaloPersonalAdapter(state.secrets, half).available
-    both = half.model_copy(update={"zalo_personal_accept_risk": True})
-    assert ZaloPersonalAdapter(state.secrets, both).available
+    on = state.settings.model_copy(update={"zalo_personal_enabled": True})
+    assert ZaloPersonalAdapter(state.secrets, on).available
     with pytest.raises(ValueError, match="zalo_personal_url"):
         Settings(zalo_personal_url="http://user@evil/x")
 

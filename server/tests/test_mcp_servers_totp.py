@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.auth import totp
+from eve.core.errors import NotFoundError
 from eve.mcp.external import SecretTokenStorage
 from eve.mcp.models import ToolSetting
 from eve.state import AppState
@@ -237,3 +238,120 @@ def test_invalid_port_counts_as_a_move() -> None:
 
     assert _origin("https://h.example:99999/mcp") is None
     assert _origin("https://H.example/mcp") == ("https", "h.example", None)
+
+
+def test_disconnect_switches_off_and_signs_out(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    assert api.post("/api/mcp/servers", json=http()).status_code == 201
+    state.secrets.set("mcp.own.oauth_tokens", '{"access_token": "x", "token_type": "Bearer"}')
+    assert SecretTokenStorage(state.secrets, "own").connected()
+    off = api.post("/api/mcp/servers/own/disconnect")
+    assert off.status_code == 200, off.text
+    assert off.json()["enabled"] is False
+    assert not SecretTokenStorage(state.secrets, "own").connected()
+    # The header token stays, so connecting again needs nothing typed in.
+    assert state.tooling.servers.stored_config("own").headers == {"Authorization": "tok-1"}
+    # A read-only http server comes back on without a code; the refresh failure is only shown.
+    on = api.post("/api/mcp/servers/own/connect")
+    assert on.status_code == 200, on.text
+    assert on.json()["enabled"] is True
+    assert calls == []
+    assert api.post("/api/mcp/servers/nope/disconnect").status_code == 404
+    assert api.post("/api/mcp/servers/nope/connect").status_code == 404
+
+
+def test_connecting_a_wide_server_again_needs_a_code(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    wide = http(default_level="full")
+    assert api.post("/api/mcp/servers", json={**wide, "code": "1"}).status_code == 201
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    assert calls == ["1"]
+    assert err(api.post("/api/mcp/servers/own/connect")) == "totp_required"
+    assert state.tooling.servers.view("own").enabled is False
+    assert api.post("/api/mcp/servers/own/connect", json={"code": "2"}).status_code == 200
+    assert calls == ["1", "2"]
+    # Already on: nothing to widen, no code asked.
+    assert api.post("/api/mcp/servers/own/connect").status_code == 200
+    assert calls == ["1", "2"]
+
+
+def test_connect_with_a_wrong_code_stays_off(api: TestClient, owner_secret: str) -> None:
+    assert (
+        api.post(
+            "/api/mcp/servers", json={**http(default_level="full"), "code": code(owner_secret)}
+        ).status_code
+        == 201
+    )
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    bad = api.post("/api/mcp/servers/own/connect", json={"code": "000000"})
+    assert err(bad) == "wrong_code"
+    assert api.get("/api/mcp/servers").json()[0]["enabled"] is False
+
+
+def test_connect_refuses_a_server_changed_after_the_decision(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review F1: an edit between the TOTP decision and the switch cannot ride along."""
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, _c, **_k: None)
+    assert api.post("/api/mcp/servers", json=http()).status_code == 201
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    servers = state.tooling.servers
+    real = servers.snapshot
+
+    def racing(server_id: str) -> Any:
+        seen = real(server_id)
+        # While the owner's "connect" is being decided, the stored server is widened (still off,
+        # so the edit itself needs no code).
+        widened = {**http(default_level="full"), "enabled": False}
+        widened["config"] = {**widened["config"], "headers": {"Authorization": ""}}
+        assert api.put("/api/mcp/servers/own", json=widened).status_code == 200
+        return seen
+
+    monkeypatch.setattr(servers, "snapshot", racing)
+    assert api.post("/api/mcp/servers/own/connect").status_code == 409
+    assert servers.view("own").enabled is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        http(trust_annotations=True),
+        {
+            "id": "own",
+            "name": "Own",
+            "transport": "stdio",
+            "default_level": "readonly",
+            "config": {"command": "demo-mcp"},
+        },
+    ],
+)
+def test_connecting_stdio_or_trusting_server_needs_a_code(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch, body: dict[str, Any]
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda _u, c, **_k: calls.append(c))
+    assert api.post("/api/mcp/servers", json={**body, "code": "1"}).status_code == 201
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    assert err(api.post("/api/mcp/servers/own/connect")) == "totp_required"
+    assert calls == ["1"]
+
+
+def test_disconnected_server_is_not_reopened(api: TestClient, state: AppState) -> None:
+    """Review F2/F3: refresh refuses, tool grants end, OAuth client info is dropped."""
+    assert api.post("/api/mcp/servers", json=http()).status_code == 201
+    state.secrets.set("mcp.own.oauth_client", '{"client_id": "c"}')
+    hub = state.tooling.hub
+    hub._grants[("chat-1", "m__own__run")] = time.monotonic() + 600
+    hub._grants[("chat-1", "m__own_2__run")] = time.monotonic() + 600
+    assert api.post("/api/mcp/servers/own/disconnect").status_code == 200
+    assert set(hub._grants) == {("chat-1", "m__own_2__run")}
+    refused = api.post("/api/mcp/servers/own/refresh")
+    assert (refused.status_code, err(refused)) == (409, "server_disabled")
+    with pytest.raises(NotFoundError):
+        state.secrets.get("mcp.own.oauth_client")

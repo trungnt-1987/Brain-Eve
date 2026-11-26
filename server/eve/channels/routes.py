@@ -45,7 +45,11 @@ class ChannelOut(BaseModel):
     unavailable_reason: str
     enabled: bool
     auto_webhook: bool
+    can_check: bool
+    needs_risk_ack: bool
+    secrets: list[str]
     missing_secrets: list[str]
+    webhook_set: bool | None
     owner_bound: bool
     owner_label: str | None
     pairing_active: bool
@@ -69,7 +73,17 @@ class PairingOut(BaseModel):
 
 
 class EnabledIn(BaseModel):
+    """``accept_risk``: the owner ticked "I understand the risk" (Zalo personal, round 6 D3)."""
+
     enabled: bool
+    accept_risk: bool = False
+
+
+class CheckOut(BaseModel):
+    """The platform account the stored token belongs to."""
+
+    channel: str
+    account: str
 
 
 # -- owner API -------------------------------------------------------------------------------
@@ -87,11 +101,17 @@ def get_channel(channel_id: str, state: StateDep, _: SessionDep) -> ChannelOut:
 
 @router.put("/api/channels/{channel_id}/enabled")
 def set_enabled(channel_id: str, body: EnabledIn, state: StateDep, info: SessionDep) -> ChannelOut:
-    return ChannelOut.of(state.channels.set_enabled(channel_id, body.enabled, actor=info.username))
+    return ChannelOut.of(
+        state.channels.set_enabled(
+            channel_id, body.enabled, actor=info.username, accept_risk=body.accept_risk
+        )
+    )
 
 
 @router.post("/api/channels/{channel_id}/pairing", status_code=201)
 def start_pairing(channel_id: str, state: StateDep, info: SessionDep) -> PairingOut:
+    """New one-time pairing code (10 minutes, single use). The owner chose no TOTP here (M11,
+    26/11): the signed-in session and CSRF guard it, and every pairing is audited."""
     code = state.channels.start_pairing(channel_id, actor=info.username)
     return PairingOut(channel=code.channel, code=code.code, expires_at=code.expires_at)
 
@@ -110,6 +130,19 @@ def rotate_path(channel_id: str, state: StateDep, info: SessionDep) -> ChannelOu
 async def register_webhook(channel_id: str, state: StateDep, info: SessionDep) -> ChannelOut:
     """Register the webhook with the platform (Telegram, Zalo Bot)."""
     return ChannelOut.of(await state.channels.register_webhook(channel_id, actor=info.username))
+
+
+@router.post("/api/channels/{channel_id}/check")
+async def check_token(channel_id: str, state: StateDep, info: SessionDep) -> CheckOut:
+    """Ask the platform which bot the stored token belongs to (Telegram, Zalo Bot)."""
+    account = await state.channels.check(channel_id, actor=info.username)
+    return CheckOut(channel=channel_id, account=account)
+
+
+@router.post("/api/channels/{channel_id}/test", status_code=204)
+async def send_test(channel_id: str, state: StateDep, info: SessionDep) -> None:
+    """Send a short test message to the paired owner account."""
+    await state.channels.send_test(channel_id, actor=info.username)
 
 
 @router.get("/api/channels/{channel_id}/session")

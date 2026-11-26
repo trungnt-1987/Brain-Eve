@@ -24,9 +24,15 @@
 .conn-desc { font-size: 0.9rem; }
 .conn-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.82rem; color: var(--muted); }
 .conn-chip { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); white-space: nowrap; }
+.conn-key { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); }
+.conn-key svg { width: 14px; height: 14px; }
 .conn-chip-warn { border-color: var(--warn); color: var(--warn); }
 
-.conn-status { margin-left: auto; font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.conn-badge { margin-left: auto; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.conn-id { font-size: 0.75rem; color: var(--muted); }
+.conn-rekey { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.conn-rekey label { display: grid; gap: 4px; font-size: 0.85rem; }
+.conn-status { font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
 .conn-ok { color: var(--ok); }
 .conn-idle, .conn-off { color: var(--muted); }
 .conn-signin { color: var(--warn); }
@@ -46,6 +52,16 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink);
 }
 .btn-icon:hover:not(:disabled) { border-color: var(--brand); }
+.btn-icon-danger { color: var(--err); }
+.btn-icon-danger:hover:not(:disabled) { border-color: var(--err); background: var(--err-soft); }
+/* Card actions: the main buttons may wrap, the edit/delete icons stay together at the right. */
+.conn-card-actions .btn-soft { min-width: 0; }
+.conn-more { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: -4px; }
+.conn-more-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
+.conn-more-btn:hover:not(:disabled) { color: var(--brand-strong); text-decoration: underline; }
+.conn-more-btn:disabled { opacity: 0.5; cursor: default; }
+.conn-more-btn svg { width: 14px; height: 14px; }
+.conn-icons { display: inline-flex; gap: 8px; margin-left: auto; flex: none; }
 .btn-icon:disabled { opacity: 0.55; cursor: not-allowed; }
 .conn-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--brand-strong); }
 .conn-confirm { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--err); border-radius: var(--r-sm); background: var(--err-soft); }

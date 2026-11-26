@@ -197,7 +197,7 @@ def test_telegram_register_webhook(state: AppState, recorder: Recorder) -> None:
 
 def test_telegram_send_errors(state: AppState, recorder: Recorder) -> None:
     adapter = state.channels.adapter("telegram")
-    with pytest.raises(ChannelError, match=r"eve secret set channel\.telegram\.bot_token"):
+    with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token is not set"):
         asyncio.run(adapter.send("1", "hi"))
     set_secrets(state, "telegram", bot_token="123:abc")
     recorder.handler = lambda _: httpx.Response(200, json={"ok": False})
@@ -408,13 +408,13 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
         state.channels.set_enabled("telegram", True, actor="t")
     assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
-        state.channels.set_enabled("zalo_personal", True, actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
+        state.channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    with pytest.raises(ChannelError, match="sidecar"):
         state.channels.start_pairing("zalo_personal", actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.login("zalo_personal", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
         asyncio.run(state.channels.session("telegram"))

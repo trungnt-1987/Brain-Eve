@@ -71,6 +71,8 @@ beforeEach(async () => {
     'POST /api/mcp/servers': () => jsonResponse(201, SERVER),
     'PUT /api/mcp/servers/n8n': () => jsonResponse(200, SERVER),
     'DELETE /api/mcp/servers/n8n': () => jsonResponse(204, null),
+    'POST /api/mcp/servers/n8n/disconnect': () => jsonResponse(200, { ...SERVER, enabled: false }),
+    'POST /api/mcp/servers/n8n/connect': () => jsonResponse(200, SERVER),
   });
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
@@ -122,8 +124,11 @@ describe('ConnectionsPage', () => {
     renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
     expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
-    expect(within(card).getByText('Authorization')).toBeInTheDocument();
-    expect(within(card).getByText('đã đặt')).toBeInTheDocument();
+    expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
+    expect(within(card).getByText('n8n')).toHaveClass('conn-id');
+    // The address and the tool count stay off the card (VM test feedback, 26/11).
+    expect(within(card).queryByText(/192\.168\.116\.20/)).toBeNull();
+    expect(within(card).queryByText(/^\d+ công cụ$/)).toBeNull();
     expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
     expect(screen.getByText('cần mã TOTP')).toBeInTheDocument();
@@ -215,5 +220,96 @@ describe('ConnectionsPage', () => {
     expect(within(ask).getByText(/xoá luôn token đã lưu/)).toBeInTheDocument();
     await user.click(within(ask).getByRole('button', { name: 'Xoá' }));
     await waitFor(() => expect(calls('DELETE /api/mcp/servers/n8n')).toHaveLength(1));
+  });
+
+  it('disconnects after an inline confirmation, then connects again', async () => {
+    const user = userEvent.setup();
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [SERVER]));
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false }]));
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    await user.click(within(card).getByRole('button', { name: 'Ngắt kết nối' }));
+    expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(0);
+    const ask = within(card).getByRole('group', { name: 'Xác nhận ngắt kết nối n8n nội bộ' });
+    expect(within(ask).getByText(/token và cấu hình vẫn giữ/)).toBeInTheDocument();
+    await user.click(within(ask).getByRole('button', { name: 'Ngắt kết nối' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/disconnect')).toHaveLength(1));
+    // A "safe" http server comes back on without a code.
+    await user.click(await within(card).findByRole('button', { name: 'Kết nối lại' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(1));
+    expect(body('POST /api/mcp/servers/n8n/connect')).toEqual({});
+  });
+
+  it('asks for a code before connecting a full server again', async () => {
+    const user = userEvent.setup();
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [{ ...SERVER, enabled: false, default_level: 'full' }]));
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    await user.click(within(card).getByRole('button', { name: 'Kết nối lại' }));
+    expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(0);
+    const totp = within(card).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '135790');
+    await user.click(within(totp).getByRole('button', { name: 'Kết nối lại' }));
+    await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(1));
+    expect(body('POST /api/mcp/servers/n8n/connect')).toEqual({ code: '135790' });
+  });
+
+  it('signs in again with a new token, keeping blank fields', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
+    const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
+    const input = await within(form).findByLabelText('Authorization');
+    expect(input).toHaveAttribute('type', 'password');
+    await user.click(within(form).getByRole('button', { name: 'Lưu' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent(/ít nhất một giá trị mới/);
+    await user.type(input, 'Bearer new-token');
+    await user.click(within(form).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(1));
+    expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({
+      id: 'n8n',
+      enabled: true,
+      default_level: 'safe',
+      config: { url: SERVER.url, headers: { Authorization: 'Bearer new-token' } },
+    });
+  });
+
+  it('signs an OAuth server in again through a new sign-in', async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    api.queue(
+      'GET /api/mcp/servers',
+      jsonResponse(200, [{ ...SERVER, header_keys: [], oauth: true, oauth_connected: true }]),
+    );
+    api.queue(
+      'POST /api/mcp/servers/n8n/oauth/start',
+      jsonResponse(200, { authorization_url: 'https://auth.example/authorize' }),
+    );
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    expect(within(card).queryByRole('button', { name: 'Đăng nhập' })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('https://auth.example/authorize', '_blank', 'noopener,noreferrer'));
+  });
+
+  it('asks for a code before giving a stdio server a new secret', async () => {
+    const user = userEvent.setup();
+    const stdio = { ...SERVER, transport: 'stdio' as const, url: null, command: 'npx', args: ['x'], header_keys: [], env_keys: ['API_KEY'] };
+    api.queue('GET /api/mcp/servers', jsonResponse(200, [stdio]));
+    api.queue('GET /api/mcp/servers/n8n/config', jsonResponse(200, { command: 'npx', args: ['x'], env: { API_KEY: '' } }));
+    renderPage();
+    const card = await screen.findByRole('listitem', { name: 'n8n nội bộ' });
+    await user.click(within(card).getByRole('button', { name: 'Đăng nhập lại' }));
+    const form = within(card).getByRole('form', { name: 'Đăng nhập lại n8n nội bộ' });
+    await user.type(await within(form).findByLabelText('API_KEY'), 'k-new');
+    await user.click(within(form).getByRole('button', { name: 'Lưu' }));
+    expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(0);
+    const totp = within(card).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '112233');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(1));
+    expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({ code: '112233', config: { env: { API_KEY: 'k-new' } } });
   });
 });
