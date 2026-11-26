@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -35,6 +36,8 @@ class NoteSummary(BaseModel):
     title: str
     folder: str
     tags: list[str]
+    #: When the file last changed on disk; only the list fills it ("recent notes", M9 PR3).
+    modified_at: datetime | None = None
 
 
 class NoteOut(NoteSummary):
@@ -99,7 +102,10 @@ def list_notes(
     """Every note, optionally in one top-level folder."""
     if folder is not None and (folder.startswith(".") or "/" in folder or ".." in folder):
         folder = None
-    return [_summary(n) for n in store.notes(folder)]
+    return [
+        _summary(n).model_copy(update={"modified_at": store.modified_at(n.path)})
+        for n in store.notes(folder)
+    ]
 
 
 @router.get("/notes/{path:path}")

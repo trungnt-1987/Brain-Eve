@@ -78,7 +78,7 @@ export async function openEnglish(page: Page): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem('eve.lang', 'en'));
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /i })).toBeVisible();
 }
 
 /**

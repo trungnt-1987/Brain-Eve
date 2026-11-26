@@ -333,7 +333,106 @@
     "show": "Hiện nội dung"
   },
   "overview": {
-    "lead": "Màn hình Tổng quan đầy đủ (nhắc hẹn hôm nay, việc cần xử lý, trạng thái chatbot và hệ thống) sẽ có ở bước tiếp theo. Anh có thể đi tới:"
+    "greet": {
+      "morning": "Chào buổi sáng, anh {{name}}",
+      "afternoon": "Chào buổi chiều, anh {{name}}",
+      "evening": "Chào buổi tối, anh {{name}}"
+    },
+    "ask": {
+      "label": "Hỏi nhanh Eve",
+      "placeholder": "Hỏi nhanh Eve… (Enter để mở Trò chuyện)",
+      "send": "Hỏi"
+    },
+    "strip": {
+      "count_one": "Eve có {{count}} việc nền đang bật",
+      "count_other": "Eve có {{count}} việc nền đang bật",
+      "next": "lần chạy kế tiếp: {{name}} lúc {{time}}"
+    },
+    "card": {
+      "todo": "Việc cần anh xử lý",
+      "reminders": "Nhắc hẹn hôm nay",
+      "bots": "Kết nối chatbot",
+      "system": "Tình trạng hệ thống",
+      "notes": "Ghi chú gần đây"
+    },
+    "more": {
+      "reminders": "Xem tất cả",
+      "bots": "Quản lý kênh",
+      "system": "Cài đặt",
+      "notes": "Mở Second Brain"
+    },
+    "open": "Mở",
+    "loadError": "Chưa tải được.",
+    "retry": "Thử lại",
+    "todo": {
+      "none": "Không có việc nào cần anh xử lý.",
+      "channel": "Kênh {{name}} cần xử lý",
+      "inbox_one": "{{count}} thông báo chưa đọc",
+      "inbox_other": "{{count}} thông báo chưa đọc",
+      "learning_one": "{{count}} đề xuất tự học chờ duyệt",
+      "learning_other": "{{count}} đề xuất tự học chờ duyệt",
+      "overdue_one": "{{count}} công việc quá hạn",
+      "overdue_other": "{{count}} công việc quá hạn",
+      "jobError_one": "{{count}} nhắc hẹn chạy lỗi lần gần nhất",
+      "jobError_other": "{{count}} nhắc hẹn chạy lỗi lần gần nhất"
+    },
+    "problem": {
+      "token": "Chưa nhập đủ token của kênh",
+      "owner": "Chưa ghép tài khoản chủ, Eve chưa biết anh là ai trên kênh này",
+      "webhook": "Chưa đăng ký webhook nên chưa nhận được tin",
+      "polling": "Không lấy được tin, {{count}} lần lỗi liên tiếp"
+    },
+    "reminders": {
+      "none": "Hôm nay không còn nhắc hẹn nào.",
+      "create": "Tạo nhắc hẹn",
+      "failed": "lỗi",
+      "done": "đã chạy"
+    },
+    "bots": {
+      "attention_one": "{{count}} cần xử lý",
+      "attention_other": "{{count}} cần xử lý",
+      "allGood": "Tất cả ổn",
+      "noneOn": "Chưa bật kênh nào",
+      "off": "Đang tắt",
+      "polling": "Eve tự lấy tin",
+      "webhook": "nhận qua webhook",
+      "lastMessage": "Hoạt động · {{how}} · tin cuối {{when}}",
+      "noMessage": "Hoạt động · {{how}} · chưa nhận tin nào",
+      "state": {
+        "ok": "hoạt động",
+        "attention": "cần xử lý",
+        "off": "đang tắt"
+      }
+    },
+    "system": {
+      "engine": "Engine AI mặc định",
+      "engineMissing": "Chưa có khoá hoặc chưa cấu hình, Eve chưa trả lời được",
+      "scheduler": "Lịch chạy nhắc hẹn",
+      "running": "Đang chạy",
+      "stopped": "Đã dừng",
+      "timezone": "Múi giờ {{tz}}",
+      "version": "Phiên bản"
+    },
+    "notes": {
+      "none": "Chưa có ghi chú nào."
+    },
+    "edit": {
+      "start": "Tuỳ chỉnh bố cục",
+      "done": "Xong",
+      "reset": "Khôi phục mặc định",
+      "help": "Kéo thẻ để đổi chỗ, hoặc dùng nút mũi tên. Nút phóng to đổi cỡ thẻ, nút con mắt ẩn thẻ. Bố cục lưu trên máy chủ, dùng chung mọi thiết bị (điện thoại tự xếp một cột).",
+      "hidden": "Thẻ đang ẩn:",
+      "noneHidden": "không có",
+      "shown": "Đã hiện thẻ {{card}}",
+      "hiddenOne": "Đã ẩn thẻ {{card}}",
+      "moved": "Đã đổi chỗ thẻ {{card}}",
+      "sized": "Thẻ {{card}} rộng {{span}}/12",
+      "earlier": "Đưa thẻ {{card}} lên trước",
+      "later": "Đưa thẻ {{card}} ra sau",
+      "size": "Đổi cỡ thẻ {{card}} (đang {{span}}/12)",
+      "hide": "Ẩn thẻ {{card}}",
+      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp."
+    }
   },
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",

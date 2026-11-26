@@ -16,6 +16,7 @@ import tempfile
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -176,6 +177,14 @@ class BrainStore:
             text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
             result.append(parse_note(rel, text))
         return result
+
+    def modified_at(self, rel: str) -> datetime | None:
+        """When a note file last changed on disk (for "recent notes"), or None if unreadable."""
+        try:
+            stamp = (self.root / rel).stat().st_mtime
+        except OSError:
+            return None
+        return datetime.fromtimestamp(stamp, tz=UTC)
 
     # ---------------------------------------------------------------- writes
     def write(

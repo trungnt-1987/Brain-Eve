@@ -24,6 +24,13 @@
   CSRF token mới. Thanh trên có nút Khoá và Ẩn nội dung; trang đăng nhập mới có logo và lời chào.
   Migration `0009_session_lock`; biến mới `EVE_SESSION_LOCK_MINUTES_DEFAULT`,
   `EVE_SESSION_QUICK_UNLOCK_DAYS`, `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES`.
+- Tổng quan (M9 PR3, EVE-089): lời chào theo buổi, ô "Hỏi nhanh Eve" (Enter mở Trò chuyện với câu
+  hỏi đã điền sẵn), dải việc nền đang bật và các thẻ Việc cần anh xử lý, Nhắc hẹn hôm nay, Kết nối
+  chatbot (viền đỏ khi có kênh cần xử lý), Tình trạng hệ thống, Ghi chú gần đây. "Tuỳ chỉnh bố cục"
+  cho kéo thả, đổi cỡ, ẩn/hiện thẻ; bố cục lưu trên máy chủ (`GET/PUT /api/auth/layout`, chỉ nhận
+  mã thẻ và cỡ đã biết), điện thoại xếp một cột. Trang tự làm mới mỗi phút bằng yêu cầu nền nên
+  không cản khoá phiên. Danh sách ghi chú có thêm `modified_at`; kênh có thêm `poll_failures` (số
+  lần lấy tin lỗi liên tiếp). Migration `0010_ui_layout`.
 - Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
   theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
   có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang

@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 
 import { ApiError } from '../api';
 import {
@@ -51,6 +52,27 @@ export function BrainPage() {
       active = false;
     };
   }, [t]);
+
+  // Deep link from the Overview's "recent notes": /brain?note=<path>.
+  const [params] = useSearchParams();
+  const linked = params.get('note');
+  useEffect(() => {
+    if (!linked) return;
+    let active = true;
+    readNote(linked)
+      .then((note) => {
+        if (!active) return;
+        setCurrent(note);
+        setDraft(note.body);
+        setTab('notes');
+      })
+      .catch(() => {
+        if (active) setMessage(t('brain.error.load'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [linked, t]);
 
   useEffect(() => {
     if (tab === 'graph') getGraph().then(setGraph).catch(() => setMessage(t('brain.error.load')));

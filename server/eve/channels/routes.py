@@ -59,6 +59,7 @@ class ChannelOut(BaseModel):
     received_count: int
     rejected_count: int
     last_received_at: datetime | None
+    poll_failures: int = 0
 
     @classmethod
     def of(cls, view: ChannelView) -> ChannelOut:

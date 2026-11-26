@@ -50,7 +50,7 @@ describe('App', () => {
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByText('Xin chào, trung')).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
 
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe('/api/auth/login');
@@ -94,10 +94,10 @@ describe('App', () => {
       jsonResponse(200, SESSION),
     );
     render(<App />);
-    expect(await screen.findByText('Xin chào, trung')).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
-    await waitFor(() => expect(screen.getByText('Hello, trung')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
   });

@@ -3,7 +3,7 @@
 import { Toolbox } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import {
   type ChatMessage,
@@ -41,12 +41,17 @@ const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 export function ChatPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [engine, setEngine] = useState('');
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState('');
+  // A question typed on the Overview arrives as the draft; the owner still presses Send.
+  const [draft, setDraft] = useState(() => {
+    const state = location.state as { draft?: unknown } | null;
+    return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
+  });
   const [pending, setPending] = useState<Pending | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +62,19 @@ export function ChatPage() {
   const socket = useRef<ChatSocket | null>(null);
   const activeRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
+  const composer = useRef<HTMLTextAreaElement | null>(null);
+
+  // A draft handed over from the Overview: put the cursor at its end and forget the hand-over,
+  // so a reload does not fill the box again.
+  useEffect(() => {
+    if (!(location.state as { draft?: unknown } | null)?.draft) return;
+    const box = composer.current;
+    if (box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     activeRef.current = activeId;
@@ -416,6 +434,7 @@ export function ChatPage() {
             {t('chat.input')}
           </label>
           <textarea
+            ref={composer}
             id="chat-input"
             rows={3}
             value={draft}

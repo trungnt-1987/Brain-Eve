@@ -23,6 +23,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from eve.auth import layout as ui_layout
 from eve.auth import passwords, totp
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
@@ -747,6 +748,23 @@ class AuthService:
         self._audit.record(
             "auth.lock_minutes", "success", actor=name, ip=ip, details={"minutes": minutes}
         )
+
+    def get_layout(self, user_id: int) -> ui_layout.UiLayout:
+        """The owner's saved screen layout (M9 PR3)."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            return ui_layout.load(user.ui_layout)
+
+    def set_layout(self, user_id: int, layout: ui_layout.UiLayout) -> ui_layout.UiLayout:
+        """Save the screen layout. Not a security setting, so it is not audited."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            user.ui_layout = ui_layout.dump(layout)
+        return layout
 
     def logout(self, session_id: str, *, actor: str | None = None, ip: str | None = None) -> None:
         """Revoke one session."""

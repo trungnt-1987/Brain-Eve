@@ -168,6 +168,8 @@ class ChannelView:
     received_count: int
     rejected_count: int
     last_received_at: datetime | None
+    #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
+    poll_failures: int = 0
 
 
 @dataclass
@@ -221,6 +223,8 @@ class ChannelService:
         self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
         self._dummy_token = secrets.token_urlsafe(24)
         self._tasks: set[asyncio.Task[None]] = set()
+        #: Live polling state per channel, so the Overview can show a channel that keeps failing.
+        self._poll_states: dict[str, PollState] = {}
 
     # -- management ---------------------------------------------------------------------------
 
@@ -283,6 +287,7 @@ class ChannelService:
             received_count=row.received_count,
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
+            poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
         )
 
     def all(self) -> list[ChannelView]:
@@ -573,6 +578,7 @@ class ChannelService:
             token = await asyncio.to_thread(self._poll_token, channel_id)
             if token is None:
                 state.mark = state.resume = None
+                state.failures = 0
                 return POLL_IDLE_SECONDS
             mark = hashlib.sha256(token.encode()).hexdigest()
             if state.mark != mark:
@@ -618,6 +624,7 @@ class ChannelService:
     async def poll_loop(self, channel_id: str) -> None:
         """Poll one channel until cancelled (started by the app for each pollable channel)."""
         state = PollState()
+        self._poll_states[channel_id] = state
         while True:
             try:
                 wait = await self.poll_once(channel_id, state)

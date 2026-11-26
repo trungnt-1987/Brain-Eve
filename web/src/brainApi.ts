@@ -8,6 +8,8 @@ export interface NoteSummary {
   title: string;
   folder: string;
   tags: string[];
+  /** When the file last changed (only in the list). */
+  modified_at?: string | null;
 }
 
 export interface Note extends NoteSummary {

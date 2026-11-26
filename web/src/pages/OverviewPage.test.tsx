@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../i18n';
+import { setCsrfToken } from '../api';
+import i18n from '../i18n';
+import { at, channel, job } from '../overview/fixtures';
+import { jsonResponse, routedFetch, SESSION } from '../test-utils';
+import { OverviewPage } from './OverviewPage';
+
+let fetchMock: ReturnType<typeof routedFetch>;
+
+function ChatProbe() {
+  const location = useLocation();
+  return <p>draft:{(location.state as { draft?: string } | null)?.draft}</p>;
+}
+
+beforeEach(async () => {
+  const now = new Date();
+  fetchMock = routedFetch({
+    'GET /api/auth/layout': () => jsonResponse(200, { version: 1, overview: null }),
+    'PUT /api/auth/layout': (init) => jsonResponse(200, JSON.parse(String(init?.body))),
+    'GET /api/jobs': () =>
+      jsonResponse(200, [
+        job('a', 'Đọc tin bảo mật', { last_run_at: at(0, 1, now) }),
+        job('b', 'Tóm tắt email', { action: 'prompt', next_run_at: at(23, 58, now) }),
+      ]),
+    'GET /api/jobs/meta': () =>
+      jsonResponse(200, { timezone: 'Asia/Ho_Chi_Minh', now: now.toISOString(), scheduler_running: true }),
+    'GET /api/kanban': () => jsonResponse(200, { backlog: [], todo: [], doing: [], done: [] }),
+    'GET /api/inbox/unread-count': () => jsonResponse(200, { count: 3 }),
+    'GET /api/learning/proposals': () => jsonResponse(200, []),
+    'GET /api/channels': () =>
+      jsonResponse(200, [
+        channel('telegram', 'Telegram'),
+        channel('zalo_bot', 'Zalo Bot', { poll_failures: 5 }),
+        channel('messenger', 'Messenger', { enabled: false }),
+      ]),
+    'GET /api/engines': () =>
+      jsonResponse(200, {
+        default: 'anthropic',
+        engines: [
+          {
+            id: 'anthropic',
+            label: 'Anthropic',
+            default_model: 'claude',
+            context_window: 1,
+            supports_tools: true,
+            offline: false,
+            configured: false,
+            note: null,
+          },
+        ],
+      }),
+    'GET /api/brain/notes': () =>
+      jsonResponse(200, [
+        { path: 'notes/vpn.md', title: 'SSL VPN FortiGate', folder: 'notes', tags: [], modified_at: now.toISOString() },
+      ]),
+    'GET /api/health': () => jsonResponse(200, { status: 'ok', version: '0.0.1' }),
+  });
+  vi.stubGlobal('fetch', fetchMock.fn);
+  setCsrfToken('tok');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/overview']}>
+      <Routes>
+        <Route path="/overview" element={<OverviewPage session={SESSION} />} />
+        <Route path="/chat" element={<ChatProbe />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const card = (name: string) => screen.getByRole('region', { name });
+
+describe('OverviewPage', () => {
+  it('shows what needs attention, reminders, chatbots and the system', async () => {
+    renderPage();
+    const todo = card('Việc cần anh xử lý');
+    expect(await within(todo).findByText('Kênh Zalo Bot cần xử lý')).toBeInTheDocument();
+    expect(within(todo).getByText('3 thông báo chưa đọc')).toBeInTheDocument();
+    const bots = card('Kết nối chatbot');
+    expect(within(bots).getByText('1 cần xử lý')).toBeInTheDocument();
+    expect(bots).toHaveClass('alarm');
+    expect(within(bots).getByText('Không lấy được tin, 5 lần lỗi liên tiếp')).toBeInTheDocument();
+    expect(within(card('Việc cần anh xử lý')).getByText('Không lấy được tin, 5 lần lỗi liên tiếp')).toBeInTheDocument();
+    expect(within(card('Nhắc hẹn hôm nay')).getByText('Đọc tin bảo mật')).toBeInTheDocument();
+    const system = card('Tình trạng hệ thống');
+    expect(await within(system).findByText('Eve One 0.0.1')).toBeInTheDocument();
+    expect(within(system).getByText(/Chưa có khoá/)).toBeInTheDocument();
+    expect(within(card('Ghi chú gần đây')).getByRole('link', { name: /^SSL VPN FortiGate/ })).toHaveAttribute(
+      'href',
+      '/brain?note=notes%2Fvpn.md',
+    );
+    expect(screen.getByRole('link', { name: /1 việc nền đang bật/ })).toBeInTheDocument();
+  });
+
+  it('refreshes in the background without counting as activity', async () => {
+    renderPage();
+    await screen.findByText('Eve One 0.0.1');
+    const unread = fetchMock.fn.mock.calls.find(([url]) => url === '/api/inbox/unread-count');
+    expect(new Headers(unread?.[1]?.headers).get('X-Eve-Background')).toBe('1');
+  });
+
+  it('hands a quick question to the chat as a draft', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Hỏi nhanh Eve'), 'Kiểm tra FortiGate{Enter}');
+    expect(await screen.findByText('draft:Kiểm tra FortiGate')).toBeInTheDocument();
+  });
+
+  it('reorders, resizes and hides cards and saves the layout on the server', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Eve One 0.0.1');
+    await user.click(screen.getByRole('button', { name: 'Tuỳ chỉnh bố cục' }));
+    await user.click(screen.getByRole('button', { name: 'Đưa thẻ Việc cần anh xử lý ra sau' }));
+    await user.click(screen.getByRole('button', { name: 'Đổi cỡ thẻ Kết nối chatbot (đang 7/12)' }));
+    await user.click(screen.getByRole('button', { name: 'Ẩn thẻ Ghi chú gần đây' }));
+    expect(screen.queryByRole('region', { name: 'Ghi chú gần đây' })).not.toBeInTheDocument();
+    await waitFor(
+      () => expect(fetchMock.fn.mock.calls.some(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT')).toBe(true),
+      { timeout: 2000 },
+    );
+    const put = fetchMock.fn.mock.calls.filter(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT').at(-1);
+    const body = JSON.parse(String(put?.[1]?.body)) as { overview: { id: string; span: number; hidden: boolean }[] };
+    expect(body.overview.map((c) => c.id)).toEqual(['reminders', 'todo', 'bots', 'system', 'notes']);
+    expect(body.overview.find((c) => c.id === 'bots')?.span).toBe(8);
+    expect(body.overview.find((c) => c.id === 'notes')?.hidden).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Ghi chú gần đây' }));
+    expect(screen.getByRole('region', { name: 'Ghi chú gần đây' })).toBeInTheDocument();
+  });
+
+  it('keeps the other cards when one source fails', async () => {
+    fetchMock.queue('GET /api/channels', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
+    renderPage();
+    expect(await within(card('Kết nối chatbot')).findByText('Chưa tải được.')).toBeInTheDocument();
+    expect(await screen.findByText('Eve One 0.0.1')).toBeInTheDocument();
+  });
+});

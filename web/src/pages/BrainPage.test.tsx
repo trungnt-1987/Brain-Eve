@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
@@ -60,7 +61,11 @@ describe('BrainPage', () => {
       return undefined;
     });
     const user = userEvent.setup();
-    render(<BrainPage />);
+    render(
+      <MemoryRouter>
+        <BrainPage />
+      </MemoryRouter>,
+    );
     await user.click(await screen.findByRole('button', { name: 'Ghi chú A' }));
     const editor = await screen.findByLabelText('Nội dung Markdown');
     expect(editor).toHaveValue('Nội dung [[b]]');
@@ -95,7 +100,11 @@ describe('BrainPage', () => {
       return undefined;
     });
     const user = userEvent.setup();
-    render(<BrainPage />);
+    render(
+      <MemoryRouter>
+        <BrainPage />
+      </MemoryRouter>,
+    );
     await user.type(await screen.findByLabelText('Tìm ghi chú (không cần dấu)'), 'ket qua{enter}');
     expect(await screen.findByText('…đoạn…')).toBeInTheDocument();
     expect(fetchMock.mock.calls.some((c) => String(c[0]) === '/api/brain/search?q=ket%20qua')).toBe(true);
@@ -126,7 +135,11 @@ describe('BrainPage', () => {
       return base(input, init);
     });
     const user = userEvent.setup();
-    render(<BrainPage />);
+    render(
+      <MemoryRouter>
+        <BrainPage />
+      </MemoryRouter>,
+    );
     const box = await screen.findByLabelText('Tìm ghi chú (không cần dấu)');
     expect(await screen.findByText('Ghi chú A')).toBeInTheDocument();
     await user.type(box, 'cu{enter}');
@@ -152,7 +165,11 @@ describe('BrainPage', () => {
         : undefined,
     );
     const user = userEvent.setup();
-    render(<BrainPage />);
+    render(
+      <MemoryRouter>
+        <BrainPage />
+      </MemoryRouter>,
+    );
     await user.click(await screen.findByRole('button', { name: 'Đồ thị' }));
     expect(await screen.findByRole('img', { name: 'graph' })).toBeInTheDocument();
     await user.click(screen.getByText('A'));
