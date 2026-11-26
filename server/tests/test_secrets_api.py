@@ -259,17 +259,14 @@ def test_config_can_accept_the_risk_once(state: AppState) -> None:
     assert event.details == {"accept_risk": "config"}
 
 
-def test_pairing_needs_a_code(api: TestClient, state: AppState, owner_secret: str) -> None:
-    url = "/api/channels/telegram/pairing"
-    missing = api.post(url)
-    assert (missing.status_code, err(missing)) == (400, "totp_required")
-    assert state.channels.get("telegram").pairing_active is False
-    assert api.post("/api/channels/nope/pairing", json={"code": "000000"}).status_code == 404
-    wrong = api.post(url, json={"code": "000000"})
-    assert err(wrong) == "wrong_code"
-    ok = api.post(url, json={"code": code(owner_secret)})
+def test_pairing_needs_only_the_session(api: TestClient, state: AppState) -> None:
+    """Owner decision 26/11: no TOTP for a pairing code; session + CSRF still guard it."""
+    assert api.post("/api/channels/nope/pairing").status_code == 404
+    ok = api.post("/api/channels/telegram/pairing")
     assert ok.status_code == 201
     assert len(ok.json()["code"]) == 8
+    assert state.channels.get("telegram").pairing_active is True
+    assert any(e.action == "channel.pair_start" for e in state.audit.recent(5))
 
 
 def test_check_is_rate_limited(api: TestClient, state: AppState) -> None:

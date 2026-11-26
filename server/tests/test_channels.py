@@ -16,7 +16,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve import __main__ as cli
-from eve.auth import totp
 from eve.channels.base import (
     ChannelError,
     ChannelSendError,
@@ -610,12 +609,7 @@ def test_owner_api(
     response = client.put("/api/channels/telegram/enabled", json={"enabled": True}, headers=headers)
     assert response.json()["enabled"] is True
     assert "123:abc" not in response.text
-    asked = client.post("/api/channels/telegram/pairing", headers=headers)
-    assert asked.json()["error"]["code"] == "totp_required"
-    totp_code = totp.current_code(owner_secret, time.time() + 30)
-    code = client.post(
-        "/api/channels/telegram/pairing", json={"code": totp_code}, headers=headers
-    ).json()
+    code = client.post("/api/channels/telegram/pairing", headers=headers).json()
     assert len(code["code"]) == 8
     assert client.get("/api/channels/telegram").json()["pairing_active"] is True
     old_path = client.get("/api/channels/telegram").json()["webhook_path"]

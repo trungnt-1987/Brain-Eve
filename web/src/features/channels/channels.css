@@ -84,3 +84,6 @@
 @media (max-width: 760px) { .ch-fields { grid-template-columns: minmax(0, 1fr); } }
 /* A tab with a single field keeps it full width (owner feedback 26/11). */
 .ch-fields > .ch-field:only-child { grid-column: 1 / -1; }
+/* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
+.ch-warn-text { font-size: 0.85rem; color: var(--warn); font-weight: 600; }
+.ch-adv .ch-hook { margin-top: 8px; }

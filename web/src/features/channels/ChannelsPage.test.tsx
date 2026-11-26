@@ -101,6 +101,7 @@ beforeEach(async () => {
     'POST /api/channels/telegram/pairing': () =>
       jsonResponse(201, { channel: 'telegram', code: 'K7M2QX9A', expires_at: '2026-11-26T06:10:00Z' }),
     'POST /api/channels/telegram/rotate-path': () => jsonResponse(200, BASE),
+    'POST /api/channels/telegram/webhook': () => jsonResponse(200, { ...BASE, webhook_set: true }),
     'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
     'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
   });
@@ -155,7 +156,8 @@ describe('ChannelsPage', () => {
     expect(token).toHaveValue('');
     expect(token).toHaveAttribute('placeholder', 'Đã lưu. Để trống nếu không đổi');
     expect(within(panel).getByText(/••••abcd/)).toBeInTheDocument();
-    expect(within(panel).getByText(BASE.webhook_url as string)).toBeInTheDocument();
+    // Telegram registers its webhook itself, so its address is not shown at all.
+    expect(within(panel).queryByText(BASE.webhook_url as string)).toBeNull();
     expect(within(panel).getByText('chưa đăng ký webhook')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Gửi test' })).toBeDisabled();
     // Arrow keys move between tabs and the choice is remembered.
@@ -168,7 +170,12 @@ describe('ChannelsPage', () => {
     expect(within(messenger).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');
-    expect(within(zalo).getByText(ZALO.webhook_path)).toBeInTheDocument();
+    // The sidecar path sits folded under Webhook (nâng cao).
+    const adv = within(zalo).getByText('Webhook (nâng cao)');
+    expect(adv.closest('details')).not.toHaveAttribute('open');
+    await user.click(adv);
+    expect(adv.closest('details')).toHaveAttribute('open');
+    expect(within(zalo).getByText(ZALO.webhook_path)).toBeVisible();
     expect(within(zalo).getByText(/chỉ dùng tài khoản Zalo phụ/)).toBeInTheDocument();
   });
 
@@ -185,8 +192,25 @@ describe('ChannelsPage', () => {
       values: { 'channel.telegram.bot_token': '123:new-token' },
       code: '123456',
     });
-    expect(await within(panel).findByText(/đăng ký lại webhook/)).toBeInTheDocument();
+    // A new bot token registers the webhook straight away.
+    await waitFor(() => expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(1));
+    expect(await within(panel).findByText('Đã lưu và bật kênh.')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('123:new-token')).toBeNull();
+  });
+
+  it('says so when the new bot token is saved but the webhook cannot be registered', async () => {
+    api.queue(
+      'POST /api/channels/telegram/webhook',
+      jsonResponse(400, { error: { code: 'channel_error', message: 'bad token' } }),
+    );
+    const { user, panel } = await openTab('Telegram');
+    await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
+    await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
+    const totp = within(panel).getByRole('form', TOTP_FORM);
+    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
+    expect(await within(panel).findByText(/chưa đăng ký được webhook/)).toBeInTheDocument();
+    expect(calls('PUT /api/secrets')).toHaveLength(1);
   });
 
   it('turns on without a code when nothing was typed and every token is saved', async () => {
@@ -194,6 +218,8 @@ describe('ChannelsPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
     await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
     expect(calls('PUT /api/secrets')).toHaveLength(0);
+    // The webhook was still missing, so turning on registers it too.
+    await waitFor(() => expect(calls('POST /api/channels/telegram/webhook')).toHaveLength(1));
   });
 
   it('removes a saved token after a TOTP code and shows a wrong code in the prompt', async () => {
@@ -233,13 +259,11 @@ describe('ChannelsPage', () => {
     expect(within(panel).getByText(/chưa ghép tài khoản chủ/)).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Kiểm tra token' }));
     expect(await within(panel).findByText('Token đúng, bot: @eve_bot')).toBeInTheDocument();
+    // No TOTP for a pairing code (owner decision 26/11): one click shows it.
     await user.click(within(panel).getByRole('button', { name: 'Lấy mã ghép' }));
-    expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(0);
-    const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '246810');
-    await user.click(within(totp).getByRole('button', { name: 'Lấy mã ghép' }));
     expect(await within(panel).findByText('/pair K7M2QX9A')).toBeInTheDocument();
-    expect(body('POST /api/channels/telegram/pairing')).toEqual({ code: '246810' });
+    expect(calls('POST /api/channels/telegram/pairing')).toHaveLength(1);
+    expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull();
     await user.click(within(panel).getByRole('button', { name: 'Đổi đường dẫn' }));
     expect(calls('POST /api/channels/telegram/rotate-path')).toHaveLength(0);
     const ask = within(panel).getByRole('group', { name: 'Đổi đường dẫn' });

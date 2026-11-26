@@ -18,9 +18,8 @@ from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep, StateDep
 from eve.channels.base import ascii_int
 from eve.channels.service import ChannelView
@@ -80,10 +79,6 @@ class EnabledIn(BaseModel):
     accept_risk: bool = False
 
 
-class CodeIn(BaseModel):
-    code: str | None = Field(default=None, max_length=16)
-
-
 class CheckOut(BaseModel):
     """The platform account the stored token belongs to."""
 
@@ -114,17 +109,9 @@ def set_enabled(channel_id: str, body: EnabledIn, state: StateDep, info: Session
 
 
 @router.post("/api/channels/{channel_id}/pairing", status_code=201)
-def start_pairing(
-    channel_id: str,
-    request: Request,
-    state: StateDep,
-    info: SessionDep,
-    body: CodeIn | None = None,
-) -> PairingOut:
-    """New pairing code. Needs a fresh TOTP code: whoever pairs becomes the channel's owner and
-    keeps talking to Eve after the web session ends (EVE-105 review, N2)."""
-    state.channels.adapter(channel_id)  # 404 before asking for a code
-    confirm_with_totp(state, request, info.user_id, body.code if body else None)
+def start_pairing(channel_id: str, state: StateDep, info: SessionDep) -> PairingOut:
+    """New one-time pairing code (10 minutes, single use). The owner chose no TOTP here (M11,
+    26/11): the signed-in session and CSRF guard it, and every pairing is audited."""
     code = state.channels.start_pairing(channel_id, actor=info.username)
     return PairingOut(channel=code.channel, code=code.code, expires_at=code.expires_at)
 

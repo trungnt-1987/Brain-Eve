@@ -260,7 +260,7 @@ export function ChannelsPage() {
   );
 }
 
-type Mode = "save" | "remove" | "pair" | "unpair" | "rotate" | "risk" | null;
+type Mode = "save" | "remove" | "unpair" | "rotate" | "risk" | null;
 
 function ChannelPanel({
   channel: ch,
@@ -324,9 +324,17 @@ function ChannelPanel({
       return;
     }
     void run(
-      () => setChannelEnabled(ch.id, on),
+      () => (on ? turnOn() : setChannelEnabled(ch.id, false)),
       on ? undefined : t("channels.turnedOff"),
     );
+  }
+
+  // Turning a bot channel on also registers its webhook when that is still missing, so the
+  // owner never needs a separate step; a failure leaves the "not registered" line in view.
+  async function turnOn() {
+    await setChannelEnabled(ch.id, true);
+    if (ch.auto_webhook && !ch.webhook_set && ch.webhook_url && botToken?.set)
+      await registerWebhook(ch.id).catch(() => undefined);
   }
 
   function save() {
@@ -345,8 +353,7 @@ function ChannelPanel({
       setMode("save");
       return;
     }
-    if (saveTurnsOn)
-      void run(() => setChannelEnabled(ch.id, true), t("channels.turnedOn"));
+    if (saveTurnsOn) void run(turnOn, t("channels.turnedOn"));
     else setNotice(t("channels.nothingToSave"));
   }
 
@@ -354,15 +361,25 @@ function ChannelPanel({
     const tokenChanged =
       ch.auto_webhook &&
       Object.keys(typed).some((n) => n.endsWith(".bot_token"));
+    // A new bot token forgets the old webhook secret, so register again straight away when
+    // Eve has a public address: the owner no longer needs a separate step (owner feedback 26/11).
+    let hookFailed = false;
     const ok = await run(async () => {
       await setSecrets(typed, code);
       setValues({});
       setShown({});
       if (saveTurnsOn) await setChannelEnabled(ch.id, true);
+      if (tokenChanged && ch.webhook_url) {
+        try {
+          await registerWebhook(ch.id);
+        } catch {
+          hookFailed = true;
+        }
+      }
     });
     if (ok)
       setNotice(
-        tokenChanged
+        tokenChanged && (hookFailed || !ch.webhook_url)
           ? t("channels.tokenChanged")
           : saveTurnsOn
             ? t("channels.turnedOn")
@@ -390,11 +407,13 @@ function ChannelPanel({
     line = (
       <>
         {t("channels.line.ok", { owner: ch.owner_label ?? "✓" })}{" "}
-        <span className="muted">
-          {t("channels.stats", {
+        <span
+          className="muted"
+          title={t("channels.stats", {
             received: ch.received_count,
             rejected: ch.rejected_count,
-          })}{" "}
+          })}
+        >
           ·{" "}
           {ch.last_received_at
             ? t("channels.lastAt", {
@@ -613,76 +632,99 @@ function ChannelPanel({
               })}
             </div>
 
-            <div className="ch-hook">
-              <span className="ch-field-label">
-                {internal
-                  ? t("channels.webhookPath")
-                  : t("channels.webhookUrl")}
-              </span>
-              {where ? (
-                <p className="conn-where">
-                  <code>{where}</code>
-                  <button
-                    type="button"
-                    className="btn-icon"
-                    onClick={() => void copyUrl()}
-                    aria-label={
-                      copied ? t("channels.copied") : t("channels.copy")
-                    }
-                    title={copied ? t("channels.copied") : t("channels.copy")}
-                  >
-                    {copied ? (
-                      <Check aria-hidden="true" />
-                    ) : (
-                      <Copy aria-hidden="true" />
-                    )}
-                  </button>
-                </p>
-              ) : (
-                <p className="muted conn-sub">{t("channels.err.publicUrl")}</p>
-              )}
+            {/* Only what needs the owner stays in view; the address and path tools sit under
+                "Webhook (nâng cao)" (owner feedback 26/11). */}
+            {!ch.webhook_url && !internal && (
+              <p className="muted conn-sub">{t("channels.err.publicUrl")}</p>
+            )}
+            {ch.auto_webhook && ch.webhook_url && !ch.webhook_set && (
               <div className="conn-more">
-                {ch.auto_webhook ? (
-                  <span className={ch.webhook_set ? "conn-set" : "muted"}>
-                    {ch.webhook_set
-                      ? t("channels.webhookSet")
-                      : t("channels.webhookNotSet")}
-                  </span>
-                ) : (
-                  where && (
-                    <span className="muted">
+                <span className="ch-warn-text">
+                  {t("channels.webhookNotSet")}
+                </span>
+                <button
+                  type="button"
+                  className="conn-more-btn"
+                  disabled={busy || !botToken?.set}
+                  onClick={() =>
+                    void run(
+                      () => registerWebhook(ch.id),
+                      t("channels.webhookDone", { label: ch.label }),
+                    )
+                  }
+                >
+                  {t("channels.webhook")}
+                </button>
+              </div>
+            )}
+            <details className="ch-guide ch-adv">
+              <summary>{t("channels.webhookAdv")}</summary>
+              <div className="ch-hook">
+                {!ch.auto_webhook && where && (
+                  <>
+                    <span className="ch-field-label">
+                      {internal
+                        ? t("channels.webhookPath")
+                        : t("channels.webhookUrl")}
+                    </span>
+                    <p className="conn-where">
+                      <code>{where}</code>
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        onClick={() => void copyUrl()}
+                        aria-label={
+                          copied ? t("channels.copied") : t("channels.copy")
+                        }
+                        title={
+                          copied ? t("channels.copied") : t("channels.copy")
+                        }
+                      >
+                        {copied ? (
+                          <Check aria-hidden="true" />
+                        ) : (
+                          <Copy aria-hidden="true" />
+                        )}
+                      </button>
+                    </p>
+                    <span className="muted ch-hint">
                       {internal
                         ? t("channels.webhookSidecar")
                         : t("channels.webhookManual")}
                     </span>
-                  )
+                  </>
                 )}
-                {ch.auto_webhook && (
+                <div className="conn-more">
+                  {ch.auto_webhook && ch.webhook_set && (
+                    <span className="conn-set">{t("channels.webhookSet")}</span>
+                  )}
+                  {ch.auto_webhook && ch.webhook_set && (
+                    <button
+                      type="button"
+                      className="conn-more-btn"
+                      disabled={busy || !ch.webhook_url || !botToken?.set}
+                      onClick={() =>
+                        void run(
+                          () => registerWebhook(ch.id),
+                          t("channels.webhookDone", { label: ch.label }),
+                        )
+                      }
+                    >
+                      {t("channels.webhookAgain")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="conn-more-btn"
-                    disabled={busy || !ch.webhook_url || !botToken?.set}
-                    onClick={() =>
-                      void run(
-                        () => registerWebhook(ch.id),
-                        t("channels.webhookDone", { label: ch.label }),
-                      )
-                    }
+                    disabled={busy}
+                    onClick={() => setMode("rotate")}
                   >
-                    {t("channels.webhook")}
+                    <RefreshCw aria-hidden="true" /> {t("channels.rotate")}
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="conn-more-btn"
-                  disabled={busy}
-                  onClick={() => setMode("rotate")}
-                >
-                  <RefreshCw aria-hidden="true" /> {t("channels.rotate")}
-                </button>
+                </div>
+                {mode === "rotate" && confirmBox("rotate")}
               </div>
-              {mode === "rotate" && confirmBox("rotate")}
-            </div>
+            </details>
 
             {ch.id === "zalo_personal" && (
               <ZaloSession channelId={ch.id} enabled={ch.enabled} />
@@ -715,36 +757,19 @@ function ChannelPanel({
                 <button
                   type="button"
                   className="btn-soft"
-                  disabled={busy || mode === "pair" || !ch.enabled}
+                  disabled={busy || !ch.enabled}
                   title={ch.enabled ? undefined : t("channels.pairOff")}
-                  onClick={() => {
-                    setError(null);
-                    setMode("pair");
-                  }}
+                  onClick={() =>
+                    void run(async () => {
+                      setPairing(await startPairing(ch.id));
+                    })
+                  }
                 >
                   {t("channels.pair")}
                 </button>
               </div>
             )}
             {mode === "unpair" && confirmBox("unpair")}
-            {mode === "pair" && (
-              <TotpPrompt
-                title={t("channels.totpPair", { label: ch.label })}
-                help={t("channels.totpPairHelp")}
-                confirmLabel={t("channels.pair")}
-                busy={busy}
-                error={error}
-                onConfirm={(code) =>
-                  void run(async () => {
-                    setPairing(await startPairing(ch.id, code));
-                  })
-                }
-                onCancel={() => {
-                  setMode(null);
-                  setError(null);
-                }}
-              />
-            )}
             {pairing && (
               <div className="ch-pair" role="status">
                 <p>{t("channels.pairHint")}</p>
@@ -802,7 +827,7 @@ function ChannelPanel({
               {notice}
             </p>
           )}
-          {error && !["pair", "save", "remove"].includes(mode ?? "") && (
+          {error && !["save", "remove"].includes(mode ?? "") && (
             <p className="error conn-error" role="alert">
               {error}
             </p>

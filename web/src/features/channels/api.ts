@@ -51,9 +51,9 @@ export function checkChannel(id: string): Promise<{ channel: string; account: st
   return request<{ channel: string; account: string }>('POST', `${base(id)}/check`);
 }
 
-/** Needs a fresh TOTP code: whoever pairs becomes the channel's owner (missing: totp_required). */
-export function startPairing(id: string, code?: string): Promise<PairingCode> {
-  return request<PairingCode>('POST', `${base(id)}/pairing`, { code });
+/** One-time /pair code, 10 minutes. No TOTP here (owner decision, M11 26/11). */
+export function startPairing(id: string): Promise<PairingCode> {
+  return request<PairingCode>('POST', `${base(id)}/pairing`);
 }
 
 /** "Gửi test": a short message to the paired owner account (channel on and paired). */

@@ -58,9 +58,12 @@
   nên giao diện không đụng được bí mật nội bộ (ví dụ webhook secret Eve tự sinh). Giá trị có ký
   tự xuống dòng hoặc ký tự điều khiển bị từ chối, tối đa 4096 ký tự. Đổi bot token thì Eve bỏ
   webhook secret của bot cũ, nên bot cũ không gửi tin vào được nữa cho tới khi đăng ký lại.
-- Lấy mã ghép chủ trên giao diện cần mã TOTP mới (rà soát EVE-105, N2): người cầm được phiên đăng
-  nhập không thể ghép tài khoản của họ làm chủ kênh rồi nói chuyện với Eve sau khi phiên hết.
-  Lệnh CLI `eve channel pair` không đổi. Nút Kiểm tra token tối đa 6 lần mỗi phút cho mỗi kênh.
+- Lấy mã ghép chủ trên giao diện không cần TOTP (anh Trung chọn 26/11): phiên đăng nhập và CSRF
+  bảo vệ, mã dùng một lần trong 10 phút, mỗi lần lấy mã và ghép đều ghi nhật ký. Lệnh CLI
+  `eve channel pair` không đổi. Nút Kiểm tra token tối đa 6 lần mỗi phút cho mỗi kênh.
+- Màn Kênh nhắn tin chỉ hiện những gì cần thao tác: địa chỉ webhook, đổi đường dẫn và đăng ký lại
+  nằm trong mục "Webhook (nâng cao)" thu gọn; Telegram và Zalo Bot tự đăng ký webhook khi lưu
+  token mới hoặc bật kênh, chỉ hiện dòng "chưa đăng ký webhook" khi việc này chưa xong.
 - Zalo cá nhân (vòng 6, D3): kênh có thể dùng khi máy chủ có sidecar và
   `EVE_ZALO_PERSONAL_ENABLED=true`; mỗi lần bật kênh anh phải đánh dấu "Tôi hiểu rủi ro" trên
   giao diện (hoặc `eve channel enable zalo_personal --accept-risk`), không cần TOTP. Nhật ký ghi

@@ -79,3 +79,13 @@ Anh Trung yêu cầu bố cục dạng tab như ma_nguon-mau (mỗi kênh một 
 Rà soát độc lập: không có phát hiện mức Cao/Trung bình. F1 (Thấp: lỗi lưu trữ giữa chừng có
 thể ghi dở) đã sửa bằng một giao dịch; F2 (thiếu audit khi gửi thử thất bại) đã sửa; F3 (thiếu
 test CSRF, mã sai, dùng lại mã, quá 8 mục) đã bổ sung.
+
+## Bổ sung 26/11 (chiều): ẩn bớt thông tin, bỏ TOTP khi lấy mã ghép
+
+| Thay đổi | Đánh giá |
+|---|---|
+| Lấy mã ghép không cần TOTP (anh Trung chọn trên thẻ quyết định, thay cho N2 ở trên) | Rủi ro còn lại được chấp nhận: người cầm phiên đăng nhập có thể ghép tài khoản của họ làm chủ kênh. Giảm thiểu: phiên + CSRF, mã một lần hết hạn sau 10 phút (sai mã bị giới hạn số lần), nhật ký `channel.pair_start` và `channel.pair`; dòng trạng thái và thẻ kênh luôn hiện tài khoản đã ghép để anh thấy ngay nếu bị đổi |
+| Webhook (nâng cao) thu gọn; Telegram/Zalo Bot tự đăng ký webhook khi lưu token mới hoặc bật kênh | Không đổi API hay quyền: vẫn là `POST /api/channels/{id}/webhook` (phiên + CSRF) gọi sau khi lưu hoặc bật thành công; lỗi đăng ký không làm mất token đã lưu, giao diện báo và giữ nút Đăng ký webhook |
+| Số tin nhận/từ chối chuyển vào chú thích khi rê chuột | Chỉ là hiển thị |
+
+Kiểm thử: pytest kênh và secrets 73/73, vitest 101/101, tsc/eslint sạch, Playwright 21/21.
