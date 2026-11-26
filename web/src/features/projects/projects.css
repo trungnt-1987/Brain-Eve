@@ -153,12 +153,19 @@
   padding: 0; display: flex; flex-direction: column; min-width: 0;
   position: sticky; top: 12px; max-height: calc(100vh - 120px); overflow: hidden;
 }
-.proj-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); flex: none; }
+/* Six equal tabs in one row, icon above the label, so none is pushed out of sight. A label that
+   does not fit wraps under its icon instead of moving the tab to a second row. */
+.proj-tabs {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  padding: 6px 6px 0; border-bottom: 1px solid var(--line); flex: none;
+}
 .proj-tabpanel { overflow: auto; min-height: 0; flex: 1; }
 .proj-tabs button {
-  background: transparent; color: var(--muted); padding: 8px 10px; border-radius: var(--r-sm) var(--r-sm) 0 0;
-  font-size: 0.85rem; border-bottom: 2px solid transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-width: 0;
+  background: transparent; color: var(--muted); padding: 6px 2px 7px; border-radius: var(--r-sm) var(--r-sm) 0 0;
+  font-size: 0.78rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; border-bottom: 2px solid transparent;
 }
+.proj-tabs button svg { width: 18px; height: 18px; }
 .proj-tabs button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
 .proj-pane { display: grid; gap: 12px; padding: 16px; }
 .proj-pane > p { margin: 0; }
@@ -220,5 +227,5 @@
 @media (max-width: 560px) {
   .proj-chat { padding: 12px; }
   .proj-chat-title { order: 3; flex-basis: 100%; white-space: normal; }
-  .proj-tabs button { padding: 8px 8px; }
+  .proj-tabs button { font-size: 0.74rem; }
 }
