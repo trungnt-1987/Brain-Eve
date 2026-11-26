@@ -268,7 +268,7 @@ function ServerCard({
           </div>
         </div>
       ) : (
-        <div className="conn-actions">
+        <div className="conn-actions conn-card-actions">
           <button type="button" className="btn-soft" disabled={busy || !server.enabled} onClick={onRefresh}>
             <RefreshCw aria-hidden="true" /> {t('connections.refresh')}
           </button>
@@ -277,26 +277,29 @@ function ServerCard({
               {t('connections.signIn')}
             </button>
           )}
-          <button
-            type="button"
-            className="btn-icon"
-            disabled={busy}
-            onClick={onEdit}
-            aria-label={t('connections.editOf', { name: server.name })}
-            title={t('connections.edit')}
-          >
-            <Pencil aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn-icon"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            aria-label={t('connections.deleteOf', { name: server.name })}
-            title={t('connections.delete')}
-          >
-            <Trash2 aria-hidden="true" />
-          </button>
+          {/* Edit and delete stay together on one row (VM test feedback, 26/11). */}
+          <span className="conn-icons">
+            <button
+              type="button"
+              className="btn-icon"
+              disabled={busy}
+              onClick={onEdit}
+              aria-label={t('connections.editOf', { name: server.name })}
+              title={t('connections.edit')}
+            >
+              <Pencil aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn-icon btn-icon-danger"
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+              aria-label={t('connections.deleteOf', { name: server.name })}
+              title={t('connections.delete')}
+            >
+              <Trash2 aria-hidden="true" />
+            </button>
+          </span>
         </div>
       )}
     </li>

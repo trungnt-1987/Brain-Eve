@@ -46,6 +46,11 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink);
 }
 .btn-icon:hover:not(:disabled) { border-color: var(--brand); }
+.btn-icon-danger { color: var(--err); }
+.btn-icon-danger:hover:not(:disabled) { border-color: var(--err); background: var(--err-soft); }
+/* Card actions: the main buttons may wrap, the edit/delete icons stay together at the right. */
+.conn-card-actions .btn-soft { min-width: 0; }
+.conn-icons { display: inline-flex; gap: 8px; margin-left: auto; flex: none; }
 .btn-icon:disabled { opacity: 0.55; cursor: not-allowed; }
 .conn-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--brand-strong); }
 .conn-confirm { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--err); border-radius: var(--r-sm); background: var(--err-soft); }
