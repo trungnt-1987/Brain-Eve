@@ -42,9 +42,9 @@ class MessengerAdapter(ChannelAdapter):
     max_text = 2000
     required_secrets = ("page_token", "app_secret", "verify_token")
     secret_labels: ClassVar[dict[str, str]] = {
-        "page_token": "Page access token",
-        "app_secret": "App secret",
-        "verify_token": "Verify token",
+        "page_token": "Page access token",  # nosec B105 - display label, not a secret
+        "app_secret": "App secret",  # nosec B105 - display label, not a secret
+        "verify_token": "Verify token",  # nosec B105 - display label, not a secret
     }
 
     def verify(self, body: bytes, headers: Mapping[str, str], now: float) -> bool:

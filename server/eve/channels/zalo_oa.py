@@ -56,10 +56,10 @@ class ZaloOaAdapter(ChannelAdapter):
     required_secrets = ("app_id", "app_secret", "oa_secret_key", "access_token", "refresh_token")
     secret_labels: ClassVar[dict[str, str]] = {
         "app_id": "App ID",
-        "app_secret": "App secret",
-        "oa_secret_key": "OA secret key",
-        "access_token": "Access token",
-        "refresh_token": "Refresh token",
+        "app_secret": "App secret",  # nosec B105 - display label, not a secret
+        "oa_secret_key": "OA secret key",  # nosec B105 - display label, not a secret
+        "access_token": "Access token",  # nosec B105 - display label, not a secret
+        "refresh_token": "Refresh token",  # nosec B105 - display label, not a secret
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

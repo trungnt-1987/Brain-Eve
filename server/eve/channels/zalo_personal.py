@@ -69,7 +69,9 @@ class ZaloPersonalAdapter(ChannelAdapter):
     label = "Zalo cá nhân"
     max_text = 2000
     required_secrets = ("sidecar_secret",)
-    secret_labels: ClassVar[dict[str, str]] = {"sidecar_secret": "Sidecar secret"}
+    secret_labels: ClassVar[dict[str, str]] = {
+        "sidecar_secret": "Sidecar secret",  # nosec B105 - display label, not a secret
+    }
     needs_risk_ack = True
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

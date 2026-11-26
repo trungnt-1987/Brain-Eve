@@ -31,7 +31,9 @@ class TelegramAdapter(ChannelAdapter):
     label = "Telegram"
     max_text = 4096
     required_secrets = ("bot_token",)
-    secret_labels: ClassVar[dict[str, str]] = {"bot_token": "Bot token"}
+    secret_labels: ClassVar[dict[str, str]] = {
+        "bot_token": "Bot token",  # nosec B105 - display label, not a secret
+    }
     auto_webhook = True
     can_check = True
 
