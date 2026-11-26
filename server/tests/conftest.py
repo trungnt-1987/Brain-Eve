@@ -31,7 +31,13 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("EVE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("EVE_ENV", "test")
     get_settings.cache_clear()
-    return Settings(data_dir=tmp_path / "data", env="test", login_rate_limit_per_minute=50)
+    # No background polling in tests: a test that needs it turns it on and calls poll_once.
+    return Settings(
+        data_dir=tmp_path / "data",
+        env="test",
+        login_rate_limit_per_minute=50,
+        channel_polling=False,
+    )
 
 
 @pytest.fixture

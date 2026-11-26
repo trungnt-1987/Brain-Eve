@@ -197,9 +197,6 @@ export function ChannelsPage() {
     }
   }
 
-  const noPublicUrl = (channels ?? []).some(
-    (c) => c.available && c.id !== "zalo_personal" && c.webhook_url === null,
-  );
   const shown = (channels ?? []).find((c) => c.id === current);
 
   return (
@@ -210,7 +207,6 @@ export function ChannelsPage() {
           {error}
         </p>
       )}
-      {noPublicUrl && <p className="conn-warn">{t("channels.noPublicUrl")}</p>}
       <div className="ch-tabs" role="tablist" aria-label={t("channels.title")}>
         {(channels ?? []).map((ch, index) => {
           const Icon = ICONS[ch.id] ?? MessageCircle;
@@ -498,6 +494,10 @@ function ChannelPanel({
       {ch.id === "zalo_personal" && (
         <p className="conn-warn">{t("channels.zalo.warn")}</p>
       )}
+      {/* Telegram and Zalo Bot poll without a public address; the others need one. */}
+      {ch.available && !ch.polling && !ch.webhook_url && !internal && (
+        <p className="conn-warn">{t("channels.noPublicUrl")}</p>
+      )}
 
       {mode === "risk" && (
         <div
@@ -692,7 +692,10 @@ function ChannelPanel({
             {/* Only what needs the owner stays in view; the address and path tools sit under
                 "Webhook (nâng cao)" (owner feedback 26/11). */}
             {/* A missing public address is said once, in the banner above the tabs. */}
-            {ch.auto_webhook && ch.webhook_url && !ch.webhook_set && (
+            {ch.auto_webhook &&
+              !ch.polling &&
+              ch.webhook_url &&
+              !ch.webhook_set && (
               <div className="conn-more">
                 <span className="ch-warn-text">
                   {t("channels.webhookNotSet")}

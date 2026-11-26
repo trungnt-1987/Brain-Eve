@@ -97,6 +97,8 @@ PAIR_TTL = timedelta(minutes=10)
 PAIR_MAX_ATTEMPTS = 5  # wrong codes per sender; then that sender is ignored
 PAIR_MAX_SENDERS = 1_000
 MAX_PENDING = 20  # queued messages per channel; more are dropped (stranger floods)
+POLL_IDLE_SECONDS = 5.0  # how often a switched-off polling channel looks again
+POLL_MAX_BACKOFF = 60.0  # longest wait after the platform keeps failing
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
@@ -149,6 +151,8 @@ class ChannelView:
     unavailable_reason: str
     enabled: bool
     auto_webhook: bool
+    #: Eve fetches messages itself (no public address): no webhook to register or paste.
+    polling: bool
     can_check: bool
     needs_risk_ack: bool
     secrets: list[str]
@@ -162,6 +166,14 @@ class ChannelView:
     received_count: int
     rejected_count: int
     last_received_at: datetime | None
+
+
+@dataclass
+class PollState:
+    """Per-channel polling state: which token the webhook was removed for, failure streak."""
+
+    mark: str | None = None
+    failures: int = 0
 
 
 @dataclass(frozen=True)
@@ -204,6 +216,7 @@ class ChannelService:
         self._pending: dict[str, int] = {}
         self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
         self._dummy_token = secrets.token_urlsafe(24)
+        self._tasks: set[asyncio.Task[None]] = set()
 
     # -- management ---------------------------------------------------------------------------
 
@@ -246,6 +259,7 @@ class ChannelService:
             unavailable_reason=adapter.unavailable_reason,
             enabled=row.enabled,
             auto_webhook=adapter.auto_webhook,
+            polling=self.polling_mode(adapter),
             can_check=adapter.can_check,
             needs_risk_ack=adapter.needs_risk_ack and not self._settings.zalo_personal_accept_risk,
             secrets=[adapter.secret_name(k) for k in adapter.required_secrets],
@@ -504,6 +518,10 @@ class ChannelService:
             messages = adapter.parse(body)
         except ValueError:
             messages = []
+        return self._accept(channel_id, messages)
+
+    def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
+        """Drop repeats (by message id) and count what is new."""
         fresh = [
             m
             for m in messages
@@ -515,6 +533,80 @@ class ChannelService:
                 row.received_count += len(fresh)
                 row.last_received_at = utcnow()
         return fresh
+
+    # -- long polling (no public address) ------------------------------------------------------
+
+    def polling_mode(self, adapter: ChannelAdapter) -> bool:
+        """Whether the channel fetches its messages itself instead of using a webhook."""
+        return (
+            adapter.can_poll
+            and adapter.available
+            and self._settings.channel_polling
+            and not self._settings.public_url
+        )
+
+    def pollable(self) -> list[str]:
+        """Channels that poll while they are switched on."""
+        return [cid for cid, adapter in self.adapters.items() if self.polling_mode(adapter)]
+
+    def _poll_token(self, channel_id: str) -> str | None:
+        """The bot token when the channel should poll right now (on, set up), else None."""
+        adapter = self.adapter(channel_id)
+        if not self.polling_mode(adapter) or adapter.missing_secrets():
+            return None
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            if row is None or not row.enabled:
+                return None
+        return adapter.secret("bot_token")
+
+    async def poll_once(self, channel_id: str, state: PollState) -> float:
+        """One long poll. Returns how long to wait before the next one, in seconds."""
+        adapter = self.adapter(channel_id)
+        try:
+            token = await asyncio.to_thread(self._poll_token, channel_id)
+            if token is None:
+                state.mark = None
+                return POLL_IDLE_SECONDS
+            mark = hashlib.sha256(token.encode()).hexdigest()
+            if state.mark != mark:
+                # First poll since the channel came on or the token changed.
+                await adapter.start_polling()
+                state.mark = mark
+                await self._record("channel.poll_start", "success", target=channel_id)
+            messages = await adapter.poll()
+        except (ChannelError, ChannelSendError) as exc:
+            state.failures += 1
+            if state.failures == 1:
+                logger.warning("channel poll failed", extra={"channel": channel_id})
+                await self._record(
+                    "channel.poll", "failure", target=channel_id, details={"code": exc.code}
+                )
+            state.mark = None  # start again cleanly once the platform answers
+            return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
+        state.failures = 0
+        if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
+            # Checked again: the owner may have switched the channel off during the wait.
+            for message in await asyncio.to_thread(self._accept, channel_id, messages):
+                if self.reserve(channel_id):
+                    task = asyncio.create_task(self.handle(channel_id, message))
+                    self._tasks.add(task)
+                    task.add_done_callback(self._tasks.discard)
+        return 0.0
+
+    async def poll_loop(self, channel_id: str) -> None:
+        """Poll one channel until cancelled (started by the app for each pollable channel)."""
+        state = PollState()
+        while True:
+            try:
+                wait = await self.poll_once(channel_id, state)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # never let one bad answer stop the channel for good
+                logger.exception("channel poll loop error", extra={"channel": channel_id})
+                wait = POLL_MAX_BACKOFF
+            if wait:
+                await asyncio.sleep(wait)
 
     def _decide(self, channel_id: str, message: Inbound) -> tuple[Decision, str | None]:
         """Owner, pairing attempt or stranger. Returns the decision and the conversation id."""

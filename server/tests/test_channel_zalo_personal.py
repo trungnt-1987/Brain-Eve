@@ -220,9 +220,9 @@ def test_cli_login_and_enable_warning(
     sidecar = Sidecar()
     original = ZaloPersonalAdapter.client
 
-    def patched(self: ZaloPersonalAdapter) -> httpx.AsyncClient:
+    def patched(self: ZaloPersonalAdapter, read_timeout: float = 20.0) -> httpx.AsyncClient:
         self._transport = sidecar.transport
-        return original(self)
+        return original(self, read_timeout)
 
     monkeypatch.setattr(ZaloPersonalAdapter, "client", patched)
     assert cli.main(["channel", "login", "zalo_personal"]) == 0

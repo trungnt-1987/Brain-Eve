@@ -16,6 +16,13 @@ alias eve='docker compose exec eve-server eve'
 
 ## 0. Điều kiện chung
 
+**Chưa có tên miền và Cloudflare Tunnel?** Telegram và Zalo Bot vẫn dùng được: khi chưa đặt
+`EVE_PUBLIC_URL`, Eve tự hỏi nền tảng xem có tin mới không (long polling `getUpdates`, chỉ gọi ra
+ngoài, không mở cổng vào), nên không cần đăng ký webhook; bước `eve channel webhook` bên dưới bỏ
+qua. Eve gỡ webhook cũ của bot khi bắt đầu, và bỏ các tin gửi tới lúc kênh đang tắt. Tắt hẳn chế
+độ này bằng `EVE_CHANNEL_POLLING=false`. Zalo OA và Messenger chỉ gửi tin qua webhook nên vẫn cần
+địa chỉ HTTPS công khai.
+
 | Hạng mục | Kiểm tra | Kết quả mong đợi |
 |---|---|---|
 | Eve có HTTPS công khai | Làm theo [cloudflare-tunnel.md](../deploy/cloudflare-tunnel.md) | `https://<domain>/api/health` trả `ok` |

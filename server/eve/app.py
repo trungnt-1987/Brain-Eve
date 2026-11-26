@@ -55,7 +55,14 @@ def create_fastapi(state: AppState) -> FastAPI:
         )
         await state.jobs.start()
         purger = asyncio.create_task(state.projects.purge_loop(), name="eve-project-trash")
+        # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
+        pollers = [
+            asyncio.create_task(state.channels.poll_loop(cid), name=f"eve-poll-{cid}")
+            for cid in state.channels.pollable()
+        ]
         yield
+        for poller in pollers:
+            poller.cancel()
         purger.cancel()
         state.jobs.shutdown()
         mcp_refresh.cancel()
