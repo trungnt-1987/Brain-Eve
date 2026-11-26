@@ -35,7 +35,9 @@ eve serve                           # http://127.0.0.1:8000, API docs at /api/do
 | `EVE_ALLOWED_ORIGINS` | Vite dev origins | Origins allowed to POST/PUT/DELETE and open WebSockets |
 | `EVE_TRUSTED_PROXY_HEADER` | unset | e.g. `X-Real-IP`; only when Eve is reachable solely via that proxy |
 | `EVE_COOKIE_SECURE` | true in prod | Must be true behind HTTPS |
-| `EVE_SESSION_IDLE_MINUTES`, `EVE_SESSION_ABSOLUTE_HOURS` | `60`, `12` | Session lifetime |
+| `EVE_SESSION_IDLE_MINUTES`, `EVE_SESSION_LOCK_MINUTES_DEFAULT` | `60`, `15` | Idle time before a session locks (owner picks 5-60 in Account; the first caps it) |
+| `EVE_SESSION_QUICK_UNLOCK_DAYS`, `EVE_SESSION_ABSOLUTE_HOURS` | `7`, `12` | Session lifetime is the larger of the two; the PIN works for the days after a full sign-in (0 = PIN off) |
+| `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES` | `5`, `10` | Wrong PINs before the session ends / before the PIN is switched off |
 | `EVE_LOGIN_MAX_FAILURES`, `EVE_LOGIN_ACCOUNT_MAX_FAILURES`, `EVE_LOGIN_LOCKOUT_MINUTES` | `5`, `50`, `15` | Per-IP lock, then whole-account lock; doubles each time, up to ×32 |
 | `EVE_RATE_LIMIT_PER_MINUTE`, `EVE_LOGIN_RATE_LIMIT_PER_MINUTE` | `120`, `10` | Per client IP |
 
