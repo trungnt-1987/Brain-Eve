@@ -78,9 +78,11 @@ def normalize_path(path: str) -> str:
 class BrainStore:
     """Read, write, list and version notes in one vault folder."""
 
-    def __init__(self, root: Path, git_bin: str | None = None) -> None:
+    def __init__(self, root: Path, git_bin: str | None = None, git_dir: Path | None = None) -> None:
         self.root = root
         self._git_bin = git_bin
+        #: Repository kept outside ``root`` (a server folder opened in place, PR 2b-2).
+        self.git_dir = git_dir
         self._lock = threading.Lock()
         self._repo: GitRepo | None = None
 
@@ -88,7 +90,7 @@ class BrainStore:
     def repo(self) -> GitRepo:
         """The git repository (created lazily so a missing git only fails on use)."""
         if self._repo is None:
-            self._repo = GitRepo(self.root, self._git_bin)
+            self._repo = GitRepo(self.root, self._git_bin, self.git_dir)
         return self._repo
 
     # ----------------------------------------------------------------- setup

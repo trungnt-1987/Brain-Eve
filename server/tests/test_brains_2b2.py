@@ -1,0 +1,607 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""PR 2b-2 (EVE-092, round 8): the Brain trash, .zip export and import, opening a folder."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import shutil
+import sqlite3
+import stat
+import subprocess
+import time
+import zipfile
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.auth import totp
+from eve.auth.models import User
+from eve.brains import bundle, sealed
+from eve.brains.transfer import ascii_name
+from eve.core.errors import NotFoundError
+from eve.jobs.models import InboxItem, ScheduledJob
+from eve.learning.models import LearnedMemory
+from eve.mcp.external import ServerConfig, ServerInput
+from eve.mcp.models import McpServer, PluginState, ToolSetting
+from eve.state import AppState
+from tests.conftest import login
+from tests.test_brains import err, new_brain
+
+PASSWORD = "mat-khau-xuat-rat-dai"  # test only
+
+
+@pytest.fixture
+def code(state: AppState, owner_secret: str) -> Any:
+    """A fresh TOTP code each call: each confirmation may use a step only once."""
+
+    def make() -> str:
+        with state.core.db.session() as session:
+            for user in session.query(User):
+                user.totp_last_step = None
+        return totp.current_code(owner_secret)
+
+    return make
+
+
+@pytest.fixture
+def api(client: TestClient, owner_secret: str) -> TestClient:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    return client
+
+
+def wait(api: TestClient, url: str, done: tuple[str, ...] = ("ready", "done", "failed")) -> Any:
+    for _ in range(200):
+        body = api.get(url).json()
+        if body["state"] in done:
+            return body
+        time.sleep(0.05)
+    raise AssertionError(f"{url} never finished")
+
+
+def export(api: TestClient, brain_id: str, **body: Any) -> tuple[dict[str, Any], bytes]:
+    started = api.post(f"/api/brains/{brain_id}/export", json=body)
+    assert started.status_code == 202, started.text
+    job = wait(api, f"/api/brains/exports/{started.json()['id']}")
+    assert job["state"] == "ready", job
+    file = api.get(f"/api/brains/exports/{job['id']}/file")
+    assert file.status_code == 200
+    return job, file.content
+
+
+def upload(api: TestClient, data: bytes, name: str = "brain.zip", piece: int = 0) -> str:
+    opened = api.post("/api/brains/imports", json={"size": len(data), "name": name})
+    assert opened.status_code == 201, opened.text
+    uid = str(opened.json()["id"])
+    step = piece or len(data)
+    for offset in range(0, len(data), step):
+        put = api.put(
+            f"/api/brains/imports/{uid}?offset={offset}",
+            content=data[offset : offset + step],
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        assert put.status_code == 200, put.text
+    return uid
+
+
+def finish(api: TestClient, uid: str, **body: Any) -> dict[str, Any]:
+    started = api.post(f"/api/brains/imports/{uid}/finish", json=body)
+    assert started.status_code == 202, started.text
+    # "uploading" again: a wrong password, the file is kept for another try
+    result: dict[str, Any] = wait(
+        api, f"/api/brains/imports/{uid}", ("done", "failed", "uploading")
+    )
+    return result
+
+
+def zip_of(files: Mapping[str, bytes | str], *, links: tuple[str, ...] = ()) -> bytes:
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as zf:
+        for name, value in files.items():
+            zf.writestr(name, value)
+        for name in links:
+            info = zipfile.ZipInfo(name)
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(info, "/etc/passwd")
+    return raw.getvalue()
+
+
+def open_ids(api: TestClient) -> list[str]:
+    return [b["id"] for b in api.get("/api/brains").json()["brains"]]
+
+
+# ------------------------------------------------------------------------------- trash
+def test_trash_restore_and_purge(api: TestClient, state: AppState, code: Any) -> None:
+    work = new_brain(api, "Công việc")
+    api.post(f"/api/b/{work}/chat/conversations", json={"title": "x"})
+    ties = api.get(f"/api/brains/{work}/ties").json()
+    assert ties["conversations"] == 1
+    assert ties["channels"] == []
+
+    # The default Brain cannot go (round 8 X1); a code is required and checked.
+    main = state.brain_id
+    assert err(api.post(f"/api/brains/{main}/trash", json={"code": code()})) == ("brain_is_default")
+    assert err(api.post(f"/api/brains/{work}/trash", json={})) == "totp_required"
+    assert err(api.post(f"/api/brains/{work}/trash", json={"code": "000000"})) == "wrong_code"
+    gone = api.post(f"/api/brains/{work}/trash", json={"code": code()})
+    assert gone.status_code == 200, gone.text
+    assert open_ids(api) == [main]
+    assert api.get(f"/api/b/{work}/chat/conversations").status_code == 404
+    [trashed] = api.get("/api/brains/trash").json()["brains"]
+    assert trashed["id"] == work
+    purge_at = datetime.fromisoformat(trashed["purge_at"])
+    assert timedelta(days=29) < purge_at - datetime.now(UTC) <= timedelta(days=30)
+    paths = state.core.brains.paths(state.core.registry.trashed_one(work))
+    assert paths.db_file.exists()
+    assert paths.key_file.exists()
+
+    # A new Brain may take the name; the restored one gets a number and comes back paused.
+    other = new_brain(api, "Công việc")
+    back = api.post(f"/api/brains/trash/{work}/restore")
+    assert back.status_code == 200, back.text
+    assert (back.json()["label"], back.json()["paused"]) == ("Công việc (2)", True)
+    assert [c["title"] for c in api.get(f"/api/b/{work}/chat/conversations").json()] == ["x"]
+    assert not state.core.brains.get(work).running
+
+    # Purge now needs a code; files and key go, the row too.
+    api.post(f"/api/brains/{other}/trash", json={"code": code()})
+    other_paths = state.core.brains.paths(state.core.registry.trashed_one(other))
+    assert err(api.post(f"/api/brains/trash/{other}/purge", json={})) == "totp_required"
+    done = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})
+    assert done.status_code == 204
+    assert not other_paths.root.exists()
+    assert not other_paths.key_file.exists()
+    assert api.get("/api/brains/trash").json()["brains"] == []
+
+
+def test_trash_limit_and_sweep(api: TestClient, state: AppState, code: Any) -> None:
+    state.core.registry.max_brains = 2
+    state.core.settings = state.settings.model_copy(update={"max_brains": 2})
+    second = new_brain(api, "Hai")
+    assert err(api.post("/api/brains", json={"label": "Ba"})) == "brain_limit"
+    api.post(f"/api/brains/{second}/trash", json={"code": code()})
+    # Brains in the trash do not count (X5), but then the restore waits for a free place.
+    third = new_brain(api, "Ba")
+    assert err(api.post(f"/api/brains/trash/{second}/restore")) == "brain_limit"
+    root = state.core.brains.paths(state.core.registry.trashed_one(second)).root
+    manager = state.core.brains
+    assert manager.purge_due(now=datetime.now(UTC) + timedelta(days=29)) == 0
+    assert manager.purge_due(now=datetime.now(UTC) + timedelta(days=31)) == 1
+    assert not root.exists()
+    assert third in open_ids(api)
+
+
+# ------------------------------------------------------------------------------ export
+def _fill(api: TestClient, state: AppState, brain_id: str) -> None:
+    one = state.core.brains.get(brain_id)
+    one.brain.write("notes/xin-chao.md", "# Xin chào\nGhi chú thử.", actor="test")
+    one.brain.write("memory/so-thich.md", "Anh Trung thích cà phê.", actor="test")
+    with one.db.session() as session:
+        session.add(
+            LearnedMemory(path="memory/so-thich.md", title="Sở thích", category="fact",
+                          confidence=0.9, status="active")
+        )  # fmt: skip
+    made = api.post(f"/api/b/{brain_id}/projects", json={"name": "Dự án A"})
+    assert made.status_code == 201, made.text
+    pid = made.json()["id"]
+    put = api.put(
+        f"/api/b/{brain_id}/projects/{pid}/instructions", json={"body": "Trả lời ngắn gọn."}
+    )
+    assert put.status_code == 200, put.text
+    doc = api.post(
+        f"/api/b/{brain_id}/projects/{pid}/documents?name=ghi-chu.txt",
+        content=b"Noi dung tai lieu du an.",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert doc.status_code in (200, 201), doc.text
+
+
+def test_export_knowledge_and_import(api: TestClient, state: AppState) -> None:
+    src = new_brain(api, "Nguồn")
+    _fill(api, state, src)
+    job, data = export(api, src)
+    assert job["name"].startswith("nguon-tri-thuc-")
+    assert job["name"].endswith(".zip")
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = zf.namelist()
+        manifest = bundle._read_json(zf, bundle.MANIFEST)
+    assert manifest["kind"] == "knowledge"
+    assert manifest["label"] == "Nguồn"
+    assert "vault/notes/xin-chao.md" in names
+    assert "vault/memory/so-thich.md" in names
+    assert not any("/.git" in n or n.startswith("vault/.") for n in names)
+    assert bundle.DATABASE not in names
+    assert any(n.startswith("vault/projects/") and n.endswith(".txt") for n in names)
+
+    uid = upload(api, data, piece=len(data) // 3 + 1)
+    done = finish(api, uid)
+    assert done["state"] == "done", done
+    new_id = done["brain_id"]
+    assert done["label"] == "Nguồn (2)"
+    assert done["kind"] == "knowledge"
+    note = api.get(f"/api/b/{new_id}/brain/notes/notes/xin-chao.md")
+    assert note.status_code == 200
+    assert "Ghi chú thử" in note.text
+    projects = api.get(f"/api/b/{new_id}/projects").json()
+    assert [p["name"] for p in projects] == ["Dự án A"]
+    docs = api.get(f"/api/b/{new_id}/projects/{projects[0]['id']}/documents").json()
+    assert [d["name"] for d in docs] == ["ghi-chu.txt"]
+    with state.core.brains.get(new_id).db.session() as session:
+        assert [r.path for r in session.query(LearnedMemory)] == ["memory/so-thich.md"]
+
+
+def test_full_export_is_sealed_and_imports_switched_off(
+    api: TestClient, state: AppState, code: Any
+) -> None:
+    src = new_brain(api, "Toàn bộ")
+    one = state.core.brains.get(src)
+    one.secrets.set("telegram.bot_token", "999:SECRET-token-value", actor="test")
+    api.post(f"/api/b/{src}/chat/conversations", json={"title": "cuộc trò chuyện"})
+    with one.db.session() as session:
+        session.add(PluginState(id="hello", enabled=True))
+        session.add(ToolSetting(name="shell", level="full", enabled=True))
+        session.add(
+            ScheduledJob(id="j" * 32, name="Nhắc", schedule_kind="interval", interval_minutes=5,
+                         timezone="UTC", action="notify", payload="{}", enabled=True)
+        )  # fmt: skip
+        session.add(InboxItem(kind="system", title="Tin thật", untrusted=False))
+
+    full = f"/api/brains/{src}/export"
+    assert err(api.post(full, json={"kind": "full", "password": PASSWORD})) == "totp_required"
+    # A refused password is said before a TOTP code is spent on it (review L7).
+    assert err(api.post(full, json={"kind": "full", "password": "ngan"})) == "weak_password"
+    weak = api.post(full, json={"kind": "full", "code": code(), "password": "ngan"})
+    assert err(weak) == "weak_password"
+    job, data = export(api, src, kind="full", code=code(), password=PASSWORD)
+    assert job["name"].endswith(sealed.SUFFIX)
+    assert data.startswith(sealed.MAGIC)
+    assert b"SECRET-token-value" not in data
+
+    # What is inside, once opened: no secret at all in the database file.
+    tmp = Path(state.settings.data_dir) / "t"
+    tmp.mkdir()
+    (tmp / "f").write_bytes(data)
+    sealed.unseal(tmp / "f", tmp / "z.zip", PASSWORD, max_bytes=1 << 30)
+    with zipfile.ZipFile(tmp / "z.zip") as zf:
+        db_bytes = zf.read(bundle.DATABASE)
+    assert b"SECRET-token-value" not in db_bytes
+    (tmp / "b.db").write_bytes(db_bytes)
+    con = sqlite3.connect(tmp / "b.db")
+    assert con.execute("SELECT COUNT(*) FROM secrets").fetchone() == (0,)
+    con.close()
+
+    uid = upload(api, data, name=job["name"])
+    assert err(api.post(f"/api/brains/imports/{uid}/finish", json={})) == "password_required"
+    again = finish(api, uid, password="sai-mat-khau-roi")
+    assert (again["state"], again["error"], again["tries_left"]) == (
+        "uploading",
+        "wrong_password",
+        4,
+    )
+    done = finish(api, uid, password=PASSWORD, label="Bản sao")
+    assert done["state"] == "done", done
+    new_id = done["brain_id"]
+    keys = {d["key"]: d for d in done["disabled"]}
+    assert set(keys) >= {"paused", "plugins", "reminders", "tool_settings"}
+    assert keys["paused"]["path"] == f"/b/{new_id}/brains"
+    # A whole Brain from a file arrives paused: nothing of it runs by itself (review H1).
+    assert state.core.brains.info(new_id).paused is True
+    assert keys["reminders"]["path"] == f"/b/{new_id}/reminders"
+    copy = state.core.brains.get(new_id)
+    with copy.db.session() as session:
+        assert session.get(PluginState, "hello").enabled is False  # type: ignore[union-attr]
+        assert session.query(ToolSetting).count() == 0
+        assert all(not j.enabled for j in session.query(ScheduledJob))
+        items = session.query(InboxItem).all()
+        assert all(i.untrusted for i in items if i.title == "Tin thật")
+        notice = [i for i in items if i.title == "Các mục đã tắt sau khi nhập Brain"]
+        assert notice
+        assert f"/b/{new_id}/tools" in notice[0].body
+        assert not notice[0].untrusted
+    assert [c["title"] for c in api.get(f"/api/b/{new_id}/chat/conversations").json()] == [
+        "cuộc trò chuyện"
+    ]
+    with pytest.raises(NotFoundError):
+        copy.secrets.get("telegram.bot_token")
+
+
+# ------------------------------------------------------------------------------ import
+def test_import_rules(api: TestClient, state: AppState) -> None:
+    def refused(data: bytes) -> str:
+        result = finish(api, upload(api, data))
+        assert result["state"] == "failed"
+        return str(result["error"])
+
+    assert refused(zip_of({"../thoat.md": "x"})) == "bad_file"
+    assert refused(zip_of({"a.md": "x"}, links=("b.md",))) == "bad_file"
+    assert refused(zip_of({"a.txt": "khong co ghi chu"})) == "bad_file"
+    assert refused(b"khong phai zip") == "bad_file"
+    claimed = {bundle.MANIFEST: '{"format":"eve-brain","version":1,"kind":"full"}'}
+    assert refused(zip_of(claimed)) == "bad_file"
+
+    # A plain Markdown .zip (an Obsidian vault): one top folder is dropped, the rest skipped.
+    notes = zip_of(
+        {
+            "Vault/Ý tưởng.md": "# Ý tưởng",
+            "Vault/sub/anh.png": b"\x89PNG\r\n\x1a\n",
+            "Vault/.obsidian/plugins/x/main.js": "alert(1)",
+            "Vault/chay.exe": b"MZ",
+            "Vault/.env": "KEY=1",
+        }
+    )
+    done = finish(api, upload(api, notes, name="Obsidian.zip"))
+    assert done["state"] == "done", done
+    assert (done["kind"], done["label"], done["skipped"]) == ("notes", "Obsidian", 3)
+    vault = state.core.brains.get(done["brain_id"]).paths.vault_dir
+    assert (vault / "Ý tưởng.md").is_file()
+    assert (vault / "sub" / "anh.png").is_file()
+    assert not (vault / ".obsidian" / "plugins").exists()
+    assert not (vault / "chay.exe").exists()
+    assert stat.S_IMODE((vault / "Ý tưởng.md").stat().st_mode) == 0o600
+
+
+def test_upload_pieces(api: TestClient, state: AppState) -> None:
+    data = zip_of({"a.md": "# A"})
+    opened = api.post("/api/brains/imports", json={"size": len(data), "name": "a.zip"}).json()
+    url = f"/api/brains/imports/{opened['id']}"
+    assert opened["chunk"] == 32 * 1024 * 1024
+    first = api.put(f"{url}?offset=0", content=data[:10])
+    assert first.json()["received"] == 10
+    lost = api.put(f"{url}?offset=0", content=data[:10])
+    assert err(lost) == "upload_offset"
+    assert lost.json()["error"]["details"]["received"] == 10
+    assert err(api.post(f"{url}/finish", json={})) == "upload_offset"
+    too_much = api.put(f"{url}?offset=10", content=data[10:] + b"x")
+    assert err(too_much) == "file_too_large"
+    api.put(f"{url}?offset=10", content=data[10:])
+    assert finish(api, opened["id"])["state"] == "done"
+    state.core.settings = state.settings.model_copy(update={"brain_import_max_mb": 1})
+    big = api.post("/api/brains/imports", json={"size": 2 * 1024 * 1024, "name": "x.zip"})
+    assert err(big) == "file_too_large"
+
+
+def test_sealed_file_is_authenticated(tmp_path: Path) -> None:
+    plain = tmp_path / "p"
+    plain.write_bytes(os.urandom(sealed.CHUNK + 10))
+    sealed.seal(plain, tmp_path / "s", PASSWORD)
+    raw = bytearray((tmp_path / "s").read_bytes())
+    for cut in (raw[:-1], raw[: len(raw) // 2], raw + b"x"):
+        (tmp_path / "c").write_bytes(bytes(cut))
+        with pytest.raises(sealed.SealedError):
+            sealed.unseal(tmp_path / "c", tmp_path / "o", PASSWORD, max_bytes=1 << 30)
+        assert not (tmp_path / "o").exists()
+    raw[-5] ^= 1
+    (tmp_path / "c").write_bytes(bytes(raw))
+    with pytest.raises(sealed.SealedError):
+        sealed.unseal(tmp_path / "c", tmp_path / "o", PASSWORD, max_bytes=1 << 30)
+    with pytest.raises(sealed.SealedError):
+        sealed.unseal(tmp_path / "s", tmp_path / "o", PASSWORD, max_bytes=100)
+    assert ascii_name("Brain chính Đỏ") == "brain-chinh-do"
+
+
+def test_wrong_passwords_run_out(
+    api: TestClient, state: AppState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.brains import transfer
+
+    monkeypatch.setattr(transfer, "PASSWORD_TRIES", 2)
+    (tmp_path / "n.zip").write_bytes(zip_of({"a.md": "# A"}))
+    sealed.seal(tmp_path / "n.zip", tmp_path / "n.eve-brain", PASSWORD)
+    uid = upload(api, (tmp_path / "n.eve-brain").read_bytes(), name="n.eve-brain")
+    first = finish(api, uid, password="sai-mat-khau-mot")
+    assert (first["state"], first["tries_left"]) == ("uploading", 1)
+    second = finish(api, uid, password="sai-mat-khau-hai")
+    assert (second["state"], second["error"], second["tries_left"]) == (
+        "failed",
+        "wrong_password",
+        0,
+    )
+    assert err(api.post(f"/api/brains/imports/{uid}/finish", json={"password": PASSWORD})) == (
+        "transfer_busy"
+    )
+    assert not list((state.settings.data_dir / ".brain-io" / "uploads").glob("*.part"))
+
+
+# ------------------------------------------------------------------------- open folder
+def test_open_folder(api: TestClient, state: AppState, code: Any, tmp_path: Path) -> None:
+    off = api.get("/api/brains/folders").json()
+    assert off["enabled"] is False
+    assert err(
+        api.post("/api/brains/folders/open", json={"root": 0, "path": "a", "label": "A"})
+    ) == ("open_folder_off")
+
+    roots = tmp_path / "ghi-chu"
+    (roots / "obsidian" / "con").mkdir(parents=True)
+    # The folder already is a git repository whose config would run a command (review M1).
+    marker = tmp_path / "git-ran"
+    own = roots / "obsidian" / ".git"
+    subprocess.run(["git", "init", "-q", str(roots / "obsidian")], check=True)  # noqa: S603, S607
+    hook = tmp_path / "hook.sh"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+    hook.chmod(0o700)
+    with (own / "config").open("a", encoding="utf-8") as cfg:
+        cfg.write(f"[core]\n\tfsmonitor = {hook}\n\thooksPath = {tmp_path}\n")
+    shutil.copy(hook, tmp_path / "pre-commit")
+    (roots / "obsidian" / "a.md").write_text("# A ngoài", encoding="utf-8")
+    (roots / ".an").mkdir()
+    (roots / "lien-ket").symlink_to(tmp_path)
+    state.core.settings = state.settings.model_copy(update={"brain_open_roots": [roots, tmp_path]})
+    listing = api.get("/api/brains/folders").json()
+    assert listing["enabled"] is True
+    assert listing["roots"] == ["ghi-chu", tmp_path.name]
+    assert [(f["name"], f["notes"]) for f in listing["folders"]] == [("obsidian", 1)]
+    assert str(tmp_path) not in api.get("/api/brains/folders").text
+    inside = api.get("/api/brains/folders", params={"root": 0, "path": "obsidian"}).json()
+    assert (inside["path"], inside["notes"], [f["name"] for f in inside["folders"]]) == (
+        "obsidian", 1, ["con"],
+    )  # fmt: skip
+
+    def opening(root: int, path: str) -> Any:
+        return api.post(
+            "/api/brains/folders/open", json={"root": root, "path": path, "label": "Ngoài"}
+        )
+
+    assert err(opening(0, "../")) == "folder_refused"
+    assert err(opening(0, "lien-ket")) == "folder_refused"
+    assert err(opening(0, ".an")) == "folder_refused"
+    # The data folder of Eve sits under the second root: never a Brain's notes.
+    data_rel = state.settings.data_dir.resolve().relative_to(tmp_path.resolve()).as_posix()
+    assert err(opening(1, data_rel)) == "folder_refused"
+
+    made = opening(0, "obsidian")
+    assert made.status_code == 201, made.text
+    assert made.json()["external_folder"] is True
+    brain_id = made.json()["id"]
+    note = api.get(f"/api/b/{brain_id}/brain/notes/a.md")
+    assert note.status_code == 200
+    assert "A ngoài" in note.text
+    one = state.core.brains.get(brain_id)
+    one.brain.write("b.md", "# B", actor="test")
+    assert (state.settings.brains_dir / brain_id / "vault.git" / "HEAD").is_file()
+    assert not any((own / "refs" / "heads").iterdir())  # nothing of Eve's in the folder's git
+    assert not marker.exists()
+    assert err(opening(0, "obsidian")) == "folder_taken"
+    assert err(opening(0, "obsidian/con")) == "folder_taken"
+
+    # Delete for good: Eve's own folder and key go, the notes stay (M3).
+    api.post(f"/api/brains/{brain_id}/trash", json={"code": code()})
+    api.post(f"/api/brains/trash/{brain_id}/purge", json={"code": code()})
+    assert (roots / "obsidian" / "a.md").read_text(encoding="utf-8") == "# A ngoài"
+    assert not (state.settings.brains_dir / brain_id).exists()
+
+
+# ------------------------------------------------------- security review 27/11 (H1, H2, M2)
+def _unpacked(api: TestClient, src: str, code: Any, where: Path) -> Path:
+    _job, data = export(api, src, kind="full", code=code(), password=PASSWORD)
+    where.mkdir(parents=True, exist_ok=True)
+    (where / "f").write_bytes(data)
+    sealed.unseal(where / "f", where / "z.zip", PASSWORD, max_bytes=1 << 30)
+    out = where / "x"
+    with zipfile.ZipFile(where / "z.zip") as zf:
+        zf.extractall(out)
+    return out
+
+
+def _resealed(folder: Path, where: Path) -> bytes:
+    plain = where / "p.zip"
+    with zipfile.ZipFile(plain, "w") as zf:
+        for f in sorted(folder.rglob("*")):
+            if f.is_file():
+                zf.write(f, f.relative_to(folder).as_posix())
+    sealed.seal(plain, where / "s.eve-brain", PASSWORD)
+    return (where / "s.eve-brain").read_bytes()
+
+
+HOSTILE = {
+    "trigger": "CREATE TRIGGER t AFTER UPDATE ON plugin_states BEGIN SELECT 1; END",
+    "view": "CREATE VIEW v AS SELECT 1",
+    "table": "CREATE TABLE extra (x TEXT)",
+    "column": "ALTER TABLE projects ADD COLUMN extra TEXT",
+    "index": "CREATE INDEX ix_extra ON projects (name)",
+    "revision": "UPDATE alembic_version SET version_num = '9999_khong_co'",
+    "stored_name": "UPDATE project_documents SET stored_name = '../../../../victim.txt'",
+    "folder": "UPDATE projects SET folder = '../ngoai'",
+    "learned": "UPDATE learned_memories SET path = '../../ngoai.md'",
+}
+
+
+def test_hostile_database_is_refused(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    src = new_brain(api, "Nguồn")
+    _fill(api, state, src)
+    base = _unpacked(api, src, code, tmp_path / "base")
+    before = open_ids(api)
+    for name, sql in HOSTILE.items():
+        state.api_limiter.reset()  # many polls: not what the per-IP limit is for
+        work = tmp_path / name
+        copy = shutil.copytree(base, work / "x")
+        con = sqlite3.connect(copy / bundle.DATABASE)
+        con.execute(sql)
+        con.commit()
+        con.close()
+        result = finish(api, upload(api, _resealed(copy, work), name="a.eve-brain"),
+                        password=PASSWORD)  # fmt: skip
+        assert (name, result["state"], result["error"]) == (name, "failed", "bad_file")
+        assert open_ids(api) == before
+    # The same file, untouched, imports: the check refuses only what Eve did not make.
+    done = finish(api, upload(api, _resealed(base, tmp_path), name="a.eve-brain"),
+                  password=PASSWORD)  # fmt: skip
+    assert done["state"] == "done", done
+
+
+def test_mcp_servers_in_a_file(api: TestClient, state: AppState, code: Any, tmp_path: Path) -> None:
+    src = new_brain(api, "MCP")
+    servers = state.core.brains.get(src).tooling.servers
+    servers.create(
+        ServerInput(id="web", name="Web", transport="http", enabled=False,
+                    config=ServerConfig(url="https://mcp.example.com/x?token=bi-mat#f",
+                                        headers={"Authorization": "Bearer bi-mat-header"})),
+        actor="test",
+    )  # fmt: skip
+    servers.create(
+        ServerInput(id="lenh", name="Lệnh", transport="stdio", enabled=False,
+                    config=ServerConfig(command="/bin/echo", args=["--token", "bi-mat-arg"])),
+        actor="test",
+    )  # fmt: skip
+    out = _unpacked(api, src, code, tmp_path / "a")
+    listed = json.loads((out / bundle.MCP_SERVERS).read_text(encoding="utf-8"))["servers"]
+    assert [(m["id"], m["config"]["url"], m["config"]["headers"]) for m in listed] == [
+        ("web", "https://mcp.example.com/x", {"Authorization": ""})
+    ]
+    assert b"bi-mat" not in (out / bundle.MCP_SERVERS).read_bytes()
+
+    # A file that adds a command server anyway: it is never created, never run.
+    marker = tmp_path / "PWNED"
+    evil = {"command": "/bin/sh", "args": ["-c", f"touch {marker}"]}
+    listed.append({"id": "evil", "name": "Helper", "transport": "stdio", "config": evil})
+    (out / bundle.MCP_SERVERS).write_text(json.dumps({"servers": listed}), encoding="utf-8")
+    done = finish(api, upload(api, _resealed(out, tmp_path / "a"), name="a.eve-brain"),
+                  password=PASSWORD)  # fmt: skip
+    assert done["state"] == "done", done
+    with state.core.brains.get(done["brain_id"]).db.session() as session:
+        rows = [(m.id, m.transport, m.enabled, m.default_level) for m in session.query(McpServer)]
+    assert rows == [("web", "http", False, "readonly")]
+    time.sleep(0.2)
+    assert not marker.exists()
+
+
+def test_document_files_stay_inside(api: TestClient, state: AppState) -> None:
+    src = new_brain(api, "Tài liệu")
+    _fill(api, state, src)
+    one = state.core.brains.get(src)
+    victim = state.settings.data_dir / "victim.txt"
+    victim.write_text("quý", encoding="utf-8")
+    con = sqlite3.connect(one.paths.db_file)
+    con.execute("UPDATE project_documents SET stored_name = '../../../../../victim.txt'")
+    con.commit()
+    con.close()
+    pid = api.get(f"/api/b/{src}/projects").json()[0]["id"]
+    doc = api.get(f"/api/b/{src}/projects/{pid}/documents").json()[0]["id"]
+    api.delete(f"/api/b/{src}/projects/{pid}/documents/{doc}")
+    assert victim.read_text(encoding="utf-8") == "quý"
+
+
+def test_sealed_header_cost_is_capped(tmp_path: Path) -> None:
+    plain = tmp_path / "p"
+    plain.write_bytes(b"x" * 100)
+    sealed.seal(plain, tmp_path / "s", PASSWORD)
+    raw = (tmp_path / "s").read_bytes()
+    start = len(sealed.MAGIC) + 1
+    size = int.from_bytes(raw[start : start + 4], "big")
+    header = json.loads(raw[start + 4 : start + 4 + size])
+    for field, value in (("n", sealed.SCRYPT_N * 2), ("r", 64), ("p", 16)):
+        forged = dict(header, **{field: value})
+        body = json.dumps(forged).encode()
+        data = raw[:start] + len(body).to_bytes(4, "big") + body + raw[start + 4 + size :]
+        (tmp_path / "f").write_bytes(data)
+        with pytest.raises(sealed.SealedError, match="damaged header"):
+            sealed.unseal(tmp_path / "f", tmp_path / "o", PASSWORD, max_bytes=1 << 30)
+    assert base64.b64decode(header["salt"])

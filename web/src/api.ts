@@ -113,6 +113,28 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
+/** The ApiError for a refused answer; tells the shell when the session locked or ended. */
+async function toApiError(response: Response, path: string): Promise<ApiError> {
+  let code = 'http_error';
+  let message = response.statusText;
+  let details: Record<string, unknown> = {};
+  try {
+    const data = (await response.json()) as {
+      error?: { code?: string; message?: string; details?: Record<string, unknown> };
+    };
+    code = data.error?.code ?? code;
+    message = data.error?.message ?? message;
+    details = data.error?.details ?? details;
+  } catch {
+    // body was not JSON (for example a proxy refusing a large body); keep the defaults
+  }
+  const retry = response.headers.get('Retry-After');
+  const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
+  if (response.status === 423) notifyAuth('locked');
+  else if (response.status === 401 && code === 'unauthenticated' && !formPath) notifyAuth('ended');
+  return new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
+}
+
 export async function request<T>(
   method: string,
   path: string,
@@ -130,27 +152,21 @@ export async function request<T>(
     credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) {
-    let code = 'http_error';
-    let message = response.statusText;
-    let details: Record<string, unknown> = {};
-    try {
-      const data = (await response.json()) as {
-        error?: { code?: string; message?: string; details?: Record<string, unknown> };
-      };
-      code = data.error?.code ?? code;
-      message = data.error?.message ?? message;
-      details = data.error?.details ?? details;
-    } catch {
-      // body was not JSON; keep the defaults
-    }
-    const retry = response.headers.get('Retry-After');
-    const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
-    if (response.status === 423) notifyAuth('locked');
-    else if (response.status === 401 && code === 'unauthenticated' && !formPath) notifyAuth('ended');
-    throw new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
-  }
+  if (!response.ok) throw await toApiError(response, path);
   if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** Send raw bytes (a piece of a file) as the request body; the answer is JSON. */
+export async function requestBytes<T>(method: string, path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/octet-stream',
+  };
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  lastActivitySent = Date.now();
+  const response = await fetch(brainPath(path), { method, headers, credentials: 'same-origin', body, signal });
+  if (!response.ok) throw await toApiError(response, path);
   return (await response.json()) as T;
 }
 

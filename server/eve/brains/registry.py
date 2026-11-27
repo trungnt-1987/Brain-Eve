@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 
 from eve.brains.layout import new_brain_id, valid_brain_id
 from eve.brains.models import BrainRecord
-from eve.core.db import Database
+from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.security.audit import AuditLog
 
@@ -42,6 +42,16 @@ class BrainLimitError(ConflictError):
     code = "brain_limit"
 
 
+class DefaultBrainError(ConflictError):
+    """The default Brain cannot go to the trash: make another one the default first (round 8 X1)."""
+
+    code = "brain_is_default"
+
+
+#: A Brain stays this long in the trash, then it is deleted for good (round 4).
+TRASH_DAYS = 30
+
+
 @dataclass(frozen=True)
 class BrainInfo:
     """What the UI and the manager need to know about one Brain."""
@@ -54,6 +64,7 @@ class BrainInfo:
     legacy_webhooks: bool
     vault_dir: str | None
     created_at: datetime
+    trashed_at: datetime | None = None
 
     @classmethod
     def of(cls, row: BrainRecord) -> BrainInfo:
@@ -66,7 +77,32 @@ class BrainInfo:
             legacy_webhooks=row.legacy_webhooks,
             vault_dir=row.vault_dir,
             created_at=row.created_at,
+            trashed_at=row.trashed_at,
         )
+
+    @property
+    def purge_at(self) -> datetime | None:
+        """When a Brain in the trash is deleted for good."""
+        if self.trashed_at is None:
+            return None
+        return _aware(self.trashed_at) + timedelta(days=TRASH_DAYS)
+
+
+def _aware(value: datetime) -> datetime:
+    """SQLite gives naive datetimes back; Eve stores UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def free_label(label: str, taken: set[str]) -> str:
+    """``label``, or ``label (n)`` with the first n >= 2 that no Brain in ``taken`` has."""
+    if label.casefold() not in taken:
+        return label
+    for n in range(2, 1000):
+        suffix = f" ({n})"
+        candidate = label[: LABEL_MAX - len(suffix)].rstrip() + suffix
+        if candidate.casefold() not in taken:
+            return candidate
+    raise ConflictError("another Brain already has this name")  # pragma: no cover
 
 
 def clean_label(label: str) -> str:
@@ -113,6 +149,41 @@ class BrainRegistry:
         with self._db.session() as session:
             return int(session.scalar(select(func.count()).select_from(BrainRecord)) or 0)
 
+    def trashed(self) -> list[BrainInfo]:
+        """Brains in the trash, most recently deleted first."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(BrainRecord)
+                .where(BrainRecord.trashed_at.is_not(None))
+                .order_by(BrainRecord.trashed_at.desc())
+            )
+            return [BrainInfo.of(r) for r in rows]
+
+    def trashed_one(self, brain_id: str) -> BrainInfo:
+        """One Brain in the trash, or :class:`BrainNotFoundError`."""
+        if not valid_brain_id(brain_id):
+            raise BrainNotFoundError("Brain not found")
+        with self._db.session() as session:
+            row = session.get(BrainRecord, brain_id)
+            if row is None or row.trashed_at is None:
+                raise BrainNotFoundError("Brain not found")
+            return BrainInfo.of(row)
+
+    def known_ids(self) -> set[str]:
+        """Every id in use, the trash included (a new Brain never reuses one)."""
+        with self._db.session() as session:
+            return set(session.scalars(select(BrainRecord.id)))
+
+    def vault_dirs(self) -> dict[str, str]:
+        """Notes folders outside ``brains/<id>/`` by Brain id, the trash included."""
+        with self._db.session() as session:
+            rows = session.execute(
+                select(BrainRecord.id, BrainRecord.vault_dir).where(
+                    BrainRecord.vault_dir.is_not(None)
+                )
+            )
+            return {str(i): str(v) for i, v in rows}
+
     # ----------------------------------------------------------------------------- writing
     def create(
         self,
@@ -132,7 +203,8 @@ class BrainRegistry:
             raise InvalidBrainError("invalid Brain id")
         with self._db.session() as session:
             rows = list(session.scalars(select(BrainRecord)))
-            if len(rows) >= self.max_brains:
+            # Brains in the trash do not count (round 8 X5): they run nothing.
+            if sum(1 for r in rows if r.trashed_at is None) >= self.max_brains:
                 raise BrainLimitError(f"at most {self.max_brains} Brains (EVE_MAX_BRAINS)")
             self._check_unique(rows, text)
             taken = {r.id for r in rows}
@@ -204,6 +276,58 @@ class BrainRegistry:
             info = BrainInfo.of(row)
         self._record("brain.pause" if paused else "brain.resume", brain_id, actor)
         return info
+
+    def trash(self, brain_id: str, *, actor: str | None) -> BrainInfo:
+        """Move a Brain to the trash. The default Brain must be replaced first (round 8 X1)."""
+        with self._db.session() as session:
+            row = self._open_row(session, brain_id)
+            if row.is_default:
+                raise DefaultBrainError("make another Brain the default before deleting this one")
+            row.trashed_at = utcnow()
+            info = BrainInfo.of(row)
+        self._record("brain.trash", brain_id, actor)
+        return info
+
+    def restore(self, brain_id: str, *, actor: str | None) -> BrainInfo:
+        """Take a Brain out of the trash, paused, at the end of the list (round 8 X4, X5).
+
+        If another Brain took its name meanwhile, the restored one gets a number after it.
+        """
+        with self._db.session() as session:
+            row = session.get(BrainRecord, brain_id) if valid_brain_id(brain_id) else None
+            if row is None or row.trashed_at is None:
+                raise BrainNotFoundError("Brain not found")
+            rows = [r for r in session.scalars(select(BrainRecord)) if r.trashed_at is None]
+            if len(rows) >= self.max_brains:
+                raise BrainLimitError(f"at most {self.max_brains} Brains (EVE_MAX_BRAINS)")
+            row.label = free_label(row.label, {r.label.casefold() for r in rows})
+            row.trashed_at = None
+            row.paused = True
+            row.position = max((r.position for r in rows), default=-1) + 1
+            info = BrainInfo.of(row)
+        self._record("brain.restore", brain_id, actor)
+        return info
+
+    def forget(self, brain_id: str, *, actor: str | None, action: str = "brain.purge") -> None:
+        """Remove the row of a Brain in the trash (its files are already gone)."""
+        with self._db.session() as session:
+            row = session.get(BrainRecord, brain_id) if valid_brain_id(brain_id) else None
+            if row is None or row.trashed_at is None:
+                raise BrainNotFoundError("Brain not found")
+            session.delete(row)
+        self._record(action, brain_id, actor)
+
+    def unique_label(self, label: str) -> str:
+        """``label`` or, when an open Brain has it, ``label (2)``, ``label (3)``..."""
+        text = clean_label(label)
+        with self._db.session() as session:
+            taken = {
+                r.label.casefold()
+                for r in session.scalars(
+                    select(BrainRecord).where(BrainRecord.trashed_at.is_(None))
+                )
+            }
+        return free_label(text, taken)
 
     # ----------------------------------------------------------------------------- helpers
     @staticmethod

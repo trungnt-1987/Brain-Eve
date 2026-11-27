@@ -30,6 +30,8 @@ eve serve                           # http://127.0.0.1:8000, API docs at /api/do
 | `EVE_DATABASE_URL` | `core.db` in data dir | URL of the shared core database (PostgreSQL planned for v0.3) |
 | `EVE_MAX_BRAINS` | `10` | How many Brains the owner may have (1-100) |
 | `EVE_BRAIN_MIN_FREE_MB` | `1024` | Free space the data disk keeps; creating a Brain or the one-time split of `eve.db` refuses below it |
+| `EVE_BRAIN_IMPORT_MAX_MB` | `2048` | Largest Brain file "Nhập Brain" accepts; the unpacked notes may be at most 4 times this |
+| `EVE_BRAIN_OPEN_ROOTS` | (empty) | Server folders whose subfolders "Mở thư mục" may open in place as a Brain's notes, comma separated. Empty = off |
 | `EVE_MASTER_KEY_FILE` | `<data_dir>/../keys/master.key` | Fernet key file, mode 600 |
 | `EVE_HOST`, `EVE_PORT` | `127.0.0.1`, `8000` | Bind address |
 | `EVE_LOG_LEVEL`, `EVE_LOG_FORMAT` | `INFO`, `json` | `text` for local reading; secrets are redacted either way |

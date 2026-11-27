@@ -7,6 +7,17 @@
 
 ### Tính năng
 
+- Bộ não, phần 2 (M9 PR 2b-2, EVE-092): **Xoá** Brain vào Thùng rác 30 ngày (cần mã TOTP, xem
+  trước những gì sẽ dừng; không xoá được Brain mặc định), **Khôi phục** (Brain trở lại ở trạng
+  thái tạm dừng) hoặc **Xoá vĩnh viễn ngay** (cần TOTP); máy chủ tự xoá Brain quá hạn. **Xuất**
+  "Chỉ tri thức" (`.zip`: ghi chú, Eve đã học, Dự án) hoặc "Toàn bộ" (`.eve-brain` mã hoá bằng mật
+  khẩu, cần TOTP, không chứa secret). **Nhập Brain** từ tệp của Eve hoặc zip Markdown bất kỳ
+  (Obsidian), tải theo phần và tải tiếp được; Brain mới tắt sẵn plugin, MCP, việc định kỳ, nhắc hẹn,
+  webhook, kênh và báo vào Hộp thư kèm liên kết bật lại. **Mở thư mục** có sẵn trên máy chủ làm
+  ghi chú của Brain mới, dùng tại chỗ (lịch sử git nằm ở `brains/<ID>/vault.git`, không trong
+  thư mục). Tệp nhập được kiểm tra cấu trúc CSDL và đường dẫn; máy chủ MCP chạy lệnh không được
+  xuất hay nhập; Brain nhập "Toàn bộ" ở trạng thái tạm dừng (rà soát bảo mật 27/11). Biến mới `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048) và
+  `EVE_BRAIN_OPEN_ROOTS` (trống = tắt). Xem `docs/ops/van-hanh.md` mục 4.4.
 - Dự án (M10, EVE-093..098): mỗi dự án có hướng dẫn riêng, ghi nhớ riêng và tài liệu tri thức
   (PDF, Word, Excel, TXT, MD, CSV tới 20 MB, hoặc ghi chú Second Brain luôn bản mới nhất). Eve chỉ
   đưa các đoạn liên quan vào câu trả lời và ghi nguồn bên dưới; khi Eve tự ghi nhớ trong hội

@@ -58,15 +58,17 @@ def _check_db(db_file: Path, report: RestoreTestReport, label: str = "database")
         conn.close()
 
 
-def _check_vault(vault: Path, report: RestoreTestReport, label: str = "vault") -> None:
+def _check_vault(
+    vault: Path, report: RestoreTestReport, label: str = "vault", git_dir: Path | None = None
+) -> None:
     report.notes += sum(1 for p in vault.rglob("*.md") if ".git" not in p.parts)
-    if not (vault / ".git").is_dir():
+    if not (git_dir or vault / ".git").is_dir():
         report.errors.append(f"{label} has no git history")
         return
     if not find_git():
         report.checks.append("git not installed: skipped git fsck")
         return
-    repo = GitRepo(vault)
+    repo = GitRepo(vault, git_dir=git_dir)
     try:
         repo.run("fsck", "--no-progress")
         commits = int(repo.run("rev-list", "--count", "HEAD").strip() or 0)
@@ -126,7 +128,10 @@ def _check_brains(
             report.errors.append(f"Brain {brain_id} has no database")
         vault = folder / "vault"
         if vault.is_dir():
-            _check_vault(vault, report, f"Brain {brain_id} vault")
+            outside = folder / "vault.git"
+            _check_vault(
+                vault, report, f"Brain {brain_id} vault", outside if outside.is_dir() else None
+            )
         else:
             report.checks.append(f"Brain {brain_id} has no vault")
         report.brains += 1

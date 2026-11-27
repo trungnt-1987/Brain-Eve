@@ -126,6 +126,8 @@ class BrainSource:
     id: str
     database_url: str
     vault_dir: Path
+    #: Git history kept outside the notes (a server folder opened in place, PR 2b-2).
+    git_dir: Path | None = None
 
 
 def create_backup(
@@ -166,6 +168,8 @@ def create_full_backup(
             if snap is not None:
                 members.append((snap, f"brains/{brain.id}/brain.db"))
             members += _vault_members(brain.vault_dir, f"brains/{brain.id}/vault")
+            if brain.git_dir is not None:
+                members += _vault_members(brain.git_dir, f"brains/{brain.id}/vault.git")
         manifest = {
             "format": 2,
             "database": "sqlite" if core_file else "external",

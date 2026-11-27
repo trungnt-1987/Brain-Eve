@@ -15,6 +15,13 @@ import { BrainsPage } from './BrainsPage';
 
 const WORK: BrainInfo = { ...BRAIN, id: 'work0002', label: 'Công ty', position: 1, is_default: false };
 
+/** The 2b-2 sections load these on their own; BrainsPage.2b2.test.tsx covers them. */
+const QUIET = {
+  'GET /api/brains/trash': () => jsonResponse(200, { brains: [], days: 30 }),
+  'GET /api/brains/folders': () =>
+    jsonResponse(200, { enabled: false, roots: [], root: 0, path: '', folders: [], notes: 0 }),
+};
+
 let api: ReturnType<typeof routedFetch>;
 const reload = vi.fn(() => Promise.resolve());
 
@@ -42,7 +49,7 @@ function row(name: string): HTMLElement {
 }
 
 beforeEach(async () => {
-  api = routedFetch();
+  api = routedFetch(QUIET);
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
   reload.mockClear();

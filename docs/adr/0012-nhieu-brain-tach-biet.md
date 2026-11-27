@@ -222,3 +222,58 @@ nằm trong M11 (EVE-106).
 - `EVE_MCP_OAUTH_REDIRECT_URL` là một địa chỉ chung cho mọi Brain: trang nhận mã tìm Brain đang chờ
   đúng `state` (ngẫu nhiên, dùng một lần) rồi giao mã cho Brain đó.
 - `EVE_BRAIN_IMPORT_MAX_MB` và giới hạn 32 MB mỗi phần (B5) dành cho nhập zip ở 2b-2.
+
+## Ghi chú triển khai 2b-2 (27/11/2026)
+
+Theo câu trả lời vòng 8 (X1-X5, Z1-Z4, M1-M3, 27/11):
+
+- **Xoá vào Thùng rác.** `POST /api/brains/{id}/trash` cần mã TOTP và từ chối Brain mặc định
+  (`brain_is_default`, kiểm tra trước khi dùng mã). Brain bị đóng, dòng trong `brains` giữ
+  `trashed_at`; `GET /api/brains/{id}/ties` liệt kê những gì sẽ dừng. Khôi phục
+  (`POST /api/brains/trash/{id}/restore`) không cần TOTP, trả Brain về trạng thái tạm dừng, cuối
+  danh sách, đổi tên thành "tên (2)" nếu trùng, từ chối khi đã đủ `EVE_MAX_BRAINS`. Thùng rác không
+  tính vào giới hạn. `purge_loop` của `BrainManager` xoá Brain quá 30 ngày mỗi 6 giờ; xoá vĩnh viễn
+  ngay cần TOTP. Xoá vĩnh viễn gỡ `brains/<id>/` và `keys/brains/<id>.key`, không đụng tới thư mục
+  ghi chú mở tại chỗ (M3).
+- **Xuất.** "Chỉ tri thức" là `.zip` có `eve-brain.json`, `vault/` (chỉ các loại tệp trong
+  `bundle.ALLOWED`, không tệp ẩn, không thư mục dự án đã xoá), `projects.json`, `learned.json`.
+  "Toàn bộ" thêm `brain.db` (bản chép, đã xoá bảng `secrets`, `tool_results`, `mcp_servers`, dữ
+  liệu ghép kênh, rồi `VACUUM`) và `mcp_servers.json` (không có giá trị env/header), luôn được bọc
+  thành `.eve-brain` bằng mật khẩu (`brains/sealed.py`: scrypt n=2^17, AES-256-GCM theo khối 1 MiB,
+  nonce gồm số thứ tự và cờ khối cuối, phần đầu tệp là dữ liệu liên kết). Xuất "Toàn bộ" cần TOTP.
+  Mỗi lúc một lần xuất; tệp giữ 30 phút.
+- **Nhập.** Tải theo phần 32 MB (`PUT /api/brains/imports/{id}?offset=`; lệch vị trí trả 409 kèm số
+  byte đã nhận để tải tiếp), tối đa hai lần tải dở cùng lúc. Sai mật khẩu tệp "Toàn bộ" thì tệp đã tải được giữ để thử lại (tối đa 5 lần, `PASSWORD_TRIES`), sau đó bị xoá. Mọi tên trong zip được kiểm tra trước
+  khi ghi (zip-slip, liên kết, thiết bị, zip có mật khẩu, nén quá 200 lần, quá 200 000 mục, quá 4 lần
+  `EVE_BRAIN_IMPORT_MAX_MB` sau khi giải nén). Zip không có `eve-brain.json` được đọc như thư mục
+  Markdown (bỏ thư mục gốc chung, cần ít nhất một `.md`). Brain mới dựng trong
+  `brains/.import-<id>/` rồi mới đổi tên vào chỗ, có khoá riêng mới. CSDL nhập vào được nâng
+  migration, tắt plugin, công việc định kỳ (xoá `next_run_at`), webhook vào, kênh (mã đường dẫn
+  mới), xoá cấu hình công cụ; máy chủ MCP nhập ở trạng thái tắt, mức chỉ đọc. Mục nhập từ Hộp thư cũ
+  đánh dấu không tin cậy. Sau khi nhập, Hộp thư của Brain mới có thông báo liệt kê các mục đã tắt kèm
+  liên kết bật lại (ghi chú của anh ở Z4).
+- **Rà soát bảo mật độc lập (27/11).** Tệp nhập là dữ liệu bên ngoài (ISO 27001 A.8.7):
+  - H1: trigger trong `brain.db` chạy theo lệnh của Eve và bật lại những gì vừa tắt, tới mức chạy
+    lệnh qua máy chủ MCP stdio. Nay `brains/dbcheck.py` mở CSDL chỉ đọc với
+    `trusted_schema=OFF`, chạy `integrity_check` và so cấu trúc (bảng theo cột, trigger/view/bảng
+    ảo theo SQL, chỉ mục) với CSDL dựng mới bằng migration ở đúng revision của tệp, trước và sau
+    khi nâng migration. Máy chủ MCP stdio không được xuất hay nhập; URL MCP xuất ra bỏ query,
+    fragment, user:pass; Brain nhập "Toàn bộ" ở trạng thái tạm dừng.
+  - H2: giá trị sau này thành đường dẫn tệp (`projects.folder`, `project_documents.stored_name`,
+    `note_path`, `learned_memories.path`, `improvement_proposals.target_path`) phải đúng dạng API
+    ghi; `delete_document` và thư mục tệp dự án tự kiểm tra lần nữa.
+  - M1: thư mục mở tại chỗ dùng kho git tách riêng (`brains/<id>/vault.git`, `--git-dir` và
+    `--work-tree`), git chạy với `core.fsmonitor=false` và không đọc cấu hình global. Sao lưu và
+    kiểm tra khôi phục có `vault.git`. Mở Brain kiểm tra đường dẫn thư mục chưa bị thay bằng liên
+    kết; Brain không mở được thì bỏ qua, các Brain khác vẫn chạy.
+  - M2: phần đầu tệp `.eve-brain` không được đòi chi phí scrypt cao hơn mức Eve ghi; mỗi lúc một
+    lần dẫn khoá.
+  - Thấp: một khoá chung cho xoá vĩnh viễn, khôi phục và mở thư mục; dọn tệp tạm không xoá thư mục
+    làm việc của việc đang chạy; kiểm tra mật khẩu trước khi dùng mã TOTP; kiểm toán thêm tải tệp
+    xuất, bắt đầu tải lên và lần mở thư mục bị từ chối.
+- **Mở thư mục.** `EVE_BRAIN_OPEN_ROOTS` do máy chủ đặt; trình duyệt chỉ gửi số thứ tự gốc và đường
+  dẫn tương đối, không bao giờ thấy đường dẫn máy chủ. Từ chối thư mục ẩn, `..`, liên kết, thư mục
+  đã là (hoặc nằm trong, hoặc chứa) ghi chú của Brain khác kể cả trong Thùng rác, và thư mục chứa dữ
+  liệu, khoá, bản sao lưu của Eve.
+- Tệp tạm của xuất/nhập ở `data/.brain-io/`; nginx cho phép thân yêu cầu 33 MB và tắt đệm chỉ ở hai
+  đường dẫn tải phần lên và tải tệp xuất về.

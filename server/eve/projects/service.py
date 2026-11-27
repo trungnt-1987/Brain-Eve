@@ -20,11 +20,14 @@ data out need the owner's confirmation.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
 import re
 import secrets
+import shutil
+import tempfile
 import threading
 import unicodedata
 import uuid
@@ -75,6 +78,8 @@ SOURCE_KINDS = ("server", "gdrive", "onedrive")
 SOURCE_ACCESS = ("read", "readwrite", "full")
 _MEMORY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 _DOC_ID = re.compile(r"^[0-9a-f]{32}$")
+_FOLDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+_STORED = re.compile(r"^[0-9a-f]{32}\.[a-z0-9]{1,5}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 #: Text of the tool Eve uses to save project memory (round 4 U3, round 5 Y3).
@@ -580,6 +585,131 @@ class ProjectService:
             row = self._owned(session, user_id, project_id)
             return row.folder, row.name
 
+    # ------------------------------------------------------- Brain files (PR 2b-2, round 8 Z1)
+    def export_listing(self) -> tuple[list[dict[str, Any]], list[str]]:
+        """Projects for a "Chỉ tri thức" Brain file, and vault folders to leave out.
+
+        Projects in the trash are left out with their folders. Instructions, memory and
+        uploaded files travel as files of the vault; this lists the rest (name, look,
+        settings and the knowledge documents).
+        """
+        out: list[dict[str, Any]] = []
+        skipped: list[str] = []
+        with self._db.session() as session:
+            for row in session.scalars(select(Project).order_by(Project.created_at)):
+                if row.deleted_at is not None:
+                    skipped.append(f"{PROJECTS_DIR}/{row.folder}")
+                    continue
+                docs = session.scalars(
+                    select(ProjectDocument)
+                    .where(ProjectDocument.project_id == row.id)
+                    .order_by(ProjectDocument.created_at)
+                )
+                out.append(
+                    {
+                        "name": row.name,
+                        "description": row.description,
+                        "icon": row.icon,
+                        "color": row.color,
+                        "folder": row.folder,
+                        "pinned": row.pinned,
+                        "archived": row.archived_at is not None,
+                        "memory_only": row.memory_only,
+                        "tool_mode": row.tool_mode,
+                        "documents": [
+                            {
+                                "kind": d.kind,
+                                "name": d.name,
+                                "note_path": d.note_path,
+                                "stored_name": d.stored_name,
+                            }
+                            for d in docs
+                        ],
+                    }
+                )
+        return out, skipped
+
+    def import_listing(self, user_id: int, items: object, *, actor: str) -> int:
+        """Re-create projects from a Brain file (an empty, just-made Brain). Returns how many.
+
+        Every value comes from an uploaded file, so each one is checked as the API would:
+        names and look are cleaned, folders must already be in the vault, notes must exist and
+        uploaded files must pass the type check and are indexed again from their own text.
+        Anything that does not pass is skipped.
+        """
+        if not isinstance(items, list):
+            return 0
+        made = 0
+        for item in items[:MAX_PROJECTS]:
+            if isinstance(item, dict) and self._import_one(user_id, item):
+                made += 1
+        if made:
+            self._audit.record("project.import", "success", actor=actor, details={"projects": made})
+        return made
+
+    def _import_one(self, user_id: int, item: dict[str, Any]) -> bool:
+        folder = item.get("folder")
+        name = clean_name(str(item.get("name") or ""), 120)
+        if not isinstance(folder, str) or not _FOLDER.match(folder) or not name:
+            return False
+        base = self.brain.root / PROJECTS_DIR / folder
+        if base.is_symlink() or not base.is_dir():
+            return False
+        icon = item.get("icon") if item.get("icon") in ICONS else "folder"
+        color = item.get("color") if item.get("color") in COLORS else "blue"
+        mode = item.get("tool_mode") if item.get("tool_mode") in TOOL_MODES else None
+        pid = uuid.uuid4().hex
+        now = self._clock()
+        with self._db.session() as session:
+            taken = select(func.count()).select_from(Project).where(Project.folder == folder)
+            if session.scalar(taken):
+                return False
+            session.add(
+                Project(
+                    id=pid,
+                    user_id=user_id,
+                    name=name,
+                    description=clean_name(str(item.get("description") or ""), 500),
+                    icon=icon,
+                    color=color,
+                    folder=folder,
+                    pinned=item.get("pinned") is True,
+                    archived_at=now if item.get("archived") is True else None,
+                    memory_only=item.get("memory_only") is True,
+                    tool_mode=mode,
+                    source_kind="server",
+                    source_access="read",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        docs = item.get("documents")
+        for doc in docs[:MAX_DOCUMENTS] if isinstance(docs, list) else []:
+            if not isinstance(doc, dict):
+                continue
+            with contextlib.suppress(EveError, OSError, ValueError):
+                if doc.get("kind") == "note" and isinstance(doc.get("note_path"), str):
+                    self.link_note(user_id, pid, doc["note_path"], actor="import")
+                elif doc.get("kind") == "file":
+                    self._import_file(user_id, pid, folder, doc)
+        return True
+
+    def _import_file(self, user_id: int, project_id: str, folder: str, doc: dict[str, Any]) -> None:
+        stored = doc.get("stored_name")
+        if not isinstance(stored, str) or not _STORED.match(stored):
+            return
+        source = self.brain.root / PROJECTS_DIR / folder / "files" / stored
+        if source.is_symlink() or not source.is_file():
+            return
+        # add_file moves its upload into place under a new name: index a copy, drop the old.
+        files = self._files_dir(folder)
+        fd, tmp = tempfile.mkstemp(dir=files, prefix=".upload-", suffix=".part")
+        with os.fdopen(fd, "wb") as out, source.open("rb") as src:
+            shutil.copyfileobj(src, out)
+        name = clean_filename(str(doc.get("name") or stored))
+        self.add_file(user_id, project_id, name, Path(tmp), actor="import")
+        source.unlink(missing_ok=True)
+
     def touch(self, project_id: str) -> None:
         """Mark a project as just used (the list is ordered by it)."""
         with self._db.session() as session:
@@ -827,15 +957,18 @@ class ProjectService:
                 removed += 1
         return removed
 
-    def _files_dir(self, folder: str) -> Path:
+    def _files_dir(self, folder: str, *, create: bool = True) -> Path:
+        if not _FOLDER.match(folder):
+            raise InvalidPathError("invalid project folder")
         root = self.brain.root
         path = root / PROJECTS_DIR / folder / "files"
         for parent in (root / PROJECTS_DIR, root / PROJECTS_DIR / folder, path):
             if parent.is_symlink():
                 raise InvalidPathError("symlinks are not allowed in the vault")
-        path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not path.resolve().is_relative_to(root.resolve()):
+        if not path.parent.resolve().is_relative_to(root.resolve()):
             raise InvalidPathError("path escapes the vault")
+        if create:
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
         return path
 
     def _check_room(self, session: Session, project_id: str) -> None:
@@ -1000,8 +1133,10 @@ class ProjectService:
             stored = row.stored_name
             session.execute(delete(ProjectChunk).where(ProjectChunk.document_id == doc_id))
             session.delete(row)
-        if stored:
-            (self.brain.root / PROJECTS_DIR / folder / "files" / stored).unlink(missing_ok=True)
+        # Both values come from the database; check their shape again before touching a file
+        # (a "Toàn bộ" import is checked too, security review 27/11 H2).
+        if stored and _STORED.match(stored):
+            (self._files_dir(folder, create=False) / stored).unlink(missing_ok=True)
         self._audit.record(
             "project.document_delete", "success", actor=actor, target=project_id,
             details={"document": doc_id},

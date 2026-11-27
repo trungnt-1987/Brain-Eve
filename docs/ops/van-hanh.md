@@ -77,6 +77,43 @@ docker compose run --rm eve-server eve channel list --brain <ID>     # kênh c�
 docker compose run --rm eve-server eve channel unpair telegram   # gỡ ngay tài khoản đã ghép
 ```
 
+### 4.4. Bộ não: xoá, xuất, nhập, mở thư mục (M9 PR 2b-2)
+
+Mọi việc dưới đây làm ở màn **Quản lý bộ não** (nhóm Hệ thống).
+
+| Việc | Cách làm | Ghi chú |
+|---|---|---|
+| Xoá một Brain | Nút **Xoá** trên dòng Brain, đọc danh sách những gì sẽ dừng, nhập mã TOTP | Không xoá được Brain mặc định (đặt Brain khác làm mặc định trước). Brain vào **Thùng rác** 30 ngày, không tính vào `EVE_MAX_BRAINS` |
+| Khôi phục | **Thùng rác** > **Khôi phục** (không cần TOTP) | Brain trở lại ở trạng thái **tạm dừng**; từ chối khi đã đủ `EVE_MAX_BRAINS` |
+| Xoá vĩnh viễn ngay | **Thùng rác** > **Xoá vĩnh viễn ngay** + mã TOTP | Xoá `brains/<ID>/` và `keys/brains/<ID>.key`. Máy chủ tự xoá Brain quá 30 ngày (kiểm tra mỗi 6 giờ) |
+| Xuất "Chỉ tri thức" | **Xuất** > **Chỉ tri thức** | Tệp `.zip`: ghi chú (Markdown, ảnh, tài liệu), Eve đã học, Dự án. Không có CSDL, không có secret |
+| Xuất "Toàn bộ" | **Xuất** > **Toàn bộ** + mã TOTP + mật khẩu tệp (ít nhất 12 ký tự) | Tệp `.eve-brain` mã hoá AES-256-GCM, khoá dẫn từ mật khẩu bằng scrypt. Không có secret, token bot, giá trị header MCP. Máy chủ MCP chạy lệnh (stdio) không được xuất. **Quên mật khẩu thì không mở lại được** |
+| Nhập Brain | **Nhập Brain**, chọn tệp `.zip` (của Eve hoặc thư mục Markdown như Obsidian) hoặc `.eve-brain` | Luôn tạo Brain **mới**. Tối đa `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048), tải theo phần 32 MB; mất mạng thì Eve tự gửi lại phần đó, vẫn lỗi thì bấm **Tải tiếp**. Tệp "Toàn bộ" cho nhập lại mật khẩu 5 lần, sau đó phải tải tệp lên lại; CSDL trong tệp phải đúng cấu trúc Eve tạo ra (không trigger, view, bảng hay cột lạ), không thì bị từ chối. Bỏ qua tệp ẩn (`.obsidian`, `.git`), chương trình, script |
+| Mở thư mục | **Mở thư mục**, chọn thư mục con của `EVE_BRAIN_OPEN_ROOTS` | Ghi chú dùng tại chỗ (sửa trong Eve hay Obsidian/Syncthing đều thấy nhau). Xoá Brain này **giữ nguyên** thư mục |
+
+Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, webhook vào
+và kênh nhắn tin; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
+xem xong). Máy chủ MCP chạy lệnh (stdio) không bao giờ được nhập từ tệp. Eve gửi một thông báo vào Hộp thư của Brain đó, liệt kê từng mục kèm liên kết tới
+màn hình để bật lại. Anh xem lại từng mục rồi mới bật.
+
+**Bật "Mở thư mục" trên Docker** (mặc định tắt):
+
+1. Trên VM tạo thư mục và cấp quyền cho người dùng của container (uid 10001):
+   `sudo mkdir -p /srv/ghi-chu && sudo chown -R 10001:10001 /srv/ghi-chu`
+2. Trong `deploy/docker-compose.yml`, bỏ dấu `#` ở dòng `- /srv/ghi-chu:/srv/ghi-chu` của
+   `eve-server`; trong `deploy/.env` thêm `EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu`.
+3. `docker compose up -d eve-server`, rồi kiểm tra: `docker compose exec eve-server ls /srv/ghi-chu`.
+
+> **Lưu ý:** Lịch sử thay đổi (git) của thư mục mở tại chỗ nằm ở `data/brains/<ID>/vault.git/`,
+> không nằm trong thư mục: Eve không tạo, không đọc `.git` có sẵn trong đó (cấu hình git lạ có thể
+> chạy lệnh). Bản sao lưu của Eve có cả ghi chú trong thư mục đó và `vault.git`. Brain đang ở Thùng rác không có trong bản sao lưu
+> mới (dữ liệu vẫn nằm trên đĩa tới khi bị xoá vĩnh viễn).
+
+Tệp xuất nằm tạm trong `data/.brain-io/exports/` và tự xoá sau 30 phút; phần tải lên dở dang tự
+xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `brain.purge`,
+`brain.export`, `brain.export_download`, `brain.import_upload`, `brain.import`,
+`brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
+
 ## 5. Cập nhật phiên bản và rollback
 
 ### 5.1. Trước khi cập nhật
