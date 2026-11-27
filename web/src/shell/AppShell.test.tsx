@@ -191,13 +191,13 @@ describe('AppShell', () => {
     expect(within(navEl).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Trò chuyện',
       'Dự án',
+      'Nhiệm vụ',
       'Tổng quan',
       'Second Brain',
       'Tự học',
-      'Công việc',
-      'Nhắc hẹn',
       'Kết nối MCP',
       'Kênh nhắn tin',
+      'Webhook',
       'Quản lý bộ não',
       'Engine AI',
       'Sao lưu',
@@ -205,14 +205,14 @@ describe('AppShell', () => {
       'Cài đặt',
       'Tài khoản',
     ].map((name) => expect.stringContaining(name)));
-    const work = within(navEl).getByRole('button', { name: 'Việc' });
-    expect(work).toHaveAttribute('aria-expanded', 'true');
-    await user.click(work);
-    expect(work).toHaveAttribute('aria-expanded', 'false');
-    expect(window.localStorage.getItem('eve.nav.closed')).toBe('["work"]');
-    expect(within(navEl).queryByRole('link', { name: 'Công việc' })).toBeNull();
-    await user.click(work);
-    expect(nav('Công việc')).toBeInTheDocument();
+    const connect = within(navEl).getByRole('button', { name: 'Kết nối' });
+    expect(connect).toHaveAttribute('aria-expanded', 'true');
+    await user.click(connect);
+    expect(connect).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('eve.nav.closed')).toBe('["connect"]');
+    expect(within(navEl).queryByRole('link', { name: 'Webhook' })).toBeNull();
+    await user.click(connect);
+    expect(nav('Webhook')).toBeInTheDocument();
   });
 
   it('shows a planned screen with its subtitle', async () => {
@@ -330,24 +330,35 @@ describe('AppShell', () => {
     expect((init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
   });
 
-  it('adds and moves Kanban cards', async () => {
+  it('adds a task and moves it with the keyboard, with "Hoàn tác" (round 10)', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Công việc'));
+    await user.click(nav('Nhiệm vụ'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
     const backlog = await screen.findByTestId('col-backlog');
-    expect(await within(backlog).findByText('Cấu hình VLAN')).toBeInTheDocument();
-    expect(within(backlog).getByText('Cao')).toBeInTheDocument();
+    const open = await within(backlog).findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    expect(within(backlog).getByText('Ưu tiên cao')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Tất cả/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.type(screen.getByLabelText('Việc mới…'), 'Mới');
-    await user.click(screen.getByRole('button', { name: 'Thêm thẻ' }));
+    await user.type(screen.getByLabelText('Thêm việc…'), 'Mới');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(callsTo('POST /api/kanban/cards')).toHaveLength(1));
     expect(bodyOf(callsTo('POST /api/kanban/cards')[0] as number)).toEqual({ title: 'Mới' });
 
-    await user.click(within(backlog).getByRole('button', { name: 'Chuyển sang phải' }));
+    open.focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
     await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(1));
     expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[0] as number)).toEqual({
       version: 1,
       column: 'todo',
+      index: 10000,
+    });
+    expect(await screen.findByText('Đã chuyển "Cấu hình VLAN" sang Cần làm.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(2));
+    expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[1] as number)).toEqual({
+      version: 2,
+      column: 'backlog',
       index: 0,
     });
   });
@@ -355,54 +366,63 @@ describe('AppShell', () => {
   it('reloads the board after a version conflict', async () => {
     const user = userEvent.setup();
     api.queue('POST /api/kanban/cards/k1/move', jsonResponse(409, { error: { code: 'conflict', message: 'x' } }));
-    renderShell();
-    await user.click(nav('Công việc'));
+    renderShell('/tasks');
     const backlog = await screen.findByTestId('col-backlog');
-    await within(backlog).findByText('Cấu hình VLAN');
-    await user.click(within(backlog).getByRole('button', { name: 'Chuyển sang phải' }));
-    expect(await screen.findByText(/vừa được sửa ở nơi khác/)).toBeInTheDocument();
+    const open = await within(backlog).findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    open.focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(await screen.findByText('Thẻ vừa đổi ở nơi khác; đã tải lại.')).toBeInTheDocument();
     await waitFor(() => expect(callsTo('GET /api/kanban').length).toBeGreaterThan(1));
   });
 
-  it('creates a cron reminder and a webhook whose secret is shown once', async () => {
+  it('creates a weekly reminder from the friendly schedule on "Eve làm" (round 10, E4)', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Nhắc hẹn'));
+    await user.click(nav('Nhiệm vụ'));
+    await user.click(screen.getByRole('tab', { name: 'Eve làm' }));
     expect(await screen.findByText('Kiểm tra backup')).toBeInTheDocument();
-    expect(screen.getByText('Múi giờ: Asia/Ho_Chi_Minh')).toBeInTheDocument();
+    expect(screen.getByText('Thứ Hai, lúc 08:00')).toBeInTheDocument();
 
-    const [jobName, webhookName] = screen.getAllByLabelText('Tên') as [HTMLElement, HTMLElement];
-    await user.type(jobName, 'Họp tuần');
-    await user.selectOptions(screen.getByLabelText('Kiểu lịch'), 'cron');
-    await user.type(screen.getByLabelText('Nội dung'), 'Chuẩn bị báo cáo');
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
+    expect(screen.getByText('Múi giờ: Asia/Ho_Chi_Minh')).toBeInTheDocument();
+    expect(screen.getByText('Thứ Hai đến Thứ Bảy, lúc 08:00')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Tên'), 'Họp tuần');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị báo cáo');
     await user.click(screen.getByRole('button', { name: 'Tạo' }));
     await waitFor(() => expect(callsTo('POST /api/jobs')).toHaveLength(1));
     expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toEqual({
       name: 'Họp tuần',
-      schedule: { kind: 'cron', cron: '0 8 * * 1-5' },
-      action: 'remind',
       payload: 'Chuẩn bị báo cáo',
+      action: 'remind',
+      schedule: { kind: 'cron', cron: '0 8 * * 1-6' },
     });
+  });
 
-    await user.type(webhookName, 'Grafana');
+  it('makes a webhook on its own screen and shows the secret once', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(nav('Webhook'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Tên'), 'Grafana');
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
     expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();
   });
 
-  it('creates a reminder in the time zone chosen in Settings › Display (M9.2)', async () => {
+  it('sends old reminder links to "Eve làm" and uses the zone of Settings › Display (M9.2)', async () => {
     api.queue('GET /api/auth/display', jsonResponse(200, { ...DISPLAY_DEFAULTS, timezone: 'Europe/Berlin' }));
     const user = userEvent.setup();
     renderShell('/reminders');
+    expect(await screen.findByText('Kiểm tra backup')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Eve làm' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
     expect(await screen.findByText('Múi giờ: Europe/Berlin')).toBeInTheDocument();
-    const [jobName] = screen.getAllByLabelText('Tên') as [HTMLElement];
-    await user.type(jobName, 'Họp tuần');
-    await user.selectOptions(screen.getByLabelText('Kiểu lịch'), 'cron');
-    await user.type(screen.getByLabelText('Nội dung'), 'Chuẩn bị');
+    await user.type(screen.getByLabelText('Tên'), 'Họp tuần');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị');
     await user.click(screen.getByRole('button', { name: 'Tạo' }));
     await waitFor(() => expect(callsTo('POST /api/jobs')).toHaveLength(1));
     expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toMatchObject({
-      schedule: { kind: 'cron', cron: '0 8 * * 1-5', timezone: 'Europe/Berlin' },
+      schedule: { kind: 'cron', cron: '0 8 * * 1-6', timezone: 'Europe/Berlin' },
     });
   });
 
@@ -420,18 +440,20 @@ describe('AppShell', () => {
       'POST /api/jobs',
       jsonResponse(400, { error: { code: 'run_at_in_past', message: 'run_at must be in the future' } }),
     );
-    renderShell();
-    await user.click(nav('Nhắc hẹn'));
+    renderShell('/tasks?tab=eve');
     await screen.findByText('Kiểm tra backup');
-
-    const [jobName] = screen.getAllByLabelText('Tên') as [HTMLElement];
-    await user.type(jobName, 'Họp');
-    await user.type(screen.getByLabelText('Thời điểm'), '2020-01-01T08:00');
-    await user.type(screen.getByLabelText('Nội dung'), 'Chuẩn bị');
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
+    await user.type(screen.getByLabelText('Tên'), 'Họp');
+    await user.click(screen.getByRole('radio', { name: 'Một lần' }));
+    await user.type(screen.getByLabelText('Ngày giờ'), '2020-01-01T08:00');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị');
     await user.click(screen.getByRole('button', { name: 'Tạo' }));
 
-    expect(await screen.findByText('Có lỗi: Thời điểm nhắc phải ở tương lai.')).toBeInTheDocument();
+    expect(await screen.findByText('Thời điểm nhắc phải ở tương lai.')).toBeInTheDocument();
     expect(screen.queryByText(/must be in the future/)).not.toBeInTheDocument();
+    expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toMatchObject({
+      schedule: { kind: 'once', run_at: '2020-01-01T08:00' },
+    });
   });
 
   it('hides the content until asked, and locks from the top bar', async () => {

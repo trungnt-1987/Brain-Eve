@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Client for reminders/jobs, Kanban, inbox, push and webhooks (EVE-037..040).
-import { request } from '../../api';
+// Client for reminders/jobs, task cards, inbox, push and webhooks (EVE-037..040, M9 PR6).
+import { request, type RequestOptions } from '../../api';
 
-function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return request<T>(method, path, body);
+function call<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+  return request<T>(method, path, body, options);
 }
+
+/** A look the page takes by itself (a poll while Eve works): it does not keep the session awake. */
+const quietly = (background?: boolean): RequestOptions | undefined => (background ? { background } : undefined);
 
 // -- jobs ------------------------------------------------------------------------------------
 
@@ -39,6 +42,36 @@ export interface Job {
   /** The project the reminder belongs to (EVE-095), or null. */
   project_id?: string | null;
   created_at: string;
+  /** The task card that owns this job (its "remind me", or Eve working on it), or null. */
+  card_id?: string | null;
+  /** "Bỏ qua lần tới": the run at this moment is skipped (E3). */
+  skip_until?: string | null;
+  /** A run is under way now. */
+  running?: boolean;
+}
+
+export type RunStatus = 'running' | 'ok' | 'error' | 'stopped' | 'skipped';
+
+/** One run of a job (E2): kept 30 days, at most 200 per job, first 2,000 characters. */
+export interface JobRun {
+  id: number;
+  job_id: string;
+  card_id: string | null;
+  trigger: 'manual' | 'schedule';
+  status: RunStatus;
+  started_at: string;
+  finished_at: string | null;
+  error: string | null;
+  output: string;
+  job_name: string;
+}
+
+/** Runs of one job on one calendar day (E5). */
+export interface Upcoming {
+  job_id: string;
+  day: string;
+  first_at: string;
+  count: number;
 }
 
 export interface JobsMeta {
@@ -56,20 +89,45 @@ export interface JobInput {
   project_id?: string | null;
 }
 
-export const jobsMeta = () => call<JobsMeta>('GET', '/api/jobs/meta');
-export const listJobs = (projectId?: string) =>
-  call<Job[]>('GET', projectId ? `/api/jobs?project_id=${encodeURIComponent(projectId)}` : '/api/jobs');
+export const jobsMeta = (background?: boolean) => call<JobsMeta>('GET', '/api/jobs/meta', undefined, quietly(background));
+export const listJobs = (projectId?: string, background?: boolean) =>
+  call<Job[]>(
+    'GET',
+    projectId ? `/api/jobs?project_id=${encodeURIComponent(projectId)}` : '/api/jobs',
+    undefined,
+    quietly(background),
+  );
 export const createJob = (input: JobInput) => call<Job>('POST', '/api/jobs', input);
 export const patchJob = (id: string, patch: Partial<JobInput> & { enabled?: boolean }) =>
   call<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch);
 export const deleteJob = (id: string) => call<undefined>('DELETE', `/api/jobs/${encodeURIComponent(id)}`);
 export const runJob = (id: string) => call<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/run`);
+export const stopJob = (id: string) => call<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/stop`);
+export const skipJob = (id: string) => call<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/skip`);
+export const unskipJob = (id: string) => call<Job>('DELETE', `/api/jobs/${encodeURIComponent(id)}/skip`);
+export const duplicateJob = (id: string) => call<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/duplicate`);
+export const jobRuns = (id: string) => call<JobRun[]>('GET', `/api/jobs/${encodeURIComponent(id)}/runs`);
+export const failedRuns = (days = 7, background?: boolean) =>
+  call<JobRun[]>('GET', `/api/jobs/runs/failed?days=${days}`, undefined, quietly(background));
+export const upcomingRuns = (start: Date, end: Date, timeZone?: string) => {
+  const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
+  if (timeZone) query.set('tz', timeZone);
+  return call<Upcoming[]>('GET', `/api/jobs/upcoming?${query.toString()}`);
+};
 
 // -- kanban ----------------------------------------------------------------------------------
 
 export const COLUMNS = ['backlog', 'todo', 'doing', 'done'] as const;
 export type ColumnId = (typeof COLUMNS)[number];
 export type Priority = 'low' | 'normal' | 'high';
+export type EveState = 'queued' | 'running' | 'done' | 'failed';
+
+/** One checklist item (C3). A new one has no id until the server gives it one. */
+export interface Subtask {
+  id?: string;
+  text: string;
+  done: boolean;
+}
 
 export interface Card {
   id: string;
@@ -79,7 +137,16 @@ export interface Card {
   position: number;
   priority: Priority;
   labels: string[];
+  /** A date without a time is midnight UTC of its calendar day (``due_all_day``). */
   due_at: string | null;
+  due_all_day?: boolean;
+  /** "Nhắc tôi trước": minutes before the due time, or null for no reminder (C5). */
+  remind_minutes?: number | null;
+  subtasks?: Subtask[];
+  /** Who works on it: the owner, or Eve (G1), and where Eve is with it. */
+  assignee?: 'me' | 'eve';
+  eve_state?: EveState | null;
+  link_count?: number;
   source: string;
   version: number;
   completed_at: string | null;
@@ -91,22 +158,83 @@ export interface Card {
 
 export type Board = Record<ColumnId, Card[]>;
 
-export const getBoard = (projectId?: string) =>
-  call<Board>('GET', projectId ? `/api/kanban?project_id=${encodeURIComponent(projectId)}` : '/api/kanban');
-export const createCard = (input: {
+export type LinkKind = 'note' | 'chat';
+
+/** A note or conversation attached to a card (C4); ``missing`` when it is gone. */
+export interface CardLink {
+  id: number;
+  card_id: string;
+  kind: LinkKind;
+  target: string;
+  created_at: string;
   title: string;
+  missing: boolean;
+}
+
+export interface CardInput {
+  title: string;
+  description?: string;
   column?: ColumnId;
   priority?: Priority;
   labels?: string[];
+  due_at?: string | null;
+  due_all_day?: boolean;
+  remind_minutes?: number | null;
+  subtasks?: Subtask[];
+  links?: { kind: LinkKind; target: string }[];
+  source?: 'web' | 'chat';
   project_id?: string | null;
-}) =>
-  call<Card>('POST', '/api/kanban/cards', input);
-export const patchCard = (id: string, patch: { version: number; title?: string; priority?: Priority }) =>
-  call<Card>('PATCH', `/api/kanban/cards/${encodeURIComponent(id)}`, patch);
+}
+
+export interface CardPatch {
+  version: number;
+  title?: string;
+  description?: string;
+  priority?: Priority;
+  labels?: string[];
+  due_at?: string | null;
+  due_all_day?: boolean;
+  clear_due?: boolean;
+  remind_minutes?: number | null;
+  subtasks?: Subtask[];
+  project_id?: string | null;
+}
+
+/** A card moved by "Dời tất cả sang hôm nay", with the due date it had (for "Hoàn tác"). */
+export interface Rescheduled {
+  id: string;
+  version: number;
+  due_at: string | null;
+  due_all_day: boolean;
+}
+
+const cardPath = (id: string) => `/api/kanban/cards/${encodeURIComponent(id)}`;
+const projectQuery = (projectId?: string) => (projectId ? `?project_id=${encodeURIComponent(projectId)}` : '');
+
+export const getBoard = (projectId?: string, background?: boolean) =>
+  call<Board>('GET', `/api/kanban${projectQuery(projectId)}`, undefined, quietly(background));
+export const doneCards = (projectId?: string) => call<Card[]>('GET', `/api/kanban/done${projectQuery(projectId)}`);
+export const getCard = (id: string, background?: boolean) => call<Card>('GET', cardPath(id), undefined, quietly(background));
+export const createCard = (input: CardInput) => call<Card>('POST', '/api/kanban/cards', input);
+export const patchCard = (id: string, patch: CardPatch) => call<Card>('PATCH', cardPath(id), patch);
 export const moveCard = (id: string, version: number, column: ColumnId, index: number) =>
-  call<Card>('POST', `/api/kanban/cards/${encodeURIComponent(id)}/move`, { version, column, index });
+  call<Card>('POST', `${cardPath(id)}/move`, { version, column, index });
 export const deleteCard = (id: string, version: number) =>
-  call<undefined>('DELETE', `/api/kanban/cards/${encodeURIComponent(id)}?version=${version}`);
+  call<undefined>('DELETE', `${cardPath(id)}?version=${version}`);
+export const delegateCard = (id: string, when: 'now' | 'due') => call<Card>('POST', `${cardPath(id)}/delegate`, { when });
+export const undelegateCard = (id: string) => call<Card>('POST', `${cardPath(id)}/undelegate`);
+export const cardRuns = (id: string, background?: boolean) =>
+  call<JobRun[]>('GET', `${cardPath(id)}/runs`, undefined, quietly(background));
+export const cardLinks = (id: string) => call<CardLink[]>('GET', `${cardPath(id)}/links`);
+export const addCardLink = (id: string, kind: LinkKind, target: string) =>
+  call<CardLink>('POST', `${cardPath(id)}/links`, { kind, target });
+export const removeCardLink = (id: string, linkId: number) =>
+  call<undefined>('DELETE', `${cardPath(id)}/links/${linkId}`);
+export const linkedCards = (kind: LinkKind, target: string) =>
+  call<Card[]>('GET', `/api/kanban/linked?${new URLSearchParams({ kind, target }).toString()}`);
+export const rescheduleOverdue = (projectId?: string) =>
+  call<Rescheduled[]>('POST', '/api/kanban/reschedule-overdue', projectId ? { project_id: projectId } : {});
+export const restoreDue = (items: Rescheduled[]) => call<Card[]>('POST', '/api/kanban/restore-due', { items });
 
 // -- inbox -----------------------------------------------------------------------------------
 

@@ -114,11 +114,13 @@ function CodeBlock({ children, ...rest }: ComponentPropsWithoutRef<'pre'>) {
 function hiddenHost(href: string, children: ReactNode): string | null {
   let host: string;
   try {
-    const url = new URL(href);
+    // Read against Eve's own address, so "//other.site/x" is seen as the other site it is.
+    const url = new URL(href, window.location.origin);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.origin === window.location.origin) return null; // a link inside Eve
     host = url.host;
   } catch {
-    return null; // relative link inside Eve
+    return null;
   }
   return textOf(children).toLowerCase().includes(host.toLowerCase()) ? null : host;
 }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // One message of the chat screen: who and when, the text (Markdown for Eve's answers) and the
-// actions (copy, edit the question, save as a note). What Eve used is in the panel.
+// actions (copy, edit the question, save as a note, make a task of it). What Eve used is in
+// the panel.
 import {
   Check,
+  ClipboardPlus,
   Copy,
   NotebookPen,
   Pencil,
@@ -37,6 +39,8 @@ interface Props {
   /** Edit this question (user messages that are already stored). */
   onEdit?: (message: ChatMessage, text: string) => void;
   onSaveNote?: (message: ChatMessage) => Promise<string | null>;
+  /** "Tạo việc" (round 10, G2): a card on Nhiệm vụ with a link back to this chat; gives its id. */
+  onCreateTask?: (message: ChatMessage) => Promise<string | null>;
 }
 
 /**
@@ -55,10 +59,12 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [task, setTask] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const mine = message.role === 'user';
@@ -169,11 +175,31 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote }: Props) 
                 <span>{saved ? t('chat.savedNote') : t('chat.saveNote')}</span>
               </button>
             )}
+            {message.content && onCreateTask && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMaking(true);
+                  void onCreateTask(message)
+                    .then(setTask)
+                    .finally(() => setMaking(false));
+                }}
+                disabled={task !== null || making}
+              >
+                <ClipboardPlus aria-hidden="true" />
+                <span>{task ? t('chat.taskMade') : t('chat.makeTask')}</span>
+              </button>
+            )}
           </div>
         )}
         {saved && (
           <p className="cx-saved" role="status">
             {t('chat.savedAs')} <Link to={`/brain?note=${encodeURIComponent(saved)}`}>{saved}</Link>
+          </p>
+        )}
+        {task && (
+          <p className="cx-saved" role="status">
+            {t('chat.taskMadeLong')} <Link to={`/tasks?card=${encodeURIComponent(task)}`}>{t('chat.openTask')}</Link>
           </p>
         )}
       </div>

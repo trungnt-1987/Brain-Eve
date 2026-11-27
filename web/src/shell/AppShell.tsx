@@ -16,10 +16,10 @@ import '../auth/auth.css';
 import { unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
 import { InboxPage } from '../features/tasks/InboxPage';
-import { JobsPage } from '../features/tasks/JobsPage';
-import { KanbanBoard } from '../features/tasks/KanbanBoard';
 import '../features/tasks/tasks.css';
+import { TasksPage } from '../features/tasks/TasksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
+import { WebhooksPage } from '../features/tasks/WebhooksPage';
 import { ChannelsPage } from '../features/channels/ChannelsPage';
 import { ConnectionsPage } from '../features/mcp/ConnectionsPage';
 import { ToolsPage } from '../features/tools/ToolsPage';
@@ -343,8 +343,10 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="brain" element={<BrainPage />} />
-            <Route path="tasks" element={<KanbanBoard />} />
-            <Route path="reminders" element={<JobsPage />} />
+            <Route path="tasks" element={<TasksPage />} />
+            {/* Nhắc hẹn is the "Eve làm" tab of Nhiệm vụ since round 10 (B3). */}
+            <Route path="reminders" element={<Navigate to="/tasks?tab=eve" replace />} />
+            <Route path="webhooks" element={<WebhooksPage />} />
             <Route
               path="notifications"
               element={<InboxPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}

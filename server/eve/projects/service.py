@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from eve.brain.notes import Note
@@ -45,7 +45,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data as _fence
-from eve.jobs.models import KanbanCard, ScheduledJob
+from eve.jobs.models import CardLink, JobRun, KanbanCard, ScheduledJob
 from eve.learning.extract import Candidate, similarity, slugify
 from eve.learning.safety import screen
 from eve.projects import knowledge
@@ -532,11 +532,19 @@ class ProjectService:
                     delete(ChatMessage).where(ChatMessage.conversation_id.in_(conv_ids))
                 )
                 session.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
-            session.execute(delete(KanbanCard).where(KanbanCard.project_id == row.id))
-            jobs = list(
-                session.scalars(select(ScheduledJob.id).where(ScheduledJob.project_id == row.id))
+            card_ids = list(
+                session.scalars(select(KanbanCard.id).where(KanbanCard.project_id == row.id))
             )
-            session.execute(delete(ScheduledJob).where(ScheduledJob.project_id == row.id))
+            # A card's jobs go with the card even if their project got out of step (PR6).
+            owned = ScheduledJob.project_id == row.id
+            if card_ids:
+                owned = or_(owned, ScheduledJob.card_id.in_(card_ids))
+                session.execute(delete(CardLink).where(CardLink.card_id.in_(card_ids)))
+            jobs = list(session.scalars(select(ScheduledJob.id).where(owned)))
+            if jobs:
+                session.execute(delete(JobRun).where(JobRun.job_id.in_(jobs)))
+            session.execute(delete(KanbanCard).where(KanbanCard.project_id == row.id))
+            session.execute(delete(ScheduledJob).where(owned))
             session.execute(delete(ProjectChunk).where(ProjectChunk.project_id == row.id))
             session.execute(delete(ProjectDocument).where(ProjectDocument.project_id == row.id))
             session.delete(row)

@@ -310,6 +310,20 @@ class ChatService:
         with self._db.session() as session:
             return _conv_view(self._owned(session, user_id, conversation_id))
 
+    def title_of(self, conversation_id: str) -> str | None:
+        """The chat's title for a task card link (M9 PR6), or None when it is gone or its
+        project is in the trash (an empty title is an untitled chat). v0 has one owner, so any
+        chat of this Brain is theirs."""
+        with self._db.session() as session:
+            conv = session.get(Conversation, conversation_id)
+            if conv is None:
+                return None
+            if conv.project_id:
+                project = session.get(Project, conv.project_id)
+                if project is not None and project.deleted_at is not None:
+                    return None
+            return conv.title
+
     def update(
         self,
         user_id: int,

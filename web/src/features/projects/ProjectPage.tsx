@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// One project: chats in the middle, instructions, documents, memory, tasks, reminders and
-// settings on the right (round 4 layout, like Projects in Claude).
+// One project: chats in the middle, instructions, documents, memory, tasks and settings on
+// the right (round 4 layout, like Projects in Claude). Round 10 (B4): the project's tasks and
+// reminders are one "Nhiệm vụ" tab, the same page as Nhiệm vụ in the sidebar.
 import { Archive, ArchiveRestore, ArrowLeft, Pin, PinOff } from 'lucide-react';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { JobsPage } from '../tasks/JobsPage';
-import { KanbanBoard } from '../tasks/KanbanBoard';
+import { TasksPage } from '../tasks/TasksPage';
 import { getProject, patchProject, type Project, type ProjectsMeta, projectsMeta } from './api';
 import { ProjectTile, projectError } from './common';
 import { DocumentsPanel, InstructionsPanel, MemoryPanel } from './panels';
@@ -17,7 +17,7 @@ import { SettingsPanel } from './SettingsPanel';
 import './i18n';
 import './projects.css';
 
-const TABS = ['instructions', 'documents', 'memory', 'tasks', 'reminders', 'settings'] as const;
+const TABS = ['instructions', 'documents', 'memory', 'tasks', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 export function ProjectPage() {
@@ -31,7 +31,7 @@ export function ProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [memoryTick, setMemoryTick] = useState(0);
 
-  const tabParam = params.get('tab');
+  const tabParam = params.get('tab') === 'reminders' ? 'tasks' : params.get('tab');
   const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as Tab) : 'instructions';
   const chatParam = params.get('c');
   const activeChat = chatParam && /^[0-9a-f]{32}$/.test(chatParam) ? chatParam : null;
@@ -167,8 +167,7 @@ export function ProjectPage() {
             {tab === 'instructions' && <InstructionsPanel project={project} />}
             {tab === 'documents' && <DocumentsPanel project={project} meta={meta} onChanged={load} />}
             {tab === 'memory' && <MemoryPanel project={project} refresh={memoryTick} />}
-            {tab === 'tasks' && <KanbanBoard projectId={project.id} compact />}
-            {tab === 'reminders' && <JobsPage projectId={project.id} compact />}
+            {tab === 'tasks' && <TasksPage projectId={project.id} tabKey="sub" compact />}
             {tab === 'settings' && (
               <SettingsPanel
                 key={project.id}

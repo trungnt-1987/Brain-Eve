@@ -7,6 +7,35 @@
 
 ### Tính năng
 
+- **Nhiệm vụ** (M9 PR6, câu hỏi vòng 10): gộp Công việc và Nhắc hẹn thành một trang ở hàng trên
+  của menu, cạnh Trò chuyện và Dự án; nhóm "Việc" bỏ đi, **Webhook** thành màn hình riêng trong
+  nhóm Kết nối; `/reminders` chuyển sang `/tasks?tab=eve`. Tab **Của tôi**: nút lọc Tất cả, Hôm
+  nay, Sắp tới (7 ngày), Quá hạn, Chưa có hạn, Đã xong kèm số đếm, lọc theo dự án và nhãn, "Dời tất
+  cả sang hôm nay"; dạng **Bảng** (mặc định trên máy tính, 4 cột Để sau, Cần làm, Đang làm, Xong,
+  kéo thả hoặc Alt+mũi tên), **Danh sách** (mặc định trên điện thoại, tick để xong) và **Lịch**
+  tháng; lựa chọn nhớ trong trình duyệt. Thẻ gọn: tiêu đề, hạn (đỏ khi quá hạn), việc con n/m,
+  ưu tiên cao, liên kết, Eve. **Khung chi tiết** bên phải như Second Brain (toàn màn hình trên điện
+  thoại): mô tả Markdown với thanh công cụ, tự lưu sau 2 giây; tối đa 50 **việc con** đổi thứ tự
+  bằng kéo hoặc Alt+mũi tên; **hạn** với Hôm nay, Ngày mai, Thứ Hai tới, lịch tháng bắt đầu từ thứ
+  Hai, giờ theo bước 30 phút hoặc cả ngày; **nhắc trước** Không, Đúng giờ, 15 phút, 1 giờ, 1 ngày
+  vào Thông báo và kênh nhắn tin đã ghép đôi; tối đa 10 **liên kết** tới ghi chú hoặc cuộc trò
+  chuyện (mục đã xoá hiện "đã xoá"). Cột Xong hiện 14 ngày gần nhất. **Giao cho Eve** làm ngay hoặc
+  đúng hạn: thẻ hiện "Eve đang làm", kết quả vào thẻ và Thông báo, làm được thì sang Xong; Eve chỉ
+  đọc thẻ như dữ liệu và không dùng công cụ; chưa có Engine AI thì báo rõ. **Hoàn tác** 8 giây cho
+  xoá, chuyển cột và tick; mọi lần xoá thẻ được ghi nhật ký kiểm toán. Tab **Eve làm**: Lời nhắc,
+  Việc định kỳ, Việc nền của hệ thống (chỉ xem: Tự học, Nhận tin kênh, Sao lưu "Đang phát triển"),
+  Chạy lỗi 7 ngày; Chạy ngay, Dừng, Tạm dừng/Bật lại, và trong menu "...": Bỏ qua lần tới, Sửa,
+  Nhân bản, Xoá (có Hoàn tác); **lịch sử chạy** từng việc (giữ 30 ngày, tối đa 200 lần, 2.000 ký tự
+  đầu); **bộ sửa lịch dễ đọc** "Mỗi [n] [phút, giờ, ngày, tuần, tháng]" với các thứ và giờ, đọc lại
+  thành chữ ("Thứ Hai đến Thứ Bảy, lúc 08:00"; nút "Ngày làm việc" là T2 đến T7), "Nâng cao: cron"
+  cho lịch khác. Lịch tháng của hai tab hiện việc tới hạn và các lần Eve sẽ chạy. Trong Trò chuyện
+  nút **Tạo việc** dưới mỗi tin nhắn tạo thẻ có liên kết về cuộc trò chuyện (`/chat?c=<id>` mở
+  thẳng cuộc trò chuyện); ghi chú trong Second Brain có mục **Công việc liên quan**. Trang dự án
+  gộp hai tab thành một tab Nhiệm vụ. Tổng quan đếm quá hạn như trang Nhiệm vụ. API mới:
+  `/api/jobs/upcoming`, `/api/jobs/runs/failed`, `/api/jobs/{id}/stop|skip|duplicate|runs`,
+  `/api/kanban/done|linked|reschedule-overdue|restore-due`, `/api/kanban/cards/{id}`,
+  `.../delegate|undelegate|runs|links`. Migration Brain `0013_tasks` (bảng `card_links`,
+  `job_runs`; cột mới của thẻ và việc; có downgrade).
 - Màn hình Second Brain làm lại (M9 PR5, câu hỏi vòng 9): **đồ thị lớn** vẽ bằng canvas, bố cục
   tính bằng `d3-force` (ISC), chỉ chạy cho nút mới và có giới hạn thời gian nên Second Brain lớn
   không làm đứng trang. Đồ thị có **hai kiểu, nút chuyển 3D/2D** (27/11, theo hiệu ứng quả cầu +
@@ -190,6 +219,21 @@
 
 ### Bảo mật
 
+- Rà soát bảo mật độc lập của trang **Nhiệm vụ** (M9 PR6): không có lỗi High; đã sửa 2 Medium
+  và 8 Low. Thẻ do webhook tạo giữ dấu "nội dung từ bên ngoài": lời nhắc và kết quả Eve làm vào
+  Thông báo có dải cảnh báo, thông báo đẩy chỉ ghi tiêu đề chung, kênh nhắn tin chỉ nhận một câu
+  báo chung thay vì tiêu đề thẻ (M1). Đổi thẻ không còn để lại lời nhắc thiếu (M2): việc của thẻ
+  không tính vào giới hạn 200 việc hẹn giờ (mỗi thẻ tối đa một lời nhắc và một việc của Eve), thẻ
+  trong dự án ở thùng rác vẫn giữ lời nhắc (ẩn tới khi khôi phục), hạn ngoài năm 1970 đến 9000 bị
+  từ chối, "Dời tất cả sang hôm nay" bỏ qua thẻ của dự án trong thùng rác. Việc của một thẻ không
+  còn lại quản lý được (L1); xoá hẳn dự án xoá cả liên kết, việc và lịch sử chạy của thẻ. Lịch các
+  lần chạy sắp tới chia một ngân sách cố định cho mọi việc (200 việc chạy mỗi phút: từ 16 giây
+  còn 0,35 giây) và không tính quá 20 năm tới (L2). Việc con lưu sai dạng không làm hỏng bảng (L3).
+  Các lần tự hỏi lại khi Eve đang làm không giữ phiên thức (L4). "Chuyển cho tôi" lúc Eve vừa bắt
+  đầu vẫn dừng được (L5). Liên kết dạng `//trang.khac` hiện tên trang (L6). Nhập Brain từ tệp: lịch
+  sử chạy cắt còn 2.000 ký tự (L7), lời nhắc của thẻ được bỏ cùng "Nhắc tôi trước" để thẻ không
+  báo sai (L8), việc trỏ tới thẻ không có bị xoá, liên kết loại lạ bị bỏ. Khối rào dữ liệu gửi cho
+  AI đổi thêm các dấu ngoặc nhọn giống `<` `>`.
 - Nhật ký kiểm toán ghi địa chỉ IP của người thao tác cho mọi sự kiện phát sinh khi máy chủ
   xử lý một yêu cầu (tạo, đổi tên, xoá, xuất, nhập Brain...), không chỉ đăng nhập (ISO 27001
   A.8.15). IP lấy sau bước kiểm tra proxy tin cậy, nên header `X-Real-IP` giả từ máy khác không

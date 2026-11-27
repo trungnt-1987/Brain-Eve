@@ -198,13 +198,10 @@
 .proj-totp p { margin: 0; }
 .proj-totp input { letter-spacing: 0.3em; font-family: var(--f-mono); max-width: 160px; }
 
-/* Tasks and reminders inside the narrow side panel: one column, no outer card. */
-.tasks-compact { border: 0; padding: 16px; background: transparent; }
-.tasks-compact .kanban { grid-template-columns: 1fr; }
-.tasks-compact .kanban-col { min-height: 0; }
-.tasks-compact .job-form { grid-template-columns: 1fr; }
+/* Nhiệm vụ inside the narrow side panel (round 10, B4): see .tk-compact in tasks.css. */
+.proj-tabpanel .tk-page { padding: 12px; }
 
-/* Project label and filter on the global Tasks and Reminders pages. */
+/* Project label and filter on the global Nhiệm vụ page. */
 .proj-label {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
   font-size: 0.78rem; color: var(--muted); text-decoration: none;

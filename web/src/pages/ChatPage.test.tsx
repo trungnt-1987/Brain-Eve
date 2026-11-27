@@ -603,6 +603,46 @@ describe('ChatPage', () => {
     expect(screen.getByRole('button', { name: 'Đã lưu' })).toBeDisabled();
   });
 
+  it('makes a task from a message with a link back to the chat (round 10, G2)', async () => {
+    fetchApi.queue('POST /api/kanban/cards', jsonResponse(201, { id: 'k9', title: 'Chào anh' }));
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await screen.findByText('Chào anh');
+    const buttons = screen.getAllByRole('button', { name: 'Tạo việc' });
+    expect(buttons).toHaveLength(2); // the question and the answer
+    await user.click(buttons[1] as HTMLElement);
+    expect(await screen.findByRole('link', { name: 'Mở thẻ' })).toHaveAttribute('href', '/tasks?card=k9');
+    const call = fetchApi.fn.mock.calls.find((c) => c[1]?.method === 'POST' && String(c[0]).endsWith('/api/kanban/cards'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      title: 'Chào anh',
+      description: 'Chào anh',
+      source: 'chat',
+      links: [{ kind: 'chat', target: 'c1' }],
+    });
+  });
+
+  it('opens the chat a task card links to (/chat?c=)', async () => {
+    const id = 'c'.repeat(32);
+    fetchApi.queue(`GET /api/chat/conversations/${id}`, jsonResponse(200, { ...CONV, id, title: 'Từ thẻ việc' }));
+    fetchApi.queue(`GET /api/chat/conversations/${id}/messages`, jsonResponse(200, [message(5, 'assistant', 'Đã cấu hình xong')]));
+    render(
+      <MemoryRouter initialEntries={[`/chat?c=${id}`]}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
+  });
+
+  it('says so when the linked chat is gone', async () => {
+    render(
+      <MemoryRouter initialEntries={[`/chat?c=${'d'.repeat(32)}`]}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Không mở được cuộc trò chuyện này/)).toBeInTheDocument();
+  });
+
   it('starts a new chat with Alt+N', async () => {
     await connected();
     const user = userEvent.setup();

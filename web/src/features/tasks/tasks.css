@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* ---- Background work: reminders, Kanban, inbox (M5) ---------------------------------- */
+/* ---- Inbox and webhooks (M5) ---------------------------------------------------------- */
 
 .tasks-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .tasks-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -21,29 +21,284 @@
 .inbox-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .job-list li.disabled { opacity: 0.6; }
 
-.job-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; align-items: end; }
-.job-form label { display: grid; gap: 4px; font-size: 0.9rem; }
-.job-form .wide { grid-column: 1 / -1; }
-.job-form textarea { font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); }
-
-.webhooks { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
-.webhooks h3 { margin: 0; }
+.webhooks-page { max-width: 1280px; }
 .secret-once { border: 1px dashed var(--accent); border-radius: 8px; padding: 8px 12px; }
 .secret-once code { overflow-wrap: anywhere; }
 
-.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.kanban-col { background: var(--bg); border-radius: 10px; padding: 8px; min-height: 200px; }
-.kanban-col h3 { margin: 4px 4px 8px; font-size: 0.95rem; }
-.kanban-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.kanban-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: grid; gap: 6px; cursor: grab; }
-.kanban-card.prio-high { border-left: 4px solid var(--error); }
-.kanban-card.prio-low { opacity: 0.85; }
-.kanban-meta { display: flex; align-items: center; gap: 6px; }
-.labels { display: flex; gap: 4px; flex-wrap: wrap; }
+/* ---- Nhiệm vụ (round 10): tabs, filters, board, list, calendar, drawers ---------------- */
 
+.tk-page { display: grid; gap: 12px; max-width: 1280px; min-width: 0; }
+.tk-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tk-tabs button {
+  background: transparent; color: var(--muted); padding: 8px 14px; border-radius: var(--r-sm) var(--r-sm) 0 0;
+  border-bottom: 2px solid transparent; font-size: 0.92rem;
+}
+.tk-tabs button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
+
+.tk-mine { display: grid; gap: 16px; align-items: start; min-width: 0; }
+.tk-mine.tk-with-drawer { grid-template-columns: minmax(0, 1fr) minmax(360px, 460px); }
+.tk-main { display: grid; gap: 12px; min-width: 0; align-content: start; }
+
+.tk-hint { margin: 0; color: var(--muted); font-size: 0.82rem; }
+.tk-count { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 500; }
+
+/* Buttons of the page. */
+.tk-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 0.9rem; }
+.tk-btn svg { width: 16px; height: 16px; flex: none; }
+.tk-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink);
+  font-size: 0.84rem; text-decoration: none; line-height: 1.3;
+}
+.tk-chip:hover:not(:disabled) { border-color: var(--brand); }
+.tk-chip[aria-pressed='true'] { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+.tk-chip[aria-pressed='true'] .tk-count { color: inherit; opacity: 0.85; }
+.tk-chip svg { width: 15px; height: 15px; flex: none; }
+.tk-chip-quiet { background: transparent; color: var(--muted); }
+.tk-icon {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; flex: none;
+  border-radius: var(--r-sm); background: transparent; color: var(--muted);
+}
+.tk-icon:hover:not(:disabled), .tk-icon[aria-pressed='true'] { background: var(--surface-2); color: var(--ink); }
+.tk-icon:disabled { opacity: 0.35; }
+.tk-icon svg { width: 17px; height: 17px; }
+.tk-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; max-width: 100%; }
+.tk-seg button { background: transparent; color: var(--ink); padding: 6px 12px; border-radius: 0; font-size: 0.85rem; }
+.tk-seg button + button { border-left: 1px solid var(--line); }
+.tk-seg button[aria-pressed='true'], .tk-seg button[aria-checked='true'] { background: var(--btn); color: var(--btn-ink); font-weight: 600; }
+
+.tk-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.tk-new { display: flex; gap: 8px; }
+.tk-new input { flex: 1; }
+
+/* Board (C1): four columns. */
+.tk-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tk-col { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; min-height: 240px; display: grid; gap: 8px; align-content: start; }
+.tk-col h3 { margin: 4px 4px 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-col ul, .tk-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tk-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px;
+  display: grid; gap: 5px; cursor: grab; min-width: 0;
+}
+.tk-card:hover { border-color: var(--brand); }
+.tk-card.open, .tk-row.open { outline: 2px solid var(--brand); outline-offset: -1px; }
+.tk-card.prio-high, .tk-row.prio-high { border-left: 3px solid var(--err); }
+
+/* Card face (C2): title, due, subtasks n/m, icons, labels. */
+.tk-face-title {
+  background: transparent; color: var(--ink); padding: 0; text-align: left; font-weight: 500; width: 100%;
+  overflow-wrap: anywhere; border-radius: 4px; line-height: 1.35;
+}
+.tk-face-title:hover { color: var(--brand-strong); }
+.tk-face-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.78rem; color: var(--muted); }
+.tk-face-meta:empty { display: none; }
+.tk-face-meta svg { width: 14px; height: 14px; flex: none; }
+.tk-face-icon, .tk-due-chip { display: inline-flex; align-items: center; gap: 4px; }
+.tk-due-chip.late { color: var(--err); font-weight: 600; }
+.tk-high { color: var(--err); }
+.tk-eve { color: var(--brand); }
+.tk-eve-running svg { animation: tk-pulse 1.4s ease-in-out infinite; }
+.tk-eve-done { color: var(--ok); }
+.tk-eve-failed { color: var(--err); }
+.tk-face-labels { display: flex; flex-wrap: wrap; gap: 4px; }
+@keyframes tk-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .tk-eve-running svg { animation: none; } }
+
+/* List (B2): grouped by column, a tick to finish. */
+.tk-list { display: grid; gap: 14px; }
+.tk-list section { display: grid; gap: 6px; }
+.tk-list h3 { margin: 0; font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.tk-list ul { gap: 6px; }
+.tk-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.tk-row > input[type='checkbox'] { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.tk-row-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+
+/* Month calendar (C5 small, E5 large). */
+.tk-cal { display: grid; gap: 6px; min-width: 0; }
+.tk-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tk-cal-grid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
+.tk-cal-grid th { font-size: 0.72rem; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.tk-cal-grid td { padding: 0; }
+.tk-cal-day {
+  width: 100%; min-height: 34px; padding: 4px; display: grid; place-items: center;
+  background: transparent; color: var(--ink); border-radius: var(--r-sm); border: 1px solid transparent; font-size: 0.85rem;
+}
+.tk-cal-day:hover { background: var(--surface-2); }
+.tk-cal-day.outside { color: var(--muted); opacity: 0.6; }
+.tk-cal-day.today { border-color: var(--brand); font-weight: 600; }
+.tk-cal-day.selected { background: var(--btn); color: var(--btn-ink); }
+.tk-cal-large .tk-cal-grid { border-spacing: 4px; }
+.tk-cal-large .tk-cal-day {
+  min-height: 84px; place-items: start; align-content: start; gap: 3px; padding: 6px;
+  background: var(--surface); border-color: var(--line); text-align: left;
+}
+.tk-cal-large .tk-cal-day.selected { background: var(--brand-soft); color: var(--ink); border-color: var(--brand); }
+.tk-cal-large .tk-cal-day.today { border-color: var(--brand); }
+.tk-cal-num { font-variant-numeric: tabular-nums; }
+.tk-cal-badge {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong);
+}
+.tk-cal-badge.eve { background: var(--teal-soft); color: var(--teal); }
+.tk-calendar { display: grid; gap: 12px; }
+.tk-day { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tk-day h3 { margin: 0; font-size: 0.95rem; }
+.tk-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+/* Drawers (C6): on the right like Second Brain, the whole screen on a phone. */
+.tk-drawer {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px;
+  display: grid; gap: 14px; align-content: start; min-width: 0;
+  position: sticky; top: 12px; max-height: calc(100vh - 110px); overflow: auto; box-shadow: var(--shadow);
+}
+.tk-drawer-bar { display: flex; align-items: center; gap: 8px; }
+.tk-drawer-bar h2 { margin: 0; font-size: 1rem; }
+.tk-save { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.tk-save-saved { color: var(--ok); }
+.tk-save-error, .tk-save-conflict { color: var(--err); }
+.tk-title-input { width: 100%; font-size: 1.1rem; font-weight: 600; padding: 8px 10px; }
+.tk-field { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; }
+.tk-field > span:first-child { color: var(--muted); }
+.tk-field textarea { resize: vertical; }
+.tk-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; }
+.tk-section { display: grid; gap: 8px; min-width: 0; }
+.tk-section h3 { margin: 0; font-size: 0.92rem; display: flex; align-items: baseline; gap: 8px; }
+.tk-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tk-desc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; max-height: 360px; overflow: auto; }
+.tk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tk-inline { display: flex; gap: 6px; }
+.tk-inline input { flex: 1; }
+.tk-foot { border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* Due date (C5). */
+.tk-due { display: grid; gap: 8px; }
+.tk-due-quick, .tk-due-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.tk-due-row select { padding: 6px 8px; }
+
+/* Subtasks (C3). */
+.tk-subtasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tk-subtasks li { display: flex; align-items: center; gap: 4px; border-radius: var(--r-sm); cursor: grab; }
+.tk-subtasks li:hover { background: var(--surface-2); }
+.tk-subtasks li.dragging { opacity: 0.5; }
+.tk-subtasks input[type='checkbox'] { width: 17px; height: 17px; flex: none; margin: 0 4px; }
+.tk-sub-text { flex: 1; min-width: 0; padding: 4px 6px; border-color: transparent; background: transparent; }
+.tk-sub-text:focus { border-color: var(--line); background: var(--bg); }
+.tk-subtasks li:has(input[type='checkbox']:checked) .tk-sub-text { color: var(--muted); text-decoration: line-through; }
+.tk-subtasks .tk-icon { width: 28px; height: 28px; }
+
+/* Links (C4). */
+.tk-links { display: grid; gap: 6px; }
+.tk-link-list, .tk-link-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tk-link-list li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tk-link-list li a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-link-list li.missing { color: var(--muted); }
+.tk-link-list svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.tk-missing { font-size: 0.8rem; }
+.tk-link-search { display: grid; gap: 6px; }
+.tk-link-choices { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.tk-link-choices button {
+  width: 100%; text-align: left; background: transparent; color: var(--ink); padding: 6px 10px; border-radius: 0;
+  display: flex; gap: 6px; align-items: center; font-size: 0.88rem;
+}
+.tk-link-choices button:hover { background: var(--surface-2); }
+
+/* Eve does it (G1). */
+.tk-eve-box { border: 1px dashed var(--brand); border-radius: var(--r-sm); padding: 10px 12px; }
+.tk-eve-state { margin: 0; font-weight: 600; }
+.tk-eve-state.tk-eve-running, .tk-eve-state.tk-eve-queued { color: var(--brand-strong); }
+.tk-run-result { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; max-height: 360px; overflow: auto; }
+.tk-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.82rem; }
+
+/* "Eve làm" (E1): sections of jobs, the "..." menu, the run history. */
+.tk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tk-job {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; min-width: 0;
+}
+.tk-job.disabled { opacity: 0.65; }
+.tk-job-main { display: grid; gap: 3px; flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.tk-readback-line { font-size: 0.88rem; }
+.tk-job-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tk-status { font-weight: 600; }
+.tk-status-ok { color: var(--ok); }
+.tk-status-error { color: var(--err); }
+.tk-status-stopped { color: var(--warn); }
+.tk-status-skipped { color: var(--muted); }
+.tk-status-running { color: var(--brand-strong); }
+.tk-menu-wrap { position: relative; }
+.tk-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 190px; padding: 4px;
+  display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-pop);
+}
+.tk-menu button { background: transparent; color: var(--ink); text-align: left; padding: 8px 10px; border-radius: var(--r-sm); font-size: 0.88rem; }
+.tk-menu button:hover, .tk-menu button:focus-visible { background: var(--surface-2); }
+.tk-menu button.danger { color: var(--err); }
+.tk-job-form { display: grid; gap: 12px; }
+.tk-run-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.tk-run-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tk-run-table summary { cursor: pointer; color: var(--brand-strong); }
+.tk-run-output {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; margin: 6px 0 0;
+  font-family: var(--f-mono); font-size: 0.78rem; background: var(--surface-2); padding: 8px; border-radius: var(--r-sm);
+}
+
+/* Schedule editor (E4). */
+.tk-sched { display: grid; gap: 10px; }
+.tk-sched-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tk-sched-row select { padding: 6px 8px; }
+.tk-num { width: 84px; padding: 6px 8px; }
+.tk-sched-days { display: grid; gap: 6px; }
+.tk-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.tk-day-dot {
+  width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 0.8rem; font-weight: 600;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line);
+}
+.tk-day-dot[aria-pressed='true'] { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+.tk-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-readback { margin: 0; font-size: 0.9rem; }
+.tk-sched details summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+
+/* "Hoàn tác" (K1). */
+.tk-toasts {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 80;
+  display: grid; gap: 8px; width: min(480px, calc(100vw - 32px));
+}
+.tk-toast {
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r);
+  background: var(--ink); color: var(--surface); box-shadow: var(--shadow-pop); font-size: 0.9rem; margin: 0;
+}
+.tk-toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tk-toast-btn { background: transparent; color: var(--surface); font-weight: 700; text-decoration: underline; padding: 4px 8px; }
+.tk-toast-error { background: var(--err-soft); color: var(--err); }
+
+/* Inside a project's side panel (B4): one column, the drawer lies over the page. */
+.tk-compact .tk-mine.tk-with-drawer { grid-template-columns: minmax(0, 1fr); }
+.tk-compact .tk-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(480px, 100vw); max-height: none;
+  border-radius: 0; border-width: 0 0 0 1px; box-shadow: var(--shadow-pop);
+}
+.tk-compact .tk-toolbar .spacer { display: none; }
+
+@media (max-width: 1100px) {
+  .tk-mine.tk-with-drawer .tk-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) {
-  .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tk-mine.tk-with-drawer { grid-template-columns: minmax(0, 1fr); }
+  .tk-drawer {
+    position: fixed; inset: 0; z-index: 60; max-height: none; border-radius: 0; border: 0;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .tk-compact .tk-drawer { width: 100vw; }
+  .tk-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  .kanban { grid-template-columns: 1fr; }
+  .tk-board { grid-template-columns: minmax(0, 1fr); }
+  .tk-col { min-height: 0; }
+  .tk-cal-large .tk-cal-day { min-height: 56px; padding: 3px; }
+  .tk-cal-large .tk-cal-badge { font-size: 0; padding: 0; width: 8px; height: 8px; }
+  .tk-tabs button { padding: 8px 10px; }
 }

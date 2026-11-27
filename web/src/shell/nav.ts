@@ -9,7 +9,6 @@ import {
   Archive,
   Bell,
   Brain,
-  ClipboardCheck,
   Cpu,
   FolderKanban,
   LayoutDashboard,
@@ -23,9 +22,9 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquareKanban,
-  Clock,
   Toolbox,
   UserRound,
+  Webhook,
 } from 'lucide-react';
 
 export type ScreenId =
@@ -36,9 +35,9 @@ export type ScreenId =
   | 'learning'
   | 'tools'
   | 'tasks'
-  | 'reminders'
   | 'connections'
   | 'channels'
+  | 'webhooks'
   | 'engine'
   | 'backup'
   | 'settings'
@@ -62,9 +61,9 @@ export const SCREENS: readonly Screen[] = [
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'tools', path: '/tools', icon: Toolbox },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
-  { id: 'reminders', path: '/reminders', icon: Clock },
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: Send },
+  { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'engine', path: '/engine', icon: Cpu, planned: true },
   { id: 'backup', path: '/backup', icon: Archive, planned: true },
   { id: 'settings', path: '/settings', icon: Settings },
@@ -75,7 +74,7 @@ export const SCREENS: readonly Screen[] = [
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
 
-export type GroupId = 'brain' | 'skills' | 'work' | 'connect' | 'system';
+export type GroupId = 'brain' | 'skills' | 'connect' | 'system';
 
 export interface NavGroup {
   id: GroupId;
@@ -85,16 +84,16 @@ export interface NavGroup {
   foot?: boolean;
 }
 
-/** Rows that stand alone at the top of the sidebar, outside every group. */
-export const NAV_TOP: readonly Screen[] = [BY_ID.chat, BY_ID.projects];
+/** Rows that stand alone at the top of the sidebar, outside every group. Round 10 (B3):
+ * "Nhiệm vụ" (tasks and Eve's reminders together) joins them and the "Việc" group goes. */
+export const NAV_TOP: readonly Screen[] = [BY_ID.chat, BY_ID.projects, BY_ID.tasks];
 
 /** Notifications sit behind the bell at the top right, so they are in no group. Owner, round 6
  * (B1): Tools lives under System, right below Backup. The Skills group ("Năng lực") comes back
  * when the skills/agents/workflows screen (EVE-113) is built; an empty group is not shown. */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'brain', icon: Brain, items: [BY_ID.overview, BY_ID.brain, BY_ID.learning] },
-  { id: 'work', icon: ClipboardCheck, items: [BY_ID.tasks, BY_ID.reminders] },
-  { id: 'connect', icon: Link2, items: [BY_ID.connections, BY_ID.channels] },
+  { id: 'connect', icon: Link2, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
   {
     id: 'system',
     icon: SlidersHorizontal,

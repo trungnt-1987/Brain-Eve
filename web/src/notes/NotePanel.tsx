@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api';
 import { type HistoryEntry, type Note, noteHistory, noteVersion, readNote, saveNote } from '../brainApi';
 import { Markdown, type WikiLinks } from '../chat/Markdown';
+import { RelatedTasks } from '../features/tasks/RelatedTasks';
 import { formatDate, formatDateTime } from '../ui/datetime';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
@@ -437,6 +438,7 @@ export function NotePanel(props: Props) {
         ))}
         {current.backlinks.length === 0 && <span className="sb-meta">{t('sb.note.noBacklinks')}</span>}
       </div>
+      <RelatedTasks path={current.path} />
     </article>
   );
 }

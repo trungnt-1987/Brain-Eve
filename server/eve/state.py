@@ -21,7 +21,7 @@ from starlette.requests import HTTPConnection
 
 from eve.auth.service import AuthService
 from eve.brain.context import BrainContext
-from eve.brain.store import BrainStore
+from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
 from eve.brains.manager import BrainManager
 from eve.brains.registry import BrainRegistry
@@ -30,7 +30,7 @@ from eve.channels.service import ChannelService
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
-from eve.core.errors import EveError
+from eve.core.errors import EveError, NotFoundError
 from eve.engines.registry import EngineRegistry
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
@@ -126,6 +126,12 @@ class AppState:
         self.chat.projects = self.projects
         # "Hỏi Eve về ghi chú này" (M9 PR5, N7): a question can carry one note of this Brain.
         self.chat.notes = self.brain.read
+        # Task cards link notes and chats of this Brain (M9 PR6, C4).
+        self.jobs.tasks.note_title = self._note_title
+        self.jobs.tasks.chat_title = self.chat.title_of
+        self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
+        # A card's "remind me" goes to the inbox and the paired messaging channels (C5).
+        self.jobs.jobs.notify_owner = self.channels.notify_owner
         self.projects.proposer = self.improvements.propose_learned
         self.projects.engine_check = self.chat.check_engine
         self.projects.on_jobs_removed = self.jobs.jobs.forget
@@ -133,6 +139,12 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    def _note_title(self, path: str) -> str | None:
+        try:
+            return self.brain.read(path).title
+        except (NotFoundError, InvalidPathError):
+            return None
 
     def _channel_peers(self) -> list[tuple[str, ChannelService]]:
         """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""

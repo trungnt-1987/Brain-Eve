@@ -18,6 +18,7 @@ from eve.jobs.kanban import KanbanService
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.schedule import InvalidScheduleError, zone
 from eve.jobs.service import JobsService
+from eve.jobs.tasks import CardTasks
 from eve.jobs.webhooks import WebhookService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -49,6 +50,8 @@ class JobsModule:
         self.kanban = kanban
         self.jobs = jobs
         self.webhooks = webhooks
+        #: Card changes that also touch jobs, notes or conversations (M9 PR6).
+        self.tasks = CardTasks(kanban, jobs)
         self.webhook_limiter = RateLimiter(settings.webhook_rate_per_minute)
         self._loop: asyncio.AbstractEventLoop | None = None
         self.pending_pushes: set[Future[int]] = set()
@@ -111,6 +114,8 @@ class JobsModule:
     async def start(self) -> None:
         """Called from the app lifespan on the server's event loop."""
         self._loop = asyncio.get_running_loop()
+        # A card Eve was working on when the server stopped is marked failed, not "working".
+        self.kanban.interrupted()
         if self.settings.jobs_scheduler_enabled:
             self.jobs.start()
 

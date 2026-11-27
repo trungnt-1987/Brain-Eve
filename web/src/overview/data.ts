@@ -8,8 +8,9 @@ import { type EngineList, request } from '../api';
 import type { NoteSummary } from '../brainApi';
 import type { ChannelInfo } from '../features/channels/api';
 import type { Board, Job, JobsMeta } from '../features/tasks/api';
+import { isOverdue, zoneOrDevice } from '../features/tasks/dates';
 import type { Proposal } from '../learningApi';
-import { formatDate } from '../ui/datetime';
+import { currentOptions, formatDate } from '../ui/datetime';
 
 export interface OverviewData {
   jobs?: Job[];
@@ -101,12 +102,12 @@ export function todoItems(data: OverviewData, now: Date): TodoItem[] {
   const open = (data.proposals ?? []).filter((p) => OPEN_PROPOSALS.has(p.status)).length;
   if (open) items.push({ kind: 'learning', count: open, to: '/learning' });
   const cards = data.board ? Object.values(data.board).flat() : [];
-  const overdue = cards.filter(
-    (c) => c.column !== 'done' && c.due_at !== null && new Date(c.due_at) < now,
-  ).length;
-  if (overdue) items.push({ kind: 'overdue', count: overdue, to: '/tasks' });
+  // Overdue as on Nhiệm vụ: a day without a time is late from the next day on (round 10).
+  const zone = zoneOrDevice(currentOptions().timeZone);
+  const overdue = cards.filter((c) => isOverdue(c, now, zone)).length;
+  if (overdue) items.push({ kind: 'overdue', count: overdue, to: '/tasks?filter=overdue' });
   const failed = (data.jobs ?? []).filter((j) => j.enabled && j.last_status === 'error').length;
-  if (failed) items.push({ kind: 'jobError', count: failed, to: '/reminders' });
+  if (failed) items.push({ kind: 'jobError', count: failed, to: '/tasks?tab=eve' });
   return items;
 }
 

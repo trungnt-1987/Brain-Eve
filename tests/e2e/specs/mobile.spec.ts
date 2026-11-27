@@ -15,10 +15,32 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const screen of ['Reminders', 'Tasks', 'Chat', 'Second Brain', 'Self-learning', 'Projects', 'Account']) {
+  for (const screen of ['Tasks', 'Webhooks', 'Chat', 'Second Brain', 'Self-learning', 'Projects', 'Account']) {
     await goTo(page, screen);
     await noHorizontalScroll(page);
   }
   await page.getByRole('banner').getByRole('link', { name: /^Notifications/ }).click();
   await noHorizontalScroll(page);
+});
+
+test('phone layout: Tasks opens as a list, the drawer takes the screen, "Eve does" fits', async ({ page }) => {
+  await openEnglish(page);
+  await goTo(page, 'Tasks');
+  await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('textbox', { name: 'Add a task…' }).fill('Phone card');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Open task Phone card' }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  const box = await drawer.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport && Math.round(box.width)).toBe(viewport?.width);
+  await noHorizontalScroll(page);
+  await expectAccessibleBasics(page);
+  const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE', { timeout: 15_000 });
+  await drawer.getByRole('button', { name: 'Delete task' }).click();
+  expect((await deleted).status()).toBe(204);
+  await page.getByRole('tab', { name: 'Eve does' }).click();
+  await page.getByRole('button', { name: 'New job for Eve' }).click();
+  await noHorizontalScroll(page);
+  await expectAccessibleBasics(page);
 });

@@ -44,6 +44,7 @@ import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
+import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
 import '../chat/chat.css';
 
@@ -384,6 +385,23 @@ export function ChatPage() {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages, pending]);
 
+  // A link to one chat, from a card on Nhiệm vụ (round 10, C4): /chat?c=<id>.
+  const linked = new URLSearchParams(location.search).get('c');
+  useEffect(() => {
+    if (!linked || !/^[0-9a-f]{16,32}$/.test(linked)) return undefined;
+    let active = true;
+    getConversation(linked)
+      .then((chat) => {
+        if (active) void openChat(chat);
+      })
+      .catch(() => {
+        if (active) setError(t('chat.linkGone'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [linked, openChat, t]);
+
   // Alt+N starts a new chat (Ctrl+N belongs to the browser and cannot be taken over).
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -651,6 +669,31 @@ export function ChatPage() {
     }
   }
 
+  /** "Tạo việc" (round 10, G2): the message becomes a card, its first line the title, with a
+   * link back to this chat; a chat of a project gives the card that project. */
+  async function createTask(message: ChatMessage): Promise<string | null> {
+    const chat = currentChat();
+    const text = message.content.trim();
+    const first = text
+      .split('\n')
+      .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
+      .find(Boolean);
+    const title = (first || chat?.title || t('chat.untitled')).slice(0, 120);
+    try {
+      const card = await createCard({
+        title,
+        description: text.slice(0, 20000),
+        source: 'chat',
+        ...(chat?.project_id ? { project_id: chat.project_id } : {}),
+        ...(activeId ? { links: [{ kind: 'chat' as const, target: activeId }] } : {}),
+      });
+      return card.id;
+    } catch {
+      setError(t('chat.makeTaskFailed'));
+      return null;
+    }
+  }
+
   function answer(approve: boolean, minutes = 0) {
     if (!confirming) return;
     socket.current?.confirm(confirming.id, approve, minutes);
@@ -853,6 +896,7 @@ export function ChatPage() {
               busy={busy}
               onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
               onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
+              onCreateTask={createTask}
             />
           ))}
           {pending && (
