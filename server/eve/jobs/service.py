@@ -14,6 +14,11 @@ Actions:
 
 Only one Eve process may run the scheduler (``EVE_JOBS_SCHEDULER_ENABLED``); v0 runs a single
 Uvicorn worker, so this holds by default.
+
+PR6 (round 10) keeps a history of every run (E2: 30 days, at most 200 per job, the first
+2,000 characters of the result), lets the owner stop a running prompt, skip the next run and
+copy a job (E3), lists the runs ahead for the calendar (E5), and lets a Kanban card own a job:
+its "remind me" reminder (C5) or Eve working on it (G1).
 """
 
 from __future__ import annotations
@@ -22,22 +27,23 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.engines.base import EngineRequest, Message, Role
 from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxKind, InboxService, Level
-from eve.jobs.models import ScheduledJob
+from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
 from eve.projects.models import Project
 from eve.security.audit import AuditLog
@@ -46,6 +52,19 @@ logger = logging.getLogger("eve.jobs")
 
 MAX_JOBS = 200
 MAX_PAYLOAD = 4000
+#: Run history (round 10, E2).
+RUN_KEEP_DAYS = 30
+MAX_RUNS_PER_JOB = 200
+RUN_OUTPUT_CHARS = 2000
+RUN_ERROR_CHARS = 500
+#: What the messaging channels get for the reminder of a card whose text came from outside.
+UNTRUSTED_CARD_NOTICE = "Eve: có lời nhắc của một thẻ tạo từ webhook. Mở Eve để xem."
+#: The calendar asks for at most six weeks; a busy job stops being counted after this many runs.
+MAX_UPCOMING_DAYS = 42
+MAX_UPCOMING_PER_JOB = 2000
+MAX_UPCOMING_TOTAL = 20_000
+#: How far ahead the calendar may ask; further than that there is nothing to count.
+MAX_UPCOMING_AHEAD = timedelta(days=366 * 20)
 ONCE_GRACE = timedelta(hours=24)
 RECURRING_GRACE = timedelta(hours=1)
 PROMPT_SYSTEM = (
@@ -93,6 +112,76 @@ class UnknownEngineError(InvalidJobError):
     code = "unknown_engine"
 
 
+class RunStatus(StrEnum):
+    """Outcome of one run."""
+
+    RUNNING = "running"
+    OK = "ok"
+    ERROR = "error"
+    STOPPED = "stopped"
+    SKIPPED = "skipped"
+
+
+class JobBusyError(ConflictError):
+    """The job is running already."""
+
+    code = "job_running"
+
+
+class JobNotRunningError(ConflictError):
+    """Nothing to stop."""
+
+    code = "job_not_running"
+
+
+class CannotSkipError(InvalidJobError):
+    """Only an enabled repeating job has a "next run" to skip."""
+
+    code = "cannot_skip"
+
+
+@dataclass(frozen=True)
+class RunView:
+    """One run as returned by the API."""
+
+    id: int
+    job_id: str
+    card_id: str | None
+    trigger: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    error: str | None
+    output: str
+    job_name: str = ""
+
+    @classmethod
+    def of(cls, row: JobRun, job_name: str = "") -> RunView:
+        """Build from a row."""
+        return cls(
+            id=row.id,
+            job_id=row.job_id,
+            card_id=row.card_id,
+            trigger=row.trigger,
+            status=row.status,
+            started_at=row.started_at,
+            finished_at=row.finished_at,
+            error=row.error[:RUN_ERROR_CHARS] if row.error else row.error,
+            output=(row.output or "")[:RUN_OUTPUT_CHARS],
+            job_name=job_name,
+        )
+
+
+@dataclass(frozen=True)
+class Upcoming:
+    """Runs of one job on one day of the calendar."""
+
+    job_id: str
+    day: date
+    first_at: datetime
+    count: int
+
+
 @dataclass(frozen=True)
 class JobView:
     """A job as returned by the API."""
@@ -115,9 +204,12 @@ class JobView:
     run_count: int
     created_at: datetime
     project_id: str | None = None
+    card_id: str | None = None
+    skip_until: datetime | None = None
+    running: bool = False
 
     @classmethod
-    def of(cls, row: ScheduledJob) -> JobView:
+    def of(cls, row: ScheduledJob, *, running: bool = False) -> JobView:
         """Build from a row."""
         return cls(
             id=row.id,
@@ -138,6 +230,9 @@ class JobView:
             run_count=row.run_count,
             created_at=row.created_at,
             project_id=row.project_id,
+            card_id=row.card_id,
+            skip_until=row.skip_until,
+            running=running,
         )
 
 
@@ -179,8 +274,26 @@ class JobsService:
         self.engines: EngineRegistry | None = None
         self._clock = clock
         self._scheduler: AsyncIOScheduler | None = None
+        # Jobs running in this process, and the engine call of each running prompt (E3 "Dừng").
+        self._active: set[str] = set()
+        self._calls: dict[str, asyncio.Task[str]] = {}
+        self._stopping: set[str] = set()
+        #: Set by the card service: the text Eve works on for a card's job (G1), and what to
+        #: do with a card when its job ends.
+        self.prompt_for: Callable[[JobView], str | None] | None = None
+        self.on_finish: Callable[[JobView, str], None] | None = None
+        #: Sends a card reminder to the owner's messaging channels (wired by the Brain).
+        self.notify_owner: Callable[[str], Awaitable[int]] | None = None
+        #: Whether a card's text came from outside (a webhook): what its jobs produce is then
+        #: marked untrusted in the inbox and push, and channels get a plain notice instead.
+        self.card_untrusted: Callable[[str], bool] | None = None
 
     # -- CRUD ---------------------------------------------------------------------------------
+
+    @property
+    def audit(self) -> AuditLog:
+        """The Brain's audit trail (card deletes are recorded there too, K1)."""
+        return self._audit
 
     def all(self, project_id: str | None = None) -> list[JobView]:
         """All jobs (optionally of one project), soonest first. Jobs of a project in the
@@ -198,12 +311,22 @@ class JobsService:
                     ScheduledJob.enabled.desc(), ScheduledJob.next_run_at, ScheduledJob.created_at
                 )
             )
-            return [JobView.of(r) for r in rows]
+            return [JobView.of(r, running=r.id in self._active) for r in rows]
 
     def get(self, job_id: str) -> JobView:
         """One job."""
         with self._db.session() as session:
-            return JobView.of(self._load(session, job_id))
+            return JobView.of(self._load(session, job_id), running=job_id in self._active)
+
+    def for_card(self, card_id: str) -> list[JobView]:
+        """Jobs a card owns (its reminder, Eve working on it)."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ScheduledJob)
+                .where(ScheduledJob.card_id == card_id)
+                .order_by(ScheduledJob.created_at)
+            )
+            return [JobView.of(r, running=r.id in self._active) for r in rows]
 
     def create(
         self,
@@ -215,13 +338,25 @@ class JobsService:
         engine: str | None = None,
         actor: str | None = None,
         project_id: str | None = None,
+        card_id: str | None = None,
     ) -> JobView:
         """Store and schedule a new job."""
         name, payload = self._check(name, payload, action, engine)
         now = self._clock()
         with self._db.session() as session:
-            project = self._project(session, project_id) if project_id else None
-            total = session.scalar(select(func.count(ScheduledJob.id))) or 0
+            project = (
+                self._project(session, project_id, trashed_ok=card_id is not None)
+                if project_id
+                else None
+            )
+            total = (
+                0
+                if card_id
+                else session.scalar(
+                    select(func.count(ScheduledJob.id)).where(ScheduledJob.card_id.is_(None))
+                )
+                or 0
+            )
             if total >= MAX_JOBS:
                 raise TooManyJobsError(f"at most {MAX_JOBS} jobs", max=MAX_JOBS)
             row = ScheduledJob(
@@ -238,6 +373,7 @@ class JobsService:
                 enabled=True,
                 created_at=now,
                 project_id=project,
+                card_id=card_id,
             )
             row.next_run_at = schedule.next_after(now, start=_interval_start(row))
             session.add(row)
@@ -264,7 +400,11 @@ class JobsService:
         with self._db.session() as session:
             row = self._load(session, job_id)
             if project_id is not _UNSET:
-                row.project_id = self._project(session, project_id) if project_id else None
+                row.project_id = (
+                    self._project(session, project_id, trashed_ok=row.card_id is not None)
+                    if project_id
+                    else None
+                )
             new_name, new_payload = self._check(
                 name if name is not None else row.name,
                 payload if payload is not None else row.payload,
@@ -280,6 +420,8 @@ class JobsService:
                 row.interval_minutes, row.timezone = schedule.interval_minutes, schedule.timezone
             if enabled is not None:
                 row.enabled = enabled
+            if schedule is not None or not row.enabled:
+                row.skip_until = None
             row.next_run_at = (
                 schedule_of(row).next_after(now, start=_interval_start(row))
                 if row.enabled
@@ -291,11 +433,219 @@ class JobsService:
         return view
 
     def delete(self, job_id: str, *, actor: str | None = None) -> None:
-        """Remove a job and its trigger."""
+        """Remove a job, its run history and its trigger; a running prompt is stopped."""
         with self._db.session() as session:
-            session.delete(self._load(session, job_id))
+            row = self._load(session, job_id)
+            session.execute(delete(JobRun).where(JobRun.job_id == job_id))
+            session.delete(row)
         self._unschedule(job_id)
+        self._cancel(job_id)
         self._audit.record("job.delete", "success", actor=actor, target=job_id)
+
+    def delete_for_card(self, card_id: str, *, action: JobAction | None = None) -> int:
+        """Remove the jobs a card owns (all of them, or those of one action)."""
+        with self._db.session() as session:
+            stmt = select(ScheduledJob.id).where(ScheduledJob.card_id == card_id)
+            if action is not None:
+                stmt = stmt.where(ScheduledJob.action == action.value)
+            ids = list(session.scalars(stmt))
+        for job_id in ids:
+            self.delete(job_id, actor="card")
+        return len(ids)
+
+    def duplicate(self, job_id: str, *, actor: str | None = None) -> JobView:
+        """A copy named "... (bản sao)" (E3). A one-off whose time has passed arrives paused,
+        to be given a new time. Card jobs are not copied with their card."""
+        now = self._clock()
+        with self._db.session() as session:
+            src = self._load(session, job_id)
+            total = (
+                session.scalar(
+                    select(func.count(ScheduledJob.id)).where(ScheduledJob.card_id.is_(None))
+                )
+                or 0
+            )
+            if total >= MAX_JOBS:
+                raise TooManyJobsError(f"at most {MAX_JOBS} jobs", max=MAX_JOBS)
+            row = ScheduledJob(
+                id=secrets.token_hex(8),
+                name=f"{src.name} (bản sao)"[:200],
+                schedule_kind=src.schedule_kind,
+                cron=src.cron,
+                run_at=src.run_at,
+                interval_minutes=src.interval_minutes,
+                timezone=src.timezone,
+                action=src.action,
+                payload=src.payload,
+                engine=src.engine,
+                enabled=src.enabled,
+                created_at=now,
+                project_id=src.project_id,
+            )
+            row.next_run_at = (
+                schedule_of(row).next_after(now, start=_interval_start(row))
+                if row.enabled
+                else None
+            )
+            if row.schedule_kind == ScheduleKind.ONCE and row.next_run_at is None:
+                row.enabled = False
+            session.add(row)
+            session.flush()
+            view = JobView.of(row)
+        self._audit.record("job.create", "success", actor=actor, target=view.id)
+        self._sync(view.id)
+        return view
+
+    def skip(self, job_id: str, *, actor: str | None = None) -> JobView:
+        """Skip the next run of a repeating job; later runs keep their schedule (E3)."""
+        now = self._clock()
+        with self._db.session() as session:
+            row = self._load(session, job_id)
+            if row.schedule_kind == ScheduleKind.ONCE or not row.enabled or row.next_run_at is None:
+                raise CannotSkipError("only an enabled repeating job can skip its next run")
+            skipped = row.next_run_at if row.next_run_at > now else now
+            row.skip_until = skipped
+            row.next_run_at = schedule_of(row).next_after(skipped, start=_interval_start(row))
+            view = JobView.of(row, running=job_id in self._active)
+        self._audit.record("job.skip", "success", actor=actor, target=job_id)
+        return view
+
+    def unskip(self, job_id: str, *, actor: str | None = None) -> JobView:
+        """Undo :meth:`skip`."""
+        now = self._clock()
+        with self._db.session() as session:
+            row = self._load(session, job_id)
+            row.skip_until = None
+            if row.enabled:
+                row.next_run_at = schedule_of(row).next_after(now, start=_interval_start(row))
+            view = JobView.of(row, running=job_id in self._active)
+        self._audit.record("job.unskip", "success", actor=actor, target=job_id)
+        return view
+
+    def stop(self, job_id: str, *, actor: str | None = None) -> JobView:
+        """Stop the running prompt of a job. A repeating job keeps its schedule (E3). A prompt
+        that is still starting is stopped as soon as its engine call exists."""
+        call = self._calls.get(job_id)
+        if call is None or call.done():
+            starting = (
+                call is None
+                and job_id in self._active
+                and self.get(job_id).action == JobAction.PROMPT
+            )
+            if not starting:
+                raise JobNotRunningError("the job is not running")
+            self._stopping.add(job_id)
+        else:
+            self._stopping.add(job_id)
+            call.cancel()
+        self._audit.record("job.stop", "success", actor=actor, target=job_id)
+        return self.get(job_id)
+
+    def _cancel(self, job_id: str) -> None:
+        call = self._calls.get(job_id)
+        if call is not None and not call.done():
+            self._stopping.add(job_id)
+            call.cancel()
+
+    # -- history -----------------------------------------------------------------------------
+
+    def runs(self, job_id: str, limit: int = 50) -> list[RunView]:
+        """The job's latest runs, newest first."""
+        with self._db.session() as session:
+            job = self._load(session, job_id)
+            rows = session.scalars(
+                select(JobRun)
+                .where(JobRun.job_id == job_id)
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(max(1, min(limit, MAX_RUNS_PER_JOB)))
+            )
+            return [RunView.of(r, job.name) for r in rows]
+
+    def runs_for_card(self, card_id: str, limit: int = 20) -> list[RunView]:
+        """Eve's latest runs on a card, newest first (G1: the result shows on the card)."""
+        with self._db.session() as session:
+            rows = session.execute(
+                select(JobRun, ScheduledJob.name)
+                .join(ScheduledJob, ScheduledJob.id == JobRun.job_id)
+                .where(JobRun.card_id == card_id)
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(max(1, min(limit, MAX_RUNS_PER_JOB)))
+            )
+            return [RunView.of(run, name) for run, name in rows]
+
+    def failed_runs(self, days: int = 7, limit: int = 200) -> list[RunView]:
+        """Failed runs of the last ``days`` days, newest first ("Chạy lỗi", E1)."""
+        since = self._clock() - timedelta(days=days)
+        with self._db.session() as session:
+            rows = session.execute(
+                select(JobRun, ScheduledJob.name)
+                .join(ScheduledJob, ScheduledJob.id == JobRun.job_id)
+                .outerjoin(Project, Project.id == ScheduledJob.project_id)
+                .where(
+                    JobRun.status == RunStatus.ERROR.value,
+                    JobRun.started_at >= since,
+                    Project.deleted_at.is_(None),
+                )
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(limit)
+            )
+            return [RunView.of(run, name) for run, name in rows]
+
+    def upcoming(self, start: datetime, end: datetime, tz: ZoneInfo) -> list[Upcoming]:
+        """Runs ahead between ``start`` and ``end`` (at most six weeks), counted per job and
+        per day in ``tz``, for the calendar (E5). Paused jobs and jobs of a project in the
+        trash have none."""
+        now = self._clock()
+        start = max(start.astimezone(UTC), now)
+        if start > now + MAX_UPCOMING_AHEAD:
+            return []
+        end = min(end.astimezone(UTC), start + timedelta(days=MAX_UPCOMING_DAYS))
+        found: dict[tuple[str, date], Upcoming] = {}
+        with self._db.session() as session:
+            rows = list(
+                session.scalars(
+                    select(ScheduledJob)
+                    .outerjoin(Project, Project.id == ScheduledJob.project_id)
+                    .where(ScheduledJob.enabled, Project.deleted_at.is_(None))
+                )
+            )
+        # Every job gets a fair share of a fixed budget, so many jobs that fire every minute
+        # cannot keep the server busy for seconds.
+        share = max(1, min(MAX_UPCOMING_PER_JOB, MAX_UPCOMING_TOTAL // max(1, len(rows))))
+        for row in rows:
+            for moment in self._moments(row, start, end, share):
+                key = (row.id, moment.astimezone(tz).date())
+                seen = found.get(key)
+                found[key] = (
+                    Upcoming(row.id, key[1], moment, 1)
+                    if seen is None
+                    else replace(seen, count=seen.count + 1)
+                )
+        return sorted(found.values(), key=lambda u: (u.first_at, u.job_id))
+
+    @staticmethod
+    def _moments(
+        row: ScheduledJob, start: datetime, end: datetime, limit: int = MAX_UPCOMING_PER_JOB
+    ) -> list[datetime]:
+        schedule = schedule_of(row)
+        begin = start
+        if row.skip_until is not None and row.skip_until >= begin:
+            begin = row.skip_until + timedelta(microseconds=1)
+        if schedule.kind is ScheduleKind.ONCE:
+            if row.last_run_at is not None or schedule.run_at is None:
+                return []
+            return [schedule.run_at] if begin <= schedule.run_at < end else []
+        # One trigger per job: building it (parsing the cron) is the costly part.
+        trigger = schedule.trigger(start=_interval_start(row))
+        out: list[datetime] = []
+        moment = trigger.get_next_fire_time(None, begin)
+        while moment is not None and len(out) < limit:
+            moment = moment.astimezone(UTC)
+            if moment >= end:
+                break
+            out.append(moment)
+            moment = trigger.get_next_fire_time(None, moment + timedelta(microseconds=1))
+        return out
 
     def _check(
         self, name: str, payload: str, action: JobAction, engine: str | None
@@ -313,9 +663,11 @@ class JobsService:
         return name, payload
 
     @staticmethod
-    def _project(session: Any, project_id: str) -> str:
+    def _project(session: Any, project_id: str, *, trashed_ok: bool = False) -> str:
+        """The project id, checked. A card's job follows its card, also into the trash
+        (it is hidden and does not run there until the project is restored)."""
         row: Project | None = session.get(Project, project_id)
-        if row is None or row.deleted_at is not None:
+        if row is None or (row.deleted_at is not None and not trashed_ok):
             raise NotFoundError("project not found")
         return row.id
 
@@ -340,29 +692,69 @@ class JobsService:
     # -- running ------------------------------------------------------------------------------
 
     async def run_job(self, job_id: str, *, manual: bool = False) -> JobView:
-        """Execute a job now, record the outcome and put the result in the inbox."""
+        """Execute a job now, record the run and put the result in the inbox."""
+        if job_id in self._active:
+            if manual:
+                raise JobBusyError("the job is running already")
+            return await asyncio.to_thread(self.get, job_id)
+        self._active.add(job_id)
+        try:
+            return await self._run(job_id, manual)
+        finally:
+            self._active.discard(job_id)
+            self._calls.pop(job_id, None)
+            self._stopping.discard(job_id)
+
+    async def _run(self, job_id: str, manual: bool) -> JobView:
         job = await asyncio.to_thread(self.get, job_id)
         trashed = bool(job.project_id) and await asyncio.to_thread(self._in_trash, job_id)
         if trashed:
             # The project is in the trash: nothing reaches the inbox (EVE-095).
             return await asyncio.to_thread(self._finish, job_id, "skipped", None, manual)
-        status, error = "ok", None
+        if not manual and await asyncio.to_thread(self._take_skip, job_id):
+            run_id = await asyncio.to_thread(self._open_run, job, manual, RunStatus.SKIPPED)
+            await asyncio.to_thread(self._close_run, run_id, RunStatus.SKIPPED, None, "")
+            return await asyncio.to_thread(self._finish, job_id, "skipped", None, manual)
+        run_id = await asyncio.to_thread(self._open_run, job, manual, RunStatus.RUNNING)
+        status, error, output = RunStatus.OK, None, ""
+        # A card's reminder or Eve's work on it points the inbox back to the card (G1).
+        ref = f"card:{job.card_id}" if job.card_id else f"job:{job.id}"
+        untrusted = bool(job.card_id) and await asyncio.to_thread(self._untrusted, job)
         try:
             if job.action == JobAction.PROMPT:
-                answer = await self._run_prompt(job)
+                call = asyncio.ensure_future(self._run_prompt(job))
+                self._calls[job_id] = call
+                if job_id in self._stopping:
+                    call.cancel()  # "Dừng" came while the run was starting
+                output = await call
                 await asyncio.to_thread(
-                    self._inbox.add, InboxKind.JOB, job.name, answer, source_ref=f"job:{job.id}"
+                    self._inbox.add,
+                    InboxKind.JOB,
+                    job.name,
+                    output,
+                    source_ref=ref,
+                    untrusted=untrusted,
                 )
             else:
+                output = job.payload
                 await asyncio.to_thread(
                     self._inbox.add,
                     InboxKind.REMINDER,
                     job.name,
                     job.payload,
-                    source_ref=f"job:{job.id}",
+                    source_ref=ref,
+                    untrusted=untrusted,
                 )
+                if job.card_id and self.notify_owner is not None:
+                    # A task card's "remind me" also reaches the messaging channels (C5). Text
+                    # from outside is not repeated there under Eve's name.
+                    await self._notify(UNTRUSTED_CARD_NOTICE if untrusted else job.name)
+        except asyncio.CancelledError:
+            if job_id not in self._stopping:
+                raise
+            status, error = RunStatus.STOPPED, None
         except Exception as exc:
-            status, error = "error", (str(exc) or type(exc).__name__)[:500]
+            status, error = RunStatus.ERROR, (str(exc) or type(exc).__name__)[:500]
             logger.warning("job failed", extra={"job_id": job.id, "error": error})
             await asyncio.to_thread(
                 self._inbox.add,
@@ -370,37 +762,131 @@ class JobsService:
                 f"Lỗi: {job.name}",
                 error,
                 level=Level.ERROR,
-                source_ref=f"job:{job.id}",
+                source_ref=ref,
+                untrusted=untrusted,
             )
-        return await asyncio.to_thread(self._finish, job_id, status, error, manual)
+        await asyncio.to_thread(self._close_run, run_id, status, error, output)
+        view = await asyncio.to_thread(self._finish, job_id, status.value, error, manual)
+        if self.on_finish is not None:
+            try:
+                await asyncio.to_thread(self.on_finish, view, status.value)
+            except Exception:
+                logger.exception("card update after a job failed", extra={"job_id": job_id})
+        return view
+
+    def _untrusted(self, job: JobView) -> bool:
+        if not job.card_id or self.card_untrusted is None:
+            return False
+        try:
+            return self.card_untrusted(job.card_id)
+        except Exception:
+            logger.warning("card source unknown; treating it as untrusted", exc_info=True)
+            return True
+
+    async def _notify(self, text: str) -> None:
+        try:
+            if self.notify_owner is not None:
+                await self.notify_owner(text)
+        except Exception:
+            # The inbox already has it; a channel that is down must not fail the reminder.
+            logger.warning("reminder not sent to channels", exc_info=True)
 
     async def _run_prompt(self, job: JobView) -> str:
         if self.engines is None:
             raise EveError("engines are not available")
+        text = job.payload
+        if job.card_id and self.prompt_for is not None:
+            made: str | None = await asyncio.to_thread(self.prompt_for, job)
+            text = made or text
         engine = await asyncio.to_thread(self.engines.get, job.engine)
         request = EngineRequest(
-            messages=[Message(Role.USER, job.payload)],
+            messages=[Message(Role.USER, text)],
             system=PROMPT_SYSTEM,
             max_tokens=self.prompt_max_tokens,
         )
         completion = await engine.complete(request)
         return completion.text.strip() or "(trống)"
 
+    def _take_skip(self, job_id: str) -> bool:
+        """Whether this scheduled run is the one the owner skipped (and forget the skip)."""
+        now = self._clock()
+        with self._db.session() as session:
+            row = self._load(session, job_id)
+            until = row.skip_until
+            if until is None:
+                return False
+            row.skip_until = None
+            following = schedule_of(row).next_after(until, start=_interval_start(row))
+            # A run that fires before the next one after the skipped moment is the skipped one;
+            # if Eve was off past that, the skip is simply dropped.
+            return following is None or now < following
+
+    def _open_run(self, job: JobView, manual: bool, status: RunStatus) -> int:
+        with self._db.session() as session:
+            row = JobRun(
+                job_id=job.id,
+                card_id=job.card_id,
+                trigger="manual" if manual else "schedule",
+                status=status.value,
+                started_at=self._clock(),
+                output="",
+            )
+            session.add(row)
+            session.flush()
+            return int(row.id)
+
+    def _close_run(self, run_id: int, status: RunStatus, error: str | None, output: str) -> None:
+        now = self._clock()
+        with self._db.session() as session:
+            row = session.get(JobRun, run_id)
+            if row is None:
+                return
+            row.status, row.error = status.value, error
+            row.output = output[:RUN_OUTPUT_CHARS]
+            row.finished_at = now
+            job_id = row.job_id
+            session.execute(
+                delete(JobRun).where(JobRun.started_at < now - timedelta(days=RUN_KEEP_DAYS))
+            )
+            keep = (
+                select(JobRun.id)
+                .where(JobRun.job_id == job_id)
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(MAX_RUNS_PER_JOB)
+            )
+            session.execute(delete(JobRun).where(JobRun.job_id == job_id, JobRun.id.not_in(keep)))
+
     def _finish(self, job_id: str, status: str, error: str | None, manual: bool) -> JobView:
         now = self._clock()
         with self._db.session() as session:
             row = self._load(session, job_id)
             row.last_run_at, row.last_status, row.last_error = now, status, error
-            row.run_count += 1
+            if status != RunStatus.SKIPPED:
+                row.run_count += 1
             if row.schedule_kind == ScheduleKind.ONCE and not manual:
                 row.enabled, row.next_run_at = False, None
             elif row.enabled:
-                row.next_run_at = schedule_of(row).next_after(now, start=_interval_start(row))
+                start = row.skip_until if row.skip_until and row.skip_until > now else now
+                row.next_run_at = schedule_of(row).next_after(start, start=_interval_start(row))
             view = JobView.of(row)
         self._audit.record(
             "job.run", status, actor="manual" if manual else "scheduler", target=job_id
         )
         return view
+
+    def recover(self) -> int:
+        """At start-up: runs still marked running were cut off when Eve stopped."""
+        with self._db.session() as session:
+            result = session.execute(
+                update(JobRun)
+                .where(JobRun.status == RunStatus.RUNNING.value)
+                .values(
+                    status=RunStatus.ERROR.value,
+                    error="Eve dừng khi việc đang chạy",
+                    finished_at=self._clock(),
+                )
+            )
+            return int(getattr(result, "rowcount", 0) or 0)
 
     # -- scheduler bridge ---------------------------------------------------------------------
 
@@ -423,6 +909,7 @@ class JobsService:
             job_defaults={"coalesce": True, "max_instances": 1},
         )
         self._scheduler.start()
+        self.recover()
         with self._db.session() as session:
             ids = list(session.scalars(select(ScheduledJob.id).where(ScheduledJob.enabled)))
         for job_id in ids:

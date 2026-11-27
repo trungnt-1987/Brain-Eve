@@ -7,7 +7,15 @@ from eve.brains.models import BrainRecord
 from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
-from eve.jobs.models import InboxItem, KanbanCard, PushSubscription, ScheduledJob, WebhookEndpoint
+from eve.jobs.models import (
+    CardLink,
+    InboxItem,
+    JobRun,
+    KanbanCard,
+    PushSubscription,
+    ScheduledJob,
+    WebhookEndpoint,
+)
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
@@ -19,11 +27,13 @@ __all__ = [
     "AuditEvent",
     "AuthSession",
     "BrainRecord",
+    "CardLink",
     "ChannelState",
     "ChatMessage",
     "Conversation",
     "Evidence",
     "InboxItem",
+    "JobRun",
     "KanbanCard",
     "LearnedMemory",
     "LearningRun",

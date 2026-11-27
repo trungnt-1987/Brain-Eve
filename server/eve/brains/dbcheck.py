@@ -174,6 +174,8 @@ def check_values(con: sqlite3.Connection) -> None:
         ("SELECT note_path FROM project_documents", note),
         ("SELECT path FROM learned_memories", lambda v: v is not None and note(v)),
         ("SELECT target_path FROM improvement_proposals", lambda v: v is not None and note(v)),
+        # Task cards link notes by vault path (M9 PR6).
+        ("SELECT target FROM card_links WHERE kind = 'note'", lambda v: v is not None and note(v)),
     )
     for sql, ok in checks:
         if bad(sql, ok):

@@ -68,8 +68,7 @@ const vi = {
       instructions: 'Hướng dẫn',
       documents: 'Tài liệu',
       memory: 'Ghi nhớ',
-      tasks: 'Công việc',
-      reminders: 'Nhắc hẹn',
+      tasks: 'Nhiệm vụ',
       settings: 'Cài đặt',
     },
     chat: {
@@ -267,7 +266,6 @@ const en: typeof vi = {
       documents: 'Documents',
       memory: 'Memory',
       tasks: 'Tasks',
-      reminders: 'Reminders',
       settings: 'Settings',
     },
     chat: {

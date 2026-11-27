@@ -314,7 +314,7 @@ def test_full_export_is_sealed_and_imports_switched_off(
     assert keys["paused"]["path"] == f"/b/{new_id}/brains"
     # A whole Brain from a file arrives paused: nothing of it runs by itself (review H1).
     assert state.core.brains.info(new_id).paused is True
-    assert keys["reminders"]["path"] == f"/b/{new_id}/reminders"
+    assert keys["reminders"]["path"] == f"/b/{new_id}/tasks?tab=eve"
     copy = state.core.brains.get(new_id)
     with copy.db.session() as session:
         assert session.get(PluginState, "hello").enabled is False  # type: ignore[union-attr]

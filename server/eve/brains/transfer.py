@@ -52,6 +52,7 @@ from eve.brains.registry import BrainInfo, BrainLimitError
 from eve.core import migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
 from eve.security.vault import init_master_key
 
 if TYPE_CHECKING:
@@ -650,6 +651,21 @@ def _strip_secrets(path: Path) -> None:
         con.close()
 
 
+#: A card's jobs follow the card (M9 PR6), and the Eve tab has no switch for them. So before
+#: counting what is on: a job whose card is missing goes; a card's reminder goes with the
+#: card's "Nhắc tôi trước" (the owner sets it again on the card, which makes a new one);
+#: Eve's job on a card stays for its history, switched off (handing the card over again
+#: switches it on).
+_CARD_JOB_GONE = (
+    "card_id IS NOT NULL AND (action = 'remind' OR card_id NOT IN (SELECT id FROM kanban_cards))"
+)
+_CARD_JOBS_SQL: tuple[str, ...] = (
+    f"DELETE FROM job_runs WHERE job_id IN (SELECT id FROM scheduled_jobs WHERE {_CARD_JOB_GONE})",  # noqa: S608  # nosec B608  # fixed text
+    f"DELETE FROM scheduled_jobs WHERE {_CARD_JOB_GONE}",  # noqa: S608  # nosec B608  # fixed text
+    "UPDATE kanban_cards SET remind_minutes = NULL",
+    "UPDATE scheduled_jobs SET enabled = 0 WHERE card_id IS NOT NULL",
+)
+
 #: What arrives switched off: (table, column, key in :data:`_SCREENS`).
 _SWITCHES: tuple[tuple[str, str, str], ...] = (
     ("plugin_states", "enabled", "plugins"),
@@ -669,8 +685,8 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
         "Kết nối MCP",
         "/connections",
     ),
-    "reminders": ("Nhắc hẹn và việc định kỳ", "Nhắc hẹn", "/reminders"),
-    "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Nhắc hẹn", "/reminders"),
+    "reminders": ("Nhắc hẹn và việc định kỳ", "Nhiệm vụ, thẻ Eve làm", "/tasks?tab=eve"),
+    "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Webhook", "/webhooks"),
     "channels": ("Kênh nhắn tin (nhập token, ghép đôi lại)", "Kênh nhắn tin", "/channels"),
     "tool_settings": ("Cài đặt riêng của công cụ (về mặc định)", "Công cụ", "/tools"),
 }
@@ -696,6 +712,8 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
         con.execute("PRAGMA trusted_schema=OFF")
         dbcheck.check_values(con)
         counts: dict[str, int] = {"paused": 1}
+        for sql in _CARD_JOBS_SQL:
+            con.execute(sql)
         for table, column, key in _SWITCHES:
             (on,) = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = 1").fetchone()  # noqa: S608  # nosec B608  # fixed names
             counts[key] = int(on)
@@ -704,7 +722,18 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
         counts["tool_settings"] = int(tools)
         con.execute("UPDATE scheduled_jobs SET next_run_at = NULL")
         _reset_channels(con)
-        cleanup = (*_STRIP_SQL, "DELETE FROM tool_settings", "UPDATE inbox_items SET untrusted = 1")
+        cleanup = (
+            *_STRIP_SQL,
+            "DELETE FROM tool_settings",
+            "UPDATE inbox_items SET untrusted = 1",
+            # Eve's work on a card arrives switched off with its job: the card is the owner's.
+            "UPDATE kanban_cards SET assignee = 'me', eve_state = NULL"
+            " WHERE eve_state IN ('queued', 'running')",
+            # Run history is shown as Markdown: keep it to the size Eve itself writes.
+            f"UPDATE job_runs SET output = substr(output, 1, {RUN_OUTPUT_CHARS}),"  # noqa: S608  # nosec B608  # fixed numbers
+            f" error = substr(error, 1, {RUN_ERROR_CHARS})",
+            "DELETE FROM card_links WHERE kind NOT IN ('note', 'chat')",
+        )
         for sql in cleanup:
             con.execute(sql)
         con.commit()

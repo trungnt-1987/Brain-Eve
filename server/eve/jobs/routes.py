@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
-from datetime import datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
@@ -21,12 +21,24 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
-from eve.core.errors import EveError, RateLimitedError
+from eve.brain.store import InvalidPathError, normalize_path
+from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.jobs.inbox import InboxHub, InboxView
-from eve.jobs.kanban import CardView, Column, Priority
+from eve.jobs.kanban import (
+    MAX_CARDS_PER_COLUMN,
+    MAX_LINKS,
+    MAX_REMIND_MINUTES,
+    MAX_SUBTASKS,
+    CardView,
+    Column,
+    LinkKind,
+    LinkView,
+    Priority,
+    Rescheduled,
+)
 from eve.jobs.push import PushMessage, SubscriptionView
-from eve.jobs.schedule import Schedule
-from eve.jobs.service import JobAction, JobView
+from eve.jobs.schedule import Schedule, zone
+from eve.jobs.service import JobAction, JobView, RunView
 from eve.jobs.webhooks import (
     WebhookAction,
     WebhookCreated,
@@ -105,11 +117,70 @@ class JobOut(BaseModel):
     run_count: int
     created_at: datetime
     project_id: str | None = None
+    card_id: str | None = None
+    skip_until: datetime | None = None
+    running: bool = False
 
     @classmethod
     def of(cls, view: JobView) -> JobOut:
         """Build from a service view."""
         return cls(**view.__dict__)
+
+
+class RunOut(BaseModel):
+    """One run of a job (E2)."""
+
+    id: int
+    job_id: str
+    card_id: str | None
+    trigger: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    error: str | None
+    output: str
+    job_name: str = ""
+
+    @classmethod
+    def of(cls, view: RunView) -> RunOut:
+        """Build from a service view."""
+        return cls(**view.__dict__)
+
+
+class UpcomingOut(BaseModel):
+    """Runs of one job on one calendar day (E5)."""
+
+    job_id: str
+    day: date
+    first_at: datetime
+    count: int
+
+
+class CardJobError(ConflictError):
+    """A card's reminder or Eve's work on a card is changed from the card."""
+
+    code = "card_job"
+
+
+def _not_card_job(state: Any, job_id: str) -> JobView:
+    view: JobView = state.jobs.jobs.get(job_id)
+    if view.card_id and _card_exists(state, view.card_id):
+        raise CardJobError("change this job from its card")
+    return view
+
+
+def _card_exists(state: Any, card_id: str) -> bool:
+    """A job whose card is gone (e.g. from an imported file) is an ordinary job again, so
+    it can still be paused or deleted."""
+    try:
+        state.jobs.kanban.get(card_id)
+    except NotFoundError:
+        return False
+    return True
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 class JobsMeta(BaseModel):
@@ -149,6 +220,30 @@ def list_jobs(
     return [JobOut.of(v) for v in state.jobs.jobs.all(project_id)]
 
 
+@router.get("/api/jobs/upcoming")
+def upcoming_runs(
+    state: StateDep,
+    _: SessionDep,
+    start: datetime,
+    end: datetime,
+    tz: Annotated[str | None, Query(max_length=64)] = None,
+) -> list[UpcomingOut]:
+    """Runs ahead, per job and per day, for the calendar (at most six weeks)."""
+    jobs = state.jobs.jobs
+    found = jobs.upcoming(_aware(start), _aware(end), zone(tz or jobs.default_timezone))
+    return [UpcomingOut(**u.__dict__) for u in found]
+
+
+@router.get("/api/jobs/runs/failed")
+def failed_runs(
+    state: StateDep,
+    _: SessionDep,
+    days: Annotated[int, Query(ge=1, le=30)] = 7,
+) -> list[RunOut]:
+    """ "Chạy lỗi": failed runs of every kind in the last days (E1)."""
+    return [RunOut.of(r) for r in state.jobs.jobs.failed_runs(days)]
+
+
 @router.post("/api/jobs", status_code=201)
 def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
     """Create a reminder (``remind``) or a scheduled engine prompt (``prompt``)."""
@@ -175,6 +270,7 @@ def get_job(job_id: str, state: StateDep, _: SessionDep) -> JobOut:
 def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep) -> JobOut:
     """Rename, reschedule, pause or resume."""
     jobs = state.jobs.jobs
+    _not_card_job(state, job_id)
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
@@ -193,18 +289,76 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
 
 @router.delete("/api/jobs/{job_id}", status_code=204)
 def delete_job(job_id: str, state: StateDep, session: SessionDep) -> Response:
-    """Delete a job."""
+    """Delete a job (the web waits 8 s for "Hoàn tác" before it sends this, K1)."""
+    _not_card_job(state, job_id)
     state.jobs.jobs.delete(job_id, actor=session.username)
     return Response(status_code=204)
 
 
 @router.post("/api/jobs/{job_id}/run")
 async def run_job(job_id: str, state: StateDep, _: SessionDep) -> JobOut:
-    """Run now (does not change the schedule)."""
+    """Run now (does not change the schedule). Eve's work on a card starts from the card."""
+    view = state.jobs.jobs.get(job_id)
+    if view.card_id and view.action == JobAction.PROMPT:
+        raise CardJobError("hand the card to Eve from the card")
     return JobOut.of(await state.jobs.jobs.run_job(job_id, manual=True))
 
 
+@router.post("/api/jobs/{job_id}/stop")
+def stop_job(job_id: str, state: StateDep, session: SessionDep) -> JobOut:
+    """ "Dừng": stop the run under way; the schedule stays (E3)."""
+    return JobOut.of(state.jobs.jobs.stop(job_id, actor=session.username))
+
+
+@router.post("/api/jobs/{job_id}/skip")
+def skip_job(job_id: str, state: StateDep, session: SessionDep) -> JobOut:
+    """ "Bỏ qua lần tới" for a repeating job (E3)."""
+    _not_card_job(state, job_id)
+    return JobOut.of(state.jobs.jobs.skip(job_id, actor=session.username))
+
+
+@router.delete("/api/jobs/{job_id}/skip")
+def unskip_job(job_id: str, state: StateDep, session: SessionDep) -> JobOut:
+    """Undo "Bỏ qua lần tới"."""
+    _not_card_job(state, job_id)
+    return JobOut.of(state.jobs.jobs.unskip(job_id, actor=session.username))
+
+
+@router.post("/api/jobs/{job_id}/duplicate", status_code=201)
+def duplicate_job(job_id: str, state: StateDep, session: SessionDep) -> JobOut:
+    """ "Nhân bản" (E3)."""
+    _not_card_job(state, job_id)
+    return JobOut.of(state.jobs.jobs.duplicate(job_id, actor=session.username))
+
+
+@router.get("/api/jobs/{job_id}/runs")
+def job_runs(
+    job_id: str,
+    state: StateDep,
+    _: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[RunOut]:
+    """The job's latest runs, newest first (kept 30 days, at most 200, E2)."""
+    return [RunOut.of(r) for r in state.jobs.jobs.runs(job_id, limit)]
+
+
 # -- kanban ----------------------------------------------------------------------------------
+
+
+class SubtaskIn(BaseModel):
+    """One checklist item (C3). A new item has no ``id`` yet."""
+
+    id: str | None = Field(default=None, max_length=16)
+    text: str = Field(max_length=300)
+    done: bool = False
+
+
+class SubtaskOut(BaseModel):
+    """One checklist item."""
+
+    id: str
+    text: str
+    done: bool
 
 
 class CardOut(BaseModel):
@@ -224,6 +378,12 @@ class CardOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     project_id: str | None = None
+    subtasks: list[SubtaskOut] = Field(default_factory=list)
+    due_all_day: bool = False
+    remind_minutes: int | None = None
+    assignee: str = "me"
+    eve_state: str | None = None
+    link_count: int = 0
 
     @classmethod
     def of(cls, view: CardView) -> CardOut:
@@ -231,8 +391,32 @@ class CardOut(BaseModel):
         return cls(**view.__dict__)
 
 
+class LinkIn(BaseModel):
+    """A note (vault path) or a conversation (id) to attach (C4)."""
+
+    kind: LinkKind
+    target: str = Field(min_length=1, max_length=500)
+
+
+class LinkOut(BaseModel):
+    """A card link with the current title of what it points to."""
+
+    id: int
+    card_id: str
+    kind: str
+    target: str
+    created_at: datetime
+    title: str
+    missing: bool
+
+    @classmethod
+    def of(cls, view: LinkView) -> LinkOut:
+        """Build from a service view."""
+        return cls(**view.__dict__)
+
+
 class CardCreate(BaseModel):
-    """New card."""
+    """New card. ``links`` attaches notes or chats at once ("Tạo việc" in a chat, G2)."""
 
     title: str = Field(min_length=1, max_length=300)
     description: str = Field(default="", max_length=20000)
@@ -240,11 +424,17 @@ class CardCreate(BaseModel):
     priority: Priority = Priority.NORMAL
     labels: list[str] = Field(default_factory=list, max_length=10)
     due_at: datetime | None = None
+    due_all_day: bool = False
+    remind_minutes: int | None = Field(default=None, ge=0, le=MAX_REMIND_MINUTES)
+    subtasks: list[SubtaskIn] = Field(default_factory=list, max_length=MAX_SUBTASKS)
+    links: list[LinkIn] = Field(default_factory=list, max_length=MAX_LINKS)
+    source: Literal["web", "chat"] = "web"
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class CardPatch(BaseModel):
-    """Edit a card; ``version`` must match the stored one."""
+    """Edit a card; ``version`` must match the stored one. ``remind_minutes: null`` turns the
+    reminder off; leaving it out keeps it."""
 
     version: int
     title: str | None = Field(default=None, max_length=300)
@@ -252,7 +442,10 @@ class CardPatch(BaseModel):
     priority: Priority | None = None
     labels: list[str] | None = Field(default=None, max_length=10)
     due_at: datetime | None = None
+    due_all_day: bool | None = None
     clear_due: bool = False
+    remind_minutes: int | None = Field(default=None, ge=0, le=MAX_REMIND_MINUTES)
+    subtasks: list[SubtaskIn] | None = Field(default=None, max_length=MAX_SUBTASKS)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
@@ -264,20 +457,81 @@ class CardMove(BaseModel):
     index: int = Field(ge=0, le=10000)
 
 
+class Delegate(BaseModel):
+    """ "Giao cho Eve": now, or at the card's due time (G1)."""
+
+    when: Literal["now", "due"] = "now"
+
+
+class RescheduleIn(BaseModel):
+    """ "Dời tất cả sang hôm nay" for the whole board or one project (B1)."""
+
+    project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+class RescheduledItem(BaseModel):
+    """A card moved to today, with the due date it had (sent back for "Hoàn tác")."""
+
+    id: str = Field(min_length=1, max_length=32)
+    version: int
+    due_at: datetime | None
+    due_all_day: bool
+
+
+class RestoreDue(BaseModel):
+    """ "Hoàn tác" of "Dời tất cả sang hôm nay"."""
+
+    items: list[RescheduledItem] = Field(max_length=MAX_CARDS_PER_COLUMN * 3)
+
+
+def _subtasks(items: list[SubtaskIn] | None) -> list[dict[str, Any]] | None:
+    return None if items is None else [i.model_dump(exclude_none=True) for i in items]
+
+
 @router.get("/api/kanban")
 def board(
     state: StateDep,
     _: SessionDep,
     project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
 ) -> dict[str, list[CardOut]]:
-    """The whole board (or one project's cards), column by column."""
+    """The whole board (or one project's cards), column by column. "Xong" holds the cards
+    finished in the last 14 days (C7)."""
     cards_by_column = state.jobs.kanban.board(project_id)
     return {col: [CardOut.of(c) for c in cards] for col, cards in cards_by_column.items()}
+
+
+@router.get("/api/kanban/done")
+def done_cards(
+    state: StateDep,
+    _: SessionDep,
+    project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
+) -> list[CardOut]:
+    """Every finished card, newest first (the "Đã xong" filter, C7)."""
+    return [CardOut.of(c) for c in state.jobs.kanban.done(project_id)]
+
+
+@router.get("/api/kanban/linked")
+def linked_cards(
+    state: StateDep,
+    _: SessionDep,
+    kind: LinkKind,
+    target: Annotated[str, Query(min_length=1, max_length=500)],
+) -> list[CardOut]:
+    """Cards that link a note or chat ("Công việc liên quan", C4)."""
+    if kind is LinkKind.NOTE:
+        try:
+            target = normalize_path(target)
+        except InvalidPathError:
+            return []
+    return [CardOut.of(c) for c in state.jobs.kanban.cards_for(kind, target)]
 
 
 @router.post("/api/kanban/cards", status_code=201)
 def create_card(body: CardCreate, state: StateDep, _: SessionDep) -> CardOut:
     """Add a card at the bottom of a column."""
+    tasks = state.jobs.tasks
+    for link in body.links:
+        tasks.check_link(link.kind, link.target)
     view = state.jobs.kanban.create(
         body.title,
         description=body.description,
@@ -285,17 +539,33 @@ def create_card(body: CardCreate, state: StateDep, _: SessionDep) -> CardOut:
         priority=body.priority,
         labels=body.labels,
         due_at=body.due_at,
+        due_all_day=body.due_all_day,
+        remind_minutes=body.remind_minutes,
+        subtasks=_subtasks(body.subtasks),
+        source=body.source,
         project_id=body.project_id,
     )
-    return CardOut.of(view)
+    for link in body.links:
+        tasks.add_link(view.id, link.kind, link.target)
+    if body.links:
+        view = state.jobs.kanban.get(view.id)
+    return CardOut.of(tasks.after_change(view))
+
+
+@router.get("/api/kanban/cards/{card_id}")
+def get_card(card_id: str, state: StateDep, _: SessionDep) -> CardOut:
+    """One card."""
+    return CardOut.of(state.jobs.kanban.get(card_id))
 
 
 @router.patch("/api/kanban/cards/{card_id}")
 def patch_card(card_id: str, body: CardPatch, state: StateDep, _: SessionDep) -> CardOut:
-    """Edit a card."""
+    """Edit a card (the drawer saves as you type, C6)."""
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
+    if "remind_minutes" in body.model_fields_set:
+        extra["remind_minutes"] = body.remind_minutes
     view = state.jobs.kanban.update(
         card_id,
         body.version,
@@ -304,25 +574,82 @@ def patch_card(card_id: str, body: CardPatch, state: StateDep, _: SessionDep) ->
         priority=body.priority,
         labels=body.labels,
         due_at=body.due_at,
+        due_all_day=body.due_all_day,
         clear_due=body.clear_due,
+        subtasks=_subtasks(body.subtasks),
         **extra,
     )
-    return CardOut.of(view)
+    return CardOut.of(state.jobs.tasks.after_change(view))
 
 
 @router.post("/api/kanban/cards/{card_id}/move")
 def move_card(card_id: str, body: CardMove, state: StateDep, _: SessionDep) -> CardOut:
     """Move a card to a column and position."""
-    return CardOut.of(state.jobs.kanban.move(card_id, body.version, body.column, body.index))
+    view = state.jobs.kanban.move(card_id, body.version, body.column, body.index)
+    return CardOut.of(state.jobs.tasks.after_change(view))
 
 
 @router.delete("/api/kanban/cards/{card_id}", status_code=204)
 def delete_card(
-    card_id: str, version: Annotated[int, Query()], state: StateDep, _: SessionDep
+    card_id: str, version: Annotated[int, Query()], state: StateDep, session: SessionDep
 ) -> Response:
-    """Delete a card."""
-    state.jobs.kanban.delete(card_id, version)
+    """Delete a card with its links, reminder and Eve's runs (sent after "Hoàn tác", K1)."""
+    state.jobs.tasks.delete(card_id, version, actor=session.username)
     return Response(status_code=204)
+
+
+@router.post("/api/kanban/cards/{card_id}/delegate")
+def delegate_card(card_id: str, body: Delegate, state: StateDep, session: SessionDep) -> CardOut:
+    """ "Giao cho Eve": she works on the card once, now or when it is due (G1)."""
+    view = state.jobs.tasks.delegate(card_id, at_due=body.when == "due", actor=session.username)
+    return CardOut.of(view)
+
+
+@router.post("/api/kanban/cards/{card_id}/undelegate")
+def undelegate_card(card_id: str, state: StateDep, _: SessionDep) -> CardOut:
+    """ "Chuyển cho tôi": Eve's pending run is dropped, a run under way is stopped."""
+    return CardOut.of(state.jobs.tasks.undelegate(card_id))
+
+
+@router.get("/api/kanban/cards/{card_id}/runs")
+def card_runs(card_id: str, state: StateDep, _: SessionDep) -> list[RunOut]:
+    """Eve's runs on the card, newest first: her latest answer shows in the drawer."""
+    state.jobs.kanban.get(card_id)
+    return [RunOut.of(r) for r in state.jobs.jobs.runs_for_card(card_id)]
+
+
+@router.get("/api/kanban/cards/{card_id}/links")
+def card_links(card_id: str, state: StateDep, _: SessionDep) -> list[LinkOut]:
+    """The card's notes and chats; gone ones are marked ``missing`` ("đã xoá")."""
+    state.jobs.kanban.get(card_id)
+    return [LinkOut.of(link) for link in state.jobs.tasks.links(card_id)]
+
+
+@router.post("/api/kanban/cards/{card_id}/links", status_code=201)
+def add_card_link(card_id: str, body: LinkIn, state: StateDep, _: SessionDep) -> LinkOut:
+    """Attach a note or chat of this Brain (at most 10 per card)."""
+    return LinkOut.of(state.jobs.tasks.add_link(card_id, body.kind, body.target))
+
+
+@router.delete("/api/kanban/cards/{card_id}/links/{link_id}", status_code=204)
+def remove_card_link(card_id: str, link_id: int, state: StateDep, _: SessionDep) -> Response:
+    """Detach a link."""
+    state.jobs.kanban.remove_link(card_id, link_id)
+    return Response(status_code=204)
+
+
+@router.post("/api/kanban/reschedule-overdue")
+def reschedule_overdue(body: RescheduleIn, state: StateDep, _: SessionDep) -> list[RescheduledItem]:
+    """ "Dời tất cả sang hôm nay": overdue cards move to today, keeping their time (B1)."""
+    changed = state.jobs.tasks.reschedule_overdue(body.project_id)
+    return [RescheduledItem(**c.__dict__) for c in changed]
+
+
+@router.post("/api/kanban/restore-due")
+def restore_due(body: RestoreDue, state: StateDep, _: SessionDep) -> list[CardOut]:
+    """ "Hoàn tác" of the above; cards changed since are left alone."""
+    items = [Rescheduled(i.id, i.version, i.due_at, i.due_all_day) for i in body.items]
+    return [CardOut.of(c) for c in state.jobs.tasks.restore_due(items)]
 
 
 # -- inbox -----------------------------------------------------------------------------------

@@ -70,7 +70,7 @@ const CARD_ICON: Record<CardId, LucideIcon> = {
 };
 
 const CARD_LINK: Partial<Record<CardId, string>> = {
-  reminders: '/reminders',
+  reminders: '/tasks?tab=eve',
   bots: '/channels',
   system: '/settings',
   notes: '/brain',
@@ -268,7 +268,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       </form>
 
       {backgroundCount > 0 && (
-        <Link className="ov-strip" to="/reminders">
+        <Link className="ov-strip" to="/tasks?tab=eve">
           <Sparkles aria-hidden="true" />
           <span>
             {t('overview.strip.count', { count: backgroundCount })}
@@ -454,7 +454,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
             if (entries.length === 0)
               return (
                 <p className="muted">
-                  {t('overview.reminders.none')} <Link to="/reminders">{t('overview.reminders.create')}</Link>
+                  {t('overview.reminders.none')} <Link to="/tasks?tab=eve">{t('overview.reminders.create')}</Link>
                 </p>
               );
             return (

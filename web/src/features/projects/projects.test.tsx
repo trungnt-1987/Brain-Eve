@@ -9,7 +9,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
-import { KanbanBoard } from '../tasks/KanbanBoard';
+import { TasksPage } from '../tasks/TasksPage';
 import { ProjectPage } from './ProjectPage';
 import { ProjectsPage } from './ProjectsPage';
 
@@ -113,7 +113,7 @@ function renderAt(path: string) {
       <Routes>
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
-        <Route path="/tasks" element={<KanbanBoard />} />
+        <Route path="/tasks" element={<TasksPage />} />
       </Routes>
     </MemoryRouter>,
   );

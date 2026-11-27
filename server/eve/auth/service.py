@@ -775,6 +775,13 @@ class AuthService:
                 raise AuthenticationError("not signed in")
             return ui_display.load(user.ui_prefs)
 
+    def owner_timezone(self) -> str | None:
+        """The time zone the owner chose in Settings > Hiển thị, or None (v0 has one owner).
+        Task cards place their dates and reminders in it (M9 PR6)."""
+        with self._db.session() as session:
+            user = session.scalars(select(User).order_by(User.id).limit(1)).first()
+            return ui_display.load(user.ui_prefs).timezone if user is not None else None
+
     def update_display(
         self, user_id: int, change: ui_display.DisplayPrefs
     ) -> ui_display.DisplayPrefs:
