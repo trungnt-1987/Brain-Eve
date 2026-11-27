@@ -25,12 +25,16 @@
   công tắc Chuông · Điện thoại · Kênh nhắn tin, lưu ngay từng công tắc trên máy chủ cho tài khoản
   (mọi Bộ não, mọi thiết bị), mặc định Nhắc hẹn và Việc lỗi bật cả 3, Kết quả việc chỉ Chuông,
   Webhook, Hệ thống, Tự học thì Chuông và Điện thoại. Tắt chuông thì tin vẫn lưu ở "Tất cả" nhưng
-  không đếm. Kênh nhắn tin nhận mọi loại tin được bật (trước đây chỉ lời nhắc của thẻ), tin
-  webhook chỉ nhận câu báo chung; kênh lỗi không làm hỏng thông báo. Nút bật thông báo trình
+  không đếm (tính là đã đọc). Kênh nhắn tin nhận mọi loại tin được bật (trước đây chỉ lời nhắc của
+  thẻ); như điện thoại, kênh chỉ nhận tiêu đề, trừ khi máy chủ bật `EVE_PUSH_SHOW_BODY` thì Kết quả
+  việc và Việc lỗi kèm tối đa 500 ký tự nội dung; tin webhook chỉ nhận câu báo chung; kênh lỗi
+  không làm hỏng thông báo. Nút bật thông báo trình
   duyệt và "Gửi thử" chuyển từ trang Thông báo sang đây. **Thời gian giữ tin**: tự xoá tin đã đọc
   sau 90 ngày và tin đã lưu trữ sau 30 ngày (đổi được, hoặc "Không tự xoá"); tin chưa đọc không
-  bao giờ tự xoá; máy chủ dọn 6 giờ một lần. API mới: `GET/PATCH /api/auth/notify` (ghi nhật ký
-  kiểm toán `account.notify`), `GET /api/inbox/counts`, tham số `view`, `category`, `q` của
+  bao giờ tự xoá, kể cả khi đã lưu trữ; máy chủ dọn 6 giờ một lần, mỗi lần có xoá thì ghi kiểm
+  toán `inbox.prune` kèm số tin. API mới: `GET/PATCH /api/auth/notify` (PATCH chỉ đổi công tắc
+  được nêu; ghi kiểm toán `account.notify` kèm từng công tắc và số ngày trước/sau),
+  `GET /api/inbox/counts`, tham số `view`, `category`, `q` của
   `GET /api/inbox`, trường `category` của mỗi tin. Migration lõi `c0003_notify_prefs` (cột
   `users.notify_prefs`, có downgrade).
 - **Nhiệm vụ** (M9 PR6, câu hỏi vòng 10): gộp Công việc và Nhắc hẹn thành một trang ở hàng trên

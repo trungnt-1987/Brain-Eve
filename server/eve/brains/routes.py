@@ -11,6 +11,7 @@ server folder (:mod:`eve.brains.folders`).
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -31,6 +32,8 @@ from eve.brains.transfer import (
     UploadTooLargeError,
 )
 from eve.state import CoreState, get_core
+
+logger = logging.getLogger("eve.brains.routes")
 
 router = APIRouter(prefix="/api/brains", tags=["brains"])
 
@@ -165,6 +168,10 @@ def unread_by_brain(core: CoreDep, _: SessionDep) -> list[UnreadOut]:
             count = core.brains.get(info.id).jobs.inbox.unread_count()
         except BrainNotFoundError:
             continue  # closed or moved to the trash meanwhile
+        except Exception:
+            # One Brain that cannot answer must not hide the others from the bell.
+            logger.warning("unread count unavailable", extra={"brain": info.id}, exc_info=True)
+            continue
         out.append(UnreadOut(id=info.id, label=info.label, unread=count))
     return out
 

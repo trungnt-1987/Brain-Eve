@@ -19,7 +19,7 @@ from sqlalchemy import update
 from eve.auth.models import User
 from eve.core import migrate, notify
 from eve.core.db import fold_text, utcnow
-from eve.jobs.inbox import InboxKind, InboxView, Level
+from eve.jobs.inbox import SEARCH_BODY_CHARS, InboxKind, InboxView, Level
 from eve.jobs.models import InboxItem
 from eve.jobs.module import (
     CHANNEL_BODY_CHARS,
@@ -121,6 +121,30 @@ def test_merge_changes_only_what_it_names() -> None:
     assert notify.load(notify.dump(second)) == second
 
 
+def test_a_route_change_keeps_the_switches_it_does_not_name() -> None:
+    # Security review: {"push": false} must not quietly turn the channel off too.
+    changed = notify.merge(
+        notify.NotifyPrefs(),
+        notify.NotifyChange.model_validate({"routes": {"reminder": {"push": False}}}),
+    )
+    assert changed.route("reminder").model_dump() == {"bell": True, "push": False, "channel": True}
+
+
+def test_diff_names_each_switch_and_day_count() -> None:
+    before = notify.NotifyPrefs()
+    after = notify.merge(
+        before,
+        notify.NotifyChange.model_validate(
+            {"routes": {"job": {"channel": True}, "webhook": {"push": True}}, "read_days": 30}
+        ),
+    )
+    assert notify.diff(before, after) == {
+        "routes.job.channel": [False, True],
+        "read_days": [90, 30],
+    }
+    assert notify.diff(after, after) == {}
+
+
 def test_migration_adds_and_drops_the_column(tmp_path: Path) -> None:
     url = f"sqlite:///{tmp_path / 'core.db'}"
     migrate.upgrade(url, tree="core")
@@ -166,7 +190,8 @@ def test_notify_round_trip_and_audit(api: TestClient, state: AppState) -> None:
     [event] = [e for e in state.core.audit.recent() if e.action == "account.notify"]
     assert event.outcome == "success"
     assert event.actor == "trung"
-    assert event.details == {"changed": ["read_days", "routes"]}
+    # What changed, from what to what (security review): never notice text.
+    assert event.details == {"changed": {"routes.job.push": [False, True], "read_days": [90, 0]}}
 
 
 @pytest.mark.parametrize(
@@ -278,6 +303,15 @@ def test_search_in_title_and_body_is_literal(state: AppState) -> None:
     assert ids("   ") == {a.id, b.id, c.id}
 
 
+def test_search_looks_through_the_start_of_a_long_body(state: AppState) -> None:
+    inbox = state.jobs.inbox
+    early = inbox.add(InboxKind.JOB, "Báo cáo", "grafana " + "x" * 3000)
+    late = inbox.add(InboxKind.JOB, "Báo cáo", "x" * (SEARCH_BODY_CHARS + 10) + " fortigate")
+    assert {i.id for i in inbox.items(view="all", query="grafana")} == {early.id}
+    assert {i.id for i in inbox.items(view="all", query="fortigate")} == set()
+    assert late.id
+
+
 def test_fold_text() -> None:
     assert fold_text("Họp ĐÀ Nẵng") == "hop da nang"
     assert fold_text("ﬁle") == "file"
@@ -345,6 +379,25 @@ def test_prune_removes_old_read_and_archived_items(state: AppState) -> None:
     assert state.jobs.prune() == 2
     left = {i.id for i in inbox.items(view="all")} | {i.id for i in inbox.items(view="archived")}
     assert left == {unread_old.id, read_new.id, archived_new.id}
+    # Each removal is in the audit trail, with the counts and the days (no notice text).
+    [event] = [e for e in state.jobs.jobs.audit.recent() if e.action == "inbox.prune"]
+    assert event.actor == "system"
+    assert event.details == {"read": 1, "archived": 1, "read_days": 90, "archived_days": 30}
+
+
+def test_prune_keeps_an_archived_item_never_read(state: AppState) -> None:
+    # Security review: archiving does not read an item, and unread items are never removed.
+    inbox = state.jobs.inbox
+    item = inbox.add(InboxKind.WEBHOOK, "Lưu trữ khi chưa đọc")
+    with state.db.session() as session:
+        session.execute(
+            update(InboxItem)
+            .where(InboxItem.id == item.id)
+            .values(archived_at=utcnow() - timedelta(days=400))
+        )
+    assert state.jobs.prune() == 0
+    assert [i.id for i in inbox.items(view="archived")] == [item.id]
+    assert not [e for e in state.jobs.jobs.audit.recent() if e.action == "inbox.prune"]
 
 
 def test_prune_zero_keeps_everything(state: AppState) -> None:
@@ -404,11 +457,24 @@ def test_default_routes_reach_phone_and_channels(state: AppState) -> None:
         ],
     )
     assert [m.title for m in pushed] == ["Họp 9h", "Lỗi: tóm tắt", GENERIC_PUSH_TITLE]
-    # Reminders carry only their title; results carry their text; outside text never.
-    assert sent == ["Họp 9h", "Lỗi: tóm tắt\n\nhết hạn mức"]
+    # Only titles leave the server while item text stays off lock screens (the default);
+    # outside text never.
+    assert sent == ["Họp 9h", "Lỗi: tóm tắt"]
     brain = state.brain_id
     assert pushed[0].url == f"/b/{brain}/tasks?tab=eve&job=j1"
     assert pushed[2].url.startswith(f"/b/{brain}/notifications?item=")
+
+
+def test_channels_get_job_text_only_when_the_server_shows_it(state: AppState) -> None:
+    state.jobs.settings = state.settings.model_copy(update={"push_show_body": True})
+    _, sent = _deliver(
+        state,
+        [
+            (InboxKind.REMINDER, "Họp 9h", "phòng 2", {}),
+            (InboxKind.JOB, "Lỗi: tóm tắt", "hết hạn mức", {"level": Level.ERROR}),
+        ],
+    )
+    assert sent == ["Họp 9h", "Lỗi: tóm tắt\n\nhết hạn mức"]
 
 
 def test_routes_follow_the_owner(state: AppState) -> None:
@@ -426,7 +492,7 @@ def test_routes_follow_the_owner(state: AppState) -> None:
         ],
     )
     assert [m.title for m in pushed] == ["Tóm tắt xong"]
-    assert sent == ["Tóm tắt xong\n\nnội dung", UNTRUSTED_NOTICE]
+    assert sent == ["Tóm tắt xong", UNTRUSTED_NOTICE]
 
 
 def test_a_channel_that_fails_does_not_fail_the_item(state: AppState) -> None:
@@ -466,14 +532,16 @@ def _view(**fields: Any) -> InboxView:
 
 
 def test_channel_text() -> None:
-    assert channel_text(_view(body="  ")) == "Tiêu đề"
-    assert channel_text(_view(category="reminder", body="chi tiết")) == "Tiêu đề"
-    long = channel_text(_view(body="a" * 900))
+    assert channel_text(_view(body="lỗi SQL [parameters: ...]")) == "Tiêu đề"
+    assert channel_text(_view(body="  "), True) == "Tiêu đề"
+    assert channel_text(_view(category="reminder", body="chi tiết"), True) == "Tiêu đề"
+    long = channel_text(_view(body="a" * 900), True)
     assert long == "Tiêu đề\n\n" + "a" * (CHANNEL_BODY_CHARS - 1) + "…"
-    assert channel_text(_view(untrusted=True, source_ref="card:c1", body="lure")) == (
-        UNTRUSTED_CARD_NOTICE
-    )
-    assert channel_text(_view(untrusted=True, title="lure")) == UNTRUSTED_NOTICE
+    for show in (False, True):
+        assert channel_text(_view(untrusted=True, source_ref="card:c1", body="lure"), show) == (
+            UNTRUSTED_CARD_NOTICE
+        )
+        assert channel_text(_view(untrusted=True, title="lure"), show) == UNTRUSTED_NOTICE
 
 
 def test_notice_url() -> None:
@@ -482,6 +550,7 @@ def test_notice_url() -> None:
     assert notice_url(_view(source_ref="webhook:w1")) == "/notifications?item=7"
     assert notice_url(_view(source_ref="card:")) == "/notifications?item=7"
     assert notice_url(_view()) == "/notifications?item=7"
+    assert notice_url(_view(source_ref="card:a&b=/x")) == "/tasks?card=a%26b%3D%2Fx"
 
 
 # -- the unread count of every Brain (T5) -------------------------------------------------------
@@ -498,6 +567,21 @@ def test_unread_by_brain(api: TestClient, state: AppState) -> None:
     rows = api.get("/api/brains/unread").json()
     assert {r["id"]: r["unread"] for r in rows} == {state.brain_id: 1, other: 2}
     assert {r["label"] for r in rows} >= {"Công việc"}
+
+
+def test_one_broken_brain_does_not_hide_the_others(
+    api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = api.post("/api/brains", json={"label": "Hỏng"})
+    broken = state.core.brains.get(made.json()["id"]).jobs.inbox
+
+    def locked() -> int:
+        raise RuntimeError("database locked")
+
+    monkeypatch.setattr(broken, "unread_count", locked)
+    rows = api.get("/api/brains/unread")
+    assert rows.status_code == 200
+    assert [r["id"] for r in rows.json()] == [state.brain_id]
 
 
 def test_unread_by_brain_needs_a_session(client: TestClient) -> None:

@@ -107,5 +107,7 @@ export function pagePath(url: string, origin: string, brainId: string): { brain:
   const match = /^\/b\/([a-z0-9]{8})(\/.*)?$/.exec(target.pathname);
   const brain = match?.[1] ?? brainId;
   const rest = match ? (match[2] ?? '/') : target.pathname;
+  // Defence in depth: "//host" or "/\\host" would read as another site to some routers.
+  if (/^\/[/\\]/.test(rest)) return null;
   return { brain, path: `${rest}${target.search}` };
 }

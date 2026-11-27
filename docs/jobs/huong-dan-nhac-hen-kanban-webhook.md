@@ -47,12 +47,16 @@ tin). Mặc định:
 | Hệ thống | Bật | Bật | Tắt |
 | Tự học | Bật | Bật | Tắt |
 
-Tắt chuông thì tin vẫn được lưu (xem ở "Tất cả" của trang Thông báo) nhưng không đếm. Tin từ
-webhook chỉ gửi câu báo chung ra điện thoại và kênh, không gửi nội dung. Lựa chọn lưu trên máy
+Tắt chuông thì tin vẫn được lưu (xem ở "Tất cả" của trang Thông báo) nhưng không đếm và được
+tính là đã đọc. Điện thoại và kênh nhắn tin chỉ nhận tiêu đề tin; chỉ khi máy chủ đặt
+`EVE_PUSH_SHOW_BODY=true` thì mới kèm nội dung (điện thoại 200 ký tự, kênh 500 ký tự cho Kết quả
+việc và Việc lỗi), vì nội dung hiện trên màn hình khoá và nằm trên máy chủ của ứng dụng nhắn tin.
+Tin từ webhook chỉ gửi câu báo chung ra điện thoại và kênh, không gửi nội dung. Lựa chọn lưu trên máy
 chủ cho tài khoản, dùng chung cho mọi Bộ não và mọi thiết bị.
 
 Thời gian giữ tin (cùng trang): tin đã đọc tự xoá sau 90 ngày, tin đã lưu trữ sau 30 ngày (đổi
-được, hoặc "Không tự xoá"); tin chưa đọc không bao giờ tự xoá.
+được, hoặc "Không tự xoá"); tin chưa đọc không bao giờ tự xoá, kể cả khi đã lưu trữ. Mỗi lần dọn
+có xoá tin, nhật ký kiểm toán ghi `inbox.prune` với số tin đã xoá.
 
 Bật thông báo trình duyệt cho từng thiết bị:
 

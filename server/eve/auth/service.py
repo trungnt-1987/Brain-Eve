@@ -825,11 +825,15 @@ class AuthService:
             user = session.get(User, user_id)
             if user is None:
                 raise AuthenticationError("not signed in")
-            prefs = notify.merge(notify.load(user.notify_prefs), change)
+            before = notify.load(user.notify_prefs)
+            prefs = notify.merge(before, change)
             user.notify_prefs = notify.dump(prefs)
-        changed = sorted(change.model_fields_set)
         self._audit.record(
-            "account.notify", "success", actor=actor, ip=ip, details={"changed": changed}
+            "account.notify",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"changed": notify.diff(before, prefs)},
         )
         return prefs
 

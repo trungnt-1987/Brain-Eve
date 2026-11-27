@@ -189,7 +189,8 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
   function remove(item: InboxItem) {
     setHidden((old) => new Set(old).add(item.id));
     undo.push({
-      text: t('notify.page.deleted', { title: item.title }),
+      // A toast never repeats text from outside Eve (G8).
+      text: item.untrusted ? t('notify.page.deletedExternal') : t('notify.page.deleted', { title: item.title }),
       undo: () =>
         setHidden((old) => {
           const next = new Set(old);

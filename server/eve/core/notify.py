@@ -73,12 +73,23 @@ DEFAULT_ARCHIVED_DAYS = 30
 MAX_DAYS = 3650
 
 
+class RouteChange(BaseModel):
+    """A change to one category: only the switches it names change (``{"push": false}`` leaves
+    the bell and the channel as they were)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    bell: bool | None = None
+    push: bool | None = None
+    channel: bool | None = None
+
+
 class NotifyChange(BaseModel):
     """A change from Settings > Thông báo: only the fields it names are changed."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    routes: dict[Category, Route] | None = None
+    routes: dict[Category, RouteChange] | None = None
     read_days: int | None = Field(default=None, ge=0, le=MAX_DAYS)
     archived_days: int | None = Field(default=None, ge=0, le=MAX_DAYS)
 
@@ -142,12 +153,28 @@ def merge(current: NotifyPrefs, change: NotifyChange) -> NotifyPrefs:
     data = current.model_dump()
     if change.routes is not None:
         for name, route in change.routes.items():
-            data["routes"][name] = route.model_dump()
+            data["routes"][name].update(route.model_dump(exclude_none=True))
     if change.read_days is not None:
         data["read_days"] = change.read_days
     if change.archived_days is not None:
         data["archived_days"] = change.archived_days
     return NotifyPrefs.model_validate(data)
+
+
+def diff(before: NotifyPrefs, after: NotifyPrefs) -> dict[str, list[Any]]:
+    """What a change did, as ``{"routes.job.channel": [false, true], "read_days": [90, 30]}``,
+    for the audit trail: when a switch that lets notices leave the server went on is the
+    question an investigation asks. No notice text is ever in it."""
+    changes: dict[str, list[Any]] = {}
+    for name in CATEGORIES:
+        old, new = before.route(name), after.route(name)
+        for way in ("bell", "push", "channel"):
+            if getattr(old, way) != getattr(new, way):
+                changes[f"routes.{name}.{way}"] = [getattr(old, way), getattr(new, way)]
+    for field in ("read_days", "archived_days"):
+        if getattr(before, field) != getattr(after, field):
+            changes[field] = [getattr(before, field), getattr(after, field)]
+    return changes
 
 
 def dump(prefs: NotifyPrefs) -> str:

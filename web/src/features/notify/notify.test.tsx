@@ -147,6 +147,9 @@ describe('where a notice leads (T2)', () => {
     expect(pagePath('https://evil.example/b/test0002/x', origin, 'main0001')).toBeNull();
     expect(pagePath('javascript:alert(1)', origin, 'main0001')).toBeNull();
     expect(pagePath('//evil.example/x', origin, 'main0001')).toBeNull();
+    // A path that some routers read as another site never leaves pagePath.
+    expect(pagePath('https://eve.local/b/test0002//evil.example/x', origin, 'main0001')).toBeNull();
+    expect(pagePath('https://eve.local//evil.example', origin, 'main0001')).toBeNull();
   });
 });
 
@@ -298,6 +301,16 @@ describe('the Thông báo page (T2, T3)', () => {
       vi.advanceTimersByTime(UNDO_MS + 100);
     });
     await waitFor(() => expect(calls('DELETE /api/inbox/2')).toHaveLength(1));
+  });
+
+  it('never repeats outside text in the undo bar of a delete', async () => {
+    const user = setup();
+    const lure = item({ id: 9, kind: 'webhook', category: 'webhook', level: 'warning', title: 'Tài khoản bị khoá, bấm vào đây', untrusted: true });
+    api.queue('GET /api/inbox', jsonResponse(200, [lure]));
+    page();
+    await user.click(await screen.findByRole('button', { name: 'Xoá: Tài khoản bị khoá, bấm vào đây' }));
+    expect(screen.getByText('Đã xoá một thông báo từ bên ngoài.')).toBeInTheDocument();
+    expect(screen.queryByText(/Tài khoản bị khoá/)).toBeNull();
   });
 
   it('loads more from the last notice', async () => {

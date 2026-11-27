@@ -30,6 +30,8 @@ logger = logging.getLogger("eve.jobs.inbox")
 
 MAX_TITLE = 300
 MAX_BODY = 20_000
+#: How much of a body the search box looks through (the start of a long report).
+SEARCH_BODY_CHARS = 2_000
 MAX_QUERY = 100
 
 #: The three lists of the Thông báo page (round 11, T3): unread, everything not archived, and
@@ -238,9 +240,12 @@ class InboxService:
     def _matches(self, words: str) -> ColumnElement[bool]:
         """Title or body holds ``words``, whatever the case and accents ("hop" finds "Họp").
         SQLite has ``eve_fold`` (:func:`eve.core.db.fold_text`); another database falls back
-        to a case-insensitive LIKE."""
+        to a case-insensitive LIKE. Only the first ``SEARCH_BODY_CHARS`` of a body are folded:
+        the fold runs in Python on every row, and a 20 KB report must not make each keystroke
+        of the search box a heavy scan (security review)."""
         if self._db.engine.dialect.name == "sqlite":
-            text = func.eve_fold(InboxItem.title + " " + InboxItem.body)
+            body = func.substr(InboxItem.body, 1, SEARCH_BODY_CHARS)
+            text = func.eve_fold(InboxItem.title + " " + body)
             return func.instr(text, fold_text(words)) > 0
         pattern = "%" + _escape_like(words) + "%"
         return or_(
@@ -269,12 +274,12 @@ class InboxService:
             categories[name] = categories.get(name, 0) + int(count)
         return {"views": views, "categories": categories}
 
-    def prune(self, *, read_days: int, archived_days: int) -> int:
+    def prune(self, *, read_days: int, archived_days: int) -> dict[str, int]:
         """Remove read items older than ``read_days`` and archived ones older than
-        ``archived_days`` (round 11, T8). Unread items stay whatever their age; ``0`` keeps
-        everything of that kind. Returns how many were removed."""
+        ``archived_days`` (round 11, T8). Unread items stay whatever their age, archived or
+        not; ``0`` keeps everything of that kind. Returns how many of each were removed."""
         now = utcnow()
-        removed = 0
+        removed = {"read": 0, "archived": 0}
         with self._db.session() as session:
             if read_days > 0:
                 result = session.execute(
@@ -284,15 +289,17 @@ class InboxService:
                         InboxItem.read_at < now - timedelta(days=read_days),
                     )
                 )
-                removed += int(getattr(result, "rowcount", 0) or 0)
+                removed["read"] = int(getattr(result, "rowcount", 0) or 0)
             if archived_days > 0:
+                # Archiving does not read an item: one archived unread stays (security review).
                 result = session.execute(
                     delete(InboxItem).where(
                         InboxItem.archived_at.is_not(None),
+                        InboxItem.read_at.is_not(None),
                         InboxItem.archived_at < now - timedelta(days=archived_days),
                     )
                 )
-                removed += int(getattr(result, "rowcount", 0) or 0)
+                removed["archived"] = int(getattr(result, "rowcount", 0) or 0)
         return removed
 
     def unread_count(self) -> int:

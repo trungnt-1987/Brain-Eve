@@ -8,6 +8,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future
+from urllib.parse import quote
 
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -160,12 +161,24 @@ class JobsModule:
         return self._prefs().route(category).bell
 
     def prune(self) -> int:
-        """Remove old read and archived items as the owner chose (round 11, T8)."""
+        """Remove old read and archived items as the owner chose (round 11, T8). Audited when
+        anything goes, with the counts and the days that applied (ISO 27001 A.8.10)."""
         prefs = self._prefs()
         removed = self.inbox.prune(read_days=prefs.read_days, archived_days=prefs.archived_days)
-        if removed:
-            logger.info("old notices removed", extra={"count": removed})
-        return removed
+        total = removed["read"] + removed["archived"]
+        if total:
+            logger.info("old notices removed", extra={"count": total})
+            self.jobs.audit.record(
+                "inbox.prune",
+                "success",
+                actor="system",
+                details={
+                    **removed,
+                    "read_days": prefs.read_days,
+                    "archived_days": prefs.archived_days,
+                },
+            )
+        return total
 
     async def _prune_loop(self) -> None:
         await asyncio.sleep(PRUNE_FIRST_SECONDS)
@@ -209,7 +222,7 @@ class JobsModule:
         if self.notify_owner is None:
             return 0
         try:
-            return await self.notify_owner(channel_text(item))
+            return await self.notify_owner(channel_text(item, self.settings.push_show_body))
         except Exception:
             # The inbox already has it; a channel that is down must not fail anything.
             logger.warning("notice not sent to channels", exc_info=True)
@@ -235,15 +248,19 @@ class JobsModule:
             logger.warning("push delivery failed", exc_info=future.exception())
 
 
-def channel_text(item: InboxView) -> str:
+def channel_text(item: InboxView, show_body: bool = False) -> str:
     """The message a paired channel gets for one item. Text from outside Eve is never
-    repeated there under Eve's name (G8): a fixed notice says to open Eve instead."""
+    repeated there under Eve's name (G8): a fixed notice says to open Eve instead.
+
+    The body (a job's result or its error text) goes along only when the operator lets item
+    text onto lock screens (``EVE_PUSH_SHOW_BODY``): a messaging app is a server outside Eve and
+    shows previews too, so it follows the same choice as the phone (security review)."""
     if item.untrusted:
         if (item.source_ref or "").startswith("card:"):
             return UNTRUSTED_CARD_NOTICE
         return UNTRUSTED_NOTICE
     body = item.body.strip()
-    if item.category == "reminder" or not body:
+    if not show_body or item.category == "reminder" or not body:
         return item.title
     if len(body) > CHANNEL_BODY_CHARS:
         body = body[: CHANNEL_BODY_CHARS - 1] + "…"
@@ -256,7 +273,7 @@ def notice_url(item: InboxView) -> str:
     ref = item.source_ref or ""
     kind, _, ident = ref.partition(":")
     if kind == "card" and ident:
-        return f"/tasks?card={ident}"
+        return f"/tasks?card={quote(ident, safe='')}"
     if kind == "job" and ident:
-        return f"/tasks?tab=eve&job={ident}"
+        return f"/tasks?tab=eve&job={quote(ident, safe='')}"
     return f"/notifications?item={item.id}"
