@@ -26,6 +26,10 @@
     "logout": "Sign out"
   },
   "common": {
+    "screenError": {
+      "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
+      "reload": "Reload the page"
+    },
     "loading": "Loading…",
     "language": "Language",
     "cancel": "Cancel"
@@ -149,7 +153,8 @@
       "about": "About this chat",
       "messages": "Messages",
       "started": "Started",
-      "summarized": "The early part was summarised to save context."
+      "summarized": "The early part was summarised to save context.",
+      "note": "Attached note"
     },
     "tokenRing": "Context used: {{used}} / {{total}} tokens ({{percent}}%)",
     "tokenRingEmpty": "No token count yet: send a first question to see how much context is used",
@@ -230,6 +235,11 @@
       "back": "Back to chats",
       "empty": "No archived chats yet.",
       "chip": "Archived"
+    },
+    "note": {
+      "attached": "Asking about the note: {{title}}",
+      "remove": "Remove the note from the question",
+      "missing": "Could not open the note to attach (it may have been deleted)."
     }
   },
   "tools": {
@@ -293,31 +303,6 @@
     }
   },
   "brain": {
-    "title": "Second Brain",
-    "open": "Open Second Brain",
-    "back": "Back to home",
-    "tab": {
-      "notes": "Notes",
-      "graph": "Graph"
-    },
-    "search": "Search notes",
-    "empty": "No notes yet.",
-    "newPath": "New note, e.g. memory/preferences.md",
-    "create": "Create",
-    "body": "Markdown content",
-    "save": "Save",
-    "delete": "Delete",
-    "backlinks": "Linked from",
-    "pick": "Pick a note on the left.",
-    "saved": "Saved (new git commit).",
-    "unchanged": "No changes.",
-    "deleted": "Deleted (recoverable from git history).",
-    "error": {
-      "load": "Could not load the vault.",
-      "save": "Could not save the note.",
-      "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
-    },
-    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history.",
     "picker": {
       "title": "Choose a brain",
       "default": "Main brain",
@@ -1023,6 +1008,156 @@
       "folder_taken": "This folder (or one inside or around it) already holds another brain's notes.",
       "not_found": "Not found. Reload the page.",
       "generic": "Not saved. Try again later."
+    }
+  },
+  "sb": {
+    "title": "Second Brain",
+    "empty": "The Second Brain has no notes yet.",
+    "view": {
+      "label": "View",
+      "graph": "Graph",
+      "list": "List"
+    },
+    "panel": {
+      "open": "Open note panel",
+      "close": "Close note panel",
+      "pick": "Pick a note on the graph, in the list or in the search box.",
+      "resize": "Drag to resize the note panel",
+      "backGraph": "Back to graph",
+      "backList": "Back to list"
+    },
+    "graph": {
+      "label": "Second Brain graph: {{notes}} notes, {{links}} links. Use the search box or the List view to open notes with the keyboard.",
+      "stats": "{{notes}} notes · {{links}} links",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to view",
+      "mode": "Graph style",
+      "mode3d": "3D sphere",
+      "mode2d": "Flat 2D",
+      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown"
+    },
+    "groups": {
+      "label": "Filter by group",
+      "notes": "Notes",
+      "memory": "Eve learned",
+      "skills": "Skills",
+      "agents": "Agents",
+      "workflows": "Workflows",
+      "projects": "Projects",
+      "other": "Other",
+      "missing": "Not written"
+    },
+    "search": {
+      "label": "Search the Second Brain",
+      "placeholder": "Find notes by name, folder, #tag…",
+      "results": "Search results",
+      "inContent": "Search \"{{query}}\" in content",
+      "noneByName": "No note name matches. Try searching the content.",
+      "noneInContent": "No note contains this text."
+    },
+    "list": {
+      "caption_one": "{{count}} note",
+      "caption_other": "{{count}} notes",
+      "count_one": "{{count}} note",
+      "count_other": "{{count}} notes",
+      "empty": "No notes in the chosen groups.",
+      "title": "Name",
+      "group": "Group",
+      "tags": "Tags",
+      "modified": "Modified",
+      "links": "Links"
+    },
+    "note": {
+      "label": "Note: {{title}}",
+      "root": "Vault root",
+      "modified": "Modified {{date}}",
+      "links_one": "{{count}} link",
+      "links_other": "{{count}} links",
+      "mode": "Note mode",
+      "view": "View",
+      "edit": "Edit",
+      "ask": "Ask Eve about this note",
+      "delete": "Delete note",
+      "close": "Close note panel",
+      "body": "Markdown content",
+      "emptyBody": "This note is empty. Press Edit to write.",
+      "backlinks": "Linked from",
+      "noBacklinks": "No note links here yet.",
+      "confirmDelete": "Delete note \"{{title}}\"? It can still be restored from git history.",
+      "deleted": "Note deleted (recoverable from git history)."
+    },
+    "tags": {
+      "label": "Tags",
+      "add": "Add tag",
+      "remove": "Remove tag {{tag}}"
+    },
+    "save": {
+      "saved": "Saved",
+      "dirty": "Waiting to save…",
+      "saving": "Saving…",
+      "error": "Not saved yet. What you typed is kept in this browser.",
+      "retry": "Save again",
+      "conflict": "The note was just changed elsewhere (Eve, another device or Obsidian).",
+      "takeTheirs": "Use the server copy",
+      "keepMine": "Keep what I typed",
+      "restoredDraft": "Restored an unsaved draft from this browser."
+    },
+    "history": {
+      "open": "Note history",
+      "title": "History",
+      "empty": "No changes in git yet.",
+      "byEve": "Eve",
+      "versionOf": "Version of {{date}}",
+      "restore": "Restore this version",
+      "back": "Back to the list",
+      "restored": "Restored (saved as a new change).",
+      "loadFailed": "Could not load the history.",
+      "versionFailed": "Could not open this version.",
+      "restoreFailed": "Could not restore this version.",
+      "kind": {
+        "save": "Created",
+        "update": "Edited",
+        "edit": "Editing session",
+        "restore": "Restored an old version",
+        "delete": "Deleted",
+        "other": "Other change"
+      }
+    },
+    "edit": {
+      "toolbar": "Formatting",
+      "bold": "Bold (Ctrl+B)",
+      "italic": "Italic (Ctrl+I)",
+      "heading": "Heading",
+      "list": "Bulleted list",
+      "task": "Task",
+      "link": "Note link [[ ]] (Ctrl+K)",
+      "table": "Table",
+      "code": "Code block",
+      "sample": "text",
+      "suggest": "Note suggestions"
+    },
+    "create": {
+      "title": "New note",
+      "fromLink": "Create the note for this link",
+      "first": "Create the first note",
+      "name": "Note name",
+      "folder": "Folder",
+      "file": "File: {{path}}",
+      "daily": "Today's journal",
+      "submit": "Create",
+      "needName": "Type a note name.",
+      "badFolder": "This folder name is not allowed.",
+      "failed": "Could not create the note.",
+      "taken": "A note with this name was just made elsewhere. The file name is updated; press Create again."
+    },
+    "error": {
+      "load": "Could not load the Second Brain.",
+      "retry": "Try again",
+      "open": "Could not open the note.",
+      "gone": "This note is gone (deleted or renamed).",
+      "delete": "Could not delete the note.",
+      "search": "Could not search the content."
     }
   }
 }

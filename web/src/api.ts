@@ -324,10 +324,11 @@ export interface Conversation {
 
 /** A Second Brain note the answer was given (memory or skill); never the note's text. */
 export interface ContextNote {
-  kind: 'memory' | 'skill';
+  /** ``note``: the note the owner attached to the question ("Hỏi Eve về ghi chú này"). */
+  kind: 'note' | 'memory' | 'skill';
   path: string;
   title: string;
-  learned: boolean;
+  learned?: boolean;
 }
 
 export interface ChatMessage {

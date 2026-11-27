@@ -83,13 +83,19 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
   await expect(chat.locator('.cx-messages img:not(.eve-symbol), .cx-messages script')).toHaveCount(0);
 
   await goTo(page, 'Second Brain');
-  await page.getByRole('textbox', { name: /New note/ }).fill('memory/xss.md');
-  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('button', { name: 'New note' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New note' });
+  await dialog.getByLabel('Note name').fill('xss');
+  await dialog.getByLabel('Folder').fill('memory');
+  await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('heading', { name: 'xss' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Markdown content' }).fill(`# T\n\n${payload}`);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved (new git commit).');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 8_000 });
+  // The address keeps the open note, so the reload shows it rendered.
   await page.reload();
+  const article = page.getByRole('article', { name: 'Note: xss' });
+  await expect(article.getByRole('heading', { name: 'T', exact: true })).toBeVisible();
   await expect(page.locator('article img, article script')).toHaveCount(0);
   expect(dialogs).toBe(0);
 });

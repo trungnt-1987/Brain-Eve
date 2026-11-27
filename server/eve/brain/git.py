@@ -71,8 +71,8 @@ class GitRepo:
         self.git_dir = git_dir
         self._git = binary
 
-    def run(self, *args: str, check: bool = True) -> str:
-        """Run ``git <args>`` in the vault and return stdout."""
+    def run(self, *args: str, check: bool = True, errors: str = "strict") -> str:
+        """Run ``git <args>`` in the vault and return stdout (``errors``: how to decode it)."""
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": str(self.root),
@@ -90,6 +90,8 @@ class GitRepo:
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors=errors,
             timeout=60,
             check=False,
         )
@@ -115,6 +117,46 @@ class GitRepo:
         self.run("commit", "--quiet", "-m", message, "--", *paths)
         return self.run("rev-parse", "HEAD").strip()
 
+    def can_extend(self, path: str, message: str, window: float, now: float) -> bool:
+        """True when HEAD is an editing session that may take one more save of ``path``.
+
+        That is: HEAD has exactly this message, changes only this file, has one parent, was
+        started less than ``window`` seconds ago (author date, which an amend keeps), and no
+        remote branch holds it yet (a pushed commit is never rewritten).
+        """
+        head = self.run("log", "-1", "--format=%H%x1f%at%x1f%P%x1f%s", check=False).strip()
+        parts = head.split("\x1f")
+        if len(parts) != 4 or parts[3] != message or len(parts[2].split()) != 1:
+            return False
+        try:
+            started = int(parts[1])
+        except ValueError:
+            return False
+        if not 0 <= now - started < window:
+            return False
+        # -z: names unquoted, so a Vietnamese file name compares as it is.
+        files = self.run("show", "--name-only", "-z", "--format=", "HEAD", check=False).split("\0")
+        if [f.strip("\n") for f in files if f.strip("\n")] != [path]:
+            return False
+        try:
+            pushed = self.run("branch", "-r", "--contains", "HEAD").strip()
+        except GitError:
+            return False  # unsure: start a new commit rather than rewrite one
+        return not pushed
+
+    def extend_head(self, path: str) -> str | None:
+        """Fold the current state of ``path`` into HEAD (see :meth:`can_extend`).
+
+        Returns the new HEAD, or ``None`` when the session's edits cancel out: the session
+        commit is then dropped, so the history shows no empty edit.
+        """
+        self.run("add", "--all", "--", path)
+        if not self.run("diff", "--cached", "--name-only", "HEAD~1", "--", path).strip():
+            self.run("reset", "--quiet", "--soft", "HEAD~1")
+            return None
+        self.run("commit", "--quiet", "--amend", "--no-edit", "--", path)
+        return self.run("rev-parse", "HEAD").strip()
+
     def log(self, path: str | None = None, limit: int = 20) -> list[Commit]:
         """Newest commits first, optionally for one file."""
         args = ["log", f"--max-count={limit}", "--format=%H%x1f%cI%x1f%an%x1f%s"]
@@ -127,6 +169,33 @@ class GitRepo:
             if len(parts) == 4:
                 commits.append(Commit(*parts))
         return commits
+
+    def in_history(self, sha: str) -> bool:
+        """Whether ``sha`` is HEAD or one of its ancestors (not a commit an amend replaced)."""
+        if not is_sha(sha):
+            return False
+        try:
+            self.run("merge-base", "--is-ancestor", sha, "HEAD")
+        except GitError:
+            return False
+        return True
+
+    def show_file(self, sha: str, path: str, max_bytes: int | None = None) -> str | None:
+        """The text of ``path`` as it was in commit ``sha``; ``None`` if it was not there.
+
+        A file larger than ``max_bytes`` is refused before it is read; bytes that are not
+        UTF-8 are replaced, like :meth:`BrainStore.read` does for the current file.
+        """
+        if not is_sha(sha):
+            raise EveError("invalid commit id")
+        try:
+            if max_bytes is not None:
+                size = int(self.run("cat-file", "-s", f"{sha}:{path}").strip() or 0)
+                if size > max_bytes:
+                    raise EveError("this version is too large to show")
+            return self.run("show", f"{sha}:{path}", errors="replace")
+        except (GitError, ValueError):
+            return None
 
     def revert(self, sha: str) -> str:
         """Create a commit that undoes ``sha``. Returns the new commit id."""

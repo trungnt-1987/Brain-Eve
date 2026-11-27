@@ -7,6 +7,34 @@
 
 ### Tính năng
 
+- Màn hình Second Brain làm lại (M9 PR5, câu hỏi vòng 9): **đồ thị lớn** vẽ bằng canvas, bố cục
+  tính bằng `d3-force` (ISC), chỉ chạy cho nút mới và có giới hạn thời gian nên Second Brain lớn
+  không làm đứng trang. Đồ thị có **hai kiểu, nút chuyển 3D/2D** (27/11, theo hiệu ứng quả cầu +
+  logo lưới điểm Eve One v2.0.0 của chủ dự án, bản B được chọn): 3D là quả cầu WebGL, ghi chú là
+  chấm sáng nhấp nháy như sao trên mặt cầu bụi điểm, logo E-Core mờ ở lõi, liên kết là cung tròn
+  mờ theo mặt cầu; kéo để xoay, mở ghi chú thì quay ghi chú ra trước, ghi chú đang mở sáng đều,
+  chấm sáng chạy dọc liên kết; 2D phẳng cùng phong cách, liên kết là đường thẳng mảnh. Máy không có WebGL (hoặc WebGL
+  dừng) tự dùng 2D; bật "Giảm chuyển động" thì không có gì tự chuyển động; mỗi nút tô theo thư mục cha gần nhất
+  (9 màu cố định, đủ tương phản ở mọi bảng màu sáng và tối); liên kết `[[...]]` tới ghi chú chưa
+  có hiện nút rỗng nét đứt, bấm vào thì hỏi tạo ghi chú tên đó; vị trí các nút nhớ trong trình
+  duyệt; nút lọc theo nhóm (mặc định chỉ Ghi chú và Eve đã học, lựa chọn được nhớ). **Ô tìm** lọc
+  ngay theo tên, thư mục, `#thẻ` (không cần dấu), dòng cuối tìm trong nội dung trên máy chủ; phím
+  `/` để vào ô tìm. Chế độ **Danh sách** (bảng sắp xếp được: tên, nhóm, thẻ, sửa lần cuối, số liên
+  kết), mặc định trên điện thoại. **Khung ghi chú** kéo đổi độ rộng, mở/đóng được: Xem (Markdown,
+  liên kết `[[...]]` bấm được), Soạn (thanh công cụ, Ctrl+B/I/K/S, gợi ý tên ghi chú sau `[[`),
+  **tự lưu** sau 2 giây ngừng gõ và giữ bản nháp trong trình duyệt khi chưa lưu được; máy chủ gộp
+  các lần tự lưu liên tiếp của cùng ghi chú trong 10 phút thành một commit. Thẻ hiện dạng nhãn,
+  thêm/bỏ ngay trên nhãn. **Lịch sử** từng ghi chú, xem bản cũ và "Khôi phục bản này" (lưu thành
+  một lần sửa mới, `GET /api/brain/history/version`). **Ghi chú mới** (tên có dấu, tệp không dấu,
+  chọn thư mục) và **Nhật ký hôm nay** (`notes/nhat-ky/yyyy-mm-dd.md` theo múi giờ đã chọn). Nút
+  **Hỏi Eve về ghi chú này** mở hội thoại mới, ghi chú được gắn vào câu hỏi đầu (trường `note` của
+  WebSocket, đưa vào prompt như dữ liệu trong khối `<ghi_chu>`, tối đa 12.000 ký tự) và hiện ở cột
+  phải. Trên điện thoại khung ghi chú phủ toàn màn hình. Sau rà soát bảo mật 27/11: chỉ lần đăng
+  nhập đã mở phiên soạn mới được gộp vào commit của phiên, mọi lần lưu đều có dòng nhật ký kiểm
+  toán; bản trung gian bị thay trong phiên soạn không mở lại được qua lịch sử; "Khôi phục bản này"
+  chỉ nhận bản có trong lịch sử ghi chú; ghi chú mới không ghi đè ghi chú đã có (trường `create`,
+  409); Đăng xuất xoá bản nháp và vị trí nút đồ thị khỏi trình duyệt; một màn hình lỗi khi hiển thị
+  không còn làm trắng cả ứng dụng. Ghi chú mới tạo không còn dòng trống thừa.
 - Bộ não, phần 2 (M9 PR 2b-2, EVE-092): **Xoá** Brain vào Thùng rác 30 ngày (cần mã TOTP, xem
   trước những gì sẽ dừng; không xoá được Brain mặc định), **Khôi phục** (Brain trở lại ở trạng
   thái tạm dừng) hoặc **Xoá vĩnh viễn ngay** (cần TOTP); máy chủ tự xoá Brain quá hạn. **Xuất**

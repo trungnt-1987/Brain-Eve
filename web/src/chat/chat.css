@@ -342,6 +342,10 @@
 /* Chat box: the text and the send button inside one frame; under it, bottom right, the engine,
    the model level and the context ring (feedback 26/11). */
 .cx-composer { margin: 0 16px 10px; display: grid; gap: 6px; }
+/* The note attached from the Second Brain (round 9 N7), above the chat box. */
+.cx-attached { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 4px 4px 10px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--brand-soft); color: var(--ink); font-size: 0.9rem; }
+.cx-attached > svg { flex: none; width: 16px; height: 16px; color: var(--brand); }
+.cx-attached > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-composer-box { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 4px 8px 8px 4px; border: 1px solid var(--line); border-radius: var(--r-lg, 16px); background: var(--surface); box-shadow: var(--shadow); }
 .cx-composer-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
 .cx-composer textarea { display: block; flex: 1; min-width: 0; box-sizing: border-box; min-height: 56px; max-height: 40vh; padding: 10px 10px 4px; border: 0; background: transparent; color: var(--ink); font: inherit; resize: none; }

@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The note panel beside the graph (mockup v4): read the note as Markdown, or edit it with
+// autosave (round 9 N1), tags (N6), the note's history with "restore this version" (N4), the
+// notes linking here, and "Ask Eve about this note" (N7).
+import { Bot, History, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { ApiError } from '../api';
+import { type HistoryEntry, type Note, noteHistory, noteVersion, readNote, saveNote } from '../brainApi';
+import { Markdown, type WikiLinks } from '../chat/Markdown';
+import { formatDate, formatDateTime } from '../ui/datetime';
+import { dropDraft, loadDraft, saveDraft } from './drafts';
+import { type LinkChoice, NoteEditor } from './NoteEditor';
+
+export type NoteMode = 'view' | 'edit';
+type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
+
+/** Wait this long after the last key before saving (round 9 N1). */
+export const AUTOSAVE_MS = 2000;
+
+interface Props {
+  brain: string;
+  note: Note;
+  modifiedAt: string | null | undefined;
+  /** Folder shown on the pill, and its colour index. */
+  folder: string;
+  color: number;
+  mode: NoteMode;
+  onMode: (mode: NoteMode) => void;
+  wiki: WikiLinks;
+  choices: readonly LinkChoice[];
+  knownTags: readonly string[];
+  titleOf: (path: string) => string;
+  onOpen: (path: string) => void;
+  onSaved: (note: Note) => void;
+  onDelete: (note: Note) => void;
+  onAskEve: (note: Note) => void;
+  onClose: () => void;
+  /** Lets the page wait for a pending save before it opens another note. */
+  flushRef: React.MutableRefObject<(() => Promise<void>) | null>;
+}
+
+function tagsOf(frontmatter: Record<string, unknown>): string[] {
+  const raw = frontmatter.tags;
+  if (Array.isArray(raw)) return raw.filter((t): t is string => typeof t === 'string');
+  if (typeof raw === 'string') return raw.split(/[,\s]+/).filter(Boolean);
+  return [];
+}
+
+/** "#Mạng LAN" -> "Mạng-LAN": tags have no spaces or leading "#" (Obsidian rules). */
+export function cleanTag(raw: string): string {
+  return raw.trim().replace(/^#+/, '').replace(/\s+/g, '-').slice(0, 60);
+}
+
+/** Who made a history entry: the name the server puts in brackets at the end. */
+function actorOf(message: string): string | null {
+  return /\(([^()]+)\)\s*$/.exec(message)?.[1] ?? null;
+}
+
+function kindOf(message: string): string {
+  const verb = /^eve: (\w+)/.exec(message)?.[1] ?? '';
+  return ['save', 'update', 'edit', 'restore', 'delete'].includes(verb) ? verb : 'other';
+}
+
+export function NotePanel(props: Props) {
+  const { brain, note, mode, onMode, wiki, onSaved, flushRef } = props;
+  const { t } = useTranslation();
+  const [body, setBody] = useState(note.body);
+  const [tags, setTags] = useState<string[]>(() => tagsOf(note.frontmatter));
+  const [state, setState] = useState<SaveState>('saved');
+  const [restored, setRestored] = useState(false);
+  const [tagInput, setTagInput] = useState('');
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [version, setVersion] = useState<{ entry: HistoryEntry; note: Note } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // What the server has: the hash to send with the next save, and the note's other fields.
+  const base = useRef(note);
+  // "path + hash" of the copy the panel shows; our own saves update it, so only a new note or a
+  // newer copy from elsewhere resets what is being typed.
+  const shown = useRef<string | null>(null);
+  const adopt = (saved: Note) => {
+    base.current = saved;
+    shown.current = `${saved.path}\n${saved.content_hash}`;
+  };
+  const latest = useRef({ body: note.body, tags: tagsOf(note.frontmatter) });
+  const timer = useRef<number | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+
+  // A new note opened in the panel: start from the server copy, or from a draft of it.
+  useEffect(() => {
+    if (shown.current === `${note.path}\n${note.content_hash}`) return;
+    adopt(note);
+    const draft = loadDraft(brain, note.path, note.content_hash);
+    const start = draft && draft.body !== note.body ? draft.body : note.body;
+    setBody(start);
+    latest.current = { body: start, tags: tagsOf(note.frontmatter) };
+    setTags(tagsOf(note.frontmatter));
+    setRestored(Boolean(draft && draft.body !== note.body));
+    setState(draft && draft.body !== note.body ? 'dirty' : 'saved');
+    setHistory(null);
+    setVersion(null);
+    setProblem(null);
+    // Only when another note (or a newer copy from elsewhere) is opened.
+  }, [brain, note.path, note.content_hash]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** One save of what is typed now; false when it failed (the owner then chooses what next). */
+  const saveOnce = useCallback(async (): Promise<boolean> => {
+    const current = base.current;
+    const { body: text, tags: nextTags } = latest.current;
+    if (text === current.body && sameTags(nextTags, tagsOf(current.frontmatter))) {
+      setState('saved');
+      dropDraft(brain, current.path);
+      return true;
+    }
+    setState('saving');
+    const frontmatter = { ...current.frontmatter };
+    if (nextTags.length) frontmatter.tags = nextTags;
+    else delete frontmatter.tags;
+    try {
+      const result = await saveNote(current.path, text, frontmatter, current.content_hash || null, { session: true });
+      const saved = { ...result.note, backlinks: current.backlinks };
+      adopt(saved);
+      onSaved(saved);
+      const settled = latest.current.body === text && sameTags(latest.current.tags, nextTags);
+      if (settled) dropDraft(brain, current.path);
+      setState(settled ? 'saved' : 'dirty');
+      setRestored(false);
+      return true;
+    } catch (error) {
+      setState(error instanceof ApiError && error.status === 409 ? 'conflict' : 'error');
+      return false;
+    }
+  }, [brain, onSaved]);
+
+  /** Save now. Saves never overlap: one asked for while another runs follows it. */
+  const save = useCallback(async (): Promise<void> => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (saving.current) {
+      again.current = true;
+      return saving.current;
+    }
+    const run = (async () => {
+      try {
+        let ok = true;
+        do {
+          again.current = false;
+          ok = await saveOnce();
+        } while (ok && again.current);
+      } finally {
+        saving.current = null;
+      }
+    })();
+    saving.current = run;
+    await run;
+  }, [saveOnce]);
+
+  useEffect(() => {
+    flushRef.current = async () => {
+      if (timer.current !== null || saving.current) await save();
+    };
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flushRef, save]);
+
+  // Leaving the page with words not yet on the server: the browser asks (they are in the draft).
+  useEffect(() => {
+    if (state !== 'dirty' && state !== 'saving') return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [state]);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  function changed(next: { body?: string; tags?: string[] }) {
+    latest.current = { ...latest.current, ...next };
+    if (next.body !== undefined) setBody(next.body);
+    if (next.tags !== undefined) setTags(next.tags);
+    saveDraft(brain, base.current.path, { base: base.current.content_hash, body: latest.current.body });
+    if (state === 'conflict') return; // wait for the owner's choice
+    setState('dirty');
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save(), next.tags !== undefined ? 0 : AUTOSAVE_MS);
+  }
+
+  /** Conflict: take the server copy (the words typed here are dropped) or keep them. */
+  async function resolveConflict(keepMine: boolean) {
+    try {
+      const fresh = await readNote(base.current.path);
+      if (keepMine) {
+        adopt(fresh);
+        setState('dirty');
+        await save();
+      } else {
+        dropDraft(brain, fresh.path);
+        adopt(fresh);
+        latest.current = { body: fresh.body, tags: tagsOf(fresh.frontmatter) };
+        setBody(fresh.body);
+        setTags(tagsOf(fresh.frontmatter));
+        setState('saved');
+        onSaved(fresh);
+      }
+    } catch {
+      setState('error');
+    }
+  }
+
+  async function openHistory() {
+    setProblem(null);
+    if (history) {
+      setHistory(null);
+      setVersion(null);
+      return;
+    }
+    if (timer.current !== null || saving.current) await save();
+    try {
+      setHistory(await noteHistory(base.current.path));
+    } catch {
+      setProblem(t('sb.history.loadFailed'));
+    }
+  }
+
+  async function showVersion(entry: HistoryEntry) {
+    try {
+      setVersion({ entry, note: await noteVersion(base.current.path, entry.sha) });
+    } catch {
+      setProblem(t('sb.history.versionFailed'));
+    }
+  }
+
+  async function restore() {
+    if (!version) return;
+    try {
+      const result = await saveNote(
+        base.current.path,
+        version.note.body,
+        version.note.frontmatter,
+        base.current.content_hash || null,
+        { restoredFrom: version.entry.sha },
+      );
+      const saved = { ...result.note, backlinks: base.current.backlinks };
+      adopt(saved);
+      latest.current = { body: saved.body, tags: tagsOf(saved.frontmatter) };
+      setBody(saved.body);
+      setTags(tagsOf(saved.frontmatter));
+      dropDraft(brain, saved.path);
+      setState('saved');
+      onSaved(saved);
+      setVersion(null);
+      setHistory(await noteHistory(saved.path));
+      setProblem(t('sb.history.restored'));
+    } catch (error) {
+      setProblem(error instanceof ApiError && error.status === 409 ? t('sb.save.conflict') : t('sb.history.restoreFailed'));
+    }
+  }
+
+  function addTag() {
+    const tag = cleanTag(tagInput);
+    setTagInput('');
+    if (!tag || tags.includes(tag)) return;
+    changed({ tags: [...tags, tag] });
+  }
+
+  const status = useMemo(() => {
+    switch (state) {
+      case 'saving':
+        return t('sb.save.saving');
+      case 'dirty':
+        return t('sb.save.dirty');
+      case 'error':
+        return t('sb.save.error');
+      case 'conflict':
+        return t('sb.save.conflict');
+      default:
+        return t('sb.save.saved');
+    }
+  }, [state, t]);
+
+  // What is drawn comes from the props: the page passes every copy the panel saved.
+  const current = note;
+  return (
+    <article className="sb-note" aria-label={t('sb.note.label', { title: current.title })}>
+      <div className="sb-note-bar">
+        <span className="sb-pill">
+          <i className={`sb-dot cat-${props.color}`} aria-hidden="true" />
+          {props.folder || t('sb.note.root')}
+        </span>
+        <span className="sb-meta">
+          {props.modifiedAt && t('sb.note.modified', { date: formatDate(props.modifiedAt) })}
+          {props.modifiedAt && ' · '}
+          {t('sb.note.links', { count: current.links.length })}
+        </span>
+        <span className="sb-grow" />
+        <span className="sb-seg" role="group" aria-label={t('sb.note.mode')}>
+          <button type="button" aria-pressed={mode === 'view'} onClick={() => onMode('view')}>
+            {t('sb.note.view')}
+          </button>
+          <button type="button" aria-pressed={mode === 'edit'} onClick={() => onMode('edit')}>
+            {t('sb.note.edit')}
+          </button>
+        </span>
+        <button type="button" className="sb-icon" aria-pressed={history !== null} aria-label={t('sb.history.open')} title={t('sb.history.open')} onClick={() => void openHistory()}>
+          <History aria-hidden="true" />
+        </button>
+        <button type="button" className="sb-icon" aria-label={t('sb.note.ask')} title={t('sb.note.ask')} onClick={() => props.onAskEve(current)}>
+          <Bot aria-hidden="true" />
+        </button>
+        <button type="button" className="sb-icon" aria-label={t('sb.note.delete')} title={t('sb.note.delete')} onClick={() => props.onDelete(current)}>
+          <Trash2 aria-hidden="true" />
+        </button>
+        <button type="button" className="sb-icon" aria-label={t('sb.note.close')} title={t('sb.note.close')} onClick={props.onClose}>
+          <X aria-hidden="true" />
+        </button>
+      </div>
+
+      <h2 className="sb-title">{current.title}</h2>
+      <div className="sb-tags" aria-label={t('sb.tags.label')}>
+        {tags.map((tag) => (
+          <span key={tag} className="sb-tag">
+            #{tag}
+            <button type="button" aria-label={t('sb.tags.remove', { tag })} onClick={() => changed({ tags: tags.filter((x) => x !== tag) })}>
+              <X aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        <input
+          className="sb-tag-input"
+          aria-label={t('sb.tags.add')}
+          placeholder={t('sb.tags.add')}
+          list={`sb-tags-${brain}`}
+          value={tagInput}
+          onChange={(e) => setTagInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ',') {
+              e.preventDefault();
+              addTag();
+            }
+          }}
+          onBlur={() => tagInput.trim() && addTag()}
+        />
+        <datalist id={`sb-tags-${brain}`}>
+          {props.knownTags.filter((k) => !tags.includes(k)).map((k) => (
+            <option key={k} value={k} />
+          ))}
+        </datalist>
+      </div>
+
+      <p className={`sb-save sb-save-${state}`} role="status">
+        {restored && state === 'dirty' ? t('sb.save.restoredDraft') : status}
+      </p>
+      {state === 'conflict' && (
+        <div className="sb-conflict">
+          <button type="button" className="btn-soft" onClick={() => void resolveConflict(false)}>
+            {t('sb.save.takeTheirs')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => void resolveConflict(true)}>
+            {t('sb.save.keepMine')}
+          </button>
+        </div>
+      )}
+      {state === 'error' && (
+        <button type="button" className="btn-soft" onClick={() => void save()}>
+          {t('sb.save.retry')}
+        </button>
+      )}
+      {problem && <p className="sb-problem" role="alert">{problem}</p>}
+
+      {history ? (
+        <section className="sb-history" aria-label={t('sb.history.title')}>
+          <h3>{t('sb.history.title')}</h3>
+          {version ? (
+            <>
+              <p className="sb-meta">
+                {t('sb.history.versionOf', { date: formatDateTime(version.entry.date) })}
+              </p>
+              <div className="sb-actions">
+                <button type="button" onClick={() => void restore()}>
+                  {t('sb.history.restore')}
+                </button>
+                <button type="button" className="btn-soft" onClick={() => setVersion(null)}>
+                  {t('sb.history.back')}
+                </button>
+              </div>
+              <div className="sb-version">
+                <Markdown text={version.note.body} />
+              </div>
+            </>
+          ) : (
+            <ol className="sb-history-list">
+              {history.map((entry) => (
+                <li key={entry.sha}>
+                  <button type="button" onClick={() => void showVersion(entry)}>
+                    <span>{t(`sb.history.kind.${kindOf(entry.message)}`)}</span>
+                    <small>
+                      {formatDateTime(entry.date)} · {actorOf(entry.message) ?? t('sb.history.byEve')}
+                    </small>
+                  </button>
+                </li>
+              ))}
+              {history.length === 0 && <li className="sb-meta">{t('sb.history.empty')}</li>}
+            </ol>
+          )}
+        </section>
+      ) : mode === 'edit' ? (
+        <NoteEditor
+          value={body}
+          onChange={(value) => changed({ body: value })}
+          onSaveNow={() => void save()}
+          choices={props.choices}
+          label={t('sb.note.body')}
+        />
+      ) : (
+        <div className="sb-view">
+          {body.trim() ? <Markdown text={body} wiki={wiki} /> : <p className="sb-meta">{t('sb.note.emptyBody')}</p>}
+        </div>
+      )}
+
+      <h3>{t('sb.note.backlinks')}</h3>
+      <div className="sb-backlinks">
+        {current.backlinks.map((path) => (
+          <button key={path} type="button" onClick={() => props.onOpen(path)}>
+            {props.titleOf(path)}
+          </button>
+        ))}
+        {current.backlinks.length === 0 && <span className="sb-meta">{t('sb.note.noBacklinks')}</span>}
+      </div>
+    </article>
+  );
+}
+
+function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}

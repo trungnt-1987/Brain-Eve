@@ -124,6 +124,8 @@ class AppState:
         # Projects (EVE-095): chats load project context; facts about the owner become
         # proposals (round 5 W2); purged projects drop their scheduler triggers.
         self.chat.projects = self.projects
+        # "Hỏi Eve về ghi chú này" (M9 PR5, N7): a question can carry one note of this Brain.
+        self.chat.notes = self.brain.read
         self.projects.proposer = self.improvements.propose_learned
         self.projects.engine_check = self.chat.check_engine
         self.projects.on_jobs_removed = self.jobs.jobs.forget

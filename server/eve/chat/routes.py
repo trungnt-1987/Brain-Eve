@@ -10,7 +10,9 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
   deletes that question and everything after it first: edit a question (M9 PR4);
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
-  used by engines that take one and ignored by the others (M9 PR4);
+  used by engines that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
+  of a Second Brain note, ``.md``) attaches that note to this question as fenced data
+  (M9 PR5, N7);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -34,6 +36,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep, cookie_name
 from eve.auth.service import SessionInfo, SessionLockedError
+from eve.brain.store import normalize_path
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
 from eve.engines.base import EFFORT_LEVELS, CancelToken, EngineInfo
@@ -49,6 +52,7 @@ HELLO_TIMEOUT = 10.0
 WS_POLICY_VIOLATION = 1008
 WS_SESSION_ENDED = 4401
 WS_SESSION_LOCKED = 4423
+NOTE_PATH_MAX = 512
 
 
 # -- models ----------------------------------------------------------------------------------
@@ -410,6 +414,10 @@ class _Socket:
         if effort is not None and effort not in EFFORT_LEVELS:
             await self.error("bad_frame", "effort must be one of " + ", ".join(EFFORT_LEVELS))
             return
+        note = frame.get("note")
+        if note is not None and _note_path(note) is None:
+            await self.error("bad_frame", "note must be the path of a .md note")
+            return
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -424,6 +432,7 @@ class _Socket:
                 project_id=_project_id(frame.get("project_id")),
                 replace_from=_message_id(frame.get("replace_from")),
                 effort=effort,
+                note=_note_path(note),
             ):
                 await self.send(event)
         except EveError as exc:
@@ -517,6 +526,17 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _note_path(value: object) -> str | None:
+    """A note path from a frame (vault-relative ``.md``) or None; the store checks the rest."""
+    if not isinstance(value, str) or not value or len(value) > NOTE_PATH_MAX:
+        return None
+    try:
+        path = normalize_path(value)
+    except EveError:
+        return None
+    return path if path.lower().endswith(".md") else None
 
 
 def _message_id(value: object) -> int | None:

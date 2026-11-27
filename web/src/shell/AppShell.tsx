@@ -34,6 +34,7 @@ import { PlannedPage } from '../pages/PlannedPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { ScreenBoundary } from './ScreenBoundary';
 import { AccountPage } from '../pages/AccountPage';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
@@ -336,6 +337,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               {screen && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
+          <ScreenBoundary resetKey={location.pathname}>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
             <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
@@ -366,6 +368,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             />
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
+          </ScreenBoundary>
         </main>
       </div>
       {veiled && (

@@ -29,7 +29,6 @@ import secrets
 import shutil
 import tempfile
 import threading
-import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -45,6 +44,7 @@ from eve.brain.store import BrainStore, InvalidPathError
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.core.fence import fence_data as _fence
 from eve.jobs.models import KanbanCard, ScheduledJob
 from eve.learning.extract import Candidate, similarity, slugify
 from eve.learning.safety import screen
@@ -282,20 +282,6 @@ def is_active_project(session: Session, project_id: str) -> bool:
             .where(Project.id == project_id, Project.deleted_at.is_(None))
         )
     )
-
-
-def _fence(text_: str) -> str:
-    """Keep document text from opening or closing the fences it is placed in.
-
-    Look-alike forms (fullwidth brackets, zero-width characters) are folded first, then every
-    angle bracket becomes a harmless single guillemet, so no text inside a fence can look
-    like a fence tag.
-    """
-    folded = unicodedata.normalize("NFKC", _INVISIBLE.sub("", text_))
-    return folded.replace("<", "\u2039").replace(">", "\u203a")
-
-
-_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 
 
 def _ascii_slug(text_: str, limit: int) -> str:
@@ -1296,6 +1282,7 @@ class ProjectService:
             doc = by_id.get(doc_id)
             if doc is None:
                 continue
+            body = _fence(body)  # before measuring: NFKC can make the text longer
             if used + len(body) > budget:
                 room = budget - used
                 if room < 300:
@@ -1303,8 +1290,8 @@ class ProjectService:
                 body = body[:room].rstrip() + "…"
             used += len(body)
             part = "" if ord_ < 0 else f' doan="{ord_ + 1}"'
-            name = _fence(doc.name.replace('"', "'"))
-            excerpts.append(f'<tai_lieu nguon="{name}"{part}>\n{_fence(body)}\n</tai_lieu>')
+            name = _fence(doc.name).replace('"', "'")
+            excerpts.append(f'<tai_lieu nguon="{name}"{part}>\n{body}\n</tai_lieu>')
             src = sources.setdefault(
                 doc_id, {"document_id": doc_id, "name": doc.name, "kind": doc.kind, "parts": []}
             )

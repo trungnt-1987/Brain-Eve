@@ -26,6 +26,10 @@
     "logout": "Đăng xuất"
   },
   "common": {
+    "screenError": {
+      "body": "Màn hình này gặp lỗi khi hiển thị. Anh mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
+      "reload": "Tải lại trang"
+    },
     "loading": "Đang tải…",
     "language": "Ngôn ngữ",
     "cancel": "Huỷ"
@@ -149,7 +153,8 @@
       "about": "Về cuộc trò chuyện",
       "messages": "Tin nhắn",
       "started": "Bắt đầu",
-      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh."
+      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh.",
+      "note": "Ghi chú anh gắn"
     },
     "tokenRing": "Ngữ cảnh đã dùng: {{used}} / {{total}} token ({{percent}}%)",
     "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng",
@@ -230,6 +235,11 @@
       "back": "Quay lại danh sách",
       "empty": "Chưa có cuộc trò chuyện nào được lưu trữ.",
       "chip": "Đã lưu trữ"
+    },
+    "note": {
+      "attached": "Hỏi về ghi chú: {{title}}",
+      "remove": "Bỏ ghi chú khỏi câu hỏi",
+      "missing": "Không mở được ghi chú cần gắn (có thể đã bị xoá)."
     }
   },
   "tools": {
@@ -293,31 +303,6 @@
     }
   },
   "brain": {
-    "title": "Second Brain",
-    "open": "Mở Second Brain",
-    "back": "Về trang chính",
-    "tab": {
-      "notes": "Ghi chú",
-      "graph": "Đồ thị"
-    },
-    "search": "Tìm ghi chú (không cần dấu)",
-    "empty": "Chưa có ghi chú.",
-    "newPath": "Ghi chú mới, ví dụ memory/so-thich.md",
-    "create": "Tạo",
-    "body": "Nội dung Markdown",
-    "save": "Lưu",
-    "delete": "Xoá",
-    "backlinks": "Được liên kết từ",
-    "pick": "Chọn một ghi chú ở bên trái.",
-    "saved": "Đã lưu (một commit git mới).",
-    "unchanged": "Không có thay đổi.",
-    "deleted": "Đã xoá (khôi phục được từ lịch sử git).",
-    "error": {
-      "load": "Không tải được vault.",
-      "save": "Không lưu được ghi chú.",
-      "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
-    },
-    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git.",
     "picker": {
       "title": "Chọn bộ não",
       "default": "Brain chính",
@@ -1023,6 +1008,156 @@
       "folder_taken": "Thư mục này (hoặc thư mục bên trong, bên ngoài nó) đã là ghi chú của bộ não khác.",
       "not_found": "Không tìm thấy. Tải lại trang.",
       "generic": "Chưa lưu được. Thử lại sau."
+    }
+  },
+  "sb": {
+    "title": "Second Brain",
+    "empty": "Second Brain chưa có ghi chú nào.",
+    "view": {
+      "label": "Cách xem",
+      "graph": "Đồ thị",
+      "list": "Danh sách"
+    },
+    "panel": {
+      "open": "Mở khung ghi chú",
+      "close": "Đóng khung ghi chú",
+      "pick": "Chọn một ghi chú trên đồ thị, trong danh sách hoặc ở ô tìm.",
+      "resize": "Kéo để đổi độ rộng khung ghi chú",
+      "backGraph": "Về đồ thị",
+      "backList": "Về danh sách"
+    },
+    "graph": {
+      "label": "Đồ thị Second Brain: {{notes}} ghi chú, {{links}} liên kết. Dùng ô tìm hoặc chế độ Danh sách để mở ghi chú bằng bàn phím.",
+      "stats": "{{notes}} ghi chú · {{links}} liên kết",
+      "zoomIn": "Phóng to",
+      "zoomOut": "Thu nhỏ",
+      "fit": "Vừa khung",
+      "mode": "Kiểu đồ thị",
+      "mode3d": "Quả cầu 3D",
+      "mode2d": "Phẳng 2D",
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
+    },
+    "groups": {
+      "label": "Lọc theo nhóm",
+      "notes": "Ghi chú",
+      "memory": "Eve đã học",
+      "skills": "Kỹ năng",
+      "agents": "Agent",
+      "workflows": "Quy trình",
+      "projects": "Dự án",
+      "other": "Khác",
+      "missing": "Chưa có"
+    },
+    "search": {
+      "label": "Tìm trong Second Brain",
+      "placeholder": "Tìm ghi chú theo tên, thư mục, #thẻ…",
+      "results": "Kết quả tìm",
+      "inContent": "Tìm \"{{query}}\" trong nội dung",
+      "noneByName": "Không có ghi chú nào khớp tên. Thử tìm trong nội dung.",
+      "noneInContent": "Không có ghi chú nào chứa nội dung này."
+    },
+    "list": {
+      "caption_one": "{{count}} ghi chú",
+      "caption_other": "{{count}} ghi chú",
+      "count_one": "{{count}} ghi chú",
+      "count_other": "{{count}} ghi chú",
+      "empty": "Không có ghi chú nào trong các nhóm đang chọn.",
+      "title": "Tên",
+      "group": "Nhóm",
+      "tags": "Thẻ",
+      "modified": "Sửa lần cuối",
+      "links": "Liên kết"
+    },
+    "note": {
+      "label": "Ghi chú: {{title}}",
+      "root": "Thư mục gốc",
+      "modified": "Sửa lần cuối {{date}}",
+      "links_one": "{{count}} liên kết",
+      "links_other": "{{count}} liên kết",
+      "mode": "Chế độ ghi chú",
+      "view": "Xem",
+      "edit": "Soạn",
+      "ask": "Hỏi Eve về ghi chú này",
+      "delete": "Xoá ghi chú",
+      "close": "Đóng khung ghi chú",
+      "body": "Nội dung Markdown",
+      "emptyBody": "Ghi chú còn trống. Bấm Soạn để viết.",
+      "backlinks": "Liên kết tới ghi chú này",
+      "noBacklinks": "Chưa có ghi chú nào liên kết tới đây.",
+      "confirmDelete": "Xoá ghi chú \"{{title}}\"? Vẫn khôi phục được từ lịch sử git.",
+      "deleted": "Đã xoá ghi chú (khôi phục được từ lịch sử git)."
+    },
+    "tags": {
+      "label": "Thẻ",
+      "add": "Thêm thẻ",
+      "remove": "Bỏ thẻ {{tag}}"
+    },
+    "save": {
+      "saved": "Đã lưu",
+      "dirty": "Đang chờ lưu…",
+      "saving": "Đang lưu…",
+      "error": "Chưa lưu được. Chữ anh gõ vẫn giữ trong trình duyệt này.",
+      "retry": "Lưu lại",
+      "conflict": "Ghi chú vừa được sửa ở nơi khác (Eve, máy khác hoặc Obsidian).",
+      "takeTheirs": "Dùng bản mới trên máy chủ",
+      "keepMine": "Giữ bản anh đang gõ",
+      "restoredDraft": "Đã khôi phục bản nháp chưa lưu từ trình duyệt này."
+    },
+    "history": {
+      "open": "Lịch sử ghi chú",
+      "title": "Lịch sử",
+      "empty": "Chưa có lần sửa nào trong git.",
+      "byEve": "Eve",
+      "versionOf": "Bản lúc {{date}}",
+      "restore": "Khôi phục bản này",
+      "back": "Quay lại danh sách",
+      "restored": "Đã khôi phục (lưu thành một lần sửa mới).",
+      "loadFailed": "Không tải được lịch sử.",
+      "versionFailed": "Không mở được bản này.",
+      "restoreFailed": "Không khôi phục được bản này.",
+      "kind": {
+        "save": "Tạo ghi chú",
+        "update": "Sửa",
+        "edit": "Phiên soạn",
+        "restore": "Khôi phục bản cũ",
+        "delete": "Xoá",
+        "other": "Thay đổi khác"
+      }
+    },
+    "edit": {
+      "toolbar": "Định dạng",
+      "bold": "Đậm (Ctrl+B)",
+      "italic": "Nghiêng (Ctrl+I)",
+      "heading": "Tiêu đề",
+      "list": "Danh sách gạch đầu dòng",
+      "task": "Việc cần làm",
+      "link": "Liên kết ghi chú [[ ]] (Ctrl+K)",
+      "table": "Bảng",
+      "code": "Khối lệnh",
+      "sample": "chữ",
+      "suggest": "Gợi ý ghi chú"
+    },
+    "create": {
+      "title": "Ghi chú mới",
+      "fromLink": "Tạo ghi chú cho liên kết chưa có",
+      "first": "Tạo ghi chú đầu tiên",
+      "name": "Tên ghi chú",
+      "folder": "Thư mục",
+      "file": "Tệp: {{path}}",
+      "daily": "Nhật ký hôm nay",
+      "submit": "Tạo",
+      "needName": "Nhập tên ghi chú.",
+      "badFolder": "Tên thư mục không hợp lệ.",
+      "failed": "Không tạo được ghi chú.",
+      "taken": "Vừa có ghi chú trùng tên này (tạo ở nơi khác). Tên tệp đã được đổi, anh bấm Tạo lại."
+    },
+    "error": {
+      "load": "Không tải được Second Brain.",
+      "retry": "Thử lại",
+      "open": "Không mở được ghi chú.",
+      "gone": "Ghi chú này không còn (đã xoá hoặc đổi tên).",
+      "delete": "Không xoá được ghi chú.",
+      "search": "Không tìm được trong nội dung."
     }
   }
 }

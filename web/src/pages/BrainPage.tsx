@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { useCallback, useEffect, useRef, useState } from 'react';
+// The Second Brain screen (mockup v4, M9 PR5, round 9): the big graph of the notes, or the list
+// of them; the search box with the group buttons on top; the note panel beside it (over it on a
+// phone). Written for Eve: the layout and the ideas follow the mockup and ma_nguon-mau's graph
+// screen, no code is copied.
+import { ArrowLeft, FilePlus2, List, Maximize2, Minus, PanelRight, Plus, Waypoints } from 'lucide-react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { ApiError } from '../api';
+import { useBrains } from '../brains/BrainsContext';
 import {
   deleteNote,
   getGraph,
@@ -17,216 +23,693 @@ import {
   type NoteSummary,
   type SearchHit,
 } from '../brainApi';
-import { GraphView } from '../components/GraphView';
+import type { WikiLinks } from '../chat/Markdown';
+import { GraphCanvas, type GraphCanvasHandle, type GraphNodeView } from '../notes/GraphCanvas';
+import { GraphSphere } from '../notes/GraphSphere';
+import { GraphSearch, type GraphSearchHandle, type ResultRow } from '../notes/GraphSearch';
+import { categoryColors, categoryOf, groupOf, type GroupId, loadShown, saveShown } from '../notes/groups';
+import { computeLayout, loadPositions, type Pos, savePositions } from '../notes/layout';
+import { type NewNote, NewNoteDialog } from '../notes/NewNoteDialog';
+import type { LinkChoice } from '../notes/NoteEditor';
+import { type ListRow, NoteList } from '../notes/NoteList';
+import { type NoteMode, NotePanel } from '../notes/NotePanel';
+import { foldersOf } from '../notes/paths';
+import { matches, parseQuery, rank } from '../notes/search';
+import { markWebglUnavailable, webglAvailable } from '../notes/sphereGl';
+import { LinkResolver } from '../notes/wikilinks';
+import '../notes/notes.css';
 
-type Tab = 'notes' | 'graph';
+type View = 'graph' | 'list';
+/** The graph as a turning sphere or flat (27/11/2026: both, with a switch). */
+type GraphMode = '3d' | '2d';
+
+const VIEW_KEY = 'eve.brain.view';
+const MODE_KEY = 'eve.brain.graphMode';
+const PANEL_KEY = 'eve.brain.panel';
+const PANEL_MIN = 300;
+const PANEL_MAX = 680;
+const NARROW = '(max-width: 900px)';
+/** The list view does not lay out the graph (never changed: the canvas is not shown then). */
+const NO_POSITIONS = new Map<string, Pos>();
+
+function readStored<T>(key: string, check: (value: unknown) => T | null): T | null {
+  try {
+    return check(JSON.parse(localStorage.getItem(key) ?? 'null'));
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // private window or full storage: the choice lasts until the page is reloaded
+  }
+}
+
+function useNarrow(): boolean {
+  const query = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(NARROW) : null;
+  const [narrow, setNarrow] = useState(() => query?.matches ?? false);
+  useEffect(() => {
+    if (!query) return;
+    const change = () => setNarrow(query.matches);
+    query.addEventListener?.('change', change);
+    return () => query.removeEventListener?.('change', change);
+  }, [query]);
+  return narrow;
+}
+
+/** What goes between [[ ]] for a note: its file name (its path when two share a name) and,
+ * when the title reads differently, the title after "|" so the link shows it. */
+function linkChoices(notes: readonly NoteSummary[]): LinkChoice[] {
+  const stemOf = (path: string) => (path.split('/').pop() ?? path).replace(/\.md$/i, '');
+  const count = new Map<string, number>();
+  for (const n of notes) count.set(stemOf(n.path).toLowerCase(), (count.get(stemOf(n.path).toLowerCase()) ?? 0) + 1);
+  return notes.map((n) => {
+    const stem = stemOf(n.path);
+    const target = (count.get(stem.toLowerCase()) ?? 0) > 1 ? n.path.replace(/\.md$/i, '') : stem;
+    const title = n.title.replace(/[[\]|#^\n]/g, ' ').trim();
+    return {
+      target: title && title.toLowerCase() !== target.toLowerCase() ? `${target}|${title}` : target,
+      title: n.title,
+      path: n.path,
+    };
+  });
+}
 
 export function BrainPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>('notes');
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
-  const [query, setQuery] = useState('');
-  const [current, setCurrent] = useState<Note | null>(null);
-  const [draft, setDraft] = useState('');
-  const [newPath, setNewPath] = useState('');
-  const [graph, setGraph] = useState<GraphData | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  // Only the latest search may update the list: an older, slower response must not overwrite it.
-  const searchSeq = useRef(0);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const brain = useBrains().current.id;
+  const narrow = useNarrow();
 
-  const refresh = useCallback(async () => {
-    setNotes(await listNotes());
+  const [graph, setGraph] = useState<GraphData | null>(null);
+  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [view, setView] = useState<View>(
+    () => readStored<View>(VIEW_KEY, (v) => (v === 'graph' || v === 'list' ? v : null)) ?? (narrow ? 'list' : 'graph'),
+  );
+  const [graphMode, setGraphMode] = useState<GraphMode>(
+    () => readStored<GraphMode>(MODE_KEY, (v) => (v === '3d' || v === '2d' ? v : null)) ?? '3d',
+  );
+  // No WebGL (or it stopped): the flat graph, and the 3D button says why it is off.
+  const [can3d, setCan3d] = useState(webglAvailable);
+  const sphere = graphMode === '3d' && can3d;
+  const [shown, setShown] = useState<Set<GroupId>>(loadShown);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+  const [mode, setMode] = useState<NoteMode>('view');
+  const [panel, setPanel] = useState(() =>
+    readStored(PANEL_KEY, (v) => {
+      const raw = v as { open?: unknown; width?: unknown } | null;
+      return raw && typeof raw.width === 'number'
+        ? { open: raw.open !== false, width: Math.min(PANEL_MAX, Math.max(PANEL_MIN, raw.width)) }
+        : null;
+    }) ?? { open: true, width: 420 },
+  );
+  const [creating, setCreating] = useState<{ fromLink?: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const canvas = useRef<GraphCanvasHandle>(null);
+  const search = useRef<GraphSearchHandle>(null);
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
+  const searchSeq = useRef(0);
+  const reloadTimer = useRef<number | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const [g, list] = await Promise.all([getGraph(), listNotes()]);
+      setGraph(g);
+      setNotes(list);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    listNotes()
-      .then((items) => {
-        if (active) setNotes(items);
-      })
-      .catch(() => {
-        if (active) setMessage(t('brain.error.load'));
-      });
+    let live = true;
+    Promise.all([getGraph(), listNotes()]).then(
+      ([g, list]) => {
+        if (!live) return;
+        setGraph(g);
+        setNotes(list);
+      },
+      () => {
+        if (live) setLoadError(true);
+      },
+    );
     return () => {
-      active = false;
+      live = false;
+      if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     };
-  }, [t]);
+  }, []);
 
-  // Deep link from the Overview's "recent notes": /brain?note=<path>.
-  const [params] = useSearchParams();
+  /** After a save the links may have changed: refresh the graph once the typing settles. */
+  const reloadSoon = useCallback(() => {
+    if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(() => {
+      reloadTimer.current = null;
+      void reload();
+    }, 1500);
+  }, [reload]);
+
+  // ---- derived data ------------------------------------------------------------------------
+  const paths = useMemo(() => notes.map((n) => n.path), [notes]);
+  const byPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
+  const colors = useMemo(() => categoryColors(paths), [paths]);
+  const colorOf = useCallback((path: string) => colors.get(categoryOf(path)) ?? 0, [colors]);
+  const resolver = useMemo(() => new LinkResolver(paths), [paths]);
+  const degree = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const e of graph?.edges ?? []) {
+      out.set(e.source, (out.get(e.source) ?? 0) + 1);
+      out.set(e.target, (out.get(e.target) ?? 0) + 1);
+    }
+    return out;
+  }, [graph]);
+
+  const counts = useMemo(() => {
+    const out = new Map<GroupId, number>();
+    for (const n of graph?.nodes ?? []) if (!n.missing) out.set(groupOf(n.id), (out.get(groupOf(n.id)) ?? 0) + 1);
+    return out;
+  }, [graph]);
+
+  // The graph shows the chosen groups; a missing note is drawn when a shown note links to it.
+  const { nodes, links } = useMemo(() => {
+    const all = graph?.nodes ?? [];
+    const visible = new Set(all.filter((n) => !n.missing && shown.has(groupOf(n.id))).map((n) => n.id));
+    for (const e of graph?.edges ?? []) {
+      if (visible.has(e.source) && e.target.startsWith('missing:')) visible.add(e.target);
+    }
+    const list: GraphNodeView[] = all
+      .filter((n) => visible.has(n.id))
+      .map((n) => ({
+        id: n.id,
+        title: n.title,
+        group: groupOf(n.id, n.missing),
+        color: n.missing ? 0 : colorOf(n.id),
+        missing: n.missing,
+        degree: degree.get(n.id) ?? 0,
+      }));
+    const index = new Map(list.map((n, i) => [n.id, i]));
+    const pairs: [number, number][] = [];
+    for (const e of graph?.edges ?? []) {
+      const a = index.get(e.source);
+      const b = index.get(e.target);
+      if (a !== undefined && b !== undefined) pairs.push([a, b]);
+    }
+    return { nodes: list, links: pairs };
+  }, [graph, shown, colorOf, degree]);
+
+  // Positions: remembered in this browser (round 9, G4); new notes are placed by the layout.
+  const stored = useRef<{ brain: string; map: Map<string, Pos> } | null>(null);
+  if (stored.current?.brain !== brain) stored.current = { brain, map: loadPositions(brain) };
+  // Only the graph view needs positions; the list never runs the layout.
+  const graphView = view === 'graph';
+  const positions = useMemo(
+    () => (graphView ? computeLayout({ ids: nodes.map((n) => n.id), links }, stored.current?.map) : NO_POSITIONS),
+    [graphView, nodes, links],
+  );
+  const remember = useCallback(() => {
+    const known = stored.current;
+    if (!known) return;
+    for (const [id, p] of positions) known.map.set(id, p);
+    savePositions(brain, known.map);
+  }, [brain, positions]);
+  useEffect(() => {
+    if (nodes.length) remember();
+  }, [nodes.length, remember]);
+
+  const parsed = useMemo(() => parseQuery(query), [query]);
+  const searching = parsed.words.length > 0 || parsed.tags.length > 0;
+  const searchable = useMemo(
+    () => notes.map((n) => ({ id: n.path, title: n.title, tags: n.tags })),
+    [notes],
+  );
+  const lit = useMemo(() => {
+    if (!searching) return null;
+    const tagsOf = new Map((graph?.nodes ?? []).map((n) => [n.id, n.tags]));
+    return new Set(
+      nodes.filter((n) => matches({ id: n.id, title: n.title, tags: tagsOf.get(n.id) ?? [] }, parsed)).map((n) => n.id),
+    );
+  }, [searching, nodes, graph, parsed]);
+  const results: ResultRow[] = useMemo(
+    () => rank(searchable, query).map((r) => ({ id: r.id, title: r.title, path: r.id, color: colorOf(r.id) })),
+    [searchable, query, colorOf],
+  );
+
+  const rows: ListRow[] = useMemo(
+    () =>
+      notes
+        .filter((n) => shown.has(groupOf(n.path)))
+        .filter((n) => !searching || matches({ id: n.path, title: n.title, tags: n.tags }, parsed))
+        .map((n) => ({
+          path: n.path,
+          title: n.title,
+          group: groupOf(n.path),
+          color: colorOf(n.path),
+          tags: n.tags,
+          modifiedAt: n.modified_at,
+          links: degree.get(n.path) ?? 0,
+        })),
+    [notes, shown, searching, parsed, colorOf, degree],
+  );
+
+  const choices = useMemo(() => linkChoices(notes), [notes]);
+  const knownTags = useMemo(() => [...new Set(notes.flatMap((n) => n.tags))].sort((a, b) => a.localeCompare(b, 'vi')), [notes]);
+  const folders = useMemo(() => foldersOf(paths), [paths]);
+  const taken = useMemo(() => new Set(paths), [paths]);
+  const titleOf = useCallback((path: string) => byPath.get(path)?.title ?? path, [byPath]);
+
+  // ---- opening notes -----------------------------------------------------------------------
+  /** Put a note that was just read in the panel, and its path in the address. */
+  const show = useCallback(
+    (next: Note) => {
+      setNote(next);
+      setMessage(null);
+      setPanel((p) => {
+        const value = { ...p, open: true };
+        store(PANEL_KEY, value);
+        return value;
+      });
+      setParams((p) => (p.get('note') === next.path ? p : new URLSearchParams({ note: next.path })), { replace: true });
+      canvas.current?.reveal(next.path);
+    },
+    [setParams],
+  );
+  const failed = useCallback(
+    (error: unknown) =>
+      setMessage(error instanceof ApiError && error.status === 404 ? t('sb.error.gone') : t('sb.error.open')),
+    [t],
+  );
+  const open = useCallback(
+    async (path: string) => {
+      await flushRef.current?.();
+      try {
+        show(await readNote(path));
+      } catch (error) {
+        failed(error);
+      }
+    },
+    [show, failed],
+  );
+
+  // Deep link: /brain?note=<path> (Overview, the chat's right column, a reload).
   const linked = params.get('note');
   useEffect(() => {
-    if (!linked) return;
-    let active = true;
-    readNote(linked)
-      .then((note) => {
-        if (!active) return;
-        setCurrent(note);
-        setDraft(note.body);
-        setTab('notes');
-      })
-      .catch(() => {
-        if (active) setMessage(t('brain.error.load'));
-      });
+    if (!linked || linked === note?.path) return;
+    let live = true;
+    readNote(linked).then(
+      (next) => {
+        if (live) show(next);
+      },
+      (error: unknown) => {
+        if (live) failed(error);
+      },
+    );
     return () => {
-      active = false;
+      live = false;
     };
-  }, [linked, t]);
+    // Only when the address names another note.
+  }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (tab === 'graph') getGraph().then(setGraph).catch(() => setMessage(t('brain.error.load')));
-  }, [tab, t]);
-
-  async function open(path: string) {
-    setMessage(null);
-    try {
-      const note = await readNote(path);
-      setCurrent(note);
-      setDraft(note.body);
-      setTab('notes');
-    } catch {
-      setMessage(t('brain.error.load'));
-    }
-  }
-
-  async function runSearch(event: React.FormEvent) {
-    event.preventDefault();
-    const q = query.trim();
-    const seq = ++searchSeq.current;
-    if (!q) {
-      setHits(null);
+  function select(id: string) {
+    if (id.startsWith('missing:')) {
+      const target = nodes.find((n) => n.id === id)?.title ?? id.slice('missing:'.length);
+      setCreating({ fromLink: target });
       return;
     }
+    void open(id);
+  }
+
+  const wiki: WikiLinks = useMemo(
+    () => ({
+      open: (target: string) => {
+        const path = resolver.resolve(target);
+        if (path) void open(path);
+        else setCreating({ fromLink: target });
+      },
+      missing: (target: string) => resolver.resolve(target) === null,
+    }),
+    [resolver, open],
+  );
+
+  async function create(made: NewNote) {
     try {
-      const result = await searchNotes(q);
-      if (seq === searchSeq.current) setHits(result);
+      await saveNote(made.path, '', { title: made.title }, null, { create: true });
+    } catch (err) {
+      // Made a moment ago elsewhere: refresh the names so the dialog offers a free one.
+      if (err instanceof ApiError && err.status === 409) void reload();
+      throw err;
+    }
+    setCreating(null);
+    await reload();
+    setMode('edit');
+    await open(made.path);
+  }
+
+  async function daily(made: NewNote) {
+    try {
+      if (!taken.has(made.path)) await saveNote(made.path, '', { title: made.title }, null, { create: true });
+    } catch (err) {
+      // Today's journal exists already (made on another device): open it.
+      if (!(err instanceof ApiError && err.status === 409)) throw err;
+    }
+    setCreating(null);
+    await reload();
+    setMode('edit');
+    await open(made.path);
+  }
+
+  async function remove(target: Note) {
+    if (!window.confirm(t('sb.note.confirmDelete', { title: target.title }))) return;
+    try {
+      await deleteNote(target.path);
+      setNote(null);
+      setParams(new URLSearchParams(), { replace: true });
+      setMessage(t('sb.note.deleted'));
+      await reload();
     } catch {
-      if (seq === searchSeq.current) setMessage(t('brain.error.load'));
+      setMessage(t('sb.error.delete'));
     }
   }
 
-  async function save() {
-    if (!current) return;
-    try {
-      const result = await saveNote(current.path, draft, current.frontmatter, current.content_hash || null);
-      setCurrent({ ...result.note, backlinks: current.backlinks });
-      setMessage(result.commit ? t('brain.saved') : t('brain.unchanged'));
-      await refresh();
-    } catch (error) {
-      setMessage(error instanceof ApiError && error.status === 409 ? t('brain.error.conflict') : t('brain.error.save'));
-    }
+  async function askEve(target: Note) {
+    await flushRef.current?.();
+    void navigate(`/chat?note=${encodeURIComponent(target.path)}`);
   }
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
-    let path = newPath.trim();
-    if (!path) return;
-    if (!path.toLowerCase().endsWith('.md')) path += '.md';
-    if (!path.includes('/')) path = `notes/${path}`;
+  function togglePanel(open?: boolean) {
+    setPanel((p) => {
+      const value = { ...p, open: open ?? !p.open };
+      store(PANEL_KEY, value);
+      return value;
+    });
+  }
+
+  function changeView(next: View) {
+    setView(next);
+    store(VIEW_KEY, next);
+  }
+
+  function changeMode(next: GraphMode) {
+    setGraphMode(next);
+    store(MODE_KEY, next);
+  }
+
+  const lose3d = useCallback(() => {
+    markWebglUnavailable();
+    setCan3d(false);
+  }, []);
+
+  function toggleGroup(group: GroupId) {
+    setShown((old) => {
+      const next = new Set(old);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      saveShown(next);
+      return next;
+    });
+  }
+
+  async function searchContent() {
+    const q = query.trim();
+    if (!q) return;
+    const seq = ++searchSeq.current;
     try {
-      const name = (path.split('/').pop() ?? path).replace(/\.md$/i, '');
-      await saveNote(path, `# ${name}\n`, {}, null);
-      setNewPath('');
-      await refresh();
-      await open(path);
+      const found = await searchNotes(q);
+      if (seq === searchSeq.current) setHits(found);
     } catch {
-      setMessage(t('brain.error.save'));
+      if (seq === searchSeq.current) setMessage(t('sb.error.search'));
     }
   }
 
-  async function remove() {
-    if (!current) return;
-    // Same safeguard as chats and reminders; git history still keeps the old version.
-    if (!window.confirm(t('brain.confirmDelete', { path: current.path }))) return;
-    await deleteNote(current.path);
-    setCurrent(null);
-    setMessage(t('brain.deleted'));
-    await refresh();
-  }
+  // "/" anywhere on the page goes to the search box (not while typing somewhere else).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      search.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  const list = hits ?? notes;
+  // Resizing the note panel: drag the gutter, or arrow keys on it.
+  function resize(width: number) {
+    setPanel((p) => {
+      const value = { ...p, width: Math.min(PANEL_MAX, Math.max(PANEL_MIN, width)) };
+      store(PANEL_KEY, value);
+      return value;
+    });
+  }
+  const gutter = {
+    onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+      event.preventDefault();
+      const startX = event.clientX;
+      const start = panel.width;
+      const move = (e: PointerEvent) => resize(start - (e.clientX - startX));
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    },
+    onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+      const step = event.key === 'ArrowLeft' ? 16 : event.key === 'ArrowRight' ? -16 : 0;
+      if (!step) return;
+      event.preventDefault();
+      resize(panel.width + step);
+    },
+  };
+
+  const panelOpen = panel.open;
+  const noteShown = panelOpen && note !== null;
+  const realNodes = nodes.filter((n) => !n.missing).length;
+
+  const head = (
+    <div className="sb-top">
+      <GraphSearch
+        ref={search}
+        query={query}
+        onQuery={(q) => {
+          setQuery(q);
+          setHits(null);
+          searchSeq.current++;
+        }}
+        results={results}
+        hits={hits}
+        onSearchContent={() => void searchContent()}
+        onOpen={(path) => void open(path)}
+        shown={shown}
+        onToggleGroup={toggleGroup}
+        counts={counts}
+      />
+      <div className="sb-top-tools">
+        <span className="sb-seg" role="group" aria-label={t('sb.view.label')}>
+          <button type="button" aria-pressed={view === 'graph'} onClick={() => changeView('graph')}>
+            <Waypoints aria-hidden="true" />
+            {t('sb.view.graph')}
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => changeView('list')}>
+            <List aria-hidden="true" />
+            {t('sb.view.list')}
+          </button>
+        </span>
+        <button
+          type="button"
+          className="sb-icon sb-panel-btn"
+          aria-pressed={panelOpen}
+          aria-label={panelOpen ? t('sb.panel.close') : t('sb.panel.open')}
+          title={panelOpen ? t('sb.panel.close') : t('sb.panel.open')}
+          onClick={() => togglePanel()}
+        >
+          <PanelRight aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <section className="brain">
-      <nav className="brain-tabs">
-        <button type="button" aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>
-          {t('brain.tab.notes')}
-        </button>
-        <button type="button" aria-pressed={tab === 'graph'} onClick={() => setTab('graph')}>
-          {t('brain.tab.graph')}
-        </button>
-      </nav>
-      {message && <p role="status">{message}</p>}
-      {tab === 'graph' && graph && <GraphView data={graph} onSelect={(p) => void open(p)} />}
-      {tab === 'notes' && (
-        <div className="brain-grid">
-          <aside>
-            <form onSubmit={(e) => void runSearch(e)}>
-              <input
-                aria-label={t('brain.search')}
-                placeholder={t('brain.search')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+    <div
+      className="sb"
+      data-view={view}
+      data-panel={panelOpen ? 'open' : 'closed'}
+      data-note={noteShown ? 'open' : undefined}
+      style={{ '--sb-panel': `${panel.width}px` } as CSSProperties}
+    >
+      <section className="sb-main" aria-label={t('sb.title')}>
+        {head}
+        {loadError && (
+          <p className="sb-problem sb-float" role="alert">
+            {t('sb.error.load')}{' '}
+            <button type="button" className="btn-soft" onClick={() => void reload()}>
+              {t('sb.error.retry')}
+            </button>
+          </p>
+        )}
+        {message && (
+          <p className="sb-message sb-float" role="status">
+            {message}
+          </p>
+        )}
+        {graph && notes.length === 0 && !loadError && (
+          <div className="sb-empty">
+            <p>{t('sb.empty')}</p>
+            <button type="button" onClick={() => setCreating({})}>
+              <FilePlus2 aria-hidden="true" />
+              {t('sb.create.first')}
+            </button>
+          </div>
+        )}
+        {view === 'graph' ? (
+          <div className="sb-graph">
+            {sphere ? (
+              <GraphSphere
+                ref={canvas}
+                nodes={nodes}
+                links={links}
+                positions={positions}
+                selected={note?.path ?? null}
+                matches={lit}
+                label={t('sb.graph.label', { notes: realNodes, links: links.length })}
+                onSelect={select}
+                onMoved={remember}
+                onUnavailable={lose3d}
               />
-            </form>
-            <ul className="note-list">
-              {list.map((item) => (
-                <li key={item.path}>
-                  <button type="button" className="link" onClick={() => void open(item.path)}>
-                    {item.title}
-                  </button>
-                  <small>{item.path}</small>
-                  {'snippet' in item && <small>{item.snippet}</small>}
-                </li>
-              ))}
-              {list.length === 0 && <li>{t('brain.empty')}</li>}
-            </ul>
-            <form onSubmit={(e) => void create(e)}>
-              <input
-                aria-label={t('brain.newPath')}
-                placeholder={t('brain.newPath')}
-                value={newPath}
-                onChange={(e) => setNewPath(e.target.value)}
-              />
-              <button type="submit">{t('brain.create')}</button>
-            </form>
-          </aside>
-          <article>
-            {current ? (
-              <>
-                <h2>{current.title}</h2>
-                <small>{current.path}</small>
-                <textarea
-                  aria-label={t('brain.body')}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  rows={18}
-                />
-                <div className="actions">
-                  <button type="button" onClick={() => void save()}>
-                    {t('brain.save')}
-                  </button>
-                  <button type="button" className="secondary" onClick={() => void remove()}>
-                    {t('brain.delete')}
-                  </button>
-                </div>
-                {current.backlinks.length > 0 && (
-                  <p>
-                    {t('brain.backlinks')}:{' '}
-                    {current.backlinks.map((b) => (
-                      <button key={b} type="button" className="link" onClick={() => void open(b)}>
-                        {b}
-                      </button>
-                    ))}
-                  </p>
-                )}
-              </>
             ) : (
-              <p>{t('brain.pick')}</p>
+              <GraphCanvas
+                ref={canvas}
+                nodes={nodes}
+                links={links}
+                positions={positions}
+                selected={note?.path ?? null}
+                matches={lit}
+                label={t('sb.graph.label', { notes: realNodes, links: links.length })}
+                onSelect={select}
+                onMoved={remember}
+              />
             )}
-          </article>
+            <div className="sb-controls">
+              <span className="sb-mode" role="group" aria-label={t('sb.graph.mode')}>
+                <button
+                  type="button"
+                  className="sb-ctl"
+                  aria-pressed={sphere}
+                  aria-label={t('sb.graph.mode3d')}
+                  title={can3d ? t('sb.graph.mode3d') : t('sb.graph.no3d')}
+                  disabled={!can3d}
+                  onClick={() => changeMode('3d')}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  className="sb-ctl"
+                  aria-pressed={!sphere}
+                  aria-label={t('sb.graph.mode2d')}
+                  title={t('sb.graph.mode2d')}
+                  onClick={() => changeMode('2d')}
+                >
+                  2D
+                </button>
+              </span>
+              <button type="button" className="sb-ctl" aria-label={t('sb.graph.zoomIn')} title={t('sb.graph.zoomIn')} onClick={() => canvas.current?.zoom(1.25)}>
+                <Plus aria-hidden="true" />
+              </button>
+              <button type="button" className="sb-ctl" aria-label={t('sb.graph.zoomOut')} title={t('sb.graph.zoomOut')} onClick={() => canvas.current?.zoom(0.8)}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button type="button" className="sb-ctl" aria-label={t('sb.graph.fit')} title={t('sb.graph.fit')} onClick={() => canvas.current?.fit()}>
+                <Maximize2 aria-hidden="true" />
+              </button>
+              <button type="button" className="sb-ctl" aria-label={t('sb.create.title')} title={t('sb.create.title')} onClick={() => setCreating({})}>
+                <FilePlus2 aria-hidden="true" />
+              </button>
+            </div>
+            <p className="sb-stats">{t('sb.graph.stats', { notes: realNodes, links: links.length })}</p>
+          </div>
+        ) : (
+          <div className="sb-listview">
+            <div className="sb-list-bar">
+              <span className="sb-meta">{t('sb.list.count', { count: rows.length })}</span>
+              <button type="button" className="btn-soft" onClick={() => setCreating({})}>
+                <FilePlus2 aria-hidden="true" />
+                {t('sb.create.title')}
+              </button>
+            </div>
+            <NoteList rows={rows} selected={note?.path ?? null} onOpen={(path) => void open(path)} />
+          </div>
+        )}
+      </section>
+
+      {panelOpen && (
+        <div
+          className="sb-gutter"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('sb.panel.resize')}
+          aria-valuemin={PANEL_MIN}
+          aria-valuemax={PANEL_MAX}
+          aria-valuenow={panel.width}
+          tabIndex={0}
+          {...gutter}
+        />
+      )}
+      {panelOpen && (
+        <div className="sb-side">
+          {narrow && note && (
+            <button type="button" className="btn-soft sb-back" onClick={() => togglePanel(false)}>
+              <ArrowLeft aria-hidden="true" />
+              {view === 'list' ? t('sb.panel.backList') : t('sb.panel.backGraph')}
+            </button>
+          )}
+          {note ? (
+            <NotePanel
+              brain={brain}
+              note={note}
+              modifiedAt={byPath.get(note.path)?.modified_at}
+              folder={categoryOf(note.path)}
+              color={colorOf(note.path)}
+              mode={mode}
+              onMode={setMode}
+              wiki={wiki}
+              choices={choices}
+              knownTags={knownTags}
+              titleOf={titleOf}
+              onOpen={(path) => void open(path)}
+              onSaved={(saved) => {
+                setNote(saved);
+                reloadSoon();
+              }}
+              onDelete={(target) => void remove(target)}
+              onAskEve={(target) => void askEve(target)}
+              onClose={() => togglePanel(false)}
+              flushRef={flushRef}
+            />
+          ) : (
+            <p className="sb-pick">{t('sb.panel.pick')}</p>
+          )}
         </div>
       )}
-    </section>
+
+      {creating && (
+        <NewNoteDialog
+          fromLink={creating.fromLink}
+          folders={folders}
+          taken={taken}
+          onCreate={create}
+          onDaily={daily}
+          onClose={() => setCreating(null)}
+        />
+      )}
+    </div>
   );
 }
+

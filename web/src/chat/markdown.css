@@ -27,6 +27,11 @@
 .md blockquote { padding: 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
 .md a { color: var(--brand); }
 .md-host { color: var(--muted); font-size: 0.85em; }
+/* [[Wiki links]] in Second Brain notes: buttons that open the note inside Eve. */
+.md-wiki { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--brand); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.md-wiki:hover { color: var(--brand-strong); }
+.md-wiki:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+.md-wiki.missing { color: var(--muted); text-decoration-style: dashed; }
 .md hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
 .md :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); font: 0.86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .md-table { max-width: 100%; overflow-x: auto; }

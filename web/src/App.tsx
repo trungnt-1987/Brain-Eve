@@ -13,6 +13,7 @@ import { listenSession, postSession } from './auth/sessionChannel';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './shell/AppShell';
 import { forgetCachedPalette } from './ui/display';
+import { forgetBrainData } from './notes/drafts';
 
 type State =
   | { kind: 'loading' }
@@ -84,6 +85,7 @@ export function App() {
       await logout();
     } finally {
       forgetCachedPalette();
+      forgetBrainData();
       postSession({ type: 'signed-out' });
       signedOut();
     }
