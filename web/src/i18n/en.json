@@ -623,7 +623,9 @@
         "eve": "Eve Blue",
         "forest": "Forest",
         "amber": "Amber",
-        "violet": "Night Violet"
+        "violet": "Night Violet",
+        "ocean": "Deep Sea",
+        "dusk": "Dusk"
       }
     },
     "font": {

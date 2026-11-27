@@ -26,7 +26,7 @@ Language = Literal["vi", "en"]
 #: dmy 27/11/2026, ymd 2026-11-27, mdy 11/27/2026, dmy_dot 27.11.2026
 DateFormat = Literal["dmy", "ymd", "mdy", "dmy_dot"]
 #: Colour palettes with light and dark variants, all checked for WCAG 2.1 AA contrast.
-Palette = Literal["eve", "forest", "amber", "violet"]
+Palette = Literal["eve", "forest", "amber", "violet", "ocean", "dusk"]
 
 _ZONE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){0,2}$")
 #: Files in the tz database that are not places: browsers do not know them.

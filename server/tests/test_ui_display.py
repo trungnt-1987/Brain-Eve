@@ -147,6 +147,11 @@ def test_dump_leaves_defaults_out() -> None:
     assert display.load("[1, 2]") == display.DisplayPrefs()
 
 
+@pytest.mark.parametrize("palette", ["eve", "forest", "amber", "violet", "ocean", "dusk"])
+def test_every_palette_is_accepted(palette: str) -> None:
+    assert display.DisplayPrefs.model_validate({"palette": palette}).palette == palette
+
+
 @pytest.mark.parametrize("name", ["Asia/Ho_Chi_Minh", "UTC", "America/Argentina/Buenos_Aires"])
 def test_known_zones(name: str) -> None:
     assert display.valid_zone(name)

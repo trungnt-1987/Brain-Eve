@@ -11,7 +11,7 @@ import { useSyncExternalStore } from 'react';
 import { type DisplayPrefs, type DisplayResponse, getDisplay, type Palette, saveDisplay } from '../api';
 import i18n, { LANGUAGES, type Language, rememberLanguage } from '../i18n';
 
-export const PALETTES: readonly Palette[] = ['eve', 'forest', 'amber', 'violet'];
+export const PALETTES: readonly Palette[] = ['eve', 'forest', 'amber', 'violet', 'ocean', 'dusk'];
 const PALETTE_KEY = 'eve.palette';
 
 export interface DisplayState {

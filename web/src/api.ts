@@ -230,7 +230,7 @@ export function saveLayout(overview: SavedCard[]): Promise<UiLayout> {
 // -- display choices (M9.2), one for every device ---------------------------------------------
 
 export type DateFormat = 'dmy' | 'ymd' | 'mdy' | 'dmy_dot';
-export type Palette = 'eve' | 'forest' | 'amber' | 'violet';
+export type Palette = 'eve' | 'forest' | 'amber' | 'violet' | 'ocean' | 'dusk';
 
 /** What the server keeps; ``null`` means "the default". */
 export interface DisplayPrefs {

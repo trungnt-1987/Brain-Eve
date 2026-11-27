@@ -9,7 +9,7 @@
 
 - Cài đặt › Hiển thị làm lại (M9.2): mỗi mục một hàng, chia nhóm "Giao diện" và "Ngôn ngữ và khu
   vực", đổi là áp dụng ngay và hiện "Đã lưu" (lỗi thì giữ lựa chọn cũ). Chế độ màu thêm "Theo giờ"
-  (sáng từ 06:00, tối từ 18:00, tự đặt được). Ba bảng màu mới Rừng, Hổ phách, Tím đêm bên cạnh Eve
+  (sáng từ 06:00, tối từ 18:00, tự đặt được). Năm bảng màu mới Rừng, Hổ phách, Tím đêm, Biển sâu, Hoàng hôn bên cạnh Eve
   Xanh, mỗi bảng có cả sáng và tối, mọi cặp chữ/nền đạt WCAG 2.1 AA; logo và màu trạng thái giữ
   nguyên. Cỡ chữ Nhỏ/Vừa/Lớn. Định dạng ngày (4 kiểu), 12/24 giờ và múi giờ dùng chung cho mọi
   màn hình; nhắc hẹn tạo mới lấy múi giờ đã chọn. Ngôn ngữ, ngày giờ, múi giờ và bảng màu lưu trên

@@ -74,6 +74,10 @@ describe('Settings › Display', () => {
   it('saves the palette for every device and paints it', async () => {
     const user = userEvent.setup();
     render(<SettingsPage />);
+    const names = within(row('Bảng màu'))
+      .getAllByRole('radio')
+      .map((radio) => radio.getAttribute('aria-label') ?? radio.closest('label')?.textContent?.trim());
+    expect(names).toHaveLength(6);
     await user.click(screen.getByRole('radio', { name: 'Rừng' }));
     expect(document.documentElement.dataset.palette).toBe('forest');
     await waitFor(() => expect(within(row('Bảng màu')).getByRole('status')).toHaveTextContent('Đã lưu'));

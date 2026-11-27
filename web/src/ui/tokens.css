@@ -107,7 +107,7 @@
   color-scheme: dark;
 }
 
-/* Themed palettes (M9.2, chosen 27/11/2026). <html data-palette="forest|amber|violet">;
+/* Themed palettes (M9.2, chosen 27/11/2026). <html data-palette="forest|amber|violet|ocean|dusk">;
  * no attribute = Eve blue above. Each palette has light and dark values, every text pair
  * meets WCAG 2.1 AA (body text 7:1 or more). Status colours (ok, warn, err) and the logo
  * stay the same in every palette, so a colour always means the same thing.
@@ -295,6 +295,128 @@
   --btn-ink: #160d33;
   --btn-hover: #e8e0ff;
   --scroll: #3b3359;
+}
+
+/* Biển sâu (ocean): Trung's reference palette, 27/11/2026 */
+:root[data-palette='ocean'] {
+  --bg: #f4fafa;
+  --bg2: #e5f2f3;
+  --surface: #ffffff;
+  --surface-2: #eef7f8;
+  --ink: #062b30;
+  --muted: #45605f;
+  --line: #cde2e4;
+  --brand: #024950;
+  --brand-ink: #ffffff;
+  --brand-soft: #dcf0f3;
+  --brand-strong: #003135;
+  --teal: #964734;
+  --teal-soft: #f7e8e3;
+  --btn: #024950;
+  --btn-ink: #ffffff;
+  --btn-hover: #003135;
+  --scroll: #a9c9cc;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='ocean']:not([data-theme='light']) {
+    --bg: #00181b;
+    --bg2: #002428;
+    --surface: #00262a;
+    --surface-2: #023036;
+    --ink: #e6f6f7;
+    --muted: #9ec2c5;
+    --line: #0e434a;
+    --brand: #26b8c3;
+    --brand-ink: #00181b;
+    --brand-soft: #043a40;
+    --brand-strong: #afdde5;
+    --teal: #eaa08a;
+    --teal-soft: #3a2119;
+    --btn: #afdde5;
+    --btn-ink: #00181b;
+    --btn-hover: #cdebf0;
+    --scroll: #1b4f55;
+  }
+}
+:root[data-palette='ocean'][data-theme='dark'] {
+  --bg: #00181b;
+  --bg2: #002428;
+  --surface: #00262a;
+  --surface-2: #023036;
+  --ink: #e6f6f7;
+  --muted: #9ec2c5;
+  --line: #0e434a;
+  --brand: #26b8c3;
+  --brand-ink: #00181b;
+  --brand-soft: #043a40;
+  --brand-strong: #afdde5;
+  --teal: #eaa08a;
+  --teal-soft: #3a2119;
+  --btn: #afdde5;
+  --btn-ink: #00181b;
+  --btn-hover: #cdebf0;
+  --scroll: #1b4f55;
+}
+
+/* Hoàng hôn (dusk): Trung's reference palette, 27/11/2026 */
+:root[data-palette='dusk'] {
+  --bg: #fdf8f6;
+  --bg2: #f6ebe6;
+  --surface: #ffffff;
+  --surface-2: #fbf3f0;
+  --ink: #13243d;
+  --muted: #5b5662;
+  --line: #ead9d2;
+  --brand: #ac3b61;
+  --brand-ink: #ffffff;
+  --brand-soft: #f9e5ec;
+  --brand-strong: #862c4b;
+  --teal: #123c69;
+  --teal-soft: #e3ebf4;
+  --btn: #a3365b;
+  --btn-ink: #ffffff;
+  --btn-hover: #832b49;
+  --scroll: #d9bfc6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='dusk']:not([data-theme='light']) {
+    --bg: #08111f;
+    --bg2: #0f1a2d;
+    --surface: #0f1b2e;
+    --surface-2: #152339;
+    --ink: #f7eef0;
+    --muted: #bab2b5;
+    --line: #26354f;
+    --brand: #f28db0;
+    --brand-ink: #2a0a17;
+    --brand-soft: #3d1a2b;
+    --brand-strong: #f8bdd0;
+    --teal: #edc7b7;
+    --teal-soft: #3a2a24;
+    --btn: #edc7b7;
+    --btn-ink: #2a0a17;
+    --btn-hover: #f5dacd;
+    --scroll: #33415c;
+  }
+}
+:root[data-palette='dusk'][data-theme='dark'] {
+  --bg: #08111f;
+  --bg2: #0f1a2d;
+  --surface: #0f1b2e;
+  --surface-2: #152339;
+  --ink: #f7eef0;
+  --muted: #bab2b5;
+  --line: #26354f;
+  --brand: #f28db0;
+  --brand-ink: #2a0a17;
+  --brand-soft: #3d1a2b;
+  --brand-strong: #f8bdd0;
+  --teal: #edc7b7;
+  --teal-soft: #3a2a24;
+  --btn: #edc7b7;
+  --btn-ink: #2a0a17;
+  --btn-hover: #f5dacd;
+  --scroll: #33415c;
 }
 
 /* Font size (M9.2): most sizes are rem, so the root size scales the text. */

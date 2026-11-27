@@ -105,6 +105,12 @@
 .pal-sw-violet i:nth-child(1) { background: #6941c6; }
 .pal-sw-violet i:nth-child(2) { background: #b9a2ff; }
 .pal-sw-violet i:nth-child(3) { background: #b0306a; }
+.pal-sw-ocean i:nth-child(1) { background: #024950; }
+.pal-sw-ocean i:nth-child(2) { background: #26b8c3; }
+.pal-sw-ocean i:nth-child(3) { background: #964734; }
+.pal-sw-dusk i:nth-child(1) { background: #ac3b61; }
+.pal-sw-dusk i:nth-child(2) { background: #123c69; }
+.pal-sw-dusk i:nth-child(3) { background: #edc7b7; }
 
 @media (max-width: 640px) {
   .set-control, .pal-list, .set-sub { justify-content: flex-start; }
