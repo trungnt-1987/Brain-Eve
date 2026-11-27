@@ -80,7 +80,7 @@ def at_0010(tmp_path: Path) -> Path:
 def test_chat_list_upgrade_and_downgrade_keep_messages(at_0010: Path) -> None:
     _seed(at_0010)
     url = _url(at_0010)
-    migrate.upgrade(url)
+    migrate.upgrade(url, "0011_chat_list")
     assert migrate.current(url) == "0011_chat_list"
     assert _count(at_0010, "chat_messages") == 4
     con = sqlite3.connect(at_0010)
@@ -135,7 +135,7 @@ def test_dangling_rows_from_before_only_warn(
     _seed(at_0010, orphan=True)
     with caplog.at_level(logging.WARNING, logger="eve.core.migrate"):
         migrate.upgrade(_url(at_0010))
-    assert migrate.current(_url(at_0010)) == "0011_chat_list"
+    assert migrate.current(_url(at_0010)) == "0012_split_core"
     assert "conversations -> projects: 1" in caplog.text
     assert _count(at_0010, "chat_messages") == 6
 
@@ -144,7 +144,7 @@ BAD_REVISION = """
 from alembic import op
 
 revision = "0099_bad"
-down_revision = "0011_chat_list"
+down_revision = "0012_split_core"
 branch_labels = None
 depends_on = None
 
@@ -173,5 +173,26 @@ def test_new_dangling_rows_fail_every_start(
     for _ in range(2):  # the container restarts and upgrades again: it must fail each time
         with pytest.raises(migrate.MigrationError, match="chat_messages"):
             migrate.upgrade(url)
-        assert migrate.current(url) == "0011_chat_list"
+        assert migrate.current(url) == "0012_split_core"
         assert _count(at_0010, "chat_messages") == 0
+
+
+def test_split_core_keeps_chats_and_drops_the_core_tables(at_0010: Path) -> None:
+    # 0012 rebuilds conversations and projects to drop their foreign key to users; foreign keys
+    # are off, so dropping users cascades into nothing (ADR 0012).
+    _seed(at_0010)
+    url = _url(at_0010)
+    migrate.upgrade(url)
+    assert migrate.current(url) == "0012_split_core"
+    assert {"users", "auth_sessions", "audit_events", "push_subscriptions"}.isdisjoint(
+        _tables(at_0010)
+    )
+    assert (_count(at_0010, "conversations"), _count(at_0010, "chat_messages")) == (2, 4)
+    assert _count(at_0010, "projects") == 1
+    con = sqlite3.connect(at_0010)
+    hits = con.execute("select rowid from chat_messages_fts where chat_messages_fts match 'hi'")
+    assert len(hits.fetchall()) == 4
+    con.close()
+    migrate.downgrade(url, "0011_chat_list")
+    assert _count(at_0010, "users") == 0
+    assert _count(at_0010, "chat_messages") == 4

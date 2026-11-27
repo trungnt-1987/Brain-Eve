@@ -292,6 +292,9 @@ test('eve client signs events and sends Host localhost', async () => {
     server.close();
   }
   assert.throws(() => new EveClient({ baseUrl: 'http://x', webhookPath: '/api/x', secret: SECRET }));
+  // A Brain other than the one made from v0.0.x data has its id in the path (ADR 0012).
+  assert.ok(new EveClient({ baseUrl: 'http://x', webhookPath: '/webhooks/b/ab12cd34/ch/zalo_personal/t', secret: SECRET }));
+  assert.throws(() => new EveClient({ baseUrl: 'http://x', webhookPath: '/webhooks/b/AB/ch/zalo_personal/t', secret: SECRET }));
   assert.throws(() => new EveClient({ baseUrl: 'ftp://x', webhookPath: '/webhooks/ch/zalo_personal/t', secret: SECRET }));
 });
 

@@ -690,6 +690,11 @@ class ExternalServers:
             )
         raise McpServerError("authorization server did not answer in time")
 
+    def waiting_for(self, state: str) -> bool:
+        """Whether a sign-in started here waits for this ``state`` (the callback URL is shared
+        by every Brain, so the route asks each Brain in turn; ADR 0012)."""
+        return bool(state) and not state.startswith("start:") and state in self._pending
+
     def complete_oauth(self, state: str, code: str, iss: str | None) -> str:
         """Deliver the callback to the waiting flow. Returns the server id."""
         pending = self._pending.get(state) if state and not state.startswith("start:") else None

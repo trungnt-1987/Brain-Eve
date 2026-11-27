@@ -4,6 +4,7 @@
 import { vi } from 'vitest';
 
 import type { SessionInfo } from './api';
+import type { BrainInfo, BrainList } from './brains/api';
 
 export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -28,12 +29,29 @@ function routeOf(method: string, url: string, known: Iterable<string>): string {
   return `${method} ${path}`;
 }
 
+/** The one Brain the tests run in. */
+export const BRAIN: BrainInfo = {
+  id: 'main0001',
+  label: 'Brain chính',
+  position: 0,
+  is_default: true,
+  paused: false,
+  created_at: '2026-11-18T00:00:00Z',
+};
+
+export const BRAINS: BrainList = { brains: [BRAIN], max_brains: 10 };
+
+/** ``/api/b/<id>/x`` and ``/ws/b/<id>/x`` as ``/api/x`` and ``/ws/x``, so routes stay short. */
+export function withoutBrainPrefix(url: string): string {
+  return url.replace(/^\/(api|ws)\/b\/[a-z0-9]{8}(?=\/|\?|$)/, '/$1');
+}
+
 /** fetch mock answering by "METHOD path" (or "METHOD path?query", see routeOf); queued answers
  * first, then the defaults. */
 export function routedFetch(defaults: Record<string, Handler> = {}) {
   const queues = new Map<string, Response[]>();
   const fn = vi.fn<typeof fetch>((input, init) => {
-    const url = String(input);
+    const url = withoutBrainPrefix(String(input));
     const method = init?.method ?? 'GET';
     const keys = [routeOf(method, url, [...queues.keys(), ...Object.keys(defaults)]), `${method} ${url.split('?')[0]}`];
     for (const key of keys) {
@@ -42,6 +60,7 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
       const handler = defaults[key];
       if (handler) return Promise.resolve(handler(init));
     }
+    if (keys[1] === 'GET /api/brains') return Promise.resolve(jsonResponse(200, BRAINS));
     const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
   });

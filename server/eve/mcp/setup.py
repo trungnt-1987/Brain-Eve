@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -35,9 +36,20 @@ class Tooling:
 
 
 def build_tooling(
-    settings: Settings, db: Database, vault: Vault, audit: AuditLog, secrets: SecretStore
+    settings: Settings,
+    db: Database,
+    vault: Vault,
+    audit: AuditLog,
+    secrets: SecretStore,
+    *,
+    root: Path | None = None,
 ) -> Tooling:
-    """Create the Hub and register every tool source."""
+    """Create the Hub and register every tool source.
+
+    ``root`` is the Brain's folder: plugin working data and MCP server logs stay inside it, so
+    two Brains never share them (ADR 0012). Plugin code is shared (``EVE_PLUGINS_DIR``).
+    """
+    root = root or settings.data_dir
     guard = SecretGuard(default_protected(settings.data_dir, settings.resolved_master_key_file))
     results = ResultStore(
         db,
@@ -75,7 +87,7 @@ def build_tooling(
         settings.resolved_plugins_dir,
         timeout=settings.plugin_timeout_seconds,
         memory_mb=settings.plugin_memory_mb,
-        data_dir=settings.data_dir,
+        data_dir=root,
     )
     hub.add_provider(plugins)
     servers = ExternalServers(
@@ -83,7 +95,7 @@ def build_tooling(
         vault,
         secrets,
         audit,
-        log_dir=settings.data_dir / "logs",
+        log_dir=root / "logs",
         timeout=settings.tool_timeout_seconds,
         oauth_redirect_url=settings.mcp_oauth_redirect_url,
     )

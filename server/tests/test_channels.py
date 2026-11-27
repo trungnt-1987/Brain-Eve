@@ -76,7 +76,7 @@ def recorder(state: AppState) -> Recorder:
 
 
 def audit_count(state: AppState) -> int:
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         return session.query(AuditEvent).count()
 
 
@@ -432,7 +432,9 @@ def test_register_webhook_needs_public_url(state: AppState, recorder: Recorder) 
     state.settings.public_url = "https://eve.example.com"
     view = asyncio.run(state.channels.register_webhook("telegram", actor="t"))
     assert view.webhook_url is not None
-    assert view.webhook_url.startswith("https://eve.example.com/webhooks/ch/telegram/")
+    assert view.webhook_url.startswith(
+        f"https://eve.example.com/webhooks/b/{state.brain_id}/ch/telegram/"
+    )
     assert json.loads(recorder.requests[0].content)["url"] == view.webhook_url
     with pytest.raises(ChannelError, match="console"):
         asyncio.run(state.channels.register_webhook("messenger", actor="t"))
@@ -533,7 +535,7 @@ def test_owner_round_trip(
     # Conversation deleted in the web UI: the next message starts a new one.
     post_tg(client, telegram, tg_update(7, "lại"))
     conv = state.channels.conversation_of("telegram")
-    owner = int(state.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
+    owner = int(state.core.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
     assert conv is not None
     state.chat.delete(owner, conv, actor="t")
     post_tg(client, telegram, tg_update(8, "lần nữa"))
@@ -641,7 +643,7 @@ def test_cli_channel_commands(
     assert cli.main(["channel", "pair", "telegram"]) == 0
     assert "/pair " in capsys.readouterr().out
     assert cli.main(["channel", "url", "telegram"]) == 0
-    assert "/webhooks/ch/telegram/" in capsys.readouterr().out
+    assert "/ch/telegram/" in capsys.readouterr().out
     assert cli.main(["channel", "rotate-path", "telegram"]) == 0
     assert cli.main(["channel", "unpair", "telegram"]) == 0
     assert cli.main(["channel", "webhook", "telegram"]) == 1  # no EVE_PUBLIC_URL

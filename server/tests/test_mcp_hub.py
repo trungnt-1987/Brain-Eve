@@ -319,8 +319,9 @@ def _conversation(state: AppState, cid: str) -> None:
     from eve.chat.models import Conversation
 
     state.auth.create_owner("trung", "correct horse battery staple")
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         uid = session.query(User.id).scalar()
+    with state.db.session() as session:
         session.add(Conversation(id=cid, user_id=uid, engine="fake"))
 
 

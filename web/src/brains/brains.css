@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* "Quản lý bộ não" screen (EVE-092). */
+.acct-sec.brains-sec { max-width: 860px; }
+.brains-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; container-type: inline-size; }
+.brains-row {
+  /* Phone: name and arrows on top, actions below. Wider: everything on one line. */
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-areas: 'icon name move' 'actions actions actions';
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.brains-icon { grid-area: icon; width: 20px; height: 20px; color: var(--brand); }
+.brains-name { grid-area: name; display: grid; gap: 4px; min-width: 0; }
+.brains-move { grid-area: move; display: flex; gap: 2px; }
+.brains-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brains-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.brains-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.brains-move .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+@container (min-width: 700px) {
+  .brains-row {
+    grid-template-columns: 20px minmax(0, 1fr) auto auto;
+    grid-template-areas: 'icon name actions move';
+  }
+  .brains-actions { justify-content: flex-end; }
+  .brains-row.is-editing .brains-rename { grid-column: 2 / 4; }
+}
+.brains-rename { grid-area: name; }
+.brains-rename,
+.brains-create { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.brains-create label { display: grid; gap: 4px; flex: 1 1 220px; max-width: 360px; }
+.brains-rename label { flex: 1 1 180px; }
+.brains-rename input,
+.brains-create input { width: 100%; }
+.brains-create button svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+
+/* picker additions */
+.brain-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.brain-count { color: var(--muted); font-weight: 400; font-size: 0.75rem; }
+.brain-new { display: grid; gap: 8px; padding: 0 4px; }
+.brain-new label { display: grid; gap: 4px; font-size: 0.85rem; }
+.brain-new input { width: 100%; }
+.brain-pop-foot a.btn-soft { text-decoration: none; }
+

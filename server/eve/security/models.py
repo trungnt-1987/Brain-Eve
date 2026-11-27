@@ -38,3 +38,6 @@ class AuditEvent(Base):
     outcome: Mapped[str] = mapped_column(String(16))
     ip: Mapped[str | None] = mapped_column(String(64), default=None)
     details: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    #: Brain the event concerns (ADR 0012); None for account and server events, and for
+    #: events written before the split.
+    brain_id: Mapped[str | None] = mapped_column(String(8), default=None, index=True)

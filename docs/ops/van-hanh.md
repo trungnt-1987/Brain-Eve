@@ -63,7 +63,8 @@
 > lưu mới.
 
 ```bash
-docker compose run --rm eve-server eve keys rotate
+docker compose run --rm eve-server eve keys rotate                # khoá chính (lõi: tài khoản, khoá engine AI)
+docker compose run --rm eve-server eve keys rotate --brain <ID>   # khoá của một Brain; --all: mọi khoá
 docker compose run --rm eve-server eve secret list          # chỉ in tên, không in giá trị
 docker compose run --rm eve-server eve secret set engine.anthropic.api_key   # nhập ẩn
 ```
@@ -71,7 +72,8 @@ docker compose run --rm eve-server eve secret set engine.anthropic.api_key   # n
 ### 4.3. Kênh nhắn tin
 
 ```bash
-docker compose run --rm eve-server eve channel list
+docker compose run --rm eve-server eve channel list                  # kênh của Brain mặc định
+docker compose run --rm eve-server eve channel list --brain <ID>     # kênh của một Brain khác
 docker compose run --rm eve-server eve channel unpair telegram   # gỡ ngay tài khoản đã ghép
 ```
 
@@ -145,6 +147,59 @@ git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker com
 
 Sau rollback: chạy lại `eve062-vm-check.sh`, ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
 nguyên nhân, cách xử lý).
+
+### 5.4. Lên bản nhiều bộ não: tách dữ liệu một lần (ADR 0012)
+
+Từ bản có M9 PR 2b-1, dữ liệu chia thành `core.db` (tài khoản, phiên, nhật ký, danh sách Brain) và
+một thư mục cho mỗi Brain (`brains/<ID>/brain.db`, ghi chú, khoá riêng `keys/brains/<ID>.key`).
+Lần đầu bản mới khởi động trên dữ liệu cũ (còn `eve.db`), máy chủ **tự tách**: sao lưu `eve.db` và
+thư mục ghi chú (định dạng 1, có kiểm tra bản sao lưu), tạo `core.db` và "Brain chính", rồi mới
+chạy. Việc này nằm trong `eve db upgrade` mà container gọi trước `eve serve` (và trong `eve serve`
+nếu đặt `EVE_AUTO_MIGRATE=false`). Những lần khởi động sau không tách lại.
+
+> **Cảnh báo:** Eve ngừng phục vụ trong lúc tách (vài phút với dữ liệu nhỏ). Máy chủ ghi khoá mới
+> `keys/brains/<ID>.key`; mất khoá này thì không mở được token bot, cấu hình MCP và kết quả công cụ
+> của "Brain chính". Sau khi chép, máy chủ không tự so số dòng hay kiểm tra toàn vẹn (anh chọn bỏ
+> ngày 27/11), nên bước 9 là bước anh tự kiểm tra. Chụp snapshot VM trước khi bắt đầu.
+
+| # | Việc | Lệnh | Kết quả mong đợi |
+|---|---|---|---|
+| 1 | Snapshot VM (VMware: VM > Snapshot > Take Snapshot) | | Snapshot có tên, ví dụ `truoc-tach-brain` |
+| 2 | Dừng máy chủ, giữ nguyên dữ liệu | `docker compose stop eve-server` | `eve-server` ở trạng thái Exited |
+| 3 | Sao lưu thủ công như 5.2 bước 2 | `sudo tar -C /opt/brain-eve/deploy -czf ~/eve-truoc-tach-$(date +%F).tgz volumes/data volumes/keys` | Tệp `.tgz` có trong `~` |
+| 4 | Lấy bản mới và build | `git -C /opt/brain-eve pull` rồi `docker compose build eve-server eve-web` | Build xong, không lỗi |
+| 5 | Chạy bản mới (máy chủ tự tách) | `docker compose up -d` | Sau vài phút `docker compose ps` báo `eve-server` là `Up (healthy)` |
+| 6 | Đọc nhật ký tách | `docker compose logs eve-server \| grep -A30 "eve.db of Eve One"` | Có `split of eve.db: split`, dòng `NEW KEY .../keys/brains/<ID>.key` và `OK` |
+| 7 | Sao lưu khoá mới ra nơi ngoại tuyến cùng `master.key` | `sudo ls -l volumes/keys volumes/keys/brains` | Có `master.key` và `brains/<ID>.key`, quyền `-rw-------` |
+| 8 | Kiểm tra phiên bản và nginx | `docker compose run --rm eve-server eve db current` rồi `docker compose exec eve-web nginx -t` | `core: c0001_core`, `<ID> Brain chính: 0012_split_core` (hoặc mới hơn); `syntax is ok` |
+| 9 | Đăng nhập web | Mở trang Eve | Địa chỉ có dạng `/b/<ID>/...`, ô "Chọn bộ não" hiện "Brain chính", ghi chú, trò chuyện, dự án và việc nền cũ còn đủ |
+
+Tách lỗi thì `eve-server` thoát mã 78 rồi tự khởi động lại, mỗi lần thử lại từ đầu; `eve.db` và
+thư mục ghi chú vẫn nguyên, bản sao lưu của lần lỗi được xoá. Khi đó chạy
+`docker compose stop eve-server`, đọc dòng `error:` trong `docker compose logs eve-server` (thiếu
+chỗ trống; `eve.db is open in another process`: bản cũ còn chạy ở đâu đó, dừng nó; phiên bản CSDL
+quá cũ: chạy bản cũ một lần để nâng tới `0011_chat_list`), sửa nguyên nhân rồi
+`docker compose up -d`. Nếu nhật ký báo `core.db is in place` thì việc tách đã qua điểm
+chốt; lần khởi động sau chỉ làm nốt phần đổi tên.
+
+`eve.db` cũ được giữ thành `volumes/data/eve.db.truoc-tach`. Máy chủ cũng tạo một bản sao lưu
+định dạng 1 trong thư mục sao lưu (tên in ở dòng `backup` của bước 6). Ba bản này (cùng tệp `.tgz`
+ở bước 3) còn token bot mã hoá bằng khoá chính và không được `eve keys rotate --brain` xoay theo.
+Sau khi dùng ổn vài ngày, anh tự xoá cả ba để không còn bản dữ liệu nằm ngoài quản lý.
+
+Webhook và kênh nhắn tin: URL cũ (`/webhooks/in/...`, `/webhooks/ch/...`) vẫn về "Brain chính", kể
+cả khi anh đổi Brain mặc định. Màn hình hiện URL mới có mã Brain; khi tiện thì cập nhật bên gửi sang
+URL mới. Một bot (cùng token) chỉ được gắn vào một Brain; Zalo cá nhân chỉ bật ở một Brain.
+
+**Rollback** (theo thứ tự ưu tiên):
+
+1. Quay về snapshot VM ở bước 1.
+2. Hoặc khôi phục tệp `.tgz` ở bước 3 như 5.3 cách A, rồi `git checkout` bản cũ và build lại.
+3. Hoặc làm tay: `docker compose down`; trong `volumes/data` xoá `core.db` (và `core.db-wal`,
+   `core.db-shm` nếu có), chuyển `brains/<ID>/vault` về `brain`, xoá `brains/`; xoá
+   `volumes/keys/brains/`; đổi `eve.db.truoc-tach` về `eve.db`; `git checkout` bản cũ, build, chạy.
+   Mọi thay đổi làm sau khi tách sẽ mất. Lưu ý: chưa `git checkout` bản cũ mà đã chạy lại thì máy
+   chủ thấy `eve.db` và tách lại lần nữa.
 
 ## 6. Xử lý sự cố bảo mật
 

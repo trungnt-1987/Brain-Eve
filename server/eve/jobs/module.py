@@ -56,9 +56,19 @@ class JobsModule:
 
     @classmethod
     def build(
-        cls, settings: Settings, db: Database, secrets: SecretStore, audit: AuditLog
+        cls,
+        settings: Settings,
+        db: Database,
+        secrets: SecretStore,
+        audit: AuditLog,
+        *,
+        push: PushService | None = None,
     ) -> JobsModule:
-        """Create every service from settings."""
+        """Create every service from settings.
+
+        ``push`` is the server-wide Web Push service: devices are shared by every Brain
+        (ADR 0012), so each Brain's inbox notifies the same phones.
+        """
         try:
             zone(settings.timezone)
         except InvalidScheduleError as exc:
@@ -69,7 +79,8 @@ class JobsModule:
             settings,
             inbox=inbox,
             hub=InboxHub(),
-            push=PushService(
+            push=push
+            or PushService(
                 db,
                 secrets,
                 subject=settings.push_subject,

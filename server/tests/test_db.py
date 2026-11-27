@@ -12,6 +12,7 @@ from eve.core import migrate
 from eve.core.config import Settings
 from eve.core.db import Database, UTCDateTime, utcnow
 from eve.security.models import AuditEvent
+from eve.state import AppState
 
 
 def test_upgrade_creates_tables(db: Database) -> None:
@@ -21,10 +22,21 @@ def test_upgrade_creates_tables(db: Database) -> None:
 
 def test_downgrade_and_upgrade_again(settings: Settings, db: Database) -> None:
     url = settings.resolved_database_url
-    migrate.downgrade(url, "base")
+    migrate.downgrade(url, "base", tree="core")
     assert "users" not in inspect(db.engine).get_table_names()
+    migrate.upgrade(url, tree="core")
+    assert {"users", "brains"} <= set(inspect(db.engine).get_table_names())
+
+
+def test_brain_tree_downgrades_and_upgrades(state: AppState) -> None:
+    url = state.paths.db_url
+    state.db.dispose()
+    migrate.downgrade(url, "base")
+    assert "conversations" not in inspect(state.db.engine).get_table_names()
     migrate.upgrade(url)
-    assert "users" in inspect(db.engine).get_table_names()
+    tables = set(inspect(state.db.engine).get_table_names())
+    assert "conversations" in tables
+    assert "users" not in tables  # core tables never come back into a Brain database
 
 
 def test_sqlite_pragmas(db: Database) -> None:

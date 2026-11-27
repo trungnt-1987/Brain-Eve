@@ -38,7 +38,13 @@ from typing import Any
 from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
-from eve.core.errors import AuthenticationError, ConflictError, EveError, NotFoundError
+from eve.core.errors import (
+    AuthenticationError,
+    BrainPausedError,
+    ConflictError,
+    EveError,
+    NotFoundError,
+)
 from eve.jobs.inbox import InboxKind, InboxService
 from eve.jobs.kanban import KanbanService
 from eve.jobs.models import WebhookEndpoint
@@ -49,6 +55,8 @@ MAX_ENDPOINTS = 50
 TOLERANCE_SECONDS = 300
 REPLAY_CACHE_SIZE = 10_000
 GENERIC_ERROR = "invalid webhook signature"
+#: Seconds a sender is asked to wait when the Brain is paused (Retry-After).
+PAUSE_RETRY = 300
 
 
 class WebhookScheme(StrEnum):
@@ -96,7 +104,7 @@ class WebhookView:
     path: str
 
     @classmethod
-    def of(cls, row: WebhookEndpoint) -> WebhookView:
+    def of(cls, row: WebhookEndpoint, prefix: str = "") -> WebhookView:
         """Build from a row."""
         return cls(
             id=row.id,
@@ -107,7 +115,7 @@ class WebhookView:
             received_count=row.received_count,
             last_received_at=row.last_received_at,
             created_at=row.created_at,
-            path=f"/webhooks/in/{row.id}",
+            path=f"/webhooks{prefix}/in/{row.id}",
         )
 
 
@@ -199,6 +207,8 @@ class WebhookService:
         self.tolerance = tolerance_seconds
         self._replay = ReplayCache(ttl=max(2 * tolerance_seconds, 3600))
         self._dummy_secret = secrets.token_urlsafe(32)
+        #: ``/b/<Brain id>`` in the URLs shown (set by :class:`eve.state.AppState`).
+        self.path_prefix = ""
 
     # -- management ---------------------------------------------------------------------------
 
@@ -206,7 +216,7 @@ class WebhookService:
         """All endpoints."""
         with self._db.session() as session:
             rows = session.scalars(select(WebhookEndpoint).order_by(WebhookEndpoint.created_at))
-            return [WebhookView.of(r) for r in rows]
+            return [WebhookView.of(r, self.path_prefix) for r in rows]
 
     def create(
         self,
@@ -234,7 +244,7 @@ class WebhookService:
             )
             session.add(row)
             session.flush()
-            view = WebhookView.of(row)
+            view = WebhookView.of(row, self.path_prefix)
         self._audit.record("webhook.create", "success", actor=actor, target=endpoint_id)
         return WebhookCreated(view, secret)
 
@@ -255,7 +265,7 @@ class WebhookService:
             if row is None:
                 raise NotFoundError("webhook not found")
             row.enabled = enabled
-            view = WebhookView.of(row)
+            view = WebhookView.of(row, self.path_prefix)
         self._audit.record(
             "webhook.enable" if enabled else "webhook.disable",
             "success",
@@ -280,7 +290,7 @@ class WebhookService:
             row = session.get(WebhookEndpoint, endpoint_id)
             if row is None:
                 raise NotFoundError("webhook not found")
-            return WebhookView.of(row)
+            return WebhookView.of(row, self.path_prefix)
 
     # -- delivery -----------------------------------------------------------------------------
 
@@ -292,8 +302,13 @@ class WebhookService:
         *,
         ip: str | None = None,
         now: float | None = None,
+        hold: bool = False,
     ) -> str:
-        """Verify and handle one delivery. Returns the created item reference."""
+        """Verify and handle one delivery. Returns the created item reference.
+
+        ``hold`` (the Brain is paused): a genuine delivery gets 503 before its replay key is
+        kept, so the sender's retry after the Brain runs again is accepted.
+        """
         wall = time.time() if now is None else now
         with self._db.session() as session:
             row = session.get(WebhookEndpoint, endpoint_id)
@@ -315,6 +330,8 @@ class WebhookService:
             if config is not None:
                 self._audit.record("webhook.receive", "failure", target=endpoint_id[:64], ip=ip)
             raise AuthenticationError(GENERIC_ERROR)
+        if hold:
+            raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
         if not self._replay.check_and_add(f"{endpoint_id}:{replay_key}"):
             self._audit.record(
                 "webhook.receive",

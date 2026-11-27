@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Several Brains (EVE-092, ADR 0012): the address carries the Brain, each Brain keeps its own
+// notes, and switching opens the same screen of the other Brain.
+import { expect, test } from '@playwright/test';
+
+import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
+
+const ID = /^\/b\/([a-z0-9]{8})\//;
+
+function brainOf(url: string): string {
+  const id = ID.exec(new URL(url).pathname)?.[1];
+  if (!id) throw new Error(`no Brain in ${url}`);
+  return id;
+}
+
+test('brains: create from the picker, notes stay apart, switch keeps the screen', async ({ page }) => {
+  const done = watchErrors(page);
+  await openEnglish(page);
+  const main = brainOf(page.url());
+  const picker = page.getByRole('button', { name: /^Brain in use: / });
+  await expect(picker).toHaveAccessibleName('Brain in use: Brain chính. Open the list');
+
+  // A new Brain opens empty, on Overview, with its id in the address.
+  await picker.click();
+  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: 'New brain' }).click();
+  await page.getByLabel('Name of the new brain').fill('E2E work');
+  await page.getByRole('button', { name: 'Create and open' }).click();
+  await expect(picker).toHaveAccessibleName('Brain in use: E2E work. Open the list');
+  const work = brainOf(page.url());
+  expect(work).not.toBe(main);
+  await expect(page).toHaveURL(new RegExp(`/b/${work}/overview$`));
+
+  await goTo(page, 'Second Brain');
+  await page.getByRole('textbox', { name: /New note/ }).fill('memory/e2e-only-work.md');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.note-list')).toContainText('memory/e2e-only-work.md');
+
+  // Switching opens Second Brain of the other Brain, which does not see the note.
+  await picker.click();
+  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /Brain chính/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/b/${main}/brain$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Second Brain' })).toBeVisible();
+  await expect(page.locator('.note-list')).toContainText('memory/e2e-target.md');
+  await expect(page.locator('.note-list')).not.toContainText('memory/e2e-only-work.md');
+
+  // The API agrees: the note is only under the work Brain.
+  const inWork = await page.request.get(`/api/b/${work}/brain/notes`);
+  expect(inWork.ok()).toBe(true);
+  expect(JSON.stringify(await inWork.json())).toContain('e2e-only-work');
+  const inMain = await page.request.get(`/api/b/${main}/brain/notes`);
+  expect(JSON.stringify(await inMain.json())).not.toContain('e2e-only-work');
+  expect((await page.request.get('/api/b/zzzz9999/brain/notes')).status()).toBe(404);
+
+  // Brains screen: pause the work Brain and see it in the list; the default stays.
+  await goTo(page, 'Brains');
+  const row = page.locator('.brains-row', { hasText: 'E2E work' });
+  await row.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('status')).toHaveText('"E2E work" paused.');
+  await expect(row.getByText('Paused', { exact: true })).toBeVisible();
+  await expect(page.locator('.brains-row', { hasText: 'Brain chính' }).getByText('Default')).toBeVisible();
+  await expectAccessibleBasics(page);
+  done();
+});

@@ -19,7 +19,7 @@ def test_error_envelope(client: TestClient) -> None:
 
 
 def test_unexpected_errors_do_not_leak(state: AppState) -> None:
-    app = create_fastapi(state)
+    app = create_fastapi(state.core)
 
     @app.get("/api/boom")
     def boom() -> None:
@@ -41,6 +41,6 @@ def test_docs_hidden_in_prod(state: AppState) -> None:
     from eve.core.config import Environment
 
     state.settings = state.settings.model_copy(update={"env": Environment.PROD})
-    app = create_fastapi(state)
+    app = create_fastapi(state.core)
     with TestClient(app) as client:
         assert client.get("/api/docs").status_code == 404

@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,11 +15,14 @@ from starlette.types import ASGIApp
 from eve import __version__
 from eve.auth.routes import router as auth_router
 from eve.brain.routes import router as brain_router
+from eve.brains.manager import check_layout
+from eve.brains.middleware import BrainPathMiddleware
+from eve.brains.routes import router as brains_router
 from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
-from eve.core.errors import EveError, install_error_handlers
+from eve.core.errors import install_error_handlers
 from eve.core.log import configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
@@ -30,49 +31,31 @@ from eve.projects.routes import router as projects_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
 from eve.security.web import install_web_security
-from eve.state import AppState
+from eve.state import AppState, CoreState
 
 logger = logging.getLogger("eve.app")
 
 
-def create_fastapi(state: AppState) -> FastAPI:
+def create_fastapi(core: CoreState) -> FastAPI:
     """Build the FastAPI app (without the outer security middleware)."""
-    settings = state.settings
+    settings = core.settings
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        logger.info("eve started", extra={"version": __version__, "env": settings.env.value})
-        try:
-            if state.brain.init():
-                logger.info("vault initialised", extra={"path": str(state.brain.root)})
-        except EveError as exc:
-            logger.warning("vault not ready: %s", exc.message)
-        mcp_refresh = asyncio.create_task(state.tooling.servers.refresh_all())
-        learner = (
-            asyncio.create_task(state.learning.loop(), name="eve-learning")
-            if settings.learning_enabled
-            else None
+        logger.info(
+            "eve started",
+            extra={
+                "version": __version__,
+                "env": settings.env.value,
+                "brains": len(core.brains.infos()),
+            },
         )
-        await state.jobs.start()
-        purger = asyncio.create_task(state.projects.purge_loop(), name="eve-project-trash")
-        # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
-        pollers = [
-            asyncio.create_task(state.channels.poll_loop(cid), name=f"eve-poll-{cid}")
-            for cid in state.channels.pollable()
-        ]
+        # Each Brain runs its own schedules, self-learning, project trash, channel polling and
+        # MCP connections; a paused Brain runs none of them (ADR 0012, round 7 B6).
+        await core.brains.start_all()
         yield
-        for poller in pollers:
-            poller.cancel()
-        state.channels.cancel_pending()
-        purger.cancel()
-        state.jobs.shutdown()
-        mcp_refresh.cancel()
-        if learner is not None:
-            learner.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await learner
-        await state.tooling.servers.close()
-        state.db.dispose()
+        await core.brains.shutdown()
+        core.db.dispose()
 
     docs = settings.env is not Environment.PROD
     app = FastAPI(
@@ -83,7 +66,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
     )
-    app.state.eve = state
+    app.state.eve = core
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -105,6 +88,7 @@ def create_fastapi(state: AppState) -> FastAPI:
         return {"status": "ok", "version": __version__}
 
     app.include_router(auth_router)
+    app.include_router(brains_router)
     app.include_router(brain_router)
     app.include_router(chat_router)
     app.include_router(mcp_router)
@@ -116,16 +100,30 @@ def create_fastapi(state: AppState) -> FastAPI:
     return app
 
 
+def build_core(
+    settings: Settings, db: Database | None = None, vault: Vault | None = None
+) -> CoreState:
+    """Shared services with every Brain open (but no background work yet)."""
+    check_layout(settings)
+    database = db or Database(settings.resolved_database_url)
+    key_vault = vault or Vault.from_file(settings.resolved_master_key_file)
+    core = CoreState.build(settings, database, key_vault)
+    core.brains.open_all()
+    return core
+
+
 def build_app(
     settings: Settings, db: Database | None = None, vault: Vault | None = None
 ) -> tuple[ASGIApp, AppState]:
-    """Full ASGI app: FastAPI wrapped in Host, header, rate and Origin protections."""
+    """Full ASGI app: FastAPI wrapped in Host, header, rate and Origin protections.
+
+    Returns the default Brain's services as well, for tests and the CLI; the app itself keeps
+    the :class:`CoreState` on ``app.state.eve``.
+    """
     configure_logging(settings)
-    database = db or Database(settings.resolved_database_url)
-    key_vault = vault or Vault.from_file(settings.resolved_master_key_file)
-    state = AppState.build(settings, database, key_vault)
-    app = create_fastapi(state)
-    return install_web_security(app, settings, state.api_limiter), state
+    core = build_core(settings, db, vault)
+    app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
+    return install_web_security(app, settings, core.api_limiter), core.brains.default()
 
 
 def create_app() -> ASGIApp:

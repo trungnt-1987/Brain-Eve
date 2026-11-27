@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -13,6 +14,7 @@ from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from eve.brains.layout import CORE_ONLY_TABLES, CORE_TABLES
 from eve.chat.service import InvalidChatError, fts_query, split_snippet
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -28,7 +30,7 @@ WS_URL = "ws://localhost/ws/chat"  # the test client otherwise sends Host: tests
 @pytest.fixture
 def owner_id(state: AppState) -> int:
     state.auth.create_owner("trung", "correct horse battery staple")
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         return int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
 
 
@@ -50,11 +52,21 @@ def reply(state: AppState, user_id: int, text: str, **kw: Any) -> list[dict[str,
 # -- schema ----------------------------------------------------------------------------------
 
 
-def test_migration_matches_models(db: Database) -> None:
-    with db.engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), metadata)
-    diff = [d for d in diff if "fts" not in str(d)]
-    assert diff == []
+def _schema_diff(database: Database, keep: Callable[[str], bool]) -> list[Any]:
+    def include(obj: Any, name: str | None, type_: str, *_: Any) -> bool:
+        table = name if type_ == "table" else getattr(getattr(obj, "table", None), "name", None)
+        return table is None or keep(table)
+
+    with database.engine.connect() as conn:
+        context = MigrationContext.configure(conn, opts={"include_object": include})
+        diff = compare_metadata(context, metadata)
+    return [d for d in diff if "fts" not in str(d)]
+
+
+def test_migration_matches_models(db: Database, state: AppState) -> None:
+    # Two trees (ADR 0012): the core database and each Brain's own database.
+    assert _schema_diff(db, lambda table: table in CORE_TABLES) == []
+    assert _schema_diff(state.db, lambda table: table not in CORE_ONLY_TABLES) == []
 
 
 # -- service ---------------------------------------------------------------------------------
@@ -101,7 +113,7 @@ def test_engine_error_is_stored_and_audited(state: AppState, owner_id: int) -> N
     msgs = state.chat.messages(owner_id, events[0]["conversation_id"])
     assert (msgs[-1].status, msgs[-1].content) == ("error", "part")
     assert msgs[-1].meta == {"error": "engine_error"}
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
     assert "chat.engine_error" in actions
 

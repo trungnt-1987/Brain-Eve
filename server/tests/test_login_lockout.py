@@ -30,7 +30,7 @@ def _try(state: AppState, password: str, ip: str, code: str = "000000") -> str:
 
 
 def _user(state: AppState) -> User:
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         user = session.query(User).one()
         session.expunge(user)
         return user
@@ -76,10 +76,10 @@ def test_totp_code_works_once_under_race(state: AppState, owner_secret: str) -> 
 def test_login_purges_dead_sessions(state: AppState, owner_secret: str) -> None:
     first = state.auth.login("trung", PASSWORD, totp.current_code(owner_secret), ip="x")
     state.auth.logout(state.auth.validate(first.token).session_id)
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         session.query(User).update({User.totp_last_step: None})
     state.auth.login("trung", PASSWORD, totp.current_code(owner_secret), ip="x")
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         assert session.query(AuthSession).count() == 1
 
 

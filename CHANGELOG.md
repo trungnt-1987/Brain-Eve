@@ -90,8 +90,34 @@
   trước khi bắt đầu, chống trùng theo mã tin, chờ lâu dần khi nền tảng lỗi (tối đa 60 giây). Tắt
   bằng `EVE_CHANNEL_POLLING=false`. Màn Kênh nhắn tin chỉ cảnh báo thiếu địa chỉ công khai ở
   Zalo OA và Messenger.
+- Nhiều bộ não (M9 PR 2b-1, EVE-092, ADR 0012): mỗi Brain có ghi chú, trò chuyện, ghi nhớ tự học,
+  công việc, nhắc hẹn, dự án, webhook, kênh nhắn tin, MCP và plugin riêng, trong thư mục
+  `brains/<mã>/` với `brain.db` và khoá mã hoá riêng (`keys/brains/<mã>.key`); không Brain nào
+  thấy dữ liệu của Brain khác. Tài khoản, phiên, PIN, nhật ký kiểm toán (thêm cột `brain_id`),
+  khoá engine AI và đăng ký thông báo đẩy nằm trong `core.db` dùng chung. Địa chỉ trang mang mã
+  Brain (`/b/<mã>/chat`), nên mỗi tab mở được một Brain; API thuộc Brain là `/api/b/<mã>/...`,
+  `/ws/b/<mã>/chat`, webhook `/webhooks/b/<mã>/in|ch/...`. Ô "Chọn bộ não" trên thanh trên liệt kê
+  các Brain, tạo nhanh và mở Brain khác trên cùng màn hình; màn "Quản lý bộ não" (nhóm Hệ thống)
+  đổi tên, sắp xếp, đặt mặc định, tạm dừng việc nền. Tối đa `EVE_MAX_BRAINS` (mặc định 10), tạo
+  Brain cần còn trống `EVE_BRAIN_MIN_FREE_MB` (mặc định 1024). Một bot chỉ phục vụ một Brain;
+  Zalo cá nhân chỉ bật ở một Brain. API mới `GET/POST /api/brains`, `PATCH /api/brains/{id}`,
+  `PUT /api/brains/order`, `POST /api/brains/{id}/default`. Lần đầu khởi động trên
+  dữ liệu cũ, máy chủ tự chuyển dữ liệu một Brain cũ sang "Brain chính" (sao lưu bắt buộc trước,
+  làm trong thư mục tạm rồi mới đổi tên vào chỗ; giữ `eve.db.truoc-tach`; lỗi thì dữ liệu cũ còn
+  nguyên và lần khởi động sau làm lại, xem `docs/ops/van-hanh.md` mục 5.4). `eve db upgrade` nâng
+  `core.db` rồi mọi Brain; `eve keys rotate` có `--brain` và `--all`; các lệnh `channel`, `secret`,
+  `brain`, `learn` có `--brain`. Bản sao lưu nâng lên định dạng 2 (`core/` và `brains/<mã>/`), vẫn
+  đọc được định dạng 1. URL webhook cũ không mã vẫn về "Brain chính". Brain tạm dừng trả 503
+  (`Retry-After: 300`) cho webhook hợp lệ để bên gửi thử lại sau. Đăng nhập OAuth của máy chủ MCP
+  dùng chung một địa chỉ trả về cho mọi Brain. Migration `0012_split_core`
+  (cây Brain) và `c0001_core` (cây lõi mới). Xoá Brain, xuất/nhập .zip và mở thư mục có sẵn có ở
+  2b-2.
 
 ### Sửa lỗi
+
+- `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên
+  sau khi xoay khoá những dữ liệu đó không mở được). Danh sách cột mã hoá dùng chung cho xoay khoá
+  và tách Brain, có kiểm thử bắt cột mới bị quên.
 
 - Migration không còn làm mất dữ liệu trò chuyện (sửa gấp sau PR4). `0011_chat_list` thêm cột
   bằng `ALTER TABLE ADD COLUMN` thay vì dựng lại bảng `conversations`. Bản đầu dựng lại bảng: khi

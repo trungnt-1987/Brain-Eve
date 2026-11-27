@@ -2,6 +2,9 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Run Alembic migrations programmatically (``eve db upgrade``).
 
+There are two trees (ADR 0012): ``core`` for the shared database (accounts, sessions, audit,
+Brain list) and ``brain`` for each Brain's own database.
+
 SQLite rebuilds a table to change a constraint (Alembic "batch" mode): it creates a copy, drops
 the old table and renames the copy. With foreign keys on, that DROP first deletes every row and
 runs ``ON DELETE CASCADE`` on the child tables, so a rebuild of ``conversations`` empties
@@ -26,6 +29,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Literal
 
 from alembic import command
 from alembic.config import Config
@@ -36,7 +40,12 @@ from sqlalchemy.engine import make_url
 from eve.core.db import create_db_engine
 from eve.core.errors import EveError
 
-MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+Tree = Literal["core", "brain"]
+
+_PACKAGE = Path(__file__).resolve().parent.parent
+MIGRATIONS_DIR = _PACKAGE / "migrations"
+CORE_MIGRATIONS_DIR = _PACKAGE / "migrations_core"
+_CHECK = "after_each_migration"
 
 logger = logging.getLogger(__name__)
 
@@ -48,22 +57,23 @@ class MigrationError(EveError):
     code = "migration_error"
 
 
-def alembic_config(url: str) -> Config:
-    """Alembic config pointing at the packaged migrations and the given database."""
+def alembic_config(url: str, tree: Tree = "brain") -> Config:
+    """Alembic config pointing at the packaged migrations of ``tree`` and the given database."""
     config = Config()
-    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    location = CORE_MIGRATIONS_DIR if tree == "core" else MIGRATIONS_DIR
+    config.set_main_option("script_location", str(location))
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return config
 
 
-def _dangling(connection: Connection) -> Counter[tuple[str, str]]:
+def dangling_foreign_keys(connection: Connection) -> Counter[tuple[str, str]]:
     """Rows whose foreign key points at nothing, counted per (table, parent table)."""
     rows = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
     return Counter((str(row[0]), str(row[2])) for row in rows)
 
 
-def _run(url: str, action: Callable[[Config], None]) -> None:
-    config = alembic_config(url)
+def _run(url: str, tree: Tree, action: Callable[[Config], None]) -> None:
+    config = alembic_config(url, tree)
     if make_url(url).get_backend_name() != "sqlite":
         action(config)
         return
@@ -72,7 +82,7 @@ def _run(url: str, action: Callable[[Config], None]) -> None:
         with engine.connect() as connection:
             # Must run before any transaction starts, or SQLite ignores it.
             connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-            before = _dangling(connection)
+            before = dangling_foreign_keys(connection)
             connection.commit()
             if before:
                 logger.warning(
@@ -82,7 +92,7 @@ def _run(url: str, action: Callable[[Config], None]) -> None:
 
             def check(conn: Connection) -> None:
                 # Called by env.py after each revision, before its transaction commits.
-                new = _dangling(conn) - before
+                new = dangling_foreign_keys(conn) - before
                 if new:
                     tables = sorted({table for table, _ in new})
                     raise MigrationError(
@@ -90,21 +100,36 @@ def _run(url: str, action: Callable[[Config], None]) -> None:
                     )
 
             config.attributes["connection"] = connection
-            config.attributes["after_each_migration"] = check
+            config.attributes[_CHECK] = check
             action(config)
             connection.exec_driver_sql("PRAGMA foreign_keys=ON")
     finally:
         engine.dispose()
 
 
-def upgrade(url: str, revision: str = "head") -> None:
+def on_version_apply(config: Config) -> Callable[..., None]:
+    """The ``on_version_apply`` callback both env.py files pass to Alembic.
+
+    Alembic runs it after each revision and its version stamp, before that revision's
+    transaction commits: raising rolls back the stamp, so the revision is not marked as applied.
+    """
+    check = config.attributes.get(_CHECK)
+
+    def after_step(*, ctx: MigrationContext, **_: Any) -> None:
+        if check is not None and ctx.connection is not None:
+            check(ctx.connection)
+
+    return after_step
+
+
+def upgrade(url: str, revision: str = "head", *, tree: Tree = "brain") -> None:
     """Upgrade the schema to ``revision``."""
-    _run(url, lambda config: command.upgrade(config, revision))
+    _run(url, tree, lambda config: command.upgrade(config, revision))
 
 
-def downgrade(url: str, revision: str) -> None:
+def downgrade(url: str, revision: str, *, tree: Tree = "brain") -> None:
     """Downgrade the schema to ``revision`` (rollback path, ISO 27001 A.8.32)."""
-    _run(url, lambda config: command.downgrade(config, revision))
+    _run(url, tree, lambda config: command.downgrade(config, revision))
 
 
 def current(url: str) -> str | None:

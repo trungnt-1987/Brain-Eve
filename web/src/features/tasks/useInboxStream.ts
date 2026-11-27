@@ -5,6 +5,7 @@
 // the session alive. Hidden tabs rely on Web Push instead.
 import { useEffect, useRef, useState } from 'react';
 
+import { brainPath } from '../../api';
 import type { InboxItem } from './api';
 
 export type StreamState = 'connecting' | 'live' | 'paused';
@@ -34,7 +35,7 @@ export function useInboxStream(onItem: (item: InboxItem) => void, onReady?: (unr
         return;
       }
       setState('connecting');
-      source = new EventSource('/api/inbox/stream', { withCredentials: true });
+      source = new EventSource(brainPath('/api/inbox/stream'), { withCredentials: true });
       source.addEventListener('ready', (event) => {
         setState('live');
         const data = JSON.parse((event as MessageEvent<string>).data) as { unread: number };

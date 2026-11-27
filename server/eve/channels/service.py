@@ -28,7 +28,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -56,7 +56,13 @@ from eve.chat.service import ChatService
 from eve.core import secrets_registry
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
-from eve.core.errors import AuthenticationError, EveError, NotFoundError, RateLimitedError
+from eve.core.errors import (
+    AuthenticationError,
+    BrainPausedError,
+    EveError,
+    NotFoundError,
+    RateLimitedError,
+)
 from eve.engines.base import CancelToken
 from eve.mcp.types import RANK, Mode
 from eve.security.audit import AuditLog
@@ -105,6 +111,8 @@ PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
 GENERIC_ERROR = "invalid channel request"
+#: Seconds a platform is asked to wait when the Brain is paused (Retry-After).
+PAUSE_RETRY = 300
 
 HELP_TEXT = (
     "Eve One đang nghe. Gửi tin nhắn để hỏi Eve One.\n"
@@ -203,8 +211,11 @@ class ChannelService:
         settings: Settings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        accounts: Database | None = None,
     ) -> None:
         self._db = db
+        # The owner's account lives in the core database (ADR 0012); ``db`` is the Brain's.
+        self._accounts = accounts or db
         self._secrets = secrets_store
         self._audit = audit
         self._chat = chat
@@ -225,6 +236,10 @@ class ChannelService:
         self._tasks: set[asyncio.Task[None]] = set()
         #: Live polling state per channel, so the Overview can show a channel that keeps failing.
         self._poll_states: dict[str, PollState] = {}
+        #: ``/b/<Brain id>`` in the webhook URLs shown (set by :class:`eve.state.AppState`).
+        self.path_prefix = ""
+        #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
+        self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
 
     # -- management ---------------------------------------------------------------------------
 
@@ -235,10 +250,9 @@ class ChannelService:
             raise NotFoundError("channel not found")
         return found
 
-    @staticmethod
-    def webhook_path(channel_id: str, token: str) -> str:
-        """URL path of a channel's webhook."""
-        return f"/webhooks/ch/{channel_id}/{token}"
+    def webhook_path(self, channel_id: str, token: str) -> str:
+        """URL path of a channel's webhook (with the Brain id, ADR 0012 section 4)."""
+        return f"/webhooks{self.path_prefix}/ch/{channel_id}/{token}"
 
     def _row(self, session: Session, channel_id: str) -> ChannelState:
         self.adapter(channel_id)
@@ -320,6 +334,7 @@ class ChannelService:
                 raise RiskNotAcceptedError(
                     f"{adapter.label}: confirm that you understand the account-lock risk"
                 )
+            self._check_peers(adapter, self._identity(adapter))
         with self._db.session() as session:
             row = self._row(session, channel_id)
             row.enabled = enabled
@@ -332,6 +347,38 @@ class ChannelService:
             details={"accept_risk": "tick" if accept_risk else "config"} if risk else None,
         )
         return view
+
+    @staticmethod
+    def _identity(adapter: ChannelAdapter) -> str | None:
+        return adapter.secret(adapter.identity_key) if adapter.identity_key else None
+
+    def _check_peers(self, adapter: ChannelAdapter, identity: str | None) -> None:
+        """Refuse a second Brain on the same bot or app, or a second Zalo personal (ADR 0012).
+
+        The message names the other Brain but never the token.
+        """
+        if self.peers is None:
+            return
+        for label, other in self.peers():
+            if not other.get(adapter.id).enabled:
+                continue
+            if adapter.one_brain_only:
+                raise ChannelError(
+                    f"{adapter.label} is already on in Brain {label}; switch it off there first"
+                )
+            theirs = self._identity(other.adapter(adapter.id))
+            if identity and theirs and hmac.compare_digest(identity, theirs):
+                raise ChannelError(
+                    f"Brain {label} already uses this {adapter.label} bot; "
+                    "one bot or app serves one Brain"
+                )
+
+    def check_secret(self, name: str, value: str) -> None:
+        """Before a channel's bot token (or app id) changes while the channel is on."""
+        for adapter in self.adapters.values():
+            key = adapter.identity_key
+            if key and name == adapter.secret_name(key) and self.get(adapter.id).enabled:
+                self._check_peers(adapter, value)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
         """New one-time pairing code (replaces any earlier one)."""
@@ -507,8 +554,13 @@ class ChannelService:
         *,
         ip: str | None = None,
         now: float | None = None,
+        hold: bool = False,
     ) -> list[Inbound]:
-        """Verify one webhook call and return the new messages in it."""
+        """Verify one webhook call and return the new messages in it.
+
+        ``hold`` (the Brain is paused): a genuine call gets 503 before its messages are marked
+        as seen, so the platform's retry after the Brain runs again is handled.
+        """
         wall = time.time() if now is None else now
         adapter, ok = self._check_path(channel_id, token)
         if adapter is not None and self.polling_mode(adapter):
@@ -525,6 +577,8 @@ class ChannelService:
                         row.rejected_count += 1
             self._reject(channel_id, ip, "signature")
             raise AuthenticationError(GENERIC_ERROR)
+        if hold:
+            raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
         try:
             messages = adapter.parse(body)
         except ValueError:
@@ -686,7 +740,7 @@ class ChannelService:
             self._row(session, channel_id).conversation_id = conversation_id
 
     def _owner_user_id(self) -> int | None:
-        with self._db.session() as session:
+        with self._accounts.session() as session:
             return session.scalar(
                 select(User.id)
                 .where(User.role == "owner", User.is_active.is_(True))

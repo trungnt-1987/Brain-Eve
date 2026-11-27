@@ -75,7 +75,7 @@ def test_note_lifecycle(client: TestClient, owner_secret: str, state: AppState) 
         client.put("/api/brain/notes/x.txt", json={"body": "x"}, headers=headers).status_code == 400
     )
 
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         actions = {e.action for e in session.query(AuditEvent).all()}
     assert {"brain.note.write", "brain.note.delete", "brain.revert"} <= actions
 

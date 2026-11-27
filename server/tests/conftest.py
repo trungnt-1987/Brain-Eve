@@ -39,12 +39,13 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         channel_polling=False,
         # Tool calls in chat are off by default (owner, 26/11); the tool tests need them on.
         chat_tools_enabled=True,
+        brain_min_free_mb=0,
     )
 
 
 @pytest.fixture
 def db(settings: Settings) -> Iterator[Database]:
-    migrate.upgrade(settings.resolved_database_url)
+    migrate.upgrade(settings.resolved_database_url, tree="core")
     database = Database(settings.resolved_database_url)
     yield database
     database.dispose()

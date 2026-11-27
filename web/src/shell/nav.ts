@@ -43,7 +43,8 @@ export type ScreenId =
   | 'backup'
   | 'settings'
   | 'account'
-  | 'notifications';
+  | 'notifications'
+  | 'brains';
 
 export interface Screen {
   id: ScreenId;
@@ -69,6 +70,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'account', path: '/account', icon: UserRound },
   { id: 'notifications', path: '/notifications', icon: Bell },
+  { id: 'brains', path: '/brains', icon: Brain },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
@@ -96,7 +98,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'system',
     icon: SlidersHorizontal,
-    items: [BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings, BY_ID.account],
+    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings, BY_ID.account],
     foot: true,
   },
 ];

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
-import { type ContextNote, notifyAuth } from '../api';
+import { brainPath, type ContextNote, notifyAuth } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_engine: string }
@@ -80,7 +80,7 @@ export interface SendFrame {
 
 export function socketUrl(location: Location = window.location): string {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${scheme}//${location.host}/ws/chat`;
+  return `${scheme}//${location.host}${brainPath('/ws/chat')}`;
 }
 
 /** Keeps one connection open and reconnects with backoff (1 s .. 30 s). */
