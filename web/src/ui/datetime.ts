@@ -110,6 +110,16 @@ export function formatLongDate(when: When, options: DateTimeOptions = currentOpt
   return `${weekday}, ${formatDate(date, options)}`;
 }
 
+/** The hour of day (0-23) in the chosen zone, e.g. for "Chào buổi sáng". */
+export function hourOf(when: When, options: DateTimeOptions = currentOptions()): number {
+  const date = toDate(when);
+  const hour = new Intl.DateTimeFormat('en-US', { timeZone: options.timeZone, hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date)
+    .find((p) => p.type === 'hour')?.value;
+  const value = Number(hour);
+  return Number.isFinite(value) ? value % 24 : date.getHours();
+}
+
 /** Whether two instants fall on the same calendar day in the chosen zone. */
 export function sameDay(a: When, b: When, options: DateTimeOptions = currentOptions()): boolean {
   const pa = parts(toDate(a), options.timeZone);

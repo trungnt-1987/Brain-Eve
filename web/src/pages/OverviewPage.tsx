@@ -55,7 +55,7 @@ import {
   todoItems,
 } from '../overview/data';
 import '../overview/overview.css';
-import { formatLongDate, formatTime } from '../ui/datetime';
+import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 
 /** How often the cards refresh by themselves (background requests). */
 const REFRESH_MS = 60_000;
@@ -219,7 +219,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     <div className="page overview">
       <div className="ov-hello">
         <div>
-          <h2>{t(`overview.greet.${greetingKey(now.getHours())}`, { name: displayName(session.username) })}</h2>
+          <h2>{t(`overview.greet.${greetingKey(hourOf(now))}`, { name: displayName(session.username) })}</h2>
           <p className="muted">
             {formatLongDate(now)}
           </p>

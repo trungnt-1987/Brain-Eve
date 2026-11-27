@@ -9,6 +9,7 @@ import {
   formatDayMonth,
   formatLongDate,
   formatTime,
+  hourOf,
   knownZones,
   offsetLabel,
   sameDay,
@@ -66,5 +67,11 @@ describe('date and time format (M9.2)', () => {
     expect(zones).not.toContain('Asia/Saigon');
     expect(offsetLabel('Asia/Ho_Chi_Minh', new Date(AT))).toBe('UTC+07:00');
     expect(offsetLabel('UTC', new Date(AT))).toBe('UTC+00:00');
+  });
+
+  it('reads the hour of day in the chosen zone (overview greeting)', () => {
+    expect(hourOf(AT, VN)).toBe(15);
+    expect(hourOf(AT, { ...VN, timeZone: 'Europe/Berlin' })).toBe(9);
+    expect(hourOf('2026-11-27T17:30:00Z', VN)).toBe(0);
   });
 });
