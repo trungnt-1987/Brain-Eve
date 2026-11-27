@@ -11,7 +11,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 import type { GroupId } from './groups';
 import { drawLabels, type GraphColors, graphColors, type Label, prefersReducedMotion, toRgb } from './graphStyle';
 import type { Pos } from './layout';
-import { logoPoints, seeded } from './sphere';
+import { logoPoints, seeded, seedOf } from './sphere';
 
 export interface GraphNodeView {
   id: string;
@@ -51,6 +51,8 @@ interface View {
 }
 
 const MIN_K = 0.08;
+/** Above this many notes the flat graph stays still (no twinkle, no running light) to spare the CPU. */
+const TWINKLE_MAX = 1500;
 const MAX_K = 4;
 const radiusOf = (degree: number) => Math.min(14, 4 + Math.sqrt(degree) * 1.7);
 
@@ -88,7 +90,7 @@ function backdropPoints() {
   return backdrop;
 }
 
-/** The sphere's look, flat: dust thinning towards the middle, two dotted orbits, the logo faint in the centre. */
+/** The sphere's look, flat: dust thinning towards the middle, the logo faint in the centre. */
 function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, c: GraphColors) {
   const { dust, logo } = backdropPoints();
   const R = r * 1.08;
@@ -101,23 +103,10 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
     const s = 1.6;
     ctx.fillRect(cx + dx * R - s / 2, cy + dy * R - s / 2, s, s);
   }
-  ctx.lineCap = 'round';
-  ctx.setLineDash([0, 7]);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = c.fx[1];
-  for (const [rx, ry, tilt, alpha] of [
-    [1.2, 0.4, -0.45, 0.5],
-    [1.42, 0.58, 0.38, 0.35],
-  ] as const) {
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, r * rx, r * ry, tilt, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
   const size = Math.min(r * 0.62, 320);
   for (const p of logo) {
-    ctx.globalAlpha = p.edge ? (c.dark ? 0.32 : 0.26) : c.dark ? 0.16 : 0.12;
+    // 20% fainter than the first version (version B, 27/11/2026).
+    ctx.globalAlpha = 0.8 * (p.edge ? (c.dark ? 0.32 : 0.26) : c.dark ? 0.16 : 0.12);
     ctx.fillStyle = p.edge ? c.fx[2] : c.fx[0];
     const s = p.edge ? 1.8 : 1.4;
     ctx.fillRect(cx + p.x * size - s / 2, cy + p.y * size - s / 2, s, s);
@@ -195,6 +184,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const v = view.current;
     const c = (colorCache.current ??= graphColors(canvas));
     const still = prefersReducedMotion();
+    const twinkle = !still && live.current.nodes.length <= TWINKLE_MAX;
     const t = still ? 0 : performance.now() / 1000;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, box.width, box.height);
@@ -211,10 +201,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const area = extent.current.area;
     paintBackdrop(ctx, area.x * v.k + v.x, area.y * v.k + v.y, area.r * v.k, c);
 
-    // Links: dotted, like the orbits. The open note's links carry a running light.
+    // Links: thin, faint straight lines behind the notes. The open note's links carry a running light.
     ctx.lineCap = 'round';
-    ctx.lineWidth = Math.min(2.2, 1.4 + v.k * 0.3);
-    ctx.setLineDash([0, 4.5]);
+    ctx.lineWidth = 1;
     for (const dim of [true, false]) {
       ctx.beginPath();
       for (const [a, b] of ls) {
@@ -226,7 +215,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         ctx.lineTo(sx(pb), sy(pb));
       }
       ctx.strokeStyle = c.fx[1];
-      ctx.globalAlpha = dim ? 0.12 : c.dark ? 0.6 : 0.55;
+      ctx.globalAlpha = dim ? 0.05 : c.dark ? 0.3 : 0.28;
       ctx.stroke();
     }
     if (focus >= 0) {
@@ -267,8 +256,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const y = sy(p);
       const r = radiusOf(node.degree) * Math.min(1.6, Math.max(0.7, v.k));
       const on = lit(i);
+      // Each note twinkles like a star at its own pace (still when motion is reduced); the open
+      // note stays bright.
+      const seed = seedOf(node.id);
+      const shine = twinkle && i !== selIndex ? 0.5 + 0.5 * Math.sin(t * (0.6 + 1.2 * ((seed * 7.31) % 1)) + seed * Math.PI * 2) : 1;
       if (node.missing) {
-        ctx.globalAlpha = on ? 0.9 : 0.25;
+        ctx.globalAlpha = (on ? 0.9 : 0.25) * (0.45 + 0.55 * shine);
         ctx.setLineDash([0, 3.4]);
         ctx.strokeStyle = c.muted;
         ctx.lineWidth = 2;
@@ -280,12 +273,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         const color = c.cats[node.color] ?? c.muted;
         const glow = glowSprite(color, c.dark);
         if (glow) {
-          ctx.globalAlpha = on ? 1 : 0.2;
+          ctx.globalAlpha = (on ? 1 : 0.2) * (0.25 + 0.75 * shine);
           if (c.dark) ctx.globalCompositeOperation = 'lighter';
           ctx.drawImage(glow, x - r * 2.6, y - r * 2.6, r * 5.2, r * 5.2);
           ctx.globalCompositeOperation = 'source-over';
         }
-        ctx.globalAlpha = on ? 1 : 0.18;
+        ctx.globalAlpha = (on ? 1 : 0.18) * (0.45 + 0.55 * shine);
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -324,11 +317,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
     drawLabels(ctx, [...labels, ...late], c, 200);
 
-    // The running light needs more frames; a large graph or "reduce motion" stays still.
-    // About 25 frames a second is plenty for it.
+    // The twinkle and the running light need more frames; a large graph or "reduce motion"
+    // stays still. About 25 frames a second is plenty.
     if (anim.current) window.clearTimeout(anim.current);
     anim.current = 0;
-    if (focus >= 0 && !still && ns.length <= 1500 && !document.hidden) {
+    if (twinkle && !document.hidden) {
       anim.current = window.setTimeout(() => {
         anim.current = 0;
         if (!frame.current) frame.current = requestAnimationFrame(draw);

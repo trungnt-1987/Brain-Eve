@@ -121,10 +121,16 @@ describe('GraphSphere', () => {
     vi.mocked(createRenderer).mockReturnValue(r);
     const { ref } = mount({ selected: 'mid.md' });
     const focus = r.setDots.mock.calls.filter((c) => c[0] === 'focus').at(-1)?.[1] as Float32Array;
-    // Running light dots on both links plus the ring round the open note.
+    // Running light dots on both links, the ring round the open note, and the open note itself
+    // drawn steady (seed -1: no twinkle) over the twinkling one.
     const modes = new Set<number>();
-    for (let i = 8; i < focus.length; i += DOT_STRIDE) modes.add(focus[i] ?? -1);
-    expect([...modes].sort()).toEqual([2, 3]);
+    let steady = 0;
+    for (let i = 0; i < focus.length; i += DOT_STRIDE) {
+      modes.add(focus[i + 8] ?? -1);
+      if (focus[i + 8] === 0 && focus[i + 9] === -1) steady += 1;
+    }
+    expect([...modes].sort()).toEqual([0, 2, 3]);
+    expect(steady).toBe(1);
     act(() => {
       ref.current?.reveal('east.md');
       ref.current?.zoom(1.25);

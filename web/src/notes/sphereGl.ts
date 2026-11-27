@@ -28,7 +28,9 @@ const DECO_FS =
   'void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vC,(1.-smoothstep(soft,.5,d))*vA);}';
 
 // Notes and the light running along the selected note's links. m: 0 note, 1 note not written
-// yet (hollow), 2 ring round the selected note, 3 a dot of the running light (s = place on the link).
+// yet (hollow), 2 ring round the selected note, 3 a dot of the running light (s = place on the
+// link). Notes (0 and 1) twinkle, s being the note's own seed; s < 0 keeps a note steady (the
+// open note).
 const DOT_VS =
   'attribute vec3 p;attribute vec4 c;attribute float sz;attribute float m;attribute float s;' +
   'uniform mat3 uR;uniform vec2 uS;uniform vec2 uO;uniform float uP;uniform float grow;uniform float t;uniform float side;' +
@@ -37,6 +39,8 @@ const DOT_VS =
   'if(side*q.z<0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vC=vec4(0.);vM=0.;return;}' +
   'float zc=q.z+3.4;float fog=1.-smoothstep(2.5,4.4,zc);float a=c.a*(.2+.8*fog);float size=sz;' +
   'if(m>2.5){float u=1.-smoothstep(0.,.18,fract(t*.45-s));a*=.3+.7*u;size*=.85+.6*u;}' +
+  // Notes twinkle like stars: each at its own pace (s is the note's seed), never fully out.
+  'else if(m<1.5&&s>=0.){float tw=.5+.5*sin(t*(.6+1.2*fract(s*7.31))+s*6.2832);a*=.38+.62*tw;size*=.9+.16*tw;}' +
   'else if(m>1.5){size*=1.+.08*sin(t*3.);}' +
   'gl_Position=vec4(q.x/zc*uS.x+uO.x,q.y/zc*uS.y+uO.y,0.,1.);gl_PointSize=size*uP*(3.4/zc);vC=vec4(c.rgb,a);vM=m;}';
 const DOT_FS =
@@ -55,6 +59,9 @@ const LINE_VS =
 const LINE_FS =
   'precision mediump float;varying float vA;varying float vZ;uniform vec3 col;uniform float side;' +
   'void main(){if(side*vZ<0.)discard;gl_FragColor=vec4(col,vA);}';
+
+/** The logo at the core, 20% fainter than in the hero effect (version B, 27/11/2026). */
+const LOGO_ALPHA = 0.8;
 
 /** Floats per record in the dot buffers: x, y, z, r, g, b, a, size, mode, s. */
 export const DOT_STRIDE = 10;
@@ -255,7 +262,7 @@ export function createRenderer(canvas: HTMLCanvasElement): SphereRenderer | null
         gl.uniform1f(u.af ?? null, dark ? 0.5 : 0.62);
         gl.uniform1f(u.soft ?? null, dark ? 0.18 : 0.34);
         gl.uniform1f(u.uDust ?? null, dark ? 0.75 : 0.7);
-        gl.uniform1f(u.uLogo ?? null, (dark ? 0.8 : 0.75) * f.logoAlpha);
+        gl.uniform1f(u.uLogo ?? null, (dark ? 0.8 : 0.75) * LOGO_ALPHA * f.logoAlpha);
         colors.fx.forEach((c, i) => gl.uniform3fv(u[`c${i}`] ?? null, toRgb(c)));
         bind(decoration, 5, [
           [0, 3],

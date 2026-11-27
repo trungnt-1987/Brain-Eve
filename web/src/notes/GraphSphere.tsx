@@ -11,7 +11,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 
 import type { GraphCanvasHandle, GraphCanvasProps } from './GraphCanvas';
 import { drawLabels, graphColors, type GraphColors, type Label, prefersReducedMotion, toRgb } from './graphStyle';
-import { apply, arc, decoration, frontAngles, graphScreen, project, rotation, toSphere, type Vec3 } from './sphere';
+import { apply, arc, decoration, frontAngles, graphScreen, project, rotation, seedOf, toSphere, type Vec3 } from './sphere';
 import { createRenderer, DOT_STRIDE, type Frame, LINE_STRIDE, SPRITE, type SphereRenderer } from './sphereGl';
 
 export interface GraphSphereProps extends GraphCanvasProps {
@@ -134,7 +134,10 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     ns.forEach((node, i) => {
       const [x, y, z] = pointOf(data.current.model, i);
       const rgb = node.missing ? muted : (cats[node.color] ?? muted);
-      dots.set([x, y, z, rgb[0], rgb[1], rgb[2], lit(i) ? 1 : 0.14, diameterOf(node.degree) * SPRITE, node.missing ? 1 : 0, 0], i * DOT_STRIDE);
+      dots.set(
+        [x, y, z, rgb[0], rgb[1], rgb[2], lit(i) ? 1 : 0.14, diameterOf(node.degree) * SPRITE, node.missing ? 1 : 0, seedOf(node.id)],
+        i * DOT_STRIDE,
+      );
     });
     r.setDots('notes', dots);
     // Arcs: computed when the notes or links change, not on every search keystroke.
@@ -166,10 +169,11 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
       geo = { model, links: ls, lines, owner };
       linkGeo.current = geo;
     }
-    const base = c.dark ? 0.55 : 0.5;
+    // Faint: the links are a web behind the notes, not the main thing (version B).
+    const base = c.dark ? 0.2 : 0.18;
     for (let v = 0; v < geo.owner.length; v++) {
       const pair = ls[geo.owner[v] ?? 0];
-      geo.lines[v * LINE_STRIDE + 3] = pair && lit(pair[0]) && lit(pair[1]) ? base : 0.05;
+      geo.lines[v * LINE_STRIDE + 3] = pair && lit(pair[0]) && lit(pair[1]) ? base : 0.03;
     }
     r.setLines('links', geo.lines);
     dirty.current = true;
@@ -193,7 +197,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
         for (let k = 0; k + 1 < pts.length; k++) {
           const p = pts[k] as Vec3;
           const q = pts[k + 1] as Vec3;
-          lines.push(p[0], p[1], p[2], 0.9, q[0], q[1], q[2], 0.9);
+          lines.push(p[0], p[1], p[2], 0.5, q[0], q[1], q[2], 0.5);
         }
         const dot = Math.max(-1, Math.min(1, from[0] * to[0] + from[1] * to[1] + from[2] * to[2]));
         const count = Math.min(PULSE_MAX, Math.max(4, Math.ceil(Math.acos(dot) / 0.035)));
@@ -207,7 +211,14 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
       const d = diameterOf(ns[i]?.degree ?? 0);
       dots.push(x, y, z, rgb[0] ?? 0, rgb[1] ?? 0, rgb[2] ?? 0, alpha, (d + 10) / 0.87, 2, 0);
     };
-    if (selIndex >= 0) ring(selIndex, pulse, 1);
+    if (selIndex >= 0) {
+      // The open note stays bright while the others twinkle.
+      const node = ns[selIndex];
+      const [x, y, z] = pointOf(data.current.model, selIndex);
+      const rgb = node && !node.missing ? toRgb(c.cats[node.color] ?? c.muted) : muted;
+      dots.push(x, y, z, rgb[0], rgb[1], rgb[2], 1, diameterOf(node?.degree ?? 0) * SPRITE, node?.missing ? 1 : 0, -1);
+      ring(selIndex, pulse, 1);
+    }
     if (hover.current >= 0 && hover.current !== selIndex) ring(hover.current, muted, 0.7);
     r.setDots('focus', new Float32Array(dots));
     r.setLines('focus', new Float32Array(lines));
@@ -423,7 +434,8 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     started.current = performance.now();
     colors.current = graphColors(canvas);
     r.setColors(colors.current);
-    r.setDecoration(decoration(window.innerWidth <= 760, undefined, 0.85));
+    // No orbit rings round the notes (version B, 27/11/2026).
+    r.setDecoration(decoration(window.innerWidth <= 760, undefined, 0.85, false));
     const measure = () => {
       size.current = { w: canvas.clientWidth, h: canvas.clientHeight };
       dirty.current = true;

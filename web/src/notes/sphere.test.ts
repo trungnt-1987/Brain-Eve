@@ -12,6 +12,7 @@ import {
   frontAngles,
   KIND,
   logoPoints,
+  seedOf,
   outlineRadius,
   project,
   rotation,
@@ -96,17 +97,20 @@ describe('turning and drawing', () => {
     expect(project([0, 0.5, 0], { cx: 0, cy: 0, scale: s }).y).toBeLessThan(0);
   });
 
-  it('draws links as arcs over the sphere, ends on the notes', () => {
+  it('draws links as smooth great-circle curves on the sphere', () => {
     const a: Vec3 = [0, 0, -1];
     const b: Vec3 = [1, 0, 0];
     const pts = arc(a, b);
-    expect(pts[0]?.[2]).toBeCloseTo(-1, 6);
-    expect(pts.at(-1)?.[0]).toBeCloseTo(1, 6);
-    const mid = pts[Math.floor(pts.length / 2)] as Vec3;
-    expect(len(mid)).toBeGreaterThan(1);
+    // Fine enough to look like one curve (about 2 degrees a step), ends on the notes.
+    expect(pts.length).toBeGreaterThanOrEqual(45);
+    expect(pts[0]?.[2]).toBeCloseTo(-1.01, 6);
+    expect(pts.at(-1)?.[0]).toBeCloseTo(1.01, 6);
+    // Every point sits on the sphere, just above the dust.
+    for (const p of pts) expect(len(p)).toBeCloseTo(1.01, 6);
     // Opposite notes still get a path (no NaN).
     for (const p of arc([0, 0, -1], [0, 0, 1])) expect(p.every(Number.isFinite)).toBe(true);
     expect(arc(a, a, 3)).toHaveLength(4);
+    expect(arc(a, [0, 0.03, -1]).length).toBe(5);
   });
 });
 
@@ -121,6 +125,8 @@ describe('decoration', () => {
     expect(one.sphere).toBe(1800 + 320 + 380);
     expect(decoration(true).count).toBeLessThan(one.count);
     expect(decoration(false, seeded(1), 0.5).sphere).toBe(900 + 320 + 380);
+    // The graph leaves the orbit rings out (version B).
+    expect(decoration(false, seeded(1), 1, false).sphere).toBe(1800);
   });
 
   it('keeps the logo inside its art box with both faces', () => {
@@ -132,6 +138,18 @@ describe('decoration', () => {
     }
     expect(pts.some((p) => p.z === 1)).toBe(true);
     expect(pts.some((p) => p.z === -1)).toBe(true);
+  });
+});
+
+describe('twinkle seeds', () => {
+  it('gives each note its own stable seed in [0, 1)', () => {
+    const a = seedOf('notes/a.md');
+    expect(seedOf('notes/a.md')).toBe(a);
+    expect(seedOf('notes/b.md')).not.toBe(a);
+    for (const id of ['', 'x', 'notes/Mạng/VLAN kế toán.md']) {
+      expect(seedOf(id)).toBeGreaterThanOrEqual(0);
+      expect(seedOf(id)).toBeLessThan(1);
+    }
   });
 });
 

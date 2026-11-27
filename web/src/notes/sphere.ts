@@ -32,11 +32,24 @@ export const KIND = {
   corePillar: 7,
 } as const;
 
+/** Links run this far out from the centre: on the sphere, just above the dust (0.985). */
+const ARC_LIFT = 1.01;
+
 /** Camera distance: a point at depth z is drawn at (x, y) / (z + CAM); z < 0 is the front. */
 export const CAM = 3.4;
 /** Logo height relative to the sphere radius, and half its depth. */
 const LOGO_UNIT = 0.84 / 225;
 const LOGO_DEPTH = 0.08;
+
+/** A number in [0, 1) from a note's id (FNV-1a), so each note twinkles at its own pace. */
+export function seedOf(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h / 4294967296;
+}
 
 /** Small seeded random source, so the same screen gets the same dust (and tests are stable). */
 export function seeded(seed = 1): () => number {
@@ -97,9 +110,10 @@ export interface Decoration {
 /**
  * Dust on the sphere (Fibonacci spiral), two tilted rings and the logo lattice. ``small`` uses
  * fewer points for phones. ``dust`` scales the dust count (the graph keeps it lighter than the
- * hero so the notes stand out).
+ * hero so the notes stand out); ``rings`` false leaves the two orbit rings out (the graph since
+ * 27/11 version B).
  */
-export function decoration(small: boolean, rand: () => number = seeded(7), dust = 1): Decoration {
+export function decoration(small: boolean, rand: () => number = seeded(7), dust = 1, rings = true): Decoration {
   const pts: number[] = [];
   const n = Math.round((small ? 1100 : 1800) * dust);
   for (let i = 0; i < n; i++) {
@@ -118,8 +132,10 @@ export function decoration(small: boolean, rand: () => number = seeded(7), dust 
       pts.push(x * Math.cos(tz) - y1 * Math.sin(tz), x * Math.sin(tz) + y1 * Math.cos(tz), z1, KIND.ring, dir);
     }
   };
-  ring(1.45, small ? 220 : 320, 1.25, 0.35, 1);
-  ring(1.8, small ? 260 : 380, 1.05, -0.5, 0);
+  if (rings) {
+    ring(1.45, small ? 220 : 320, 1.25, 0.35, 1);
+    ring(1.8, small ? 260 : 380, 1.05, -0.5, 0);
+  }
   const sphere = pts.length / 5;
   for (const p of logoPoints(small, rand)) pts.push(p.x * LOGO_UNIT, p.y * LOGO_UNIT, p.z * LOGO_DEPTH, p.kind, p.s);
   return { points: new Float32Array(pts), sphere, count: pts.length / 5 };
@@ -314,14 +330,14 @@ export function graphScreen(w: number, h: number, zoom: number): Screen & { radi
 }
 
 /**
- * Points of a link drawn as an arc over the sphere: along the great circle from a to b, lifted a
- * little in the middle so it does not sink into the dust. ``steps`` + 1 points, a first, b last.
+ * Points of a link drawn along the sphere: the great circle from a to b (the shortest way round),
+ * fine enough to look like one smooth curve, just above the dust. ``steps`` + 1 points, a first,
+ * b last.
  */
 export function arc(a: Vec3, b: Vec3, steps?: number): Vec3[] {
   const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
   const angle = Math.acos(dot);
-  const n = steps ?? Math.max(2, Math.min(16, Math.ceil(angle / 0.12)));
-  const lift = 0.05 + angle * 0.06;
+  const n = steps ?? Math.max(4, Math.min(64, Math.ceil(angle / 0.035)));
   const out: Vec3[] = [];
   const sin = Math.sin(angle);
   for (let i = 0; i <= n; i++) {
@@ -345,8 +361,7 @@ export function arc(a: Vec3, b: Vec3, steps?: number): Vec3[] {
       y = a[1] * wa + b[1] * wb;
       z = a[2] * wa + b[2] * wb;
     }
-    const up = 1 + lift * Math.sin(Math.PI * t);
-    out.push([x * up, y * up, z * up]);
+    out.push([x * ARC_LIFT, y * ARC_LIFT, z * ARC_LIFT]);
   }
   return out;
 }
