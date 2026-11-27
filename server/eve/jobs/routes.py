@@ -23,7 +23,8 @@ from pydantic import BaseModel, Field
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
 from eve.brain.store import InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
-from eve.jobs.inbox import InboxHub, InboxView
+from eve.core.notify import Category
+from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View
 from eve.jobs.kanban import (
     MAX_CARDS_PER_COLUMN,
     MAX_LINKS,
@@ -661,6 +662,8 @@ class InboxOut(BaseModel):
     id: int
     kind: str
     level: str
+    #: One of the six kinds of notice of Settings > Thông báo (round 11, T4).
+    category: str
     title: str
     body: str
     source_ref: str | None
@@ -688,6 +691,13 @@ class Count(BaseModel):
     count: int
 
 
+class InboxCounts(BaseModel):
+    """Numbers of the Thông báo page: each list (T3) and each category of one list (T4)."""
+
+    views: dict[View, int]
+    categories: dict[Category, int]
+
+
 @router.get("/api/inbox")
 def list_inbox(
     state: StateDep,
@@ -695,14 +705,32 @@ def list_inbox(
     unread: bool = False,
     archived: bool = False,
     kind: Annotated[str | None, Query(max_length=16)] = None,
+    view: View | None = None,
+    category: Category | None = None,
+    q: Annotated[str | None, Query(max_length=MAX_QUERY)] = None,
     before_id: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[InboxOut]:
-    """Newest first. Page with ``before_id``."""
+    """Newest first. Page with ``before_id``. ``view`` (Chưa đọc, Tất cả, Đã lưu trữ),
+    ``category`` and the search ``q`` are the filters of the Thông báo page; ``unread`` and
+    ``archived`` are the older switches, used when ``view`` is not given."""
     items = state.jobs.inbox.items(
-        unread_only=unread, include_archived=archived, kind=kind, before_id=before_id, limit=limit
+        unread_only=unread,
+        include_archived=archived,
+        kind=kind,
+        view=view,
+        category=category,
+        query=q,
+        before_id=before_id,
+        limit=limit,
     )
     return [InboxOut.of(i) for i in items]
+
+
+@router.get("/api/inbox/counts")
+def inbox_counts(state: StateDep, _: SessionDep, view: View = "unread") -> InboxCounts:
+    """How many items each list holds, and each category of ``view``."""
+    return InboxCounts.model_validate(state.jobs.inbox.counts(view))
 
 
 @router.get("/api/inbox/unread-count")

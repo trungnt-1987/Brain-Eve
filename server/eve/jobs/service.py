@@ -27,7 +27,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -57,8 +57,6 @@ RUN_KEEP_DAYS = 30
 MAX_RUNS_PER_JOB = 200
 RUN_OUTPUT_CHARS = 2000
 RUN_ERROR_CHARS = 500
-#: What the messaging channels get for the reminder of a card whose text came from outside.
-UNTRUSTED_CARD_NOTICE = "Eve: có lời nhắc của một thẻ tạo từ webhook. Mở Eve để xem."
 #: The calendar asks for at most six weeks; a busy job stops being counted after this many runs.
 MAX_UPCOMING_DAYS = 42
 MAX_UPCOMING_PER_JOB = 2000
@@ -282,8 +280,6 @@ class JobsService:
         #: do with a card when its job ends.
         self.prompt_for: Callable[[JobView], str | None] | None = None
         self.on_finish: Callable[[JobView, str], None] | None = None
-        #: Sends a card reminder to the owner's messaging channels (wired by the Brain).
-        self.notify_owner: Callable[[str], Awaitable[int]] | None = None
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
         #: marked untrusted in the inbox and push, and channels get a plain notice instead.
         self.card_untrusted: Callable[[str], bool] | None = None
@@ -745,10 +741,6 @@ class JobsService:
                     source_ref=ref,
                     untrusted=untrusted,
                 )
-                if job.card_id and self.notify_owner is not None:
-                    # A task card's "remind me" also reaches the messaging channels (C5). Text
-                    # from outside is not repeated there under Eve's name.
-                    await self._notify(UNTRUSTED_CARD_NOTICE if untrusted else job.name)
         except asyncio.CancelledError:
             if job_id not in self._stopping:
                 raise
@@ -782,14 +774,6 @@ class JobsService:
         except Exception:
             logger.warning("card source unknown; treating it as untrusted", exc_info=True)
             return True
-
-    async def _notify(self, text: str) -> None:
-        try:
-            if self.notify_owner is not None:
-                await self.notify_owner(text)
-        except Exception:
-            # The inbox already has it; a channel that is down must not fail the reminder.
-            logger.warning("reminder not sent to channels", exc_info=True)
 
     async def _run_prompt(self, job: JobView) -> str:
         if self.engines is None:

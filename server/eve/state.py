@@ -130,8 +130,11 @@ class AppState:
         self.jobs.tasks.note_title = self._note_title
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
-        # A card's "remind me" goes to the inbox and the paired messaging channels (C5).
-        self.jobs.jobs.notify_owner = self.channels.notify_owner
+        # Each notice reaches the bell, the phone and this Brain's paired channels as the
+        # owner chose in Settings > Thông báo (M9 PR8, round 11 T4).
+        self.jobs.notify_owner = self.channels.notify_owner
+        self.jobs.prefs = self.core.auth.owner_notify
+        self.jobs.url_prefix = f"/b/{self.brain_id}"
         self.projects.proposer = self.improvements.propose_learned
         self.projects.engine_check = self.chat.check_engine
         self.projects.on_jobs_removed = self.jobs.jobs.forget
