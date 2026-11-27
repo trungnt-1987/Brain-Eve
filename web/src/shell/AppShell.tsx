@@ -5,7 +5,7 @@
 // at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
 // + the current screen under its title. Each screen has its own URL. On narrow screens the
 // sidebar becomes a drawer.
-import { Bell, ChevronRight, Eye, EyeOff, Lock, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Lock, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -13,9 +13,12 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
-import { unreadCount } from '../features/tasks/api';
+import { pagePath, sourcePath } from '../features/notify/api';
+import { BellMenu } from '../features/notify/BellMenu';
+import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
+import { NotificationsPage } from '../features/notify/NotificationsPage';
+import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
-import { InboxPage } from '../features/tasks/InboxPage';
 import '../features/tasks/tasks.css';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
@@ -26,6 +29,7 @@ import { ToolsPage } from '../features/tools/ToolsPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
 import { BrainsPage } from '../brains/BrainsPage';
+import { useBrains } from '../brains/BrainsContext';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../pages/LearningPage';
@@ -113,23 +117,46 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       .catch(() => undefined);
   }, []);
 
+  const toasts = useNoticeToasts();
+  const { current: brain } = useBrains();
+
   const stream = useInboxStream(
-    () => {
+    (item) => {
       setLiveVersion((n) => n + 1);
-      setUnread((n) => n + 1);
+      // A kind whose bell is off arrives already read: it is kept but not counted (T4).
+      if (!item.read && !item.archived) setUnread((n) => n + 1);
+      toasts.offer(item);
     },
     (count) => setUnread(count),
   );
 
+  /** A toast opens what its notice is about and marks it read (T2, T6). */
+  const openNotice = useCallback(
+    (item: InboxItem) => {
+      navigate(sourcePath(item));
+      if (!item.read) {
+        patchInbox(item.id, { read: true })
+          .catch(() => undefined)
+          .finally(refresh);
+      }
+    },
+    [navigate, refresh],
+  );
+
   useEffect(() => {
     refresh();
-    // A click on a push notification focuses this tab and asks for the inbox.
-    const onMessage = (event: MessageEvent<{ type?: string }>) => {
-      if (event.data?.type === 'eve-open') navigate('/notifications');
+    // A click on a push notification focuses this tab and asks for the notice's screen: in this
+    // Brain the router goes there, a notice of another Brain loads that Brain (ADR 0012).
+    const onMessage = (event: MessageEvent<{ type?: string; url?: string }>) => {
+      if (event.data?.type !== 'eve-open') return;
+      const target = pagePath(String(event.data.url ?? '/notifications'), window.location.origin, brain.id);
+      if (target === null) return;
+      if (target.brain === brain.id) navigate(target.path === '/' ? '/notifications' : target.path);
+      else window.location.assign(`/b/${target.brain}${target.path}`);
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
-  }, [refresh, navigate]);
+  }, [refresh, navigate, brain.id]);
 
   const screen = screenForPath(location.pathname);
   const title = screen ? t(`nav.${screen.id}`) : t('app.name');
@@ -219,7 +246,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     );
   }
 
-  const unreadLabel = unread > 99 ? '99+' : String(unread);
   const ScreenIcon = screen?.icon;
 
   return (
@@ -283,20 +309,12 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </button>
           <BrainPicker />
           <div className="topbar-actions">
-            <Link
-              to="/notifications"
-              className="bell"
-              aria-current={screen?.id === 'notifications' ? 'page' : undefined}
-              aria-label={unread > 0 ? t('shell.bellUnread', { count: unread }) : t('nav.notifications')}
-            >
-              <Bell aria-hidden="true" />
-              <span className="bell-text">{t('nav.notifications')}</span>
-              {unread > 0 && (
-                <span className="bell-count" aria-hidden="true">
-                  {unreadLabel}
-                </span>
-              )}
-            </Link>
+            <BellMenu
+              unread={unread}
+              liveVersion={liveVersion}
+              onChanged={refresh}
+              current={screen?.id === 'notifications'}
+            />
             <button
               type="button"
               className="icon-btn"
@@ -349,7 +367,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="webhooks" element={<WebhooksPage />} />
             <Route
               path="notifications"
-              element={<InboxPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
+              element={<NotificationsPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
@@ -373,6 +391,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
+      {/* Hidden behind the veil: a toast must not show what the veil covers. */}
+      {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
       {veiled && (
         <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
           <div className="veil-box">

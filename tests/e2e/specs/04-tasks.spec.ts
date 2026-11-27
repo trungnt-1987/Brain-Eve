@@ -32,8 +32,17 @@ test('Eve does: a reminder from the friendly schedule, run now, the result lands
   await expect(job).toContainText('Monday to Saturday at 08:00');
   await job.getByRole('button', { name: 'Run now' }).click();
 
-  await page.getByRole('banner').getByRole('link', { name: /^Notifications/ }).click();
+  // The bell box lists it (round 11, T1); the page shows its text, and a click on it opens the
+  // job's run history (T2).
+  await page.getByRole('banner').getByRole('button', { name: /^Notifications/ }).click();
+  const box = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(box.getByText('E2E reminder').first()).toBeVisible();
+  await expectAccessibleBasics(page);
+  await box.getByRole('link', { name: 'Open the Notifications page' }).click();
   await expect(page.getByText('Uống nước').first()).toBeVisible();
+  await expectAccessibleBasics(page);
+  await page.getByRole('button', { name: 'E2E reminder' }).first().click();
+  await expect(page.getByRole('complementary', { name: 'Edit job' })).toBeVisible();
 
   // Old links still work: Reminders is the "Eve does" tab now.
   await page.goto(page.url().replace(/\/notifications.*$/, '/reminders'));

@@ -283,6 +283,25 @@ describe('Nhiệm vụ, "Eve làm"', () => {
   });
 });
 
+describe('a notice about a job (PR8, round 11 T2)', () => {
+  it('opens the job with its run history from /tasks?tab=eve&job=<id>, and closing drops the link', async () => {
+    const user = setup();
+    api.queue('GET /api/jobs/j1/runs', jsonResponse(200, []));
+    renderAt('/tasks?tab=eve&job=j1');
+    const drawer = await screen.findByRole('complementary', { name: 'Sửa việc' });
+    expect(within(drawer).getByDisplayValue('Kiểm tra backup')).toBeInTheDocument();
+    await waitFor(() => expect(callsTo('GET /api/jobs/j1/runs')).toHaveLength(1));
+    await user.click(within(drawer).getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('complementary', { name: 'Sửa việc' })).toBeNull();
+  });
+
+  it('shows nothing for a job that is gone', async () => {
+    renderAt('/tasks?tab=eve&job=khong-co');
+    expect(await screen.findByRole('region', { name: /Lời nhắc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Sửa việc' })).toBeNull();
+  });
+});
+
 describe('links between tasks, chats and notes (round 10, C4 and G2)', () => {
   it('makes a task from a chat message and links to it', async () => {
     const user = setup();

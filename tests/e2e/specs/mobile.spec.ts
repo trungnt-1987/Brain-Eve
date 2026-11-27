@@ -19,7 +19,17 @@ test('phone layout: every screen fits the drawer navigation and the screen width
     await goTo(page, screen);
     await noHorizontalScroll(page);
   }
-  await page.getByRole('banner').getByRole('link', { name: /^Notifications/ }).click();
+  // The bell box covers the phone screen (round 11, T1); the full page is one link away.
+  await page.getByRole('banner').getByRole('button', { name: /^Notifications/ }).click();
+  const box = page.getByRole('dialog', { name: 'Notifications' });
+  const size = await box.boundingBox();
+  const viewport = page.viewportSize();
+  expect(size && viewport && Math.round(size.width)).toBe(viewport?.width);
+  await expectAccessibleBasics(page);
+  await box.getByRole('link', { name: 'Open the Notifications page' }).click();
+  await noHorizontalScroll(page);
+  await goTo(page, 'Settings');
+  await expect(page.getByRole('switch', { name: 'Phone for Job results' })).toBeVisible();
   await noHorizontalScroll(page);
 });
 

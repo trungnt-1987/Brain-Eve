@@ -34,6 +34,7 @@ const ITEM = {
   id: 7,
   kind: 'webhook',
   level: 'info',
+  category: 'webhook',
   title: '[Grafana] CPU cao',
   body: '{"value": 97}',
   source_ref: 'webhook:abc',
@@ -146,7 +147,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('img', { name: 'Eve' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Tổng quan · Eve One');
-    const bell = await screen.findByRole('link', { name: 'Thông báo, 1 chưa đọc' });
+    const bell = await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' });
     expect(within(bell).getByText('1')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
   });
@@ -318,12 +319,16 @@ describe('AppShell', () => {
   it('lists inbox items and flags external data', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(await within(screen.getByRole('banner')).findByRole('link', { name: /^Thông báo/ }));
-    expect(await screen.findByText('[Grafana] CPU cao')).toBeInTheDocument();
+    // The bell opens its box (round 11, T1); the full page is one link away.
+    await user.click(await within(screen.getByRole('banner')).findByRole('button', { name: /^Thông báo/ }));
+    const box = await screen.findByRole('dialog', { name: 'Thông báo' });
+    expect(await within(box).findByText('[Grafana] CPU cao')).toBeInTheDocument();
+    await user.click(within(box).getByRole('link', { name: 'Mở trang Thông báo' }));
+    expect(screen.queryByRole('dialog', { name: 'Thông báo' })).toBeNull();
+    expect(await screen.findByRole('button', { name: '[Grafana] CPU cao' })).toBeInTheDocument();
     expect(screen.getByText('Dữ liệu bên ngoài, chưa kiểm chứng')).toBeInTheDocument();
-    expect(screen.getByText(/không hỗ trợ thông báo đẩy/)).toBeInTheDocument();
     api.queue('PATCH /api/inbox/7', jsonResponse(200, { ...ITEM, read: true }));
-    await user.click(screen.getByRole('button', { name: 'Đã đọc' }));
+    await user.click(screen.getByRole('button', { name: 'Đã đọc: [Grafana] CPU cao' }));
     await waitFor(() => expect(callsTo('PATCH /api/inbox/7')).toHaveLength(1));
     expect(bodyOf(callsTo('PATCH /api/inbox/7')[0] as number)).toEqual({ read: true });
     const init = api.fn.mock.calls[callsTo('PATCH /api/inbox/7')[0] as number]?.[1];
