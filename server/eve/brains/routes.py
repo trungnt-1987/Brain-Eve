@@ -23,7 +23,13 @@ from eve.auth.routes import SessionDep
 from eve.brains import folders, sealed
 from eve.brains.manager import BrainTies
 from eve.brains.registry import LABEL_MAX, BrainInfo, DefaultBrainError
-from eve.brains.transfer import CHUNK, ExportJob, ImportJob, UploadTooLargeError
+from eve.brains.transfer import (
+    CHUNK,
+    ExportJob,
+    ImportJob,
+    TransferNotFoundError,
+    UploadTooLargeError,
+)
 from eve.state import CoreState, get_core
 
 router = APIRouter(prefix="/api/brains", tags=["brains"])
@@ -312,7 +318,8 @@ def export_status(job_id: JobId, core: CoreDep, _: SessionDep) -> ExportOut:
 def export_file(job_id: JobId, core: CoreDep, session: SessionDep) -> FileResponse:
     """Download a ready export. It is deleted 30 minutes after it was made."""
     job = core.transfers.export_file(job_id)
-    assert job.path is not None  # noqa: S101  # export_file checks it
+    if job.path is None:  # pragma: no cover - export_file checks it
+        raise TransferNotFoundError("this export is gone; start it again")
     core.audit.for_brain(job.brain_id).record(
         "brain.export_download", "success", actor=session.username, target=job.kind
     )
