@@ -10,7 +10,7 @@ import { setBrain, setCsrfToken } from '../api';
 import { type BrainInfo } from '../brains/api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
-import { BRAIN, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
+import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
 import { setTheme } from '../ui/theme';
 import { AppShell } from './AppShell';
 
@@ -311,7 +311,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Sáng' }));
     expect(document.documentElement.dataset.theme).toBe('light');
-    await user.click(screen.getByRole('radio', { name: 'Theo hệ thống' }));
+    await user.click(screen.getByRole('radio', { name: 'Hệ thống' }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
@@ -388,6 +388,30 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
     expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();
+  });
+
+  it('creates a reminder in the time zone chosen in Settings › Display (M9.2)', async () => {
+    api.queue('GET /api/auth/display', jsonResponse(200, { ...DISPLAY_DEFAULTS, timezone: 'Europe/Berlin' }));
+    const user = userEvent.setup();
+    renderShell('/reminders');
+    expect(await screen.findByText('Múi giờ: Europe/Berlin')).toBeInTheDocument();
+    const [jobName] = screen.getAllByLabelText('Tên') as [HTMLElement];
+    await user.type(jobName, 'Họp tuần');
+    await user.selectOptions(screen.getByLabelText('Kiểu lịch'), 'cron');
+    await user.type(screen.getByLabelText('Nội dung'), 'Chuẩn bị');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await waitFor(() => expect(callsTo('POST /api/jobs')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toMatchObject({
+      schedule: { kind: 'cron', cron: '0 8 * * 1-5', timezone: 'Europe/Berlin' },
+    });
+  });
+
+  it('paints the account palette in the shell and drops it on sign-out', async () => {
+    api.queue('GET /api/auth/display', jsonResponse(200, { ...DISPLAY_DEFAULTS, palette: 'violet' }));
+    const view = renderShell();
+    await waitFor(() => expect(document.documentElement.dataset.palette).toBe('violet'));
+    view.unmount();
+    expect(document.documentElement.dataset.palette).toBeUndefined();
   });
 
   it('shows a Vietnamese message when a reminder time is in the past (N-2)', async () => {

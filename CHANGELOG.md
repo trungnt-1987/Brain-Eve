@@ -7,6 +7,17 @@
 
 ### Tính năng
 
+- Cài đặt › Hiển thị làm lại (M9.2): mỗi mục một hàng, chia nhóm "Giao diện" và "Ngôn ngữ và khu
+  vực", đổi là áp dụng ngay và hiện "Đã lưu" (lỗi thì giữ lựa chọn cũ). Chế độ màu thêm "Theo giờ"
+  (sáng từ 06:00, tối từ 18:00, tự đặt được). Ba bảng màu mới Rừng, Hổ phách, Tím đêm bên cạnh Eve
+  Xanh, mỗi bảng có cả sáng và tối, mọi cặp chữ/nền đạt WCAG 2.1 AA; logo và màu trạng thái giữ
+  nguyên. Cỡ chữ Nhỏ/Vừa/Lớn. Định dạng ngày (4 kiểu), 12/24 giờ và múi giờ dùng chung cho mọi
+  màn hình; nhắc hẹn tạo mới lấy múi giờ đã chọn. Ngôn ngữ, ngày giờ, múi giờ và bảng màu lưu trên
+  máy chủ cho mọi thiết bị (`GET/PUT /api/auth/display`, chỉ nhận giá trị đã biết); sáng/tối, giờ
+  đổi chế độ và cỡ chữ lưu theo trình duyệt. Màn hình đăng nhập luôn dùng Eve Xanh. Migration lõi
+  `c0002_ui_prefs` (thêm cột `users.ui_prefs`, có downgrade).
+- Bảng màu Eve Xanh ở chế độ sáng: làm đậm nhẹ màu "ổn" (#17784a), "cảnh báo" (#8f5600) và xanh
+  mòng két (#077480) để chữ đạt độ tương phản 4.5:1.
 - Dự án (M10, EVE-093..098): mỗi dự án có hướng dẫn riêng, ghi nhớ riêng và tài liệu tri thức
   (PDF, Word, Excel, TXT, MD, CSV tới 20 MB, hoặc ghi chú Second Brain luôn bản mới nhất). Eve chỉ
   đưa các đoạn liên quan vào câu trả lời và ghi nguồn bên dưới; khi Eve tự ghi nhớ trong hội

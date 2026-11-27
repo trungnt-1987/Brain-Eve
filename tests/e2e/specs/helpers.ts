@@ -77,6 +77,19 @@ export async function goTo(page: Page, name: string): Promise<void> {
 export async function openEnglish(page: Page): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem('eve.lang', 'en'));
   await page.goto('/');
+  // The language is also saved for the account (M9.2) and wins over this browser's choice,
+  // so make the account English as well, the way the app does it, then load again.
+  await page.evaluate(async () => {
+    const session = (await (await fetch('/api/auth/session')).json()) as { csrf_token: string };
+    const saved = (await (await fetch('/api/auth/display')).json()) as Record<string, unknown>;
+    delete saved.server_timezone;
+    await fetch('/api/auth/display', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+      body: JSON.stringify({ ...saved, language: 'en' }),
+    });
+  });
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /i })).toBeVisible();
 }

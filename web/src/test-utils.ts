@@ -41,6 +41,17 @@ export const BRAIN: BrainInfo = {
 
 export const BRAINS: BrainList = { brains: [BRAIN], max_brains: 10 };
 
+/** ``GET /api/auth/display`` with nothing chosen yet. */
+export const DISPLAY_DEFAULTS = {
+  version: 1,
+  language: null,
+  date_format: null,
+  hour12: null,
+  timezone: null,
+  palette: null,
+  server_timezone: 'Asia/Ho_Chi_Minh',
+};
+
 /** ``/api/b/<id>/x`` and ``/ws/b/<id>/x`` as ``/api/x`` and ``/ws/x``, so routes stay short. */
 export function withoutBrainPrefix(url: string): string {
   return url.replace(/^\/(api|ws)\/b\/[a-z0-9]{8}(?=\/|\?|$)/, '/$1');
@@ -61,6 +72,12 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
       if (handler) return Promise.resolve(handler(init));
     }
     if (keys[1] === 'GET /api/brains') return Promise.resolve(jsonResponse(200, BRAINS));
+    // Display choices (M9.2): nothing saved yet, and a save is taken as sent.
+    if (keys[1] === 'GET /api/auth/display') return Promise.resolve(jsonResponse(200, DISPLAY_DEFAULTS));
+    if (keys[1] === 'PUT /api/auth/display') {
+      const sent = JSON.parse(String(init?.body ?? '{}')) as object;
+      return Promise.resolve(jsonResponse(200, { ...DISPLAY_DEFAULTS, ...sent }));
+    }
     const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
   });

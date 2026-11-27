@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { deleteInbox, type InboxItem, listInbox, patchInbox, pushTest, readAll } from './api';
 import { disablePush, enablePush, type PushState, pushState } from './push';
 import type { StreamState } from './useInboxStream';
+import { formatDateTime } from '../../ui/datetime';
 
 interface Props {
   /** Bumped by the parent for every item that arrives on the live stream. */
@@ -16,7 +17,7 @@ interface Props {
 
 /** Results of reminders, jobs and webhooks, with browser notification settings (EVE-039). */
 export function InboxPage({ liveVersion, stream, onChanged }: Props) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function InboxPage({ liveVersion, stream, onChanged }: Props) {
     }
   }
 
-  const time = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'vi' ? 'vi-VN' : 'en-GB');
+  const time = (iso: string) => formatDateTime(iso);
 
   return (
     <section className="tasks-panel">

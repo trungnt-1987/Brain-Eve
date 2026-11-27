@@ -171,7 +171,7 @@ nếu đặt `EVE_AUTO_MIGRATE=false`). Những lần khởi động sau không 
 | 5 | Chạy bản mới (máy chủ tự tách) | `docker compose up -d` | Sau vài phút `docker compose ps` báo `eve-server` là `Up (healthy)` |
 | 6 | Đọc nhật ký tách | `docker compose logs eve-server \| grep -A30 "eve.db of Eve One"` | Có `split of eve.db: split`, dòng `NEW KEY .../keys/brains/<ID>.key` và `OK` |
 | 7 | Sao lưu khoá mới ra nơi ngoại tuyến cùng `master.key` | `sudo ls -l volumes/keys volumes/keys/brains` | Có `master.key` và `brains/<ID>.key`, quyền `-rw-------` |
-| 8 | Kiểm tra phiên bản và nginx | `docker compose run --rm eve-server eve db current` rồi `docker compose exec eve-web nginx -t` | `core: c0001_core`, `<ID> Brain chính: 0012_split_core` (hoặc mới hơn); `syntax is ok` |
+| 8 | Kiểm tra phiên bản và nginx | `docker compose run --rm eve-server eve db current` rồi `docker compose exec eve-web nginx -t` | `core: c0001_core` (hoặc mới hơn), `<ID> Brain chính: 0012_split_core` (hoặc mới hơn); `syntax is ok` |
 | 9 | Đăng nhập web | Mở trang Eve | Địa chỉ có dạng `/b/<ID>/...`, ô "Chọn bộ não" hiện "Brain chính", ghi chú, trò chuyện, dự án và việc nền cũ còn đủ |
 
 Tách lỗi thì `eve-server` thoát mã 78 rồi tự khởi động lại, mỗi lần thử lại từ đầu; `eve.db` và

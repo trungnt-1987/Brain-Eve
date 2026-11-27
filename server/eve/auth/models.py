@@ -33,6 +33,8 @@ class User(Base):
     lock_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     #: Screen layout as JSON (M9 PR3), checked by ``eve.auth.layout`` on the way in.
     ui_layout: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Display choices as JSON (M9.2), checked by ``eve.auth.display`` on the way in.
+    ui_prefs: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

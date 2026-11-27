@@ -13,6 +13,7 @@ import type { Conversation, SearchHit } from '../api';
 import type { Project } from '../features/projects/api';
 import { groupChats } from './groups';
 import { type MenuAt, type RowAction, RowMenu } from './RowMenu';
+import { formatDayMonth, formatTime, sameDay } from '../ui/datetime';
 
 /** A long press on a phone opens the row menu, as a right click does with a mouse. */
 const LONG_PRESS_MS = 550;
@@ -73,18 +74,14 @@ export function ChatList({
   archivedCount = 0,
   onArchivedView,
 }: Props) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   const swallowClick = useRef(false);
   const byId = new Map(projects.map((p) => [p.id, p]));
-  const loc = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const when = (iso: string) => {
-    const d = new Date(iso);
-    return d.toDateString() === now.toDateString()
-      ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString(loc, { day: '2-digit', month: '2-digit' });
+    return sameDay(iso, now) ? formatTime(iso) : formatDayMonth(iso);
   };
   const menuChat = menu ? chats.find((c) => c.id === menu.id) : undefined;
 

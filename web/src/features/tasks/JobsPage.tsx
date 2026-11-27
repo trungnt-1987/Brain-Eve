@@ -24,11 +24,16 @@ import {
 } from './api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import { jobErrorMessage } from './errors';
+import { currentOptions, formatDateTime, usableZone } from '../../ui/datetime';
+import { displayState, useDisplay } from '../../ui/display';
 
 function useLocaleTime() {
-  const { i18n } = useTranslation();
-  return (iso: string, timeZone?: string) =>
-    new Date(iso).toLocaleString(i18n.language === 'vi' ? 'vi-VN' : 'en-GB', { timeZone });
+  useTranslation(); // re-render on a language change
+  // A job's times show in the job's own zone, in the date and clock format of Settings.
+  return (iso: string, timeZone?: string) => {
+    const options = currentOptions();
+    return formatDateTime(iso, { ...options, timeZone: usableZone(timeZone) ?? options.timeZone });
+  };
 }
 
 /** Reminders and scheduled jobs (EVE-037) plus incoming webhook management (EVE-040).
@@ -39,6 +44,7 @@ export function JobsPage({ projectId, compact = false }: { projectId?: string; c
   const projects = useProjectNames(!projectId);
   const [filter, setFilter] = useState('');
   const time = useLocaleTime();
+  const display = useDisplay();
   const [meta, setMeta] = useState<JobsMeta | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -87,8 +93,16 @@ export function JobsPage({ projectId, compact = false }: { projectId?: string; c
         : kind === 'cron'
           ? { kind, cron }
           : { kind, interval_minutes: intervalMinutes };
+    // A new job uses the time zone chosen in Settings › Display (M9.2); without one the
+    // server's EVE_TIMEZONE applies. Jobs already made keep their own zone.
+    const zone = displayState().prefs.timezone;
+    const timed = zone ? { ...schedule, timezone: zone } : schedule;
     await run(async () => {
-      await createJob(projectId ? { name, schedule, action, payload, project_id: projectId } : { name, schedule, action, payload });
+      await createJob(
+        projectId
+          ? { name, schedule: timed, action, payload, project_id: projectId }
+          : { name, schedule: timed, action, payload },
+      );
       setName('');
       setPayload('');
     });
@@ -99,7 +113,7 @@ export function JobsPage({ projectId, compact = false }: { projectId?: string; c
       <div className="tasks-toolbar">
         {!compact && <h2>{t('tasks.jobs.title')}</h2>}
         {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
-        {meta && <span className="muted">{t('tasks.jobs.timezone', { tz: meta.timezone })}</span>}
+        {meta && <span className="muted">{t('tasks.jobs.timezone', { tz: display.prefs.timezone ?? meta.timezone })}</span>}
         {meta && !meta.scheduler_running && <span className="error">{t('tasks.jobs.schedulerOff')}</span>}
       </div>
       {error && <p className="error">{t('tasks.error', { message: error })}</p>}

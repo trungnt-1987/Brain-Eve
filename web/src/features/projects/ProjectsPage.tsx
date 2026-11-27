@@ -22,7 +22,7 @@ const VIEWS: ProjectView[] = ['active', 'archived', 'trash'];
 
 /** The project cards of the current Brain, with Archived and Trash views (EVE-096, Y1). */
 export function ProjectsPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [view, setView] = useState<ProjectView>('active');
   const [loaded, setLoaded] = useState<{ view: ProjectView; rows: Project[] } | null>(null);
@@ -117,7 +117,7 @@ export function ProjectsPage() {
                 </div>
                 {p.description && <p className="proj-card-desc">{p.description}</p>}
                 <p className="proj-card-meta warn-text">
-                  {p.purge_at && t('projects.purgeOn', { when: formatDay(p.purge_at, i18n.language) })}
+                  {p.purge_at && t('projects.purgeOn', { when: formatDay(p.purge_at) })}
                 </p>
                 <div>
                   <button type="button" className="btn-soft" onClick={() => void restore(p)}>
@@ -145,7 +145,7 @@ export function ProjectsPage() {
                 <p className="proj-card-meta">
                   {t('projects.counts', { chats: p.chats, documents: p.documents })}
                   {' · '}
-                  {t('projects.updated', { when: formatDay(p.updated_at, i18n.language) })}
+                  {t('projects.updated', { when: formatDay(p.updated_at) })}
                 </p>
               </Link>
             )}

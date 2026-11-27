@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Settings › Display (M9.2).
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setCsrfToken } from '../api';
+import i18n from '../i18n';
+import { DISPLAY_DEFAULTS, jsonResponse, routedFetch } from '../test-utils';
+import { formatDate } from '../ui/datetime';
+import { loadDisplay, resetDisplay } from '../ui/display';
+import { setFontSize, setTheme } from '../ui/theme';
+import { SettingsPage } from './SettingsPage';
+
+let api: ReturnType<typeof routedFetch>;
+
+/** What the page sends: the defaults without the server's own zone. */
+const DISPLAY_DEFAULTS_SENT = {
+  version: 1,
+  language: null,
+  date_format: null,
+  hour12: null,
+  timezone: null,
+  palette: null,
+};
+
+function sent(): unknown[] {
+  return api.fn.mock.calls
+    .filter((c) => c[1]?.method === 'PUT' && String(c[0]) === '/api/auth/display')
+    .map((c) => JSON.parse(String(c[1]?.body)));
+}
+
+beforeEach(async () => {
+  api = routedFetch();
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('tok');
+  window.localStorage.clear();
+  setTheme('system');
+  setFontSize('medium');
+  resetDisplay();
+  await i18n.changeLanguage('vi');
+  await loadDisplay();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetDisplay();
+  setFontSize('medium');
+});
+
+function row(name: string): HTMLElement {
+  const group = screen.getByRole('radiogroup', { name });
+  return group.closest('.set-row') as HTMLElement;
+}
+
+describe('Settings › Display', () => {
+  it('shows both groups and says where each choice is kept', () => {
+    render(<SettingsPage />);
+    expect(screen.getByRole('heading', { name: 'Giao diện' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ngôn ngữ và khu vực' })).toBeInTheDocument();
+    expect(within(row('Chế độ màu')).getByText('Trình duyệt này')).toBeInTheDocument();
+    expect(within(row('Bảng màu')).getByText('Mọi thiết bị')).toBeInTheDocument();
+    expect(within(row('Cỡ chữ')).getByText('Trình duyệt này')).toBeInTheDocument();
+    expect(within(row('Ngôn ngữ')).getByText('Mọi thiết bị')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Eve Xanh' })).toBeChecked();
+  });
+
+  it('switches the colour mode and shows the schedule times only for "By time"', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    expect(screen.queryByLabelText('Sáng từ')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(within(row('Chế độ màu')).getByRole('status')).toHaveTextContent('Đã lưu');
+    await user.click(screen.getByRole('radio', { name: 'Theo giờ' }));
+    expect(screen.getByLabelText('Sáng từ')).toHaveValue('06:00');
+    expect(screen.getByLabelText('Tối từ')).toHaveValue('18:00');
+    expect(['light', 'dark']).toContain(document.documentElement.dataset.theme);
+    // Nothing about light/dark goes to the server.
+    expect(sent()).toEqual([]);
+  });
+
+  it('saves the palette for every device and paints it', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await user.click(screen.getByRole('radio', { name: 'Rừng' }));
+    expect(document.documentElement.dataset.palette).toBe('forest');
+    await waitFor(() => expect(within(row('Bảng màu')).getByRole('status')).toHaveTextContent('Đã lưu'));
+    expect(sent()).toEqual([{ ...DISPLAY_DEFAULTS_SENT, palette: 'forest' }]);
+    expect(window.localStorage.getItem('eve.palette')).toBe('forest');
+    await user.click(screen.getByRole('radio', { name: 'Eve Xanh' }));
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+  });
+
+  it('puts the old palette back when the server refuses', async () => {
+    api.queue('PUT /api/auth/display', jsonResponse(500, { error: { code: 'boom', message: 'x' } }));
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await user.click(screen.getByRole('radio', { name: 'Tím đêm' }));
+    await waitFor(() =>
+      expect(within(row('Bảng màu')).getByRole('status')).toHaveTextContent('Chưa lưu được, đã giữ lựa chọn cũ'),
+    );
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+    expect(screen.getByRole('radio', { name: 'Eve Xanh' })).toBeChecked();
+  });
+
+  it('changes the font size in this browser only', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await user.click(screen.getByRole('radio', { name: 'Lớn' }));
+    expect(document.documentElement.dataset.fontSize).toBe('large');
+    expect(sent()).toEqual([]);
+  });
+
+  it('saves language, date format, clock and time zone on the server', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Định dạng ngày' }), 'ymd');
+    await user.click(screen.getByRole('radio', { name: '12 giờ' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Múi giờ' }), 'Europe/Berlin');
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2]).toEqual({
+      ...DISPLAY_DEFAULTS_SENT,
+      date_format: 'ymd',
+      hour12: true,
+      timezone: 'Europe/Berlin',
+    });
+    expect(formatDate('2026-11-27T08:00:00Z')).toBe('2026-11-27');
+    // Back to the server's zone.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Múi giờ' }), '');
+    await waitFor(() => expect(sent()).toHaveLength(4));
+    expect((sent()[3] as { timezone: unknown }).timezone).toBeNull();
+    expect(screen.getByRole('option', { name: /Mặc định của máy chủ \(UTC\+07:00\) Asia\/Ho Chi Minh/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'English' }));
+    expect(await screen.findByRole('heading', { name: 'Language and region' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('eve.lang')).toBe('en');
+  });
+
+  it('applies the choices saved on another device', async () => {
+    api.queue(
+      'GET /api/auth/display',
+      jsonResponse(200, { ...DISPLAY_DEFAULTS, palette: 'amber', language: 'en', date_format: 'dmy_dot' }),
+    );
+    await loadDisplay();
+    render(<SettingsPage />);
+    expect(document.documentElement.dataset.palette).toBe('amber');
+    expect(i18n.language).toBe('en');
+    expect(screen.getByRole('radio', { name: 'Amber' })).toBeChecked();
+    expect(formatDate('2026-11-27T08:00:00Z')).toBe('27.11.2026');
+  });
+});
+

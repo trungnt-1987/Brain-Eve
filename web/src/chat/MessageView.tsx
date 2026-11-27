@@ -19,6 +19,7 @@ import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter } from './MessageFooter';
+import { formatTime } from '../ui/datetime';
 
 export interface LiveTool {
   id: string;
@@ -54,14 +55,14 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, locale, busy, onEdit, onSaveNote }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const mine = message.role === 'user';
-  const time = new Date(message.created_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const time = formatTime(message.created_at);
 
   useEffect(() => {
     if (editing !== null) box.current?.focus();

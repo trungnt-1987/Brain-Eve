@@ -55,6 +55,7 @@ import {
   todoItems,
 } from '../overview/data';
 import '../overview/overview.css';
+import { formatLongDate, formatTime } from '../ui/datetime';
 
 /** How often the cards refresh by themselves (background requests). */
 const REFRESH_MS = 60_000;
@@ -212,7 +213,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   const next = data.jobs ? nextBackgroundRun(data.jobs, now) : null;
   const backgroundCount = (data.jobs ?? []).filter((j) => j.enabled && j.action === 'prompt').length;
-  const time = (date: Date) => date.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+  const time = (date: Date) => formatTime(date);
 
   return (
     <div className="page overview">
@@ -220,7 +221,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         <div>
           <h2>{t(`overview.greet.${greetingKey(now.getHours())}`, { name: displayName(session.username) })}</h2>
           <p className="muted">
-            {now.toLocaleDateString(loc, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}
+            {formatLongDate(now)}
           </p>
         </div>
         <div className="ov-tools">

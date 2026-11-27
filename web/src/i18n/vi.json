@@ -467,7 +467,8 @@
     "themes": {
       "light": "Sáng",
       "dark": "Tối",
-      "system": "Theo hệ thống"
+      "system": "Hệ thống",
+      "schedule": "Theo giờ"
     },
     "languages": {
       "vi": "Tiếng Việt",
@@ -594,7 +595,74 @@
   },
   "settings": {
     "display": "Hiển thị",
-    "browserOnly": "Giao diện và ngôn ngữ được lưu trên trình duyệt này."
+    "groups": {
+      "look": "Giao diện",
+      "region": "Ngôn ngữ và khu vực"
+    },
+    "where": {
+      "browser": "Trình duyệt này",
+      "server": "Mọi thiết bị"
+    },
+    "saved": "Đã lưu",
+    "saveFailed": "Chưa lưu được, đã giữ lựa chọn cũ. Anh thử lại sau.",
+    "theme": {
+      "label": "Chế độ màu",
+      "hint": {
+        "light": "Luôn sáng.",
+        "dark": "Luôn tối.",
+        "system": "Tự đổi theo cài đặt sáng/tối của máy.",
+        "schedule": "Sáng ban ngày, tối ban đêm theo giờ anh đặt."
+      },
+      "lightFrom": "Sáng từ",
+      "darkFrom": "Tối từ"
+    },
+    "palette": {
+      "label": "Bảng màu",
+      "hint": "Áp dụng cho mọi màn hình, cả chế độ sáng và tối. Logo và màu trạng thái không đổi.",
+      "names": {
+        "eve": "Eve Xanh",
+        "forest": "Rừng",
+        "amber": "Hổ phách",
+        "violet": "Tím đêm"
+      }
+    },
+    "font": {
+      "label": "Cỡ chữ",
+      "hint": "Áp dụng cho toàn bộ giao diện.",
+      "sizes": {
+        "small": "Nhỏ",
+        "medium": "Vừa",
+        "large": "Lớn"
+      }
+    },
+    "language": {
+      "label": "Ngôn ngữ",
+      "hint": "Ngôn ngữ của giao diện trên mọi thiết bị."
+    },
+    "date": {
+      "label": "Định dạng ngày",
+      "example": "Ví dụ: {{when}}",
+      "formats": {
+        "dmy": "ngày/tháng/năm",
+        "ymd": "năm-tháng-ngày",
+        "mdy": "tháng/ngày/năm",
+        "dmy_dot": "ngày.tháng.năm"
+      }
+    },
+    "clock": {
+      "label": "Định dạng giờ",
+      "h24": "24 giờ",
+      "h12": "12 giờ"
+    },
+    "zone": {
+      "label": "Múi giờ",
+      "now": "Bây giờ ở đó: {{when}}",
+      "hint": "Dùng để hiện ngày giờ và cho nhắc hẹn tạo mới. Nhắc hẹn đã tạo giữ múi giờ riêng.",
+      "server": "Mặc định của máy chủ {{zone}}",
+      "serverUnknown": "Mặc định của máy chủ",
+      "common": "Hay dùng",
+      "all": "Tất cả múi giờ"
+    }
   },
   "sub": {
     "chat": "Trò chuyện với Eve, lịch sử hội thoại",
