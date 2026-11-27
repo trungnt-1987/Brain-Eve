@@ -634,6 +634,6 @@ def test_notify_owner_only_reaches_paired_channels(state: AppState) -> None:
             session.add(ChannelState(id=cid, enabled=True, path_token=f"t{i}",
                                      owner_ref="42" if i == 0 else None))  # fmt: skip
     for adapter in channels.adapters.values():
-        adapter.available = True  # type: ignore[misc]
+        adapter.available = True
     assert asyncio.run(channels.notify_owner("Nhắc việc: x")) == 1
     assert delivered == [(ids[0], "42", "Nhắc việc: x")]

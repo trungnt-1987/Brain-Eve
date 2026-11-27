@@ -9,6 +9,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -189,7 +190,7 @@ def test_upcoming_far_ahead_is_empty_and_counts_stay_the_same(state: AppState) -
     jobs = state.jobs.jobs
     every_minute = Schedule.build("cron", timezone="UTC", cron="* * * * *")
     jobs.create("Phút", every_minute, JobAction.REMIND, "x")
-    tz = jobs_service.ZoneInfo("UTC")
+    tz = ZoneInfo("UTC")
     far = datetime(9999, 12, 30, tzinfo=UTC)
     assert jobs.upcoming(far, far + timedelta(days=1), tz) == []
     start = datetime.now(UTC) + timedelta(days=1)
@@ -204,7 +205,8 @@ def test_stored_subtasks_of_any_shape_do_not_break_the_board(state: AppState) ->
     with state.db.session() as session:
         row = session.get(KanbanCard, card.id)
         assert row is not None
-        row.subtasks = ["abc", {"id": 5, "text": None, "done": "có"}, 7]
+        stored: Any = ["abc", {"id": 5, "text": None, "done": "có"}, 7]  # as a file may hold
+        row.subtasks = stored
     [seen] = [c for cards in kanban.board().values() for c in cards]
     assert seen.subtasks == [{"id": "5", "text": "", "done": True}]
 
