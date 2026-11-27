@@ -5,6 +5,9 @@ import { expect, test } from '@playwright/test';
 import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
 test('second brain: graph, new note, autosave, wiki link, search, history, ask Eve, list, delete', async ({ page }) => {
+  // A long walk through the whole screen with the 3D graph: a slow CI runner needs more than
+  // the default 30 s (27/11/2026, run on eve-dev stopped at the last step after 31.8 s).
+  test.setTimeout(90_000);
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Second Brain');
