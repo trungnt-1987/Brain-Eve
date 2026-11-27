@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from typing import Any
 
 import httpx
 import pytest
@@ -39,7 +40,7 @@ def code(secret: str, step: int = 1) -> str:
     return totp.current_code(secret, time.time() + 30 * step)
 
 
-def err(response: httpx.Response) -> str:
+def err(response: Any) -> str:  # httpx or httpx2, as the TestClient gives it
     return str(response.json()["error"]["code"])
 
 
