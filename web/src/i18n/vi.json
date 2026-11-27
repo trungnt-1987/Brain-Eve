@@ -1031,7 +1031,11 @@
       "stats": "{{notes}} ghi chú · {{links}} liên kết",
       "zoomIn": "Phóng to",
       "zoomOut": "Thu nhỏ",
-      "fit": "Vừa khung"
+      "fit": "Vừa khung",
+      "mode": "Kiểu đồ thị",
+      "mode3d": "Quả cầu 3D",
+      "mode2d": "Phẳng 2D",
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
     },
     "groups": {
       "label": "Lọc theo nhóm",

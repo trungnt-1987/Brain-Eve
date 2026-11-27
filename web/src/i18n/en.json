@@ -1031,7 +1031,11 @@
       "stats": "{{notes}} notes · {{links}} links",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "fit": "Fit to view"
+      "fit": "Fit to view",
+      "mode": "Graph style",
+      "mode3d": "3D sphere",
+      "mode2d": "Flat 2D",
+      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown"
     },
     "groups": {
       "label": "Filter by group",

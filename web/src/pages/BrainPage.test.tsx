@@ -138,6 +138,20 @@ describe('BrainPage', () => {
     expect(JSON.parse(localStorage.getItem('eve.brain.groups') ?? '[]')).toEqual(['notes', 'memory', 'skills']);
   });
 
+  it('shows the flat graph when the browser has no WebGL and remembers the chosen style', async () => {
+    renderPage();
+    await screen.findByRole('img', { name: /2 ghi chú/ });
+    // The test DOM has no WebGL: the 3D button says why it is off, the 2D graph shows.
+    const sphere = screen.getByRole('button', { name: 'Quả cầu 3D' });
+    expect(sphere).toBeDisabled();
+    expect(sphere).toHaveAttribute('title', expect.stringContaining('WebGL'));
+    const flat = screen.getByRole('button', { name: 'Phẳng 2D' });
+    expect(flat).toHaveAttribute('aria-pressed', 'true');
+    const user = userEvent.setup();
+    await user.click(flat);
+    expect(localStorage.getItem('eve.brain.graphMode')).toBe('"2d"');
+  });
+
   it('lists the notes in a sortable table and opens one from the address', async () => {
     renderPage(`/brain?note=${encodeURIComponent(B.path)}`);
     expect(await screen.findByRole('heading', { name: 'Kiểm tra hằng tuần' })).toBeInTheDocument();

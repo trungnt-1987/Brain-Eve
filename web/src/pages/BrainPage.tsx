@@ -25,6 +25,7 @@ import {
 } from '../brainApi';
 import type { WikiLinks } from '../chat/Markdown';
 import { GraphCanvas, type GraphCanvasHandle, type GraphNodeView } from '../notes/GraphCanvas';
+import { GraphSphere } from '../notes/GraphSphere';
 import { GraphSearch, type GraphSearchHandle, type ResultRow } from '../notes/GraphSearch';
 import { categoryColors, categoryOf, groupOf, type GroupId, loadShown, saveShown } from '../notes/groups';
 import { computeLayout, loadPositions, type Pos, savePositions } from '../notes/layout';
@@ -34,12 +35,16 @@ import { type ListRow, NoteList } from '../notes/NoteList';
 import { type NoteMode, NotePanel } from '../notes/NotePanel';
 import { foldersOf } from '../notes/paths';
 import { matches, parseQuery, rank } from '../notes/search';
+import { markWebglUnavailable, webglAvailable } from '../notes/sphereGl';
 import { LinkResolver } from '../notes/wikilinks';
 import '../notes/notes.css';
 
 type View = 'graph' | 'list';
+/** The graph as a turning sphere or flat (27/11/2026: both, with a switch). */
+type GraphMode = '3d' | '2d';
 
 const VIEW_KEY = 'eve.brain.view';
+const MODE_KEY = 'eve.brain.graphMode';
 const PANEL_KEY = 'eve.brain.panel';
 const PANEL_MIN = 300;
 const PANEL_MAX = 680;
@@ -106,6 +111,12 @@ export function BrainPage() {
   const [view, setView] = useState<View>(
     () => readStored<View>(VIEW_KEY, (v) => (v === 'graph' || v === 'list' ? v : null)) ?? (narrow ? 'list' : 'graph'),
   );
+  const [graphMode, setGraphMode] = useState<GraphMode>(
+    () => readStored<GraphMode>(MODE_KEY, (v) => (v === '3d' || v === '2d' ? v : null)) ?? '3d',
+  );
+  // No WebGL (or it stopped): the flat graph, and the 3D button says why it is off.
+  const [can3d, setCan3d] = useState(webglAvailable);
+  const sphere = graphMode === '3d' && can3d;
   const [shown, setShown] = useState<Set<GroupId>>(loadShown);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -404,6 +415,16 @@ export function BrainPage() {
     store(VIEW_KEY, next);
   }
 
+  function changeMode(next: GraphMode) {
+    setGraphMode(next);
+    store(MODE_KEY, next);
+  }
+
+  const lose3d = useCallback(() => {
+    markWebglUnavailable();
+    setCan3d(false);
+  }, []);
+
   function toggleGroup(group: GroupId) {
     setShown((old) => {
       const next = new Set(old);
@@ -549,18 +570,56 @@ export function BrainPage() {
         )}
         {view === 'graph' ? (
           <div className="sb-graph">
-            <GraphCanvas
-              ref={canvas}
-              nodes={nodes}
-              links={links}
-              positions={positions}
-              selected={note?.path ?? null}
-              matches={lit}
-              label={t('sb.graph.label', { notes: realNodes, links: links.length })}
-              onSelect={select}
-              onMoved={remember}
-            />
+            {sphere ? (
+              <GraphSphere
+                ref={canvas}
+                nodes={nodes}
+                links={links}
+                positions={positions}
+                selected={note?.path ?? null}
+                matches={lit}
+                label={t('sb.graph.label', { notes: realNodes, links: links.length })}
+                onSelect={select}
+                onMoved={remember}
+                onUnavailable={lose3d}
+              />
+            ) : (
+              <GraphCanvas
+                ref={canvas}
+                nodes={nodes}
+                links={links}
+                positions={positions}
+                selected={note?.path ?? null}
+                matches={lit}
+                label={t('sb.graph.label', { notes: realNodes, links: links.length })}
+                onSelect={select}
+                onMoved={remember}
+              />
+            )}
             <div className="sb-controls">
+              <span className="sb-mode" role="group" aria-label={t('sb.graph.mode')}>
+                <button
+                  type="button"
+                  className="sb-ctl"
+                  aria-pressed={sphere}
+                  aria-label={t('sb.graph.mode3d')}
+                  title={can3d ? t('sb.graph.mode3d') : t('sb.graph.no3d')}
+                  disabled={!can3d}
+                  onClick={() => changeMode('3d')}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  className="sb-ctl"
+                  aria-pressed={!sphere}
+                  aria-label={t('sb.graph.mode2d')}
+                  title={t('sb.graph.mode2d')}
+                  onClick={() => changeMode('2d')}
+                >
+                  2D
+                </button>
+              </span>
               <button type="button" className="sb-ctl" aria-label={t('sb.graph.zoomIn')} title={t('sb.graph.zoomIn')} onClick={() => canvas.current?.zoom(1.25)}>
                 <Plus aria-hidden="true" />
               </button>

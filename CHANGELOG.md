@@ -9,7 +9,11 @@
 
 - Màn hình Second Brain làm lại (M9 PR5, câu hỏi vòng 9): **đồ thị lớn** vẽ bằng canvas, bố cục
   tính bằng `d3-force` (ISC), chỉ chạy cho nút mới và có giới hạn thời gian nên Second Brain lớn
-  không làm đứng trang; mỗi nút tô theo thư mục cha gần nhất
+  không làm đứng trang. Đồ thị có **hai kiểu, nút chuyển 3D/2D** (27/11, theo hiệu ứng quả cầu +
+  logo lưới điểm Eve One v2.0.0 của chủ dự án): 3D là quả cầu WebGL, ghi chú là chấm sáng trên mặt
+  cầu bụi điểm, hai vòng quỹ đạo, logo E-Core ở lõi; kéo để xoay, mở ghi chú thì quay ghi chú ra
+  trước, chấm sáng chạy dọc liên kết; 2D phẳng cùng phong cách. Máy không có WebGL (hoặc WebGL
+  dừng) tự dùng 2D; bật "Giảm chuyển động" thì không có gì tự chuyển động; mỗi nút tô theo thư mục cha gần nhất
   (9 màu cố định, đủ tương phản ở mọi bảng màu sáng và tối); liên kết `[[...]]` tới ghi chú chưa
   có hiện nút rỗng nét đứt, bấm vào thì hỏi tạo ghi chú tên đó; vị trí các nút nhớ trong trình
   duyệt; nút lọc theo nhóm (mặc định chỉ Ghi chú và Eve đã học, lựa chọn được nhớ). **Ô tìm** lọc

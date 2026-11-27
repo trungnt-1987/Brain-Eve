@@ -9,6 +9,17 @@ test('second brain: graph, new note, autosave, wiki link, search, history, ask E
   await openEnglish(page);
   await goTo(page, 'Second Brain');
   await expect(page.getByRole('img', { name: /^Second Brain graph: \d+ notes/ })).toBeVisible();
+  // Two graph styles (27/11/2026): the 3D sphere where WebGL runs, the flat one always.
+  const flat = page.getByRole('button', { name: 'Flat 2D' });
+  await flat.click();
+  await expect(flat).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('img', { name: /^Second Brain graph: \d+ notes/ })).toBeVisible();
+  const sphere = page.getByRole('button', { name: '3D sphere' });
+  if (await sphere.isEnabled()) {
+    await sphere.click();
+    await expect(sphere).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('img', { name: /^Second Brain graph: \d+ notes/ })).toBeVisible();
+  }
 
   // New note: ASCII file name, title kept (round 9, N5).
   await page.getByRole('button', { name: 'New note' }).click();

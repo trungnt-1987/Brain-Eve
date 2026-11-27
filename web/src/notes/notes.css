@@ -175,8 +175,40 @@
 .sb-seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; }
 
 /* ---- graph ---- */
-.sb-graph { position: relative; flex: 1; min-height: 0; }
+/* Sphere colours, from the owner's Eve One sphere effect v2.0.0 (approved 27/11/2026): dust,
+   orbit rings, logo, running light. Like the logo they stay the brand blues in every palette. */
+.sb-graph {
+  --fx-c0: #1d5fa8;
+  --fx-c1: #0e6fd8;
+  --fx-c2: #0b3a75;
+  --fx-c3: #0a93f0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: radial-gradient(ellipse 62% 58% at 50% 56%, var(--brand-soft), transparent 78%);
+}
+:root[data-theme='dark'] .sb-graph {
+  --fx-c0: #2aa8f5;
+  --fx-c1: #35ddf5;
+  --fx-c2: #e8fbff;
+  --fx-c3: #35ddf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .sb-graph {
+    --fx-c0: #2aa8f5;
+    --fx-c1: #35ddf5;
+    --fx-c2: #e8fbff;
+    --fx-c3: #35ddf5;
+  }
+}
 .sb-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.sb-labels { pointer-events: none; }
+/* 3D / 2D switch, on top of the zoom buttons. */
+.sb-mode { display: grid; gap: 2px; margin-bottom: 4px; }
+.sb-mode .sb-ctl { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; }
+.sb-mode .sb-ctl[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
+.sb-ctl:disabled { opacity: 0.5; cursor: not-allowed; }
+.sb-ctl:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .sb-controls { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: grid; gap: 6px; }
 .sb-ctl {
   display: inline-grid;
