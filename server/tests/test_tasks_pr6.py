@@ -340,11 +340,14 @@ def test_stop_a_run_under_way(state: AppState) -> None:
 
     async def scenario() -> None:
         run = asyncio.create_task(state.jobs.jobs.run_job(job.id))
-        for _ in range(100):
-            await asyncio.sleep(0.02)
-            if state.jobs.jobs.get(job.id).running:
+        # Wait for the card itself: the job counts as running a moment before the prompt is
+        # built and the card says so, and a slow CI runner shows that gap.
+        for _ in range(500):
+            await asyncio.sleep(0.01)
+            if kanban.get(card.id).eve_state == EveState.RUNNING.value:
                 break
         assert kanban.get(card.id).eve_state == EveState.RUNNING.value
+        assert state.jobs.jobs.get(job.id).running
         with pytest.raises(ConflictError):
             tasks.delegate(card.id, at_due=False, actor="trung")
         with pytest.raises(JobBusyError):
