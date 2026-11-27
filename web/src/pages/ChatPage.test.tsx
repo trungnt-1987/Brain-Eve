@@ -514,6 +514,64 @@ describe('ChatPage', () => {
     expect(within(side).getByText('tự học')).toBeInTheDocument();
   });
 
+  it('attaches a note from the Second Brain to the first question of a new chat', async () => {
+    fetchApi.queue(
+      'GET /api/brain/notes/notes/mang/vlan.md',
+      jsonResponse(200, { path: 'notes/mang/vlan.md', title: 'VLAN kế toán', folder: 'notes', tags: [] }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/chat?note=notes%2Fmang%2Fvlan.md']}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
+    const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
+    expect(within(side).getByRole('heading', { name: 'Ghi chú anh gắn' })).toBeInTheDocument();
+    expect(within(side).getByRole('link', { name: 'VLAN kế toán' })).toHaveAttribute(
+      'href',
+      '/brain?note=notes%2Fmang%2Fvlan.md',
+    );
+    // The box stays empty for the owner to type the question.
+    const box = screen.getByLabelText(/Nhập tin nhắn/);
+    expect(box).toHaveValue('');
+    const user = userEvent.setup();
+    await user.type(box, 'Tóm tắt giúp anh{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp anh', note: 'notes/mang/vlan.md' });
+    expect(screen.queryByText('Hỏi về ghi chú: VLAN kế toán')).not.toBeInTheDocument();
+  });
+
+  it('drops the attached note when the owner removes it', async () => {
+    fetchApi.queue(
+      'GET /api/brain/notes/notes/a.md',
+      jsonResponse(200, { path: 'notes/a.md', title: 'A', folder: 'notes', tags: [] }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/chat?note=notes%2Fa.md']}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Bỏ ghi chú khỏi câu hỏi' }));
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Chào{Enter}');
+    expect(ws.sent.at(-1)).not.toHaveProperty('note');
+  });
+
+  it('says so when the note to attach is gone', async () => {
+    render(
+      <MemoryRouter initialEntries={['/chat?note=notes%2Fkhong-co.md']}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Không mở được ghi chú cần gắn/)).toBeInTheDocument();
+    expect(screen.queryByText(/Hỏi về ghi chú/)).not.toBeInTheDocument();
+  });
+
   it('saves an answer as a note and links to it', async () => {
     const put = vi.fn((url: string, init?: RequestInit) => {
       void url;

@@ -32,17 +32,23 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
   await expect(page).toHaveURL(new RegExp(`/b/${work}/overview$`));
 
   await goTo(page, 'Second Brain');
-  await page.getByRole('textbox', { name: /New note/ }).fill('memory/e2e-only-work.md');
-  await page.getByRole('button', { name: 'Create' }).click();
-  await expect(page.locator('.note-list')).toContainText('memory/e2e-only-work.md');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('button', { name: 'New note' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New note' });
+  await dialog.getByLabel('Note name').fill('E2E only work');
+  await dialog.getByLabel('Folder').fill('memory');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('button', { name: 'E2E only work' })).toBeVisible();
 
   // Switching opens Second Brain of the other Brain, which does not see the note.
   await picker.click();
   await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /Brain chính/ }).click();
   await expect(page).toHaveURL(new RegExp(`/b/${main}/brain$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Second Brain' })).toBeVisible();
-  await expect(page.locator('.note-list')).toContainText('memory/e2e-target.md');
-  await expect(page.locator('.note-list')).not.toContainText('memory/e2e-only-work.md');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(table.getByRole('button', { name: 'E2E đích' })).toBeVisible();
+  await expect(table.getByRole('button', { name: 'E2E only work' })).toHaveCount(0);
 
   // The API agrees: the note is only under the work Brain.
   const inWork = await page.request.get(`/api/b/${work}/brain/notes`);

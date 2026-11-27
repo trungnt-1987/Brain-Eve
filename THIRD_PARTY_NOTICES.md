@@ -60,3 +60,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   or ISC, e.g. React, react-router, i18next, lucide-react, and for chat
   Markdown react-markdown, remark-gfm, rehype-highlight and their unified
   dependencies) are listed with their licenses in `web/package-lock.json`.
+  The Second Brain graph (M9 PR5, owner approval 2026-11-27) uses `d3-force`
+  3.0.1 and its dependencies `d3-dispatch`, `d3-quadtree` and `d3-timer`
+  (ISC, Mike Bostock) unmodified, only to compute node positions; drawing and
+  interaction are Eve's own code.

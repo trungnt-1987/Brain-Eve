@@ -3,7 +3,7 @@
 // The chat screen (M9 PR4, mockup v4): chats on the left in groups, the conversation in the
 // middle with Markdown answers and message actions, and on the right what Eve is using. Both
 // side columns can be resized or hidden; on a phone they open over the conversation.
-import { Archive, Check, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
+import { Archive, Check, FileText, Folder, PanelLeft, PanelRight, Pencil, Pin, PinOff, Send, Square, X } from 'lucide-react';
 import {
   type CSSProperties,
   type FormEvent,
@@ -32,7 +32,7 @@ import {
   type SearchHit,
   updateConversation,
 } from '../api';
-import { saveNote } from '../brainApi';
+import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerTools, contextTokens, DEFAULT_EFFORT, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
@@ -119,6 +119,12 @@ export function ChatPage() {
     return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
   });
   const [pending, setPending] = useState<Pending | null>(null);
+  /** A note attached from the Second Brain ("Hỏi Eve về ghi chú này", round 9 N7): it goes
+   * with the first question of a new chat and shows in the right column until then. */
+  const [attached, setAttached] = useState<ContextNote | null>(() => {
+    const path = new URLSearchParams(location.search).get('note');
+    return path && path.toLowerCase().endsWith('.md') && path.length <= 400 ? { kind: 'note', path, title: path } : null;
+  });
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -146,6 +152,27 @@ export function ChatPage() {
     }
     void navigate(location.pathname, { replace: true, state: null });
   }, [location.pathname, location.state, navigate]);
+
+  // "?note=<path>" from the Second Brain: a new chat with that note attached, the box empty.
+  // The note's title replaces the path once it is read; the address forgets the note, so a
+  // reload does not attach it again.
+  const attachedPath = attached?.title === attached?.path ? attached?.path : undefined;
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has('note')) {
+      void navigate(location.pathname, { replace: true, state: location.state });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
+  useEffect(() => {
+    if (!attachedPath) return;
+    composer.current?.focus();
+    readNote(attachedPath).then(
+      (note) => setAttached((a) => (a?.path === attachedPath ? { ...a, title: note.title || attachedPath } : a)),
+      () => {
+        setAttached((a) => (a?.path === attachedPath ? null : a));
+        setError(t('chat.note.missing'));
+      },
+    );
+  }, [attachedPath, t]);
 
   useEffect(() => {
     activeRef.current = activeId;
@@ -198,6 +225,7 @@ export function ChatPage() {
   }, []);
 
   const openChat = useCallback(async (chat: Conversation | null) => {
+    if (chat) setAttached(null);
     setActiveId(chat?.id ?? null);
     setOpened(chat);
     setError(null);
@@ -399,12 +427,14 @@ export function ChatPage() {
       replace_from: replaceFrom,
       // Only engines that take a thinking level get one (Claude engines for now).
       effort: current?.effort ? effort : undefined,
+      note: !activeId && attached ? attached.path : undefined,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
       return false;
     }
     setError(null);
+    if (!activeId) setAttached(null);
     const sentAt = new Date();
     setMessages((rows) => [
       ...(replaceFrom ? rows.filter((m) => m.id > 0 && m.id < replaceFrom) : rows),
@@ -640,7 +670,7 @@ export function ChatPage() {
   const readOnScreen = (rows: Conversation[]) =>
     rows.map((c) => (c.unread && c.id === activeId && c.id !== heldUnread ? { ...c, unread: false } : c));
   const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
-  const context = pending ? pending.context : latestContext(messages);
+  const context = pending ? pending.context : attached && !activeId ? [attached] : latestContext(messages);
   const tools = useMemo(() => toolsUsed(messages), [messages]);
   const busy = pending !== null;
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
@@ -877,6 +907,21 @@ export function ChatPage() {
         )}
 
         <form className="cx-composer" onSubmit={send}>
+          {attached && !activeId && (
+            <p className="cx-attached">
+              <FileText aria-hidden="true" />
+              <span>{t('chat.note.attached', { title: attached.title })}</span>
+              <button
+                type="button"
+                className="cx-icon"
+                onClick={() => setAttached(null)}
+                aria-label={t('chat.note.remove')}
+                title={t('chat.note.remove')}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </p>
+          )}
           <div className="cx-composer-box">
             <label className="visually-hidden" htmlFor="chat-input">
               {t('chat.input')}

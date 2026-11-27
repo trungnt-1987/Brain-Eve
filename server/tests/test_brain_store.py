@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,128 @@ def test_context_sections(store: BrainStore) -> None:
         "skills/fortigate.md",
     ]
     assert BrainContext.render([]) == ""
+
+
+# ---------------------------------------------------------- editing sessions (round 9, N1)
+def _edits(store: BrainStore, path: str) -> list[str]:
+    return [c.message for c in store.history(path, limit=50)]
+
+
+def test_autosaves_of_one_session_become_one_commit(store: BrainStore) -> None:
+    first = store.write("notes/a.md", "v0", actor="trung")
+    base = first.note.content_hash
+    one = store.write("notes/a.md", "v1", actor="trung", base_hash=base, session=True)
+    assert one.commit
+    assert not one.merged
+    two = store.write(
+        "notes/a.md", "v2", actor="trung", base_hash=one.note.content_hash, session=True
+    )
+    assert two.merged
+    assert two.commit
+    assert two.commit != one.commit
+    assert store.read("notes/a.md").body.strip() == "v2"
+    assert _edits(store, "notes/a.md") == [
+        "eve: edit notes/a.md (trung)",
+        "eve: save notes/a.md (trung)",
+    ]
+    assert store.repo.run("status", "--porcelain").strip() == ""
+
+
+def test_session_ends_after_the_window_or_another_change(
+    store: BrainStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = store.write("notes/a.md", "v0", actor="trung").note
+    note = store.write(
+        "notes/a.md", "v1", actor="trung", base_hash=note.content_hash, session=True
+    ).note
+    # Later than 10 minutes after the session started: a new entry.
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 601)
+    late = store.write("notes/a.md", "v2", actor="trung", base_hash=note.content_hash, session=True)
+    assert not late.merged
+    monkeypatch.undo()
+    # Eve (or anything else) wrote in between: the session does not reach over it.
+    store.write("memory/b.md", "x", actor="eve")
+    after = store.write(
+        "notes/a.md", "v3", actor="trung", base_hash=late.note.content_hash, session=True
+    )
+    assert not after.merged
+    # Another person (or a pushed commit) starts a new entry too.
+    other = store.write(
+        "notes/a.md", "v4", actor="khach", base_hash=after.note.content_hash, session=True
+    )
+    assert not other.merged
+    store.repo.run("update-ref", "refs/remotes/origin/main", "HEAD")
+    pushed = store.write(
+        "notes/a.md", "v5", actor="khach", base_hash=other.note.content_hash, session=True
+    )
+    assert not pushed.merged
+    assert len(_edits(store, "notes/a.md")) == 6
+
+
+def test_session_that_cancels_out_leaves_no_entry(store: BrainStore) -> None:
+    note = store.write("notes/a.md", "v0", actor="trung").note
+    one = store.write("notes/a.md", "v1", actor="trung", base_hash=note.content_hash, session=True)
+    back = store.write(
+        "notes/a.md", "v0", actor="trung", base_hash=one.note.content_hash, session=True
+    )
+    assert back.merged
+    assert back.commit is None
+    assert _edits(store, "notes/a.md") == ["eve: save notes/a.md (trung)"]
+    assert store.repo.run("status", "--porcelain").strip() == ""
+
+
+def test_only_the_login_session_that_started_it_adds_to_an_edit(store: BrainStore) -> None:
+    note = store.write("notes/a.md", "v0", actor="trung").note
+    one = store.write(
+        "notes/a.md", "v1", actor="trung", base_hash=note.content_hash, session=True,
+        session_key="s1",
+    )  # fmt: skip
+    # Same user name, another login session (another device, or a stolen cookie).
+    other = store.write(
+        "notes/a.md", "v2", actor="trung", base_hash=one.note.content_hash, session=True,
+        session_key="s2",
+    )  # fmt: skip
+    assert not other.merged
+    again = store.write(
+        "notes/a.md", "v3", actor="trung", base_hash=other.note.content_hash, session=True,
+        session_key="s2",
+    )  # fmt: skip
+    assert again.merged
+    assert len(_edits(store, "notes/a.md")) == 3
+
+
+def test_vietnamese_file_names_fold_too(store: BrainStore) -> None:
+    note = store.write("notes/mạng.md", "v0", actor="trung").note
+    one = store.write(
+        "notes/mạng.md", "v1", actor="trung", base_hash=note.content_hash, session=True
+    )
+    two = store.write(
+        "notes/mạng.md", "v2", actor="trung", base_hash=one.note.content_hash, session=True
+    )
+    assert two.merged
+
+
+def test_replaced_session_commits_and_odd_bytes(store: BrainStore) -> None:
+    note = store.write("notes/s.md", "v1", actor="o").note
+    one = store.write(
+        "notes/s.md", "mat-khau=abc", actor="o", base_hash=note.content_hash, session=True
+    )
+    two = store.write(
+        "notes/s.md", "v1 fixed", actor="o", base_hash=one.note.content_hash, session=True
+    )
+    assert two.merged
+    # The text typed and removed inside the session is not served by its old commit id.
+    with pytest.raises(NotFoundError):
+        store.read_at("notes/s.md", str(one.commit))
+    # A committed file that is not UTF-8 opens with replacement characters, like read().
+    (store.root / "notes/latin.md").write_bytes(b"caf\xe9\n")
+    sha = store.repo.commit_paths(["notes/latin.md"], "external")
+    assert "caf\ufffd" in store.read_at("notes/latin.md", str(sha)).body
+
+
+def test_create_only_refuses_an_existing_note(store: BrainStore) -> None:
+    store.write("notes/a.md", "v0", actor="trung")
+    with pytest.raises(ConflictError):
+        store.write("notes/a.md", "", {"title": "A"}, actor="trung", create_only=True)
+    assert store.write("notes/b.md", "", actor="trung", create_only=True).commit

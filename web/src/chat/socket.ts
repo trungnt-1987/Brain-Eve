@@ -76,6 +76,8 @@ export interface SendFrame {
   project_id?: string;
   /** Delete this question of the chat and everything after it first (edit a question). */
   replace_from?: number;
+  /** Vault path of a Second Brain note attached to this question (M9 PR5, N7). */
+  note?: string;
 }
 
 export function socketUrl(location: Location = window.location): string {

@@ -3,7 +3,7 @@
 // Right column of the chat screen (mockup v4): the Second Brain notes Eve is using, the tool
 // permission for the next message and the tools used in this chat (only while tool calls in chat
 // are on), and facts about the chat.
-import { BookOpen, Brain, Settings2, Sparkles, Wrench } from 'lucide-react';
+import { BookOpen, Brain, FileText, Settings2, Sparkles, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -40,6 +40,7 @@ export function ContextPanel({
   busy,
 }: Props) {
   const { t } = useTranslation();
+  const attached = context.filter((c) => c.kind === 'note');
   const memories = context.filter((c) => c.kind === 'memory');
   const skills = context.filter((c) => c.kind === 'skill');
 
@@ -56,6 +57,16 @@ export function ContextPanel({
 
   return (
     <aside className="cx-side" aria-label={t('chat.side.title')}>
+      {attached.length > 0 && (
+        <section aria-labelledby="cx-side-note">
+          <h3 id="cx-side-note">
+            <FileText aria-hidden="true" />
+            {t('chat.side.note')}
+          </h3>
+          {noteList(attached)}
+        </section>
+      )}
+
       <section aria-labelledby="cx-side-memory">
         <h3 id="cx-side-memory">
           <Brain aria-hidden="true" />

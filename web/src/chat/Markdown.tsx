@@ -23,12 +23,13 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Check, Copy, ImageOff } from 'lucide-react';
-import { type ComponentPropsWithoutRef, memo, type ReactNode, useState } from 'react';
+import { type ComponentPropsWithoutRef, memo, type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
+import { remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
 import { copyText } from './copy';
 import './markdown.css';
 
@@ -122,6 +123,16 @@ function hiddenHost(href: string, children: ReactNode): string | null {
   return textOf(children).toLowerCase().includes(host.toLowerCase()) ? null : host;
 }
 
+/** The note a ``#wiki:`` link points at, or null when the address is not valid (a note may
+ * hold any text, e.g. ``[x](#wiki:%zz)``, and must not break the screen). */
+function decodeWiki(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function SafeLink({ href, children }: ComponentPropsWithoutRef<'a'>) {
   // react-markdown already drops javascript:, data: and other unsafe schemes (href is then
   // empty). Links leave the app in a new tab without telling the site where they came from,
@@ -166,12 +177,46 @@ const COMPONENTS: Components = {
   table: Table,
 };
 
+/** How a Second Brain note shows its [[wiki links]] (only notes pass this). */
+export interface WikiLinks {
+  /** Open (or offer to create) the note a link points to. */
+  open: (target: string) => void;
+  /** True when no note has that name: the link is drawn dashed, like its node in the graph. */
+  missing: (target: string) => boolean;
+}
+
+const WIKI_REMARK = [remarkGfm, remarkWikiLinks];
+
 /** One answer rendered as Markdown. Raw HTML stays visible as text (an answer about an HTML or
  * XML config must not lose its tags) but is never turned into elements. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, wiki }: { text: string; wiki?: WikiLinks }) {
+  const components = useMemo<Components>(() => {
+    if (!wiki) return COMPONENTS;
+    function NoteLink(props: ComponentPropsWithoutRef<'a'>) {
+      const href = props.href ?? '';
+      if (!href.startsWith(WIKI_HREF)) return <SafeLink {...props} />;
+      const target = decodeWiki(href.slice(WIKI_HREF.length));
+      if (target === null) return <span>{props.children}</span>;
+      const missing = wiki?.missing(target) ?? false;
+      return (
+        <button
+          type="button"
+          className={missing ? 'md-wiki missing' : 'md-wiki'}
+          onClick={() => wiki?.open(target)}
+        >
+          {props.children}
+        </button>
+      );
+    }
+    return { ...COMPONENTS, a: NoteLink };
+  }, [wiki]);
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE as never} components={COMPONENTS}>
+      <ReactMarkdown
+        remarkPlugins={wiki ? WIKI_REMARK : REMARK}
+        rehypePlugins={REHYPE as never}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>

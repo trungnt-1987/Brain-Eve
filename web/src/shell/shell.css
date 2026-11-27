@@ -364,3 +364,7 @@
 @media (prefers-reduced-motion: reduce) {
   .side { transition: none; }
 }
+
+/* A screen that failed to draw (ScreenBoundary) */
+.screen-error { display: grid; gap: 12px; justify-items: start; max-width: 560px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r, 12px); background: var(--surface); color: var(--ink); }
+.screen-error p { margin: 0; }

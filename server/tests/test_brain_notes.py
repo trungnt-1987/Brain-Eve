@@ -54,6 +54,10 @@ def test_render_roundtrip() -> None:
     assert text == "---\ntitle: Tiêu đề\npinned: true\n---\nline\nnext\n"
     assert parse_note("a.md", text).frontmatter == {"title": "Tiêu đề", "pinned": True}
     assert render_note({}, "plain\n") == "plain\n"
+    # An empty note keeps its title and reads back with an empty body.
+    empty = render_note({"title": "Mới"}, "")
+    assert empty == "---\ntitle: Mới\n---\n"
+    assert parse_note("notes/moi.md", empty).body == ""
 
 
 def test_fold_removes_vietnamese_diacritics() -> None:

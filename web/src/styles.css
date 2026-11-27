@@ -263,35 +263,11 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
   align-items: center;
 }
 
-/* Second Brain (M4) */
-.brain button.link { flex: none; color: var(--accent); padding: 0; }
+/* Tabs and action rows (M4, still used by other screens) */
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-
-.brain-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-.brain-tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-.brain-grid { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 16px; }
-.brain-grid aside, .brain-grid article {
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0;
-}
-.note-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
-.note-list small { display: block; color: var(--muted); overflow-wrap: anywhere; }
-.brain textarea {
-  width: 100%; font: 0.95rem/1.5 ui-monospace, monospace; padding: 10px; margin-top: 8px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg);
-}
-.graph { width: 100%; height: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
-.graph .edge { stroke: var(--border); stroke-width: 1.2; }
-.graph .node { cursor: pointer; }
-.graph .node circle { fill: var(--accent); }
-.graph .node.folder-memory circle { fill: #e8590c; }
-.graph .node.folder-skills circle { fill: #2f9e44; }
-.graph .node.missing circle { fill: var(--muted); }
-.graph .node.missing { cursor: default; }
-.graph text { fill: var(--fg); font-size: 11px; }
-@media (max-width: 640px) { .brain-grid { grid-template-columns: 1fr; } }
 
 /* Self-learning (M6) */
 .learn-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
