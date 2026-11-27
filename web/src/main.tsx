@@ -12,10 +12,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
-import { applyTheme, storedTheme } from './ui/theme';
+import { applyFontSize, applyTheme, storedFontSize, storedTheme } from './ui/theme';
 
-// Apply the saved colour mode before the first paint.
+// Apply the saved colour mode and font size before the first paint. The palette waits for
+// the signed-in shell: the sign-in screen is always Eve blue (M9.2).
 applyTheme(storedTheme());
+applyFontSize(storedFontSize());
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

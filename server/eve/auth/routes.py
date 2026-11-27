@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from eve.auth.display import DisplayPrefs
 from eve.auth.layout import UiLayout
 from eve.auth.service import SessionInfo, UnlockResult
 from eve.core.db import utcnow
@@ -83,6 +84,13 @@ class TotpRequest(BaseModel):
     """A fresh TOTP code."""
 
     totp: str = Field(min_length=6, max_length=8)
+
+
+class DisplayResponse(DisplayPrefs):
+    """The saved display choices plus the server's own time zone (``EVE_TIMEZONE``),
+    which applies while no time zone is chosen."""
+
+    server_timezone: str
 
 
 class PreferencesRequest(BaseModel):
@@ -252,6 +260,21 @@ def get_layout(state: StateDep, info: SessionDep) -> UiLayout:
 def put_layout(body: UiLayout, state: StateDep, info: SessionDep) -> UiLayout:
     """Replace the saved screen layout."""
     return state.auth.set_layout(info.user_id, body)
+
+
+@router.get("/display")
+def get_display(state: StateDep, info: SessionDep) -> DisplayResponse:
+    """Language, date format, clock, time zone and palette saved for every device."""
+    prefs = state.auth.get_display(info.user_id)
+    return DisplayResponse(**prefs.model_dump(), server_timezone=state.settings.timezone)
+
+
+@router.patch("/display")
+def patch_display(body: DisplayPrefs, state: StateDep, info: SessionDep) -> DisplayResponse:
+    """Change the display choices the body names; a field left out keeps its value and a
+    field sent as null goes back to its default."""
+    prefs = state.auth.update_display(info.user_id, body)
+    return DisplayResponse(**prefs.model_dump(), server_timezone=state.settings.timezone)
 
 
 @router.put("/preferences")

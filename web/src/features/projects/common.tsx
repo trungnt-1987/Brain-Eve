@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import { ApiError } from '../../api';
+import { formatDate, formatDateTime } from '../../ui/datetime';
 
 export const PROJECT_ICONS: Record<string, LucideIcon> = {
   folder: Folder,
@@ -81,13 +82,11 @@ export function projectError(err: unknown, t: TFunction, maxBytes = 20 * 1024 * 
 }
 
 /** Local date and time in the owner's language. */
-export function formatWhen(iso: string, language: string): string {
-  return new Date(iso).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-GB', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  });
+/** Date and time in the format of Settings › Display (M9.2). */
+export function formatWhen(iso: string): string {
+  return formatDateTime(iso);
 }
 
-export function formatDay(iso: string, language: string): string {
-  return new Date(iso).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-GB');
+export function formatDay(iso: string): string {
+  return formatDate(iso);
 }

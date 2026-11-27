@@ -6,7 +6,7 @@
 // + the current screen under its title. Each screen has its own URL. On narrow screens the
 // sidebar becomes a drawer.
 import { Bell, ChevronRight, Eye, EyeOff, Lock, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
@@ -35,7 +35,8 @@ import { SettingsPage } from '../pages/SettingsPage';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 import { AccountPage } from '../pages/AccountPage';
-import { useTheme } from '../ui/theme';
+import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
+import { useIsDark, useTheme } from '../ui/theme';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
 import { type GroupId, HOME_PATH, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
@@ -43,13 +44,6 @@ import './shell.css';
 
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
 const CLOSED_GROUPS_KEY = 'eve.nav.closed';
-
-/** The mode the page shows now; "system" resolves through the OS setting. */
-function effectiveDark(theme: string): boolean {
-  if (theme === 'dark') return true;
-  if (theme === 'light') return false;
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
 
 function readCollapsed(): boolean {
   try {
@@ -87,8 +81,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const [unread, setUnread] = useState(0);
   const [liveVersion, setLiveVersion] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
-  const [theme, changeTheme] = useTheme();
-  const dark = effectiveDark(theme);
+  const [, changeTheme] = useTheme();
+  const dark = useIsDark();
+
+  // Display choices of this account (M9.2): the cached palette paints before the first frame,
+  // the server's answer follows; signing out goes back to Eve blue for the sign-in screen.
+  useLayoutEffect(() => {
+    applyPalette(cachedPalette());
+    void loadDisplay();
+    return () => resetDisplay();
+  }, []);
   const [veiled, setVeiled] = useState(false);
   const showRef = useRef<HTMLButtonElement>(null);
 
@@ -247,7 +249,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         </nav>
         <div className="side-foot">
           <div className="side-lang">
-            <LanguageSwitch />
+            <LanguageSwitch account />
           </div>
           <div className="side-meta">
             <button

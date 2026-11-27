@@ -98,7 +98,7 @@ describe('overview data', () => {
     expect(sinceText(ago(3 * 3_600_000), NOW, 'en')).toBe('3 hours ago');
     expect(sinceText(ago(86_400_000), NOW, 'en')).toBe('yesterday');
     expect(sinceText(ago(10_000), NOW, 'en')).toBe('1 minute ago');
-    expect(sinceText(ago(10 * 86_400_000), NOW, 'en')).toBe('11/16/2026');
+    expect(sinceText(ago(10 * 86_400_000), NOW, 'en')).toBe('16/11/2026' /* Settings › Display default: day/month/year */);
     expect(sinceText(ago(25 * 60_000), NOW, 'vi')).toBe('25 phút trước');
   });
 });

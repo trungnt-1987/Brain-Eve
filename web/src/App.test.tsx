@@ -8,13 +8,25 @@ import './i18n';
 import i18n from './i18n';
 import { App } from './App';
 import { setBrain } from './api';
-import { BRAIN, BRAINS, CHAT_DEFAULTS, FakeWebSocket, jsonResponse, SESSION, withoutBrainPrefix } from './test-utils';
+import {
+  BRAIN,
+  BRAINS,
+  CHAT_DEFAULTS,
+  DISPLAY_DEFAULTS,
+  FakeWebSocket,
+  jsonResponse,
+  SESSION,
+  withoutBrainPrefix,
+} from './test-utils';
 
 const fetchMock = vi.fn<typeof fetch>();
 
 // After sign-in the app loads the Brains, then the screen its data; answer those by URL.
 function fallback(key: string, init?: RequestInit): Response {
   if (key === 'GET /api/brains') return jsonResponse(200, BRAINS);
+  if (key === 'GET /api/auth/display') return jsonResponse(200, DISPLAY_DEFAULTS);
+  if (key === 'PATCH /api/auth/display')
+    return jsonResponse(200, { ...DISPLAY_DEFAULTS, ...(JSON.parse(String(init?.body)) as object) });
   const handler = CHAT_DEFAULTS[key];
   return handler ? handler(init) : jsonResponse(404, {});
 }

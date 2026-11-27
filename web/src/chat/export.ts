@@ -4,6 +4,7 @@
 // browser from the stored messages (nothing new on the server).
 import { type ChatMessage, type Conversation, listMessages } from '../api';
 import { slugify } from './groups';
+import { formatDateTime } from '../ui/datetime';
 
 const PAGE = 500;
 /** Enough for any real chat; stops a runaway loop if the server kept answering. */
@@ -37,11 +38,10 @@ export function chatMarkdown(
   chat: Pick<Conversation, 'title' | 'engine' | 'model'>,
   messages: readonly ChatMessage[],
   labels: ExportLabels,
-  locale: string,
+  _locale: string,
   now: Date,
 ): string {
-  const stamp = (iso: string | Date) =>
-    new Date(iso).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+  const stamp = (iso: string | Date) => formatDateTime(iso);
   const lines = [
     `# ${oneLine(chat.title) || labels.untitled}`,
     '',

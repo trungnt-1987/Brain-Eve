@@ -368,7 +368,7 @@ export function DocumentsPanel({
 // -- memory ----------------------------------------------------------------------------------
 
 export function MemoryPanel({ project, refresh }: { project: Project; refresh: number }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [items, setItems] = useState<ProjectMemory[]>([]);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string; hash: string } | null>(null);
@@ -477,7 +477,7 @@ export function MemoryPanel({ project, refresh }: { project: Project; refresh: n
                   <span className={`tag ${m.source === 'eve' ? 'tag-eve' : ''}`}>
                     {m.source === 'eve' ? t('projects.memory.byEve') : t('projects.memory.byOwner')}
                   </span>
-                  <span className="muted small">{formatWhen(m.created_at, i18n.language)}</span>
+                  <span className="muted small">{formatWhen(m.created_at)}</span>
                   <span className="spacer" />
                   <button
                     type="button"

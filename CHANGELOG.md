@@ -16,8 +16,19 @@
   webhook, kênh và báo vào Hộp thư kèm liên kết bật lại. **Mở thư mục** có sẵn trên máy chủ làm
   ghi chú của Brain mới, dùng tại chỗ (lịch sử git nằm ở `brains/<ID>/vault.git`, không trong
   thư mục). Tệp nhập được kiểm tra cấu trúc CSDL và đường dẫn; máy chủ MCP chạy lệnh không được
-  xuất hay nhập; Brain nhập "Toàn bộ" ở trạng thái tạm dừng (rà soát bảo mật 27/11). Biến mới `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048) và
-  `EVE_BRAIN_OPEN_ROOTS` (trống = tắt). Xem `docs/ops/van-hanh.md` mục 4.4.
+  xuất hay nhập; Brain nhập "Toàn bộ" ở trạng thái tạm dừng (rà soát bảo mật 27/11). Biến mới
+  `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048) và `EVE_BRAIN_OPEN_ROOTS` (trống = tắt). Xem `docs/ops/van-hanh.md` mục 4.4.
+- Cài đặt › Hiển thị làm lại (M9.2): mỗi mục một hàng, chia nhóm "Giao diện" và "Ngôn ngữ và khu
+  vực", đổi là áp dụng ngay và hiện "Đã lưu" (lỗi thì giữ lựa chọn cũ). Chế độ màu thêm "Theo giờ"
+  (sáng từ 06:00, tối từ 18:00, tự đặt được). Năm bảng màu mới Rừng, Hổ phách, Tím đêm, Biển sâu, Hoàng hôn bên cạnh Eve
+  Xanh, mỗi bảng có cả sáng và tối, mọi cặp chữ/nền đạt WCAG 2.1 AA; logo và màu trạng thái giữ
+  nguyên. Cỡ chữ Nhỏ/Vừa/Lớn. Định dạng ngày (4 kiểu), 12/24 giờ và múi giờ dùng chung cho mọi
+  màn hình; nhắc hẹn tạo mới lấy múi giờ đã chọn. Ngôn ngữ, ngày giờ, múi giờ và bảng màu lưu trên
+  máy chủ cho mọi thiết bị (`GET/PATCH /api/auth/display`, chỉ nhận giá trị đã biết, mỗi lần đổi chỉ gửi mục vừa đổi); sáng/tối, giờ
+  đổi chế độ và cỡ chữ lưu theo trình duyệt. Màn hình đăng nhập luôn dùng Eve Xanh. Migration lõi
+  `c0002_ui_prefs` (thêm cột `users.ui_prefs`, có downgrade).
+- Bảng màu Eve Xanh ở chế độ sáng: làm đậm nhẹ màu "ổn" (#17784a), "cảnh báo" (#8f5600) và xanh
+  mòng két (#077480) để chữ đạt độ tương phản 4.5:1.
 - Dự án (M10, EVE-093..098): mỗi dự án có hướng dẫn riêng, ghi nhớ riêng và tài liệu tri thức
   (PDF, Word, Excel, TXT, MD, CSV tới 20 MB, hoặc ghi chú Second Brain luôn bản mới nhất). Eve chỉ
   đưa các đoạn liên quan vào câu trả lời và ghi nguồn bên dưới; khi Eve tự ghi nhớ trong hội

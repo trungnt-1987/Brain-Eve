@@ -7,9 +7,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
+import { formatDate } from '../ui/datetime';
 import { listTrash, purgeBrain, restoreBrain, type TrashList } from './api';
 import { brainError } from './errors';
-import { formatDay } from './format';
 
 export interface BrainTrashProps {
   full: boolean;
@@ -23,7 +23,7 @@ export interface BrainTrashProps {
 type Status = { ok: boolean; text: string } | null;
 
 export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [trash, setTrash] = useState<TrashList | null>(null);
   const [purging, setPurging] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,8 +103,8 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
                 <b>{b.label}</b>
                 <span className="muted">
                   {t('brains.trash.when', {
-                    deleted: formatDay(b.trashed_at, i18n.language),
-                    purge: formatDay(b.purge_at, i18n.language),
+                    deleted: formatDate(b.trashed_at),
+                    purge: formatDate(b.purge_at),
                   })}
                   {b.external_folder && ` ${t('brains.trash.folderKept')}`}
                 </span>

@@ -9,6 +9,7 @@ import type { NoteSummary } from '../brainApi';
 import type { ChannelInfo } from '../features/channels/api';
 import type { Board, Job, JobsMeta } from '../features/tasks/api';
 import type { Proposal } from '../learningApi';
+import { formatDate } from '../ui/datetime';
 
 export interface OverviewData {
   jobs?: Job[];
@@ -171,7 +172,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 export function sinceText(when: Date, now: Date, locale: string): string {
   const diff = when.getTime() - now.getTime();
   if (Math.abs(diff) >= 7 * 86_400_000)
-    return when.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return formatDate(when);
   const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   for (const [unit, ms] of UNITS)
     if (Math.abs(diff) >= ms) return format.format(Math.round(diff / ms), unit);
