@@ -32,6 +32,7 @@ from eve.jobs.models import InboxItem, ScheduledJob
 from eve.learning.models import LearnedMemory
 from eve.mcp.external import ServerConfig, ServerInput
 from eve.mcp.models import McpServer, PluginState, ToolSetting
+from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
 from tests.test_brains import err, new_brain
@@ -236,6 +237,25 @@ def test_export_knowledge_and_import(api: TestClient, state: AppState) -> None:
     assert [d["name"] for d in docs] == ["ghi-chu.txt"]
     with state.core.brains.get(new_id).db.session() as session:
         assert [r.path for r in session.query(LearnedMemory)] == ["memory/so-thich.md"]
+
+
+def test_export_download_is_audited_once_with_the_address(api: TestClient, state: AppState) -> None:
+    """A download manager asks for a file many times (pieces, retries): one event for each
+    session. Events made while serving a request carry the client address (A.8.15)."""
+    src = new_brain(api, "Tải về")
+    job, data = export(api, src)
+    url = f"/api/brains/exports/{job['id']}/file"
+    piece = api.get(url, headers={"Range": "bytes=10-"})
+    assert piece.status_code == 206
+    assert piece.content == data[10:]
+    assert api.get(url).content == data
+    with state.core.db.session() as session:
+        rows = session.query(AuditEvent).filter(AuditEvent.brain_id == src).all()
+        assert [e.ip for e in rows if e.action == "brain.export_download"] == ["testclient"]
+        # Also from the Brain list and the background export, not only from the route.
+        assert {e.ip for e in rows if e.action in {"brain.create", "brain.export"}} == {
+            "testclient"
+        }
 
 
 def test_full_export_is_sealed_and_imports_switched_off(

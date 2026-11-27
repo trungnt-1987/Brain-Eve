@@ -25,14 +25,14 @@ from eve.chat.routes import router as chat_router
 from eve.core.config import Environment, Settings, get_settings
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
-from eve.core.log import configure_logging, request_id_var
+from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.mcp.routes import router as mcp_router
 from eve.projects.routes import router as projects_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
-from eve.security.web import install_web_security
+from eve.security.web import client_ip, install_web_security
 from eve.state import AppState, CoreState
 
 logger = logging.getLogger("eve.app")
@@ -82,9 +82,11 @@ def create_fastapi(core: CoreState) -> FastAPI:
     ) -> Response:
         rid = uuid.uuid4().hex[:16]
         token = request_id_var.set(rid)
+        ip = client_ip_var.set(client_ip(request.scope, settings.trusted_proxy_header))
         try:
             response = await call_next(request)
         finally:
+            client_ip_var.reset(ip)
             request_id_var.reset(token)
         response.headers["X-Request-ID"] = rid
         return response

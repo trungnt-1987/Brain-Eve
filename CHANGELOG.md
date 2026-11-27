@@ -162,6 +162,13 @@
 
 ### Bảo mật
 
+- Nhật ký kiểm toán ghi địa chỉ IP của người thao tác cho mọi sự kiện phát sinh khi máy chủ
+  xử lý một yêu cầu (tạo, đổi tên, xoá, xuất, nhập Brain...), không chỉ đăng nhập (ISO 27001
+  A.8.15). IP lấy sau bước kiểm tra proxy tin cậy, nên header `X-Real-IP` giả từ máy khác không
+  lọt vào. Tải tệp xuất ghi một sự kiện `brain.export_download` cho mỗi phiên: trình quản lý tải
+  (ví dụ IDM) hỏi tệp nhiều lần theo từng phần, trước đây sinh hàng chục dòng.
+- `tests/security/eve062-vm-check.sh` kiểm tra quyền tệp theo cấu trúc mới từ 2b-1: `core.db`,
+  mỗi `brains/<ID>/` (700), `brain.db` (600) và `keys/brains/<ID>.key` (600), thay cho `eve.db`.
 - Token kênh chỉ ghi (vòng 6, D1): API không bao giờ trả giá trị, chỉ "đã đặt" và 4 ký tự cuối
   khi giá trị dài từ 16 ký tự; đặt hoặc xoá cần mã TOTP mới. Chỉ ghi được các tên đã đăng ký,
   nên giao diện không đụng được bí mật nội bộ (ví dụ webhook secret Eve tự sinh). Giá trị có ký

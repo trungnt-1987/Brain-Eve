@@ -119,6 +119,9 @@ class ExportJob:
     size: int = 0
     error: str | None = None
     finished: float | None = None
+    #: Sessions that already fetched the file. A download manager asks for it many times
+    #: (pieces, retries), and the audit trail should show one download, not a dozen.
+    fetched_by: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -378,6 +381,14 @@ class TransferService:
         if job.state != "ready" or job.path is None or not job.path.is_file():
             raise TransferNotFoundError("the file is not ready or has expired")
         return job
+
+    def first_fetch(self, job: ExportJob, session_id: str) -> bool:
+        """True the first time this session fetches the export (one audit event each)."""
+        with self._lock:
+            if session_id in job.fetched_by:
+                return False
+            job.fetched_by.add(session_id)
+            return True
 
     # ----------------------------------------------------------------------------- import
     def start_upload(self, size: int, filename: str) -> ImportJob:
