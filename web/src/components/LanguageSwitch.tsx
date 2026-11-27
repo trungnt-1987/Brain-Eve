@@ -3,10 +3,13 @@
 import { useTranslation } from 'react-i18next';
 
 import { LANGUAGES, type Language, rememberLanguage } from '../i18n';
+import { changeDisplay } from '../ui/display';
 
 const LABELS: Record<Language, string> = { vi: 'Tiếng Việt', en: 'English' };
 
-export function LanguageSwitch() {
+/** Language picker. With ``account`` (signed in) the choice is also saved for every device
+ * (M9.2); on the sign-in screen it only lives in this browser. */
+export function LanguageSwitch({ account = false }: { account?: boolean }) {
   const { t, i18n } = useTranslation();
   return (
     <label className="lang">
@@ -16,6 +19,11 @@ export function LanguageSwitch() {
         value={i18n.language}
         onChange={(event) => {
           const lang = event.target.value as Language;
+          if (account) {
+            // Shown at once; put back if the server refuses.
+            changeDisplay({ language: lang }).catch(() => undefined);
+            return;
+          }
           rememberLanguage(lang);
           void i18n.changeLanguage(lang);
         }}

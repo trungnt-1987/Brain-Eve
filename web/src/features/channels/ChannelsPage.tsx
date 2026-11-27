@@ -56,6 +56,7 @@ import { ZaloSession } from "./ZaloSession";
 import "../mcp/connections.css";
 import "./channels.css";
 import "./i18n";
+import { formatDateTime } from "../../ui/datetime";
 
 /** Keys the owner chooses (not copied from the platform), so Eve can offer a random one. */
 const GENERATED = new Set(["verify_token"]);
@@ -94,8 +95,8 @@ function randomToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function when(value: string, language: string): string {
-  return new Date(value).toLocaleString(language === "en" ? "en-GB" : "vi-VN");
+function when(value: string): string {
+  return formatDateTime(value);
 }
 
 function statusOf(ch: ChannelInfo): string {
@@ -267,7 +268,7 @@ function ChannelPanel({
   secrets: Record<string, SecretInfo>;
   onChanged: () => Promise<void>;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -415,7 +416,7 @@ function ChannelPanel({
           ·{" "}
           {ch.last_received_at
             ? t("channels.lastAt", {
-                at: when(ch.last_received_at, i18n.language),
+                at: when(ch.last_received_at),
               })
             : t("channels.never")}
         </span>
@@ -685,7 +686,7 @@ function ChannelPanel({
                 <code className="ch-pair-code">/pair {pairing.code}</code>
                 <p className="muted conn-sub">
                   {t("channels.pairUntil", {
-                    at: when(pairing.expires_at, i18n.language),
+                    at: when(pairing.expires_at),
                   })}
                 </p>
               </div>

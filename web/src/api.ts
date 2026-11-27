@@ -227,6 +227,35 @@ export function saveLayout(overview: SavedCard[]): Promise<UiLayout> {
   return request<UiLayout>('PUT', '/api/auth/layout', { version: 1, overview });
 }
 
+// -- display choices (M9.2), one for every device ---------------------------------------------
+
+export type DateFormat = 'dmy' | 'ymd' | 'mdy' | 'dmy_dot';
+export type Palette = 'eve' | 'forest' | 'amber' | 'violet' | 'ocean' | 'dusk';
+
+/** What the server keeps; ``null`` means "the default". */
+export interface DisplayPrefs {
+  version: 1;
+  language: 'vi' | 'en' | null;
+  date_format: DateFormat | null;
+  hour12: boolean | null;
+  timezone: string | null;
+  palette: Palette | null;
+}
+
+export interface DisplayResponse extends DisplayPrefs {
+  /** EVE_TIMEZONE, used while no time zone is chosen. */
+  server_timezone: string;
+}
+
+export function getDisplay(): Promise<DisplayResponse> {
+  return request<DisplayResponse>('GET', '/api/auth/display', undefined, { background: true });
+}
+
+/** Change only the fields named; the server keeps the rest (null resets one field). */
+export function saveDisplay(change: Partial<Omit<DisplayPrefs, 'version'>>): Promise<DisplayResponse> {
+  return request<DisplayResponse>('PATCH', '/api/auth/display', change);
+}
+
 export async function logout(): Promise<void> {
   try {
     await request<undefined>('POST', '/api/auth/logout');

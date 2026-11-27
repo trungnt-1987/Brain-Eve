@@ -12,6 +12,7 @@ import { BrainsProvider } from './brains/BrainsContext';
 import { listenSession, postSession } from './auth/sessionChannel';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './shell/AppShell';
+import { forgetCachedPalette } from './ui/display';
 
 type State =
   | { kind: 'loading' }
@@ -82,6 +83,7 @@ export function App() {
     try {
       await logout();
     } finally {
+      forgetCachedPalette();
       postSession({ type: 'signed-out' });
       signedOut();
     }

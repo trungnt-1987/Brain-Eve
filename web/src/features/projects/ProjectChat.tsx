@@ -52,7 +52,7 @@ export function ProjectChat({
   onOpen: (conversationId: string | null) => void;
   onChanged: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [chats, setChats] = useState<Conversation[]>([]);
   // Messages are kept with the chat they belong to, so switching chats never shows old rows.
   const [loaded, setLoaded] = useState<{ id: string | null; rows: ChatMessage[] }>({ id: null, rows: [] });
@@ -373,7 +373,7 @@ export function ProjectChat({
             {picking.slice(0, 30).map((c) => (
               <li key={c.id}>
                 <span>{c.title || t('chat.untitled')}</span>
-                <span className="muted">{formatWhen(c.updated_at, i18n.language)}</span>
+                <span className="muted">{formatWhen(c.updated_at)}</span>
                 <button type="button" className="btn-soft" onClick={() => void moveIn(c)}>
                   {t('projects.chat.move')}
                 </button>
@@ -395,7 +395,7 @@ export function ProjectChat({
                 <button type="button" className="proj-chat-row" onClick={() => onOpen(c.id)}>
                   <MessageSquarePlus aria-hidden="true" />
                   <span className="proj-chat-row-title">{c.title || t('chat.untitled')}</span>
-                  <span className="muted">{formatWhen(c.updated_at, i18n.language)}</span>
+                  <span className="muted">{formatWhen(c.updated_at)}</span>
                 </button>
               </li>
             ))}

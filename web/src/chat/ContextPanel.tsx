@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import type { ContextNote, Conversation, EngineInfo } from '../api';
 import type { ToolUse } from './groups';
 import type { ToolMode } from './socket';
+import { formatDateTime } from '../ui/datetime';
 
 const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 
@@ -37,7 +38,6 @@ export function ContextPanel({
   engine,
   messageCount,
   busy,
-  locale,
 }: Props) {
   const { t } = useTranslation();
   const memories = context.filter((c) => c.kind === 'memory');
@@ -140,13 +140,7 @@ export function ContextPanel({
             <div>
               <dt>{t('chat.side.started')}</dt>
               <dd>
-                {new Date(chat.created_at).toLocaleString(locale, {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {formatDateTime(chat.created_at)}
               </dd>
             </div>
           </dl>

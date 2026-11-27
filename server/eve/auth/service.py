@@ -23,6 +23,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from eve.auth import display as ui_display
 from eve.auth import layout as ui_layout
 from eve.auth import passwords, totp
 from eve.auth.models import AuthSession, User
@@ -765,6 +766,27 @@ class AuthService:
                 raise AuthenticationError("not signed in")
             user.ui_layout = ui_layout.dump(layout)
         return layout
+
+    def get_display(self, user_id: int) -> ui_display.DisplayPrefs:
+        """The owner's display choices shared by every device (M9.2)."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            return ui_display.load(user.ui_prefs)
+
+    def update_display(
+        self, user_id: int, change: ui_display.DisplayPrefs
+    ) -> ui_display.DisplayPrefs:
+        """Save the fields ``change`` names and keep the rest. Not a security setting, so it
+        is not audited."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            prefs = ui_display.merge(ui_display.load(user.ui_prefs), change)
+            user.ui_prefs = ui_display.dump(prefs)
+        return prefs
 
     def logout(self, session_id: str, *, actor: str | None = None, ip: str | None = None) -> None:
         """Revoke one session."""

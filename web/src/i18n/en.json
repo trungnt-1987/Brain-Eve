@@ -467,7 +467,8 @@
     "themes": {
       "light": "Light",
       "dark": "Dark",
-      "system": "System"
+      "system": "System",
+      "schedule": "By time"
     },
     "languages": {
       "vi": "Tiếng Việt",
@@ -594,7 +595,76 @@
   },
   "settings": {
     "display": "Display",
-    "browserOnly": "Appearance and language are saved in this browser."
+    "groups": {
+      "look": "Appearance",
+      "region": "Language and region"
+    },
+    "where": {
+      "browser": "This browser",
+      "server": "All devices"
+    },
+    "saved": "Saved",
+    "saveFailed": "Not saved; the previous choice is back. Please try again later.",
+    "theme": {
+      "label": "Colour mode",
+      "hint": {
+        "light": "Always light.",
+        "dark": "Always dark.",
+        "system": "Follows this device's light/dark setting.",
+        "schedule": "Light by day, dark by night, at the times you set."
+      },
+      "lightFrom": "Light from",
+      "darkFrom": "Dark from"
+    },
+    "palette": {
+      "label": "Palette",
+      "hint": "Used on every screen, in light and dark mode. The logo and status colours stay the same.",
+      "names": {
+        "eve": "Eve Blue",
+        "forest": "Forest",
+        "amber": "Amber",
+        "violet": "Night Violet",
+        "ocean": "Deep Sea",
+        "dusk": "Dusk"
+      }
+    },
+    "font": {
+      "label": "Text size",
+      "hint": "Used across the whole interface.",
+      "sizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      }
+    },
+    "language": {
+      "label": "Language",
+      "hint": "Interface language on every device."
+    },
+    "date": {
+      "label": "Date format",
+      "example": "Example: {{when}}",
+      "formats": {
+        "dmy": "day/month/year",
+        "ymd": "year-month-day",
+        "mdy": "month/day/year",
+        "dmy_dot": "day.month.year"
+      }
+    },
+    "clock": {
+      "label": "Time format",
+      "h24": "24-hour",
+      "h12": "12-hour"
+    },
+    "zone": {
+      "label": "Time zone",
+      "now": "Time there now: {{when}}",
+      "hint": "Used to show dates and times and for new reminders. Existing reminders keep their own zone.",
+      "server": "Server: {{zone}}",
+      "serverUnknown": "Server default",
+      "common": "Common",
+      "all": "All time zones"
+    }
   },
   "sub": {
     "chat": "Talk with Eve, conversation history",
