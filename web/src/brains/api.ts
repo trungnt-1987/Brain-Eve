@@ -177,8 +177,10 @@ export async function sendFile(
         offset = err.details.received;
         continue;
       }
-      // Answers that will not change on a retry; only a lost connection or a busy server is retried.
-      if (err instanceof ApiError && err.status < 500 && err.status !== 429) throw err;
+      // Answers that will not change on a retry; only a lost connection or a busy server is
+      // retried. "transfer_busy": the server still reads the piece whose connection dropped.
+      const busy = err instanceof ApiError && (err.status === 429 || err.code === 'transfer_busy');
+      if (err instanceof ApiError && err.status < 500 && !busy) throw err;
       failures += 1;
       if (failures > 3) throw err;
       await wait(polling.retryMs * 2 ** (failures - 1));

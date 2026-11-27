@@ -106,7 +106,9 @@ màn hình để bật lại. Anh xem lại từng mục rồi mới bật.
 
 > **Lưu ý:** Lịch sử thay đổi (git) của thư mục mở tại chỗ nằm ở `data/brains/<ID>/vault.git/`,
 > không nằm trong thư mục: Eve không tạo, không đọc `.git` có sẵn trong đó (cấu hình git lạ có thể
-> chạy lệnh). Bản sao lưu của Eve có cả ghi chú trong thư mục đó và `vault.git`. Brain đang ở Thùng rác không có trong bản sao lưu
+> chạy lệnh). Bản sao lưu của Eve có cả ghi chú trong thư mục đó và `vault.git`. Nếu thư mục bị
+> thay bằng liên kết (symlink) hoặc bị chuyển đi, lần khởi động sau Eve đưa Brain đó vào **Thùng
+> rác** (nhật ký `brain.folder_refused`); khôi phục chỉ được khi thư mục về lại đúng chỗ. Brain đang ở Thùng rác không có trong bản sao lưu
 > mới (dữ liệu vẫn nằm trên đĩa tới khi bị xoá vĩnh viễn).
 
 Tệp xuất nằm tạm trong `data/.brain-io/exports/` và tự xoá sau 30 phút; phần tải lên dở dang tự

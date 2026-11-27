@@ -321,7 +321,11 @@ def export_file(job_id: JobId, core: CoreDep, session: SessionDep) -> FileRespon
     if job.path is None:  # pragma: no cover - export_file checks it
         raise TransferNotFoundError("this export is gone; start it again")
     core.audit.for_brain(job.brain_id).record(
-        "brain.export_download", "success", actor=session.username, target=job.kind
+        "brain.export_download",
+        "success",
+        actor=session.username,
+        target=job.brain_id,
+        details={"kind": job.kind},
     )
     kind = "application/zip" if job.kind == "knowledge" else "application/octet-stream"
     return FileResponse(job.path, media_type=kind, filename=job.name)

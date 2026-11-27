@@ -515,9 +515,15 @@ class TransferService:
             job.kind, job.skipped = report.kind, len(report.skipped)
             notes: dict[str, Any] = {"kind": report.kind}
             if report.kind != "notes":
-                notes["projects"] = bundle.read_document(plain, bundle.PROJECTS).get("projects")
-                notes["learned"] = bundle.read_document(plain, bundle.LEARNED).get("learned")
-                notes["mcp"] = bundle.read_document(plain, bundle.MCP_SERVERS).get("servers")
+                notes["projects"] = bundle.read_document(plain, report, bundle.PROJECTS).get(
+                    "projects"
+                )
+                notes["learned"] = bundle.read_document(plain, report, bundle.LEARNED).get(
+                    "learned"
+                )
+                notes["mcp"] = bundle.read_document(plain, report, bundle.MCP_SERVERS).get(
+                    "servers"
+                )
             staging.mkdir(mode=0o700, parents=True)
             database = staging / "brain.db" if report.kind == "full" else None
             bundle.extract(plain, report, staging / "vault", database)

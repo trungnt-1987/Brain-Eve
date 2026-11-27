@@ -329,7 +329,8 @@ def _survey(settings: Settings, layout: _Layout, report: SplitReport) -> None:
             names: list[str] = []
             if "secrets" in report.tables:
                 t = sa.table("secrets", sa.column("name"))
-                names = sorted(str(n) for n in conn.execute(sa.select(t.c.name)).scalars())
+                found: list[object] = list(conn.execute(sa.select(t.c.name)).scalars())
+                names = sorted(str(n) for n in found)
     finally:
         engine.dispose()
     report.core_secrets = [n for n in names if is_core_secret(n)]
@@ -390,7 +391,9 @@ def _move_core_rows(core: Path, copy: Path) -> list[str]:
             for table in MOVED_TO_CORE:
                 _copy_rows(conn, table)
             old = sa.table("secrets", sa.column("name"), schema="old")
-            names = [n for n in conn.execute(sa.select(old.c.name)).scalars() if is_core_secret(n)]
+            rows: list[object] = list(conn.execute(sa.select(old.c.name)).scalars())
+            stored = [str(n) for n in rows]
+            names = [n for n in stored if is_core_secret(n)]
             cols = ("name", "ciphertext", "description", "created_at", "updated_at")
             src = sa.table("secrets", *(sa.column(c) for c in cols), schema="old")
             dst = sa.table("secrets", *(sa.column(c) for c in cols), schema="main")

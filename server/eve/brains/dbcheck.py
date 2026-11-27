@@ -29,6 +29,9 @@ _STORED = re.compile(r"^[0-9a-f]{32}\.[a-z0-9]{1,5}$")
 _REVISION = re.compile(r"^[0-9a-z_]{1,64}$")
 #: Schema objects that hold code or change how a table behaves: their SQL must match exactly.
 _CODE = ("trigger", "view")
+#: Table clauses that change behaviour but show in no PRAGMA.
+_WORDS = ("collate", "generated", "without rowid", "strict", "autoincrement")
+_CHECK = re.compile(r"check\s*\((?:[^()]|\([^()]*\))*\)")
 
 
 class UnsafeDatabaseError(BadBundleError):
@@ -52,8 +55,47 @@ def _norm(sql: str | None) -> str:
     return _SPACE.sub(" ", (sql or "").strip()).lower()
 
 
+def _default(value: object) -> str | None:
+    """A column DEFAULT, spelled the same whichever Eve version wrote it."""
+    if value is None:
+        return None
+    text = _norm(str(value))
+    while text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].strip()
+    return text
+
+
+def _table(con: sqlite3.Connection, name: str, sql: str) -> object:
+    """A table by what changes how Eve's statements behave on it, not by how its SQL is
+    spelled (an older Eve may word the same table differently)."""
+    quoted = '"' + name.replace('"', '""') + '"'  # the name comes from the file
+    cols = tuple(
+        (c[1], str(c[2]).upper(), c[3], _default(c[4]), c[5], c[6])
+        for c in con.execute(f"PRAGMA table_xinfo({quoted})")
+    )
+    keys = tuple(
+        sorted(tuple(map(str, k)) for k in con.execute(f"PRAGMA foreign_key_list({quoted})"))
+    )
+    # CHECK, COLLATE, GENERATED, WITHOUT ROWID and STRICT live only in the SQL text.
+    words = tuple((w, len(re.findall(rf"\b{w}\b", sql))) for w in _WORDS)
+    checks = tuple(sorted(_norm(m) for m in _CHECK.findall(sql)))
+    return cols, keys, words, checks
+
+
+def _index(con: sqlite3.Connection, name: str, table: str, sql: str) -> object:
+    quoted = '"' + name.replace('"', '""') + '"'
+    parts = tuple(
+        (c[0], c[1], c[2], c[3], str(c[4]).upper(), c[5])
+        for c in con.execute(f"PRAGMA index_xinfo({quoted})")
+    )
+    # An index made by SQLite for a UNIQUE or PRIMARY KEY has no SQL; a partial index has WHERE.
+    where = sql.partition(" where ")[2] if sql else ""
+    return table, sql.startswith("create unique"), parts, where
+
+
 def _shape(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
-    """Every schema object: tables by their columns, code and virtual tables by their SQL."""
+    """Every schema object: tables and indexes by what they do, code and virtual tables by
+    their SQL."""
     out: dict[tuple[str, str], object] = {}
     rows = con.execute(
         "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
@@ -63,12 +105,9 @@ def _shape(con: sqlite3.Connection) -> dict[tuple[str, str], object]:
         if kind in _CODE or text.startswith("create virtual table"):
             out[(kind, name)] = text
         elif kind == "table":
-            cols = con.execute(
-                f'PRAGMA table_xinfo("{name}")'
-            ).fetchall()  # name from the file, quoted
-            out[(kind, name)] = tuple((c[1], str(c[2]).upper(), c[3], c[5], c[6]) for c in cols)
+            out[(kind, name)] = _table(con, name, text)
         else:  # index
-            out[(kind, name)] = table
+            out[(kind, name)] = _index(con, name, table, text)
     return out
 
 

@@ -29,12 +29,21 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [promptError, setPromptError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     listTrash()
-      .then(setTrash)
-      .catch(() => setTrash({ brains: [], days: 30 }));
-  }, []);
+      .then((list) => {
+        setTrash(list);
+        setLoadError(null);
+      })
+      .catch((err: unknown) => {
+        // Never "the trash is empty" when the list did not load: the owner would think the
+        // deleted Brains are gone.
+        setTrash((old) => old ?? { brains: [], days: 30 });
+        setLoadError(brainError(t, err, maxBrains));
+      });
+  }, [t, maxBrains]);
 
   useEffect(() => load(), [load, version]);
 
@@ -76,7 +85,14 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
         {t('brains.trash.title')}
       </h2>
       <p className="muted">{t('brains.trash.lead', { days: trash.days })}</p>
-      {trash.brains.length === 0 ? (
+      {loadError ? (
+        <p role="alert" className="error">
+          {t('brains.trash.loadFailed', { error: loadError })}{' '}
+          <button type="button" className="btn-soft" onClick={load}>
+            {t('overview.retry')}
+          </button>
+        </p>
+      ) : trash.brains.length === 0 ? (
         <p className="muted">{t('brains.trash.empty')}</p>
       ) : (
         <ul className="brains-rows">

@@ -264,8 +264,13 @@ Theo câu trả lời vòng 8 (X1-X5, Z1-Z4, M1-M3, 27/11):
     ghi; `delete_document` và thư mục tệp dự án tự kiểm tra lần nữa.
   - M1: thư mục mở tại chỗ dùng kho git tách riêng (`brains/<id>/vault.git`, `--git-dir` và
     `--work-tree`), git chạy với `core.fsmonitor=false` và không đọc cấu hình global. Sao lưu và
-    kiểm tra khôi phục có `vault.git`. Mở Brain kiểm tra đường dẫn thư mục chưa bị thay bằng liên
-    kết; Brain không mở được thì bỏ qua, các Brain khác vẫn chạy.
+    kiểm tra khôi phục có `vault.git`. Tệp đánh dấu `brains/<id>/opened-folder` giữ quy tắc này cả
+    khi `vault.git` bị mất (Eve tạo lịch sử mới, không quay về `.git` của thư mục). Mở Brain kiểm
+    tra đường dẫn thư mục chưa bị thay bằng liên kết; Brain không đạt thì vào Thùng rác (Brain
+    khác nhận vai mặc định nếu cần), khôi phục lỗi thì giữ nguyên ngày vào Thùng rác.
+  - Lượt rà soát mã thứ hai (27/11): so cấu trúc CSDL cả DEFAULT, khoá ngoại, CHECK, COLLATE,
+    STRICT, WITHOUT ROWID và chỉ mục (cột, UNIQUE, WHERE); zip có tên dạng `./a.md` hay `a//b.md`
+    đọc đúng.
   - M2: phần đầu tệp `.eve-brain` không được đòi chi phí scrypt cao hơn mức Eve ghi; mỗi lúc một
     lần dẫn khoá.
   - Thấp: một khoá chung cho xoá vĩnh viễn, khôi phục và mở thư mục; dọn tệp tạm không xoá thư mục

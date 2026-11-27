@@ -916,6 +916,7 @@
       "title": "Thùng rác",
       "lead": "Bộ não đã xoá nằm ở đây {{days}} ngày rồi tự xoá vĩnh viễn. Khôi phục không cần mã TOTP; bộ não trở lại ở trạng thái tạm dừng.",
       "empty": "Thùng rác trống.",
+      "loadFailed": "Chưa tải được Thùng rác: {{error}}",
       "when": "Xoá ngày {{deleted}}, xoá vĩnh viễn ngày {{purge}}.",
       "folderKept": "Thư mục ghi chú trên máy chủ được giữ.",
       "restore": "Khôi phục",

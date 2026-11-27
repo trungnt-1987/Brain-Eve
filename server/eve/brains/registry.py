@@ -308,6 +308,20 @@ class BrainRegistry:
         self._record("brain.restore", brain_id, actor)
         return info
 
+    def back_to_trash(self, before: BrainInfo) -> None:
+        """Undo a restore whose files would not open: the row as it was in the trash.
+
+        The 30-day clock keeps its first date, so a Brain that cannot open is not kept longer.
+        """
+        with self._db.session() as session:
+            row = session.get(BrainRecord, before.id)
+            if row is None or before.trashed_at is None:  # pragma: no cover - checked by caller
+                raise BrainNotFoundError("Brain not found")
+            row.trashed_at = before.trashed_at
+            row.label, row.position, row.paused = before.label, before.position, before.paused
+            row.is_default = False
+        self._record("brain.trash", before.id, "system")
+
     def forget(self, brain_id: str, *, actor: str | None, action: str = "brain.purge") -> None:
         """Remove the row of a Brain in the trash (its files are already gone)."""
         with self._db.session() as session:

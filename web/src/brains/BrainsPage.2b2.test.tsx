@@ -295,6 +295,19 @@ describe('sendFile', () => {
     await expect(sendFile(job(), blob, () => undefined)).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('waits while the server still reads a piece whose connection dropped', async () => {
+    const fn = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(jsonResponse(409, { error: { code: 'transfer_busy', message: 'x' } }))
+      .mockResolvedValueOnce(jsonResponse(200, job({ received: 10, chunk: 10 })));
+    vi.stubGlobal('fetch', fn);
+    const wait = vi.fn(() => Promise.resolve());
+    const result = await sendFile(job({ chunk: 10 }), blob, () => undefined, undefined, wait);
+    expect(result.received).toBe(10);
+    expect(wait).toHaveBeenCalledTimes(2);
+  });
+
   it('gives up after three lost tries', async () => {
     const fn = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'));
     vi.stubGlobal('fetch', fn);
@@ -347,6 +360,18 @@ describe('trash', () => {
     expect(await screen.findByText('Đã xoá vĩnh viễn "Rất cũ".')).toBeInTheDocument();
     expect(bodies('POST /api/brains/trash/old00004/purge')).toEqual([{ code: '111222' }]);
     expect(await screen.findByText('Thùng rác trống.')).toBeInTheDocument();
+  });
+
+  it('says the list did not load instead of an empty trash, and loads again', async () => {
+    api.queue('GET /api/brains/trash', jsonResponse(500, { error: { code: 'internal_error', message: 'x' } }));
+    api.queue('GET /api/brains/trash', jsonResponse(200, { brains: [TRASHED], days: 30 }));
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText(/Chưa tải được Thùng rác/)).toBeInTheDocument();
+    expect(screen.queryByText('Thùng rác trống.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Cũ', { selector: 'b' })).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa tải được Thùng rác/)).not.toBeInTheDocument();
   });
 
   it('keeps restore off while the Brains are full', async () => {

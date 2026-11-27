@@ -916,6 +916,7 @@
       "title": "Trash",
       "lead": "Deleted brains stay here for {{days}} days, then are deleted for good. Restoring needs no TOTP code; the brain comes back paused.",
       "empty": "The Trash is empty.",
+      "loadFailed": "Could not load the Trash: {{error}}",
       "when": "Deleted {{deleted}}, deleted for good on {{purge}}.",
       "folderKept": "The notes folder on the server is kept.",
       "restore": "Restore",

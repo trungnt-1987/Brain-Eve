@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from eve.auth import totp
 from eve.auth.models import User
 from eve.brains import bundle, sealed
+from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
@@ -346,6 +347,14 @@ def test_import_rules(api: TestClient, state: AppState) -> None:
     assert not (vault / "chay.exe").exists()
     assert stat.S_IMODE((vault / "Ý tưởng.md").stat().st_mode) == 0o600
 
+    # Names some zip tools write ("./", "//") are read under the name they were stored with.
+    odd = zip_of({"./Ghi chép/a.md": "# A", "Ghi chép//b.md": "# B"})
+    done = finish(api, upload(api, odd, name="odd.zip"))
+    assert done["state"] == "done", done
+    vault = state.core.brains.get(done["brain_id"]).paths.vault_dir
+    assert (vault / "a.md").read_text(encoding="utf-8") == "# A"
+    assert (vault / "b.md").is_file()
+
 
 def test_upload_pieces(api: TestClient, state: AppState) -> None:
     data = zip_of({"a.md": "# A"})
@@ -510,6 +519,44 @@ HOSTILE = {
     "folder": "UPDATE projects SET folder = '../ngoai'",
     "learned": "UPDATE learned_memories SET path = '../../ngoai.md'",
 }
+#: Same columns, other behaviour: (object, text in its SQL, replacement), written straight into
+#: the schema as a hand-made file could (review 27/11, second pass).
+EDITED = {
+    "default": (
+        "plugin_states",
+        "enabled BOOLEAN NOT NULL,",
+        "enabled BOOLEAN NOT NULL DEFAULT 1,",
+    ),
+    "check": (
+        "plugin_states",
+        "approved_sha256 VARCHAR(64),",
+        "approved_sha256 VARCHAR(64) CHECK (1),",
+    ),
+    "collate": (
+        "plugin_states",
+        "id VARCHAR(32) NOT NULL,",
+        "id VARCHAR(32) NOT NULL COLLATE NOCASE,",
+    ),
+    "cascade": ("chat_messages", "ON DELETE CASCADE", "ON DELETE SET NULL"),
+    "partial": (
+        "ix_inbox_items_created_at",
+        "ON inbox_items (created_at)",
+        "ON inbox_items (created_at) WHERE 0",
+    ),
+}
+
+
+def _edit_schema(db: Path, name: str, old: str, new: str) -> None:
+    con = sqlite3.connect(db)
+    (sql,) = con.execute("SELECT sql FROM sqlite_master WHERE name = ?", (name,)).fetchone()
+    assert old in sql, (name, sql)
+    con.execute("PRAGMA writable_schema = ON")
+    con.execute("UPDATE sqlite_master SET sql = ? WHERE name = ?", (sql.replace(old, new), name))
+    con.commit()
+    con.close()
+    con = sqlite3.connect(db)  # still a sound database: refused for its schema, not damage
+    assert con.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    con.close()
 
 
 def test_hostile_database_is_refused(
@@ -531,6 +578,14 @@ def test_hostile_database_is_refused(
                         password=PASSWORD)  # fmt: skip
         assert (name, result["state"], result["error"]) == (name, "failed", "bad_file")
         assert open_ids(api) == before
+    for name, (obj, old, new) in EDITED.items():
+        state.api_limiter.reset()
+        work = tmp_path / name
+        copy = shutil.copytree(base, work / "x")
+        _edit_schema(copy / bundle.DATABASE, obj, old, new)
+        result = finish(api, upload(api, _resealed(copy, work), name="a.eve-brain"),
+                        password=PASSWORD)  # fmt: skip
+        assert (name, result["state"], result["error"]) == (name, "failed", "bad_file")
     # The same file, untouched, imports: the check refuses only what Eve did not make.
     done = finish(api, upload(api, _resealed(base, tmp_path), name="a.eve-brain"),
                   password=PASSWORD)  # fmt: skip
@@ -605,3 +660,48 @@ def test_sealed_header_cost_is_capped(tmp_path: Path) -> None:
         with pytest.raises(sealed.SealedError, match="damaged header"):
             sealed.unseal(tmp_path / "f", tmp_path / "o", PASSWORD, max_bytes=1 << 30)
     assert base64.b64decode(header["salt"])
+
+
+def test_opened_folder_that_changed(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    roots = tmp_path / "ghi-chu"
+    (roots / "so-tay").mkdir(parents=True)
+    (roots / "so-tay" / "a.md").write_text("# A", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(roots / "so-tay")], check=True)  # noqa: S603, S607
+    state.core.settings = state.settings.model_copy(update={"brain_open_roots": [roots]})
+    made = api.post("/api/brains/folders/open", json={"root": 0, "path": "so-tay", "label": "Sổ"})
+    assert made.status_code == 201, made.text
+    brain_id = made.json()["id"]
+    outside = state.settings.brains_dir / brain_id / "vault.git"
+    registry = state.core.registry
+
+    # vault.git lost: a new history starts outside the folder, never the folder's own .git.
+    shutil.rmtree(outside)
+    again = BrainManager(state.core, AppState.build)
+    try:
+        again.open_all()
+        assert (outside / "HEAD").is_file()
+        again.get(brain_id).brain.write("b.md", "# B", actor="test")
+    finally:
+        again.close()
+    assert not any((roots / "so-tay" / ".git" / "refs" / "heads").iterdir())
+
+    # The folder replaced by a link: the Brain goes to the trash, the default moves on.
+    (roots / "so-tay").rename(roots / "khac")
+    (roots / "so-tay").symlink_to(roots / "khac")
+    registry.set_default(brain_id, actor="test")
+    later = BrainManager(state.core, AppState.build)
+    try:
+        later.open_all()
+        assert brain_id not in {i.id for i in later.infos()}
+        assert sum(1 for i in later.infos() if i.is_default) == 1
+    finally:
+        later.close()
+    trashed = registry.trashed_one(brain_id)
+    events = [(e.action, e.outcome) for e in state.core.audit.recent(20)]
+    assert ("brain.folder_refused", "denied") in events
+
+    # Restoring it fails and leaves the 30-day clock where it was.
+    assert err(api.post(f"/api/brains/trash/{brain_id}/restore")) == "folder_refused"
+    assert registry.trashed_one(brain_id).trashed_at == trashed.trashed_at

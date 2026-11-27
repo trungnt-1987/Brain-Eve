@@ -150,8 +150,10 @@ class Inspection:
     #: ``knowledge``, ``full`` (Eve files) or ``notes`` (a plain Markdown .zip).
     kind: str
     manifest: dict[str, Any]
-    #: (member name, vault-relative path, size) of every file to unpack into the vault.
+    #: (member name in the .zip, vault-relative path, size) of every file to unpack.
     vault: list[tuple[str, str, int]] = field(default_factory=list)
+    #: Canonical name -> name as stored in the .zip (``./a.md`` and ``a//b.md`` happen).
+    members: dict[str, str] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
     has_database: bool = False
     total: int = 0
@@ -199,18 +201,24 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
         if len(infos) > MAX_FILES:
             raise BadBundleError("the file holds too many entries", max=MAX_FILES)
         files: list[tuple[str, zipfile.ZipInfo]] = []
+        members: dict[str, str] = {}
+        doubles: list[str] = []
         for info in infos:
             name = _member_name(info)
             if info.is_dir() or not name or name.startswith("__MACOSX/"):
                 continue
+            if name in members:  # the same canonical name twice: keep the first
+                doubles.append(name)
+                continue
+            members[name] = info.filename
             if info.flag_bits & 0x1:
                 raise BadBundleError("password-protected .zip files are not supported")
             if info.file_size > _COPY and info.file_size > MAX_RATIO * max(info.compress_size, 1):
                 raise BadBundleError("a member is compressed too much", member=name[:200])
             files.append((name, info))
-        names = {n for n, _ in files}
+        names = set(members)
         if MANIFEST in names:
-            manifest = _read_json(zf, MANIFEST)
+            manifest = _read_json(zf, members[MANIFEST])
             kind = manifest.get("kind")
             if manifest.get("format") != FORMAT or kind not in KINDS:
                 raise BadBundleError("unknown Brain file format")
@@ -222,7 +230,7 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
         else:
             kind, manifest = "notes", {}
             prefix = _common_folder(sorted(names))
-        report = Inspection(kind=kind, manifest=manifest)
+        report = Inspection(kind=kind, manifest=manifest, members=members, skipped=doubles)
         for name, info in files:
             if kind == "full" and name == DATABASE:
                 report.has_database = True
@@ -237,7 +245,7 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
             if not allowed(rel) or len(rel) > 400:
                 report.skipped.append(name)
                 continue
-            report.vault.append((name, rel, info.file_size))
+            report.vault.append((info.filename, rel, info.file_size))
             report.total += info.file_size
         if report.total > max_bytes:
             raise BadBundleError("the unpacked Brain is larger than allowed", max=max_bytes)
@@ -249,6 +257,7 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
 
 
 def _read_json(zf: zipfile.ZipFile, name: str) -> dict[str, Any]:
+    """The JSON object stored under member ``name`` (as written in the .zip)."""
     info = zf.getinfo(name)
     if info.file_size > MAX_JSON:
         raise BadBundleError("a description file is too large", member=name)
@@ -261,14 +270,13 @@ def _read_json(zf: zipfile.ZipFile, name: str) -> dict[str, Any]:
     return value
 
 
-def read_document(path: Path, name: str) -> dict[str, Any]:
+def read_document(path: Path, report: Inspection, name: str) -> dict[str, Any]:
     """One JSON member (projects.json...), or ``{}`` when the file has none."""
+    stored = report.members.get(name)
+    if stored is None:
+        return {}
     with zipfile.ZipFile(path) as zf:
-        try:
-            zf.getinfo(name)
-        except KeyError:
-            return {}
-        return _read_json(zf, name)
+        return _read_json(zf, stored)
 
 
 def _copy(source: Any, target: Path, limit: int) -> None:
@@ -302,6 +310,6 @@ def extract(path: Path, report: Inspection, vault_dir: Path, database: Path | No
             with zf.open(name) as source:
                 _copy(source, target, size)
         if database is not None and report.has_database:
-            info = zf.getinfo(DATABASE)
+            info = zf.getinfo(report.members[DATABASE])
             with zf.open(info) as source:
                 _copy(source, database, info.file_size)

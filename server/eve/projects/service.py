@@ -1134,12 +1134,18 @@ class ProjectService:
             session.execute(delete(ProjectChunk).where(ProjectChunk.document_id == doc_id))
             session.delete(row)
         # Both values come from the database; check their shape again before touching a file
-        # (a "Toàn bộ" import is checked too, security review 27/11 H2).
+        # (a "Toàn bộ" import is checked too, security review 27/11 H2). A folder that is not
+        # safe keeps its file: the document is still gone, and the audit says so.
+        kept = False
         if stored and _STORED.match(stored):
-            (self._files_dir(folder, create=False) / stored).unlink(missing_ok=True)
+            try:
+                (self._files_dir(folder, create=False) / stored).unlink(missing_ok=True)
+            except InvalidPathError:
+                logger.warning("document file left in place", extra={"project": project_id})
+                kept = True
         self._audit.record(
             "project.document_delete", "success", actor=actor, target=project_id,
-            details={"document": doc_id},
+            details={"document": doc_id, **({"file_kept": True} if kept else {})},
         )  # fmt: skip
 
     # ------------------------------------------------------------------- context

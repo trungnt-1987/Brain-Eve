@@ -133,12 +133,15 @@ class BrainManager:
 
     def _open_one(self, info: BrainInfo) -> AppState:
         paths = self.paths(info)
-        if paths.outside_git is not None and paths.vault_dir.resolve() != paths.vault_dir:
-            # A server folder opened in place must still be the folder that was checked when
-            # it was opened: a link put in its path later would point Eve somewhere else.
-            from eve.brains.folders import FolderRefusedError
+        if paths.outside_git is not None:
+            if paths.vault_dir.resolve() != paths.vault_dir or not paths.vault_dir.is_dir():
+                # A server folder opened in place must still be the folder that was checked
+                # when it was opened: a link put in its path later would point Eve elsewhere.
+                from eve.brains.folders import FolderRefusedError
 
-            raise FolderRefusedError(f"the notes folder of Brain {info.id} has moved")
+                raise FolderRefusedError(f"the notes folder of Brain {info.id} has moved")
+            # Never the folder's own .git: a lost vault.git starts a new history instead.
+            paths.git_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         db, vault = self.prepare(paths)
         state = self._factory(self._core, paths, db, vault)
         state.init_vault()
@@ -153,6 +156,7 @@ class BrainManager:
             infos = [self._core.registry.create(DEFAULT_LABEL, actor="system")]
         from eve.brains.folders import FolderRefusedError
 
+        refused: list[BrainInfo] = []
         with self._lock:
             for info in infos:
                 if info.id not in self._open:
@@ -161,8 +165,28 @@ class BrainManager:
                     except FolderRefusedError:
                         # One Brain whose folder is not safe any more must not stop the others.
                         logger.exception("brain not opened", extra={"brain": info.id})
+                        refused.append(info)
                         continue
                 self._infos[info.id] = info
+            for info in refused:
+                self._set_aside(info)
+
+    def _set_aside(self, info: BrainInfo) -> None:
+        """Move a Brain that may not open to the trash, where the owner sees it (and its error
+        on "Khôi phục"). If it was the default, another Brain takes that place first."""
+        registry = self._core.registry
+        if info.is_default:
+            others = sorted(self._infos.values(), key=lambda i: i.position)
+            if not others:
+                made = registry.create(DEFAULT_LABEL, actor="system")
+                self._open[made.id] = self._open_one(made)
+                others = [made]
+            registry.set_default(others[0].id, actor="system")
+            self._infos[others[0].id] = registry.get(others[0].id)
+        registry.trash(info.id, actor="system")
+        self._core.audit.for_brain(info.id).record(
+            "brain.folder_refused", "denied", actor="system", target=info.id
+        )
 
     def upgrade_all(self) -> list[tuple[str, str | None]]:
         """Migrate every Brain database to head (``eve db upgrade``); return (id, revision)."""
@@ -328,13 +352,14 @@ class BrainManager:
 
     def _restore(self, brain_id: str, actor: str | None) -> tuple[BrainInfo, AppState]:
         with self._files:
+            before = self._core.registry.trashed_one(brain_id)
             info = self._core.registry.restore(brain_id, actor=actor)
             try:
                 return info, self._open_one(info)
             except Exception:
-                # The row is open again but its files will not open: back to the trash, so the
-                # owner still sees it there and the error explains why.
-                self._core.registry.trash(brain_id, actor="system")
+                # The row is open again but its files will not open: back to the trash as it
+                # was, so the owner still sees it there and the error explains why.
+                self._core.registry.back_to_trash(before)
                 raise
 
     def purge(self, brain_id: str, *, actor: str | None, action: str = "brain.purge") -> None:
@@ -408,8 +433,11 @@ class BrainManager:
                     registry.unique_label(label), actor=actor, vault_dir=str(folder)
                 )
                 # The notes' history lives in brains/<id>/vault.git, never in the folder: a
-                # .git already there (its config, its hooks) is not Eve's to run.
-                self.paths(made).git_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                # .git already there (its config, its hooks) is not Eve's to run. The marker
+                # keeps it so even if vault.git is lost.
+                paths = self.paths(made)
+                paths.git_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                paths.folder_marker.touch(mode=0o600)
                 return made
 
         info = await asyncio.to_thread(claim)
