@@ -18,10 +18,13 @@ from pathlib import Path
 from eve.core.errors import ConfigurationError, EveError
 
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
-# Fixed identity, no signing, and hooks disabled: files in the vault cannot run code.
+# Fixed identity, no signing, hooks and fsmonitor disabled: files in the vault cannot run code.
+# Only the repository's own config is read (no system or global config); for a folder opened
+# in place that repository lives outside the folder (PR 2b-2, security review M1).
 _IDENTITY = (
     *("-c", "user.name=Eve One", "-c", "user.email=eve@localhost"),
     *("-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"),
+    *("-c", "core.fsmonitor=false"),
 )
 
 
@@ -53,13 +56,19 @@ def is_sha(value: str) -> bool:
 
 
 class GitRepo:
-    """Run git inside one working tree."""
+    """Run git inside one working tree.
 
-    def __init__(self, root: Path, git_bin: str | None = None) -> None:
+    ``git_dir`` keeps the repository outside the working tree (a server folder opened in
+    place): whatever sits in the folder, a ``.git`` of its own included, is never read as git
+    configuration.
+    """
+
+    def __init__(self, root: Path, git_bin: str | None = None, git_dir: Path | None = None) -> None:
         binary = git_bin or find_git()
         if not binary:
             raise ConfigurationError("git is not installed; the vault needs git (BRN-02)")
         self.root = root
+        self.git_dir = git_dir
         self._git = binary
 
     def run(self, *args: str, check: bool = True) -> str:
@@ -69,10 +78,14 @@ class GitRepo:
             "HOME": str(self.root),
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
             "LC_ALL": "C.UTF-8",
         }
+        where: tuple[str, ...] = ()
+        if self.git_dir is not None:
+            where = (f"--git-dir={self.git_dir}", f"--work-tree={self.root}")
         result = subprocess.run(  # noqa: S603  # nosec B603
-            [self._git, *_IDENTITY, *args],
+            [self._git, *where, *_IDENTITY, *args],
             cwd=self.root,
             env=env,
             capture_output=True,
@@ -86,7 +99,7 @@ class GitRepo:
 
     def is_repo(self) -> bool:
         """Whether the vault root is the top of a git work tree."""
-        if not (self.root / ".git").exists():
+        if not (self.git_dir / "HEAD" if self.git_dir else self.root / ".git").exists():
             return False
         return self.run("rev-parse", "--is-inside-work-tree", check=False).strip() == "true"
 

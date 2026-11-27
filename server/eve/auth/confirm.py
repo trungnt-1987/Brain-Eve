@@ -12,10 +12,12 @@ from eve.auth.service import TotpRequiredError
 from eve.security.web import client_ip
 
 if TYPE_CHECKING:
-    from eve.state import AppState
+    from eve.state import AppState, CoreState
 
 
-def confirm_with_totp(state: AppState, request: Request, user_id: int, code: str | None) -> None:
+def confirm_with_totp(
+    state: AppState | CoreState, request: Request, user_id: int, code: str | None
+) -> None:
     """Re-check the owner's TOTP before an action that widens what Eve may do.
 
     A missing code is refused with ``totp_required`` without touching the lockout counter; a

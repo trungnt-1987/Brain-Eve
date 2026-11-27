@@ -25,6 +25,7 @@ from eve.brain.store import BrainStore
 from eve.brains.layout import BrainPaths
 from eve.brains.manager import BrainManager
 from eve.brains.registry import BrainRegistry
+from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.chat.service import ChatService
 from eve.core.config import Settings
@@ -63,9 +64,11 @@ class CoreState:
     push: PushService
     registry: BrainRegistry
     brains: BrainManager = field(init=False)
+    transfers: TransferService = field(init=False)
 
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
+        self.transfers = TransferService(self)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:
@@ -170,7 +173,7 @@ class AppState:
         """Wire one Brain's services. ``db`` is migrated and ``vault`` holds the Brain's key."""
         settings = core.settings
         audit = core.audit.for_brain(paths.id)
-        brain = BrainStore(paths.vault_dir)
+        brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
         secrets = SecretStore(db, vault, audit, core=core.secrets)
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
         brain_context = BrainContext(brain)

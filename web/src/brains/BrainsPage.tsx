@@ -1,20 +1,40 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Quản lý bộ não" under System (EVE-092, PR 2b-1): create, rename, sort, default and pause.
+// "Quản lý bộ não" under System (EVE-092): create, rename, sort, default and pause (PR 2b-1);
+// delete to a 30-day trash, export, import and open an existing server folder (PR 2b-2).
 // Each Brain keeps its own notes, chats, projects, tasks, channels and key; the account, PIN,
-// AI engines and screen settings are shared. Delete (30-day trash), .zip export and import and
-// opening an existing folder arrive with PR 2b-2.
-import { ArrowDown, ArrowUp, Brain, Pause, Pencil, Play, Plus, Star } from 'lucide-react';
+// AI engines and screen settings are shared.
+import {
+  ArrowDown,
+  ArrowUp,
+  Brain,
+  Download,
+  FolderOpen,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Star,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HOME_PATH } from '../shell/nav';
 import { type BrainInfo, createBrain, makeDefault, openBrain, pauseBrain, renameBrain, reorderBrains } from './api';
+import { BrainDelete } from './BrainDelete';
+import { BrainExport } from './BrainExport';
+import { BrainImport } from './BrainImport';
 import { useBrains } from './BrainsContext';
+import { BrainTrash } from './BrainTrash';
 import { brainError, LABEL_MAX } from './errors';
+import { OpenFolder } from './OpenFolder';
 import './brains.css';
 
 type Status = { ok: boolean; text: string } | null;
+/** The box open under one row: delete or export. */
+type RowBox = { id: string; kind: 'delete' | 'export' } | null;
 
 export function BrainsPage() {
   const { t } = useTranslation();
@@ -24,7 +44,32 @@ export function BrainsPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [label, setLabel] = useState('');
+  const [box, setBox] = useState<RowBox>(null);
+  const [trashVersion, setTrashVersion] = useState(0);
   const full = brains.length >= maxBrains;
+
+  function toggleBox(id: string, kind: 'delete' | 'export') {
+    setStatus(null);
+    setBox((open) => (open?.id === id && open.kind === kind ? null : { id, kind }));
+  }
+
+  async function trashed(brain: BrainInfo) {
+    setBox(null);
+    if (brain.id === current.id) {
+      // This tab showed the deleted Brain: go to the default one.
+      const home = brains.find((b) => b.is_default) ?? brains.find((b) => b.id !== brain.id);
+      if (home) openBrain(home.id, HOME_PATH);
+      return;
+    }
+    await reload();
+    setTrashVersion((v) => v + 1);
+    setStatus({ ok: true, text: t('brains.del.done', { name: brain.label }) });
+  }
+
+  async function created(name: string) {
+    await reload();
+    setStatus({ ok: true, text: t('brains.created', { name }) });
+  }
 
   async function run(action: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -167,6 +212,38 @@ export function BrainsPage() {
                       {t('brains.open')}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    aria-expanded={box?.id === b.id && box.kind === 'export'}
+                    onClick={() => toggleBox(b.id, 'export')}
+                  >
+                    <Download aria-hidden="true" />
+                    {t('brains.export')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-soft brains-danger"
+                    aria-expanded={box?.id === b.id && box.kind === 'delete'}
+                    onClick={() => toggleBox(b.id, 'delete')}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {t('brains.delete')}
+                  </button>
+                </div>
+              )}
+              {box?.id === b.id && (
+                <div className="brains-row-box">
+                  {box.kind === 'delete' ? (
+                    <BrainDelete
+                      brain={b}
+                      maxBrains={maxBrains}
+                      onDone={(gone) => void trashed(gone)}
+                      onCancel={() => setBox(null)}
+                    />
+                  ) : (
+                    <BrainExport brain={b} maxBrains={maxBrains} onClose={() => setBox(null)} />
+                  )}
                 </div>
               )}
             </li>
@@ -200,7 +277,23 @@ export function BrainsPage() {
         </form>
         {full && <p className="muted">{t('brains.error.brain_limit', { max: maxBrains })}</p>}
       </section>
-      <p className="muted">{t('brains.later')}</p>
+      <section className="panel acct-sec brains-sec" aria-labelledby="brains-import">
+        <h2 id="brains-import">
+          <Upload aria-hidden="true" className="brains-h-icon" />
+          {t('brains.imp.title')}
+        </h2>
+        <p className="muted">{t('brains.imp.lead')}</p>
+        <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
+      </section>
+      <section className="panel acct-sec brains-sec" aria-labelledby="brains-folder">
+        <h2 id="brains-folder">
+          <FolderOpen aria-hidden="true" className="brains-h-icon" />
+          {t('brains.fold.title')}
+        </h2>
+        <p className="muted">{t('brains.fold.lead')}</p>
+        <OpenFolder full={full} maxBrains={maxBrains} onCreated={created} />
+      </section>
+      <BrainTrash full={full} maxBrains={maxBrains} version={trashVersion} onRestored={reload} />
     </div>
   );
 }

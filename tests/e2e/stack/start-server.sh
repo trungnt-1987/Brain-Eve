@@ -18,4 +18,8 @@ export EVE_ALLOWED_ORIGINS="${EVE_ALLOWED_ORIGINS:-http://127.0.0.1:5173}"
 export EVE_RATE_LIMIT_PER_MINUTE=2000
 rm -rf "$here/.e2e"
 "$py" "$here/stack/bootstrap.py"
+# "Mở thư mục" (PR 2b-2): one server folder with a note the suite opens as a Brain.
+mkdir -p "$here/.e2e/open/vault-ngoai"
+printf '# Ghi chú ngoài\n\nViết bằng Obsidian.\n' > "$here/.e2e/open/vault-ngoai/ghi-chu-ngoai.md"
+export EVE_BRAIN_OPEN_ROOTS="$here/.e2e/open"
 exec "$py" -m eve serve --host 127.0.0.1 --port 8000

@@ -52,6 +52,23 @@ class BrainPaths:
     logs: Path
 
     @property
+    def git_dir(self) -> Path:
+        """Where the notes' git repository lives for a server folder opened in place."""
+        return self.root / "vault.git"
+
+    @property
+    def folder_marker(self) -> Path:
+        """Written when a server folder is opened in place: its git lives in :attr:`git_dir`."""
+        return self.root / "opened-folder"
+
+    @property
+    def outside_git(self) -> Path | None:
+        """The repository outside the notes folder, when this Brain has one (PR 2b-2)."""
+        if self.git_dir.is_dir() or self.folder_marker.exists():
+            return self.git_dir
+        return None
+
+    @property
     def db_url(self) -> str:
         """SQLAlchemy URL of the Brain's database."""
         return f"sqlite:///{self.db_file.as_posix()}"

@@ -65,6 +65,19 @@ class Settings(BaseSettings):
         ge=0,
         description="Free space the data disk must keep when a Brain is made (round 7 B5).",
     )
+    brain_import_max_mb: int = Field(
+        default=2048,
+        ge=1,
+        le=100 * 1024,
+        description="Largest Brain file (.zip or .eve-brain) the owner may upload (round 7 B5).",
+    )
+    brain_open_roots: Annotated[list[Path], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Server folders whose subfolders may be opened as a Brain's notes (round 8 M2). "
+            'Empty turns "Mở thư mục" off.'
+        ),
+    )
     master_key_file: Path | None = Field(
         default=None,
         description="Fernet master key file. Keep it outside data_dir backups.",
@@ -285,7 +298,7 @@ class Settings(BaseSettings):
             raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
         return value
 
-    @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
+    @field_validator("tools_file_roots", "web_fetch_ports", "brain_open_roots", mode="before")
     @classmethod
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)

@@ -32,6 +32,9 @@ services:
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
       # Backup archives. Point EVE_BACKUP_PATH at a Synology NFS/SMB mount if you have one.
       - ${EVE_BACKUP_PATH:-./volumes/backups}:/var/lib/eve/backups
+      # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
+      # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
+      # - /srv/ghi-chu:/srv/ghi-chu
     # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
     # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. zalo: the Zalo
     # sidecar only (exists even when the sidecar is not started). No published port.

@@ -62,7 +62,7 @@ class BackupService:
         sources = []
         for info in infos:
             paths = brain_paths(self.settings, info.id, info.vault_dir)
-            sources.append(BrainSource(info.id, paths.db_url, paths.vault_dir))
+            sources.append(BrainSource(info.id, paths.db_url, paths.vault_dir, paths.outside_git))
         return sources
 
     def create(self) -> tuple[BackupFile, list[Path]]:

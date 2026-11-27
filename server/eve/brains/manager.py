@@ -10,13 +10,19 @@ Brains is kept in memory, so routing a request never queries the database.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import shutil
 import threading
 from collections.abc import Callable, MutableMapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from eve.brains.layout import BrainPaths, brain_paths
+from sqlalchemy import func, select
+
+from eve.brains.layout import BrainPaths, brain_paths, valid_brain_id
 from eve.brains.registry import BrainInfo, BrainNotFoundError
 from eve.core import migrate
 from eve.core.config import Settings
@@ -74,6 +80,20 @@ def check_layout(settings: Settings) -> None:
         raise LegacyLayoutError(LEGACY_HELP)
 
 
+@dataclass(frozen=True)
+class BrainTies:
+    """What stops when a Brain goes to the trash (round 8 X2): shown before the TOTP code."""
+
+    reminders: int = 0
+    webhooks: int = 0
+    channels: list[str] = field(default_factory=list)
+    mcp_servers: int = 0
+    plugins: int = 0
+    projects: int = 0
+    conversations: int = 0
+    learning: bool = False
+
+
 class BrainManager:
     """Opens, starts, pauses and finds Brains."""
 
@@ -81,6 +101,9 @@ class BrainManager:
         self._core = core
         self._factory = factory
         self._lock = threading.RLock()
+        # Held while a Brain's row and its folders change together (purge, restore, open
+        # folder), so two of them never act on the same Brain or folder at once.
+        self._files = threading.Lock()
         self._infos: dict[str, BrainInfo] = {}
         self._open: dict[str, AppState] = {}
         self._running = False
@@ -110,6 +133,15 @@ class BrainManager:
 
     def _open_one(self, info: BrainInfo) -> AppState:
         paths = self.paths(info)
+        if paths.outside_git is not None:
+            if paths.vault_dir.resolve() != paths.vault_dir or not paths.vault_dir.is_dir():
+                # A server folder opened in place must still be the folder that was checked
+                # when it was opened: a link put in its path later would point Eve elsewhere.
+                from eve.brains.folders import FolderRefusedError
+
+                raise FolderRefusedError(f"the notes folder of Brain {info.id} has moved")
+            # Never the folder's own .git: a lost vault.git starts a new history instead.
+            paths.git_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         db, vault = self.prepare(paths)
         state = self._factory(self._core, paths, db, vault)
         state.init_vault()
@@ -122,11 +154,39 @@ class BrainManager:
         infos = self._core.registry.listing()
         if not infos and self._core.registry.count() == 0:
             infos = [self._core.registry.create(DEFAULT_LABEL, actor="system")]
+        from eve.brains.folders import FolderRefusedError
+
+        refused: list[BrainInfo] = []
         with self._lock:
             for info in infos:
                 if info.id not in self._open:
-                    self._open[info.id] = self._open_one(info)
+                    try:
+                        self._open[info.id] = self._open_one(info)
+                    except FolderRefusedError:
+                        # One Brain whose folder is not safe any more must not stop the others.
+                        logger.exception("brain not opened", extra={"brain": info.id})
+                        refused.append(info)
+                        continue
                 self._infos[info.id] = info
+            for info in refused:
+                self._set_aside(info)
+
+    def _set_aside(self, info: BrainInfo) -> None:
+        """Move a Brain that may not open to the trash, where the owner sees it (and its error
+        on "Khôi phục"). If it was the default, another Brain takes that place first."""
+        registry = self._core.registry
+        if info.is_default:
+            others = sorted(self._infos.values(), key=lambda i: i.position)
+            if not others:
+                made = registry.create(DEFAULT_LABEL, actor="system")
+                self._open[made.id] = self._open_one(made)
+                others = [made]
+            registry.set_default(others[0].id, actor="system")
+            self._infos[others[0].id] = registry.get(others[0].id)
+        registry.trash(info.id, actor="system")
+        self._core.audit.for_brain(info.id).record(
+            "brain.folder_refused", "denied", actor="system", target=info.id
+        )
 
     def upgrade_all(self) -> list[tuple[str, str | None]]:
         """Migrate every Brain database to head (``eve db upgrade``); return (id, revision)."""
@@ -241,6 +301,183 @@ class BrainManager:
         elif self._running:
             await state.start()
         return info
+
+    # ---------------------------------------------------------------- trash (PR 2b-2)
+    def ties(self, brain_id: str) -> BrainTies:
+        """Background work and data that stop with the Brain (round 8 X2)."""
+        from eve.chat.models import Conversation
+        from eve.jobs.models import ScheduledJob, WebhookEndpoint
+        from eve.mcp.models import McpServer, PluginState
+        from eve.projects.models import Project
+
+        state = self.get(brain_id)
+
+        def count(session: Any, model: Any, *where: Any) -> int:
+            return int(session.scalar(select(func.count()).select_from(model).where(*where)) or 0)
+
+        with state.db.session() as session:
+            ties = BrainTies(
+                reminders=count(session, ScheduledJob, ScheduledJob.enabled.is_(True)),
+                webhooks=count(session, WebhookEndpoint, WebhookEndpoint.enabled.is_(True)),
+                mcp_servers=count(session, McpServer, McpServer.enabled.is_(True)),
+                plugins=count(session, PluginState, PluginState.enabled.is_(True)),
+                projects=count(session, Project, Project.deleted_at.is_(None)),
+                conversations=count(session, Conversation),
+                channels=[c.label for c in state.channels.all() if c.enabled],
+                learning=self._core.settings.learning_enabled,
+            )
+        return ties
+
+    async def trash(self, brain_id: str, *, actor: str | None) -> BrainInfo:
+        """Close a Brain and move it to the trash. Its files stay until it is purged."""
+        state = self.get(brain_id)
+        info = await asyncio.to_thread(self._core.registry.trash, brain_id, actor=actor)
+        with self._lock:
+            self._infos.pop(brain_id, None)
+            self._open.pop(brain_id, None)
+        try:
+            await state.stop()
+        finally:
+            state.close()
+        logger.info("brain moved to the trash", extra={"brain": brain_id})
+        return info
+
+    async def restore(self, brain_id: str, *, actor: str | None) -> BrainInfo:
+        """Open a Brain from the trash again, paused (round 8 X4): nothing runs by itself."""
+        info, state = await asyncio.to_thread(self._restore, brain_id, actor)
+        with self._lock:
+            self._open[info.id] = state
+            self._infos[info.id] = info
+        return info
+
+    def _restore(self, brain_id: str, actor: str | None) -> tuple[BrainInfo, AppState]:
+        with self._files:
+            before = self._core.registry.trashed_one(brain_id)
+            info = self._core.registry.restore(brain_id, actor=actor)
+            try:
+                return info, self._open_one(info)
+            except Exception:
+                # The row is open again but its files will not open: back to the trash as it
+                # was, so the owner still sees it there and the error explains why.
+                self._core.registry.back_to_trash(before)
+                raise
+
+    def purge(self, brain_id: str, *, actor: str | None, action: str = "brain.purge") -> None:
+        """Delete a Brain in the trash for good: its folder, its key and its row.
+
+        A notes folder outside ``brains/<id>/`` (opened from the server, round 8 M3) is left
+        where it is: Eve only borrowed it.
+        """
+        with self._files:
+            info = self._core.registry.trashed_one(brain_id)
+            self.remove_files(self.paths(info))
+            self._core.registry.forget(brain_id, actor=actor, action=action)
+        logger.info("brain deleted for good", extra={"brain": brain_id})
+
+    def remove_files(self, paths: BrainPaths) -> None:
+        """Delete ``brains/<id>/`` and the Brain's key. Refuses anything else."""
+        settings = self._core.settings
+        if not valid_brain_id(paths.id):  # pragma: no cover - BrainPaths checks it too
+            raise ValueError("invalid Brain id")
+        root = settings.brains_dir / paths.id
+        key = settings.brain_keys_dir / f"{paths.id}.key"
+        if root.is_symlink():
+            root.unlink()
+        elif root.exists():
+            shutil.rmtree(root)
+        key.unlink(missing_ok=True)
+
+    def purge_due(self, *, now: datetime | None = None) -> int:
+        """Purge every Brain whose 30 days in the trash are over. Returns how many."""
+        moment = now or datetime.now(UTC)
+        done = 0
+        for info in self._core.registry.trashed():
+            due = info.purge_at
+            if due is None or due > moment:
+                continue
+            try:
+                self.purge(info.id, actor="system", action="brain.purge_due")
+                done += 1
+            except Exception:  # one bad folder must not stop the others
+                logger.exception("could not purge brain", extra={"brain": info.id})
+        return done
+
+    async def purge_loop(self, every: timedelta = timedelta(hours=6)) -> None:
+        """Background task of the server: empty the Brain trash when its time comes."""
+        while True:
+            try:
+                await asyncio.to_thread(self.purge_due)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("brain trash sweep failed")
+            await asyncio.sleep(every.total_seconds())
+
+    async def open_folder(self, root: int, rel: str, label: str, *, actor: str | None) -> BrainInfo:
+        """Make a new Brain whose notes are an existing server folder (round 8 M1-M2)."""
+        from eve.brains import folders
+
+        settings = self._core.settings
+        if not rel.strip("/ "):
+            raise folders.FolderRefusedError("choose a folder inside the allowed folder")
+        folder = folders.resolve(settings, root, rel)
+        registry = self._core.registry
+        self._check_disk()
+
+        def claim() -> BrainInfo:
+            # Checked and claimed under one lock: two requests for the same folder cannot both
+            # pass the check before either is in the list.
+            with self._files:
+                others = [Path(v) for v in registry.vault_dirs().values()]
+                others += [settings.brains_dir]
+                folders.check_free(settings, folder, others)
+                made = registry.create(
+                    registry.unique_label(label), actor=actor, vault_dir=str(folder)
+                )
+                # The notes' history lives in brains/<id>/vault.git, never in the folder: a
+                # .git already there (its config, its hooks) is not Eve's to run. The marker
+                # keeps it so even if vault.git is lost.
+                paths = self.paths(made)
+                paths.git_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                paths.folder_marker.touch(mode=0o600)
+                return made
+
+        info = await asyncio.to_thread(claim)
+        state: AppState | None = None
+        try:
+            state = await asyncio.to_thread(self.open_new, info)
+        except Exception:
+            await asyncio.to_thread(self.discard, info.id, state)
+            raise
+        await self.adopt(info, state)
+        self._core.audit.for_brain(info.id).record(
+            "brain.open_folder", "success", actor=actor, target=info.id
+        )
+        return info
+
+    def open_new(self, info: BrainInfo) -> AppState:
+        """Open a Brain just registered by an import or "Mở thư mục", not yet reachable."""
+        return self._open_one(info)
+
+    def discard(self, brain_id: str, state: AppState | None = None) -> None:
+        """Undo a Brain whose import failed after it was registered: files, key and row."""
+        with self._lock:
+            self._infos.pop(brain_id, None)
+            opened = self._open.pop(brain_id, None)
+        for one in {id(s): s for s in (state, opened) if s is not None}.values():
+            with contextlib.suppress(Exception):
+                one.close()
+        try:
+            self._core.registry.trash(brain_id, actor="system")
+            self.purge(brain_id, actor="system", action="brain.import_undo")
+        except Exception:  # pragma: no cover - logged; the row stays visible in the trash
+            logger.exception("could not undo a failed import", extra={"brain": brain_id})
+
+    async def adopt(self, info: BrainInfo, state: AppState, *, start: bool = True) -> None:
+        """Make a Brain opened outside :meth:`create` (import, open folder) reachable."""
+        with self._lock:
+            self._open[info.id] = state
+            self._infos[info.id] = info
+        if start and self._running and not info.paused:
+            await state.start()
 
     def _refresh(self, info: BrainInfo) -> BrainInfo:
         with self._lock:

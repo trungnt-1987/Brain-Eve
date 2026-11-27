@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -53,7 +55,12 @@ def create_fastapi(core: CoreState) -> FastAPI:
         # Each Brain runs its own schedules, self-learning, project trash, channel polling and
         # MCP connections; a paused Brain runs none of them (ADR 0012, round 7 B6).
         await core.brains.start_all()
+        # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
+        sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
         yield
+        sweeper.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await sweeper
         await core.brains.shutdown()
         core.db.dispose()
 
