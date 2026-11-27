@@ -334,6 +334,6 @@ def test_pin_success_keeps_the_account_counter(
     csrf = client.post("/api/auth/unlock", json={"pin": PIN}, headers=_h(csrf)).json()["csrf_token"]
     from eve.auth.models import User
 
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         user = session.query(User).one()
         assert user.pin_failed == 2  # one wrong, one right: both counted, only sign-in clears

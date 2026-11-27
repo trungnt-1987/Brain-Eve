@@ -60,7 +60,13 @@ def enabled(state: AppState) -> tuple[AppState, Sidecar]:
     )
     sidecar = Sidecar()
     state.channels = ChannelService(
-        state.db, state.secrets, state.audit, state.chat, settings, transport=sidecar.transport
+        state.db,
+        state.secrets,
+        state.audit,
+        state.chat,
+        settings,
+        transport=sidecar.transport,
+        accounts=state.core.db,
     )
     state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET)
     return state, sidecar

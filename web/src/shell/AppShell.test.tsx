@@ -6,9 +6,11 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
-import { setCsrfToken } from '../api';
+import { setBrain, setCsrfToken } from '../api';
+import { type BrainInfo } from '../brains/api';
+import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
-import { jsonResponse, routedFetch, SESSION } from '../test-utils';
+import { BRAIN, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
 import { setTheme } from '../ui/theme';
 import { AppShell } from './AppShell';
 
@@ -70,7 +72,7 @@ function bodyOf(call: number): unknown {
 
 function callsTo(key: string): number[] {
   return api.fn.mock.calls
-    .map((c, i) => [`${c[1]?.method ?? 'GET'} ${String(c[0]).split('?')[0]}`, i] as const)
+    .map((c, i) => [`${c[1]?.method ?? 'GET'} ${withoutBrainPrefix(String(c[0])).split('?')[0]}`, i] as const)
     .filter(([k]) => k === key)
     .map(([, i]) => i);
 }
@@ -114,16 +116,21 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setBrain(null);
 });
 
 const signOut = vi.fn();
 const lock = vi.fn();
+const reload = vi.fn(() => Promise.resolve());
 
-function renderShell(path = '/overview') {
+function renderShell(path = '/overview', brains: BrainInfo[] = [BRAIN], maxBrains = 10) {
+  setBrain(BRAIN.id);
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
-    </MemoryRouter>,
+    <BrainsValueProvider value={{ current: BRAIN, brains, maxBrains, reload }}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
+      </MemoryRouter>
+    </BrainsValueProvider>,
   );
 }
 
@@ -191,6 +198,7 @@ describe('AppShell', () => {
       'Nhắc hẹn',
       'Kết nối MCP',
       'Kênh nhắn tin',
+      'Quản lý bộ não',
       'Engine AI',
       'Sao lưu',
       'Công cụ',
@@ -215,14 +223,15 @@ describe('AppShell', () => {
     expect(screen.getByText(/Màn hình Sao lưu \(trạng thái/)).toBeInTheDocument();
   });
 
-  it('brain picker lists the one brain and keeps create and upload off for now', async () => {
+  it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {
     const user = userEvent.setup();
     renderShell();
     const button = screen.getByRole('button', { name: 'Bộ não đang dùng: Brain chính. Mở danh sách' });
     await user.click(button);
     const dialog = screen.getByRole('dialog', { name: 'Chọn bộ não' });
     expect(within(dialog).getByRole('button', { name: /Brain chính/ })).toHaveFocus();
-    expect(within(dialog).getByRole('button', { name: 'Tạo bộ não' })).toBeDisabled();
+    expect(within(dialog).getByText('1/10')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Tạo bộ não' })).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Tải lên bộ não (.zip)' })).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -230,6 +239,58 @@ describe('AppShell', () => {
     await user.click(button);
     await user.click(screen.getByRole('heading', { level: 1 }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('brain picker opens another Brain on the same screen with a full page load', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const other = { ...BRAIN, id: 'work0002', label: 'Công ty', position: 1, is_default: false, paused: true };
+    const user = userEvent.setup();
+    renderShell('/tasks', [BRAIN, other]);
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Chọn bộ não' });
+    expect(within(dialog).getByRole('button', { name: /Brain chính/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(dialog).getByText('Tạm dừng')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Công ty/ }));
+    expect(assign).toHaveBeenCalledWith('/b/work0002/tasks');
+  });
+
+  it('brain picker creates a Brain and opens it, and shows the server error', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    api.queue('POST /api/brains', jsonResponse(409, { error: { code: 'conflict', message: 'x' } }));
+    api.queue('POST /api/brains', jsonResponse(201, { ...BRAIN, id: 'new00003', label: 'Gia đình', is_default: false }));
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    await user.click(screen.getByRole('button', { name: 'Tạo bộ não' }));
+    const name = screen.getByLabelText('Tên bộ não mới');
+    expect(name).toHaveFocus();
+    await user.type(name, 'Gia đình');
+    await user.click(screen.getByRole('button', { name: 'Tạo và mở' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đã có bộ não trùng tên.');
+    expect(assign).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Tạo và mở' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/b/new00003/overview'));
+    // The Brains list is shared by all Brains, so it is not under /api/b/<id>.
+    expect(api.fn.mock.calls.filter((c) => String(c[0]) === '/api/brains')).toHaveLength(2);
+    expect(bodyOf(callsTo('POST /api/brains')[0] ?? -1)).toEqual({ label: 'Gia đình' });
+  });
+
+  it('brain picker turns create off at the limit', async () => {
+    const user = userEvent.setup();
+    renderShell('/overview', [BRAIN], 1);
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    expect(screen.getByRole('button', { name: 'Tạo bộ não' })).toBeDisabled();
+    expect(screen.getByText(/Đã đủ 1 bộ não/)).toBeInTheDocument();
+  });
+
+  it('sends screen requests under the Brain of the page', async () => {
+    renderShell('/tasks');
+    expect(await screen.findByText('Cấu hình VLAN')).toBeInTheDocument();
+    const urls = api.fn.mock.calls.map((c) => String(c[0]));
+    expect(urls).toContain('/api/b/main0001/kanban');
+    expect(urls.some((u) => u === '/api/kanban')).toBe(false);
   });
 
   it('switches language from the sidebar foot and signs out from Account', async () => {

@@ -73,7 +73,7 @@ def test_broken_stored_layout_falls_back_to_default(
     client: TestClient, owner_secret: str, state: AppState
 ) -> None:
     login(client, owner_secret)
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         for user in session.query(User).all():
             user.ui_layout = '{"overview": [{"id": "gone", "span": 7}]}'
     assert client.get("/api/auth/layout").json() == {"version": 1, "overview": None}

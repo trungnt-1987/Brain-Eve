@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Alembic environment. The URL comes from Eve settings unless the caller sets one."""
+"""Alembic environment of a Brain's own database (ADR 0012).
+
+The caller always gives the URL (``eve.core.migrate``); there is no default Brain database.
+The core database has its own tree in ``eve/migrations_core``.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
 from typing import Any
 
 from alembic import context
-from alembic.runtime.migration import MigrationContext, MigrationInfo
 from sqlalchemy import Connection
 
-from eve.core.config import get_settings
+from eve.brains.layout import CORE_ONLY_TABLES
 from eve.core.db import create_db_engine
+from eve.core.migrate import on_version_apply
 from eve.models import metadata
 
 config = context.config
@@ -20,30 +23,27 @@ config = context.config
 
 def _url() -> str:
     url = config.get_main_option("sqlalchemy.url")
-    return url or get_settings().resolved_database_url
+    if not url:
+        raise RuntimeError("a Brain database migration needs an explicit URL")
+    return url
+
+
+def _brain_only(obj: Any, name: str | None, type_: str, *_: Any) -> bool:
+    if type_ == "table":
+        return name not in CORE_ONLY_TABLES
+    table = getattr(obj, "table", None)
+    return table is None or table.name not in CORE_ONLY_TABLES
 
 
 def _configure(connection: Connection | None = None, url: str | None = None) -> None:
-    check = config.attributes.get("after_each_migration")
-
-    def after_step(
-        ctx: MigrationContext,
-        step: MigrationInfo,
-        heads: Collection[Any],
-        run_args: Mapping[str, Any],
-    ) -> None:
-        # Runs after each revision and its version stamp, before that revision's transaction
-        # commits: raising rolls back the stamp, so the revision is not marked as applied.
-        if check is not None and ctx.connection is not None:
-            check(ctx.connection)
-
     context.configure(
         connection=connection,
         url=url,
         target_metadata=metadata,
+        include_object=_brain_only,
         render_as_batch=True,  # SQLite needs batch mode for ALTER TABLE
         compare_type=True,
-        on_version_apply=after_step,
+        on_version_apply=on_version_apply(config),  # foreign key check after each revision
     )
 
 

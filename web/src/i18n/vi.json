@@ -323,9 +323,17 @@
       "default": "Brain chính",
       "current": "Bộ não đang dùng: {{name}}. Mở danh sách",
       "inUse": "Đang dùng",
+      "isDefault": "Mặc định",
+      "paused": "Tạm dừng",
+      "count": "{{count}}/{{max}}",
       "create": "Tạo bộ não",
+      "name": "Tên bộ não mới",
+      "createSubmit": "Tạo và mở",
+      "cancel": "Huỷ",
+      "manage": "Quản lý",
+      "limit": "Đã đủ {{max}} bộ não (EVE_MAX_BRAINS).",
       "upload": "Tải lên bộ não (.zip)",
-      "soon": "Tạo nhiều bộ não tách biệt sẽ có sau khi anh chốt bảng câu hỏi vòng 4."
+      "later": "Có ở bản cập nhật sau (2b-2)"
     }
   },
   "learning": {
@@ -444,7 +452,8 @@
       "work": "Việc",
       "connect": "Kết nối",
       "system": "Hệ thống"
-    }
+    },
+    "brains": "Quản lý bộ não"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -602,7 +611,8 @@
     "backup": "Trạng thái, lịch sử, nơi lưu bản sao lưu",
     "settings": "Hiển thị, ngôn ngữ và tuỳ chọn khác",
     "account": "Đăng nhập, bảo mật",
-    "notifications": "Cập nhật và tin từ Eve"
+    "notifications": "Cập nhật và tin từ Eve",
+    "brains": "Tạo, đổi tên, sắp xếp, mặc định và tạm dừng từng bộ não"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
@@ -779,5 +789,43 @@
     "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
     "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",
     "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại."
+  },
+  "brains": {
+    "loadFailed": "Không tải được danh sách bộ não.",
+    "retry": "Thử lại",
+    "listTitle": "Các bộ não",
+    "lead": "Mỗi bộ não có ghi chú, hội thoại, dự án, công việc, kênh nhắn tin và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau. Tài khoản, PIN, Engine AI và cài đặt hiển thị dùng chung.",
+    "current": "Đang mở",
+    "isDefault": "Mặc định",
+    "paused": "Tạm dừng",
+    "name": "Tên bộ não",
+    "rename": "Đổi tên",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "up": "Đưa {{name}} lên",
+    "down": "Đưa {{name}} xuống",
+    "makeDefault": "Đặt mặc định",
+    "pause": "Tạm dừng",
+    "resume": "Chạy lại",
+    "open": "Mở",
+    "pauseHelp": "Tạm dừng: vẫn mở và xem được, nhưng không chạy lịch nhắc, tự học, dọn thùng rác dự án, lấy tin từ kênh và kết nối MCP; webhook gửi tới được báo thử lại sau. Bộ não mặc định mở đầu tiên.",
+    "saved": "Đã lưu.",
+    "created": "Đã tạo bộ não \"{{name}}\".",
+    "defaultDone": "\"{{name}}\" là bộ não mặc định.",
+    "pausedDone": "Đã tạm dừng \"{{name}}\".",
+    "resumed": "\"{{name}}\" chạy lại việc nền.",
+    "createTitle": "Tạo bộ não mới",
+    "createLead": "Bộ não mới trống, có thư mục, cơ sở dữ liệu và khoá riêng. Đang có {{count}}/{{max}}.",
+    "create": "Tạo",
+    "later": "Xoá bộ não (thùng rác 30 ngày, cần mã TOTP), xuất và nhập tệp .zip, mở một thư mục có sẵn trên máy chủ sẽ có ở bản cập nhật sau (2b-2).",
+    "error": {
+      "conflict": "Đã có bộ não trùng tên.",
+      "brain_limit": "Đã đủ {{max}} bộ não. Muốn thêm thì tăng EVE_MAX_BRAINS.",
+      "disk_full": "Ổ đĩa sắp đầy, chưa tạo được bộ não mới.",
+      "invalid_brain": "Tên có 1 đến {{chars}} ký tự, không có ký tự điều khiển.",
+      "validation_error": "Tên có 1 đến {{chars}} ký tự, không có ký tự điều khiển.",
+      "brain_not_found": "Không còn bộ não này. Tải lại trang.",
+      "generic": "Chưa lưu được. Thử lại sau."
+    }
   }
 }

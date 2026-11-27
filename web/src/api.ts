@@ -73,6 +73,42 @@ export class ApiError extends Error {
 
 let csrfToken: string | null = null;
 
+// -- which Brain (EVE-092, ADR 0012) ---------------------------------------------------------
+// Every Brain has its own data; the server takes the Brain from the URL: /api/b/<id>/...,
+// /ws/b/<id>/... The page sets the Brain once at start (it comes from the page URL), and
+// request() adds it, so callers keep writing "/api/chat/...".
+
+/** API groups that belong to the whole server, never to one Brain (same list as the server). */
+const CORE_API = ['/api/auth', '/api/brains', '/api/engines', '/api/push', '/api/health'];
+const BRAIN_ID = /^[a-z0-9]{8}$/;
+let brainId: string | null = null;
+
+export function setBrain(id: string | null): void {
+  if (id !== null && !BRAIN_ID.test(id)) throw new Error('invalid Brain id');
+  brainId = id;
+}
+
+export function currentBrain(): string | null {
+  return brainId;
+}
+
+function underPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`);
+}
+
+/** ``path`` with the current Brain in it, for API, WebSocket and event-stream URLs. */
+export function brainPath(path: string): string {
+  if (brainId === null) return path;
+  for (const root of ['/api', '/ws']) {
+    if (!underPrefix(path, root)) continue;
+    if (root === '/api' && CORE_API.some((p) => underPrefix(path, p))) return path;
+    const rest = path.slice(root.length);
+    if (rest.startsWith('/b/')) return path;
+    return `${root}/b/${brainId}${rest}`;
+  }
+  return path;
+}
+
 export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
@@ -88,7 +124,7 @@ export async function request<T>(
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
   if (options.background) headers['X-Eve-Background'] = '1';
   else lastActivitySent = Date.now();
-  const response = await fetch(path, {
+  const response = await fetch(brainPath(path), {
     method,
     headers,
     credentials: 'same-origin',

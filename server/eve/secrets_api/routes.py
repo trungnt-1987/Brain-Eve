@@ -132,6 +132,7 @@ def set_secret(
     value = _clean(body.value)
     _limit(request, state)
     confirm_with_totp(state, request, info.user_id, body.code)
+    state.channels.check_secret(spec.name, value)  # one bot serves one Brain (ADR 0012)
     state.secrets.set(spec.name, value, actor=info.username)
     for other in spec.clears:
         _forget(state, other, actor=info.username)
@@ -146,6 +147,8 @@ def set_secrets(
     values = [_clean(body.values[spec.name]) for spec in specs]
     _limit(request, state)
     confirm_with_totp(state, request, info.user_id, body.code)
+    for spec, value in zip(specs, values, strict=True):
+        state.channels.check_secret(spec.name, value)
     # One transaction: a storage error half way leaves every old value in place.
     state.secrets.replace_many(
         {spec.name: value for spec, value in zip(specs, values, strict=True)},

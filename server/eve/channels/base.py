@@ -161,6 +161,11 @@ class ChannelAdapter(ABC):
     can_poll: ClassVar[bool] = False
     #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
     needs_risk_ack: ClassVar[bool] = False
+    #: The secret that names the bot or app on the platform. Two Brains may not switch on the
+    #: same one: the platform delivers to one webhook and lets one client poll (ADR 0012).
+    identity_key: ClassVar[str | None] = None
+    #: Only one Brain may have this channel on at all (Zalo personal: one sidecar, one account).
+    one_brain_only: ClassVar[bool] = False
     #: False when the channel is switched off by configuration (Zalo personal by default).
     available: bool = True
     #: Why the channel is unavailable, shown to the owner.

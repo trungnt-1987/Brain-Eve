@@ -39,7 +39,7 @@ from eve.core.errors import EveError, RateLimitedError
 from eve.engines.base import EFFORT_LEVELS, CancelToken, EngineInfo
 from eve.engines.ollama import OllamaEngine, recommend_hardware
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
-from eve.state import AppState
+from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
 
@@ -536,7 +536,11 @@ def _opt_str(value: object, *, allow_empty: bool = False) -> str | None:
 @router.websocket("/ws/chat")
 async def chat_socket(ws: WebSocket) -> None:
     """Streaming chat. Host and Origin are checked by the outer middleware."""
-    state: AppState = ws.app.state.eve
+    try:
+        state = brain_state(ws)
+    except EveError:
+        await ws.close(code=WS_POLICY_VIOLATION)
+        return
     token = ws.cookies.get(cookie_name(state.settings.secure_cookies))
     try:
         info = await asyncio.to_thread(state.auth.validate, token)

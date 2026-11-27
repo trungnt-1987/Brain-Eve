@@ -24,6 +24,7 @@ from eve.mcp import catalog
 from eve.mcp.external import SERVER_ID, McpServerError, ServerConfig, ServerInput, ServerView
 from eve.mcp.types import Level, safe_name
 from eve.plugins.manager import PluginInfo
+from eve.state import CoreState
 
 router = APIRouter(tags=["mcp"])
 
@@ -480,6 +481,7 @@ _PAGE = (
 
 @router.get("/api/mcp/oauth/callback", response_class=HTMLResponse, include_in_schema=False)
 def oauth_callback(
+    request: Request,
     state: StateDep,
     code: str = Query(default="", max_length=4096),
     state_param: str = Query(default="", alias="state", max_length=512),
@@ -490,8 +492,13 @@ def oauth_callback(
     if error or not code:
         message = f"Authorization failed: {error or 'no code'}"
         return HTMLResponse(_PAGE.format(html.escape(message)), status_code=400)
+    # EVE_MCP_OAUTH_REDIRECT_URL is one address for every Brain: deliver the code to the
+    # Brain whose sign-in waits for this one-time state (random, so it names one Brain only).
+    core: CoreState = request.app.state.eve
+    waiting = [b for b in core.brains.all() if b.tooling.servers.waiting_for(state_param)]
+    target = waiting[0] if waiting else state
     try:
-        server_id = state.tooling.servers.complete_oauth(state_param, code, iss)
+        server_id = target.tooling.servers.complete_oauth(state_param, code, iss)
     except EveError as exc:
         return HTMLResponse(_PAGE.format(html.escape(exc.message)), status_code=400)
     message = f"MCP server '{server_id}' is connected. You can close this tab."

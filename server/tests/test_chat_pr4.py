@@ -148,8 +148,9 @@ def test_replace_from_rewrites_the_tail(state: AppState, owner_id: int, fake: Fa
     # The model only saw what is left, not the removed turns.
     seen = [m.content for m in fake.requests[-1].messages]
     assert seen == ["Câu một", "Xin chào", "Câu hai, sửa lại"]
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         audit = session.query(AuditEvent).filter_by(action="chat.truncate").one()
+    assert audit.brain_id == state.brain_id
     assert audit.target == cid
     assert audit.details == {"from": second_question, "removed": 4}
 

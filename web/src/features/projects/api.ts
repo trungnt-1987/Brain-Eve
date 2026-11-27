@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for /api/projects (EVE-095/096): projects, instructions, memory and documents.
-import { ApiError, type Conversation, currentCsrfToken, notifyAuth, request } from '../../api';
+import { ApiError, brainPath, type Conversation, currentCsrfToken, notifyAuth, request } from '../../api';
 
 export type ToolModeSetting = 'off' | 'readonly' | 'safe' | 'full';
 export type SourceKind = 'server' | 'gdrive' | 'onedrive';
@@ -145,7 +145,7 @@ export async function uploadDocument(id: string, file: File): Promise<ProjectDoc
   };
   const token = currentCsrfToken();
   if (token) headers['X-CSRF-Token'] = token;
-  const response = await fetch(`${base(id)}/documents?name=${encodeURIComponent(file.name)}`, {
+  const response = await fetch(brainPath(`${base(id)}/documents?name=${encodeURIComponent(file.name)}`), {
     method: 'POST',
     headers,
     credentials: 'same-origin',

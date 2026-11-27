@@ -660,5 +660,7 @@ async def receive_webhook(endpoint_id: str, request: Request, state: StateDep) -
         raise RateLimitedError("too many webhook calls", retry_after=wait)
     body = await _read_limited(request, settings.webhook_max_body_bytes)
     headers = {k.lower(): v for k, v in request.headers.items()}
-    await asyncio.to_thread(state.jobs.webhooks.receive, endpoint_id, body, headers, ip=ip)
+    await asyncio.to_thread(
+        state.jobs.webhooks.receive, endpoint_id, body, headers, ip=ip, hold=state.paused
+    )
     return {"status": "accepted"}

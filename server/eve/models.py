@@ -3,6 +3,7 @@
 """Import every ORM model so that ``metadata`` is complete for Alembic and tests."""
 
 from eve.auth.models import AuthSession, User
+from eve.brains.models import BrainRecord
 from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Base
@@ -17,6 +18,7 @@ metadata = Base.metadata
 __all__ = [
     "AuditEvent",
     "AuthSession",
+    "BrainRecord",
     "ChannelState",
     "ChatMessage",
     "Conversation",

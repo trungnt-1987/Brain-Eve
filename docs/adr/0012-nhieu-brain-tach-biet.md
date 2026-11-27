@@ -1,6 +1,7 @@
 # ADR 0012: Nhiều Brain tách biệt (lưu trữ, khoá, định tuyến)
 
-- Trạng thái: Đề xuất (26/11/2026), áp dụng từ PR 2b-1 (EVE-092)
+- Trạng thái: Chấp nhận (26/11/2026), áp dụng ở PR 2b-1 (EVE-092); xem "Ghi chú triển khai 2b-1"
+  ở cuối cho các điểm làm khác bản đề xuất
 - Căn cứ: vòng 4 (25/11/2026, câu về Brain) và vòng 7 (26/11/2026, B1 đến B7) của chủ dự án;
   ISO/IEC 27001:2022 A.5.12 (phân loại thông tin), A.8.3 (hạn chế truy cập thông tin),
   A.8.13 (sao lưu), A.8.24 (mật mã), A.8.32 (quản lý thay đổi)
@@ -110,9 +111,12 @@ chuyển tới Brain mặc định. Bộ chọn "Chọn bộ não" nằm ở tha
 - `SecretSpec` có thêm trường `scope` (`core` hoặc `brain`). `/api/secrets` ghi secret `core` vào
   `core.db` (khoá chính) và secret `brain` vào `brain.db` của Brain đang mở (khoá Brain).
 - Mỗi khoá Brain tạo bằng `init_master_key` với quyền 600, thư mục `keys/brains/` quyền 700.
-- Cùng một token bot không được gắn vào hai Brain. Khi lưu token, `BrainManager` so token với các
-  Brain khác và từ chối nếu trùng. Lý do: hai Brain cùng lấy tin một bot sẽ tranh nhau tin nhắn.
-- Zalo cá nhân chạy qua một sidecar, nên chỉ một Brain được bật kênh này.
+- Cùng một bot không được gắn vào hai Brain. Khi lưu secret định danh của kênh (Telegram và Zalo
+  Bot: `bot_token`; Zalo OA: `app_id`; Messenger: `app_secret`) hoặc khi bật kênh, `ChannelService`
+  so giá trị đó với các Brain khác đang bật cùng kênh (so bằng `hmac.compare_digest`) và từ chối nếu
+  trùng. Lý do: hai Brain cùng lấy tin một bot sẽ tranh nhau tin nhắn.
+- Zalo cá nhân chạy qua một sidecar, nên chỉ một Brain được bật kênh này (bật ở Brain thứ hai bị từ
+  chối, kèm tên Brain đang dùng).
 - `eve keys rotate` có thêm `--brain <id>` và `--all`. Lệnh này mã hoá lại mọi cột đã mã hoá:
   `secrets`, TOTP, `mcp_servers.config`, `tool_results.ciphertext`. Hiện tại lệnh chưa mã hoá lại
   hai cột MCP, nên sau khi xoay khoá thì cấu hình MCP bên ngoài không giải mã được nữa. 2b-1 sửa
@@ -133,15 +137,19 @@ chuyển tới Brain mặc định. Bộ chọn "Chọn bộ não" nằm ở tha
 
 ### 7. Chuyển dữ liệu cũ sang "Brain chính"
 
-Thực hiện bằng lệnh riêng, không tự chạy khi khởi động:
+Máy chủ tự tách một lần, lần đầu bản mới khởi động trên dữ liệu cũ (còn `eve.db`). `eve db
+upgrade` (container chạy trước `eve serve`) và `eve serve` gọi việc tách trước khi mở dữ liệu; các
+lệnh khác chỉ từ chối và nhắc khởi động Eve. Ban đầu ADR này chọn lệnh riêng `eve brains split`
+(có `--dry-run`); ngày 27/11 anh chọn bỏ lệnh đó để máy chủ tự tách (vẫn sao lưu trước) và bỏ các
+lớp kiểm tra sau khi chép (bảng tính năng tự thêm 2b-1, mục S1 và S2).
 
-1. `eve brains split --dry-run`: chỉ đọc. In số dòng từng bảng, dung lượng, chỗ trống còn lại và
-   danh sách secret sẽ chuyển sang lõi hay sang Brain. Không ghi gì.
-2. `eve brains split`:
-   - tạo bản sao lưu đầy đủ trước (bắt buộc, lệnh dừng nếu sao lưu lỗi);
-   - kiểm tra còn trống ít nhất 1 GB cộng hai lần dung lượng `eve.db`;
-   - làm mọi việc trong `data/.split-tmp/`.
-3. Các bước bên trong:
+1. Điều kiện trước: không tiến trình nào khác đang mở `eve.db`, không có lần tách khác đang chạy,
+   `eve.db` ở phiên bản tới `0011_chat_list`, có khoá chính, `data/brains/` còn trống, và còn trống
+   ít nhất 1 GB (`EVE_BRAIN_MIN_FREE_MB`) cộng ba lần dung lượng `eve.db` và
+   dung lượng thư mục ghi chú (bản sao lưu, bản chép `brain.db` và `core.db` tạm). Thiếu điều kiện
+   nào thì dừng, chưa ghi gì.
+2. Tạo bản sao lưu đầy đủ trước (bắt buộc, dừng nếu sao lưu hoặc kiểm tra bản sao lưu lỗi).
+3. Làm mọi việc trong `data/.split-tmp/`:
    - chép `eve.db` thành `brains/<id>/brain.db` bằng API sao lưu của SQLite;
    - tạo `core.db`, rồi chép sang đó `users`, `auth_sessions`, `audit_events` (`brain_id` để trống,
      nghĩa là "trước khi tách"), `push_subscriptions` và secret lõi (giữ nguyên bản mã hoá vì cùng
@@ -150,24 +158,21 @@ Thực hiện bằng lệnh riêng, không tự chạy khi khởi động:
    - tạo `keys/brains/<id>.key`, rồi giải mã bằng khoá chính và mã hoá lại bằng khoá Brain các
      secret Brain, cấu hình MCP và kết quả công cụ;
    - ghi Brain "Brain chính" (`is_default`, `legacy_webhooks`) vào `core.db`.
-4. Kiểm tra số dòng từng bảng khớp trước và sau, mở thử mọi secret bằng khoá mới, chạy kiểm tra
-   toàn vẹn SQLite.
-5. Chỉ khi mọi kiểm tra đạt mới đổi tên vào vị trí cuối:
+4. Đổi tên vào vị trí cuối:
    - `data/brain/` thành `data/brains/<id>/vault/` (cùng ổ đĩa nên là thao tác đổi tên);
    - `eve.db` thành `eve.db.truoc-tach`. Tệp này không tự xoá; anh tự xoá sau khi đã dùng ổn.
-6. Lệnh chạy lại được. Nếu `core.db` đã có thì lệnh báo "đã tách" và thoát. Nếu dở dang trong
-   `.split-tmp/` thì lệnh dọn và làm lại từ đầu; dữ liệu cũ chưa bị đụng tới.
+5. Chạy lại được. Điểm chốt là lúc `core.db` tạm được đổi tên vào chỗ (`os.replace`, một thao tác).
+   Lỗi trước điểm đó: dọn `.split-tmp/`, khoá Brain mới và bản sao lưu của lần đó (để máy chủ khởi
+   động lại liên tục không làm đầy thư mục sao lưu); `eve.db` và thư mục ghi chú chưa bị đụng tới;
+   máy chủ thoát mã 78 và lần khởi động sau làm lại từ đầu. Lỗi sau điểm đó: lần khởi động sau chỉ
+   làm nốt bước 4. Không còn `eve.db` thì không có gì để tách.
 
-Nếu `EVE_BRAIN_DIR` trỏ ra ngoài `data/`, lệnh không di chuyển thư mục ghi chú mà ghi đường dẫn
+Nếu `EVE_BRAIN_DIR` trỏ ra ngoài `data/`, máy chủ không di chuyển thư mục ghi chú mà ghi đường dẫn
 đó cho "Brain chính".
 
-Máy chủ gặp bố cục cũ (`eve.db` còn, `core.db` chưa có) thì không khởi động. Nó thoát mã 78 với
-hướng dẫn chạy hai lệnh trên, giống cách `server-entrypoint.sh` đang báo thiếu khoá chính. Không
-tự tách lúc khởi động, vì anh muốn chạy thử trên VM trước.
-
 Rollback: dừng Eve, xoá `core.db`, `brains/` và `keys/brains/`, đổi `eve.db.truoc-tach` về
-`eve.db`, chuyển `vault/` về `data/brain/`. Nếu không chắc thì khôi phục từ bản sao lưu ở bước 2.
-Ảnh chụp VM trước khi chạy vẫn là đường lui chắc nhất.
+`eve.db`, chuyển `vault/` về `data/brain/`, rồi chạy bản cũ (bản mới sẽ tách lại). Nếu không chắc
+thì khôi phục từ bản sao lưu ở bước 2. Ảnh chụp VM trước khi cập nhật vẫn là đường lui chắc nhất.
 
 ### 7b. Sao lưu
 
@@ -193,3 +198,27 @@ nằm trong M11 (EVE-106).
   5. Cột mới có mã hoá phải thêm vào danh sách cột mã hoá, để xoay khoá và chuyển đổi xử lý được.
 - Ngoài phạm vi 2b-1 (thuộc 2b-2): xoá Brain (thùng rác 30 ngày + TOTP), xuất và nhập zip, mở thư
   mục có sẵn trên máy chủ.
+
+## Ghi chú triển khai 2b-1 (26/11/2026)
+
+- Kiểm tra trùng bot nằm ở `ChannelService` (mỗi Brain gọi sang các Brain khác qua `peers`) thay vì
+  `BrainManager`, vì chỉ kênh biết secret nào định danh bot của nó.
+- Bản sao lưu bắt buộc của bước 2 dùng định dạng 1 (bố cục cũ); sau khi tách, `eve backup create`
+  dùng định dạng 2.
+- 27/11, theo lựa chọn S1 và S2 của anh: bỏ lệnh `eve brains split` và `--dry-run`, và các so khớp
+  sau khi chép (số dòng từng bảng, mở thử mọi token, `integrity_check`, khoá ngoại, chỉ mục FTS5).
+  Giữ lại: điều kiện trước, sao lưu và kiểm tra bản sao lưu, làm trong `.split-tmp/` rồi mới đổi
+  tên, giữ `eve.db.truoc-tach`. Rà soát bảo mật cùng ngày đề nghị giữ hai chốt không tốn gì khi
+  chạy bình thường: từ chối khi `eve.db` còn đang mở (bản cũ còn chạy thì mọi thứ nó ghi sau lúc
+  chép sẽ mất) và khoá tệp `data/.split.lock` (hai lần tách cùng lúc có thể xoá khoá Brain của
+  nhau). Lỗi CSDL bất ngờ được ghi vào báo cáo, máy chủ vẫn thoát mã 78.
+- Sau khi mã hoá lại, `brain.db` được `VACUUM` để bảng và dòng đã chuyển sang lõi (tài khoản,
+  phiên, nhật ký, secret lõi) không còn trong trang trống của tệp, vì 2b-2 có thể xuất riêng thư
+  mục Brain (rà soát bảo mật 26/11, L1). Có kiểm thử dò chuỗi trong tệp.
+- Brain tạm dừng trả 503 kèm `Retry-After: 300` cho webhook vào và webhook kênh, nhưng chỉ sau khi
+  đường dẫn, token hoặc chữ ký đã đúng (sai vẫn là 401, nên 503 không lộ gì với người lạ) và trước
+  khi ghi nhận tin, nên lần gửi lại sau khi chạy lại vẫn được nhận. Sidecar Zalo cá nhân không gửi
+  lại, nên tin Zalo cá nhân đến lúc tạm dừng bị bỏ (có ghi log).
+- `EVE_MCP_OAUTH_REDIRECT_URL` là một địa chỉ chung cho mọi Brain: trang nhận mã tìm Brain đang chờ
+  đúng `state` (ngẫu nhiên, dùng một lần) rồi giao mã cho Brain đó.
+- `EVE_BRAIN_IMPORT_MAX_MB` và giới hạn 32 MB mỗi phần (B5) dành cho nhập zip ở 2b-2.

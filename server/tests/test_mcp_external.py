@@ -383,6 +383,6 @@ def test_real_stdio_server(state: AppState, tmp_path: Path) -> None:
         return out.text
 
     assert asyncio.run(scenario()) == "echo hi"
-    log = state.settings.data_dir / "logs" / "mcp-real.log"
+    log = state.paths.root / "logs" / "mcp-real.log"  # each Brain keeps its own MCP logs
     assert log.exists()
     assert oct(log.stat().st_mode & 0o777) == "0o600"

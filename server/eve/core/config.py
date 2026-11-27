@@ -52,7 +52,18 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     database_url: str | None = Field(
         default=None,
-        description="SQLAlchemy URL. Defaults to SQLite in data_dir.",
+        description="SQLAlchemy URL of the shared core database. Defaults to data_dir/core.db.",
+    )
+    max_brains: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="How many Brains the owner may create (round 7 B7).",
+    )
+    brain_min_free_mb: int = Field(
+        default=1024,
+        ge=0,
+        description="Free space the data disk must keep when a Brain is made (round 7 B5).",
     )
     master_key_file: Path | None = Field(
         default=None,
@@ -429,10 +440,25 @@ class Settings(BaseSettings):
 
     @property
     def resolved_database_url(self) -> str:
-        """Database URL, defaulting to ``<data_dir>/eve.db``."""
+        """Core database URL (accounts, sessions, audit, Brain list): ``<data_dir>/core.db``."""
         if self.database_url:
             return self.database_url
-        return f"sqlite:///{(self.data_dir / 'eve.db').as_posix()}"
+        return f"sqlite:///{(self.data_dir / 'core.db').as_posix()}"
+
+    @property
+    def legacy_database_path(self) -> Path:
+        """The single database of v0.0.x, read once by the split on first start (ADR 0012)."""
+        return self.data_dir / "eve.db"
+
+    @property
+    def brains_dir(self) -> Path:
+        """Parent folder of every Brain: ``<data_dir>/brains/<id>/``."""
+        return self.data_dir / "brains"
+
+    @property
+    def brain_keys_dir(self) -> Path:
+        """One Fernet key per Brain, next to the master key and outside the data folder."""
+        return self.resolved_master_key_file.parent / "brains"
 
     @property
     def resolved_plugins_dir(self) -> Path:
@@ -448,7 +474,7 @@ class Settings(BaseSettings):
 
     @property
     def resolved_brain_dir(self) -> Path:
-        """Vault folder, defaulting to ``<data_dir>/brain``."""
+        """Vault folder of v0.0.x, defaulting to ``<data_dir>/brain``; moved by the split."""
         return self.brain_dir or self.data_dir / "brain"
 
     @property

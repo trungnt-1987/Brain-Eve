@@ -25,6 +25,7 @@ import { ConnectionsPage } from '../features/mcp/ConnectionsPage';
 import { ToolsPage } from '../features/tools/ToolsPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
+import { BrainsPage } from '../brains/BrainsPage';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../pages/LearningPage';
@@ -354,6 +355,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="brains" element={<BrainsPage />} />
             <Route
               path="account"
               element={

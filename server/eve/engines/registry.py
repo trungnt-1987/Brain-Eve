@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from eve.core.config import Settings
 from eve.core.errors import NotFoundError
@@ -67,9 +68,13 @@ SPECS: dict[str, _Spec] = {
 class EngineRegistry:
     """Look up and build engines from settings and the secret store."""
 
-    def __init__(self, settings: Settings, secrets: SecretStore) -> None:
+    def __init__(
+        self, settings: Settings, secrets: SecretStore, *, workspace: Path | None = None
+    ) -> None:
         self._settings = settings
         self._secrets = secrets
+        #: Working folder of the Claude Code engine; one per Brain (ADR 0012).
+        self.workspace = workspace or settings.data_dir / "engine-workspace"
         self._overrides: dict[str, Callable[[], Engine]] = {}
 
     def available(self) -> list[EngineInfo]:
@@ -180,7 +185,7 @@ class EngineRegistry:
             )
             return ClaudeCodeEngine(
                 credential_env=env,
-                workspace=s.data_dir / "engine-workspace",
+                workspace=self.workspace,
                 default_model=model,
                 context_window=context,
                 timeout=timeout,

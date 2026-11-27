@@ -203,7 +203,7 @@ async def channel_webhook(
     body = await _read_limited(request, state.settings.channel_max_body_bytes)
     headers = {k.lower(): v for k, v in request.headers.items()}
     messages = await asyncio.to_thread(
-        state.channels.receive, channel_id[:32], token, body, headers, ip=ip
+        state.channels.receive, channel_id[:32], token, body, headers, ip=ip, hold=state.paused
     )
     for message in messages:
         if state.channels.reserve(channel_id):

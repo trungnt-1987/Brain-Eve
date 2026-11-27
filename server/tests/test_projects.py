@@ -200,7 +200,7 @@ def test_trash_needs_totp_and_restores(api: TestClient, owner_secret: str, state
     assert api.get(f"{API}/{pid}").status_code == 404
     assert api.post(f"{API}/{pid}/restore").status_code == 200
     assert [p["id"] for p in api.get(API).json()] == [pid]
-    events = [e.action for e in state.audit.recent(20)]
+    events = [e.action for e in state.core.audit.recent(20)]  # sign-in events have no Brain
     assert "auth.totp_confirm" in events
     assert "project.trash" in events
 

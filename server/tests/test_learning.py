@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,7 @@ from tests.fakes import FakeEngine
 @pytest.fixture
 def owner_id(state: AppState) -> int:
     state.auth.create_owner("trung", "correct horse battery staple")
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         return int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
 
 
@@ -341,8 +342,9 @@ def test_extract_writes_memories_and_is_idempotent(
 def test_extract_requires_git_vault_and_enabled(state: AppState, owner_id: int) -> None:
     cid = _chat(state, owner_id, "Một câu")
     learner = _learner(state, _answer())
+    shutil.rmtree(state.brain.root / ".git")  # a Brain opens with a git vault; take it away
     with pytest.raises(LearningDisabledError):
-        asyncio.run(learner.extract(cid))  # vault never initialised
+        asyncio.run(learner.extract(cid))
     state.brain.init()
     off = _learner(state, _answer(), learning_enabled=False)
     with pytest.raises(LearningDisabledError):
@@ -610,7 +612,7 @@ def test_api_flow(client: TestClient, owner_secret: str, state: AppState) -> Non
     assert status["vault_is_git"] is True
     assert "path" not in status["harness2"]
 
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
     cid = _chat(state, owner, "Anh dùng Proxmox 9 cho lab.")
     first = _user_ids(state, owner, cid)[0]
@@ -800,6 +802,7 @@ def test_sweep_survives_failures_and_missing_git(
     cid = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
     later = utcnow() + timedelta(minutes=11)
+    shutil.rmtree(state.brain.root / ".git")
     assert asyncio.run(learner.sweep(now=later)) == []  # no git vault: quiet no-op
     state.brain.init()
     monkeypatch.setattr(learner, "pending", lambda now=None: ["0" * 32, cid])

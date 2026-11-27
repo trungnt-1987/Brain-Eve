@@ -11,7 +11,8 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from eve import __version__
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from eve.auth.service import OwnerEnrollment
     from eve.backup.service import BackupService
     from eve.core.config import Settings
-    from eve.state import AppState
+    from eve.state import AppState, CoreState
 
 
 def _settings() -> Settings:
@@ -29,14 +30,35 @@ def _settings() -> Settings:
     return get_settings()
 
 
-def _services() -> AppState:
+def _core() -> CoreState:
+    """Shared services with every Brain open (``eve db upgrade`` must have run)."""
+    from eve.brains.manager import check_layout
     from eve.core.db import Database
     from eve.security.vault import Vault
-    from eve.state import AppState
+    from eve.state import CoreState
 
     settings = _settings()
+    check_layout(settings)
     db = Database(settings.resolved_database_url)
-    return AppState.build(settings, db, Vault.from_file(settings.resolved_master_key_file))
+    core = CoreState.build(settings, db, Vault.from_file(settings.resolved_master_key_file))
+    try:
+        core.brains.open_all()
+    except BaseException:
+        core.brains.close()
+        db.dispose()
+        raise
+    return core
+
+
+@contextmanager
+def _brain(brain_id: str | None = None) -> Iterator[AppState]:
+    """One Brain's services: ``--brain ID``, else the default Brain. Closed afterwards."""
+    core = _core()
+    try:
+        yield core.brains.get(brain_id) if brain_id else core.brains.default()
+    finally:
+        core.brains.close()
+        core.db.dispose()
 
 
 def _read_password(prompt: str) -> str:
@@ -56,7 +78,12 @@ def _print_enrollment(enrollment: OwnerEnrollment) -> None:
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    from eve.brains.manager import check_layout
+    from eve.brains.split import split_on_start
+
     settings = _settings()
+    split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
+    check_layout(settings)
     uvicorn.run(
         "eve.app:create_app",
         factory=True,
@@ -69,24 +96,90 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_db(args: argparse.Namespace) -> int:
-    from eve.core import migrate
+def _sqlite_exists(url: str) -> bool:
+    from eve.backup.archive import sqlite_path
 
-    url = _settings().resolved_database_url
+    path = sqlite_path(url)
+    return path is None or path.exists()
+
+
+def cmd_db(args: argparse.Namespace) -> int:
+    """Migrations of the core database and of every Brain database (ADR 0012)."""
+    from eve.brains.manager import check_layout
+    from eve.core import migrate
+    from eve.core.db import Database
+    from eve.security.vault import Vault
+    from eve.state import CoreState
+
+    settings = _settings()
+    url = settings.resolved_database_url
+    legacy = settings.legacy_database_path
     if args.action == "current":
-        print(migrate.current(url) or "(empty database)")
+        if legacy.exists():
+            revision = migrate.current(f"sqlite:///{legacy.as_posix()}")
+            print(f"eve.db (v0.0.x, not split yet): {revision or '(empty database)'}")
+        if not _sqlite_exists(url):
+            if not legacy.exists():
+                print("(empty database)")
+            return 0
+        core_revision = migrate.current(url)
+        print(f"core: {core_revision or '(empty database)'}")
+        if core_revision is None:
+            return 0
+        for brain_id, label, brain_url in _brain_urls(url):
+            revision = migrate.current(brain_url) if _sqlite_exists(brain_url) else None
+            print(f"{brain_id} {label}: {revision or '(missing)'}")
         return 0
     if args.action == "upgrade":
-        migrate.upgrade(url, args.revision or "head")
-    else:
-        if not args.revision:
-            raise SystemExit("downgrade needs a revision, e.g. 'eve db downgrade -1'")
-        migrate.downgrade(url, args.revision)
+        from eve.brains.split import split_on_start
+
+        split_on_start(settings)  # the container runs this first (server-entrypoint.sh)
+    check_layout(settings)
+    if args.action == "downgrade" and not args.revision:
+        raise SystemExit("downgrade needs a revision and --core or --brain ID")
+    if args.revision and not (args.core or args.brain):
+        raise SystemExit("a revision needs --core or --brain ID (the two trees differ)")
+    revision = args.revision or "head"
+    run = migrate.upgrade if args.action == "upgrade" else migrate.downgrade
+    if args.core:
+        run(url, revision, tree="core")
+    elif args.brain:
+        found = {b: u for b, _, u in _brain_urls(url)}
+        if args.brain not in found:
+            raise SystemExit(f"no Brain {args.brain}; 'eve db current' lists them")
+        run(found[args.brain], revision)
+    else:  # upgrade everything to head: the core first, then every Brain
+        migrate.upgrade(url, tree="core")
+        core = CoreState.build(
+            settings, Database(url), Vault.from_file(settings.resolved_master_key_file)
+        )
+        try:
+            for brain_id, current in core.brains.upgrade_all():
+                print(f"{brain_id}: {current}")
+        finally:
+            core.db.dispose()
     print(f"database {args.action} done")
     return 0
 
 
+def _brain_urls(core_url: str) -> list[tuple[str, str, str]]:
+    """(id, label, database URL) of every Brain in the core database's list."""
+    from eve.brains.layout import brain_paths
+    from eve.brains.registry import BrainRegistry
+    from eve.core.db import Database
+    from eve.security.audit import AuditLog
+
+    settings = _settings()
+    db = Database(core_url)
+    try:
+        infos = BrainRegistry(db, AuditLog(db), max_brains=settings.max_brains).listing()
+        return [(i.id, i.label, brain_paths(settings, i.id, i.vault_dir).db_url) for i in infos]
+    finally:
+        db.dispose()
+
+
 def cmd_keys(args: argparse.Namespace) -> int:
+    """Master key and per-Brain keys (ADR 0012): create, rotate and re-encrypt."""
     from eve.security import vault
 
     path = _settings().resolved_master_key_file
@@ -95,24 +188,55 @@ def cmd_keys(args: argparse.Namespace) -> int:
         print(f"master key written to {path}")
         print("Back this file up separately from the data folder; see docs/security.")
         return 0
-    count = vault.add_rotation_key(path)
-    state = _services()
+    core = _core()
     try:
-        secrets_done = state.secrets.reencrypt_all(actor="cli")
-        totp_done = state.auth.reencrypt_totp()
+        if args.brain or args.all:
+            states = core.brains.all() if args.all else [core.brains.get(args.brain)]
+            for state in states:
+                print(f"{state.brain_id}: {_rotate_brain(state)}")
+        if not args.brain:
+            print(f"core: {_rotate_core(core)}")
     finally:
-        state.db.dispose()
-    vault.drop_old_keys(path)
-    print(f"rotated: {count} keys -> 1, re-encrypted {secrets_done} secrets, {totp_done} TOTP")
+        core.brains.close()
+        core.db.dispose()
     return 0
 
 
+def _rotate_core(core: CoreState) -> str:
+    """New master key; secrets and TOTP re-encrypted; old keys dropped once that succeeded."""
+    from eve.security import vault
+    from eve.security.columns import CORE_ENCRYPTED, reencrypt
+
+    path = core.settings.resolved_master_key_file
+    count = vault.add_rotation_key(path)
+    fresh = vault.Vault.from_file(path)
+    done = reencrypt(core.db, CORE_ENCRYPTED, fresh.rotate)
+    core.audit.record("keys.rotate", "success", actor="cli", details=done)
+    vault.drop_old_keys(path)
+    return f"{count} keys -> 1, re-encrypted {_counts(done)}"
+
+
+def _rotate_brain(state: AppState) -> str:
+    """The same for one Brain's own key and its encrypted columns."""
+    from eve.security import vault
+    from eve.security.columns import BRAIN_ENCRYPTED, reencrypt
+
+    path = state.paths.key_file
+    count = vault.add_rotation_key(path)
+    fresh = vault.Vault.from_file(path)
+    done = reencrypt(state.db, BRAIN_ENCRYPTED, fresh.rotate)
+    state.audit.record("keys.rotate", "success", actor="cli", details=done)
+    vault.drop_old_keys(path)
+    return f"{count} keys -> 1, re-encrypted {_counts(done)}"
+
+
+def _counts(done: dict[str, int]) -> str:
+    return ", ".join(f"{n} {name}" for name, n in done.items())
+
+
 def cmd_owner(args: argparse.Namespace) -> int:
-    state = _services()
-    try:
+    with _brain() as state:  # the account is shared by every Brain
         _owner_action(state, args)
-    finally:
-        state.db.dispose()
     return 0
 
 
@@ -132,9 +256,12 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
 
 
 def cmd_secret(args: argparse.Namespace) -> int:
-    """Manage encrypted secrets such as engine API keys. Values are typed, never echoed."""
-    state = _services()
-    try:
+    """Manage encrypted secrets such as engine API keys. Values are typed, never echoed.
+
+    Server-wide secrets (engine keys, push, web search) go to the core store; the others to
+    the Brain given with ``--brain`` (else the default Brain).
+    """
+    with _brain(args.brain) as state:
         if args.action == "list":
             for name in state.secrets.names():
                 print(name)
@@ -145,8 +272,6 @@ def cmd_secret(args: argparse.Namespace) -> int:
         else:
             state.secrets.delete(args.name, actor="cli")
             print(f"secret {args.name} deleted")
-    finally:
-        state.db.dispose()
     return 0
 
 
@@ -154,8 +279,7 @@ def cmd_channel(args: argparse.Namespace) -> int:
     """Messaging channels: status, switch, pairing, webhook registration."""
     import asyncio
 
-    state = _services()
-    try:
+    with _brain(args.brain) as state:
         channels = state.channels
         if args.action == "list":
             for view in channels.all():
@@ -197,15 +321,17 @@ def cmd_channel(args: argparse.Namespace) -> int:
         else:  # url
             view = channels.get(name)
             print(view.webhook_url or view.webhook_path)
-    finally:
-        state.db.dispose()
     return 0
 
 
 def cmd_brain(args: argparse.Namespace) -> int:
-    from eve.brain.store import BrainStore
+    """One Brain's notes folder (``--brain ID``, else the default Brain)."""
+    with _brain(args.brain) as state:
+        return _vault_action(state, args)
 
-    store = BrainStore(_settings().resolved_brain_dir)
+
+def _vault_action(state: AppState, args: argparse.Namespace) -> int:
+    store = state.brain
     if args.action == "init":
         changed = store.init()
         print(f"vault {'initialised' if changed else 'already set up'} at {store.root}")
@@ -221,7 +347,12 @@ def _backup_service() -> BackupService:
     from eve.security.audit import AuditLog
 
     settings = _settings()
-    return BackupService(settings, AuditLog(Database(settings.resolved_database_url)))
+    if settings.legacy_database_path.exists():
+        # Before the split there is no core audit trail yet (eve.db has the old audit table);
+        # the split itself takes and records a backup (ADR 0012 section 7).
+        return BackupService(settings)
+    core_db = Database(settings.resolved_database_url)
+    return BackupService(settings, AuditLog(core_db), core_db=core_db)
 
 
 def cmd_backup(args: argparse.Namespace) -> int:
@@ -279,8 +410,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
     import asyncio
     import json
 
-    state = _services()
-    try:
+    with _brain(args.brain) as state:
         if args.action == "status":
             print(json.dumps(state.learning.status(), indent=2, ensure_ascii=False))
         elif args.action == "sweep":
@@ -288,8 +418,15 @@ def cmd_learn(args: argparse.Namespace) -> int:
                 print(f"{result.conversation_id}  {result.status}  wrote {len(result.written)}")
         else:
             print(f"pruned {state.learning.evidence.prune()} evidence row(s)")
-    finally:
-        state.db.dispose()
+    return 0
+
+
+def cmd_brains(args: argparse.Namespace) -> int:
+    """List the Brains (ADR 0012)."""
+    with _brain() as state:
+        for info in state.core.brains.infos():
+            flags = [f for f, on in (("default", info.is_default), ("paused", info.paused)) if on]
+            print(f"{info.id}  {info.label}{'  (' + ', '.join(flags) + ')' if flags else ''}")
     return 0
 
 
@@ -307,11 +444,21 @@ def build_parser() -> argparse.ArgumentParser:
     db = sub.add_parser("db", help="database migrations")
     db.add_argument("action", choices=["current", "upgrade", "downgrade"])
     db.add_argument("revision", nargs="?")
+    where = db.add_mutually_exclusive_group()
+    where.add_argument("--core", action="store_true", help="only the core database")
+    where.add_argument("--brain", metavar="ID", help="only this Brain's database")
     db.set_defaults(func=cmd_db)
 
-    keys = sub.add_parser("keys", help="master key management")
+    keys = sub.add_parser("keys", help="master key and per-Brain keys")
     keys.add_argument("action", choices=["init", "rotate"])
+    which = keys.add_mutually_exclusive_group()
+    which.add_argument("--brain", metavar="ID", help="rotate this Brain's key only")
+    which.add_argument("--all", action="store_true", help="rotate the master key and every Brain")
     keys.set_defaults(func=cmd_keys)
+
+    brains = sub.add_parser("brains", help="the list of Brains")
+    brains.add_argument("action", choices=["list"])
+    brains.set_defaults(func=cmd_brains)
 
     owner = sub.add_parser("owner", help="owner account management")
     owner.add_argument("action", choices=["create", "reset-password", "reset-totp", "unlock"])
@@ -321,6 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
     secret = sub.add_parser("secret", help="encrypted secrets (engine API keys, tokens)")
     secret.add_argument("action", choices=["list", "set", "delete"])
     secret.add_argument("name", nargs="?")
+    secret.add_argument("--brain", metavar="ID", help="Brain for Brain secrets (default Brain)")
     secret.set_defaults(func=cmd_secret)
 
     channel = sub.add_parser("channel", help="messaging channels (Telegram, Zalo, Messenger)")
@@ -345,10 +493,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Zalo personal: I understand the account can be locked",
     )
+    channel.add_argument("--brain", metavar="ID", help="the Brain the channel belongs to")
     channel.set_defaults(func=cmd_channel)
     brain = sub.add_parser("brain", help="Second Brain vault")
     brain.add_argument("action", choices=["init", "history"])
     brain.add_argument("--limit", type=int, default=20)
+    brain.add_argument("--brain", metavar="ID", help="which Brain (default Brain)")
     brain.set_defaults(func=cmd_brain)
 
     backup = sub.add_parser("backup", help="backup, push to remotes, restore test")
@@ -362,6 +512,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     learn = sub.add_parser("learn", help="self-learning: status, sweep now, prune evidence")
     learn.add_argument("action", choices=["status", "sweep", "prune"])
+    learn.add_argument("--brain", metavar="ID", help="which Brain (default Brain)")
     learn.set_defaults(func=cmd_learn)
     return parser
 
@@ -383,10 +534,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         from eve.channels.service import CHANNELS
 
         parser.error("channel id is required (" + ", ".join(c.id for c in CHANNELS) + ")")
+    from eve.brains.manager import LegacyLayoutError
     from eve.core.errors import EveError
 
     try:
         result: int = args.func(args)
+    except LegacyLayoutError as exc:
+        print(f"error: {exc.message}", file=sys.stderr)
+        return 78  # EX_CONFIG, like a missing master key: the container stops with the hint
     except EveError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return 1

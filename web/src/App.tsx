@@ -8,6 +8,7 @@ import { BrowserRouter } from 'react-router';
 
 import { getSession, lockSession, logout, onAuthEvent, type SessionInfo } from './api';
 import { LockScreen } from './auth/LockScreen';
+import { BrainsProvider } from './brains/BrainsContext';
 import { listenSession, postSession } from './auth/sessionChannel';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './shell/AppShell';
@@ -101,15 +102,20 @@ export function App() {
   }
 
   if (state.kind === 'signed-in') {
+    // Pages live under /b/<Brain id>/ (ADR 0012); links inside the app stay "/chat", ...
     return (
-      <BrowserRouter>
-        <AppShell
-          session={state.session}
-          onSignOut={signOut}
-          onLock={lock}
-          onSessionChange={(session) => setState({ kind: 'signed-in', session })}
-        />
-      </BrowserRouter>
+      <BrainsProvider>
+        {(brainId) => (
+          <BrowserRouter basename={`/b/${brainId}`}>
+            <AppShell
+              session={state.session}
+              onSignOut={signOut}
+              onLock={lock}
+              onSessionChange={(session) => setState({ kind: 'signed-in', session })}
+            />
+          </BrowserRouter>
+        )}
+      </BrainsProvider>
     );
   }
 

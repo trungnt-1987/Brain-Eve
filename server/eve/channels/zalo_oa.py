@@ -54,6 +54,7 @@ class ZaloOaAdapter(ChannelAdapter):
     label = "Zalo OA"
     max_text = 2000
     required_secrets = ("app_id", "app_secret", "oa_secret_key", "access_token", "refresh_token")
+    identity_key = "app_id"  # one Zalo app has one webhook URL
     secret_labels: ClassVar[dict[str, str]] = {
         "app_id": "App ID",
         "app_secret": "App secret",  # nosec B105 - display label, not a secret

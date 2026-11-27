@@ -24,9 +24,10 @@ def env(settings: Settings) -> Iterator[Settings]:
 def test_brain_and_backup_flow(
     env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0
-    assert cli.main(["brain", "init"]) == 0
-    assert "initialised" in capsys.readouterr().out
+    capsys.readouterr()
+    # Opening a Brain sets up its notes folder (ADR 0012), so init finds it ready.
     assert cli.main(["brain", "init"]) == 0
     assert "already set up" in capsys.readouterr().out
     assert cli.main(["brain", "history"]) == 0
@@ -49,7 +50,8 @@ def test_brain_and_backup_flow(
 
     target = env.data_dir / "restored"
     assert cli.main(["backup", "restore", str(path), str(target)]) == 0
-    assert (target / "db" / "eve.db").is_file()
+    assert (target / "core" / "core.db").is_file()
+    assert len(list((target / "brains").glob("*/brain.db"))) == 1
     with pytest.raises(SystemExit):
         cli.main(["backup", "restore", str(path)])
     with pytest.raises(SystemExit):
@@ -66,6 +68,7 @@ def test_backup_push(
     config = env.resolved_rclone_config
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("[x]\n")
+    assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0
 
     def runner(args: Sequence[str]) -> subprocess.CompletedProcess[str]:

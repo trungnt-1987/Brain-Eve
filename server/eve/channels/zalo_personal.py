@@ -69,6 +69,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
     label = "Zalo cá nhân"
     max_text = 2000
     required_secrets = ("sidecar_secret",)
+    one_brain_only = True
     secret_labels: ClassVar[dict[str, str]] = {
         "sidecar_secret": "Sidecar secret",  # nosec B105 - display label, not a secret
     }

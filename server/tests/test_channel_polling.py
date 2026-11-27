@@ -78,7 +78,7 @@ def platform(state: AppState) -> Platform:
 
 
 def audit_actions(state: AppState) -> list[str]:
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         return [e.action for e in session.query(AuditEvent).all()]
 
 
@@ -192,7 +192,7 @@ def test_failures_back_off_and_are_audited_once(state: AppState, platform: Platf
     assert hooks[0] == {"drop_pending_updates": True}
     assert hooks[-1] == {"drop_pending_updates": False}  # independent review 26/11
     # The token never shows in what the audit kept.
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         assert all("123:abc" not in str(e.details) for e in session.query(AuditEvent).all())
 
 
