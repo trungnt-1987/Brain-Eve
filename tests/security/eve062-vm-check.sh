@@ -121,8 +121,18 @@ echo; echo "== F5/F7. Quyen tep va cong mo"
 for d in volumes volumes/data volumes/keys volumes/backups; do
     expect "$d" "700 10001" "$(sudo stat -c '%a %u' "$d" 2>/dev/null)"
 done
-expect "volumes/data/eve.db" "600 10001" "$(sudo stat -c '%a %u' volumes/data/eve.db 2>/dev/null)"
+# Since 2b-1 (ADR 0012): core.db for accounts and audit, one brain.db and one key per Brain.
+expect "volumes/data/core.db" "600 10001" "$(sudo stat -c '%a %u' volumes/data/core.db 2>/dev/null)"
 expect "volumes/keys/master.key" "600 10001" "$(sudo stat -c '%a %u' volumes/keys/master.key 2>/dev/null)"
+BRAINS="$(sudo find volumes/data/brains -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | grep -E '^[a-z0-9]{8}$' | sort)"
+[ -n "$BRAINS" ] || bad "khong thay Brain nao trong volumes/data/brains"
+for id in $BRAINS; do
+    expect "volumes/data/brains/$id" "700 10001" "$(sudo stat -c '%a %u' "volumes/data/brains/$id" 2>/dev/null)"
+    expect "volumes/data/brains/$id/brain.db" "600 10001" \
+        "$(sudo stat -c '%a %u' "volumes/data/brains/$id/brain.db" 2>/dev/null)"
+    expect "volumes/keys/brains/$id.key" "600 10001" \
+        "$(sudo stat -c '%a %u' "volumes/keys/brains/$id.key" 2>/dev/null)"
+done
 expect ".env" "600" "$(stat -c '%a' .env)"
 PUB="$(docker compose port eve-web 8080 2>/dev/null)"
 case "$PUB" in 0.0.0.0:* | "[::]:"* | "") bad "eve-web mo cong tren '$PUB'" ;; *) ok "eve-web chi mo tren $PUB" ;; esac

@@ -15,6 +15,9 @@ from typing import Any
 from eve.core.config import LogFormat, Settings
 
 request_id_var: ContextVar[str | None] = ContextVar("eve_request_id", default=None)
+#: Client address of the HTTP request being served (after the trusted-proxy check), so every
+#: audit event made while serving it records who did it (ISO 27001 A.8.15).
+client_ip_var: ContextVar[str | None] = ContextVar("eve_client_ip", default=None)
 
 REDACTED = "[REDACTED]"
 

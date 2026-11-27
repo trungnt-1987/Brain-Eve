@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import or_, select
 
 from eve.core.db import Database
-from eve.core.log import redact
+from eve.core.log import client_ip_var, redact
 from eve.security.models import AuditEvent
 
 logger = logging.getLogger("eve.audit")
@@ -37,7 +37,8 @@ class AuditLog:
         ip: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
-        """Append one event."""
+        """Append one event. Without ``ip``, the address of the request being served is used."""
+        ip = ip if ip is not None else client_ip_var.get()
         clean = redact(details) if details else None
         with self._db.session() as session:
             session.add(
