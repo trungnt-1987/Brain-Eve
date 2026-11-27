@@ -25,7 +25,7 @@ const fetchMock = vi.fn<typeof fetch>();
 function fallback(key: string, init?: RequestInit): Response {
   if (key === 'GET /api/brains') return jsonResponse(200, BRAINS);
   if (key === 'GET /api/auth/display') return jsonResponse(200, DISPLAY_DEFAULTS);
-  if (key === 'PUT /api/auth/display')
+  if (key === 'PATCH /api/auth/display')
     return jsonResponse(200, { ...DISPLAY_DEFAULTS, ...(JSON.parse(String(init?.body)) as object) });
   const handler = CHAT_DEFAULTS[key];
   return handler ? handler(init) : jsonResponse(404, {});

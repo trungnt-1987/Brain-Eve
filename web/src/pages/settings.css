@@ -43,7 +43,7 @@
 .set-status { min-width: 4.5em; font-size: 0.8rem; color: var(--ok); }
 .set-status.bad { color: var(--err); }
 .set-control select { max-width: 100%; min-height: 36px; }
-.set-zone { width: min(340px, 100%); }
+.set-zone { width: min(380px, 100%); }
 .set-sub { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 16px; }
 .set-sub label { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
 .set-sub input { width: auto; min-height: 36px; }
@@ -108,5 +108,7 @@
 
 @media (max-width: 640px) {
   .set-control, .pal-list, .set-sub { justify-content: flex-start; }
+  .set-control { flex: 1 1 100%; }
+  .set-control select { width: 100%; }
   .set-row { padding: 12px; }
 }

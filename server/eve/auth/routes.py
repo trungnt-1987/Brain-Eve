@@ -269,10 +269,11 @@ def get_display(state: StateDep, info: SessionDep) -> DisplayResponse:
     return DisplayResponse(**prefs.model_dump(), server_timezone=state.settings.timezone)
 
 
-@router.put("/display")
-def put_display(body: DisplayPrefs, state: StateDep, info: SessionDep) -> DisplayResponse:
-    """Replace the display choices. A field left out goes back to its default."""
-    prefs = state.auth.set_display(info.user_id, body)
+@router.patch("/display")
+def patch_display(body: DisplayPrefs, state: StateDep, info: SessionDep) -> DisplayResponse:
+    """Change the display choices the body names; a field left out keeps its value and a
+    field sent as null goes back to its default."""
+    prefs = state.auth.update_display(info.user_id, body)
     return DisplayResponse(**prefs.model_dump(), server_timezone=state.settings.timezone)
 
 

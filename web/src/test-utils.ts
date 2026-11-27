@@ -61,6 +61,8 @@ export function withoutBrainPrefix(url: string): string {
  * first, then the defaults. */
 export function routedFetch(defaults: Record<string, Handler> = {}) {
   const queues = new Map<string, Response[]>();
+  // The display choices this fake server keeps; a PATCH changes only the fields it names.
+  let displaySaved: object = DISPLAY_DEFAULTS;
   const fn = vi.fn<typeof fetch>((input, init) => {
     const url = withoutBrainPrefix(String(input));
     const method = init?.method ?? 'GET';
@@ -73,10 +75,11 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
     }
     if (keys[1] === 'GET /api/brains') return Promise.resolve(jsonResponse(200, BRAINS));
     // Display choices (M9.2): nothing saved yet, and a save is taken as sent.
-    if (keys[1] === 'GET /api/auth/display') return Promise.resolve(jsonResponse(200, DISPLAY_DEFAULTS));
-    if (keys[1] === 'PUT /api/auth/display') {
+    if (keys[1] === 'GET /api/auth/display') return Promise.resolve(jsonResponse(200, displaySaved));
+    if (keys[1] === 'PATCH /api/auth/display') {
       const sent = JSON.parse(String(init?.body ?? '{}')) as object;
-      return Promise.resolve(jsonResponse(200, { ...DISPLAY_DEFAULTS, ...sent }));
+      displaySaved = { ...displaySaved, ...sent };
+      return Promise.resolve(jsonResponse(200, displaySaved));
     }
     const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));

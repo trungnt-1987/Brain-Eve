@@ -15,19 +15,9 @@ import { SettingsPage } from './SettingsPage';
 
 let api: ReturnType<typeof routedFetch>;
 
-/** What the page sends: the defaults without the server's own zone. */
-const DISPLAY_DEFAULTS_SENT = {
-  version: 1,
-  language: null,
-  date_format: null,
-  hour12: null,
-  timezone: null,
-  palette: null,
-};
-
 function sent(): unknown[] {
   return api.fn.mock.calls
-    .filter((c) => c[1]?.method === 'PUT' && String(c[0]) === '/api/auth/display')
+    .filter((c) => c[1]?.method === 'PATCH' && String(c[0]) === '/api/auth/display')
     .map((c) => JSON.parse(String(c[1]?.body)));
 }
 
@@ -87,14 +77,14 @@ describe('Settings › Display', () => {
     await user.click(screen.getByRole('radio', { name: 'Rừng' }));
     expect(document.documentElement.dataset.palette).toBe('forest');
     await waitFor(() => expect(within(row('Bảng màu')).getByRole('status')).toHaveTextContent('Đã lưu'));
-    expect(sent()).toEqual([{ ...DISPLAY_DEFAULTS_SENT, palette: 'forest' }]);
+    expect(sent()).toEqual([{ palette: 'forest' }]);
     expect(window.localStorage.getItem('eve.palette')).toBe('forest');
     await user.click(screen.getByRole('radio', { name: 'Eve Xanh' }));
     expect(document.documentElement.dataset.palette).toBeUndefined();
   });
 
   it('puts the old palette back when the server refuses', async () => {
-    api.queue('PUT /api/auth/display', jsonResponse(500, { error: { code: 'boom', message: 'x' } }));
+    api.queue('PATCH /api/auth/display', jsonResponse(500, { error: { code: 'boom', message: 'x' } }));
     const user = userEvent.setup();
     render(<SettingsPage />);
     await user.click(screen.getByRole('radio', { name: 'Tím đêm' }));
@@ -120,18 +110,14 @@ describe('Settings › Display', () => {
     await user.click(screen.getByRole('radio', { name: '12 giờ' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Múi giờ' }), 'Europe/Berlin');
     await waitFor(() => expect(sent()).toHaveLength(3));
-    expect(sent()[2]).toEqual({
-      ...DISPLAY_DEFAULTS_SENT,
-      date_format: 'ymd',
-      hour12: true,
-      timezone: 'Europe/Berlin',
-    });
+    // Each change names only its own field, so one screen cannot wipe another's choice.
+    expect(sent()).toEqual([{ date_format: 'ymd' }, { hour12: true }, { timezone: 'Europe/Berlin' }]);
     expect(formatDate('2026-11-27T08:00:00Z')).toBe('2026-11-27');
     // Back to the server's zone.
     await user.selectOptions(screen.getByRole('combobox', { name: 'Múi giờ' }), '');
     await waitFor(() => expect(sent()).toHaveLength(4));
     expect((sent()[3] as { timezone: unknown }).timezone).toBeNull();
-    expect(screen.getByRole('option', { name: /Mặc định của máy chủ \(UTC\+07:00\) Asia\/Ho Chi Minh/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Theo máy chủ: \(UTC\+07:00\) Asia\/Ho Chi Minh/ })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'English' }));
     expect(await screen.findByRole('heading', { name: 'Language and region' })).toBeInTheDocument();
     expect(window.localStorage.getItem('eve.lang')).toBe('en');

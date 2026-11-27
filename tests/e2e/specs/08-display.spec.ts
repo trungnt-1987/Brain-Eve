@@ -42,7 +42,7 @@ test('display: palette and date format are saved for the account, font size in t
   const refused = await page.evaluate(async () => {
     const session = (await (await fetch('/api/auth/session')).json()) as { csrf_token: string };
     const r = await fetch('/api/auth/display', {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
       body: JSON.stringify({ palette: 'neon', timezone: '../../etc/passwd' }),
     });

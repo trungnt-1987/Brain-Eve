@@ -251,8 +251,9 @@ export function getDisplay(): Promise<DisplayResponse> {
   return request<DisplayResponse>('GET', '/api/auth/display', undefined, { background: true });
 }
 
-export function saveDisplay(prefs: DisplayPrefs): Promise<DisplayResponse> {
-  return request<DisplayResponse>('PUT', '/api/auth/display', prefs);
+/** Change only the fields named; the server keeps the rest (null resets one field). */
+export function saveDisplay(change: Partial<Omit<DisplayPrefs, 'version'>>): Promise<DisplayResponse> {
+  return request<DisplayResponse>('PATCH', '/api/auth/display', change);
 }
 
 export async function logout(): Promise<void> {

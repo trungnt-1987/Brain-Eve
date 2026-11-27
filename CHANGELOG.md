@@ -13,7 +13,7 @@
   Xanh, mỗi bảng có cả sáng và tối, mọi cặp chữ/nền đạt WCAG 2.1 AA; logo và màu trạng thái giữ
   nguyên. Cỡ chữ Nhỏ/Vừa/Lớn. Định dạng ngày (4 kiểu), 12/24 giờ và múi giờ dùng chung cho mọi
   màn hình; nhắc hẹn tạo mới lấy múi giờ đã chọn. Ngôn ngữ, ngày giờ, múi giờ và bảng màu lưu trên
-  máy chủ cho mọi thiết bị (`GET/PUT /api/auth/display`, chỉ nhận giá trị đã biết); sáng/tối, giờ
+  máy chủ cho mọi thiết bị (`GET/PATCH /api/auth/display`, chỉ nhận giá trị đã biết, mỗi lần đổi chỉ gửi mục vừa đổi); sáng/tối, giờ
   đổi chế độ và cỡ chữ lưu theo trình duyệt. Màn hình đăng nhập luôn dùng Eve Xanh. Migration lõi
   `c0002_ui_prefs` (thêm cột `users.ui_prefs`, có downgrade).
 - Bảng màu Eve Xanh ở chế độ sáng: làm đậm nhẹ màu "ổn" (#17784a), "cảnh báo" (#8f5600) và xanh

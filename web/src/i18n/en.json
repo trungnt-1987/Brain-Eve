@@ -658,7 +658,7 @@
       "label": "Time zone",
       "now": "Time there now: {{when}}",
       "hint": "Used to show dates and times and for new reminders. Existing reminders keep their own zone.",
-      "server": "Server default {{zone}}",
+      "server": "Server: {{zone}}",
       "serverUnknown": "Server default",
       "common": "Common",
       "all": "All time zones"

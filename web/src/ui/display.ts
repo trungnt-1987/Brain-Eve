@@ -92,15 +92,36 @@ function applyAll(prefs: DisplayPrefs): void {
   }
 }
 
+type Change = Partial<Omit<DisplayPrefs, 'version'>>;
+type Field = keyof Change;
+
 function fromResponse(response: DisplayResponse): DisplayState {
   const { server_timezone: serverTimezone, ...prefs } = response;
   return { prefs: { ...EMPTY, ...prefs, version: 1 }, serverTimezone, loaded: true };
 }
 
+// Changes go to the server one at a time, in the order they were made, and each names only
+// its own fields, so a change from the sidebar cannot wipe the palette or the time zone, and
+// a late answer cannot undo a newer choice. ``latest`` numbers the changes; an answer is shown
+// only when no newer change is still on its way. ``touched`` holds the fields changed since
+// the last load started, so a slow load does not paint over them.
+let queue: Promise<unknown> = Promise.resolve();
+let latest = 0;
+let touched = new Set<Field>();
+
+function withChanges(prefs: DisplayPrefs, from: DisplayPrefs, fields: Iterable<Field>): DisplayPrefs {
+  const out: DisplayPrefs = { ...prefs };
+  for (const field of fields) (out as unknown as Record<string, unknown>)[field] = from[field];
+  return out;
+}
+
 /** Fetch the saved choices and apply them. Failure keeps the browser's own choices. */
 export async function loadDisplay(): Promise<void> {
+  touched = new Set();
   try {
     const next = fromResponse(await getDisplay());
+    // Keep what was changed on this page while the answer was on its way.
+    next.prefs = withChanges(next.prefs, state.prefs, touched);
     applyAll(next.prefs);
     emit(next);
   } catch {
@@ -109,28 +130,53 @@ export async function loadDisplay(): Promise<void> {
 }
 
 /** Change some choices: shown at once, put back if the server refuses (the error is rethrown). */
-export async function changeDisplay(patch: Partial<Omit<DisplayPrefs, 'version'>>): Promise<void> {
-  const before = state;
+export function changeDisplay(patch: Change): Promise<void> {
+  const fields = Object.keys(patch) as Field[];
+  const previous = { ...state.prefs };
   const languageBefore = i18n.language as Language;
   const prefs: DisplayPrefs = { ...state.prefs, ...patch, version: 1 };
+  fields.forEach((field) => touched.add(field));
   applyAll(prefs);
   emit({ ...state, prefs });
-  try {
-    const saved = fromResponse(await saveDisplay(prefs));
-    emit(saved);
-  } catch (err) {
-    applyAll(before.prefs);
-    if (i18n.language !== languageBefore) {
-      rememberLanguage(languageBefore);
-      void i18n.changeLanguage(languageBefore);
+  const mine = ++latest;
+  const run = queue.then(async () => {
+    try {
+      const saved = fromResponse(await saveDisplay(patch));
+      if (mine === latest) {
+        applyAll(saved.prefs);
+        emit(saved);
+      }
+    } catch (err) {
+      // Put back only the fields of this change that no newer change has replaced.
+      const back = fields.filter((field) => state.prefs[field] === prefs[field]);
+      const restored = withChanges(state.prefs, previous, back);
+      applyAll(restored);
+      if (back.includes('language') && i18n.language !== languageBefore) {
+        rememberLanguage(languageBefore);
+        void i18n.changeLanguage(languageBefore);
+      }
+      emit({ ...state, prefs: restored });
+      throw err;
     }
-    emit(before);
-    throw err;
-  }
+  });
+  queue = run.catch(() => undefined);
+  return run;
 }
 
-/** Forget the account's choices (sign-out): the sign-in screen is Eve blue. */
+/** Forget the account's choices when the app shell closes: the sign-in screen is Eve blue. */
 export function resetDisplay(): void {
   applyPalette(null);
+  touched = new Set();
+  queue = Promise.resolve(); // a change still on its way belongs to the closed shell
+  latest += 1;
   emit({ prefs: EMPTY, serverTimezone: null, loaded: false });
+}
+
+/** On sign-out, also forget the palette cached for the next visit (another account may sign in). */
+export function forgetCachedPalette(): void {
+  try {
+    window.localStorage.removeItem(PALETTE_KEY);
+  } catch {
+    // ignore: storage blocked
+  }
 }

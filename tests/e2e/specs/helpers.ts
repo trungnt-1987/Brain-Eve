@@ -81,12 +81,10 @@ export async function openEnglish(page: Page): Promise<void> {
   // so make the account English as well, the way the app does it, then load again.
   await page.evaluate(async () => {
     const session = (await (await fetch('/api/auth/session')).json()) as { csrf_token: string };
-    const saved = (await (await fetch('/api/auth/display')).json()) as Record<string, unknown>;
-    delete saved.server_timezone;
     await fetch('/api/auth/display', {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
-      body: JSON.stringify({ ...saved, language: 'en' }),
+      body: JSON.stringify({ language: 'en' }),
     });
   });
   await page.reload();

@@ -7,15 +7,18 @@ M9.2 questions (27/11/2026) added the time zone and the colour palette. Light/da
 switch times of "by schedule" and the font size stay in each browser, so they are not here.
 
 Only a fixed shape is accepted: known values, no extra fields, a time zone that this
-server's tz database knows. A stored value that no longer fits reads as "default".
+server's tz database lists. A change names only the fields it sets and the rest are kept
+(``merge``). A stored field that no longer fits, such as a zone a later tzdata dropped,
+reads as "default" on its own; the other fields keep their values.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from functools import lru_cache
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -26,11 +29,18 @@ DateFormat = Literal["dmy", "ymd", "mdy", "dmy_dot"]
 Palette = Literal["eve", "forest", "amber", "violet"]
 
 _ZONE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){0,2}$")
+#: Files in the tz database that are not places: browsers do not know them.
+_NOT_PLACES = frozenset({"localtime", "posixrules", "Factory"})
+
+
+@lru_cache(maxsize=1)
+def _listed_zones() -> frozenset[str]:
+    return frozenset(available_timezones()) - _NOT_PLACES
 
 
 def valid_zone(name: str) -> bool:
-    """Whether ``name`` is an IANA zone this server knows (no paths, no POSIX strings)."""
-    if not _ZONE_NAME.fullmatch(name):
+    """Whether ``name`` is an IANA zone this server lists (no paths, no POSIX strings)."""
+    if not _ZONE_NAME.fullmatch(name) or name not in _listed_zones():
         return False
     try:
         ZoneInfo(name)
@@ -59,14 +69,35 @@ class DisplayPrefs(BaseModel):
         return value
 
 
+_FIELDS = ("language", "date_format", "hour12", "timezone", "palette")
+
+
 def load(raw: str | None) -> DisplayPrefs:
-    """The stored choices, or the defaults when none are stored or they no longer fit."""
+    """The stored choices; each field that is missing or no longer fits reads as its default."""
     if not raw:
         return DisplayPrefs()
     try:
-        return DisplayPrefs.model_validate(json.loads(raw))
-    except (ValueError, ValidationError):
+        data: Any = json.loads(raw)
+    except ValueError:
         return DisplayPrefs()
+    if not isinstance(data, dict):
+        return DisplayPrefs()
+    kept: dict[str, Any] = {}
+    for name in _FIELDS:
+        if name not in data:
+            continue
+        try:
+            DisplayPrefs.model_validate({name: data[name]})
+        except ValidationError:
+            continue
+        kept[name] = data[name]
+    return DisplayPrefs.model_validate(kept)
+
+
+def merge(current: DisplayPrefs, change: DisplayPrefs) -> DisplayPrefs:
+    """``current`` with the fields that ``change`` names; an explicit null resets one field."""
+    updates = {name: getattr(change, name) for name in change.model_fields_set if name in _FIELDS}
+    return DisplayPrefs.model_validate({**current.model_dump(), **updates})
 
 
 def dump(prefs: DisplayPrefs) -> str:

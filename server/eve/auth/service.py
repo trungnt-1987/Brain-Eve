@@ -775,12 +775,16 @@ class AuthService:
                 raise AuthenticationError("not signed in")
             return ui_display.load(user.ui_prefs)
 
-    def set_display(self, user_id: int, prefs: ui_display.DisplayPrefs) -> ui_display.DisplayPrefs:
-        """Save the display choices. Not a security setting, so it is not audited."""
+    def update_display(
+        self, user_id: int, change: ui_display.DisplayPrefs
+    ) -> ui_display.DisplayPrefs:
+        """Save the fields ``change`` names and keep the rest. Not a security setting, so it
+        is not audited."""
         with self._db.session() as session:
             user = session.get(User, user_id)
             if user is None:
                 raise AuthenticationError("not signed in")
+            prefs = ui_display.merge(ui_display.load(user.ui_prefs), change)
             user.ui_prefs = ui_display.dump(prefs)
         return prefs
 

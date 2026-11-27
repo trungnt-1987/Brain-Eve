@@ -658,7 +658,7 @@
       "label": "Múi giờ",
       "now": "Bây giờ ở đó: {{when}}",
       "hint": "Dùng để hiện ngày giờ và cho nhắc hẹn tạo mới. Nhắc hẹn đã tạo giữ múi giờ riêng.",
-      "server": "Mặc định của máy chủ {{zone}}",
+      "server": "Theo máy chủ: {{zone}}",
       "serverUnknown": "Mặc định của máy chủ",
       "common": "Hay dùng",
       "all": "Tất cả múi giờ"

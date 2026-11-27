@@ -28,12 +28,12 @@ DEFAULTS = {
 
 def test_display_needs_a_session(client: TestClient) -> None:
     assert client.get("/api/auth/display").status_code == 401
-    assert client.put("/api/auth/display", json={"palette": "forest"}).status_code in (401, 403)
+    assert client.patch("/api/auth/display", json={"palette": "forest"}).status_code in (401, 403)
 
 
 def test_display_needs_the_csrf_token(client: TestClient, owner_secret: str) -> None:
     login(client, owner_secret)
-    assert client.put("/api/auth/display", json={"palette": "forest"}).status_code == 403
+    assert client.patch("/api/auth/display", json={"palette": "forest"}).status_code == 403
 
 
 def test_display_round_trip(client: TestClient, owner_secret: str, state: AppState) -> None:
@@ -47,18 +47,32 @@ def test_display_round_trip(client: TestClient, owner_secret: str, state: AppSta
         "timezone": "Europe/Berlin",
         "palette": "amber",
     }
-    saved = client.put("/api/auth/display", json=choice, headers={"X-CSRF-Token": csrf})
+    saved = client.patch("/api/auth/display", json=choice, headers={"X-CSRF-Token": csrf})
     assert saved.status_code == 200, saved.text
     assert client.get("/api/auth/display").json() == {
         **DEFAULTS,
         **choice,
         "server_timezone": state.settings.timezone,
     }
-    # A field left out goes back to its default.
-    client.put("/api/auth/display", json={"palette": "violet"}, headers={"X-CSRF-Token": csrf})
+    # A field left out keeps its value (a change from one screen cannot wipe the others).
+    client.patch("/api/auth/display", json={"palette": "violet"}, headers={"X-CSRF-Token": csrf})
     again = client.get("/api/auth/display").json()
     assert again["palette"] == "violet"
-    assert again["language"] is None
+    assert again["language"] == "en"
+    assert again["timezone"] == "Europe/Berlin"
+    # An explicit null puts one field back to its default.
+    client.patch("/api/auth/display", json={"timezone": None}, headers={"X-CSRF-Token": csrf})
+    reset = client.get("/api/auth/display").json()
+    assert reset["timezone"] is None
+    assert reset["palette"] == "violet"
+
+
+def test_display_put_is_gone(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    response = client.put(
+        "/api/auth/display", json={"palette": "forest"}, headers={"X-CSRF-Token": csrf}
+    )
+    assert response.status_code == 405
 
 
 @pytest.mark.parametrize(
@@ -73,6 +87,10 @@ def test_display_round_trip(client: TestClient, owner_secret: str, state: AppSta
         {"timezone": "/etc/localtime"},
         {"timezone": "EST5EDT,M3.2.0,M11.1.0"},
         {"timezone": "A" * 65},
+        {"timezone": "localtime"},
+        {"timezone": "posixrules"},
+        {"timezone": "Factory"},
+        {"timezone": "posix/Asia/Tokyo"},
         {"version": 2},
         {"theme": "dark"},  # light/dark stays in the browser
         {"css": "body{display:none}"},
@@ -82,7 +100,7 @@ def test_display_rejects_unknown_values(
     client: TestClient, owner_secret: str, body: dict[str, object]
 ) -> None:
     csrf = login(client, owner_secret)
-    response = client.put("/api/auth/display", json=body, headers={"X-CSRF-Token": csrf})
+    response = client.patch("/api/auth/display", json=body, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 422
 
 
@@ -90,7 +108,7 @@ def test_display_does_not_touch_the_layout(client: TestClient, owner_secret: str
     csrf = login(client, owner_secret)
     layout = [{"id": "todo", "span": 12, "hidden": False}]
     client.put("/api/auth/layout", json={"overview": layout}, headers={"X-CSRF-Token": csrf})
-    client.put("/api/auth/display", json={"palette": "forest"}, headers={"X-CSRF-Token": csrf})
+    client.patch("/api/auth/display", json={"palette": "forest"}, headers={"X-CSRF-Token": csrf})
     assert client.get("/api/auth/layout").json()["overview"] == layout
 
 
@@ -105,11 +123,28 @@ def test_broken_stored_display_falls_back_to_defaults(
     assert {k: body[k] for k in DEFAULTS} == DEFAULTS
 
 
+def test_one_stale_field_keeps_the_others(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    login(client, owner_secret)
+    with state.core.db.session() as session:
+        for user in session.query(User).all():
+            user.ui_prefs = (
+                '{"version": 1, "palette": "forest", "language": "en", '
+                '"timezone": "Gone/Zone", "extra": 1}'
+            )
+    body = client.get("/api/auth/display").json()
+    assert body["palette"] == "forest"
+    assert body["language"] == "en"
+    assert body["timezone"] is None
+
+
 def test_dump_leaves_defaults_out() -> None:
     stored = display.dump(display.DisplayPrefs(palette="forest"))
     assert stored == '{"version":1,"palette":"forest"}'
     assert display.load(None) == display.DisplayPrefs()
     assert display.load("not json") == display.DisplayPrefs()
+    assert display.load("[1, 2]") == display.DisplayPrefs()
 
 
 @pytest.mark.parametrize("name", ["Asia/Ho_Chi_Minh", "UTC", "America/Argentina/Buenos_Aires"])
