@@ -54,7 +54,8 @@ const MIN_K = 0.08;
 /** Above this many notes the flat graph stays still (no twinkle, no running light) to spare the CPU. */
 const TWINKLE_MAX = 1500;
 const MAX_K = 4;
-const radiusOf = (degree: number) => Math.min(14, 4 + Math.sqrt(degree) * 1.7);
+/** Dot radius by number of links; 20% smaller since 27/11/2026 (version B, owner's request). */
+const radiusOf = (degree: number) => 0.8 * Math.min(14, 4 + Math.sqrt(degree) * 1.7);
 
 /** Middle and size of the picture (98% of the notes inside ``r``), for the backdrop. */
 function extentOf(ps: ReadonlyMap<string, Pos>): { x: number; y: number; r: number } {
@@ -99,9 +100,14 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
     const dx = dust[i] ?? 0;
     const dy = dust[i + 1] ?? 0;
     const edge = Math.hypot(dx, dy);
-    ctx.globalAlpha = (c.dark ? 0.55 : 0.45) * (0.15 + 0.85 * Math.min(1, Math.max(0, (edge - 0.45) / 0.4))) * (0.6 + 0.4 * (dust[i + 2] ?? 0));
-    const s = 1.6;
-    ctx.fillRect(cx + dx * R - s / 2, cy + dy * R - s / 2, s, s);
+    // Round dust dots, 20% larger and brighter than the first version (owner's request, 27/11).
+    ctx.globalAlpha = Math.min(
+      1,
+      1.2 * (c.dark ? 0.55 : 0.45) * (0.15 + 0.85 * Math.min(1, Math.max(0, (edge - 0.45) / 0.4))) * (0.6 + 0.4 * (dust[i + 2] ?? 0)),
+    );
+    ctx.beginPath();
+    ctx.arc(cx + dx * R, cy + dy * R, 0.96, 0, Math.PI * 2);
+    ctx.fill();
   }
   const size = Math.min(r * 0.62, 320);
   for (const p of logo) {
