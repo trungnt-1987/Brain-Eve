@@ -47,6 +47,8 @@ export function lastActivity(): number {
 export interface RequestOptions {
   /** Not caused by the owner (polls, reconnects): does not keep the session from locking. */
   background?: boolean;
+  /** The page is closing: let the browser finish the request after it (no body over 64 KB). */
+  keepalive?: boolean;
 }
 
 export class ApiError extends Error {
@@ -151,6 +153,7 @@ export async function request<T>(
     headers,
     credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(options.keepalive ? { keepalive: true } : {}),
   });
   if (!response.ok) throw await toApiError(response, path);
   if (response.status === 204) return undefined as T;

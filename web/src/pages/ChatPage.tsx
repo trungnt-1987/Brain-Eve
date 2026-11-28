@@ -140,6 +140,7 @@ export function ChatPage() {
   const scopeRef = useRef<ChatScope>(scope);
   const heldRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
+  const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
   // A draft handed over from the Overview: put the cursor at its end and forget the hand-over,
@@ -382,13 +383,28 @@ export function ChatPage() {
   }, [refreshArchived, refreshChats]);
 
   useEffect(() => {
+    // A link to one message (?m=<id>) scrolls to it once it is on screen, not to the end.
+    const target = focusRef.current;
+    const element = target === null ? null : document.getElementById(`msg-${target}`);
+    if (element) {
+      focusRef.current = null;
+      element.scrollIntoView?.({ block: 'center' });
+      // Marked for a few seconds so the eye finds it.
+      element.classList.add('cx-msg-focus');
+      window.setTimeout(() => element.classList.remove('cx-msg-focus'), 4000);
+      return;
+    }
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages, pending]);
 
-  // A link to one chat, from a card on Nhiệm vụ (round 10, C4): /chat?c=<id>.
-  const linked = new URLSearchParams(location.search).get('c');
+  // A link to one chat, from a card on Nhiệm vụ (round 10, C4): /chat?c=<id>, and to one of its
+  // messages, from "Học từ" on Tự học (round 11, H2): /chat?c=<id>&m=<message id>.
+  const search = new URLSearchParams(location.search);
+  const linked = search.get('c');
+  const linkedMessage = search.get('m');
   useEffect(() => {
     if (!linked || !/^[0-9a-f]{16,32}$/.test(linked)) return undefined;
+    focusRef.current = linkedMessage && /^\d{1,12}$/.test(linkedMessage) ? Number(linkedMessage) : null;
     let active = true;
     getConversation(linked)
       .then((chat) => {
@@ -400,7 +416,7 @@ export function ChatPage() {
     return () => {
       active = false;
     };
-  }, [linked, openChat, t]);
+  }, [linked, linkedMessage, openChat, t]);
 
   // Alt+N starts a new chat (Ctrl+N belongs to the browser and cannot be taken over).
   useEffect(() => {

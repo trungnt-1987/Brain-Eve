@@ -2,7 +2,8 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Hoàn tác" toasts (round 10, K1): a short note with an Undo button for 8 seconds after a
 // delete, a move to another column or a tick. A delete is only sent when the 8 seconds are
-// over (or the page closes the toast by leaving the screen); a move is sent at once and Undo
+// over, or sooner when the owner leaves the screen, hides the page or closes the tab (M9 PR8b
+// security review: a delete the owner saw must not be lost); a move is sent at once and Undo
 // moves the card back.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,8 +15,9 @@ export interface UndoEntry {
   text: string;
   /** Put things back as they were. */
   undo?: () => unknown;
-  /** The change is final: send the delete. */
-  commit?: () => unknown;
+  /** The change is final: send the delete. ``leaving``: the page is being hidden or closed,
+   * so a request should use ``keepalive`` to outlive it. */
+  commit?: (how: { leaving: boolean }) => unknown;
 }
 
 export interface Undo {
@@ -46,7 +48,7 @@ export function useUndo(): Undo {
       const entry = live.current.get(id);
       drop(id);
       if (entry?.commit) {
-        Promise.resolve(entry.commit()).catch((err: Error) => setError(err.message));
+        Promise.resolve(entry.commit({ leaving: false })).catch((err: Error) => setError(err.message));
       }
     },
     [drop],
@@ -78,14 +80,32 @@ export function useUndo(): Undo {
     [drop],
   );
 
-  // Leaving the screen ends every pending toast: what was deleted is deleted.
+  // Leaving the screen, hiding the page or closing the tab ends every pending toast: what was
+  // deleted is deleted. A phone may close a hidden tab without another event.
   useEffect(() => {
     const pending = live.current;
     const allTimers = timers.current;
-    return () => {
+    const flush = (leaving: boolean) => {
       for (const timer of allTimers.values()) window.clearTimeout(timer);
-      for (const entry of pending.values()) void Promise.resolve(entry.commit?.()).catch(() => undefined);
+      allTimers.clear();
+      const entries = [...pending.values()];
       pending.clear();
+      for (const entry of entries) void Promise.resolve(entry.commit?.({ leaving })).catch(() => undefined);
+      return entries.length > 0;
+    };
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      if (flush(true)) setEntries([]);
+    };
+    const onPageHide = () => {
+      if (flush(true)) setEntries([]);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      flush(false);
     };
   }, []);
 

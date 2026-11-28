@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Tự học (M9 PR8b, round 11): what Eve learned by itself and the changes it proposes.
+// H1: a summary line and three tabs; "Chờ anh duyệt" opens first while proposals wait.
+// Links: ?tab=review|memories|activity, ?proposal=<id> (from a notice, H8).
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+
+import {
+  getStatus,
+  listMemories,
+  listProposals,
+  type LearnedMemory,
+  type LearningSettings,
+  type LearningStatus,
+  type Proposal,
+} from '../../learningApi';
+import { formatDateTime } from '../../ui/datetime';
+import '../tasks/i18n';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { ActivityTab } from './ActivityTab';
+import './i18n';
+import './learning.css';
+import { MemoriesTab } from './MemoriesTab';
+import { isPending, ReviewTab } from './ReviewTab';
+
+type Tab = 'review' | 'memories' | 'activity';
+const TABS: Tab[] = ['review', 'memories', 'activity'];
+
+function Summary({ status, kept }: { status: LearningStatus; kept: number }) {
+  const { t } = useTranslation();
+  const state = !status.enabled ? 'off' : status.paused ? 'paused' : 'on';
+  return (
+    <div className="lrn-summary">
+      <p>
+        <span className={`lrn-state lrn-state-${state}`}>{t(`learn.summary.${state}`)}</span>
+        <span>
+          {status.last_run_at
+            ? t('learn.summary.lastRun', { when: formatDateTime(status.last_run_at) })
+            : t('learn.summary.never')}
+        </span>
+        <span>{t('learn.summary.kept', { count: kept })}</span>
+      </p>
+      {!status.vault_is_git && <p className="lrn-warn">{t('learn.summary.noGit')}</p>}
+    </div>
+  );
+}
+
+export function LearningPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const [status, setStatus] = useState<LearningStatus | null>(null);
+  const [memories, setMemories] = useState<LearnedMemory[] | null>(null);
+  const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  // Chosen once, when the page opens: a tab does not jump away when the last proposal is handled.
+  const [firstTab, setFirstTab] = useState<Tab>('memories');
+  const undo = useUndo();
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getStatus(), listMemories(), listProposals()])
+      .then(([s, m, p]) => {
+        if (!active) return;
+        setStatus(s);
+        setMemories(m);
+        setProposals(p);
+        setFirstTab(p.some(isPending) ? 'review' : 'memories');
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const pending = useMemo(() => (proposals ?? []).filter(isPending), [proposals]);
+  const asked = params.get('tab') as Tab | null;
+  const focus = params.get('proposal');
+  const memoryParam = params.get('memory');
+  const initialMemory = memoryParam && /^\d{1,12}$/.test(memoryParam) ? Number(memoryParam) : null;
+  const tab: Tab =
+    asked && TABS.includes(asked)
+      ? asked
+      : initialMemory !== null
+        ? 'memories'
+        : focus
+          ? 'review'
+          : firstTab;
+
+  function show(next: Tab) {
+    const p = new URLSearchParams(params);
+    p.set('tab', next);
+    p.delete('proposal');
+    p.delete('memory');
+    setParams(p, { replace: true });
+  }
+
+  const changed = useCallback((next: Proposal) => {
+    setProposals((list) => {
+      const rows = list ?? [];
+      return rows.some((p) => p.id === next.id) ? rows.map((p) => (p.id === next.id ? next : p)) : [next, ...rows];
+    });
+  }, []);
+
+  const adopt = useCallback((next: LearningSettings) => {
+    setStatus((s) =>
+      s && {
+        ...s,
+        paused: next.paused,
+        idle_minutes: next.idle_minutes,
+        min_confidence: next.min_confidence,
+        max_per_run: next.max_per_run,
+      },
+    );
+  }, []);
+
+  if (failed) {
+    return (
+      <section className="lrn-page panel">
+        <p className="error" role="alert">
+          {t('learn.loadFailed')}
+        </p>
+      </section>
+    );
+  }
+  if (!status || !memories || !proposals) {
+    return <section className="lrn-page panel" aria-busy="true" />;
+  }
+
+  const id = (name: Tab) => `lrn-tab-${name}`;
+  return (
+    <section className="lrn-page panel" aria-labelledby="lrn-page-title">
+      <h2 className="visually-hidden" id="lrn-page-title">
+        {t('nav.learning')}
+      </h2>
+      <Summary status={status} kept={memories.length} />
+      <div className="tk-tabs" role="tablist" aria-label={t('learn.tabs.label')}>
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            id={id(name)}
+            aria-selected={tab === name}
+            aria-controls="lrn-tabpanel"
+            className={tab === name ? 'on' : undefined}
+            onClick={() => show(name)}
+          >
+            {t(`learn.tabs.${name}`)}
+            {name === 'review' && pending.length > 0 && <span className="lrn-tab-count">{pending.length}</span>}
+            {name === 'memories' && <span className="tk-count"> {memories.length}</span>}
+          </button>
+        ))}
+      </div>
+      <div id="lrn-tabpanel" role="tabpanel" aria-labelledby={id(tab)}>
+        {tab === 'review' && <ReviewTab proposals={proposals} focus={focus} onChange={changed} />}
+        {tab === 'memories' && (
+          <MemoriesTab memories={memories} setMemories={setMemories} undo={undo} initial={initialMemory} />
+        )}
+        {tab === 'activity' && <ActivityTab status={status} onSettings={adopt} />}
+      </div>
+      <UndoToasts undo={undo} />
+    </section>
+  );
+}

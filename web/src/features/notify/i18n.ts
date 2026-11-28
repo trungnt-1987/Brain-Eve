@@ -13,6 +13,7 @@ const vi = {
       webhook: 'Webhook',
       system: 'Hệ thống',
       learning: 'Tự học',
+      learning_digest: 'Tóm tắt Tự học',
     },
     hints: {
       reminder: 'Lời nhắc của thẻ Nhiệm vụ và nhắc hẹn định kỳ.',
@@ -21,6 +22,7 @@ const vi = {
       webhook: 'Tin từ hệ thống bên ngoài (Grafana, GitHub...).',
       system: 'Sao lưu, bảo trì và các tin khác của Eve.',
       learning: 'Đề xuất Eve muốn nhớ, chờ anh duyệt.',
+      learning_digest: 'Mỗi tối một tin: Eve đã nhớ những gì trong ngày.',
     },
     ways: { bell: 'Chuông', push: 'Điện thoại', channel: 'Kênh nhắn tin' },
     waysLong: {
@@ -118,6 +120,7 @@ const en: typeof vi = {
       webhook: 'Webhooks',
       system: 'System',
       learning: 'Learning',
+      learning_digest: 'Learning digest',
     },
     hints: {
       reminder: 'Task card reminders and recurring reminders.',
@@ -126,6 +129,7 @@ const en: typeof vi = {
       webhook: 'News from outside systems (Grafana, GitHub...).',
       system: 'Backups, maintenance and Eve’s other news.',
       learning: 'Things Eve wants to remember, waiting for your approval.',
+      learning_digest: 'One notice each evening: what Eve remembered that day.',
     },
     ways: { bell: 'Bell', push: 'Phone', channel: 'Messaging' },
     waysLong: {

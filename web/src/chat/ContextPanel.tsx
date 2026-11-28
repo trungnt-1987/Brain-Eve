@@ -2,12 +2,13 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Right column of the chat screen (mockup v4): the Second Brain notes Eve is using, the tool
 // permission for the next message and the tools used in this chat (only while tool calls in chat
-// are on), and facts about the chat.
+// are on), facts about the chat and what Eve learned from it (round 11, H7).
 import { BookOpen, Brain, FileText, Settings2, Sparkles, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import type { ContextNote, Conversation, EngineInfo } from '../api';
+import { ChatMemories } from '../features/learning/ChatMemories';
 import type { ToolUse } from './groups';
 import type { ToolMode } from './socket';
 import { formatDateTime } from '../ui/datetime';
@@ -158,6 +159,8 @@ export function ContextPanel({
           {chat.has_summary && <p className="muted">{t('chat.side.summarized')}</p>}
         </section>
       )}
+
+      {chat && <ChatMemories key={chat.id} chat={chat} busy={busy} />}
     </aside>
   );
 }

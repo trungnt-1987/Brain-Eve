@@ -5,13 +5,19 @@ import { request } from './api';
 
 export interface LearningStatus {
   enabled: boolean;
+  /** "Tạm dừng tự học" of this Brain (M9 PR8b, H6). */
+  paused: boolean;
   level: number;
   vault_is_git: boolean;
   engine: string | null;
   idle_minutes: number;
   min_confidence: number;
+  max_per_run: number;
   memories: number;
+  /** Memories still kept (not deleted or undone): the summary line of H1. */
+  memories_kept: number;
   runs: number;
+  last_run_at: string | null;
   evidence: Record<string, number>;
   harness2: { vendored: boolean; license_present: boolean; note: string };
 }
@@ -31,6 +37,44 @@ export interface LearnedMemory {
   content_hash: string | null;
   created_at: string;
   updated_at: string;
+  /** Title of the chat it was learned from ("Học từ: ...", H2): "" when untitled, null when
+   * the chat no longer exists. */
+  conversation_title: string | null;
+}
+
+/** What this Brain's learning uses (H6): the owner's choice, else the server default. */
+export interface LearningSettings {
+  paused: boolean;
+  idle_minutes: number;
+  min_confidence: number;
+  max_per_run: number;
+  defaults: { idle_minutes: number; min_confidence: number; max_per_run: number };
+  /** The numbers the owner chose; the others follow the defaults. */
+  chosen: ('idle_minutes' | 'min_confidence' | 'max_per_run')[];
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export type SettingsChange = Partial<{
+  paused: boolean;
+  idle_minutes: number | null;
+  min_confidence: number | null;
+  max_per_run: number | null;
+}>;
+
+export interface Run {
+  id: number;
+  conversation_id: string;
+  through_message_id: number;
+  status: string;
+  engine: string | null;
+  candidates: number;
+  written: number;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+  /** Title of the chat it read, if the chat still exists. */
+  conversation_title: string | null;
 }
 
 export interface Check {
@@ -69,20 +113,48 @@ export interface Proposal {
   created_at: string;
   tested_at: string | null;
   decided_by: string | null;
+  decided_at: string | null;
   applied_commit: string | null;
+  rollback_commit: string | null;
+  /** The full text before and after (H4, "Xem toàn văn"); null when there is none. */
+  current_text: string | null;
+  proposed_text: string | null;
   diff: string;
 }
 
 export type ProposalAction = 'test' | 'approve' | 'reject' | 'rollback';
 
 export const getStatus = () => request<LearningStatus>('GET', '/api/learning/status');
-export const listMemories = () => request<LearnedMemory[]>('GET', '/api/learning/memories');
+export const listMemories = (conversationId?: string) =>
+  request<LearnedMemory[]>(
+    'GET',
+    conversationId
+      ? `/api/learning/memories?conversation_id=${encodeURIComponent(conversationId)}`
+      : '/api/learning/memories',
+  );
+export const getSettings = () => request<LearningSettings>('GET', '/api/learning/settings');
+export const patchSettings = (change: SettingsChange) =>
+  request<LearningSettings>('PATCH', '/api/learning/settings', change);
+export const listRuns = (limit = 20) => request<Run[]>('GET', `/api/learning/runs?limit=${limit}`);
 export const editMemory = (id: number, body: string, baseHash: string) =>
   request<LearnedMemory>('PUT', `/api/learning/memories/${id}`, { body, base_hash: baseHash });
-export const deleteMemory = (id: number) =>
-  request<undefined>('DELETE', `/api/learning/memories/${id}`);
+export const deleteMemory = (id: number, options: { keepalive?: boolean } = {}) =>
+  request<undefined>('DELETE', `/api/learning/memories/${id}`, undefined, options);
 export const undoMemory = (id: number) =>
   request<{ commit: string }>('POST', `/api/learning/memories/${id}/undo`);
+/** What one manual "Học ngay" run did (H6: works while learning is paused). */
+export interface ExtractResult {
+  conversation_id: string;
+  status: 'ok' | 'empty' | 'partial' | 'error' | 'busy' | 'project_chat' | 'nothing_new';
+  written: string[];
+  candidates: number;
+  rejected: Record<string, number>;
+  error: string | null;
+  proposed: string[];
+}
+
+export const extractNow = (conversationId: string) =>
+  request<ExtractResult>('POST', `/api/learning/extract/${encodeURIComponent(conversationId)}`);
 export const listProposals = () => request<Proposal[]>('GET', '/api/learning/proposals');
 export const createProposal = (input: {
   title: string;

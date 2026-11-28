@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import '../features/channels/i18n';
+import '../features/learning/i18n';
 import '../features/tasks/i18n';
 import { JOB_ERROR_CODES } from '../features/tasks/errors';
 import i18n, { LANGUAGES } from './index';
