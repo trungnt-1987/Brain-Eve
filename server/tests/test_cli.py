@@ -94,6 +94,9 @@ def test_secret_commands(
 ) -> None:
     assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0
+    # A blank value is refused, so an engine never shows as configured without a key.
+    monkeypatch.setattr("getpass.getpass", lambda _: "   ")
+    assert cli.main(["secret", "set", "engine.anthropic.api_key"]) == 1
     monkeypatch.setattr("getpass.getpass", lambda _: "  sk-test-value  ")
     assert cli.main(["secret", "set", "engine.anthropic.api_key"]) == 0
     assert cli.main(["secret", "list"]) == 0
