@@ -109,7 +109,8 @@ def test_display_does_not_touch_the_layout(client: TestClient, owner_secret: str
     layout = [{"id": "todo", "span": 12, "hidden": False}]
     client.put("/api/auth/layout", json={"overview": layout}, headers={"X-CSRF-Token": csrf})
     client.patch("/api/auth/display", json={"palette": "forest"}, headers={"X-CSRF-Token": csrf})
-    assert client.get("/api/auth/layout").json()["overview"] == layout
+    # The server reads the layout back whole: a card with no height has rows None (M9.2).
+    assert client.get("/api/auth/layout").json()["overview"] == [{**layout[0], "rows": None}]
 
 
 def test_broken_stored_display_falls_back_to_defaults(

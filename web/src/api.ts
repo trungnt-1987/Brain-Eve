@@ -231,19 +231,29 @@ export interface SavedCard {
   id: string;
   span: number;
   hidden: boolean;
+  /** Height in square cells (version 2); missing or null: as tall as the content (M9.2). */
+  rows?: number | null;
+}
+
+/** Parts above the Overview cards the owner can switch off (M9.2). */
+export interface SavedParts {
+  greeting: boolean;
+  ask: boolean;
 }
 
 export interface UiLayout {
-  version: 1;
+  /** 1: spans in twelfths; 2: spans in 24ths on square cells (M9.2). */
+  version: 1 | 2;
   overview: SavedCard[] | null;
+  overview_parts?: SavedParts | null;
 }
 
 export function getLayout(): Promise<UiLayout> {
   return request<UiLayout>('GET', '/api/auth/layout');
 }
 
-export function saveLayout(overview: SavedCard[]): Promise<UiLayout> {
-  return request<UiLayout>('PUT', '/api/auth/layout', { version: 1, overview });
+export function saveLayout(overview: SavedCard[], parts?: SavedParts): Promise<UiLayout> {
+  return request<UiLayout>('PUT', '/api/auth/layout', { version: 2, overview, overview_parts: parts ?? null });
 }
 
 // -- display choices (M9.2), one for every device ---------------------------------------------

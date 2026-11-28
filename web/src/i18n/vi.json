@@ -505,18 +505,27 @@
       "start": "Tuỳ chỉnh bố cục",
       "done": "Xong",
       "reset": "Khôi phục mặc định",
-      "help": "Kéo thẻ để đổi chỗ, hoặc dùng nút mũi tên. Nút phóng to đổi cỡ thẻ, nút con mắt ẩn thẻ. Bố cục lưu trên máy chủ, dùng chung mọi thiết bị (điện thoại tự xếp một cột).",
-      "hidden": "Thẻ đang ẩn:",
-      "noneHidden": "không có",
+      "help": "Kéo thẻ để đổi chỗ (hoặc dùng nút mũi tên). Kéo góc dưới phải của thẻ để đổi cỡ: thẻ bám theo lưới ô vuông 24 cột, chỉ thẻ đang kéo thay đổi. Vạch cam là mép dưới màn hình. Bố cục lưu trên máy chủ, dùng chung mọi máy tính; điện thoại tự xếp một cột.",
       "shown": "Đã hiện thẻ {{card}}",
       "hiddenOne": "Đã ẩn thẻ {{card}}",
       "moved": "Đã đổi chỗ thẻ {{card}}",
-      "sized": "Thẻ {{card}} rộng {{span}}/12",
+      "sized": "Thẻ {{card}}: rộng {{span}}/24 cột, cao {{rows}} ô",
       "earlier": "Đưa thẻ {{card}} lên trước",
       "later": "Đưa thẻ {{card}} ra sau",
-      "size": "Đổi cỡ thẻ {{card}} (đang {{span}}/12)",
       "hide": "Ẩn thẻ {{card}}",
-      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp."
+      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp.",
+      "show": "Hiển thị trên trang",
+      "sizeFixed": "{{span}}/24 cột × {{rows}} ô · {{w}} × {{h}} px",
+      "sizeAuto": "{{span}}/24 cột · {{w}} × {{h}} px · cao tự động",
+      "screenEnd": "Mép dưới màn hình",
+      "resizeHint": "Kéo để đổi cỡ",
+      "showButton": "Hiển thị",
+      "autoHeight": "Cho thẻ {{card}} cao vừa nội dung",
+      "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
+    },
+    "part": {
+      "greeting": "Lời chào",
+      "ask": "Ô hỏi nhanh"
     }
   },
   "planned": {
