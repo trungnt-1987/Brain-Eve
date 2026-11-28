@@ -12,7 +12,16 @@ const DIRECT = 'http://127.0.0.1:8000';
 
 test('API refuses anonymous access to private data', async () => {
   const anon = await apiRequest.newContext({ baseURL: API, storageState: undefined });
-  for (const path of ['/api/auth/session', '/api/brain/notes', '/api/chat/conversations']) {
+  for (const path of [
+    '/api/auth/session',
+    '/api/brain/notes',
+    '/api/chat/conversations',
+    // Cài đặt (M9 PR9): devices, the security log and its CSV, server facts.
+    '/api/auth/sessions',
+    '/api/auth/security-log',
+    '/api/auth/security-log.csv',
+    '/api/system/about',
+  ]) {
     const res = await anon.get(path);
     expect(res.status(), path).toBe(401);
   }

@@ -73,6 +73,13 @@ export async function goTo(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
 
+/** Open one section of Settings (M9 PR9): on a phone the section list comes first. */
+export async function goToSettings(page: Page, section: string): Promise<void> {
+  await goTo(page, 'Settings');
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: section, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 2, name: section, exact: true }).first()).toBeAttached();
+}
+
 /** Open the app in English (stored language survives reloads, like a real user's choice). */
 export async function openEnglish(page: Page): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem('eve.lang', 'en'));

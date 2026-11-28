@@ -204,7 +204,6 @@ describe('AppShell', () => {
       'Sao lưu',
       'Công cụ',
       'Cài đặt',
-      'Tài khoản',
     ].map((name) => expect.stringContaining(name)));
     const connect = within(navEl).getByRole('button', { name: 'Kết nối' });
     expect(connect).toHaveAttribute('aria-expanded', 'true');
@@ -294,15 +293,24 @@ describe('AppShell', () => {
     expect(urls.some((u) => u === '/api/kanban')).toBe(false);
   });
 
-  it('switches language from the sidebar foot and signs out from Account', async () => {
+  it('switches language from the sidebar foot and signs out from Settings', async () => {
     const user = userEvent.setup();
     renderShell();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Account' }));
+    // Account is a section of Settings since PR9 (round 12 S2).
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Account and security/ }));
     expect(screen.getByText('trung')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the old Account address to its Settings section', async () => {
+    renderShell('/account');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tài khoản và bảo mật' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.getByText('trung')).toBeInTheDocument();
   });
 
   it('opens Settings from the top bar and switches the colour mode there', async () => {
@@ -310,6 +318,8 @@ describe('AppShell', () => {
     renderShell();
     await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Cài đặt' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    // A narrow screen (as in this test browser) lists the sections first.
+    await user.click(within(screen.getByRole('navigation', { name: 'Các mục cài đặt' })).getByRole('link', { name: /Hiển thị/ }));
     await user.click(screen.getByRole('radio', { name: 'Sáng' }));
     expect(document.documentElement.dataset.theme).toBe('light');
     await user.click(screen.getByRole('radio', { name: 'Hệ thống' }));

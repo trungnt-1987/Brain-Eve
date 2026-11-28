@@ -7,6 +7,52 @@
 
 ### Tính năng
 
+- **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
+  chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
+  `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm
+  vào mở riêng mục đó kèm nút quay lại. Cuối cột có lối sang Engine AI và Sao lưu. **Tài khoản và
+  bảo mật** thay trang Tài khoản cũ (`/account` tự chuyển sang, mục Tài khoản rời khỏi thanh bên).
+  **Đổi mật khẩu** trên web: cần mật khẩu hiện tại và mã xác thực 2 lớp mới, mật khẩu mới từ 12 ký
+  tự, có thanh độ mạnh; máy chủ từ chối mật khẩu quá phổ biến (danh sách từ tiếng Anh, tiếng Việt
+  như `matkhau`, `anhyeuem`, tên sản phẩm, dãy phím, dãy số), mật khẩu chứa tên đăng nhập hoặc trùng
+  mật khẩu cũ. Đổi xong, mọi thiết bị khác bị đăng xuất, thiết bị này nhận cookie và mã CSRF mới
+  (các tab khác cùng trình duyệt tự lấy mã mới); nhập sai tính như đăng nhập sai (cùng bộ đếm khoá
+  tài khoản); ghi kiểm toán `account.password`. Danh sách mật khẩu phổ biến nhận cả dạng thay chữ
+  (`P@ssw0rd`, `Qw3rty`), bỏ dấu (`mậtkhẩu`) và chuỗi lặp từ (`adminadminadmin1`). **Thiết bị đang
+  đăng nhập**: mỗi trình duyệt một dòng với tên trình duyệt và hệ điều hành, loại máy, IP, lúc đăng
+  nhập, lần dùng gần nhất, nhãn "Thiết bị này" và "Đang khoá"; đăng xuất từng thiết bị hoặc "Đăng
+  xuất mọi thiết bị khác" có hộp xác nhận; thiết bị đăng nhập sau máy đang dùng (lần cuối nhập mật
+  khẩu và mã) cần thêm mã 2 lớp mới (Trung chốt 28/11: người cầm một phiên cũ không đăng xuất được
+  lần đăng nhập mới của chủ; mã sai tính như đăng nhập sai); "Đăng nhập lúc" là lần cuối nhập mật
+  khẩu và mã; ghi kiểm toán `account.session_end`, `account.sessions_end_others`, kể cả lần bị
+  từ chối vì thiếu mã; giờ đăng nhập mới luôn sau mọi phiên đang sống, kể cả khi đồng hồ máy chủ
+  lùi. **Tối đa 5 thiết bị** đăng nhập cùng lúc (Trung 28/11, kể cả thiết bị đang khoá, đổi bằng
+  `EVE_SESSION_MAX_PER_USER`): đăng nhập thêm một thiết bị thì thiết bị có giờ "Đăng nhập lúc" xa
+  nhất tự bị đăng xuất, ghi kiểm toán `account.session_limit` kèm IP và giờ đăng nhập của máy đó;
+  đăng nhập lại trên cùng trình duyệt thì phiên cũ của nó kết thúc luôn. **Nhật ký bảo mật**: 90 ngày gần nhất
+  trên mọi Bộ não, lọc theo thời gian (7, 30, 90 ngày), loại (Đăng nhập, Bảo mật tài khoản, Dữ liệu,
+  Cài đặt và kết nối) và kết quả (Thành công, Bị từ chối) và ô "Chỉ sự kiện quan trọng" (bật sẵn,
+  Trung 28/11: đăng nhập, mọi lần bị từ chối, thay đổi tài khoản và khoá, dữ liệu bị xoá hoặc sửa,
+  dữ liệu mang ra hoặc nhập vào, kết nối mới như kênh, webhook, MCP, mức công cụ; tham số
+  `important=true`), đăng nhập từ trình duyệt và hệ điều hành chưa gặp trong 90 ngày hiện là "Đăng
+  nhập trên thiết bị lạ" (chi tiết `auth.login` giờ ghi `browser`, `os`, `kind`, `new_device`), mỗi
+  sự kiện gọn 2 dòng, hiện 10 sự kiện mới nhất, "Xem thêm" mở tới 30, cũ hơn thì tải CSV (Trung
+  28/11), chỉ xem; **Tải CSV** đúng các dòng đang lọc (UTF-8 có BOM để Excel đọc đúng tiếng Việt, ô
+  bắt đầu bằng `=`, `+`, `-`, `@` được thêm dấu `'` để Excel không chạy công thức, tối đa 50.000
+  dòng), mỗi lần tải ghi kiểm toán `audit.export`, có giới hạn số lần tải mỗi phút. Tên đăng nhập
+  không tồn tại chỉ hiện chữ đầu và độ dài (`s…(16)`), phòng khi gõ nhầm mật khẩu vào ô tên. **Phím
+  tắt**: danh sách phím có sẵn theo màn hình; bấm `?` ở bất kỳ đâu (khi không gõ chữ) mở hộp Phím
+  tắt; chưa cho đổi phím. **Giới thiệu**: phiên bản, mã commit, ngày build, giấy phép MIT và dòng
+  ghi nhận "tham khảo ý tưởng từ JAVIS OS, không sao chép mã" (quyết định D1=A), thông tin máy chủ
+  chỉ đọc (múi giờ, số Bộ não, phiên bản CSDL chung và từng Bộ não, Python, chỉ chủ xem được), thư
+  viện bên thứ ba kèm giấy phép (đi kèm, giao diện web, máy chủ kèm phiên bản). Không tự hỏi
+  Internet xem có bản mới. Mã commit và ngày build lấy từ lúc build ảnh Docker: `EVE_COMMIT=$(git
+  rev-parse --short HEAD) docker compose build` (sổ tay vận hành mục 5.2); không truyền thì hiện
+  "Không rõ". API mới: `POST /api/auth/password`, `GET /api/auth/sessions` (trả `{limit,
+  sessions}`), `POST /api/auth/sessions/{ref}/end`, `POST /api/auth/sessions/end-others` (hai đường
+  này nhận `{"totp": "123456"}` khi cần mã, mỗi thiết bị trong danh sách có `needs_code`), `GET
+  /api/auth/security-log`, `GET /api/auth/security-log.csv`, `GET /api/system/about`. Không có
+  migration.
 - **Học thêm có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): nút "Học ngay từ cuộc
   này" đổi tên thành **Học thêm** (nút màu vàng cam cùng hàng tiêu đề "Eve đã nhớ" ở cột phải Trò
   chuyện). Bấm vào, Eve mở hộp **Eve gợi ý ghi nhớ** với ô tích cho từng gợi ý (tin cậy Cao/Vừa tích

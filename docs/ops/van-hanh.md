@@ -28,7 +28,7 @@
 | Hằng ngày (tự động) | Sao lưu | `eve-backup.timer` | `journalctl -u eve-backup --since -1d` không có lỗi |
 | Hằng tuần | Trạng thái container | `docker compose ps` | `eve-server`, `eve-web` đều `healthy` |
 | Hằng tuần | Lỗi trong log | `docker compose logs --since 168h eve-server \| grep '"level": "ERROR"'` | Không có, hoặc đã hiểu nguyên nhân |
-| Hằng tuần | Đăng nhập lạ | `docker compose logs --since 168h eve-server \| grep auth.login` | Chỉ có lần đăng nhập của anh |
+| Hằng tuần | Đăng nhập lạ | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật, Loại "Đăng nhập", 7 ngày, để bật "Chỉ sự kiện quan trọng"; chú ý dòng "Đăng nhập trên thiết bị lạ" (hoặc `docker compose logs --since 168h eve-server \| grep auth.login`); xem cả danh sách Thiết bị đang đăng nhập | Chỉ có lần đăng nhập của anh, không có thiết bị lạ |
 | Hằng tuần | Bản cập nhật phụ thuộc | PR của Dependabot trên GitHub | Đã merge hoặc có lý do hoãn |
 | Hằng tháng (tự động) | Kiểm tra khôi phục | `eve-restore-test.timer` | `OK`; ghi bằng chứng theo [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) mục 6 |
 | Hằng tháng | Cập nhật Ubuntu trên VM | `sudo apt update && sudo apt upgrade` | Khởi động lại nếu có kernel mới |
@@ -52,6 +52,9 @@
 
 | Việc | Lệnh |
 |---|---|
+| Đổi mật khẩu khi còn nhớ mật khẩu cũ | Web: Cài đặt > Tài khoản và bảo mật > Mật khẩu > Đổi mật khẩu (cần mật khẩu hiện tại và mã 2 lớp; mọi thiết bị khác bị đăng xuất) |
+| Xem và đăng xuất thiết bị | Web: Cài đặt > Tài khoản và bảo mật > Thiết bị đang đăng nhập > Đăng xuất > xác nhận (thiết bị đăng nhập sau máy đang dùng cần thêm mã 2 lớp). Mất ứng dụng xác thực: `eve owner reset-totp`. Tối đa 5 thiết bị cùng lúc (`EVE_SESSION_MAX_PER_USER` trong `.env`); đăng nhập máy thứ 6 thì máy đăng nhập lâu nhất tự bị đăng xuất |
+| Xem, tải nhật ký bảo mật (90 ngày) | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật (trang hiện tối đa 30 sự kiện mới nhất) > Tải CSV để có đủ. Cũ hơn 90 ngày: bảng `audit_events` trong bản sao lưu |
 | Mở khoá tài khoản | `docker compose run --rm eve-server eve owner unlock <user>` |
 | Đổi mật khẩu (đăng xuất mọi phiên) | `docker compose run --rm eve-server eve owner reset-password <user>` |
 | Cấp lại TOTP (mất điện thoại) | `docker compose run --rm eve-server eve owner reset-totp <user>` |
@@ -138,11 +141,14 @@ docker compose down                                                     # 1. d�
 sudo tar -C /opt/brain-eve/deploy -czf ~/eve-truoc-cap-nhat-$(date +%F).tgz volumes/data volumes/keys   # 2. sao lưu
 sudo chmod 600 ~/eve-truoc-cap-nhat-*.tgz
 git -C /opt/brain-eve fetch --tags && git -C /opt/brain-eve checkout eve-v0.0.0   # 3. lấy bản mới (tag)
-docker compose build                                                    # 4. build
+EVE_COMMIT=$(git -C /opt/brain-eve rev-parse --short HEAD) docker compose build   # 4. build (mã commit hiện ở Cài đặt > Giới thiệu)
 docker compose up -d                                                    # 5. chạy, tự "eve db upgrade"
 docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra (chờ eve-web "healthy"; .env có EVE_WEB_BIND thì dùng địa chỉ đó)
 bash /opt/brain-eve/tests/security/eve062-vm-check.sh                   # 7. kiểm thử hồi quy
 ```
+
+Bỏ `EVE_COMMIT=...` ở bước 4 thì Eve vẫn chạy bình thường, chỉ có Cài đặt > Giới thiệu ghi "Không
+rõ" ở dòng mã commit. Ngày build luôn được ghi khi build lại máy chủ.
 
 ### 5.3. Rollback
 
@@ -244,7 +250,7 @@ URL mới. Một bot (cùng token) chỉ được gắn vào một Brain; Zalo c
 
 | Tình huống | Làm ngay | Sau đó |
 |---|---|---|
-| Nghi lộ mật khẩu hoặc TOTP | `eve owner reset-password`, `eve owner reset-totp` (đăng xuất mọi phiên) | Xem log `auth.login` tìm IP lạ; đổi mật khẩu nơi khác nếu dùng chung |
+| Nghi lộ mật khẩu hoặc TOTP | Còn đăng nhập được: Cài đặt > Tài khoản và bảo mật > Đổi mật khẩu (đăng xuất mọi thiết bị khác). Không thì `eve owner reset-password`; lộ TOTP thì `eve owner reset-totp` (đăng xuất mọi phiên) | Nhật ký bảo mật (Loại "Đăng nhập", Kết quả "Bị từ chối") hoặc log `auth.login` tìm IP lạ; tải CSV làm bằng chứng; đổi mật khẩu nơi khác nếu dùng chung |
 | Nghi lộ khoá API / token bot | Thu hồi khoá ở trang nhà cung cấp (Anthropic, BotFather, Zalo, Meta), rồi `eve secret set` khoá mới | Xem audit; ghi sự cố |
 | Người lạ điều khiển Eve qua kênh | `eve channel unpair <kênh>`; tắt kênh trên web | Đổi đường dẫn webhook (nút "Đổi đường dẫn"), ghép lại |
 | Nghi lộ token Cloudflare Tunnel | Xoay token trong Cloudflare Zero Trust, sửa `deploy/cloudflared.env` | `docker compose --profile tunnel up -d` |

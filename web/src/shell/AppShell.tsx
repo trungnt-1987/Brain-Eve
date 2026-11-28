@@ -35,11 +35,11 @@ import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { PlannedPage } from '../pages/PlannedPage';
-import { SettingsPage } from '../pages/SettingsPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 import { ScreenBoundary } from './ScreenBoundary';
-import { AccountPage } from '../pages/AccountPage';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
 import { BrainPicker } from './BrainPicker';
@@ -378,14 +378,18 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="channels" element={<ChannelsPage />} />
             <Route path="engine" element={<PlannedPage screen="engine" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
-            <Route path="settings" element={<SettingsPage />} />
+            {['settings', 'settings/:section'].map((path) => (
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <SettingsPage session={session} onSignOut={onSignOut} onLock={onLock} onSessionChange={onSessionChange} />
+                }
+              />
+            ))}
             <Route path="brains" element={<BrainsPage />} />
-            <Route
-              path="account"
-              element={
-                <AccountPage session={session} onSignOut={onSignOut} onLock={onLock} onSessionChange={onSessionChange} />
-              }
-            />
+            {/* Account moved into Settings (round 12 S2). */}
+            <Route path="account" element={<Navigate to="/settings/account" replace />} />
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
           </ScreenBoundary>
@@ -393,6 +397,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       </div>
       {/* Hidden behind the veil: a toast must not show what the veil covers. */}
       {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
+      {!veiled && <ShortcutsHotkey />}
       {veiled && (
         <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
           <div className="veil-box">

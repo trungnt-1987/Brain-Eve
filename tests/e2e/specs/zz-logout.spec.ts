@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { goTo, openEnglish, owner, PASSWORD, totp } from './helpers';
+import { goToSettings, openEnglish, owner, PASSWORD, totp } from './helpers';
 
 // Runs just before sign-out: it locks the shared session, so it must come after the other specs.
 test('lock: the server refuses a locked session until the PIN or password opens it', async ({ page }) => {
@@ -13,7 +13,7 @@ test('lock: the server refuses a locked session until the PIN or password opens 
   await openEnglish(page);
 
   // Set a PIN (needs a fresh two-factor code).
-  await goTo(page, 'Account');
+  await goToSettings(page, 'Account and security');
   await page.getByRole('button', { name: 'Set PIN' }).click();
   await page.getByLabel('New PIN (6 digits)').fill('482916');
   await page.getByLabel('Repeat PIN').fill('482916');
@@ -51,7 +51,7 @@ test('lock: the server refuses a locked session until the PIN or password opens 
 test('sign out ends the session on the server, not only in the browser', async ({ page }) => {
   await openEnglish(page);
   const cookies = await page.context().cookies();
-  await goTo(page, 'Account');
+  await goToSettings(page, 'Account and security');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 

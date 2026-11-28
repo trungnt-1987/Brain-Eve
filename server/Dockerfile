@@ -35,6 +35,11 @@ RUN groupadd --system --gid 10001 eve \
  && chown -R eve:eve /var/lib/eve \
  && chmod 700 /var/lib/eve/keys
 COPY --from=build /opt/eve /opt/eve
+# Build stamp for Cài đặt > Giới thiệu (M9 PR9): when this layer was built, and the commit the
+# operator passes (docs/ops/van-hanh.md 5.2: EVE_COMMIT=$(git rev-parse --short HEAD)).
+ARG EVE_COMMIT=""
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > /opt/eve/BUILD_DATE \
+ && printf '%s' "$EVE_COMMIT" > /opt/eve/BUILD_COMMIT
 COPY deploy/docker/server-entrypoint.sh /usr/local/bin/eve-entrypoint
 USER eve
 WORKDIR /var/lib/eve

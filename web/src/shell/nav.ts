@@ -97,7 +97,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'system',
     icon: SlidersHorizontal,
-    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings, BY_ID.account],
+    // Account is a section of Settings since M9 PR9 (round 12 S2).
+    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings],
     foot: true,
   },
 ];

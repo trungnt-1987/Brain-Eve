@@ -81,7 +81,7 @@ let csrfToken: string | null = null;
 // request() adds it, so callers keep writing "/api/chat/...".
 
 /** API groups that belong to the whole server, never to one Brain (same list as the server). */
-const CORE_API = ['/api/auth', '/api/brains', '/api/engines', '/api/push', '/api/health'];
+const CORE_API = ['/api/auth', '/api/brains', '/api/engines', '/api/push', '/api/health', '/api/system'];
 const BRAIN_ID = /^[a-z0-9]{8}$/;
 let brainId: string | null = null;
 

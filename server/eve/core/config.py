@@ -136,6 +136,15 @@ class Settings(BaseSettings):
             " 0 turns PIN unlock off and limits sessions to session_absolute_hours."
         ),
     )
+    session_max_per_user: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        description=(
+            "Devices signed in at the same time. Signing in on one more ends the session"
+            " that was signed in longest ago (locked sessions count too)."
+        ),
+    )
     pin_max_failures: int = Field(
         default=5, ge=3, le=10, description="Wrong PINs before the session ends."
     )
