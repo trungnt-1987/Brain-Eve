@@ -11,9 +11,9 @@ GitHub. Two folders join them:
 * the **request folder**, the only place Eve writes: one small JSON file for each "check
   again". The updater treats every file there as untrusted input.
 
-This part is read-only: the page shows the version that runs and the releases out there,
-and the owner can ask for a fresh check. "Update now" and "Back to the previous version"
-come with the updater's update step (PR11b).
+The page shows the version that runs and the releases out there, and the owner can ask for
+a fresh check. "Update now" and "Back to the previous version" (PR11b) leave a request for
+the updater's apply step the same way; see :mod:`eve.system.apply`.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import select
@@ -42,6 +42,14 @@ from eve.core.db import Database
 from eve.core.errors import ConflictError, RateLimitedError
 from eve.security.models import AuditEvent
 from eve.system import about
+from eve.system.apply import (
+    APPLY_REQUEST_NAME,
+    ApplyRead,
+    ApplyView,
+    Blocked,
+    HistoryEntry,
+    read_apply,
+)
 
 logger = logging.getLogger("eve.system.updates")
 
@@ -128,6 +136,8 @@ class Release(_Model):
     #: Database changes (new migration files) between the host's checkout and this tag;
     #: ``None`` when the tag is not newer or the updater could not tell.
     migrations: int | None = Field(default=None, ge=0, le=999)
+    #: The tag is signed with a key pinned on the host (PR11b). The apply step checks it again.
+    signed: bool = False
 
     @model_validator(mode="after")
     def _same_number(self) -> Release:
@@ -273,6 +283,7 @@ class UpdateView:
     more_newer: bool
     pending_check: bool
     can_check: bool
+    apply: ApplyView
 
 
 class UpdaterNotInstalledError(ConflictError):
@@ -287,6 +298,24 @@ class UpdaterBusyError(ConflictError):
     code = "updater_busy"
 
 
+class UpdateBlockedError(ConflictError):
+    """ "Cập nhật ngay" or "Quay lại bản trước" cannot be asked for now; ``reason`` says why
+    (one of :data:`eve.system.apply.Blocked`, or ``not_latest`` / ``no_rollback``)."""
+
+    code = "update_blocked"
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"the update cannot be asked for now: {reason}", reason=reason)
+        self.reason = reason
+
+
+#: A run whose progress has not moved for this long is taken as cut short (the service's own
+#: limit is 2 h); the apply step records it as "interrupted" at its next start.
+RUN_STALE_SECONDS = 2 * 3600 + 600
+#: The apply step drops requests older than this; Eve removes its own after the same time.
+APPLY_REQUEST_MAX_AGE = 15 * 60
+
+
 @dataclass
 class UpdateService:
     """Reads the updater's state and leaves "check again" requests for it."""
@@ -298,6 +327,8 @@ class UpdateService:
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _last_check: float | None = field(default=None, repr=False)
     _cache: tuple[tuple[int, int, int], StatusRead] | None = field(default=None, repr=False)
+    _apply_cache: tuple[tuple[int, int, int], ApplyRead] | None = field(default=None, repr=False)
+    wall: Callable[[], datetime] = field(default=lambda: datetime.now(UTC), repr=False)
 
     # ------------------------------------------------------------------ reading
     def read(self) -> StatusRead:
@@ -316,6 +347,108 @@ class UpdateService:
         with self._lock:
             self._cache = (key, result) if key is not None else None
         return result
+
+    def read_apply(self) -> ApplyRead:
+        """``apply.json``, parsed again only when the file changed."""
+        if self.state_dir is None:
+            return ApplyRead(installed=False)
+        try:
+            info = os.stat(self.state_dir / "apply.json", follow_symlinks=False)
+            key = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except OSError:
+            key = None
+        with self._lock:
+            if key is not None and self._apply_cache is not None and self._apply_cache[0] == key:
+                return self._apply_cache[1]
+        result = read_apply(self.state_dir)
+        with self._lock:
+            self._apply_cache = (key, result) if key is not None else None
+        return result
+
+    def _apply_requests(self) -> list[tuple[str, float]]:
+        """Eve's update and rollback requests waiting in the folder, with their age."""
+        if self.requests_dir is None:
+            return []
+        found: list[tuple[str, float]] = []
+        now = time.time()
+        try:
+            with os.scandir(self.requests_dir) as entries:
+                for entry in entries:
+                    if APPLY_REQUEST_NAME.fullmatch(entry.name):
+                        try:
+                            age = now - entry.stat(follow_symlinks=False).st_mtime
+                        except OSError:
+                            continue
+                        found.append((entry.name, age))
+        except OSError:
+            return []
+        return found
+
+    def pending_apply(self) -> bool:
+        """An update or rollback request of Eve waits, young enough for the apply step."""
+        return any(age <= APPLY_REQUEST_MAX_AGE for _, age in self._apply_requests())
+
+    def _drop_stale_apply(self) -> None:
+        """Requests the apply step would ignore anyway (it did not run in 15 minutes)."""
+        if self.requests_dir is None:
+            return
+        for name, age in self._apply_requests():
+            if age > APPLY_REQUEST_MAX_AGE:
+                with contextlib.suppress(OSError):
+                    os.unlink(self.requests_dir / name)
+
+    def apply_view(self, newest: Release | None) -> ApplyView:
+        """Whether "Cập nhật ngay" (to ``newest``) and "Quay lại bản trước" can be used now."""
+        read = self.read_apply()
+        status = read.status
+        now = self.wall()
+        run = status.run if status else None
+        running = bool(
+            run is not None
+            and run.state == "running"
+            and (moved := run.updated_at or run.started_at) is not None
+            and now - moved < timedelta(seconds=RUN_STALE_SECONDS)
+        )
+        pending = self.pending_apply()
+        cooldown = status.cooldown_until if status else None
+        common: Blocked | None = None
+        if not read.installed:
+            common = "apply_missing"
+        elif status is None:
+            common = "apply_unreadable"
+        elif not self.can_check():
+            common = "no_folder"
+        elif not status.ready:
+            common = cast(Blocked, status.problem or "docker")
+        elif running:
+            common = "running"
+        elif pending:
+            common = "pending"
+        elif cooldown is not None and now < cooldown:
+            common = "cooldown"
+        update_blocked: Blocked | None
+        if newest is None:
+            update_blocked = "no_update"
+        elif common is not None:
+            update_blocked = common
+        elif not newest.signed:
+            update_blocked = "not_signed"
+        else:
+            update_blocked = None
+        offer = status.rollback if status else None
+        if offer is not None and offer.until <= now:
+            offer = None
+        return ApplyView(
+            installed=read.installed,
+            ready=bool(status and status.ready),
+            update_blocked=update_blocked,
+            rollback_blocked=common if offer is not None else None,
+            pending=pending,
+            cooldown_until=cooldown,
+            run=run if run is None or run.state == "done" or running else None,
+            history=list(status.history) if status else [],
+            rollback=offer,
+        )
 
     def pending_check(self) -> bool:
         """A request of Eve still waits in the request folder."""
@@ -359,6 +492,7 @@ class UpdateService:
             more_newer=bool(newer) and not earlier and len(releases) >= MAX_RELEASES,
             pending_check=self.pending_check(),
             can_check=self.can_check(),
+            apply=self.apply_view(newer[0] if newer else None),
         )
 
     # ------------------------------------------------------------------ requests
@@ -401,6 +535,66 @@ class UpdateService:
             self._write(folder, f"check-{ident}.json", body)
             self._last_check = now
         return ident, True
+
+    def request_update(self, actor: str, tag: str, commit: str) -> str:
+        """Leave "Cập nhật ngay" for the apply step, to the newest release; its id.
+
+        Checked here so the owner hears at once why not; the apply step checks it all again
+        from the repository and the host, never from this request."""
+        self.check_update(tag, commit)
+        return self._leave("update", actor, {"tag": tag, "commit": commit})
+
+    def request_rollback(self, actor: str, update_id: str) -> str:
+        """Leave "Quay lại bản trước" for the apply step; its id."""
+        self.check_rollback(update_id)
+        return self._leave("rollback", actor, {"update_id": update_id})
+
+    def check_update(self, tag: str, commit: str) -> None:
+        """The checks of :meth:`request_update` alone, before the TOTP code is spent."""
+        view = self.view()
+        newest = view.newer[0] if view.newer else None
+        if newest is None or newest.tag != tag or newest.commit != commit:
+            raise UpdateBlockedError("not_latest")
+        if view.apply.update_blocked is not None:
+            raise UpdateBlockedError(view.apply.update_blocked)
+
+    def check_rollback(self, update_id: str) -> None:
+        """The checks of :meth:`request_rollback` alone, before the TOTP code is spent."""
+        apply = self.view().apply
+        if apply.rollback is None or apply.rollback.update_id != update_id:
+            raise UpdateBlockedError("no_rollback")
+        if apply.rollback_blocked is not None:
+            raise UpdateBlockedError(apply.rollback_blocked)
+
+    def _leave(self, action: str, actor: str, fields: dict[str, str]) -> str:
+        folder = self.requests_dir
+        if folder is None or not self.can_check():
+            raise UpdaterNotInstalledError("the updater is not installed on this server")
+        with self._lock:
+            self._drop_stale_apply()
+            try:
+                names = [entry.name for entry in os.scandir(folder)]
+            except OSError as exc:
+                raise UpdaterNotInstalledError("the request folder cannot be read") from exc
+            if any(APPLY_REQUEST_NAME.fullmatch(n) for n in names):
+                raise UpdateBlockedError("pending")  # two owners' tabs pressing at once
+            if sum(1 for n in names if not n.startswith(".bad-")) >= MAX_REQUEST_FILES:
+                raise UpdaterBusyError("the request folder is full")
+            now = self.wall()
+            ident = f"{now.strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(4)}"
+            body = json.dumps(
+                {
+                    "schema": 1,
+                    "action": action,
+                    "id": ident,
+                    "requested_at": now.isoformat(timespec="seconds"),
+                    "by": actor[:64],
+                    **fields,
+                },
+                ensure_ascii=True,
+            ).encode("ascii")
+            self._write(folder, f"{action}-{ident}.json", body)
+        return ident
 
     @staticmethod
     def _write(folder: Path, name: str, body: bytes) -> None:
@@ -455,3 +649,47 @@ def notice_text(release: Release, count: int) -> tuple[str, str]:
             lines.append(f"- {label}: {items} mục")
     lines.append("Xem chi tiết và cập nhật ở Hệ thống > Cập nhật.")
     return title, "\n".join(lines)
+
+
+def result_announced(db: Database, run_id: str) -> bool:
+    """The end of this update or rollback was told already."""
+    stmt = (
+        select(AuditEvent.id)
+        .where(AuditEvent.action == "system.update_result", AuditEvent.target == run_id)
+        .limit(1)
+    )
+    with db.session() as session:
+        return session.scalars(stmt).first() is not None
+
+
+#: Fixed words for how a run ended (no text from the host goes into a notice, review L5).
+_RESULT_WORDS: dict[str, str] = {
+    "success": "đã xong",
+    "refused": "không được thực hiện",
+    "failed": "không thành công, Eve vẫn chạy bản cũ",
+    "reverted": "không thành công, Eve đã tự quay lại bản cũ và dữ liệu cũ",
+    "revert_failed": "không thành công và chưa tự quay lại được",
+    "interrupted": "bị dừng giữa chừng",
+}
+
+
+def result_text(entry: HistoryEntry) -> tuple[str, str]:
+    """Title and body of the bell notice once a run ended."""
+    what = "Cập nhật" if entry.action == "update" else "Quay lại bản trước"
+    words = _RESULT_WORDS.get(entry.result, "đã kết thúc")
+    version = entry.target.version
+    title = (
+        f"{what} lên v{version} {words}"
+        if version and entry.action == "update"
+        else (f"{what} {words}")
+    )
+    lines: list[str] = []
+    if entry.action == "rollback" and version:
+        lines.append(f"Bản đích: v{version}.")
+    if entry.result in ("revert_failed", "interrupted"):
+        lines.append("Cần xử lý trên máy chủ theo sổ tay vận hành (mục khôi phục sau cập nhật).")
+    elif entry.result != "success":
+        lines.append("Xem lý do ở Hệ thống > Cập nhật.")
+    else:
+        lines.append("Xem lịch sử ở Hệ thống > Cập nhật.")
+    return title[:200], "\n".join(lines)

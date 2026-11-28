@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from eve.system.apply import read_apply
 from tests.test_eve_updater import CHANGELOG, _commit, _git, eve_updater
 
 pytestmark = pytest.mark.skipif(
@@ -270,7 +271,26 @@ def _apply(h: dict[str, Any], **kwargs: Any) -> tuple[int, dict[str, Any]]:
     )
     code = runner.main()
     doc: dict[str, Any] = json.loads((h["state"] / "apply.json").read_text(encoding="utf-8"))
+    _eve_reads_all_of(h["state"], doc)
     return code, doc
+
+
+def _eve_reads_all_of(state: Path, doc: dict[str, Any]) -> None:
+    """The contract with Eve (eve/system/apply.py): what the updater writes is read whole, no
+    entry dropped as not fitting, no code read as "internal" unless the updater wrote it."""
+    read = read_apply(state)
+    assert read.status is not None, read.problem
+    status = read.status
+    assert len(status.history) == len(doc["history"])
+    assert (status.run is None) == (doc["run"] is None)
+    assert (status.rollback is None) == (doc["rollback"] is None)
+    assert status.problem == doc["problem"]
+    if status.run is not None:
+        assert status.run.error == doc["run"]["error"]
+        assert [s.key for s in status.run.steps] == [s["key"] for s in doc["run"]["steps"]]
+    for shown, raw in zip(status.history, doc["history"], strict=True):
+        assert shown.error == raw["error"]
+        assert shown.result == raw["result"]
 
 
 def _head(h: dict[str, Any]) -> str:

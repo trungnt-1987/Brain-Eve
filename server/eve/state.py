@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
@@ -107,14 +108,58 @@ class CoreState:
             )
         return True
 
-    async def update_loop(self, every: float = 300.0) -> None:
-        """Background task of the server: look at the updater's state file now and then."""
+    def announce_apply(self) -> bool:
+        """Tell the owner once how the last "Cập nhật ngay" or "Quay lại bản trước" ended: an
+        audit record ``system.update_result`` and a bell notice with Eve's own fixed words
+        (M9 PR11b). Only the newest entry, and only within a day: after a rollback brought
+        back older data, an earlier run is not told again."""
+        history = self.updates.view().apply.history
+        if not history:
+            return False
+        entry = history[0]
+        if entry.finished_at is None or datetime.now(UTC) - entry.finished_at > timedelta(days=1):
+            return False
+        if updates_mod.result_announced(self.db, entry.id):
+            return False
+        title, body = updates_mod.result_text(entry)
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update-run:{entry.id}"
+            )
+        except EveError:
+            logger.warning("update result notice could not be stored")
+            return False
+        self.audit.record(
+            "system.update_result",
+            "success" if entry.result == "success" else "failure",
+            actor="updater",
+            target=entry.id,
+            details={
+                "action": entry.action,
+                "result": entry.result,
+                "error": entry.error,
+                "to": entry.target.version,
+            },
+        )
+        return True
+
+    def update_busy(self) -> bool:
+        """A run is in progress or a request waits: the page and the bell follow it closely."""
+        apply = self.updates.view().apply
+        return apply.pending or (apply.run is not None and apply.run.state == "running")
+
+    async def update_loop(self, every: float = 300.0, busy_every: float = 15.0) -> None:
+        """Background task of the server: look at the updater's state files now and then, every
+        15 s while an update runs."""
         while True:
+            busy = False
             try:
                 await asyncio.to_thread(self.announce_update)
+                await asyncio.to_thread(self.announce_apply)
+                busy = await asyncio.to_thread(self.update_busy)
             except Exception:  # pragma: no cover - logged, retried next round
                 logger.exception("update announcement failed")
-            await asyncio.sleep(every)
+            await asyncio.sleep(busy_every if busy else every)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:
