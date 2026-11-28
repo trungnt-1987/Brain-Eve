@@ -2,14 +2,26 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Eve đã nhớ" in the chat's side panel (round 11, H7): what Eve learned from this chat, each
 // with Hoàn tác, a "Học ngay" button (works while learning is paused) and a link to Tự học.
-// The panel gives it key={chat.id}, so another chat starts afresh.
+// "Học ngay" first lists Eve's suggestions to tick (PR8b table, C1); nothing is written until
+// the owner chooses. The panel gives it key={chat.id}, so another chat starts afresh.
 import { NotebookPen, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import type { Conversation } from '../../api';
-import { deleteMemory, extractNow, listMemories, undoMemory, type LearnedMemory } from '../../learningApi';
+import { ApiError, type Conversation } from '../../api';
+import {
+  cancelPreview,
+  deleteMemory,
+  keepPreview,
+  listMemories,
+  previewLearning,
+  undoMemory,
+  type ExtractResult,
+  type LearnedMemory,
+  type PreviewResult,
+} from '../../learningApi';
+import { LearnPicker } from './LearnPicker';
 import './i18n';
 import './learning.css';
 
@@ -19,7 +31,18 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
   const [version, setVersion] = useState(0);
   const [learning, setLearning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [picking, setPicking] = useState<PreviewResult | null>(null);
+  const [saving, setSaving] = useState(false);
+  const open = useRef<string | null>(null);
   const inProject = Boolean(chat.project_id);
+
+  // Leaving the chat with the list open closes it on the server too.
+  useEffect(
+    () => () => {
+      if (open.current) void cancelPreview(open.current, { keepalive: true }).catch(() => undefined);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (inProject) return undefined;
@@ -51,11 +74,8 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
     }
   }
 
-  async function learnNow() {
-    setLearning(true);
-    setNote(null);
-    try {
-      const result = await extractNow(chat.id);
+  const describe = useCallback(
+    (result: ExtractResult) => {
       const parts: string[] = [];
       if (result.status === 'ok' || result.status === 'partial') {
         if (result.written.length > 0) parts.push(t('learn.chat.result.ok', { count: result.written.length }));
@@ -65,8 +85,22 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
       }
       if (result.proposed.length > 0) parts.push(t('learn.chat.result.proposed', { count: result.proposed.length }));
       if (parts.length === 0) parts.push(t('learn.chat.result.empty'));
-      setNote(parts.join(' '));
-      setVersion((v) => v + 1);
+      return parts.join(' ');
+    },
+    [t],
+  );
+
+  async function learnNow() {
+    setLearning(true);
+    setNote(null);
+    try {
+      const found = await previewLearning(chat.id);
+      if (found.status === 'review' && found.preview_id && found.items.length > 0) {
+        open.current = found.preview_id;
+        setPicking(found);
+      } else {
+        setNote(t(`learn.chat.result.${found.status === 'review' ? 'empty' : found.status}`));
+      }
     } catch (err) {
       failed(err);
     } finally {
@@ -74,12 +108,56 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
     }
   }
 
+  async function keep(chosen: number[]) {
+    const id = open.current;
+    if (!id) return;
+    setSaving(true);
+    try {
+      const result = await keepPreview(id, chosen);
+      setNote(describe(result));
+      setVersion((v) => v + 1);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'preview_expired') setNote(t('learn.chat.pick.expired'));
+      else failed(err);
+    } finally {
+      open.current = null;
+      setPicking(null);
+      setSaving(false);
+    }
+  }
+
+  const close = useCallback(() => {
+    if (saving) return;
+    const id = open.current;
+    open.current = null;
+    setPicking(null);
+    setNote(t('learn.chat.pick.closed'));
+    if (id) void cancelPreview(id).catch(() => undefined);
+  }, [saving, t]);
+
   return (
     <section aria-labelledby="cx-side-learned">
-      <h3 id="cx-side-learned">
-        <NotebookPen aria-hidden="true" />
-        {t('learn.chat.title')}
-      </h3>
+      {/* The "Học ngay" button sits on the title row, in its own colour, with a short label that
+          fits beside the title; its full name stays in aria-label and the tooltip (Trung, 28/11). */}
+      <div className="lrn-chat-head">
+        <h3 id="cx-side-learned">
+          <NotebookPen aria-hidden="true" />
+          {t('learn.chat.title')}
+        </h3>
+        {!inProject && (
+          <button
+            type="button"
+            className="lrn-mini lrn-learn-now"
+            aria-label={learning ? t('learn.chat.learning') : t('learn.chat.learnNow')}
+            title={learning ? t('learn.chat.learning') : t('learn.chat.learnNow')}
+            disabled={learning || busy || picking !== null}
+            onClick={() => void learnNow()}
+          >
+            <Sparkles aria-hidden="true" />
+            {learning ? t('learn.chat.learningShort') : t('learn.chat.learnNowShort')}
+          </button>
+        )}
+      </div>
       {inProject ? (
         <p className="muted">{t('learn.chat.project')}</p>
       ) : (
@@ -104,19 +182,13 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
               ))}
             </ul>
           )}
-          <button
-            type="button"
-            className="lrn-mini lrn-learn-now"
-            disabled={learning || busy}
-            onClick={() => void learnNow()}
-          >
-            <Sparkles aria-hidden="true" />
-            {learning ? t('learn.chat.learning') : t('learn.chat.learnNow')}
-          </button>
           {note && (
             <p className="muted" role="status">
               {note}
             </p>
+          )}
+          {picking && (
+            <LearnPicker items={picking.items} saving={saving} onKeep={(c) => void keep(c)} onClose={close} />
           )}
         </>
       )}

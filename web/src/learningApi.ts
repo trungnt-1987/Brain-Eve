@@ -153,8 +153,33 @@ export interface ExtractResult {
   proposed: string[];
 }
 
-export const extractNow = (conversationId: string) =>
-  request<ExtractResult>('POST', `/api/learning/extract/${encodeURIComponent(conversationId)}`);
+/** One thing Eve would remember after "Học ngay", shown with a tick box (PR8b table, C1). */
+export interface PreviewItem {
+  index: number;
+  title: string;
+  category: string;
+  content: string;
+  confidence: number;
+}
+/** What "Học ngay" found. ``review``: ``items`` wait for the owner's ticks under
+ * ``preview_id`` until ``expires_at``; any other status is final, nothing to choose. */
+export interface PreviewResult {
+  conversation_id: string;
+  status: 'review' | ExtractResult['status'];
+  preview_id: string | null;
+  items: PreviewItem[];
+  rejected: Record<string, number>;
+  expires_at: string | null;
+  error: string | null;
+}
+export const previewLearning = (conversationId: string) =>
+  request<PreviewResult>('POST', `/api/learning/extract/${encodeURIComponent(conversationId)}/preview`);
+/** Write the ticked suggestions; what was not ticked is not learned. */
+export const keepPreview = (previewId: string, chosen: number[]) =>
+  request<ExtractResult>('POST', `/api/learning/previews/${encodeURIComponent(previewId)}`, { chosen });
+/** The owner closed the list: nothing is written, the chat is left as it was. */
+export const cancelPreview = (previewId: string, options: { keepalive?: boolean } = {}) =>
+  request<undefined>('DELETE', `/api/learning/previews/${encodeURIComponent(previewId)}`, undefined, options);
 export const listProposals = () => request<Proposal[]>('GET', '/api/learning/proposals');
 export const createProposal = (input: {
   title: string;

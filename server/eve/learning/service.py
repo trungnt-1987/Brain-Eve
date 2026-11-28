@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -35,6 +36,7 @@ from eve.engines.base import EngineRequest, Message, Role
 from eve.engines.registry import EngineRegistry
 from eve.learning import extract
 from eve.learning.evidence import EvidenceStore
+from eve.learning.extract import Candidate
 from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
 from eve.security.audit import AuditLog
@@ -52,6 +54,11 @@ DONE_STATUSES = ("ok", "empty", "partial")
 PRUNE_EVERY = timedelta(days=1)
 #: The local hour after which "Eve đã nhớ N điều hôm nay" goes out (round 11, H8).
 DIGEST_HOUR = 20
+#: How long the owner has to tick what Eve keeps after "Học ngay" (PR8b table, C1). Until
+#: then the background sweep leaves that chat alone; afterwards the list expires.
+PREVIEW_TTL = timedelta(minutes=15)
+#: Lists held at once: one per chat in practice, the oldest goes first.
+MAX_PREVIEWS = 20
 #: Deleted or undone memories compared with new candidates, newest first (round 11, H3):
 #: enough for months of use, bounded so a long history never slows a run down.
 FORGOTTEN_LIMIT = 200
@@ -81,11 +88,34 @@ def _usable(name: str, value: object) -> bool:
     return low <= value <= high  # NaN compares false
 
 
+def _status_of(written: list[str], proposed: list[str], error: str | None) -> str:
+    """The run status for what a write pass did."""
+    if error and not (written or proposed):
+        return "error"
+    if error:
+        return "partial"
+    return "ok" if (written or proposed) else "empty"
+
+
 class LearningDisabledError(EveError):
     """Learning is switched off or the vault cannot record changes."""
 
     status_code = 409
     code = "learning_unavailable"
+
+
+class PreviewGoneError(EveError):
+    """The list of suggestions expired, was replaced or was already used (C1)."""
+
+    status_code = 410
+    code = "preview_expired"
+
+
+class InvalidChoiceError(EveError):
+    """A ticked number that is not on the list (C1)."""
+
+    status_code = 422
+    code = "invalid_choice"
 
 
 @dataclass(frozen=True)
@@ -99,6 +129,45 @@ class RunResult:
     rejected: dict[str, int] = field(default_factory=dict)
     error: str | None = None
     proposed: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PreviewItem:
+    """One thing Eve would remember, shown with a tick box (C1). Nothing is written yet."""
+
+    index: int
+    title: str
+    category: str
+    content: str
+    confidence: float
+
+
+@dataclass(frozen=True)
+class PreviewResult:
+    """What "Học ngay" found. ``status`` ``review`` means ``items`` wait for the owner's
+    choice under ``preview_id``; any other status is final (as for :class:`RunResult`)."""
+
+    conversation_id: str
+    status: str
+    preview_id: str | None = None
+    items: list[PreviewItem] = field(default_factory=list)
+    rejected: dict[str, int] = field(default_factory=dict)
+    expires_at: datetime | None = None
+    error: str | None = None
+
+
+@dataclass
+class _Preview:
+    conversation_id: str
+    run_id: int
+    engine: str | None
+    actor: str
+    candidates: list[Candidate]
+    rejected: dict[str, int]
+    #: When the run started: the list and the run row expire together.
+    created: datetime
+    #: Everything the model proposed, kept or not (the run's ``candidates`` count).
+    total: int
 
 
 @dataclass(frozen=True)
@@ -186,6 +255,10 @@ class LearningService:
         self.zone: Callable[[], ZoneInfo] = lambda: ZoneInfo(settings.timezone)
         #: Text of deleted or undone memories at the commit that created them (immutable).
         self._forgotten: dict[int, Note | None] = {}
+        #: Suggestions waiting for the owner's ticks, by preview id (C1). In memory only: a
+        #: restart drops them and the run row expires with :meth:`reset_stale_runs`.
+        self._previews: dict[str, _Preview] = {}
+        self._previews_lock = threading.Lock()
 
     # ------------------------------------------------------------- settings (H6)
     def _defaults(self) -> dict[str, Any]:
@@ -342,7 +415,8 @@ class LearningService:
             select(LearningRun.id)
             .where(
                 LearningRun.id == last_run,
-                LearningRun.status.in_(("error", "running")),
+                # "review": the owner is ticking what to keep from this chat (C1).
+                LearningRun.status.in_(("error", "running", "review")),
                 LearningRun.started_at > cutoff_retry,
             )
             .correlate(Conversation)
@@ -394,13 +468,24 @@ class LearningService:
         return results
 
     def reset_stale_runs(self, *, now: datetime | None = None) -> int:
-        """Close runs left ``running`` by a process that stopped mid-run."""
-        cutoff = (now or utcnow()) - STALE_RUN
+        """Close runs left ``running`` by a process that stopped mid-run, and lists of
+        suggestions nobody ticked in time (C1)."""
+        now = now or utcnow()
+        cutoff = now - STALE_RUN
+        with self._previews_lock:
+            for preview_id, held in list(self._previews.items()):
+                if now - held.created >= PREVIEW_TTL:
+                    del self._previews[preview_id]
         with self._db.session() as session:
             result = session.execute(
                 update(LearningRun)
                 .where(LearningRun.status == "running", LearningRun.started_at < cutoff)
                 .values(status="error", error="interrupted", finished_at=utcnow())
+            )
+            session.execute(
+                update(LearningRun)
+                .where(LearningRun.status == "review", LearningRun.started_at < now - PREVIEW_TTL)
+                .values(status="expired", finished_at=utcnow())
             )
             return int(getattr(result, "rowcount", 0) or 0)
 
@@ -490,11 +575,15 @@ class LearningService:
     def _start_run(self, conversation_id: str, through: int, engine: str | None) -> int | None:
         """Claim the conversation in the database; ``None`` if another process holds it."""
         with self._db.session() as session:
+            now = utcnow()
             busy = session.scalar(
                 select(LearningRun.id).where(
                     LearningRun.conversation_id == conversation_id,
-                    LearningRun.status == "running",
-                    LearningRun.started_at > utcnow() - STALE_RUN,
+                    ((LearningRun.status == "running") & (LearningRun.started_at > now - STALE_RUN))
+                    | (
+                        (LearningRun.status == "review")
+                        & (LearningRun.started_at > now - PREVIEW_TTL)
+                    ),
                 )
             )
             if busy is not None:
@@ -690,6 +779,26 @@ class LearningService:
 
     async def extract(self, conversation_id: str, *, actor: str = "eve") -> RunResult:
         """Run Level 1 extraction on the new part of one conversation."""
+        result = await self._guarded(conversation_id, actor, preview=False)
+        if isinstance(result, PreviewResult):  # pragma: no cover - preview=False never holds
+            raise EveError("internal")
+        return result
+
+    async def preview(self, conversation_id: str, *, actor: str) -> PreviewResult:
+        """ "Học ngay" with a choice (PR8b table, C1): what Eve would keep from the new part
+        of one chat, with nothing written yet. The owner ticks what to keep with
+        :meth:`keep`. A new ask for the same chat replaces a list still open."""
+        await asyncio.to_thread(self._drop_previews, conversation_id)
+        result = await self._guarded(conversation_id, actor, preview=True)
+        if isinstance(result, PreviewResult):
+            return result
+        return PreviewResult(
+            conversation_id, result.status, rejected=result.rejected, error=result.error
+        )
+
+    async def _guarded(
+        self, conversation_id: str, actor: str, *, preview: bool
+    ) -> RunResult | PreviewResult:
         if not self._settings.learning_enabled:
             raise LearningDisabledError("learning is disabled (EVE_LEARNING_ENABLED)")
         if not await asyncio.to_thread(self.brain.is_git):
@@ -698,11 +807,13 @@ class LearningService:
             return RunResult(conversation_id, "busy")
         self._running.add(conversation_id)
         try:
-            return await self._extract(conversation_id, actor)
+            return await self._extract(conversation_id, actor, preview)
         finally:
             self._running.discard(conversation_id)
 
-    async def _extract(self, conversation_id: str, actor: str) -> RunResult:
+    async def _extract(
+        self, conversation_id: str, actor: str, preview: bool
+    ) -> RunResult | PreviewResult:
         conv, _, messages = await asyncio.to_thread(self._load, conversation_id)
         if conv.project_id is not None:
             # Project chats keep what Eve learns inside the project (round 5, W2).
@@ -725,7 +836,9 @@ class LearningService:
             await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
             return RunResult(conversation_id, "empty")
         try:
-            return await self._run(conversation_id, conv, run_id, transcript, sources, actor)
+            return await self._run(
+                conversation_id, conv, run_id, transcript, sources, actor, preview=preview
+            )
         except BaseException:
             # Unexpected error or shutdown (CancelledError): never leave the row "running".
             self._abort_run(run_id)
@@ -739,7 +852,9 @@ class LearningService:
         transcript: str,
         sources: dict[int, str],
         actor: str,
-    ) -> RunResult:
+        *,
+        preview: bool = False,
+    ) -> RunResult | PreviewResult:
         engine_id = self._settings.learning_engine or conv.engine
         prefs = await asyncio.to_thread(self.prefs)
         try:
@@ -776,16 +891,22 @@ class LearningService:
                     source=conversation_id,
                     data={"reason": item.reason},
                 )
+        candidates = len(accepted) + len(rejected_items)
+        if preview:
+            return await asyncio.to_thread(
+                self._hold,
+                conversation_id,
+                run_id,
+                engine_id,
+                actor,
+                accepted,
+                rejected,
+                candidates,
+            )
         written, proposed, error = await asyncio.to_thread(
             self._write, conversation_id, accepted, rejected
         )
-        candidates = len(accepted) + len(rejected_items)
-        if error and not (written or proposed):
-            status = "error"
-        elif error:
-            status = "partial"
-        else:
-            status = "ok" if (written or proposed) else "empty"
+        status = _status_of(written, proposed, error)
         await asyncio.to_thread(self._finish_run, run_id, status, candidates, len(written), error)
         self._audit.record(
             "learning.extract",
@@ -810,6 +931,163 @@ class LearningService:
             },
         )
         return RunResult(conversation_id, status, written, candidates, rejected, error, proposed)
+
+    # ------------------------------------------------------- "Học ngay" with ticks (C1)
+    def _hold(
+        self,
+        conv_id: str,
+        run_id: int,
+        engine_id: str | None,
+        actor: str,
+        accepted: list[Candidate],
+        rejected: dict[str, int],
+        total: int,
+    ) -> PreviewResult:
+        """Keep what Eve would write for the owner's ticks; write nothing yet.
+
+        Something the owner deleted before, or a memory Eve already has, is left off the
+        list, as a run would leave it out.
+        """
+        forgotten = self._forgotten_notes()
+        existing = self.brain.notes("memory")
+        shown: list[Candidate] = []
+        for candidate in accepted:
+            if extract.find_duplicate(candidate, forgotten):
+                reason = "forgotten"
+            elif extract.find_duplicate(candidate, existing):
+                reason = "duplicate"
+            else:
+                shown.append(candidate)
+                continue
+            rejected[reason] = rejected.get(reason, 0) + 1
+        if not shown:
+            self._finish_run(run_id, "empty", total, 0, None)
+            self._audit.record(
+                "learning.extract",
+                "success",
+                actor=actor,
+                target=conv_id,
+                details={"written": [], "proposed": [], "rejected": rejected,
+                         "engine": engine_id, "error": None, "preview": True},
+            )  # fmt: skip
+            return PreviewResult(conv_id, "empty", rejected=rejected)
+        with self._db.session() as session:
+            run = session.get(LearningRun, run_id)
+            if run is None:  # pragma: no cover - the row was made by this run
+                raise NotFoundError("learning run not found")
+            run.status = "review"
+            run.candidates = total
+            started = run.started_at
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=utcnow().tzinfo)
+        preview_id = secrets.token_urlsafe(16)
+        held = _Preview(conv_id, run_id, engine_id, actor, shown, rejected, started, total)
+        dropped: list[_Preview] = []
+        with self._previews_lock:
+            self._previews[preview_id] = held
+            while len(self._previews) > MAX_PREVIEWS:
+                oldest = min(self._previews, key=lambda k: self._previews[k].created)
+                dropped.append(self._previews.pop(oldest))
+        for old in dropped:
+            self._close_review(old.run_id, "cancelled")
+        self._audit.record(
+            "learning.preview",
+            "success",
+            actor=actor,
+            target=conv_id,
+            details={"shown": len(shown), "rejected": rejected, "engine": engine_id},
+        )
+        items = [
+            PreviewItem(i, c.title, c.category, c.content, c.confidence)
+            for i, c in enumerate(shown)
+        ]
+        return PreviewResult(conv_id, "review", preview_id, items, rejected, started + PREVIEW_TTL)
+
+    def _close_review(self, run_id: int, status: str) -> bool:
+        """Move a run out of ``review``; False if it had already left it."""
+        with self._db.session() as session:
+            result = session.execute(
+                update(LearningRun)
+                .where(LearningRun.id == run_id, LearningRun.status == "review")
+                .values(status=status, finished_at=None if status == "running" else utcnow())
+            )
+            return bool(getattr(result, "rowcount", 0))
+
+    def _drop_previews(self, conversation_id: str) -> None:
+        with self._previews_lock:
+            gone = [k for k, v in self._previews.items() if v.conversation_id == conversation_id]
+            held = [self._previews.pop(k) for k in gone]
+        for old in held:
+            self._close_review(old.run_id, "cancelled")
+
+    def preview_conversation(self, preview_id: str) -> str | None:
+        """The chat a list of suggestions came from (for the caller's ownership check)."""
+        with self._previews_lock:
+            held = self._previews.get(preview_id)
+            return held.conversation_id if held is not None else None
+
+    async def keep(self, preview_id: str, chosen: list[int], *, actor: str) -> RunResult:
+        """Write what the owner ticked from a list of suggestions (C1).
+
+        What was not ticked is not learned. The chat counts as read up to the same message
+        either way, so the background sweep does not bring those suggestions back.
+        """
+        if not self._settings.learning_enabled:
+            raise LearningDisabledError("learning is disabled (EVE_LEARNING_ENABLED)")
+        with self._previews_lock:
+            held = self._previews.get(preview_id)
+            if held is None or held.actor != actor or utcnow() - held.created >= PREVIEW_TTL:
+                raise PreviewGoneError("this list has expired; press Học ngay again")
+            if any(not 0 <= i < len(held.candidates) for i in chosen):
+                raise InvalidChoiceError("a ticked item is not on the list")
+            del self._previews[preview_id]
+        if not await asyncio.to_thread(self._close_review, held.run_id, "running"):
+            raise PreviewGoneError("this list has expired; press Học ngay again")
+        conv_id = held.conversation_id
+        picked = [held.candidates[i] for i in sorted(set(chosen))]
+        rejected = dict(held.rejected)
+        if len(picked) < len(held.candidates):
+            rejected["not_chosen"] = len(held.candidates) - len(picked)
+        self._running.add(conv_id)
+        try:
+            written, proposed, error = await asyncio.to_thread(
+                self._write, conv_id, picked, rejected
+            )
+        except BaseException:
+            self._abort_run(held.run_id)
+            raise
+        finally:
+            self._running.discard(conv_id)
+        status = _status_of(written, proposed, error)
+        await asyncio.to_thread(
+            self._finish_run, held.run_id, status, held.total, len(written), error
+        )
+        self._audit.record(
+            "learning.extract",
+            "failure" if error else "success",
+            actor=actor,
+            target=conv_id,
+            details={
+                "written": written,
+                "proposed": proposed,
+                "rejected": rejected,
+                "engine": held.engine,
+                "error": error,
+                "chosen": len(picked),
+                "preview": True,
+            },
+        )
+        return RunResult(conv_id, status, written, held.total, rejected, error, proposed)
+
+    def cancel_preview(self, preview_id: str, *, actor: str) -> None:
+        """The owner closed the list without choosing: nothing is written and the chat is
+        left as it was, so a later run reads it as usual (C1)."""
+        with self._previews_lock:
+            held = self._previews.get(preview_id)
+            if held is None or held.actor != actor:
+                return
+            del self._previews[preview_id]
+        self._close_review(held.run_id, "cancelled")
 
     def runs(self, limit: int = 50) -> list[RunView]:
         """Newest runs first."""

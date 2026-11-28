@@ -60,8 +60,30 @@ lượt chạy ghi `rejected.forgotten`. Eve không bao giờ dùng lại đư�
 ức mới, nên ký ức mới không bị "vạ lây". Evidence quá 365 ngày được xoá tự động mỗi ngày một lần.
 
 Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ**: các điều học từ cuộc đang mở, mỗi điều có
-nút Hoàn tác (ký ức đã sửa thì nút này xoá), nút **Học ngay từ cuộc này** (chạy được cả khi đang
-tạm dừng) và lối sang trang Tự học. Trò chuyện trong dự án không dùng để tự học.
+nút Hoàn tác (ký ức đã sửa thì nút này xoá), nút **Học ngay** màu xanh ngọc nằm cùng hàng tiêu đề
+(tên đầy đủ "Học ngay từ cuộc này" hiện khi rê chuột; chạy được cả khi đang tạm dừng) và lối sang
+trang Tự học. Trò chuyện trong dự án không dùng để tự học.
+
+**Học ngay có danh sách chọn** (bảng giữ/bỏ PR8b, ghi chú C1): bấm **Học ngay**, Eve
+đọc phần mới của cuộc trò chuyện rồi mở hộp **Eve gợi ý ghi nhớ**, **chưa ghi gì vào kho**. Mỗi
+gợi ý có ô tích, tiêu đề, nội dung, loại và độ tin cậy; mục tin cậy Cao/Vừa tích sẵn, mục Thấp để
+trống; mục loại Chỉ dẫn khi được tích sẽ thành đề xuất chờ duyệt như cũ. Điều Eve đã biết hoặc
+anh đã xoá trước đó không hiện trong danh sách.
+
+| Thao tác | Kết quả |
+|---|---|
+| **Ghi nhớ N mục** | Chỉ ghi các mục đã tích. Mục không tích **không được học**; cuộc trò chuyện được đánh dấu đã đọc tới cùng tin nhắn, nên tự học nền không đưa lại các gợi ý đó (`rejected.not_chosen`) |
+| **Không nhớ gì từ đoạn này** (bỏ tích hết) | Không ghi gì, cuộc trò chuyện vẫn được đánh dấu đã đọc |
+| **Đóng** hoặc Esc, hoặc rời cuộc trò chuyện | Không ghi gì, cuộc trò chuyện giữ nguyên; lần tự học sau xử lý như thường |
+| Để quá 15 phút | Danh sách hết hạn (lượt chạy ghi `expired`), như Đóng |
+
+Trong lúc danh sách đang mở, tự học nền không đọc cuộc trò chuyện đó. Danh sách chỉ nằm trong bộ
+nhớ máy chủ (khởi động lại thì mất, như hết hạn). Tự học nền vẫn tự ghi như trước, không qua
+danh sách. API: `POST /api/learning/extract/{id}/preview` (trả `preview_id` và các gợi ý),
+`POST /api/learning/previews/{preview_id}` thân `{"chosen": [0, 2]}`, `DELETE
+/api/learning/previews/{preview_id}`; đều cần phiên và mã CSRF, chỉ cho cuộc trò chuyện của người
+gọi. Kiểm toán: `learning.preview` (số gợi ý hiện ra) và `learning.extract` kèm `chosen`,
+`preview: true` khi anh ghi nhớ.
 
 ## 3. Cấu hình
 

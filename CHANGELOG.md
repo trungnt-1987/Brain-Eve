@@ -7,6 +7,13 @@
 
 ### Tính năng
 
+- **Học ngay có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): bấm "Học ngay" (nút màu
+  xanh ngọc cùng hàng tiêu đề "Eve đã nhớ" ở cột phải Trò chuyện), Eve mở hộp **Eve gợi ý ghi nhớ**
+  với ô tích cho từng gợi ý (tin cậy Cao/Vừa tích sẵn, Thấp để trống) và chưa ghi gì; "Ghi nhớ N
+  mục" chỉ ghi mục đã tích, mục không tích không được học và cuộc trò chuyện được đánh dấu đã đọc;
+  "Đóng" để nguyên cuộc trò chuyện. Danh sách giữ 15 phút, trong lúc đó tự học nền không đọc cuộc
+  này. API mới `POST /api/learning/extract/{id}/preview`, `POST/DELETE
+  /api/learning/previews/{preview_id}`, kiểm toán `learning.preview`.
 - **Tự học** (M9 PR8b, câu hỏi vòng 11 H1–H8): trang làm lại với dòng tóm tắt (Đang bật, Đang
   tạm dừng hoặc Đã tắt trên máy chủ, lần học gần nhất, số điều đang nhớ) và 3 tab. **Chờ anh
   duyệt** (có số, mở trước khi có đề xuất đang chờ): mỗi thẻ có Vì sao, **Thay đổi gì** (dòng thêm
