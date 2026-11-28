@@ -18,7 +18,15 @@ from __future__ import annotations
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 #: Cards of the Overview screen, in their default order.
 OverviewCardId = Literal["todo", "reminders", "bots", "system", "notes"]
@@ -36,7 +44,7 @@ class OverviewCard(BaseModel):
 
     id: OverviewCardId
     span: CardSpan
-    hidden: bool = False
+    hidden: StrictBool = False
     rows: CardRows | None = None
 
 
@@ -45,8 +53,8 @@ class OverviewParts(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    greeting: bool = True
-    ask: bool = True
+    greeting: StrictBool = True
+    ask: StrictBool = True
 
 
 class UiLayout(BaseModel):
@@ -57,6 +65,14 @@ class UiLayout(BaseModel):
     version: Literal[1, 2] = 1
     overview: list[OverviewCard] | None = Field(default=None, max_length=10)
     overview_parts: OverviewParts | None = None
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def _version_is_a_number(cls, value: object) -> object:
+        # Literal would take True as 1: only a real whole number names a version.
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("version must be 1 or 2")
+        return value
 
     @field_validator("overview")
     @classmethod

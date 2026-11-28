@@ -520,7 +520,8 @@
       "screenEnd": "Bottom of the screen",
       "resizeHint": "Drag to resize",
       "showButton": "Show",
-      "autoHeight": "Make card {{card}} just tall enough for its content"
+      "autoHeight": "Make card {{card}} just tall enough for its content",
+      "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
     },
     "part": {
       "greeting": "Greeting",

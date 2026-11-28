@@ -520,7 +520,8 @@
       "screenEnd": "Mép dưới màn hình",
       "resizeHint": "Kéo để đổi cỡ",
       "showButton": "Hiển thị",
-      "autoHeight": "Cho thẻ {{card}} cao vừa nội dung"
+      "autoHeight": "Cho thẻ {{card}} cao vừa nội dung",
+      "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
     },
     "part": {
       "greeting": "Lời chào",

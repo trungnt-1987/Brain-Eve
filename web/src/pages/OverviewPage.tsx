@@ -198,11 +198,16 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     if (liveVersion > 0) load(true);
   }, [liveVersion, load]);
 
+  // The saved layout. Until it has loaded, nothing is saved: a failed load must not turn the
+  // next switch into a save of the default layout over the one on the server (M9.2 review).
+  const [layoutTry, setLayoutTry] = useState(0);
+  const [layoutFailed, setLayoutFailed] = useState(false);
   useEffect(() => {
     let active = true;
     getLayout()
       .then((saved) => {
         if (!active) return;
+        setLayoutFailed(false);
         const cards = normalize(saved.overview as Partial<CardLayout>[] | null, saved.version);
         const shown = normalizeParts(saved.overview_parts);
         savedLayout.current = cards;
@@ -211,12 +216,12 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         setParts(shown);
       })
       .catch(() => {
-        savedLayout.current = normalize(null);
+        if (active && savedLayout.current === null) setLayoutFailed(true);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [layoutTry]);
 
   // Save edits after a short pause, so a burst of clicks (or a drag) is one request.
   useEffect(() => {
@@ -262,7 +267,11 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     if (!query) return;
     const onChange = () => {
       setDesktop(query.matches);
-      if (!query.matches) setEditing(false);
+      if (query.matches) return;
+      setEditing(false);
+      // A drag cut short by the window narrowing ends here, not on a pointerup that never comes.
+      resizeDrag.current = null;
+      setResizingId(null);
     };
     query.addEventListener?.('change', onChange);
     return () => query.removeEventListener?.('change', onChange);
@@ -537,6 +546,14 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         <div className="ov-editbar">
           <p className="muted">{t('overview.edit.help')}</p>
         </div>
+      )}
+      {layoutFailed && (
+        <p className="ov-save-error" role="status">
+          {t('overview.edit.loadError')}{' '}
+          <button type="button" className="ov-linkbtn" onClick={() => setLayoutTry((n) => n + 1)}>
+            {t('overview.retry')}
+          </button>
+        </p>
       )}
       {saveState === 'error' && (
         <p className="ov-save-error" role="alert">

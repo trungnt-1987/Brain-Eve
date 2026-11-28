@@ -288,6 +288,21 @@ describe('OverviewPage', () => {
     expect((grid as HTMLElement).style.height).toBe('');
   });
 
+  it('saves no layout while the saved one could not be loaded, and can try again', async () => {
+    fetchMock.queue('GET /api/auth/layout', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText(/Chưa tải được bố cục đã lưu/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hiển thị' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Ghi chú gần đây' }));
+    await new Promise((r) => setTimeout(r, 800));
+    expect(fetchMock.fn.mock.calls.some(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT')).toBe(
+      false,
+    );
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(screen.queryByText(/Chưa tải được bố cục đã lưu/)).not.toBeInTheDocument());
+  });
+
   it('keeps the other cards when one source fails', async () => {
     fetchMock.queue('GET /api/channels', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
     renderPage();

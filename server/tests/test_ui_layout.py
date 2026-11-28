@@ -56,6 +56,8 @@ def test_layout_round_trip(client: TestClient, owner_secret: str) -> None:
         [{"id": "todo", "span": 7.5}],  # not a whole column
         [{"id": "todo", "span": "7"}],  # not a number
         [{"id": "todo", "span": 7, "rows": 5}],  # version 1 has no heights
+        [{"id": "todo", "span": 7, "hidden": "yes"}],  # not a bool
+        [{"id": "todo", "span": 7, "hidden": 1}],  # not a bool
         [{"id": "todo", "span": 7, "html": "<b>x</b>"}],  # extra field
         [{"id": "todo", "span": 7}] * 11,  # too many
     ],
@@ -110,13 +112,20 @@ def test_layout_v2_rejects_sizes_out_of_range(
     assert response.status_code == 422
 
 
-def test_layout_rejects_unknown_parts(client: TestClient, owner_secret: str) -> None:
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"overview_parts": {"greeting": True, "weather": True}},  # unknown part
+        {"overview_parts": {"greeting": "off"}},  # not a bool
+        {"version": True},  # not a version number
+        {"version": 3},  # unknown version
+    ],
+)
+def test_layout_rejects_unknown_parts(
+    client: TestClient, owner_secret: str, body: dict[str, object]
+) -> None:
     csrf = login(client, owner_secret)
-    response = client.put(
-        "/api/auth/layout",
-        json={"overview_parts": {"greeting": True, "weather": True}},
-        headers={"X-CSRF-Token": csrf},
-    )
+    response = client.put("/api/auth/layout", json=body, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 422
 
 
