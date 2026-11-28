@@ -33,7 +33,8 @@ mục chưa đọc).
 
 ## 3. Thông báo: chuông, điện thoại, kênh nhắn tin
 
-Từ M9 PR8a, mỗi loại tin (Nhắc hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ thống, Tự học) có 3 công
+Từ M9 PR8a, mỗi loại tin (Nhắc hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ thống, Tự học, và từ PR8b
+thêm Tóm tắt Tự học) có 3 công
 tắc trong **Cài đặt > Thông báo**: **Chuông** (đếm trên chuông của web), **Điện thoại** (thông báo
 trình duyệt, Web Push) và **Kênh nhắn tin** (Telegram, Zalo, Messenger đã ghép đôi của Bộ não có
 tin). Mặc định:
@@ -46,6 +47,7 @@ tin). Mặc định:
 | Webhook | Bật | Bật | Tắt |
 | Hệ thống | Bật | Bật | Tắt |
 | Tự học | Bật | Bật | Tắt |
+| Tóm tắt Tự học (mỗi ngày từ 20:00, "Eve đã nhớ N điều hôm nay") | Bật | Tắt | Tắt |
 
 Tắt chuông thì tin vẫn được lưu (xem ở "Tất cả" của trang Thông báo) nhưng không đếm và được
 tính là đã đọc. Điện thoại và kênh nhắn tin chỉ nhận tiêu đề tin; chỉ khi máy chủ đặt

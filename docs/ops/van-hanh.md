@@ -249,7 +249,7 @@ URL mới. Một bot (cùng token) chỉ được gắn vào một Brain; Zalo c
 | Người lạ điều khiển Eve qua kênh | `eve channel unpair <kênh>`; tắt kênh trên web | Đổi đường dẫn webhook (nút "Đổi đường dẫn"), ghép lại |
 | Nghi lộ token Cloudflare Tunnel | Xoay token trong Cloudflare Zero Trust, sửa `deploy/cloudflared.env` | `docker compose --profile tunnel up -d` |
 | Nghi lộ `master.key` | Xoay khoá chủ (mục 4.2) **và** thay mọi khoá API/token trong kho (kẻ gian có thể đã giải mã) | Kiểm tra bản sao lưu nào chứa khoá cũ |
-| Tự học ghi ký ức sai/độc | Web: Tự học và cải tiến > Hoàn tác, hoặc Second Brain > mở ghi chú > Lịch sử > Khôi phục bản này; hoặc `eve brain history` rồi revert | Tắt tạm `EVE_LEARNING_ENABLED=false` nếu lặp lại |
+| Tự học ghi ký ức sai/độc | Web: Tự học > Eve đã nhớ > bấm thẻ > Hoàn tác (hoặc Xoá), hoặc Second Brain > mở ghi chú > Lịch sử > Khôi phục bản này; hoặc `eve brain history` rồi revert | Tự học > Hoạt động > Tạm dừng tự học cho Bộ não đó; tắt hẳn `EVE_LEARNING_ENABLED=false` nếu lặp lại. Hạ migration Brain `0014` làm mất công tắc Tạm dừng: bật lại sau khi nâng |
 | Lỡ dán mật khẩu hay khoá vào ghi chú | Xoá đoạn đó khỏi ghi chú. Xoá ngay trong cùng phiên soạn (10 phút) thì bản có mật khẩu không mở được qua Lịch sử, nhưng vẫn còn trong thư mục git trên máy chủ tới khi git dọn; qua phiên khác thì bản cũ nằm hẳn trong lịch sử git và bản sao lưu | Coi như đã lộ: đổi mật khẩu hay khoá đó. Lịch sử git không bị viết lại để giữ dấu vết kiểm toán |
 | Eve không khởi động | `docker compose logs eve-server`; xem bảng xử lý sự cố trong hướng dẫn triển khai mục 11 | Rollback mục 5.3 nếu do bản mới |
 

@@ -249,7 +249,8 @@ Theo câu trả lời vòng 8 (X1-X5, Z1-Z4, M1-M3, 27/11):
   Markdown (bỏ thư mục gốc chung, cần ít nhất một `.md`). Brain mới dựng trong
   `brains/.import-<id>/` rồi mới đổi tên vào chỗ, có khoá riêng mới. CSDL nhập vào được nâng
   migration, tắt plugin, công việc định kỳ (xoá `next_run_at`), webhook vào, kênh (mã đường dẫn
-  mới), xoá cấu hình công cụ; máy chủ MCP nhập ở trạng thái tắt, mức chỉ đọc. Mục nhập từ Hộp thư cũ
+  mới), xoá cấu hình công cụ, đưa 3 thông số Tự học về mặc định (giữ công tắc Tạm dừng, M9 PR8b);
+  máy chủ MCP nhập ở trạng thái tắt, mức chỉ đọc. Mục nhập từ Hộp thư cũ
   đánh dấu không tin cậy. Sau khi nhập, Hộp thư của Brain mới có thông báo liệt kê các mục đã tắt kèm
   liên kết bật lại (ghi chú của anh ở Z4).
 - **Rà soát bảo mật độc lập (27/11).** Tệp nhập là dữ liệu bên ngoài (ISO 27001 A.8.7):
