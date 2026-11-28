@@ -4,27 +4,31 @@
 // layout" mode makes. The result is saved on the server (round 3: one layout for every
 // device); phones always show one column whatever the size.
 //
-// M9.2 (28/11): a card is any whole number of the 12 columns wide from 3, and its height is
-// either its content's or set in steps of 20 px, so cards line up on the same marks when the
-// owner stretches them. The greeting and the quick question box can be switched off too.
+// M9.2 (28/11): the cards sit on a grid of square cells, 24 columns wide (layout version 2).
+// Until the owner stretches a card, every card is as tall as its content and the page fits
+// the window. Stretching a card gives every card its height in cells, so the one being
+// stretched is the only one that changes. Customising is for computers; phones and tablets
+// stack the cards. The greeting and the quick question box can be switched off too.
 
 export const CARD_IDS = ['todo', 'reminders', 'bots', 'system', 'notes'] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
-export const COLUMNS = 12;
-export const MIN_SPAN = 3;
-/** Heights snap to this many px. */
-export const HEIGHT_STEP = 20;
-export const MIN_HEIGHT = 120;
-export const MAX_HEIGHT = 1200;
+export const LAYOUT_VERSION = 2;
+export const COLUMNS = 24;
+/** A card is at least a quarter of the width. */
+export const MIN_SPAN = 6;
+export const MIN_ROWS = 3;
+export const MAX_ROWS = 40;
+/** Rows a card gets when it is shown again on a grid where the others have heights. */
+export const DEFAULT_ROWS = 6;
 
 export interface CardLayout {
   id: CardId;
-  /** Columns of the 12-column grid, MIN_SPAN to 12. */
+  /** Columns of the 24-column grid, MIN_SPAN to 24. */
   span: number;
   hidden: boolean;
-  /** Height in px (a HEIGHT_STEP mark), or undefined: as tall as the content needs. */
-  height?: number;
+  /** Height in square cells, or undefined: as tall as the content needs. */
+  rows?: number;
 }
 
 export interface OverviewParts {
@@ -32,72 +36,84 @@ export interface OverviewParts {
   ask: boolean;
 }
 
-export const DEFAULT_PARTS: Readonly<OverviewParts> = {
-  greeting: true,
-  ask: true,
-};
+export const DEFAULT_PARTS: Readonly<OverviewParts> = { greeting: true, ask: true };
 
 /** Two rows that fit one screen: three cards, then the system beside the notes (M9.2, 28/11). */
 export const DEFAULT_LAYOUT: readonly CardLayout[] = [
-  { id: 'todo', span: 4, hidden: false },
-  { id: 'reminders', span: 4, hidden: false },
-  { id: 'bots', span: 4, hidden: false },
-  { id: 'system', span: 5, hidden: false },
-  { id: 'notes', span: 7, hidden: false },
+  { id: 'todo', span: 8, hidden: false },
+  { id: 'reminders', span: 8, hidden: false },
+  { id: 'bots', span: 8, hidden: false },
+  { id: 'system', span: 10, hidden: false },
+  { id: 'notes', span: 14, hidden: false },
 ];
 
-/** The first default (M9 PR3). A saved copy of it was never a choice, so it follows the new one. */
-const FIRST_DEFAULT: readonly CardLayout[] = [
-  { id: 'todo', span: 7, hidden: false },
-  { id: 'reminders', span: 5, hidden: false },
-  { id: 'bots', span: 7, hidden: false },
-  { id: 'system', span: 5, hidden: false },
-  { id: 'notes', span: 12, hidden: false },
+/** The first default (M9 PR3), in twelfths. A saved copy of it was never a choice. */
+const FIRST_DEFAULT_V1: readonly [CardId, number][] = [
+  ['todo', 7],
+  ['reminders', 5],
+  ['bots', 7],
+  ['system', 5],
+  ['notes', 12],
 ];
 
 const isCard = (value: unknown): value is CardId => CARD_IDS.includes(value as CardId);
+const isInt = (value: unknown, min: number, max: number): value is number =>
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 
 export function clampSpan(span: number): number {
   return Math.min(COLUMNS, Math.max(MIN_SPAN, Math.round(span)));
 }
 
-/** The nearest HEIGHT_STEP mark, kept between MIN_HEIGHT and MAX_HEIGHT. */
-export function snapHeight(px: number): number {
-  const snapped = Math.round(px / HEIGHT_STEP) * HEIGHT_STEP;
-  return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, snapped));
+export function clampRows(rows: number): number {
+  return Math.min(MAX_ROWS, Math.max(MIN_ROWS, Math.round(rows)));
 }
 
-const isSpan = (value: unknown): value is number =>
-  Number.isInteger(value) && (value as number) >= MIN_SPAN && (value as number) <= COLUMNS;
-const isHeight = (value: unknown): value is number =>
-  Number.isInteger(value) &&
-  (value as number) >= MIN_HEIGHT &&
-  (value as number) <= MAX_HEIGHT &&
-  (value as number) % HEIGHT_STEP === 0;
+function isFirstDefault(saved: readonly Partial<CardLayout>[]): boolean {
+  return (
+    saved.length === FIRST_DEFAULT_V1.length &&
+    saved.every((c, i) => c.id === FIRST_DEFAULT_V1[i]?.[0] && c.span === FIRST_DEFAULT_V1[i]?.[1] && !c.hidden)
+  );
+}
 
-/** A saved layout made whole: unknown entries dropped, missing cards added at their default. */
-export function normalize(saved: readonly Partial<CardLayout>[] | null | undefined): CardLayout[] {
+/**
+ * A saved layout made whole: unknown entries dropped, missing cards added at their default.
+ * Version 1 layouts (twelfths, no heights) are read in 24ths.
+ */
+export function normalize(
+  saved: readonly Partial<CardLayout>[] | null | undefined,
+  version: number = LAYOUT_VERSION,
+): CardLayout[] {
+  if (!saved || (version === 1 && isFirstDefault(saved))) return DEFAULT_LAYOUT.map((c) => ({ ...c }));
   const seen = new Set<CardId>();
   const result: CardLayout[] = [];
-  for (const entry of saved ?? []) {
+  for (const entry of saved) {
     if (!isCard(entry.id) || seen.has(entry.id)) continue;
     seen.add(entry.id);
-    const fallback = DEFAULT_LAYOUT.find((d) => d.id === entry.id)?.span ?? 6;
-    const card: CardLayout = {
-      id: entry.id,
-      span: isSpan(entry.span) ? entry.span : fallback,
-      hidden: entry.hidden === true,
-    };
-    if (isHeight(entry.height)) card.height = entry.height;
+    const fallback = DEFAULT_LAYOUT.find((d) => d.id === entry.id)?.span ?? 12;
+    const span =
+      version === 1
+        ? isInt(entry.span, 3, 12)
+          ? entry.span * 2
+          : fallback
+        : isInt(entry.span, MIN_SPAN, COLUMNS)
+          ? entry.span
+          : fallback;
+    const card: CardLayout = { id: entry.id, span, hidden: entry.hidden === true };
+    if (version !== 1 && isInt(entry.rows, MIN_ROWS, MAX_ROWS)) card.rows = entry.rows;
     result.push(card);
   }
   for (const card of DEFAULT_LAYOUT) if (!seen.has(card.id)) result.push({ ...card });
-  if (sameLayout(result, FIRST_DEFAULT)) return DEFAULT_LAYOUT.map((c) => ({ ...c }));
+  // Heights are all or nothing: once one card has its own, every card has one.
+  if (hasHeights(result)) return result.map((c) => (c.rows === undefined ? { ...c, rows: DEFAULT_ROWS } : c));
   return result;
 }
 
 export function normalizeParts(saved: Partial<OverviewParts> | null | undefined): OverviewParts {
   return { greeting: saved?.greeting !== false, ask: saved?.ask !== false };
+}
+
+export function hasHeights(layout: readonly CardLayout[]): boolean {
+  return layout.some((c) => c.rows !== undefined);
 }
 
 /** Move a card one place earlier (-1) or later (+1) among all cards. */
@@ -127,33 +143,26 @@ export function update(
   id: CardId,
   patch: Partial<Omit<CardLayout, 'id'>>,
 ): CardLayout[] {
-  return layout.map((c) => {
-    if (c.id !== id) return c;
-    const next: CardLayout = { ...c, ...patch };
-    if (next.height === undefined) delete next.height;
-    return next;
-  });
+  return layout.map((c) => (c.id === id ? { ...c, ...patch } : c));
 }
 
-/** Resize a card: width in whole columns, height on a HEIGHT_STEP mark (undefined: automatic). */
-export function resize(
-  layout: readonly CardLayout[],
-  id: CardId,
-  span: number,
-  height: number | undefined,
-): CardLayout[] {
-  return update(layout, id, {
-    span: clampSpan(span),
-    height: height === undefined ? undefined : snapHeight(height),
-  });
+/**
+ * Give every card a height in cells from the size it has on screen, so the next stretch
+ * changes only the card being stretched. `shown` maps a card to its height in cells.
+ */
+export function pinHeights(layout: readonly CardLayout[], shown: Partial<Record<CardId, number>>): CardLayout[] {
+  return layout.map((c) => (c.rows !== undefined ? c : { ...c, rows: clampRows(shown[c.id] ?? DEFAULT_ROWS) }));
+}
+
+/** Resize one card to whole columns and whole cells. */
+export function resize(layout: readonly CardLayout[], id: CardId, span: number, rows: number): CardLayout[] {
+  return update(layout, id, { span: clampSpan(span), rows: clampRows(rows) });
 }
 
 export function sameLayout(a: readonly CardLayout[], b: readonly CardLayout[]): boolean {
   return (
     a.length === b.length &&
-    a.every(
-      (c, i) => c.id === b[i]?.id && c.span === b[i]?.span && c.hidden === b[i]?.hidden && c.height === b[i]?.height,
-    )
+    a.every((c, i) => c.id === b[i]?.id && c.span === b[i]?.span && c.hidden === b[i]?.hidden && c.rows === b[i]?.rows)
   );
 }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function renderPage() {
@@ -135,54 +136,64 @@ describe('OverviewPage', () => {
   });
 
   it('reorders, resizes and hides cards and saves the layout on the server', async () => {
+    // jsdom draws nothing: give the grid 1200 px and every card 200 px so a drag has sizes.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.classList.contains('ov-grid') ? 1200 : 300;
+      return { left: 0, top: 0, x: 0, y: 0, width, height: 200, right: width, bottom: 200, toJSON: () => ({}) };
+    });
     const user = userEvent.setup();
-    renderPage();
+    const { container } = renderPage();
     await screen.findByText('Eve One 0.0.1');
     await user.click(screen.getByRole('button', { name: 'Tuỳ chỉnh bố cục' }));
     await user.click(screen.getByRole('button', { name: 'Đưa thẻ Việc cần anh xử lý ra sau' }));
-    // The resize handle works from the keyboard: right widens by a column, down adds 20 px.
-    const handle = screen.getByRole('button', {
-      name: 'Đổi cỡ thẻ Kết nối chatbot (đang 4/12)',
-    });
-    handle.focus();
-    await user.keyboard('{ArrowRight}{ArrowDown}');
-    // Switch a card off from the "shown on the page" list.
+    // Drag the chatbot card's corner: cells are (1200 - 23 × 12) / 24 = 38.5 px, 50.5 px apart.
+    const handle = container.querySelector('[data-card="bots"] .ov-resize') as HTMLElement;
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 300, clientY: 200 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 504, clientY: 400 });
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    // Switch a card off from the "Hiển thị" menu.
+    await user.click(screen.getByRole('button', { name: 'Hiển thị' }));
     await user.click(screen.getByRole('checkbox', { name: 'Ghi chú gần đây' }));
     expect(screen.queryByRole('region', { name: 'Ghi chú gần đây' })).not.toBeInTheDocument();
     await waitFor(
-      () =>
-        expect(
-          fetchMock.fn.mock.calls.some(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT'),
-        ).toBe(true),
+      () => {
+        const put = fetchMock.fn.mock.calls
+          .filter(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT')
+          .at(-1);
+        const body = JSON.parse(String(put?.[1]?.body)) as {
+          version: number;
+          overview: { id: string; span: number; hidden: boolean; rows?: number }[];
+        };
+        expect(body.version).toBe(2);
+        expect(body.overview.map((c) => c.id)).toEqual(['reminders', 'todo', 'bots', 'system', 'notes']);
+        // Only the dragged card changed: 10 columns, 8 cells; the others keep the 4 cells
+        // their 200 px came to when the first drag began.
+        expect(body.overview.find((c) => c.id === 'bots')).toMatchObject({ span: 10, rows: 8 });
+        expect(body.overview.find((c) => c.id === 'todo')).toMatchObject({ span: 8, rows: 4 });
+        expect(body.overview.find((c) => c.id === 'notes')?.hidden).toBe(true);
+      },
       { timeout: 2000 },
     );
-    const put = fetchMock.fn.mock.calls
-      .filter(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT')
-      .at(-1);
-    const body = JSON.parse(String(put?.[1]?.body)) as {
-      overview: {
-        id: string;
-        span: number;
-        hidden: boolean;
-        height?: number;
-      }[];
-    };
-    expect(body.overview.map((c) => c.id)).toEqual(['reminders', 'todo', 'bots', 'system', 'notes']);
-    const bots = body.overview.find((c) => c.id === 'bots');
-    expect(bots?.span).toBe(5);
-    // jsdom has no layout, so the card measured 0 px: the first step lands on the lowest mark.
-    expect(bots?.height).toBe(140);
-    expect(body.overview.find((c) => c.id === 'notes')?.hidden).toBe(true);
-    expect(body.overview.find((c) => c.id === 'todo')).not.toHaveProperty('height');
     await user.click(screen.getByRole('checkbox', { name: 'Ghi chú gần đây' }));
     expect(screen.getByRole('region', { name: 'Ghi chú gần đây' })).toBeInTheDocument();
-    // A card with a set height can go back to its content's height.
-    await user.click(
-      screen.getByRole('button', {
-        name: 'Cho thẻ Kết nối chatbot cao theo nội dung',
-      }),
-    );
-    expect(card('Kết nối chatbot').style.height).toBe('');
+    // K3: one card back to just the height its content needs, in whole cells.
+    await user.click(screen.getByRole('button', { name: 'Cho thẻ Kết nối chatbot cao vừa nội dung' }));
+    expect(Number(card('Kết nối chatbot').style.getPropertyValue('--rows'))).toBeGreaterThanOrEqual(3);
+    // "Restore default" goes back to cards as tall as their content.
+    await user.click(screen.getByRole('button', { name: 'Khôi phục mặc định' }));
+    expect(card('Kết nối chatbot').style.getPropertyValue('--rows')).toBe('');
+  });
+
+  it('offers no customising on a phone, where the cards stack in one column', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    renderPage();
+    await screen.findByText('Eve One 0.0.1');
+    expect(screen.queryByRole('button', { name: 'Tuỳ chỉnh bố cục' })).not.toBeInTheDocument();
   });
 
   it('switches the greeting and the question box off and keeps that on the server', async () => {
@@ -190,11 +201,16 @@ describe('OverviewPage', () => {
     renderPage();
     await screen.findByText('Eve One 0.0.1');
     expect(screen.getByLabelText('Hỏi nhanh Eve')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Tuỳ chỉnh bố cục' }));
+    // The "Hiển thị" menu works without entering edit mode; Escape closes it.
+    await user.click(screen.getByRole('button', { name: 'Hiển thị' }));
+    expect(screen.getByRole('button', { name: 'Hiển thị' })).toHaveAttribute('aria-expanded', 'true');
     await user.click(screen.getByRole('checkbox', { name: 'Ô hỏi nhanh' }));
     await user.click(screen.getByRole('checkbox', { name: 'Lời chào' }));
     expect(screen.queryByLabelText('Hỏi nhanh Eve')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Chào buổi/ })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('checkbox', { name: 'Ô hỏi nhanh' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hiển thị' })).toHaveFocus();
     await waitFor(
       () => {
         const put = fetchMock.fn.mock.calls
@@ -213,13 +229,16 @@ describe('OverviewPage', () => {
     fetchMock.queue(
       'GET /api/auth/layout',
       jsonResponse(200, {
-        version: 1,
-        overview: [{ id: 'todo', span: 6, hidden: false, height: 300 }],
+        version: 2,
+        overview: [{ id: 'todo', span: 12, hidden: false, rows: 7 }],
         overview_parts: { greeting: true, ask: false },
       }),
     );
     renderPage();
-    await waitFor(() => expect(card('Việc cần anh xử lý').style.height).toBe('300px'));
+    await waitFor(() => expect(card('Việc cần anh xử lý').style.getPropertyValue('--rows')).toBe('7'));
+    expect(card('Việc cần anh xử lý').style.getPropertyValue('--span')).toBe('12');
+    // The other cards get the default height in cells, so every card sits on the cells.
+    expect(card('Nhắc hẹn hôm nay').style.getPropertyValue('--rows')).toBe('6');
     expect(screen.queryByLabelText('Hỏi nhanh Eve')).not.toBeInTheDocument();
   });
 

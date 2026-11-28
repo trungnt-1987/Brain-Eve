@@ -11,11 +11,13 @@ import {
   Bell,
   BotMessageSquare,
   Check,
+  ChevronDown,
   ChevronsDownUp,
   CircleAlert,
   CircleCheck,
   Clock,
   Cpu,
+  Eye,
   EyeOff,
   FileText,
   Flag,
@@ -32,7 +34,6 @@ import {
   type CSSProperties,
   type DragEvent,
   type FormEvent,
-  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -51,16 +52,16 @@ import {
   COLUMNS,
   DEFAULT_LAYOUT,
   DEFAULT_PARTS,
-  HEIGHT_STEP,
   move,
   normalize,
   normalizeParts,
   type OverviewParts,
   place,
+  pinHeights,
+  hasHeights,
   resize,
   sameLayout,
   sameParts,
-  snapHeight,
   update,
 } from '../overview/layout';
 import {
@@ -83,6 +84,12 @@ const REFRESH_MS = 60_000;
 const SAVE_DELAY_MS = 600;
 /** Screens where the cards are fitted to the window; smaller ones scroll as usual. */
 const FIT_QUERY = '(min-width: 961px) and (min-height: 560px)';
+/** Customising the layout is for computers; smaller screens stack the cards in one column. */
+const DESKTOP_QUERY = '(min-width: 961px)';
+
+function isDesktop(): boolean {
+  return window.matchMedia?.(DESKTOP_QUERY).matches ?? true;
+}
 /** Room kept under the cards (the page's bottom padding). */
 const FIT_GAP_PX = 20;
 /** The cards never get less height than this; below it the page scrolls. */
@@ -150,16 +157,16 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const [fitHeight, setFitHeight] = useState<number | null>(null);
   /** Edit mode: where the window ends, in px from the top of the grid (a guide line). */
   const [screenLine, setScreenLine] = useState<number | null>(null);
-  /** Edit mode: each card's size on screen, for the "6/12 · 540 × 260 px" label. */
+  /** Edit mode: each card's size on screen, for its "8/24 × 6 · 346 × 260 px" label. */
   const [sizes, setSizes] = useState<Partial<Record<CardId, { w: number; h: number }>>>({});
   const [resizingId, setResizingId] = useState<CardId | null>(null);
-  const resizeDrag = useRef<{
-    id: CardId;
-    left: number;
-    top: number;
-    col: number;
-    gap: number;
-  } | null>(null);
+  const resizeDrag = useRef<{ id: CardId; card: Element } | null>(null);
+  const [desktop, setDesktop] = useState(isDesktop);
+  /** The "Hiển thị" menu: which parts and cards the page shows (Trung, 28/11). */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  /** Side of one square cell of the grid, in px (24 columns, cells as tall as wide). */
+  const [cell, setCell] = useState(0);
   const loc = locale(i18n.language);
 
   const load = useCallback((background: boolean) => {
@@ -196,7 +203,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     getLayout()
       .then((saved) => {
         if (!active) return;
-        const cards = normalize(saved.overview as Partial<CardLayout>[] | null);
+        const cards = normalize(saved.overview as Partial<CardLayout>[] | null, saved.version);
         const shown = normalizeParts(saved.overview_parts);
         savedLayout.current = cards;
         savedParts.current = shown;
@@ -230,11 +237,43 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   const title = (id: CardId) => t(`overview.card.${id}`);
 
-  // Give the cards the height left under the greeting, so the page fits the window. The top of
-  // the grid does not depend on its own height, so measuring again settles at once. Once the
-  // owner sets a card's height, or while editing, the cards keep their sizes and the page may
-  // scroll; edit mode then draws where the window ends.
-  const autoFit = !editing && layout.every((c) => c.hidden || c.height === undefined);
+  // The "Hiển thị" menu closes on a click outside it or on Escape (focus back on its button).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuRef.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  // Customising is for computers: a phone or a narrow window leaves edit mode.
+  useEffect(() => {
+    const query = window.matchMedia?.(DESKTOP_QUERY);
+    if (!query) return;
+    const onChange = () => {
+      setDesktop(query.matches);
+      if (!query.matches) setEditing(false);
+    };
+    query.addEventListener?.('change', onChange);
+    return () => query.removeEventListener?.('change', onChange);
+  }, []);
+
+  // Cards with their own heights sit on square cells; until then each is as tall as its
+  // content and the cards share the height left under the greeting, so the page fits the
+  // window. The top of the grid does not depend on its own height, so measuring again
+  // settles at once. Edit mode draws where the window ends.
+  const cells = desktop && hasHeights(layout);
+  const autoFit = !editing && !cells;
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
@@ -244,6 +283,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       const room = Math.floor(window.innerHeight - top - FIT_GAP_PX);
       setFitHeight(computer && autoFit ? Math.max(FIT_MIN_PX, room) : null);
       setScreenLine(computer && editing ? room : null);
+      const { col } = gridMetrics();
+      setCell(Math.max(0, Math.floor(col * 100) / 100));
     };
     fit();
     window.addEventListener('resize', fit);
@@ -275,43 +316,47 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     setAnnounce(message);
   }
 
-  function sizedMessage(id: CardId, span: number, height: number | undefined): string {
-    return t('overview.edit.sized', {
-      card: title(id),
-      span,
-      height: height === undefined ? t('overview.edit.heightAuto') : `${height} px`,
-    });
+  function sizedMessage(id: CardId, span: number, rows: number): string {
+    return t('overview.edit.sized', { card: title(id), span, rows });
   }
 
-  /** The grid's column width and gap, to turn a pointer position into whole columns. */
+  /** The grid's column width (= the side of a cell) and gap. */
   function gridMetrics(): { col: number; gap: number } {
     const grid = gridRef.current;
-    if (!grid) return { col: 1, gap: 16 };
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
-    return {
-      col: (grid.getBoundingClientRect().width - gap * (COLUMNS - 1)) / COLUMNS,
-      gap,
-    };
+    if (!grid) return { col: 0, gap: 12 };
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 12;
+    return { col: (grid.getBoundingClientRect().width - gap * (COLUMNS - 1)) / COLUMNS, gap };
   }
 
-  function startResize(event: PointerEvent<HTMLButtonElement>, id: CardId) {
+  function startResize(event: PointerEvent<HTMLElement>, id: CardId) {
     if (event.button !== 0) return;
     const card = event.currentTarget.closest('[data-card]');
     if (!card) return;
     event.preventDefault();
-    const box = card.getBoundingClientRect();
-    resizeDrag.current = { id, left: box.left, top: box.top, ...gridMetrics() };
+    // The first stretch gives every card the height it has now, in cells, so only the card
+    // being stretched changes from here on.
+    if (!hasHeights(layout)) {
+      const { col, gap } = gridMetrics();
+      const shown: Partial<Record<CardId, number>> = {};
+      gridRef.current?.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
+        shown[el.dataset.card as CardId] = Math.round((el.getBoundingClientRect().height + gap) / (col + gap));
+      });
+      setLayout((l) => pinHeights(l, shown));
+    }
+    resizeDrag.current = { id, card };
     event.currentTarget.setPointerCapture?.(event.pointerId);
     setResizingId(id);
   }
 
-  function moveResize(event: PointerEvent<HTMLButtonElement>) {
+  function moveResize(event: PointerEvent<HTMLElement>) {
     const drag = resizeDrag.current;
     if (!drag) return;
-    // The card's right edge follows the pointer to the nearest column; its bottom edge to the
-    // nearest 20 px mark, so cards stretched one after another line up on the same marks.
-    const span = Math.round((event.clientX - drag.left + drag.gap) / (drag.col + drag.gap));
-    setLayout((l) => resize(l, drag.id, span, event.clientY - drag.top));
+    // The card's right and bottom edges follow the pointer to the nearest cell.
+    const { col, gap } = gridMetrics();
+    const box = drag.card.getBoundingClientRect();
+    const span = Math.round((event.clientX - box.left + gap) / (col + gap));
+    const rows = Math.round((event.clientY - box.top + gap) / (col + gap));
+    setLayout((l) => resize(l, drag.id, span, rows));
   }
 
   function endResize() {
@@ -320,23 +365,24 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     resizeDrag.current = null;
     setResizingId(null);
     const card = layout.find((c) => c.id === drag.id);
-    if (card) setAnnounce(sizedMessage(card.id, card.span, card.height));
+    if (card?.rows !== undefined) setAnnounce(sizedMessage(card.id, card.span, card.rows));
   }
 
-  function keyResize(event: KeyboardEvent<HTMLButtonElement>, card: CardLayout) {
-    const shown = sizes[card.id]?.h ?? event.currentTarget.closest('[data-card]')?.getBoundingClientRect().height ?? 0;
-    const height = card.height ?? snapHeight(shown);
-    let span = card.span;
-    let next: number | undefined = card.height;
-    if (event.key === 'ArrowRight') span += 1;
-    else if (event.key === 'ArrowLeft') span -= 1;
-    else if (event.key === 'ArrowDown') next = height + HEIGHT_STEP;
-    else if (event.key === 'ArrowUp') next = height - HEIGHT_STEP;
-    else return;
-    event.preventDefault();
-    const resized = resize(layout, card.id, span, next);
-    const after = resized.find((c) => c.id === card.id);
-    change(resized, after ? sizedMessage(card.id, after.span, after.height) : '');
+  /** K3 (kept by Trung, 28/11): make one card just tall enough, in whole cells, for its content. */
+  function fitToContent(id: CardId) {
+    const el = gridRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`);
+    const card = layout.find((c) => c.id === id);
+    if (!el || !card) return;
+    const part = (selector: string, scroll = false) => {
+      const node = el.querySelector<HTMLElement>(selector);
+      return node ? (scroll ? node.scrollHeight : node.offsetHeight) : 0;
+    };
+    const needed = part('.ov-card-head') + part('.ov-body', true) + part('.ov-foot') + 2;
+    const { col, gap } = gridMetrics();
+    const rows = col > 0 ? Math.ceil((needed + gap) / (col + gap)) : (card.rows ?? 6);
+    const resized = resize(layout, id, card.span, rows);
+    const after = resized.find((c) => c.id === id);
+    change(resized, after?.rows !== undefined ? sizedMessage(id, after.span, after.rows) : '');
   }
 
   function submitAsk(event: FormEvent) {
@@ -402,74 +448,94 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           </form>
         )}
         <div className="ov-tools">
-          {editing ? (
-            <>
-              <button
-                type="button"
-                className="btn-soft"
-                onClick={() => {
-                  setParts({ ...DEFAULT_PARTS });
-                  change(
-                    DEFAULT_LAYOUT.map((c) => ({ ...c })),
-                    t('overview.edit.reset'),
-                  );
-                }}
-              >
-                <RotateCcw aria-hidden="true" />
-                {t('overview.edit.reset')}
-              </button>
-              <button type="button" className="ov-primary" onClick={() => setEditing(false)}>
-                <Check aria-hidden="true" />
-                {t('overview.edit.done')}
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn-soft" onClick={() => setEditing(true)}>
-              <LayoutGrid aria-hidden="true" />
-              {t('overview.edit.start')}
+          <div className="ov-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="btn-soft"
+              aria-expanded={menuOpen}
+              aria-controls="ov-show-menu"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <Eye aria-hidden="true" />
+              {t('overview.edit.showButton')}
+              <ChevronDown aria-hidden="true" className="ov-chev" />
             </button>
-          )}
+            {menuOpen && (
+              <div id="ov-show-menu" className="ov-menu-panel">
+                <fieldset className="ov-show">
+                  <legend>{t('overview.edit.show')}</legend>
+                  {(['greeting', 'ask'] as const).map((part) => (
+                    <label key={part} className="ov-toggle">
+                      <input
+                        type="checkbox"
+                        checked={parts[part]}
+                        onChange={(e) => {
+                          setParts((p) => ({ ...p, [part]: e.target.checked }));
+                          setAnnounce(
+                            t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
+                              card: t(`overview.part.${part}`),
+                            }),
+                          );
+                        }}
+                      />
+                      {t(`overview.part.${part}`)}
+                    </label>
+                  ))}
+                  {layout.map((c) => (
+                    <label key={c.id} className="ov-toggle">
+                      <input
+                        type="checkbox"
+                        checked={!c.hidden}
+                        onChange={(e) =>
+                          change(
+                            update(layout, c.id, { hidden: !e.target.checked }),
+                            t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
+                              card: title(c.id),
+                            }),
+                          )
+                        }
+                      />
+                      {title(c.id)}
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+            )}
+          </div>
+          {desktop &&
+            (editing ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  onClick={() => {
+                    setParts({ ...DEFAULT_PARTS });
+                    change(
+                      DEFAULT_LAYOUT.map((c) => ({ ...c })),
+                      t('overview.edit.reset'),
+                    );
+                  }}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  {t('overview.edit.reset')}
+                </button>
+                <button type="button" className="ov-primary" onClick={() => setEditing(false)}>
+                  <Check aria-hidden="true" />
+                  {t('overview.edit.done')}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn-soft" onClick={() => setEditing(true)}>
+                <LayoutGrid aria-hidden="true" />
+                {t('overview.edit.start')}
+              </button>
+            ))}
         </div>
       </div>
 
       {editing && (
         <div className="ov-editbar">
           <p className="muted">{t('overview.edit.help')}</p>
-          <fieldset className="ov-show">
-            <legend>{t('overview.edit.show')}</legend>
-            {(['greeting', 'ask'] as const).map((part) => (
-              <label key={part} className="ov-toggle">
-                <input
-                  type="checkbox"
-                  checked={parts[part]}
-                  onChange={(e) => {
-                    setParts((p) => ({ ...p, [part]: e.target.checked }));
-                    setAnnounce(
-                      t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
-                        card: t(`overview.part.${part}`),
-                      }),
-                    );
-                  }}
-                />
-                {t(`overview.part.${part}`)}
-              </label>
-            ))}
-            {layout.map((c) => (
-              <label key={c.id} className="ov-toggle">
-                <input
-                  type="checkbox"
-                  checked={!c.hidden}
-                  onChange={(e) =>
-                    change(
-                      update(layout, c.id, { hidden: !e.target.checked }),
-                      t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', { card: title(c.id) }),
-                    )
-                  }
-                />
-                {title(c.id)}
-              </label>
-            ))}
-          </fieldset>
         </div>
       )}
       {saveState === 'error' && (
@@ -480,23 +546,17 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
       <div
         ref={gridRef}
-        className={`ov-grid${editing ? ' editing' : ''}${resizingId ? ' resizing' : ''}${fitHeight ? ' fit' : ''}`}
-        style={fitHeight ? { height: fitHeight } : undefined}
+        className={`ov-grid${editing ? ' editing' : ''}${resizingId ? ' resizing' : ''}${fitHeight ? ' fit' : ''}${cells ? ' cells' : ''}`}
+        style={
+          {
+            ...(fitHeight ? { height: fitHeight } : {}),
+            ...(cells && cell > 0 ? { '--cell': `${cell}px` } : {}),
+          } as CSSProperties
+        }
       >
-        {editing && (
-          <div
-            className="ov-guide"
-            aria-hidden="true"
-            style={screenLine !== null ? { height: `max(100%, ${screenLine + 4}px)` } : undefined}
-          >
-            {Array.from({ length: COLUMNS }, (_, i) => (
-              <span key={i} />
-            ))}
-            {screenLine !== null && screenLine > 0 && (
-              <div className="ov-screen-line" style={{ top: screenLine }}>
-                <span>{t('overview.edit.screenEnd')}</span>
-              </div>
-            )}
+        {editing && screenLine !== null && screenLine > 0 && (
+          <div className="ov-screen-line" style={{ top: screenLine }} aria-hidden="true">
+            <span>{t('overview.edit.screenEnd')}</span>
           </div>
         )}
         {visible.map((card, index) => {
@@ -507,8 +567,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           return (
             <section
               key={card.id}
-              className={`panel ov-card${card.span >= 9 ? ' wide' : ''}${card.height ? ' sized' : ''}${body.alarm ? ' alarm' : ''}${dragId === card.id ? ' dragging' : ''}${resizingId === card.id ? ' resizing' : ''}${dropClass}`}
-              style={{ '--span': card.span, height: card.height } as CSSProperties}
+              className={`panel ov-card${body.alarm ? ' alarm' : ''}${dragId === card.id ? ' dragging' : ''}${resizingId === card.id ? ' resizing' : ''}${dropClass}`}
+              style={{ '--span': card.span, ...(cells && card.rows ? { '--rows': card.rows } : {}) } as CSSProperties}
               data-card={card.id}
               aria-labelledby={`ov-${card.id}`}
               draggable={editing && resizingId === null}
@@ -557,22 +617,13 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                     >
                       <ArrowDown aria-hidden="true" />
                     </button>
-                    {card.height !== undefined && (
+                    {cells && (
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label={t('overview.edit.autoHeight', {
-                          card: title(card.id),
-                        })}
-                        title={t('overview.edit.autoHeight', {
-                          card: title(card.id),
-                        })}
-                        onClick={() =>
-                          change(
-                            update(layout, card.id, { height: undefined }),
-                            sizedMessage(card.id, card.span, undefined),
-                          )
-                        }
+                        aria-label={t('overview.edit.autoHeight', { card: title(card.id) })}
+                        title={t('overview.edit.autoHeight', { card: title(card.id) })}
+                        onClick={() => fitToContent(card.id)}
                       >
                         <ChevronsDownUp aria-hidden="true" />
                       </button>
@@ -608,29 +659,26 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
               {editing && (
                 <>
                   <span className="ov-size" aria-hidden="true">
-                    {t(card.height === undefined ? 'overview.edit.sizeAuto' : 'overview.edit.sizeFixed', {
+                    {t(cells && card.rows ? 'overview.edit.sizeFixed' : 'overview.edit.sizeAuto', {
                       span: card.span,
+                      rows: card.rows,
                       w: sizes[card.id]?.w ?? '…',
-                      h: card.height ?? sizes[card.id]?.h ?? '…',
+                      h: sizes[card.id]?.h ?? '…',
                     })}
                   </span>
-                  <button
-                    type="button"
+                  {/* Pointer only (Trung, 28/11: no keyboard resizing); the arrows and the
+                      switches above stay usable from the keyboard. */}
+                  <span
                     className="ov-resize"
-                    aria-label={t('overview.edit.size', {
-                      card: title(card.id),
-                      span: card.span,
-                    })}
-                    aria-describedby="ov-resize-help"
-                    title={t('overview.edit.resizeHelp')}
+                    aria-hidden="true"
+                    title={t('overview.edit.resizeHint')}
                     onPointerDown={(e) => startResize(e, card.id)}
                     onPointerMove={moveResize}
                     onPointerUp={endResize}
                     onPointerCancel={endResize}
-                    onKeyDown={(e) => keyResize(e, card)}
                   >
-                    <MoveDiagonal2 aria-hidden="true" />
-                  </button>
+                    <MoveDiagonal2 />
+                  </span>
                 </>
               )}
             </section>
@@ -640,11 +688,6 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       <div className="visually-hidden" aria-live="polite">
         {announce}
       </div>
-      {editing && (
-        <p id="ov-resize-help" className="visually-hidden">
-          {t('overview.edit.resizeHelp')}
-        </p>
-      )}
     </div>
   );
 

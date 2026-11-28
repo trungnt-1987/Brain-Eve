@@ -42,7 +42,7 @@ def test_layout_round_trip(client: TestClient, owner_secret: str) -> None:
     assert saved.status_code == 200, saved.text
     # A card without a height is as tall as its content needs.
     assert client.get("/api/auth/layout").json()["overview"] == [
-        {**c, "height": None} for c in DEFAULT
+        {**c, "rows": None} for c in DEFAULT
     ]
 
 
@@ -52,12 +52,10 @@ def test_layout_round_trip(client: TestClient, owner_secret: str) -> None:
         [{"id": "todo", "span": 7}, {"id": "todo", "span": 5}],  # twice
         [{"id": "weather", "span": 7}],  # unknown card
         [{"id": "todo", "span": 2}],  # too narrow
-        [{"id": "todo", "span": 13}],  # wider than the grid
+        [{"id": "todo", "span": 13}],  # wider than twelve twelfths
         [{"id": "todo", "span": 7.5}],  # not a whole column
         [{"id": "todo", "span": "7"}],  # not a number
-        [{"id": "todo", "span": 7, "height": 130}],  # not a 20 px step
-        [{"id": "todo", "span": 7, "height": 100}],  # too short
-        [{"id": "todo", "span": 7, "height": 1220}],  # too tall
+        [{"id": "todo", "span": 7, "rows": 5}],  # version 1 has no heights
         [{"id": "todo", "span": 7, "html": "<b>x</b>"}],  # extra field
         [{"id": "todo", "span": 7}] * 11,  # too many
     ],
@@ -72,20 +70,44 @@ def test_layout_rejects_unknown_shapes(
     assert response.status_code == 422
 
 
-def test_layout_keeps_free_sizes_and_parts(client: TestClient, owner_secret: str) -> None:
+def test_layout_keeps_square_grid_sizes_and_parts(client: TestClient, owner_secret: str) -> None:
     csrf = login(client, owner_secret)
     body = {
+        "version": 2,
         "overview": [
-            {"id": "todo", "span": 3, "hidden": False, "height": 240},
-            {"id": "notes", "span": 9, "hidden": False},
+            {"id": "todo", "span": 6, "hidden": False, "rows": 5},
+            {"id": "notes", "span": 24, "hidden": False},
         ],
         "overview_parts": {"greeting": False, "ask": True},
     }
     saved = client.put("/api/auth/layout", json=body, headers={"X-CSRF-Token": csrf})
     assert saved.status_code == 200, saved.text
     got = client.get("/api/auth/layout").json()
-    assert got["overview"] == [{"height": None, **c} for c in body["overview"]]
+    assert got["version"] == 2
+    assert got["overview"] == [{"rows": None, **c} for c in body["overview"]]
     assert got["overview_parts"] == body["overview_parts"]
+
+
+@pytest.mark.parametrize(
+    "card",
+    [
+        {"id": "todo", "span": 5},  # narrower than a quarter
+        {"id": "todo", "span": 25},  # wider than the grid
+        {"id": "todo", "span": 8, "rows": 2},  # too short
+        {"id": "todo", "span": 8, "rows": 41},  # too tall
+        {"id": "todo", "span": 8, "rows": 4.5},  # not a whole cell
+    ],
+)
+def test_layout_v2_rejects_sizes_out_of_range(
+    client: TestClient, owner_secret: str, card: dict[str, object]
+) -> None:
+    csrf = login(client, owner_secret)
+    response = client.put(
+        "/api/auth/layout",
+        json={"version": 2, "overview": [card]},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 422
 
 
 def test_layout_rejects_unknown_parts(client: TestClient, owner_secret: str) -> None:
