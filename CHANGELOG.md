@@ -7,13 +7,16 @@
 
 ### Tính năng
 
-- **Học ngay có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): bấm "Học ngay" (nút màu
-  xanh ngọc cùng hàng tiêu đề "Eve đã nhớ" ở cột phải Trò chuyện), Eve mở hộp **Eve gợi ý ghi nhớ**
-  với ô tích cho từng gợi ý (tin cậy Cao/Vừa tích sẵn, Thấp để trống) và chưa ghi gì; "Ghi nhớ N
-  mục" chỉ ghi mục đã tích, mục không tích không được học và cuộc trò chuyện được đánh dấu đã đọc;
-  "Đóng" để nguyên cuộc trò chuyện. Danh sách giữ 15 phút, trong lúc đó tự học nền không đọc cuộc
-  này. API mới `POST /api/learning/extract/{id}/preview`, `POST/DELETE
-  /api/learning/previews/{preview_id}`, kiểm toán `learning.preview`.
+- **Học thêm có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): nút "Học ngay từ cuộc
+  này" đổi tên thành **Học thêm** (nút màu vàng cam cùng hàng tiêu đề "Eve đã nhớ" ở cột phải Trò
+  chuyện). Bấm vào, Eve mở hộp **Eve gợi ý ghi nhớ** với ô tích cho từng gợi ý (tin cậy Cao/Vừa tích
+  sẵn, Thấp để trống; gợi ý dài hiện 2 dòng, bấm "Xem đủ" để mở) và chưa ghi gì; "Ghi nhớ N mục" chỉ
+  ghi mục đã tích, mục không tích không được học và cuộc trò chuyện được đánh dấu đã đọc; "Đóng" để
+  nguyên cuộc trò chuyện. Danh sách giữ 15 phút, trong lúc đó tự học nền không đọc cuộc này. Ghi lỗi
+  thì lượt chạy là "Chưa ghi được" và tự học nền không tự thử lại. API mới `POST
+  /api/learning/extract/{id}/preview`, `POST/DELETE /api/learning/previews/{preview_id}`, kiểm toán
+  `learning.preview`, `learning.preview.close`. Rà soát bảo mật độc lập: 1 trung bình, 6 thấp, 7 ghi
+  chú, đã sửa hoặc ghi nhận (`docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr8c-hoc-them.md`).
 - **Tự học** (M9 PR8b, câu hỏi vòng 11 H1–H8): trang làm lại với dòng tóm tắt (Đang bật, Đang
   tạm dừng hoặc Đã tắt trên máy chủ, lần học gần nhất, số điều đang nhớ) và 3 tab. **Chờ anh
   duyệt** (có số, mở trước khi có đề xuất đang chờ): mỗi thẻ có Vì sao, **Thay đổi gì** (dòng thêm
@@ -28,9 +31,9 @@
   lại đúng điều anh đã xoá hoặc hoàn tác** (so với 200 ký ức đã bỏ gần nhất). **Hoạt động**: công
   tắc **Tạm dừng tự học** và 3 thông số riêng cho từng Bộ não (thời gian chờ, độ tin cậy tối thiểu,
   số điều tối đa mỗi lần; "Mặc định" dùng biến môi trường), các lần học gần đây kèm tên cuộc trò
-  chuyện, thông tin kỹ thuật. Tạm dừng chỉ dừng việc Eve tự đọc; nút **Học ngay từ cuộc này** vẫn
+  chuyện, thông tin kỹ thuật. Tạm dừng chỉ dừng việc Eve tự đọc; nút **Học thêm từ cuộc này** vẫn
   chạy. Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ** liệt kê điều học từ cuộc đang mở, mỗi
-  điều có Hoàn tác, kèm nút Học ngay và lối sang Tự học. **Thông báo**: có đề xuất mới thì Eve gửi
+  điều có Hoàn tác, kèm nút Học thêm và lối sang Tự học. **Thông báo**: có đề xuất mới thì Eve gửi
   tin Tự học mở đúng đề xuất (`/learning?proposal=<id>`); mỗi ngày từ 20:00 theo múi giờ của anh,
   nếu hôm đó có nhớ thêm, Eve gửi một tin **Tóm tắt Tự học** "Eve đã nhớ N điều hôm nay" (loại tin
   mới thứ 7 trong Cài đặt > Thông báo, mặc định chỉ Chuông). API mới: `GET/PATCH

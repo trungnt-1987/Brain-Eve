@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Eve đã nhớ" in the chat's side panel (round 11, H7): what Eve learned from this chat, each
-// with Hoàn tác, a "Học ngay" button (works while learning is paused) and a link to Tự học.
-// "Học ngay" first lists Eve's suggestions to tick (PR8b table, C1); nothing is written until
+// with Hoàn tác, a "Học thêm" button (works while learning is paused) and a link to Tự học.
+// "Học thêm" first lists Eve's suggestions to tick (PR8b table, C1); nothing is written until
 // the owner chooses. The panel gives it key={chat.id}, so another chat starts afresh.
 import { NotebookPen, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,15 +34,34 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
   const [picking, setPicking] = useState<PreviewResult | null>(null);
   const [saving, setSaving] = useState(false);
   const open = useRef<string | null>(null);
+  const mounted = useRef(true);
   const inProject = Boolean(chat.project_id);
 
-  // Leaving the chat with the list open closes it on the server too.
-  useEffect(
-    () => () => {
-      if (open.current) void cancelPreview(open.current, { keepalive: true }).catch(() => undefined);
-    },
-    [],
-  );
+  // Leaving the chat, or closing or reloading the tab, with the list open closes it on the
+  // server too, so the chat is not held for the rest of its 15 minutes (review F8).
+  useEffect(() => {
+    mounted.current = true;
+    const leave = () => {
+      const id = open.current;
+      open.current = null;
+      if (id) void cancelPreview(id, { keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, []);
+
+  // A chat moved into a project no longer feeds the Brain: drop its open list.
+  useEffect(() => {
+    if (!inProject || !open.current) return;
+    const id = open.current;
+    open.current = null;
+    setPicking(null);
+    void cancelPreview(id).catch(() => undefined);
+  }, [inProject]);
 
   useEffect(() => {
     if (inProject) return undefined;
@@ -95,6 +114,11 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
     setNote(null);
     try {
       const found = await previewLearning(chat.id);
+      if (!mounted.current) {
+        // The owner left while Eve was reading: nobody will tick this list.
+        if (found.preview_id) void cancelPreview(found.preview_id, { keepalive: true }).catch(() => undefined);
+        return;
+      }
       if (found.status === 'review' && found.preview_id && found.items.length > 0) {
         open.current = found.preview_id;
         setPicking(found);
@@ -137,7 +161,7 @@ export function ChatMemories({ chat, busy }: { chat: Conversation; busy: boolean
 
   return (
     <section aria-labelledby="cx-side-learned">
-      {/* The "Học ngay" button sits on the title row, in its own colour, with a short label that
+      {/* The "Học thêm" button sits on the title row, in its own colour, with a short label that
           fits beside the title; its full name stays in aria-label and the tooltip (Trung, 28/11). */}
       <div className="lrn-chat-head">
         <h3 id="cx-side-learned">

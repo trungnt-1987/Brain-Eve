@@ -151,10 +151,11 @@
 }
 .lrn-mini:hover:not(:disabled) { border-color: var(--brand); }
 .lrn-mini svg { width: 14px; height: 14px; }
-/* "Học ngay" on the "Eve đã nhớ" title row, teal so it stands apart from the blue links. */
+/* "Học thêm" on the "Eve đã nhớ" title row, amber so it stands apart from the blue links
+   (Trung, 28/11). */
 .lrn-chat-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
-.lrn-learn-now { color: var(--teal); border-color: var(--teal); font-weight: 600; white-space: nowrap; }
-.lrn-learn-now:hover:not(:disabled) { background: var(--teal-soft); border-color: var(--teal); }
+.lrn-learn-now { color: var(--warn); border-color: var(--warn); font-weight: 600; white-space: nowrap; }
+.lrn-learn-now:hover:not(:disabled) { background: var(--warn-soft); border-color: var(--warn); }
 
 /* C1: the "Học ngay" list with tick boxes. */
 .lrn-picker { width: min(560px, 100%); }

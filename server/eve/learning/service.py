@@ -54,11 +54,15 @@ DONE_STATUSES = ("ok", "empty", "partial")
 PRUNE_EVERY = timedelta(days=1)
 #: The local hour after which "Eve đã nhớ N điều hôm nay" goes out (round 11, H8).
 DIGEST_HOUR = 20
-#: How long the owner has to tick what Eve keeps after "Học ngay" (PR8b table, C1). Until
+#: How long the owner has to tick what Eve keeps after "Học thêm" (PR8b table, C1). Until
 #: then the background sweep leaves that chat alone; afterwards the list expires.
 PREVIEW_TTL = timedelta(minutes=15)
 #: Lists held at once: one per chat in practice, the oldest goes first.
 MAX_PREVIEWS = 20
+#: A "Học thêm" choice whose write failed (M9 PR8c security review, F1). The sweep never
+#: retries it by itself, since that would also write what the owner left unticked; it
+#: waits until the owner presses "Học thêm" again.
+UNSAVED = "unsaved"
 #: Deleted or undone memories compared with new candidates, newest first (round 11, H3):
 #: enough for months of use, bounded so a long history never slows a run down.
 FORGOTTEN_LIMIT = 200
@@ -144,7 +148,7 @@ class PreviewItem:
 
 @dataclass(frozen=True)
 class PreviewResult:
-    """What "Học ngay" found. ``status`` ``review`` means ``items`` wait for the owner's
+    """What "Học thêm" found. ``status`` ``review`` means ``items`` wait for the owner's
     choice under ``preview_id``; any other status is final (as for :class:`RunResult`)."""
 
     conversation_id: str
@@ -164,7 +168,7 @@ class _Preview:
     actor: str
     candidates: list[Candidate]
     rejected: dict[str, int]
-    #: When the run started: the list and the run row expire together.
+    #: When the list was shown: the list and the run row expire together.
     created: datetime
     #: Everything the model proposed, kept or not (the run's ``candidates`` count).
     total: int
@@ -415,9 +419,13 @@ class LearningService:
             select(LearningRun.id)
             .where(
                 LearningRun.id == last_run,
-                # "review": the owner is ticking what to keep from this chat (C1).
-                LearningRun.status.in_(("error", "running", "review")),
-                LearningRun.started_at > cutoff_retry,
+                # "review": the owner is ticking what to keep from this chat (C1);
+                # "unsaved": the owner's choice could not be written, only they retry it.
+                (
+                    LearningRun.status.in_(("error", "running", "review"))
+                    & (LearningRun.started_at > cutoff_retry)
+                )
+                | (LearningRun.status == UNSAVED),
             )
             .correlate(Conversation)
             .exists()
@@ -472,10 +480,7 @@ class LearningService:
         suggestions nobody ticked in time (C1)."""
         now = now or utcnow()
         cutoff = now - STALE_RUN
-        with self._previews_lock:
-            for preview_id, held in list(self._previews.items()):
-                if now - held.created >= PREVIEW_TTL:
-                    del self._previews[preview_id]
+        self._purge(now)
         with self._db.session() as session:
             result = session.execute(
                 update(LearningRun)
@@ -573,21 +578,39 @@ class LearningService:
             return conv, mark, messages
 
     def _start_run(self, conversation_id: str, through: int, engine: str | None) -> int | None:
-        """Claim the conversation in the database; ``None`` if another process holds it."""
+        """Claim the conversation in the database; ``None`` if another process holds it.
+
+        A list of suggestions lives only in this process's memory, so a ``review`` row with
+        no list here (Eve restarted meanwhile) is closed as expired instead of holding the
+        chat for the rest of its 15 minutes (M9 PR8c security review, F4).
+        """
+        with self._previews_lock:
+            held = {p.run_id for p in self._previews.values()}
         with self._db.session() as session:
             now = utcnow()
             busy = session.scalar(
                 select(LearningRun.id).where(
                     LearningRun.conversation_id == conversation_id,
-                    ((LearningRun.status == "running") & (LearningRun.started_at > now - STALE_RUN))
-                    | (
-                        (LearningRun.status == "review")
-                        & (LearningRun.started_at > now - PREVIEW_TTL)
-                    ),
+                    LearningRun.status == "running",
+                    LearningRun.started_at > now - STALE_RUN,
                 )
             )
             if busy is not None:
                 return None
+            reviews = session.scalars(
+                select(LearningRun.id).where(
+                    LearningRun.conversation_id == conversation_id,
+                    LearningRun.status == "review",
+                )
+            ).all()
+            if any(run_id in held for run_id in reviews):
+                return None
+            if reviews:
+                session.execute(
+                    update(LearningRun)
+                    .where(LearningRun.id.in_(reviews), LearningRun.status == "review")
+                    .values(status="expired", finished_at=now)
+                )
             run = LearningRun(
                 conversation_id=conversation_id,
                 through_message_id=through,
@@ -598,11 +621,11 @@ class LearningService:
             session.flush()
             return run.id
 
-    def _abort_run(self, run_id: int) -> None:
+    def _abort_run(self, run_id: int, status: str = "error") -> None:
         with self._db.session() as session:
             run = session.get(LearningRun, run_id)
             if run is not None and run.status == "running":
-                run.status = "error"
+                run.status = status
                 run.error = "internal"
                 run.finished_at = utcnow()
 
@@ -785,10 +808,10 @@ class LearningService:
         return result
 
     async def preview(self, conversation_id: str, *, actor: str) -> PreviewResult:
-        """ "Học ngay" with a choice (PR8b table, C1): what Eve would keep from the new part
+        """ "Học thêm" with a choice (PR8b table, C1): what Eve would keep from the new part
         of one chat, with nothing written yet. The owner ticks what to keep with
         :meth:`keep`. A new ask for the same chat replaces a list still open."""
-        await asyncio.to_thread(self._drop_previews, conversation_id)
+        await asyncio.to_thread(self._drop_previews, conversation_id, actor)
         result = await self._guarded(conversation_id, actor, preview=True)
         if isinstance(result, PreviewResult):
             return result
@@ -932,7 +955,7 @@ class LearningService:
         )
         return RunResult(conversation_id, status, written, candidates, rejected, error, proposed)
 
-    # ------------------------------------------------------- "Học ngay" with ticks (C1)
+    # ------------------------------------------------------- "Học thêm" with ticks (C1)
     def _hold(
         self,
         conv_id: str,
@@ -946,8 +969,10 @@ class LearningService:
         """Keep what Eve would write for the owner's ticks; write nothing yet.
 
         Something the owner deleted before, or a memory Eve already has, is left off the
-        list, as a run would leave it out.
+        list, as a run would leave it out. The 15 minutes count from now, when the list is
+        shown, not from the start of the run (security review F11).
         """
+        self._purge()
         forgotten = self._forgotten_notes()
         existing = self.brain.notes("memory")
         shown: list[Candidate] = []
@@ -968,20 +993,23 @@ class LearningService:
                 actor=actor,
                 target=conv_id,
                 details={"written": [], "proposed": [], "rejected": rejected,
-                         "engine": engine_id, "error": None, "preview": True},
+                         "engine": engine_id, "error": None, "preview": True,
+                         "run": run_id},
             )  # fmt: skip
             return PreviewResult(conv_id, "empty", rejected=rejected)
+        created = utcnow()
         with self._db.session() as session:
-            run = session.get(LearningRun, run_id)
-            if run is None:  # pragma: no cover - the row was made by this run
-                raise NotFoundError("learning run not found")
-            run.status = "review"
-            run.candidates = total
-            started = run.started_at
-        if started.tzinfo is None:
-            started = started.replace(tzinfo=utcnow().tzinfo)
+            # Only a run still ours: a very slow model call may have outlived STALE_RUN and
+            # been closed as interrupted meanwhile.
+            claimed = session.execute(
+                update(LearningRun)
+                .where(LearningRun.id == run_id, LearningRun.status == "running")
+                .values(status="review", candidates=total, started_at=created)
+            )
+            if not getattr(claimed, "rowcount", 0):
+                return PreviewResult(conv_id, "error", rejected=rejected, error="interrupted")
         preview_id = secrets.token_urlsafe(16)
-        held = _Preview(conv_id, run_id, engine_id, actor, shown, rejected, started, total)
+        held = _Preview(conv_id, run_id, engine_id, actor, shown, rejected, created, total)
         dropped: list[_Preview] = []
         with self._previews_lock:
             self._previews[preview_id] = held
@@ -989,76 +1017,139 @@ class LearningService:
                 oldest = min(self._previews, key=lambda k: self._previews[k].created)
                 dropped.append(self._previews.pop(oldest))
         for old in dropped:
-            self._close_review(old.run_id, "cancelled")
+            self._closed(old, "cancelled", "evicted", "eve")
         self._audit.record(
             "learning.preview",
             "success",
             actor=actor,
             target=conv_id,
-            details={"shown": len(shown), "rejected": rejected, "engine": engine_id},
+            details={
+                "shown": len(shown),
+                "rejected": rejected,
+                "engine": engine_id,
+                "run": run_id,
+            },
         )
         items = [
             PreviewItem(i, c.title, c.category, c.content, c.confidence)
             for i, c in enumerate(shown)
         ]
-        return PreviewResult(conv_id, "review", preview_id, items, rejected, started + PREVIEW_TTL)
+        return PreviewResult(conv_id, "review", preview_id, items, rejected, created + PREVIEW_TTL)
 
     def _close_review(self, run_id: int, status: str) -> bool:
-        """Move a run out of ``review``; False if it had already left it."""
+        """Move a run out of ``review``; False if it had already left it.
+
+        A run claimed for writing (``running``) starts its clock again, so the sweep's
+        stale-run check cannot close it mid-write (security review F3).
+        """
+        now = utcnow()
+        values: dict[str, Any] = {"status": status, "finished_at": now}
+        if status == "running":
+            values = {"status": status, "finished_at": None, "started_at": now}
         with self._db.session() as session:
             result = session.execute(
                 update(LearningRun)
                 .where(LearningRun.id == run_id, LearningRun.status == "review")
-                .values(status=status, finished_at=None if status == "running" else utcnow())
+                .values(**values)
             )
             return bool(getattr(result, "rowcount", 0))
 
-    def _drop_previews(self, conversation_id: str) -> None:
+    def _closed(self, held: _Preview, status: str, reason: str, actor: str) -> None:
+        """Close a list nobody chose from and say why in the audit log (F9): counts only."""
+        if self._close_review(held.run_id, status):
+            self._audit.record(
+                "learning.preview.close",
+                "success",
+                actor=actor,
+                target=held.conversation_id,
+                details={"run": held.run_id, "reason": reason, "shown": len(held.candidates)},
+            )
+
+    def _purge(self, now: datetime | None = None) -> None:
+        """Forget lists past their 15 minutes. Called on every use, not only by the sweep,
+        so a paused Brain does not keep chat text in memory (security review F5)."""
+        now = now or utcnow()
+        with self._previews_lock:
+            gone = [k for k, v in self._previews.items() if now - v.created >= PREVIEW_TTL]
+            held = [self._previews.pop(k) for k in gone]
+        for old in held:
+            self._closed(old, "expired", "expired", "eve")
+
+    def _drop_previews(self, conversation_id: str, actor: str) -> None:
+        self._purge()
         with self._previews_lock:
             gone = [k for k, v in self._previews.items() if v.conversation_id == conversation_id]
             held = [self._previews.pop(k) for k in gone]
         for old in held:
-            self._close_review(old.run_id, "cancelled")
+            self._closed(old, "cancelled", "replaced", actor)
 
     def preview_conversation(self, preview_id: str) -> str | None:
         """The chat a list of suggestions came from (for the caller's ownership check)."""
+        self._purge()
         with self._previews_lock:
             held = self._previews.get(preview_id)
             return held.conversation_id if held is not None else None
+
+    def _learnable(self, conversation_id: str) -> bool:
+        """Whether the chat may still feed the Brain: not deleted, not moved into a project
+        (round 5, W2) since the list was shown (security review F2)."""
+        with self._db.session() as session:
+            conv = session.get(Conversation, conversation_id)
+            return conv is not None and conv.project_id is None
 
     async def keep(self, preview_id: str, chosen: list[int], *, actor: str) -> RunResult:
         """Write what the owner ticked from a list of suggestions (C1).
 
         What was not ticked is not learned. The chat counts as read up to the same message
-        either way, so the background sweep does not bring those suggestions back.
+        either way, so the background sweep does not bring those suggestions back. If the
+        write fails before anything got in, the run ends ``unsaved``: the sweep leaves the
+        chat alone and the owner presses "Học thêm" again (security review F1).
         """
         if not self._settings.learning_enabled:
             raise LearningDisabledError("learning is disabled (EVE_LEARNING_ENABLED)")
+        await asyncio.to_thread(self._purge)
+        # From here to the first await nothing else runs on the event loop, so the check
+        # and the claim on ``_running`` cannot interleave with another run (F10).
         with self._previews_lock:
             held = self._previews.get(preview_id)
-            if held is None or held.actor != actor or utcnow() - held.created >= PREVIEW_TTL:
-                raise PreviewGoneError("this list has expired; press Học ngay again")
+            if held is None or held.actor != actor:
+                raise PreviewGoneError("this list has expired; press Học thêm again")
             if any(not 0 <= i < len(held.candidates) for i in chosen):
                 raise InvalidChoiceError("a ticked item is not on the list")
+            conv_id = held.conversation_id
+            if conv_id in self._running:
+                return RunResult(conv_id, "busy")
             del self._previews[preview_id]
-        if not await asyncio.to_thread(self._close_review, held.run_id, "running"):
-            raise PreviewGoneError("this list has expired; press Học ngay again")
+        self._running.add(conv_id)
+        try:
+            return await self._keep(held, chosen, actor)
+        finally:
+            self._running.discard(conv_id)
+
+    async def _keep(self, held: _Preview, chosen: list[int], actor: str) -> RunResult:
         conv_id = held.conversation_id
+        if not await asyncio.to_thread(self.brain.is_git):
+            await asyncio.to_thread(self._closed, held, "cancelled", "no_vault", actor)
+            raise LearningDisabledError("the vault is not a git repository; nothing is written")
+        if not await asyncio.to_thread(self._learnable, conv_id):
+            await asyncio.to_thread(self._closed, held, "cancelled", "not_learnable", actor)
+            raise PreviewGoneError("this chat can no longer be learned from")
+        if not await asyncio.to_thread(self._close_review, held.run_id, "running"):
+            raise PreviewGoneError("this list has expired; press Học thêm again")
         picked = [held.candidates[i] for i in sorted(set(chosen))]
         rejected = dict(held.rejected)
         if len(picked) < len(held.candidates):
             rejected["not_chosen"] = len(held.candidates) - len(picked)
-        self._running.add(conv_id)
         try:
             written, proposed, error = await asyncio.to_thread(
                 self._write, conv_id, picked, rejected
             )
         except BaseException:
-            self._abort_run(held.run_id)
+            self._abort_run(held.run_id, UNSAVED)
             raise
-        finally:
-            self._running.discard(conv_id)
         status = _status_of(written, proposed, error)
+        if status == "error":
+            status = UNSAVED
         await asyncio.to_thread(
             self._finish_run, held.run_id, status, held.total, len(written), error
         )
@@ -1075,6 +1166,7 @@ class LearningService:
                 "error": error,
                 "chosen": len(picked),
                 "preview": True,
+                "run": held.run_id,
             },
         )
         return RunResult(conv_id, status, written, held.total, rejected, error, proposed)
@@ -1082,12 +1174,13 @@ class LearningService:
     def cancel_preview(self, preview_id: str, *, actor: str) -> None:
         """The owner closed the list without choosing: nothing is written and the chat is
         left as it was, so a later run reads it as usual (C1)."""
+        self._purge()
         with self._previews_lock:
             held = self._previews.get(preview_id)
             if held is None or held.actor != actor:
                 return
             del self._previews[preview_id]
-        self._close_review(held.run_id, "cancelled")
+        self._closed(held, "cancelled", "closed", actor)
 
     def runs(self, limit: int = 50) -> list[RunView]:
         """Newest runs first."""

@@ -142,10 +142,10 @@ export const deleteMemory = (id: number, options: { keepalive?: boolean } = {}) 
   request<undefined>('DELETE', `/api/learning/memories/${id}`, undefined, options);
 export const undoMemory = (id: number) =>
   request<{ commit: string }>('POST', `/api/learning/memories/${id}/undo`);
-/** What one manual "Học ngay" run did (H6: works while learning is paused). */
+/** What one manual "Học thêm" run did (H6: works while learning is paused). */
 export interface ExtractResult {
   conversation_id: string;
-  status: 'ok' | 'empty' | 'partial' | 'error' | 'busy' | 'project_chat' | 'nothing_new';
+  status: 'ok' | 'empty' | 'partial' | 'error' | 'busy' | 'project_chat' | 'nothing_new' | 'unsaved';
   written: string[];
   candidates: number;
   rejected: Record<string, number>;
@@ -153,7 +153,7 @@ export interface ExtractResult {
   proposed: string[];
 }
 
-/** One thing Eve would remember after "Học ngay", shown with a tick box (PR8b table, C1). */
+/** One thing Eve would remember after "Học thêm", shown with a tick box (PR8b table, C1). */
 export interface PreviewItem {
   index: number;
   title: string;
@@ -161,7 +161,7 @@ export interface PreviewItem {
   content: string;
   confidence: number;
 }
-/** What "Học ngay" found. ``review``: ``items`` wait for the owner's ticks under
+/** What "Học thêm" found. ``review``: ``items`` wait for the owner's ticks under
  * ``preview_id`` until ``expires_at``; any other status is final, nothing to choose. */
 export interface PreviewResult {
   conversation_id: string;

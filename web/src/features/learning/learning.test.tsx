@@ -510,8 +510,8 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
       'DELETE /api/b/main0001/learning/memories/2',
     ]);
 
-    // "Học ngay" lists Eve's suggestions first (C1): high and medium start ticked, low not.
-    await user.click(screen.getByRole('button', { name: 'Học ngay từ cuộc này' }));
+    // "Học thêm" lists Eve's suggestions first (C1): high and medium start ticked, low not.
+    await user.click(screen.getByRole('button', { name: 'Học thêm từ cuộc này' }));
     const dialog = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
     const lab = within(dialog).getByRole('checkbox', { name: 'Lab' });
     const router = within(dialog).getByRole('checkbox', { name: 'Router' });
@@ -519,7 +519,7 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     expect(lab).toHaveFocus();
     expect([lab, router, lang].map((b) => (b as HTMLInputElement).checked)).toEqual([true, true, false]);
     expect(within(dialog).getByText(/Sẽ chờ anh duyệt ở Tự học/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Học ngay từ cuộc này' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Học thêm từ cuộc này' })).toBeDisabled();
     await user.click(lab);
     await user.click(lang);
     await user.click(within(dialog).getByRole('button', { name: 'Ghi nhớ 2 mục' }));
@@ -545,13 +545,15 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     panel();
-    const learn = await screen.findByRole('button', { name: 'Học ngay từ cuộc này' });
+    const learn = await screen.findByRole('button', { name: 'Học thêm từ cuộc này' });
 
     await user.click(learn);
     await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('Đã đóng danh sách, Eve chưa ghi gì.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Đã đóng, Eve chưa ghi gì. Đoạn này vẫn được tự học như thường sau đó.'),
+    ).toBeInTheDocument();
     await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url.endsWith(`/previews/${PREVIEW}`))).toBe(true));
 
     await user.click(learn);
@@ -562,15 +564,60 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
     for (const name of ['Lab', 'Router']) await user.click(within(dialog).getByRole('checkbox', { name }));
     await user.click(within(dialog).getByRole('button', { name: 'Không nhớ gì từ đoạn này' }));
-    expect(await screen.findByText('Danh sách đã hết hạn, anh bấm Học ngay lại.')).toBeInTheDocument();
+    expect(await screen.findByText('Danh sách đã hết hạn, anh bấm Học thêm lại.')).toBeInTheDocument();
     expect(sent.find((s) => s.url.endsWith(`/previews/${PREVIEW}`) && s.method === 'POST')?.body).toEqual({ chosen: [] });
+  });
+
+  it('folds long suggestions, ignores a click beside the box, and closes the list on pagehide', async () => {
+    setup([], []);
+    const long = 'Máy chủ lab chạy Proxmox 9 trên Dell R740, '.repeat(4);
+    const shown = preview();
+    shown.items = [{ index: 0, title: 'Lab', category: 'profile', content: long, confidence: 0.9 }, ...shown.items.slice(1)];
+    api.queue(`POST /api/learning/extract/${'c'.repeat(32)}/preview`, jsonResponse(200, shown));
+    api.queue(`DELETE /api/learning/previews/${PREVIEW}`, new Response(null, { status: 204 }));
+    api.queue(`POST /api/learning/extract/${'c'.repeat(32)}/preview`, jsonResponse(200, preview()));
+    api.queue(
+      `POST /api/learning/previews/${PREVIEW}`,
+      jsonResponse(200, { conversation_id: 'c'.repeat(32), status: 'unsaved', written: [], candidates: 3,
+                           rejected: {}, error: 'vault_error', proposed: [] }),
+    );  // prettier-ignore
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    panel();
+    await user.click(await screen.findByRole('button', { name: 'Học thêm từ cuộc này' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
+
+    // L3: a long suggestion starts folded; "Xem đủ" opens it, short ones have no toggle.
+    const more = within(dialog).getByRole('button', { name: 'Xem đủ' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(within(dialog).getByText(long.trim()).className).toContain('lrn-clamp');
+    await user.click(more);
+    expect(within(dialog).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialog).getByText(long.trim()).className).not.toContain('lrn-clamp');
+    expect(within(dialog).getAllByRole('button', { name: /Xem đủ|Thu gọn/ })).toHaveLength(1);
+
+    // F6: a click beside the box does not close it.
+    const scrim = document.querySelector('.lrn-modal-scrim');
+    expect(scrim).not.toBeNull();
+    if (scrim) await user.click(scrim);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // F8: closing or reloading the tab closes the list on the server too.
+    window.dispatchEvent(new Event('pagehide'));
+    await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url.endsWith(`/previews/${PREVIEW}`))).toBe(true));
+
+    // F1: a choice Eve could not write says so; pressing "Học thêm" again is the retry.
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Học thêm từ cuộc này' }));
+    const again = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
+    await user.click(within(again).getByRole('button', { name: 'Ghi nhớ 2 mục' }));
+    expect(await screen.findByText('Eve chưa ghi được, anh bấm Học thêm để thử lại.')).toBeInTheDocument();
   });
 
   it('says project chats are not used for learning', async () => {
     setup([], []);
     panel({ ...chat, project_id: 'p'.repeat(16) } as Conversation);
     expect(screen.getByText('Trò chuyện trong dự án không dùng để tự học.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Học ngay từ cuộc này' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Học thêm từ cuộc này' })).not.toBeInTheDocument();
     await act(async () => undefined);
     expect(api.fn).not.toHaveBeenCalled();
   });

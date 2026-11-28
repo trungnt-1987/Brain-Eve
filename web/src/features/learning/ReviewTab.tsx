@@ -205,6 +205,7 @@ function ApproveDialog({
       <div className="lrn-modal-scrim" aria-hidden="true" onClick={onCancel} />
       <div
         ref={box}
+        tabIndex={-1}
         className="lrn-modal panel"
         role="alertdialog"
         aria-modal="true"

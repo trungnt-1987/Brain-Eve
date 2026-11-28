@@ -133,7 +133,7 @@ def test_pause_stops_the_sweep_but_not_a_chat_asked_by_hand(
     later = datetime.now(UTC) + timedelta(hours=1)
     assert asyncio.run(learner.sweep(now=later)) == []
     assert learner.status()["paused"] is True
-    # "Học ngay" from the chat still works: the owner asked for this one.
+    # "Học thêm" from the chat still works: the owner asked for this one.
     assert asyncio.run(learner.extract(cid)).status == "ok"
 
 
