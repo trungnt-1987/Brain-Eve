@@ -16,7 +16,21 @@ describe('overview layout', () => {
     const result = normalize(saved);
     expect(result.map((c) => c.id)).toEqual(['bots', 'todo', 'reminders', 'system', 'notes']);
     expect(result[0]).toEqual({ id: 'bots', span: 12, hidden: true });
-    expect(result[1]?.span).toBe(7); // bad size falls back to the default
+    expect(result[1]?.span).toBe(4); // bad size falls back to the default
+  });
+
+  it('moves a saved copy of the first default to the current default', () => {
+    const first = [
+      { id: 'todo' as const, span: 7 as const, hidden: false },
+      { id: 'reminders' as const, span: 5 as const, hidden: false },
+      { id: 'bots' as const, span: 7 as const, hidden: false },
+      { id: 'system' as const, span: 5 as const, hidden: false },
+      { id: 'notes' as const, span: 12 as const, hidden: false },
+    ];
+    expect(normalize(first)).toEqual(DEFAULT_LAYOUT);
+    // A layout the owner chose stays as it is.
+    const chosen = first.map((c) => (c.id === 'notes' ? { ...c, hidden: true } : c));
+    expect(normalize(chosen)).toEqual(chosen);
   });
 
   it('moves, places, resizes and hides cards', () => {
@@ -33,6 +47,7 @@ describe('overview layout', () => {
     ]);
     expect(nextSpan(12)).toBe(4);
     expect(nextSpan(7)).toBe(8);
+    expect(nextSpan(4)).toBe(5);
     const hidden = update(base, 'system', { hidden: true });
     expect(hidden.find((c) => c.id === 'system')?.hidden).toBe(true);
     expect(sameLayout(base, hidden)).toBe(false);

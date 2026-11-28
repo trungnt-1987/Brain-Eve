@@ -126,7 +126,7 @@ describe('OverviewPage', () => {
     await screen.findByText('Eve One 0.0.1');
     await user.click(screen.getByRole('button', { name: 'Tuỳ chỉnh bố cục' }));
     await user.click(screen.getByRole('button', { name: 'Đưa thẻ Việc cần anh xử lý ra sau' }));
-    await user.click(screen.getByRole('button', { name: 'Đổi cỡ thẻ Kết nối chatbot (đang 7/12)' }));
+    await user.click(screen.getByRole('button', { name: 'Đổi cỡ thẻ Kết nối chatbot (đang 4/12)' }));
     await user.click(screen.getByRole('button', { name: 'Ẩn thẻ Ghi chú gần đây' }));
     expect(screen.queryByRole('region', { name: 'Ghi chú gần đây' })).not.toBeInTheDocument();
     await waitFor(
@@ -136,10 +136,54 @@ describe('OverviewPage', () => {
     const put = fetchMock.fn.mock.calls.filter(([url, init]) => url === '/api/auth/layout' && init?.method === 'PUT').at(-1);
     const body = JSON.parse(String(put?.[1]?.body)) as { overview: { id: string; span: number; hidden: boolean }[] };
     expect(body.overview.map((c) => c.id)).toEqual(['reminders', 'todo', 'bots', 'system', 'notes']);
-    expect(body.overview.find((c) => c.id === 'bots')?.span).toBe(8);
+    expect(body.overview.find((c) => c.id === 'bots')?.span).toBe(5);
     expect(body.overview.find((c) => c.id === 'notes')?.hidden).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Ghi chú gần đây' }));
     expect(screen.getByRole('region', { name: 'Ghi chú gần đây' })).toBeInTheDocument();
+  });
+
+  it('lists switched-off channels as one line of chips', async () => {
+    renderPage();
+    const bots = card('Kết nối chatbot');
+    await within(bots).findByText('1 cần xử lý');
+    // Working channels keep a row; Messenger is off, so it is only a chip under "Đang tắt".
+    expect(within(bots).getByText('Đang tắt')).toBeInTheDocument();
+    const chips = within(bots).getAllByRole('listitem').filter((li) => li.classList.contains('ov-chip'));
+    expect(chips.map((li) => li.textContent)).toEqual(['Messenger']);
+  });
+
+  it('shows only a summary and chips when no channel is on', async () => {
+    fetchMock.queue(
+      'GET /api/channels',
+      jsonResponse(200, [
+        channel('telegram', 'Telegram', { enabled: false }),
+        channel('zalo_bot', 'Zalo Bot', { enabled: false }),
+      ]),
+    );
+    renderPage();
+    const bots = card('Kết nối chatbot');
+    expect(await within(bots).findByText('Chưa bật kênh nào')).toBeInTheDocument();
+    expect(within(bots).queryByText('Đang tắt')).not.toBeInTheDocument();
+    expect(within(bots).getByText('Telegram').closest('li')).toHaveClass('ov-chip');
+    expect(bots).not.toHaveClass('alarm');
+  });
+
+  it('fits the cards to the window on a computer screen', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }) as MediaQueryList);
+    const { container } = renderPage();
+    await screen.findByText('Eve One 0.0.1');
+    const grid = container.querySelector('.ov-grid');
+    expect(grid).toHaveClass('fit');
+    expect((grid as HTMLElement).style.height).toBe(`${window.innerHeight - 20}px`);
+  });
+
+  it('lets the page scroll as usual on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }) as MediaQueryList);
+    const { container } = renderPage();
+    await screen.findByText('Eve One 0.0.1');
+    const grid = container.querySelector('.ov-grid');
+    expect(grid).not.toHaveClass('fit');
+    expect((grid as HTMLElement).style.height).toBe('');
   });
 
   it('keeps the other cards when one source fails', async () => {

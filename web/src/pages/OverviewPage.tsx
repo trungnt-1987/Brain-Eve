@@ -2,7 +2,9 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Landing screen after sign-in (rounds 2 and 3 of the UI questions): a greeting, a quick
 // question box, then cards the owner can reorder, resize and hide. The layout is saved on the
-// server so every device shows the same; phones show one column.
+// server so every device shows the same; phones show one column. On a computer screen the
+// cards share the height left under the greeting, so the whole page fits one screen and a long
+// card scrolls inside itself (M9.2, 28/11).
 import {
   ArrowDown,
   ArrowUp,
@@ -26,7 +28,16 @@ import {
   SquareKanban,
   Unlink,
 } from 'lucide-react';
-import { type DragEvent, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type DragEvent,
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
@@ -60,6 +71,12 @@ import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
 /** How often the cards refresh by themselves (background requests). */
 const REFRESH_MS = 60_000;
 const SAVE_DELAY_MS = 600;
+/** Screens where the cards are fitted to the window; smaller ones scroll as usual. */
+const FIT_QUERY = '(min-width: 961px) and (min-height: 560px)';
+/** Room kept under the cards (the page's bottom padding). */
+const FIT_GAP_PX = 20;
+/** The cards never get less height than this; below it the page scrolls. */
+const FIT_MIN_PX = 360;
 
 const CARD_ICON: Record<CardId, LucideIcon> = {
   todo: Flag,
@@ -115,6 +132,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const [dragId, setDragId] = useState<CardId | null>(null);
   const [drop, setDrop] = useState<{ id: CardId; after: boolean } | null>(null);
   const savedLayout = useRef<CardLayout[] | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
   const loc = locale(i18n.language);
 
   const load = useCallback((background: boolean) => {
@@ -180,6 +199,25 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   const title = (id: CardId) => t(`overview.card.${id}`);
 
+  // Give the cards the height left under the greeting, so the page fits the window. The top of
+  // the grid does not depend on its own height, so measuring again settles at once.
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const fit = () => {
+      if (!window.matchMedia?.(FIT_QUERY).matches) {
+        setFitHeight(null);
+        return;
+      }
+      const top = grid.getBoundingClientRect().top + window.scrollY;
+      setFitHeight(Math.max(FIT_MIN_PX, Math.floor(window.innerHeight - top - FIT_GAP_PX)));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    void document.fonts?.ready.then(fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [editing, saveState]);
+
   function change(next: CardLayout[], message: string) {
     setLayout(next);
     setAnnounce(message);
@@ -217,13 +255,30 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   return (
     <div className="page overview">
-      <div className="ov-hello">
-        <div>
+      <div className="ov-top">
+        <div className="ov-hello">
           <h2>{t(`overview.greet.${greetingKey(hourOf(now))}`, { name: displayName(session.username) })}</h2>
           <p className="muted">
             {formatLongDate(now)}
           </p>
         </div>
+        <form className="panel ov-ask" onSubmit={submitAsk}>
+          <label className="visually-hidden" htmlFor="ov-ask">
+            {t('overview.ask.label')}
+          </label>
+          <input
+            id="ov-ask"
+            value={ask}
+            onChange={(e) => setAsk(e.target.value)}
+            placeholder={t('overview.ask.placeholder')}
+            maxLength={4000}
+            autoComplete="off"
+          />
+          <button type="submit" className="ov-primary" disabled={!ask.trim()}>
+            <Send aria-hidden="true" />
+            {t('overview.ask.send')}
+          </button>
+        </form>
         <div className="ov-tools">
           {editing ? (
             <>
@@ -249,33 +304,6 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         </div>
       </div>
 
-      <form className="panel ov-ask" onSubmit={submitAsk}>
-        <label className="visually-hidden" htmlFor="ov-ask">
-          {t('overview.ask.label')}
-        </label>
-        <input
-          id="ov-ask"
-          value={ask}
-          onChange={(e) => setAsk(e.target.value)}
-          placeholder={t('overview.ask.placeholder')}
-          maxLength={4000}
-          autoComplete="off"
-        />
-        <button type="submit" className="ov-primary" disabled={!ask.trim()}>
-          <Send aria-hidden="true" />
-          {t('overview.ask.send')}
-        </button>
-      </form>
-
-      {backgroundCount > 0 && (
-        <Link className="ov-strip" to="/tasks?tab=eve">
-          <Sparkles aria-hidden="true" />
-          <span>
-            {t('overview.strip.count', { count: backgroundCount })}
-            {next && <> · {t('overview.strip.next', { name: next.job.name, time: time(next.at) })}</>}
-          </span>
-        </Link>
-      )}
 
       {editing && (
         <div className="ov-editbar">
@@ -303,7 +331,11 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         </p>
       )}
 
-      <div className={`ov-grid${editing ? ' editing' : ''}`}>
+      <div
+        ref={gridRef}
+        className={`ov-grid${editing ? ' editing' : ''}${fitHeight ? ' fit' : ''}`}
+        style={fitHeight ? { height: fitHeight } : undefined}
+      >
         {visible.map((card, index) => {
           const Icon = CARD_ICON[card.id];
           const body = renderCard(card.id);
@@ -381,6 +413,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                 )}
               </div>
               <div className="ov-body">{body.content}</div>
+              {body.foot && <div className="ov-foot">{body.foot}</div>}
             </section>
           );
         })}
@@ -406,7 +439,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     return content();
   }
 
-  function renderCard(id: CardId): { content: ReactNode; pill?: ReactNode; alarm?: boolean } {
+  function renderCard(id: CardId): { content: ReactNode; pill?: ReactNode; alarm?: boolean; foot?: ReactNode } {
     switch (id) {
       case 'todo': {
         const items = todoItems(data, now);
@@ -449,6 +482,23 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       }
       case 'reminders':
         return {
+          foot:
+            backgroundCount > 0 ? (
+              <Link
+                className="ov-strip"
+                to="/tasks?tab=eve"
+                title={
+                  t('overview.strip.count', { count: backgroundCount }) +
+                  (next ? ` · ${t('overview.strip.next', { name: next.job.name, time: time(next.at) })}` : '')
+                }
+              >
+                <Sparkles aria-hidden="true" />
+                <span>
+                  {t('overview.strip.count', { count: backgroundCount })}
+                  {next && <> · {t('overview.strip.next', { name: next.job.name, time: time(next.at) })}</>}
+                </span>
+              </Link>
+            ) : undefined,
           content: status('jobs', () => {
             const entries = todayEntries(data.jobs ?? [], now);
             if (entries.length === 0)
@@ -493,41 +543,64 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           else if (on > 0) pill = <span className="pill pill-ok">{t('overview.bots.allGood')}</span>;
           else pill = <span className="pill">{t('overview.bots.noneOn')}</span>;
         }
+        // The summary sits at the top of the card's body, so the title, the summary and the
+        // "Manage channels" link fit a third of the screen without wrapping (M9.2, 28/11).
         return {
-          pill,
           alarm: attention > 0,
-          content: status('channels', () => (
-            <ul className="ov-list">
-              {channels.map((c) => {
-                const health = channelHealth(c);
-                return (
-                  <li key={c.id} className={`ov-row ov-bot ${health.state}`}>
-                    <span className="ov-dot" aria-hidden="true" />
-                    <div className="ov-row-text">
-                      <b>
-                        {c.label}
-                        <span className="visually-hidden"> · {t(`overview.bots.state.${health.state}`)}</span>
-                      </b>
-                      <small>
-                        {health.state === 'off'
-                          ? t('overview.bots.off')
-                          : health.state === 'attention'
-                            ? t(`overview.problem.${health.problem}`, { count: health.failures ?? 0 })
-                            : c.last_received_at
-                              ? t('overview.bots.lastMessage', {
-                                  when: sinceText(new Date(c.last_received_at), now, loc),
-                                  how: t(c.polling ? 'overview.bots.polling' : 'overview.bots.webhook'),
-                                })
-                              : t('overview.bots.noMessage', {
-                                  how: t(c.polling ? 'overview.bots.polling' : 'overview.bots.webhook'),
-                                })}
-                      </small>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )),
+          content: status('channels', () => {
+            // Channels at work get a row each; switched-off ones share one line of chips, so
+            // four unused channels no longer fill the card (M9.2, 28/11).
+            const working = channels.filter((c) => channelHealth(c).state !== 'off');
+            const off = channels.filter((c) => channelHealth(c).state === 'off');
+            return (
+              <>
+                {pill && <p className="ov-sum">{pill}</p>}
+                {working.length > 0 && (
+                  <ul className="ov-list">
+                    {working.map((c) => {
+                      const health = channelHealth(c);
+                      return (
+                        <li key={c.id} className={`ov-row ov-bot ${health.state}`}>
+                          <span className="ov-dot" aria-hidden="true" />
+                          <div className="ov-row-text">
+                            <b>
+                              {c.label}
+                              <span className="visually-hidden"> · {t(`overview.bots.state.${health.state}`)}</span>
+                            </b>
+                            <small>
+                              {health.state === 'attention'
+                                ? t(`overview.problem.${health.problem}`, { count: health.failures ?? 0 })
+                                : c.last_received_at
+                                  ? t('overview.bots.lastMessage', {
+                                      when: sinceText(new Date(c.last_received_at), now, loc),
+                                      how: t(c.polling ? 'overview.bots.polling' : 'overview.bots.webhook'),
+                                    })
+                                  : t('overview.bots.noMessage', {
+                                      how: t(c.polling ? 'overview.bots.polling' : 'overview.bots.webhook'),
+                                    })}
+                            </small>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {off.length > 0 && (
+                  <div className="ov-off">
+                    {working.length > 0 && <span className="ov-off-label">{t('overview.bots.off')}</span>}
+                    <ul className="ov-chips">
+                      {off.map((c) => (
+                        <li key={c.id} className="ov-chip">
+                          <span className="ov-dot" aria-hidden="true" />
+                          {c.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            );
+          }),
         };
       }
       case 'system': {
@@ -556,7 +629,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                   {data.meta && <small>{t('overview.system.timezone', { tz: data.meta.timezone })}</small>}
                 </dd>
               </div>
-              <div>
+              <div className="plain">
                 <dt>{t('overview.system.version')}</dt>
                 <dd>{data.version ? `Eve One ${data.version}` : t('common.loading')}</dd>
               </div>

@@ -16,7 +16,17 @@ export interface CardLayout {
   hidden: boolean;
 }
 
+/** Two rows that fit one screen: three cards, then the system beside the notes (M9.2, 28/11). */
 export const DEFAULT_LAYOUT: readonly CardLayout[] = [
+  { id: 'todo', span: 4, hidden: false },
+  { id: 'reminders', span: 4, hidden: false },
+  { id: 'bots', span: 4, hidden: false },
+  { id: 'system', span: 5, hidden: false },
+  { id: 'notes', span: 7, hidden: false },
+];
+
+/** The first default (M9 PR3). A saved copy of it was never a choice, so it follows the new one. */
+const FIRST_DEFAULT: readonly CardLayout[] = [
   { id: 'todo', span: 7, hidden: false },
   { id: 'reminders', span: 5, hidden: false },
   { id: 'bots', span: 7, hidden: false },
@@ -42,6 +52,7 @@ export function normalize(saved: readonly Partial<CardLayout>[] | null | undefin
     });
   }
   for (const card of DEFAULT_LAYOUT) if (!seen.has(card.id)) result.push({ ...card });
+  if (sameLayout(result, FIRST_DEFAULT)) return DEFAULT_LAYOUT.map((c) => ({ ...c }));
   return result;
 }
 
