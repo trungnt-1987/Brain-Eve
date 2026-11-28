@@ -176,9 +176,12 @@ def test_scheduler_fires_due_job(state: AppState) -> None:
 
     async def scenario() -> None:
         await state.jobs.start()
-        for _ in range(50):
+        # The reminder reaches the inbox before the run is closed and the one-off job is
+        # switched off. Wait for both: shutting down in between cancels the run, which a
+        # slow CI runner hit (eve-dev run 133).
+        for _ in range(100):
             await asyncio.sleep(0.05)
-            if state.jobs.inbox.unread_count():
+            if state.jobs.inbox.unread_count() and not jobs.get(view.id).enabled:
                 break
         state.jobs.shutdown()
 
