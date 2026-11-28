@@ -127,9 +127,9 @@ export function checkAgain(): Promise<{ id: string; made: boolean }> {
   return request<{ id: string; made: boolean }>('POST', '/api/system/update/check');
 }
 
-/** "Cập nhật ngay" to the newest release the page shows; needs a fresh TOTP code. */
-export function applyUpdate(tag: string, commit: string, code: string): Promise<{ id: string }> {
-  return request<{ id: string }>('POST', '/api/system/update/apply', { tag, commit, code });
+/** "Cập nhật ngay" to the newest release the page shows (no TOTP code, Trung 28/11/2026). */
+export function applyUpdate(tag: string, commit: string): Promise<{ id: string }> {
+  return request<{ id: string }>('POST', '/api/system/update/apply', { tag, commit });
 }
 
 /** "Quay lại bản trước" within 7 days of an update; needs a fresh TOTP code. */

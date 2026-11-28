@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with its TOTP box, the steps of a run while it goes
+// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with its confirm box (no TOTP code, Trung
+// 28/11/2026; "Quay lại bản trước" keeps it), the steps of a run while it goes
 // (Eve itself stops and starts again in the middle), "Quay lại bản trước" for 7 days, and the
 // history of updates. Everything comes from the host's apply step (ADR 0013 section 9); the
 // codes it writes are shown with Eve's own words only.
@@ -15,7 +16,7 @@ import {
   CircleMinus,
   RotateCcw,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
@@ -80,11 +81,12 @@ export function UpdateNow({
   const [error, setError] = useState<string | null>(null);
   const blocked = following ? 'running' : apply.update_blocked;
 
-  async function confirm(code: string) {
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const asked = await applyUpdate(latest.tag, latest.commit, code);
+      const asked = await applyUpdate(latest.tag, latest.commit);
       setOpen(false);
       onAsked(asked.id);
     } catch (err) {
@@ -96,29 +98,47 @@ export function UpdateNow({
 
   if (open) {
     const migrations = latest.migrations ?? 0;
+    // A confirm box like the TOTP one, without the code (Trung 28/11/2026): the owner's
+    // session, CSRF and the audit entry stay; the host checks the signed tag again.
     return (
-      <TotpPrompt
-        title={t('update.apply.confirmTitle', {
-          from: running,
-          to: latest.version,
-        })}
-        help={t('update.apply.confirmHelp')}
-        confirmLabel={t('update.news.updateNow')}
-        busy={busy}
-        error={error}
-        onConfirm={(code) => void confirm(code)}
-        onCancel={() => {
-          setOpen(false);
-          setError(null);
-        }}
-      >
+      <form className="totp-box" onSubmit={(e) => void confirm(e)} aria-labelledby={`${id}-ct`}>
+        <p className="totp-title" id={`${id}-ct`}>
+          <strong>
+            {t('update.apply.confirmTitle', {
+              from: running,
+              to: latest.version,
+            })}
+          </strong>
+        </p>
+        <p className="totp-help">{t('update.apply.confirmHelp')}</p>
         <ul className="upd-confirm">
           <li>{t('update.apply.confirmBackup')}</li>
           <li>{t('update.apply.confirmDowntime')}</li>
           <li>{migrations > 0 ? t('update.apply.confirmMigrations', { count: migrations }) : t('update.apply.confirmNoMigrations')}</li>
           <li>{t('update.apply.confirmReturn')}</li>
         </ul>
-      </TotpPrompt>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="totp-actions">
+          <button
+            type="button"
+            className="btn-soft"
+            autoFocus
+            onClick={() => {
+              setOpen(false);
+              setError(null);
+            }}
+          >
+            {t('totp.cancel')}
+          </button>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {t('update.news.updateNow')}
+          </button>
+        </div>
+      </form>
     );
   }
   return (

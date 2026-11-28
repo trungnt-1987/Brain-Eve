@@ -360,11 +360,11 @@ ApplyId = Field(pattern=r"^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$")
 
 
 class UpdateBody(BaseModel):
-    """ "Cập nhật ngay": the release the owner saw on the page, and a fresh TOTP code."""
+    """ "Cập nhật ngay": the release the owner saw on the page. No TOTP code (Trung
+    28/11/2026): the host updates only to the newest release signed with his pinned key."""
 
     tag: str = Field(pattern=r"^eve-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$")
     commit: str = Field(pattern=r"^[0-9a-f]{40}$")
-    code: str | None = Field(default=None, max_length=12)
 
 
 class RollbackBody(BaseModel):
@@ -379,14 +379,12 @@ class ApplyAskedOut(BaseModel):
 
 
 @router.post("/update/apply", status_code=202)
-def post_update_apply(
-    body: UpdateBody, request: Request, core: CoreDep, me: SessionDep
-) -> ApplyAskedOut:
-    """ "Cập nhật ngay" (round 13 U4, U5): owner and a fresh TOTP code. Checked before the
-    code is spent; the host's apply step checks everything again on its own (ADR 0013 §9)."""
+def post_update_apply(body: UpdateBody, core: CoreDep, me: SessionDep) -> ApplyAskedOut:
+    """ "Cập nhật ngay" (round 13 U4, U5): owner only, CSRF, audited. No TOTP code since Trung
+    asked on 28/11/2026; the host's apply step checks everything again on its own (ADR 0013
+    §9). "Quay lại bản trước" keeps its code: it can bring back older data."""
     _owner(me)
     core.updates.check_update(body.tag, body.commit)
-    confirm_with_totp(core, request, me.user_id, body.code)
     ident = core.updates.request_update(me.username, body.tag, body.commit)
     core.audit.record(
         "system.update",

@@ -151,7 +151,7 @@ hai điều kiện cho cùng kết quả. Khi kho thành public có thể thêm 
 | PR | Phạm vi |
 |---|---|
 | PR11a | Mọi thứ chỉ đọc: trang Cập nhật, chấm đỏ, thông báo chuông, yêu cầu "Kiểm tra lại", bước kiểm tra của trình cập nhật (git fetch, đọc CHANGELOG, `status.json`, timer, path unit). Nút "Cập nhật ngay" hiện nhưng tắt |
-| PR11b | Mọi thứ thay đổi máy chủ: "Cập nhật ngay" và "Quay lại bản trước" (chỉ chủ, mã 2 lớp, kiểm toán `system.update`), sao lưu tự động (giữ 3 bản, quyền `600`), kiểm tra sức khoẻ 3 phút rồi tự quay lại khi lỗi, nút quay lại trong 7 ngày, lịch sử cập nhật, tiến trình chạy ngay (U4, U5, U7, U9) |
+| PR11b | Mọi thứ thay đổi máy chủ: "Cập nhật ngay" và "Quay lại bản trước" (chỉ chủ, kiểm toán `system.update`; mã 2 lớp chỉ cho quay lại, xem 9.3), sao lưu tự động (giữ 3 bản, quyền `600`), kiểm tra sức khoẻ 3 phút rồi tự quay lại khi lỗi, nút quay lại trong 7 ngày, lịch sử cập nhật, tiến trình chạy ngay (U4, U5, U7, U9) |
 
 Bước cập nhật ở PR11b dùng lại ranh giới ở mục 2: Eve chỉ để lại yêu cầu `update` hoặc `rollback`,
 trình cập nhật tự kiểm tra tag đích theo mục 5 trước khi làm.
@@ -196,7 +196,7 @@ phát hành hợp lệ. Giới hạn: tài khoản sở hữu kho trên máy ch�
 | `eve-updater-check.service` | Tài khoản sở hữu kho | Như PR11a, thêm kiểm chữ ký từng tag |
 | `eve-updater-apply.service` | root | Cập nhật hoặc quay lại khi Eve để lại yêu cầu; chạy thêm một lần lúc khởi động máy |
 | `eve-updater-apply.path` | systemd | Theo dõi `update-*.json` và `rollback-*.json` trong thư mục yêu cầu |
-| Eve | uid 10001 trong container | Đọc `apply.json` (chỉ đọc); để lại yêu cầu sau khi chủ nhập mã TOTP |
+| Eve | uid 10001 trong container | Đọc `apply.json` (chỉ đọc); để lại yêu cầu khi chủ xác nhận (quay lại: kèm mã TOTP) |
 
 Cả hai unit chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py` (chủ root, `644`), không chạy
 bản trong kho mã: một tag không thay được chương trình đang kiểm nó. Lên bản có sửa trình cập nhật
@@ -220,8 +220,12 @@ mục khớp mẫu đều bị lấy đi, chỉ tệp thường tối đa 4 KB �
 phút bị bỏ; có nhiều yêu cầu thì lấy cái mới nhất. Bước apply **không tin yêu cầu**: nó tự đọc lại
 kho mã và kiểm lại từ đầu.
 
-Phía Eve: chỉ chủ; Eve kiểm các điều kiện trước rồi mới tiêu mã TOTP (mã 2 lớp), CSRF, kiểm toán
-`system.update`. Đang có yêu cầu chờ hoặc đang chạy thì từ chối (`409 update_blocked`).
+Phía Eve: chỉ chủ, CSRF, kiểm toán `system.update`. Đang có yêu cầu chờ hoặc đang chạy thì từ chối
+(`409 update_blocked`). "Quay lại bản trước" cần mã TOTP (mã 2 lớp), Eve kiểm các điều kiện trước
+rồi mới tiêu mã. "Cập nhật ngay" chỉ cần hộp xác nhận, không hỏi mã: chủ dự án bỏ mã ngày
+28/11/2026. Lý do chấp nhận được: máy chủ chỉ lên đúng bản mới nhất có chữ ký của chủ, có sao lưu
+và tự quay lại; kẻ có phiên của chủ cũng chỉ làm máy lên bản chính chủ đã ký. Quay lại vẫn giữ mã vì
+nó có thể trả dữ liệu về lúc trước khi cập nhật.
 
 **9.4. Các bước cập nhật.**
 

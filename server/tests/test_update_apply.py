@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Hệ thống > Cập nhật, "Cập nhật ngay" and "Quay lại bản trước" (M9 PR11b; ADR 0013 section 9):
-reading ``apply.json`` as untrusted input, the checks before the TOTP code, the requests left
-for the host's apply step, and the one bell notice per finished run."""
+reading ``apply.json`` as untrusted input, the checks before the TOTP code of a rollback ("Cập
+nhật ngay" asks none since 28/11/2026), the requests left for the host's apply step, and the one
+bell notice per finished run."""
 
 from __future__ import annotations
 
@@ -263,7 +264,7 @@ def test_update_leaves_request(
 ) -> None:
     token = login(client, owner_secret)
     _ready(folders)
-    response = _update(client, token, code=code(owner_secret))
+    response = _update(client, token)
     assert response.status_code == 202, response.text
     ident = response.json()["id"]
     path = folders[1] / f"update-{ident}.json"
@@ -283,23 +284,23 @@ def test_update_leaves_request(
             select(AuditEvent).where(AuditEvent.action == "system.update")
         ).one()
     assert event.target == ident
-    # A second press while the first waits is refused, the TOTP code not spent.
-    again = _update(client, token, code=code(owner_secret, 2))
+    # A second press while the first waits is refused.
+    again = _update(client, token)
     assert again.status_code == 409
     assert _err(again) == ("update_blocked", "pending")
     assert _apply_view(client)["update_blocked"] == "pending"
 
 
-def test_update_needs_totp(
+def test_update_needs_no_totp_code(
     client: TestClient, folders: tuple[Path, Path], owner_secret: str
 ) -> None:
+    """Trung 28/11/2026: "Cập nhật ngay" asks no TOTP code; a code sent anyway is ignored,
+    a wrong one included. Rollback keeps its code (test_rollback_*)."""
     token = login(client, owner_secret)
     _ready(folders)
-    missing = _update(client, token)
-    assert missing.status_code in (400, 401, 403)
-    wrong = _update(client, token, code="000000")
-    assert wrong.status_code == 400
-    assert not list(folders[1].iterdir())
+    response = _update(client, token, code="000000")
+    assert response.status_code == 202, response.text
+    assert len(list(folders[1].iterdir())) == 1
 
 
 def test_update_needs_csrf(
@@ -309,7 +310,7 @@ def test_update_needs_csrf(
     _ready(folders)
     response = client.post(
         "/api/system/update/apply",
-        json={"tag": f"eve-v{NEWER}", "commit": COMMIT, "code": code(owner_secret)},
+        json={"tag": f"eve-v{NEWER}", "commit": COMMIT},
     )
     assert response.status_code == 403
     assert not list(folders[1].iterdir())
@@ -333,23 +334,23 @@ def test_update_only_to_newest(
 ) -> None:
     token = login(client, owner_secret)
     _ready(folders)
-    response = _update(client, token, code=code(owner_secret), **body)
+    response = _update(client, token, **body)
     assert response.status_code == status
     if status == 409:
         assert _err(response) == ("update_blocked", "not_latest")
     assert not list(folders[1].iterdir())
 
 
-def test_update_blocked_before_code_is_spent(
+def test_update_of_an_unsigned_release_is_refused(
     client: TestClient, folders: tuple[Path, Path], owner_secret: str
 ) -> None:
     token = login(client, owner_secret)
     _ready(folders, signed=False)
-    first = code(owner_secret)
-    response = _update(client, token, code=first)
+    response = _update(client, token)
     assert _err(response) == ("update_blocked", "not_signed")
+    assert not list(folders[1].iterdir())
     _ready(folders)
-    assert _update(client, token, code=first).status_code == 202  # the code still works
+    assert _update(client, token).status_code == 202
 
 
 def test_stale_request_is_removed(
@@ -362,7 +363,7 @@ def test_stale_request_is_removed(
     past = time.time() - 3600
     os.utime(old, (past, past))
     assert _apply_view(client)["pending"] is False
-    assert _update(client, token, code=code(owner_secret)).status_code == 202
+    assert _update(client, token).status_code == 202
     assert not old.exists()
 
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { openEnglish, owner, totp, watchErrors } from './helpers';
+import { openEnglish, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
 
@@ -49,7 +49,7 @@ test('update: red dot, the new version and check again', async ({ page }) => {
   done();
 });
 
-test('update now: TOTP, the request for the apply step, then the run it reports', async ({ page }) => {
+test('update now: confirm (no TOTP code), the request for the apply step, then the run it reports', async ({ page }) => {
   const done = watchErrors(page);
   const statusFile = `${UPDATER}state/status.json`;
   const applyFile = `${UPDATER}state/apply.json`;
@@ -75,10 +75,10 @@ test('update now: TOTP, the request for the apply step, then the run it reports'
     await page.goto('/update');
     const news = page.getByRole('region', { name: 'New version 0.0.1' });
     await news.getByRole('button', { name: 'Update now' }).click();
-    const box = page.getByRole('form', { name: /code/i });
+    const box = page.getByRole('form', { name: /Update Eve from/ });
     await expect(box).toContainText('backed up on the server');
-    // The sign-in used the current step; a confirmation needs a code not used yet.
-    await box.getByLabel(/code/i).fill(totp(owner().totp_secret, Math.floor(Date.now() / 30_000) + 1));
+    // No TOTP code since 28/11/2026 (Trung); "Go back" keeps it.
+    await expect(box.getByLabel(/code/i)).toHaveCount(0);
     await box.getByRole('button', { name: 'Update now' }).click();
     await expect(page.getByRole('heading', { name: 'Sending the update request' })).toBeVisible();
 

@@ -9,7 +9,7 @@ bước:
 - **Kiểm tra** (mục 1 đến 6, tài khoản sở hữu kho): `git fetch` nhánh `eve` và các tag, đọc
   `CHANGELOG.md` và kiểm chữ ký của từng bản phát hành, rồi ghi tóm tắt vào
   `deploy/volumes/updater/state/status.json` để trang Hệ thống > Cập nhật hiển thị.
-- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" hay "Quay lại bản trước" và nhập mã TOTP,
+- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (xác nhận) hay "Quay lại bản trước" (nhập mã TOTP),
   bước này sao lưu, cập nhật, kiểm tra sức khoẻ và tự quay lại khi lỗi.
 
 Cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`, chủ là root, không chạy bản
@@ -237,7 +237,7 @@ Làm sau khi mục 1 đến 3 đã chạy tốt. Chưa cài bước này thì n�
 "Bước cập nhật của trình cập nhật chưa được cài"; anh vẫn lên bản bằng tay theo sổ tay vận hành 5.2.
 
 > **Cảnh báo:** bước này chạy bằng **root** và điều khiển Docker trên máy chủ. Nó chỉ làm khi anh
-> bấm trên trang và nhập mã TOTP, và chỉ lên đúng bản mới nhất có chữ ký của anh. Trước khi cài,
+> bấm trên trang (quay lại bản trước thì kèm mã TOTP), và chỉ lên đúng bản mới nhất có chữ ký của anh. Trước khi cài,
 > chụp snapshot VM **khi VM đã tắt** (không chụp lúc đang chạy), hoặc sao lưu theo sổ tay 5.2.
 
 ### 7.1. Điều kiện
@@ -336,7 +336,7 @@ Kết quả cần có:
 
 1. Vào **Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
    và ghi lý do.
-2. Bấm, đọc hộp xác nhận (sao lưu, thời gian ngừng, migration, tự quay lại), nhập mã TOTP.
+2. Bấm, đọc hộp xác nhận (sao lưu, thời gian ngừng, migration, tự quay lại), bấm **Cập nhật ngay** lần nữa.
 3. Trang hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.
 4. Xong thì bấm **Tải lại trang**. "Lịch sử cập nhật" có dòng "Xong", chuông có một thông báo, Cài
    đặt > Nhật ký bảo mật có `system.update` và `system.update_result`.

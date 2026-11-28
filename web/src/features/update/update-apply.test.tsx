@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with a TOTP code, the progress while Eve restarts,
+// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with a confirm box (no TOTP code since 28/11/2026), the progress while Eve restarts,
 // "Quay lại bản trước" and the history, all in Eve's own words.
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -147,7 +147,7 @@ describe('Cập nhật ngay', () => {
     expect(screen.queryByText(/made_up_code/)).not.toBeInTheDocument();
   });
 
-  it('asks for a TOTP code, sends the release seen, then follows the run through the restart', async () => {
+  it('confirms without a TOTP code, sends the release seen, then follows the run through the restart', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.queue('GET /api/system/update', jsonResponse(200, info()));
     api.queue('POST /api/system/update/apply', jsonResponse(202, { id: '20261201T080000Z-0123abcd' }));
@@ -192,14 +192,13 @@ describe('Cập nhật ngay', () => {
     await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
     expect(screen.getByText('Cập nhật Eve từ v0.0.1 lên v0.0.2?')).toBeInTheDocument();
     expect(screen.getByText(/tự quay lại bản cũ cùng dữ liệu cũ/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Mã/), '123456');
+    expect(screen.queryByLabelText(/Mã/)).not.toBeInTheDocument();
     const form = screen.getByRole('form');
     await user.click(within(form).getByRole('button', { name: 'Cập nhật ngay' }));
     const post = api.fn.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({
       tag: 'eve-v0.0.2',
       commit: COMMIT,
-      code: '123456',
     });
     expect(post?.[1]?.headers).toMatchObject({ 'X-CSRF-Token': 'tok' });
 
@@ -214,19 +213,16 @@ describe('Cập nhật ngay', () => {
     expect(within(history).getByText('Xong')).toBeInTheDocument();
   });
 
-  it('says a wrong code in words and keeps the box open', async () => {
+  it('closes the confirm box on Huỷ without sending anything', async () => {
     api.queue('GET /api/system/update', jsonResponse(200, info()));
-    api.queue('POST /api/system/update/apply', jsonResponse(400, { error: { code: 'wrong_code', message: 'x' } }));
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
-    await user.type(screen.getByLabelText(/Mã/), '000000');
-    await user.click(
-      within(screen.getByRole('form')).getByRole('button', {
-        name: 'Cập nhật ngay',
-      }),
-    );
-    expect(await screen.findByText(/Mã TOTP không đúng hoặc đã dùng/)).toBeInTheDocument();
+    const form = screen.getByRole('form');
+    expect(within(form).getByRole('button', { name: 'Huỷ' })).toHaveFocus();
+    await user.click(within(form).getByRole('button', { name: 'Huỷ' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(api.fn.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
   it('gives the reason the server refused, from its details', async () => {
@@ -244,7 +240,6 @@ describe('Cập nhật ngay', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
-    await user.type(screen.getByLabelText(/Mã/), '123456');
     await user.click(
       within(screen.getByRole('form')).getByRole('button', {
         name: 'Cập nhật ngay',
