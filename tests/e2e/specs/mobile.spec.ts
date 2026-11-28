@@ -63,3 +63,40 @@ test('phone layout: Tasks opens as a list, the drawer takes the screen, "Eve doe
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
 });
+
+test('phone layout: the bottom bar takes its own strip and opens the whole menu (PR10, P4)', async ({ page }) => {
+  await openEnglish(page);
+  const bar = page.getByRole('navigation', { name: 'Quick navigation' });
+  await expect(bar).toBeVisible();
+  for (const name of ['Overview', 'Chat', 'Tasks']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+  await expect(bar.getByRole('link', { name: /^Notifications/ })).toBeVisible();
+  // Every target of the bar is at least 44 px each way (WCAG 2.5.5).
+  for (const item of await bar.locator('.bb-item').all()) {
+    const box = await item.boundingBox();
+    expect(box && box.height).toBeGreaterThanOrEqual(44);
+    expect(box && box.width).toBeGreaterThanOrEqual(44);
+  }
+  const barTop = (await bar.boundingBox())?.y ?? 0;
+
+  // Chat and Second Brain fill the height: their bottom edge stays above the bar.
+  await bar.getByRole('link', { name: 'Chat', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
+  const composer = await page.getByRole('textbox', { name: /Type a message/ }).boundingBox();
+  expect(composer && composer.y + composer.height).toBeLessThanOrEqual(barTop);
+  await noHorizontalScroll(page);
+  await goTo(page, 'Second Brain');
+  const notes = await page.locator('.sb').boundingBox();
+  expect(notes && notes.y + notes.height).toBeLessThanOrEqual(barTop);
+
+  // "More" opens the drawer with the focus in it; Escape gives the focus back.
+  const more = bar.getByRole('button', { name: 'More, open the full menu' });
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused();
+  await expectAccessibleBasics(page);
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).toBeFocused();
+  await bar.getByRole('link', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Notifications', exact: true })).toBeVisible();
+});

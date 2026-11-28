@@ -128,7 +128,8 @@
   background: transparent; color: var(--ink); border-radius: var(--r-sm); border: 1px solid transparent; font-size: 0.85rem;
 }
 .tk-cal-day:hover { background: var(--surface-2); }
-.tk-cal-day.outside { color: var(--muted); opacity: 0.6; }
+/* Days of the next or last month: muted, not faded, so they keep AA contrast (PR10b). */
+.tk-cal-day.outside { color: var(--muted); font-weight: 400; }
 .tk-cal-day.today { border-color: var(--brand); font-weight: 600; }
 .tk-cal-day.selected { background: var(--btn); color: var(--btn-ink); }
 .tk-cal-large .tk-cal-grid { border-spacing: 4px; }
@@ -264,7 +265,7 @@
 
 /* "Hoàn tác" (K1). */
 .tk-toasts {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 80;
+  position: fixed; left: 50%; bottom: calc(16px + var(--bottom-bar, 0px)); transform: translateX(-50%); z-index: 80;
   display: grid; gap: 8px; width: min(480px, calc(100vw - 32px));
 }
 .tk-toast {

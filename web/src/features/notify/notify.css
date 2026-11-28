@@ -177,7 +177,7 @@
   }
   .nt-pop-close { display: inline-grid; }
   .nt-pop-foot { margin-top: auto; }
-  .nt-toasts { right: 16px; left: 16px; width: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .nt-toasts { right: 16px; left: 16px; width: auto; bottom: calc(16px + var(--bottom-bar, env(safe-area-inset-bottom))); }
   .nt-item { flex-wrap: wrap; padding: 12px; }
   .nt-actions { width: 100%; justify-content: flex-end; }
   .nt-search { max-width: none; }
@@ -192,4 +192,16 @@
     display: inline-flex; align-items: center; gap: 8px; border-top: 0; padding: 6px 14px 10px; font-size: 0.85rem;
   }
   .nt-routes td::before { content: attr(data-label); color: var(--muted); }
+}
+
+/* Touch targets (PR10, P5): the switch keeps its look (40 by 22) inside a 44 by 44 touch area made of
+   a clear border; the outline is drawn inside instead. */
+@media (pointer: coarse) {
+  .nt-switch {
+    width: 44px; height: 44px; border: 11px solid transparent; border-width: 11px 2px;
+    background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--muted);
+  }
+  .nt-switch::after { top: 3px; left: 3px; }
+  /* :checked sets the background shorthand, which resets the clip; set it again. */
+  .nt-switch:checked { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--btn); }
 }

@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
+import { reportFailure, reportResponse } from './pwa/connection';
 
 export interface SessionInfo {
   username: string;
@@ -148,13 +149,20 @@ export async function request<T>(
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
   if (options.background) headers['X-Eve-Background'] = '1';
   else lastActivitySent = Date.now();
-  const response = await fetch(brainPath(path), {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-    ...(options.keepalive ? { keepalive: true } : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(options.keepalive ? { keepalive: true } : {}),
+    });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
+  }
+  reportResponse(response);
   if (!response.ok) throw await toApiError(response, path);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -168,7 +176,14 @@ export async function requestBytes<T>(method: string, path: string, body: Blob, 
   };
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   lastActivitySent = Date.now();
-  const response = await fetch(brainPath(path), { method, headers, credentials: 'same-origin', body, signal });
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), { method, headers, credentials: 'same-origin', body, signal });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
+  }
+  reportResponse(response);
   if (!response.ok) throw await toApiError(response, path);
   return (await response.json()) as T;
 }

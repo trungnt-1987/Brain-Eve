@@ -3,8 +3,9 @@
 /* Chat screen (M9 PR4): list | conversation | what Eve uses. Markdown answers are styled in
    markdown.css, which the Markdown component loads wherever it is used. */
 
-/* The chat fills the height under the top bar; only its columns scroll. */
-.main:has(.cx) { height: 100dvh; }
+/* The chat fills the height under the top bar; only its columns scroll. On a phone the bottom
+   bar (PR10) takes its own strip, so the composer stays above it. */
+.main:has(.cx) { height: calc(100dvh - var(--bottom-bar, 0px)); }
 .content:has(> .cx) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
 .content:has(> .cx) > .page-head { margin-bottom: 10px; }
 
@@ -367,7 +368,8 @@
 .cx-chip-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
 .cx-echip .cx-chip-text { font-weight: 500; }
 .cx-echip { flex: none; color: var(--muted); }
-.cx-echip.is-off .cx-chip-text { opacity: 0.7; }
+/* An engine without thinking levels: a dashed outline, not faded text (AA contrast, PR10b). */
+.cx-echip.is-off { border-style: dashed; border-color: var(--line); }
 .cx-chip .cx-caret { width: 12px; height: 12px; flex: none; opacity: 0.6; }
 .cx-mpin { width: 13px; height: 13px; flex: none; color: var(--brand); }
 .cx-pop { position: absolute; right: 4px; bottom: calc(100% + 6px); z-index: 60; box-sizing: border-box; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(15 30 55 / 18%); }
@@ -473,4 +475,11 @@
   .cx-chip { padding: 0 8px; font-size: 0.85rem; }
   .cx-conn { font-size: 0; padding: 2px; }
   .cx-confirm { margin-left: 0; }
+}
+
+/* Touch targets (PR10, P5): the project picker is a face with an invisible select over it; the face
+   takes the 44 px, so the select (inset 0) covers exactly what is seen (security review N3). */
+@media (pointer: coarse) {
+  .cx-pick { min-height: 44px; }
+  .cx-pick-face { flex: 1; }
 }

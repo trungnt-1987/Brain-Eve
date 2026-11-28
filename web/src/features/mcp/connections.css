@@ -76,3 +76,8 @@ p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
 .conn-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink); }
 .conn-warn { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--warn); background: var(--warn-soft); font-size: 0.85rem; color: var(--ink); }
 :root[data-theme='dark'] .conn-actions .btn-danger { color: #1a0705; }
+
+/* Touch targets (PR10, P5) */
+@media (pointer: coarse) {
+  .conn-link { min-height: 44px; margin-block: -12px; }
+}

@@ -202,7 +202,10 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-bot.ok .ov-dot { background: var(--ok); }
 .ov-bot.attention .ov-dot { background: var(--err); }
 .ov-bot.attention small { color: var(--err); }
-.ov-bot.off { opacity: 0.75; }
+/* A paused bot: the icon and dot fade, the text keeps AA contrast (PR10b, axe). */
+.ov-bot.off > svg,
+.ov-bot.off .ov-dot { opacity: 0.6; }
+.ov-bot.off .ov-row-text b { color: var(--muted); }
 .ov-sum { margin: 0 0 8px; }
 .ov-list + .ov-off { margin-top: 10px; }
 .ov-off { display: grid; gap: 6px; }
@@ -286,4 +289,13 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 }
 @media (max-width: 720px) {
   .ov-ask { flex-direction: column; }
+}
+
+/* Touch targets (PR10, P5): "See all" and the other card links take a 44 px row without making
+   the card head taller; on a phone the head wraps instead of pushing the link out of the card. */
+@media (pointer: coarse) {
+  .ov-more { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; margin-block: -12px; }
+}
+@media (max-width: 720px) {
+  .ov-card-head { flex-wrap: wrap; }
 }

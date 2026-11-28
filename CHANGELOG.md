@@ -7,6 +7,31 @@
 
 ### Tính năng
 
+- **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
+  - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
+    - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
+    - Trên iPhone/iPad có thẻ hướng dẫn Chia sẻ > Thêm vào MH chính, tối đa mỗi tuần một lần, kèm nút "Đừng nhắc nữa".
+    - Chỉ cài được qua HTTPS hoặc localhost.
+  - **Khi mất kết nối.** Service worker giờ chạy ở mọi lần mở qua HTTPS (trước chỉ khi bật thông báo đẩy). Nó chỉ giữ khung trang (`index.html` và `/assets/`), không giữ dữ liệu cá nhân, và không bao giờ đụng `/api`, `/ws`, `/webhooks`.
+    - Trang luôn hỏi máy chủ trước. Máy chủ không trả lời hoặc quá 5 giây thì Eve mở khung đã lưu.
+    - Dải "Mất kết nối với máy chủ Eve. Đang thử lại…" hiện khi gọi máy chủ thất bại hoặc nginx trả 502/504. Eve tự hỏi lại `/api/health` sau 3, 5, 10 rồi mỗi 30 giây, và có nút "Thử lại ngay".
+    - Mở Eve lúc máy chủ chưa chạy thì hiện lời chờ thay cho trang đăng nhập.
+  - **Báo bản mới.** Bản build ghi mã của nó vào `<meta name="eve-build">` và `/version.json`. Trang hỏi lúc mở, lúc kết nối lại máy chủ sau khi mất kết nối và lúc 3h sáng mỗi ngày (theo giờ của máy; tab bị ẩn lúc đó thì hỏi bù khi mở lại), rồi hiện "Eve có bản cập nhật mới · Tải lại". Eve không tự tải lại trang.
+  - **nginx.** Trả manifest đúng loại `application/manifest+json`, `version.json` không lưu đệm.
+
+- **Eve trên điện thoại, phần 2 và trợ năng** (M9 PR10b, câu hỏi vòng 12 P4–P5):
+  - **Thanh dưới trên điện thoại** (màn hình hẹp hơn 720 px): Tổng quan, Trò chuyện, Nhiệm vụ, Thông báo và "Thêm". "Thêm" mở toàn bộ menu và thay nút ☰ cũ. Thanh có chỗ riêng ở cuối màn hình, nên ô gõ của Trò chuyện, ghi chú và thông báo nổi không bị che.
+  - **Kiểm tra trợ năng tự động.** axe-core kiểm WCAG 2.0/2.1 mức A và AA trên 19 màn hình, nền sáng và tối, trên máy tính và điện thoại, mỗi lần chạy CI. Trên điện thoại còn đo mọi nút, liên kết và ô nhập phải từ 44 × 44 px; trên màn hình cảm ứng mọi nút, ô nhập, thẻ lọc và công tắc đạt cỡ này (máy tính dùng chuột giữ cỡ cũ). Để tên Brain không bị cắt, lối tắt Cài đặt ở thanh trên ẩn khi màn hình hẹp hơn 720 px (vẫn ở Thêm > Hệ thống > Cài đặt).
+  - **Sửa độ tương phản**: chữ mờ (Telegram đang tắt ở Tổng quan, engine đang tắt trong Trò chuyện, ngày ngoài tháng ở lịch Nhiệm vụ, công cụ đang tắt) dùng màu chữ phụ thay cho độ trong suốt, đủ tương phản mức AA.
+  - **Giảm chuyển động**: khi máy bật chế độ này, mọi hiệu ứng chuyển động trên mọi màn hình kết thúc ngay.
+  - **Bàn phím trên điện thoại** (rà soát bảo mật PR10b): menu mở từ "Thêm" giữ con trỏ bên trong, màn phía sau không với tới được; menu đóng không nhận con trỏ; nút đang chọn không bao giờ nằm dưới thanh trên cùng hay thanh dưới. Màn Ẩn nội dung chặn mọi phần phía sau, kể cả liên kết "Bỏ qua".
+  - **Bảng kiểm làm tay** cho bàn phím, giảm chuyển động và điện thoại: `docs/release/bang-kiem-tro-nang.md`.
+  - Dependabot cập nhật cả các gói kiểm thử E2E (Playwright, axe).
+
+- **Kiểm thử trên điện thoại** (M9 PR10c, câu hỏi vòng 12 P6–P7):
+  - **Ảnh chụp tự động mọi màn hình** bằng tiếng Việt, nền sáng và tối, trên máy tính và điện thoại (thêm trang đăng nhập, menu "Thêm" và hộp Thông báo trên điện thoại), chỉ với dữ liệu thử. Mỗi lần chạy E2E đều chụp và báo lỗi nếu màn nào có lỗi JavaScript; ảnh nằm ở `tests/e2e/screenshots/`. Trên GitHub chỉ lần chạy CI bằng tay mới giữ ảnh (artifact `screenshots`, 7 ngày), để không tốn dung lượng Actions.
+  - **Bảng kiểm trên điện thoại** Android, Chrome: 38 mục theo từng màn, cách mở Eve trên điện thoại khi chưa có HTTPS (cáp USB và chuyển cổng của Chrome, kèm cảnh báo, cách quay lại và những gì còn lại trên máy chủ), bảng ghi kết quả: `docs/release/bang-kiem-dien-thoai.md`.
+
 - **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
   chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
   `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm

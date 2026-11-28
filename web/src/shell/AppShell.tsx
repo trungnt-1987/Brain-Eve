@@ -4,8 +4,8 @@
 // sidebar (logo, top rows, folding groups, System pinned at the bottom, language and collapse
 // at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
 // + the current screen under its title. Each screen has its own URL. On narrow screens the
-// sidebar becomes a drawer.
-import { ChevronRight, Eye, EyeOff, Lock, Menu, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
+// sidebar becomes a drawer, opened from "Thêm" in the phone bottom bar (M9 PR10, P4).
+import { ChevronRight, Eye, EyeOff, Lock, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -39,9 +39,11 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
+import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
 import { type GroupId, HOME_PATH, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
@@ -76,6 +78,22 @@ interface Props {
   onSessionChange: (session: SessionInfo) => void;
 }
 
+/** Same line as the drawer and the bottom bar in shell.css. */
+const NARROW = '(max-width: 720px)';
+
+function useNarrow(): boolean {
+  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
+  const [narrow, setNarrow] = useState(query);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const list = window.matchMedia(NARROW);
+    const change = () => setNarrow(list.matches);
+    list.addEventListener('change', change);
+    return () => list.removeEventListener('change', change);
+  }, []);
+  return narrow;
+}
+
 export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -97,19 +115,29 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     return () => resetDisplay();
   }, []);
   const [veiled, setVeiled] = useState(false);
+  const [iosHint, setIosHint] = useState(false);
   const showRef = useRef<HTMLButtonElement>(null);
 
   useIdleLock(session.lock_minutes, onLock);
 
-  // While hidden, the app behind the veil cannot be reached with Tab or a screen reader.
+  // Only what can be seen can be reached with Tab or a screen reader (security review PR10b, L2/N1):
+  // - while hidden, everything but the veil;
+  // - on a phone, the drawer is a dialog: while it is open the screen and the bottom bar behind
+  //   its scrim are out of reach, and while it is closed (off screen) the drawer itself is.
+  // This runs before the drawer's focus effect below, so the drawer is reachable when it opens.
+  const narrow = useNarrow();
   useEffect(() => {
-    const parts = document.querySelectorAll('.app > .side, .app > .main');
-    for (const el of parts) {
-      if (veiled) el.setAttribute('inert', '');
+    const app = document.querySelector('.app');
+    if (!app) return;
+    for (const el of Array.from(app.children)) {
+      if (el.classList.contains('veil') || el.classList.contains('scrim')) continue;
+      const side = el.classList.contains('side');
+      const away = veiled || (narrow && (side ? !drawer : drawer));
+      if (away) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
     }
     if (veiled) showRef.current?.focus();
-  }, [veiled]);
+  }, [veiled, narrow, drawer]);
 
   const refresh = useCallback(() => {
     unreadCount()
@@ -174,6 +202,24 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+  }, [drawer]);
+
+  // The drawer opens from "Thêm" in the bottom bar (round 12 P4): the focus goes into it, and
+  // back to "Thêm" when it closes without following a link.
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const drawerWasOpen = useRef(false);
+  const followedLink = useRef(false);
+  useEffect(() => {
+    if (drawer) drawerCloseRef.current?.focus();
+    else if (drawerWasOpen.current) {
+      // After a link the new screen takes the focus; otherwise "Thêm" does.
+      if (followedLink.current) mainRef.current?.focus({ preventScroll: true });
+      else if (!document.activeElement || document.activeElement === document.body || document.activeElement.closest('.side'))
+        moreRef.current?.focus();
+    }
+    followedLink.current = false;
+    drawerWasOpen.current = drawer;
   }, [drawer]);
 
   function toggleCollapsed() {
@@ -258,14 +304,23 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         className="side"
         aria-label={t('shell.sidebar')}
         onClick={(event) => {
-          if ((event.target as Element).closest('a')) setDrawer(false);
+          if ((event.target as Element).closest('a')) {
+            followedLink.current = drawer;
+            setDrawer(false);
+          }
         }}
       >
         <div className="side-head">
           <NavLink to={HOME_PATH} className="side-brand" aria-label={t('app.name')}>
             <EveLockup />
           </NavLink>
-          <button type="button" className="icon-btn drawer-close" aria-label={t('shell.closeMenu')} onClick={() => setDrawer(false)}>
+          <button
+            type="button"
+            ref={drawerCloseRef}
+            className="icon-btn drawer-close"
+            aria-label={t('shell.closeMenu')}
+            onClick={() => setDrawer(false)}
+          >
             <X aria-hidden="true" />
           </button>
         </div>
@@ -275,6 +330,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           <div className="nav-foot">{NAV_GROUPS.filter((g) => g.foot).map(navGroup)}</div>
         </nav>
         <div className="side-foot">
+          <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
           <div className="side-lang">
             <LanguageSwitch account />
           </div>
@@ -298,15 +354,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />
       <div className="main">
         <header className="topbar">
-          <button
-            type="button"
-            className="icon-btn only-narrow"
-            aria-label={t('shell.openMenu')}
-            aria-expanded={drawer}
-            onClick={() => setDrawer(true)}
-          >
-            <Menu aria-hidden="true" />
-          </button>
           <BrainPicker />
           <div className="topbar-actions">
             <BellMenu
@@ -336,9 +383,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
+            {/* On a phone the top bar has no room for six 44 px controls and the Brain name
+                (PR10, P5); Settings stays two taps away in "Thêm". */}
             <Link
               to="/settings"
-              className="icon-btn"
+              className="icon-btn only-wide"
               aria-label={t('nav.settings')}
               title={t('nav.settings')}
               aria-current={screen?.id === 'settings' ? 'page' : undefined}
@@ -395,9 +444,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
+      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       {/* Hidden behind the veil: a toast must not show what the veil covers. */}
       {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
       {!veiled && <ShortcutsHotkey />}
+      {!veiled && <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />}
       {veiled && (
         <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
           <div className="veil-box">
