@@ -15,6 +15,7 @@
 | Khoá chủ và sao lưu khoá | [security/khoa-chu-va-sao-luu.md](../security/khoa-chu-va-sao-luu.md) |
 | Sao lưu, đẩy ngoài site, khôi phục | [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) |
 | Tự học, đề xuất cải tiến | [tu-hoc.md](tu-hoc.md) |
+| Trình cập nhật trên máy chủ, trang Hệ thống > Cập nhật | [trinh-cap-nhat.md](trinh-cap-nhat.md) |
 | Engines (Claude, OpenAI, Gemini, Ollama) | [engines/huong-dan-engines.md](../engines/huong-dan-engines.md) |
 | Công cụ, plugin, máy chủ MCP | [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
 | Nhắc hẹn, Kanban, Hộp thư, webhook | [jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) |
@@ -120,6 +121,11 @@ xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `
 `brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
 
 ## 5. Cập nhật phiên bản và rollback
+
+Từ M9 PR11a, trang **Hệ thống > Cập nhật** cho biết đang chạy bản nào, có bản mới không, bản mới
+mang gì và cần lưu ý gì. Trang lấy thông tin từ trình cập nhật chạy trên máy chủ
+([trinh-cap-nhat.md](trinh-cap-nhat.md), ADR 0013). Ở bản này trang chỉ báo; việc lên bản vẫn làm
+bằng tay theo 5.1 đến 5.3, cho tới khi PR11b có nút "Cập nhật ngay".
 
 ### 5.1. Trước khi cập nhật
 

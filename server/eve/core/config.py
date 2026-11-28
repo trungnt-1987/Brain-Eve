@@ -397,6 +397,19 @@ class Settings(BaseSettings):
     )
     rclone_bin: str = "rclone"
 
+    # Hệ thống > Cập nhật (M9 PR11a, ADR 0013): folders shared with the updater on the host.
+    updater_state_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder (mounted read-only) where the host updater writes status.json. Empty: the "
+            "Update page says the updater is not installed."
+        ),
+    )
+    updater_requests_dir: Path | None = Field(
+        default=None,
+        description='Folder where Eve leaves "check again" requests for the host updater.',
+    )
+
     @field_validator(
         "allowed_hosts",
         "allowed_origins",

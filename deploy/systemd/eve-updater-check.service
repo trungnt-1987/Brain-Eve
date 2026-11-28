@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Eve updater, check step (M9 PR11a, ADR 0013): git fetch of the eve branch and the tags, then
+# status.json for Hệ thống > Cập nhật. Started by eve-updater-check.timer (03:00 every day) and
+# eve-updater-check.path ("Kiểm tra lại" in Eve). Install: docs/ops/trinh-cap-nhat.md.
+# Before copying: put the account that owns /opt/brain-eve in User= (it already has git access
+# to the repository; never root), and change the paths if the checkout lives elsewhere or
+# EVE_UPDATER_PATH in .env points the two updater folders somewhere else.
+[Unit]
+Description=Eve updater: check for new releases
+After=network-online.target
+Wants=network-online.target
+# A run that fails at once again and again stops here (then: systemctl reset-failed
+# eve-updater-check.service eve-updater-check.path). Normal runs are at least 30 s apart:
+# the script waits that long after the last fetch, whoever asks (security review PR11a, M2).
+StartLimitIntervalSec=10min
+StartLimitBurst=30
+
+[Service]
+Type=oneshot
+User=CHANGE_ME
+ExecStart=/usr/bin/python3 -I /opt/brain-eve/deploy/updater/eve_updater.py check \
+  --repo /opt/brain-eve \
+  --state /opt/brain-eve/deploy/volumes/updater/state \
+  --requests /opt/brain-eve/deploy/volumes/updater/requests
+TimeoutStartSec=10min
+UMask=0022
+# A check is small; it never takes the server from Eve (review N3).
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
+TasksMax=64
+# The check reads the repository, writes git's own files and the two updater folders, and
+# nothing else on the host.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/brain-eve/.git /opt/brain-eve/deploy/volumes/updater
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+ProtectProc=invisible
+ProcSubset=pid
+PrivateIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

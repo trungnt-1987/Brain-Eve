@@ -9,6 +9,7 @@ import {
   Archive,
   Bell,
   Brain,
+  CircleArrowUp,
   Cpu,
   FolderKanban,
   LayoutDashboard,
@@ -43,7 +44,8 @@ export type ScreenId =
   | 'settings'
   | 'account'
   | 'notifications'
-  | 'brains';
+  | 'brains'
+  | 'update';
 
 export interface Screen {
   id: ScreenId;
@@ -70,6 +72,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'account', path: '/account', icon: UserRound },
   { id: 'notifications', path: '/notifications', icon: Bell },
   { id: 'brains', path: '/brains', icon: Brain },
+  { id: 'update', path: '/update', icon: CircleArrowUp },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
@@ -97,8 +100,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'system',
     icon: SlidersHorizontal,
-    // Account is a section of Settings since M9 PR9 (round 12 S2).
-    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.settings],
+    // Account is a section of Settings since M9 PR9 (round 12 S2). "Cập nhật" sits right above
+    // Settings (owner, 28/11; M9 PR11a).
+    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.update, BY_ID.settings],
     foot: true,
   },
 ];

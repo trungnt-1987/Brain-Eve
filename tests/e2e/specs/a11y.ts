@@ -21,6 +21,7 @@ export const SCREENS: { path: string; heading: string }[] = [
   { path: '/backup', heading: 'Backup' },
   { path: '/notifications', heading: 'Notifications' },
   { path: '/brains', heading: 'Brains' },
+  { path: '/update', heading: 'Updates' },
   { path: '/settings/display', heading: 'Settings' },
   { path: '/settings/notify', heading: 'Settings' },
   { path: '/settings/account', heading: 'Settings' },

@@ -31,5 +31,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS22 | Đăng ký thông báo đẩy của trình duyệt | Dữ liệu | Bảng `push_subscriptions` | Chủ dự án | Nội bộ | Danh sách máy chủ đẩy cho phép; tự xoá khi hết hạn (404/410) hoặc lỗi 5 lần | 8.20 |
 | TS50 | Token Cloudflare Tunnel | Bí mật | `deploy/cloudflared.env` trên máy chủ | Chủ dự án | Mật | chmod 600, ngoài git, xoay khi lộ | 8.24 |
 | TS51 | Liên kết tài khoản chủ trên kênh (mã người dùng nền tảng) | Dữ liệu | Bảng `channel_states` | Chủ dự án | Nội bộ | Chỉ đổi khi chủ đã đăng nhập; ghi audit | 5.15 |
+| TS52 | Trình cập nhật trên máy chủ | Phần mềm | `deploy/updater/eve_updater.py`, unit `eve-updater-check.*` trên máy chủ Eve, chạy bằng tài khoản sở hữu `/opt/brain-eve` | Chủ dự án | Nội bộ | Chỉ thư viện chuẩn, `python3 -I`; unit hạn chế quyền (`ProtectSystem=strict`, `NoNewPrivileges`, không capability); dùng quyền git sẵn có, không token riêng; không có `docker.sock` trong Eve | 8.2, 8.19 |
+| TS53 | Tệp trạng thái cập nhật và thư mục yêu cầu "Kiểm tra lại" | Dữ liệu | `deploy/volumes/updater/state/status.json`, `deploy/volumes/updater/requests/` | Chủ dự án | Nội bộ | `status.json` (644) chỉ trình cập nhật ghi, Eve gắn chỉ đọc; `requests` (2770, nhóm 10001) chỉ nhận yêu cầu kiểm tra; mỗi bên kiểm tra chặt tệp của bên kia (ADR 0013) | 8.9, 8.32 |
 
 Cập nhật sổ này khi thêm loại dữ liệu, bí mật hoặc dịch vụ mới (mục kiểm tra trong mẫu PR).

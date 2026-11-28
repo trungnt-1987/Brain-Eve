@@ -45,6 +45,8 @@ from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
 from eve.security.web import RateLimiter
+from eve.system import updates as updates_mod
+from eve.system.updates import UpdateService
 
 logger = logging.getLogger("eve.brains")
 
@@ -66,10 +68,53 @@ class CoreState:
     registry: BrainRegistry
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
+    updates: UpdateService = field(init=False)
 
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
+        self.updates = UpdateService(
+            self.settings.updater_state_dir, self.settings.updater_requests_dir
+        )
+
+    def announce_update(self) -> bool:
+        """Tell the owner once about each new release: a notice on the bell of the default
+        Brain (round 13 U3, U8; the red dot in the menu shows on every Brain). The audit trail
+        records that it was sent, so a restart does not ring again. Every newer release not
+        told yet counts, not only the newest: one that was told already never hides a later
+        one (security review PR11a, M1). The record is written once the notice is stored, so
+        a notice that could not be stored is tried again next round (N7)."""
+        view = self.updates.view()
+        fresh = [r for r in view.newer if not updates_mod.announced(self.db, r.tag)]
+        if not fresh:
+            return False
+        newest = fresh[0]
+        title, body = updates_mod.notice_text(newest, len(view.newer))
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update:{newest.tag}"
+            )
+        except EveError:
+            logger.warning("update notice could not be stored")
+            return False
+        for release in fresh:
+            self.audit.record(
+                "system.update_available",
+                "success",
+                actor="updater",
+                target=release.tag,
+                details={"running": view.running.version, "newer": len(view.newer)},
+            )
+        return True
+
+    async def update_loop(self, every: float = 300.0) -> None:
+        """Background task of the server: look at the updater's state file now and then."""
+        while True:
+            try:
+                await asyncio.to_thread(self.announce_update)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("update announcement failed")
+            await asyncio.sleep(every)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:

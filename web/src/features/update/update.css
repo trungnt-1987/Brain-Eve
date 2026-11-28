@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Hệ thống > Cập nhật (M9 PR11a). */
+.upd-page { display: grid; gap: 16px; max-width: 920px; }
+.upd-page .panel { display: grid; gap: 10px; }
+.upd-page h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.upd-page h2 svg { width: 18px; height: 18px; color: var(--muted); }
+.upd-page h3 { margin: 0; font-size: 0.98rem; }
+.upd-page p { margin: 0; }
+.upd-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+
+.upd-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.9rem; color: var(--ok); }
+.upd-state.new { color: var(--brand-strong); }
+.upd-state svg { width: 18px; height: 18px; }
+
+.upd-facts { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.upd-facts > div { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 14px; }
+.upd-facts > div + div { border-top: 1px solid var(--line); }
+.upd-facts dt { color: var(--muted); }
+.upd-facts dd { margin: 0; overflow-wrap: anywhere; }
+.upd-facts code { font-family: var(--f-mono); font-size: 0.85rem; }
+.upd-ok { color: var(--ok); }
+
+.upd-callout { grid-template-columns: auto minmax(0, 1fr); align-items: start; border-color: var(--brand); background: var(--brand-soft); }
+.upd-callout > svg { width: 22px; height: 22px; color: var(--brand-strong); margin-top: 2px; }
+.upd-callout > div { display: grid; gap: 6px; }
+.upd-callout.bad { border-color: var(--warn); background: var(--warn-soft); }
+.upd-callout.bad > svg { color: var(--warn); }
+
+.upd-before { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2); }
+.upd-before ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.upd-before li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; }
+.upd-before li svg { width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
+.upd-sub { margin-top: 4px; }
+
+.upd-changes { display: grid; gap: 12px; }
+.upd-group-title { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; margin: 0 0 4px; }
+.upd-kind { font-weight: 700; }
+.upd-features .upd-kind { color: var(--brand-strong); }
+.upd-fixes .upd-kind { color: var(--ok); }
+.upd-security .upd-kind { color: var(--warn); }
+.upd-count { margin-left: auto; font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-weight: 400; }
+.upd-items { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.upd-items b { font-weight: 600; }
+.upd-sum { display: block; color: var(--muted); font-size: 0.9rem; }
+
+.upd-release { border: 1px solid var(--line); border-radius: var(--r); padding: 0 14px; }
+.upd-release > summary { cursor: pointer; padding: 10px 0; font-weight: 600; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.upd-release[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.upd-release[open] { padding-bottom: 12px; }
+.upd-current { font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--ok-soft); color: var(--ok); margin-left: 6px; }
+
+.upd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.upd-actions .btn-primary, .upd-actions .btn-soft { display: inline-flex; align-items: center; gap: 6px; }
+.upd-actions svg { width: 16px; height: 16px; }
+.upd-actions p { flex: 1 1 260px; }
+.upd-warn { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); }
+.upd-warn svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.upd-spin { animation: upd-spin 1s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+
+/* The red dot next to "Cập nhật" (round 13 U8), also on a folded "Hệ thống". */
+.nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none; margin-left: auto; }
+.collapsed .nav-link .nav-dot { position: absolute; top: 6px; right: 6px; margin: 0; }

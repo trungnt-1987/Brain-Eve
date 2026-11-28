@@ -8,6 +8,7 @@
 | `systemd/` | `eve-compose.service` (Compose at boot), `eve-server.service` (venv, no Docker) | EVE-016 |
 | `systemd/eve-backup.*` | Daily backup + push to rclone crypt remotes (host timer) | EVE-034/035 |
 | `systemd/eve-restore-test.*` | Monthly restore test of the newest archive | EVE-036 |
+| `systemd/eve-updater-check.*`, `updater/` | Host updater, check step: daily 03:00 and on "Kiểm tra lại" (ADR 0013, [docs/ops/trinh-cap-nhat.md](../docs/ops/trinh-cap-nhat.md)) | M9 PR11a |
 | `rclone/rclone.conf.example` | Crypt remotes for Synology (SFTP/WebDAV), Google Drive, OneDrive, Dropbox | EVE-035 |
 | cloudflared samples | Added in EVE-052 (M7) | |
 

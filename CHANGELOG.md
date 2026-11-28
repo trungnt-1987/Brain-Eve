@@ -7,6 +7,15 @@
 
 ### Tính năng
 
+- **Trang Cập nhật** (M9 PR11a, câu hỏi vòng 13 U1–U10, ADR 0013): mục mới **Hệ thống > Cập nhật**, chỉ chủ xem được.
+  - **Bản đang chạy**: phiên bản, mã commit, ngày build, kèm "Đang là bản mới nhất" hoặc "Có bản mới".
+  - **Bản mới**: ngày phát hành và ô "Trước khi cập nhật" (số thay đổi cơ sở dữ liệu, thời gian ngừng ước tính, các mục "Lưu ý khi cập nhật"). Các chức năng sẽ cập nhật được nhóm theo Tính năng, Sửa lỗi, Bảo mật. Nút "Cập nhật ngay" đã có nhưng còn tắt cho tới PR11b.
+  - **Kiểm tra bản mới**: lần kiểm tra gần nhất, lỗi ghi bằng lời, cảnh báo khi quá một ngày chưa kiểm tra, nút "Kiểm tra lại".
+  - **Các bản trước**: ghi chú của các bản đã phát hành, mới nhất ở trên.
+  - **Chấm đỏ** ở mục "Cập nhật" (và ở nhóm "Hệ thống" khi nhóm đang gập) khi có bản mới. Mỗi bản mới có đúng một thông báo chuông ở Brain mặc định, bấm vào thì mở trang Cập nhật.
+  - **Trình cập nhật trên máy chủ** (`deploy/updater/eve_updater.py`, unit `eve-updater-check.service`, `.timer`, `.path`): dịch vụ systemd, không chạy trong container và không dùng `docker.sock`. Nó `git fetch` nhánh `eve` cùng các tag, đọc `CHANGELOG.md` của từng tag `eve-vX.Y.Z` nằm trên nhánh `eve`, rồi ghi `status.json` cho Eve đọc (chỉ đọc). Kiểm tra mỗi ngày lúc 03:00 và khi chủ bấm "Kiểm tra lại": Eve chỉ để lại một tệp yêu cầu, không tự hỏi Internet. Cách cài: `docs/ops/trinh-cap-nhat.md`.
+  - API `GET /api/system/update`, `GET /api/system/update/brief`, `POST /api/system/update/check` (202; 409 `updater_not_installed`; 429 khi vừa hỏi trong 30 giây). Kiểm toán `system.update_check` và `system.update_available`.
+
 - **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
   - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
     - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
@@ -335,6 +344,8 @@
 
 ### Sửa lỗi
 
+- Nút chuông trên máy tính và nút Thông báo ở thanh dưới điện thoại: chữ hiện trên nút và tên đọc cho trình đọc màn hình khớp nhau khi có tin chưa đọc ("Thông báo 3" và "Thông báo, 3 chưa đọc", WCAG 2.5.3). Khi bật "Ẩn nội dung", số tin chưa đọc không còn hiện hay được đọc ở chuông và thanh dưới, kể cả với trình đọc màn hình không theo `inert`. Hai lỗi lộ ra khi E2E có thông báo bản mới: trước đó các bài kiểm không có tin chưa đọc nào.
+
 - `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên
   sau khi xoay khoá những dữ liệu đó không mở được). Danh sách cột mã hoá dùng chung cho xoay khoá
   và tách Brain, có kiểm thử bắt cột mới bị quên.
@@ -360,6 +371,13 @@
 
 ### Bảo mật
 
+- **Rà soát bảo mật độc lập trang Cập nhật và trình cập nhật** (M9 PR11a, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11a-cap-nhat.md`): không có mức cao; đã sửa 2 mức trung bình, 5 mức thấp và 9 ghi chú.
+  - **Tag phát hành lạ không được đưa ra.** Tag `eve-vX.Y.Z` phải nối tiếp bản phát hành trước và có mục `## [X.Y.Z]` trong `CHANGELOG.md` của chính nó; tag số lớn gắn vào commit cũ bị bỏ và trang báo "Có tag phát hành bị bỏ qua". Trình cập nhật chỉ lấy nhánh `eve` và tag `eve-v*`, xoá tag đã xoá trên GitHub, không theo tag bị dời và báo việc đó. Mọi bản mới chưa báo đều có thông báo, nên một tag lạ không chặn thông báo của bản vá sau.
+  - **Máy chủ tự giới hạn số lần kiểm tra**: tối đa mỗi 30 giây một lần `git fetch`, dù Eve hỏi bao nhiêu. Mọi tệp khớp mẫu yêu cầu đều bị lấy đi, nên một tên lạ không kích dịch vụ chạy mãi; một mục lỗi không dừng lần chạy. Unit systemd thêm giới hạn CPU, bộ nhớ, số tiến trình, số lần chạy và lọc lời gọi hệ thống.
+  - **Ghi chú phát hành**: dòng dài bị cắt trước khi đọc (một dòng 1 MB đọc dưới 1 giây), một tag hỏng không làm trống cả danh sách, tệp trạng thái giữ dưới 800 KB, Eve bỏ riêng bản sai thay vì bỏ cả tệp. Ký tự vô hình bị bỏ theo nhóm Unicode.
+  - **Thông báo chuông** chỉ có nhãn cố định của Eve và số mục, không chép chữ từ kho mã (thông báo có thể đi tiếp qua thông báo đẩy, Telegram, Zalo). Thông báo không thêm được thì lần sau báo lại.
+  - Trang hỏi trạng thái ở chế độ nền (không tính là anh đang dùng Eve). Thư mục yêu cầu đầy thì báo đúng lỗi `updater_busy`.
+  - **Còn lại cho PR11b** (ADR 0013 mục 8): tag phát hành phải có chữ ký hoặc ruleset GitHub cho `eve-v*`, và trình cập nhật cài ra ngoài kho mã, chủ `root`.
 - Rà soát bảo mật độc lập của trang **Nhiệm vụ** (M9 PR6): không có lỗi High; đã sửa 2 Medium
   và 8 Low. Thẻ do webhook tạo giữ dấu "nội dung từ bên ngoài": lời nhắc và kết quả Eve làm vào
   Thông báo có dải cảnh báo, thông báo đẩy chỉ ghi tiêu đề chung, kênh nhắn tin chỉ nhận một câu
@@ -421,6 +439,11 @@
   của dự án trong Thùng rác bị ẩn cho tới khi khôi phục.
 - `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
   màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
+
+### Lưu ý khi cập nhật
+
+- **Từ v0.0.0 lên: tách dữ liệu nhiều Brain.** Lần đầu bản mới chạy trên dữ liệu cũ, máy chủ tự tách `eve.db` thành `core.db` và "Brain chính", kèm khoá mới `keys/brains/<mã>.key`. Chụp snapshot VM khi đã tắt máy và sao lưu trước, rồi làm theo `docs/ops/van-hanh.md` mục 5.4.
+- **Trang Cập nhật cần trình cập nhật trên máy chủ.** Cài một lần bằng `sudo` theo `docs/ops/trinh-cap-nhat.md`. Không cài thì Eve vẫn chạy, trang chỉ ghi "Trình cập nhật chưa được cài".
 
 ## [0.0.0] - 2026-11-20
 

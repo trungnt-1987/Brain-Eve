@@ -90,12 +90,14 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   // Self-learning (M9 PR8b, H8): a proposal waiting for approval, or the day's memories.
   if (kind === 'proposal' && ident) return `/learning?proposal=${encodeURIComponent(ident)}`;
   if (kind === 'learning' && ident === 'memories') return '/learning?tab=memories';
+  // A new release found by the host updater (M9 PR11a).
+  if (kind === 'update' && ident) return '/update';
   return `/notifications?item=${item.id}`;
 }
 
 /** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
-  return /^(card|job|proposal):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
+  return /^(card|job|proposal|update):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
 }
 
 /** A page path in a push link, inside this site and this Brain's frame, or ``null``. */
