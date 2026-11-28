@@ -538,6 +538,82 @@ def test_security_log_filters_and_pages(
     assert client.get("/api/auth/security-log", params={"before": 10**20}).status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("action", "outcome", "shown"),
+    [
+        ("auth.login", "success", True),
+        ("auth.login", "failure", True),
+        ("auth.unlock", "wrong_pin", True),
+        ("auth.unlock", "success", False),
+        ("auth.lock", "success", False),
+        ("auth.logout", "success", False),
+        ("auth.lock_minutes", "success", False),
+        ("account.password", "success", True),
+        ("account.session_limit", "success", True),
+        ("account.notify", "success", False),
+        ("brain.note.write", "success", True),
+        ("brain.note.delete", "success", True),
+        ("memory.deleted", "success", True),
+        ("mcp.server_delete", "success", True),
+        ("project.trash", "success", True),
+        ("brain.purge", "success", True),
+        ("brain.rename", "success", False),
+        ("chat.move", "success", False),
+        ("tool.call", "success", False),
+        ("tool.configure", "success", True),
+        ("channel.pair", "success", True),
+        ("channel.receive", "denied", True),
+        ("webhook.receive", "success", False),
+        ("learning.extract", "success", False),
+        ("learning.settings", "success", False),
+        ("chat.engine_error", "error", False),
+        ("memory.refused", "refused", False),
+        ("job.run", "failure", False),
+        ("audit.export", "success", True),
+        ("brain.export_download", "success", True),
+        ("something_delete.x", "success", False),
+    ],
+)
+def test_only_important_events(
+    client: TestClient, state: AppState, owner_secret: str, action: str, outcome: str, shown: bool
+) -> None:
+    """Trung 28/11: by default the page keeps to sign-ins, refusals, account changes, data
+    deleted or edited, data leaving Eve and new ways in. The SQL filter agrees with Python."""
+    assert audit_view.important(action, outcome) is shown
+    login(client, owner_secret)
+    state.core.audit.record(action, outcome, actor="trung", target="probe")
+    entries = client.get(
+        "/api/auth/security-log", params={"important": "true", "limit": 200}
+    ).json()["entries"]
+    assert any(e["target"] == "probe" for e in entries) is shown
+    everything = client.get("/api/auth/security-log", params={"limit": 200}).json()["entries"]
+    assert any(e["target"] == "probe" for e in everything)
+    csv_text = client.get("/api/auth/security-log.csv", params={"important": "true"}).text
+    assert ("probe" in csv_text) is shown
+
+
+def test_a_sign_in_from_a_new_kind_of_device_is_marked(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """ "Đăng nhập trên thiết bị lạ" (Trung 28/11): browser, system and kind not seen in the
+    sign-ins of the last 90 days. The very first sign-in has nothing to compare with."""
+    login(client, owner_secret)
+    _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    _second_client(client, state, owner_secret, CHROME_WIN)
+    logins = [e.details for e in _audit(state, "auth.login") if e.outcome == "success"]
+    assert [d["new_device"] for d in logins] == [False, True, False, True]  # type: ignore[index]
+    assert logins[1] == {"browser": "Safari", "os": "iOS", "kind": "phone", "new_device": True}
+    # A device last seen more than 90 days ago is new again.
+    with state.core.db.session() as session:
+        for row in session.query(AuditEvent).filter(AuditEvent.action == "auth.login"):
+            if row.details and row.details.get("browser") == "Chrome":
+                row.ts = utcnow() - timedelta(days=91)
+    _second_client(client, state, owner_secret, CHROME_WIN)
+    last = [e.details for e in _audit(state, "auth.login") if e.outcome == "success"][-1]
+    assert last == {"browser": "Chrome", "os": "Windows", "kind": "desktop", "new_device": True}
+
+
 def test_unknown_sign_in_names_are_masked(
     client: TestClient, state: AppState, owner_secret: str
 ) -> None:

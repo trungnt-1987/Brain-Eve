@@ -23,7 +23,7 @@ const ICONS: Record<DeviceKind, typeof Laptop> = {
   unknown: Monitor,
 };
 
-export function deviceName(device: SignedInDevice['device'], t: TFunction): string {
+export function deviceName(device: Pick<SignedInDevice['device'], 'browser' | 'os'>, t: TFunction): string {
   const { browser, os } = device;
   if (browser && os) return t('settings.devices.on', { browser, os });
   return browser ?? os ?? t('settings.devices.unknownDevice');

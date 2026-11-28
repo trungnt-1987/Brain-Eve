@@ -28,7 +28,7 @@
 | Hằng ngày (tự động) | Sao lưu | `eve-backup.timer` | `journalctl -u eve-backup --since -1d` không có lỗi |
 | Hằng tuần | Trạng thái container | `docker compose ps` | `eve-server`, `eve-web` đều `healthy` |
 | Hằng tuần | Lỗi trong log | `docker compose logs --since 168h eve-server \| grep '"level": "ERROR"'` | Không có, hoặc đã hiểu nguyên nhân |
-| Hằng tuần | Đăng nhập lạ | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật, Loại "Đăng nhập", 7 ngày (hoặc `docker compose logs --since 168h eve-server \| grep auth.login`); xem cả danh sách Thiết bị đang đăng nhập | Chỉ có lần đăng nhập của anh, không có thiết bị lạ |
+| Hằng tuần | Đăng nhập lạ | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật, Loại "Đăng nhập", 7 ngày, để bật "Chỉ sự kiện quan trọng"; chú ý dòng "Đăng nhập trên thiết bị lạ" (hoặc `docker compose logs --since 168h eve-server \| grep auth.login`); xem cả danh sách Thiết bị đang đăng nhập | Chỉ có lần đăng nhập của anh, không có thiết bị lạ |
 | Hằng tuần | Bản cập nhật phụ thuộc | PR của Dependabot trên GitHub | Đã merge hoặc có lý do hoãn |
 | Hằng tháng (tự động) | Kiểm tra khôi phục | `eve-restore-test.timer` | `OK`; ghi bằng chứng theo [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) mục 6 |
 | Hằng tháng | Cập nhật Ubuntu trên VM | `sudo apt update && sudo apt upgrade` | Khởi động lại nếu có kernel mới |

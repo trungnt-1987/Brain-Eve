@@ -473,6 +473,8 @@ class LogPageOut(BaseModel):
 Days = Annotated[int, Query(ge=1, le=audit_view.MAX_DAYS)]
 CategoryQuery = Annotated[audit_view.Category | None, Query()]
 OutcomeQuery = Annotated[audit_view.Outcome | None, Query()]
+#: Only the events that matter for security (sign-ins, refusals, account, deletions, edits...).
+ImportantQuery = Annotated[bool, Query()]
 
 
 def _owner(info: SessionInfo) -> None:
@@ -495,12 +497,18 @@ def security_log(
     outcome: OutcomeQuery = None,
     before: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     limit: Annotated[int, Query(ge=1, le=audit_view.PAGE_MAX)] = 50,
+    important: ImportantQuery = False,
 ) -> LogPageOut:
     """The audit trail, newest first, a page at a time. Read-only."""
     _owner(info)
     response.headers["Cache-Control"] = "no-store"
     page = audit_view.AuditReader(state.core.db).page(
-        days=days, wanted=category, outcome=outcome, before=before, limit=limit
+        days=days,
+        wanted=category,
+        outcome=outcome,
+        before=before,
+        limit=limit,
+        only_important=important,
     )
     names = _brain_names(state)
     return LogPageOut(
@@ -522,6 +530,7 @@ def security_log_csv(
     days: Days = audit_view.MAX_DAYS,
     category: CategoryQuery = None,
     outcome: OutcomeQuery = None,
+    important: ImportantQuery = False,
 ) -> Response:
     """The same rows as one CSV file. The download itself is written to the log."""
     _owner(info)
@@ -530,14 +539,22 @@ def security_log_csv(
     wait = state.login_limiter.hit(f"audit-csv:{ip}")
     if wait:
         raise RateLimitedError("too many downloads", retry_after=wait)
-    rows = audit_view.AuditReader(state.core.db).rows(days=days, wanted=category, outcome=outcome)
+    rows = audit_view.AuditReader(state.core.db).rows(
+        days=days, wanted=category, outcome=outcome, only_important=important
+    )
     body = audit_view.to_csv(rows, _brain_names(state))
     state.core.audit.record(
         "audit.export",
         "success",
         actor=info.username,
         ip=ip,
-        details={"rows": len(rows), "days": days, "category": category, "outcome": outcome},
+        details={
+            "rows": len(rows),
+            "days": days,
+            "category": category,
+            "outcome": outcome,
+            "important": important,
+        },
     )
     stamp = utcnow().strftime("%Y%m%d-%H%M")
     return Response(

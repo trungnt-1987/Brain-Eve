@@ -5,7 +5,8 @@
 Read-only by design (ISO 27001 A.8.15): nothing here changes or deletes an event. The web
 page shows the last 90 days, filtered by kind and result, and can download the same rows as
 CSV. Kinds are worked out from the action name, so new actions fall into a kind without a
-schema change.
+schema change. By default the page keeps to the events that matter for security (Trung 28/11,
+see :func:`important`); every event stays in the table and in the CSV of "all events".
 """
 
 from __future__ import annotations
@@ -84,6 +85,107 @@ def _category_filter(wanted: Category) -> ColumnElement[bool]:
     return or_(exact, and_(by_head, AuditEvent.action.not_in(exact_out)))
 
 
+#: Events that matter for security (Trung 28/11): sign-ins, the account and its keys, data
+#: leaving or entering Eve, data edited, and new ways into Eve (channels, webhooks, MCP,
+#: tool levels, plugins, approved self-improvements).
+IMPORTANT_ACTIONS: frozenset[str] = frozenset(
+    {
+        "auth.login",
+        "account.password",
+        "account.session_end",
+        "account.sessions_end_others",
+        "account.session_limit",
+        "auth.pin_set",
+        "auth.pin_change",
+        "auth.pin_remove",
+        "auth.pin_disabled",
+        "user.create",
+        "user.password_reset",
+        "user.totp_reset",
+        "user.unlock",
+        "keys.rotate",
+        "secret.set",
+        "secret.reencrypt",
+        "audit.export",
+        "brain.export",
+        "brain.export_download",
+        "brain.import",
+        "brain.import_upload",
+        "project.import",
+        "brain.note.write",
+        "brain.revert",
+        "memory.edited",
+        "memory.reverted",
+        "learning.memory.edit",
+        "learning.memory.undo",
+        "project.memory_edit",
+        "project.document_edit",
+        "project.instructions",
+        "chat.truncate",
+        "mcp.server_add",
+        "mcp.server_update",
+        "mcp.oauth",
+        "tool.configure",
+        "plugin.enable",
+        "plugin.disable",
+        "channel.pair",
+        "channel.unpair",
+        "channel.enable",
+        "channel.rotate_path",
+        "webhook.create",
+        "webhook.enable",
+        "webhook.rotate",
+        "improvement.approve",
+        "improvement.rollback",
+        "proposal.applied",
+        "proposal.rolled_back",
+    }
+)
+#: Anything deleted, emptied or moved to the trash.
+_DELETE_ENDINGS = (".delete", ".deleted", "_delete", ".purge", ".trash")
+#: Failures that say nothing about security: a model that did not answer, a memory Eve chose
+#: not to keep, a scheduled run or a connection test that failed.
+_ROUTINE_FAILURES: frozenset[str] = frozenset(
+    {
+        "chat.engine_error",
+        "memory.refused",
+        "memory.duplicate",
+        "project.memory_refused",
+        "job.run",
+        "mcp.server_connect",
+        "mcp.server_refresh",
+        "channel.check",
+        "channel.test",
+    }
+)
+
+
+def important(action: str, outcome: str) -> bool:
+    """Whether the page shows this event with "Chỉ sự kiện quan trọng" on: every refused or
+    failed attempt (wrong password, PIN or code, lock-outs, bad signatures) except routine
+    failures, every deletion, and :data:`IMPORTANT_ACTIONS`."""
+    if action in IMPORTANT_ACTIONS or action.endswith(_DELETE_ENDINGS):
+        return True
+    return outcome != "success" and action not in _ROUTINE_FAILURES
+
+
+def _ending_like(ending: str) -> ColumnElement[bool]:
+    escaped = ending.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return AuditEvent.action.like(f"%{escaped}", escape="\\")
+
+
+def _important_filter() -> ColumnElement[bool]:
+    """SQL for :func:`important`."""
+    return or_(
+        AuditEvent.action.in_(sorted(IMPORTANT_ACTIONS)),
+        *[_ending_like(e) for e in _DELETE_ENDINGS],
+        and_(
+            AuditEvent.outcome != "success",
+            AuditEvent.action.not_in(sorted(_ROUTINE_FAILURES)),
+        ),
+    )
+
+
 def _outcome_filter(wanted: Outcome | None) -> ColumnElement[bool]:
     if wanted == "ok":
         return AuditEvent.outcome == "success"
@@ -150,12 +252,14 @@ class AuditReader:
         self._db = db
 
     def _where(
-        self, days: int, wanted: Category | None, outcome: Outcome | None
+        self, days: int, wanted: Category | None, outcome: Outcome | None, only_important: bool
     ) -> list[ColumnElement[bool]]:
         cutoff = utcnow() - timedelta(days=max(1, min(days, MAX_DAYS)))
         where = [AuditEvent.ts >= cutoff, _outcome_filter(outcome)]
         if wanted is not None:
             where.append(_category_filter(wanted))
+        if only_important:
+            where.append(_important_filter())
         return where
 
     def page(
@@ -166,10 +270,11 @@ class AuditReader:
         outcome: Outcome | None = None,
         before: int | None = None,
         limit: int = 50,
+        only_important: bool = False,
     ) -> LogPage:
         """Newest first, ``limit`` at a time."""
         limit = max(1, min(limit, PAGE_MAX))
-        where = self._where(days, wanted, outcome)
+        where = self._where(days, wanted, outcome, only_important)
         if before is not None:
             where.append(AuditEvent.id < before)
         stmt = select(AuditEvent).where(*where).order_by(AuditEvent.id.desc()).limit(limit + 1)
@@ -185,11 +290,12 @@ class AuditReader:
         days: int = MAX_DAYS,
         wanted: Category | None = None,
         outcome: Outcome | None = None,
+        only_important: bool = False,
     ) -> list[LogEntry]:
         """Everything the filters match, newest first, at most :data:`CSV_MAX_ROWS`."""
         stmt = (
             select(AuditEvent)
-            .where(*self._where(days, wanted, outcome))
+            .where(*self._where(days, wanted, outcome, only_important))
             .order_by(AuditEvent.id.desc())
             .limit(CSV_MAX_ROWS)
         )

@@ -207,6 +207,9 @@
 .log-row + .log-row { border-top: 1px solid var(--line); }
 .log-icon { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--ok); }
 .log-row.bad .log-icon { color: var(--err); }
+.log-row.warn .log-icon, .log-row.warn .log-what b { color: var(--warn); }
+.log-filters label.log-only { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--ink); font-size: 0.9rem; }
+.log-only input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
 /* Two lines: what happened and when, then who, where and the details. On a phone the time
    moves to the start of the second line so the action name keeps its room. */
 .log-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what time" "meta meta"; gap: 1px 12px; min-width: 0; flex: 1; }

@@ -84,12 +84,15 @@ export interface LogFilter {
   days: number;
   category: LogCategory | null;
   outcome: LogOutcome | null;
+  /** Only the events that matter for security (Trung 28/11); on by default. */
+  important: boolean;
 }
 
 function logQuery(filter: LogFilter, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams({ days: String(filter.days), ...extra });
   if (filter.category) params.set('category', filter.category);
   if (filter.outcome) params.set('outcome', filter.outcome);
+  if (filter.important) params.set('important', 'true');
   return params.toString();
 }
 

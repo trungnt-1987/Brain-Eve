@@ -16,6 +16,7 @@ import itertools
 import math
 import re
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, cast
@@ -39,6 +40,7 @@ from eve.core.errors import (
     PermissionDeniedError,
 )
 from eve.security.audit import AuditLog
+from eve.security.models import AuditEvent
 from eve.security.vault import Vault
 
 MAX_LOCKOUT_EXPONENT = 5
@@ -360,7 +362,19 @@ class AuthService:
             self._fail(user.id, name, ip, "totp_replay", now)
             raise AuthenticationError(GENERIC_LOGIN_ERROR)
         self.throttle.success(client)
-        self._audit.record("auth.login", "success", actor=name, ip=ip)
+        device = devices.describe(user_agent)
+        self._audit.record(
+            "auth.login",
+            "success",
+            actor=name,
+            ip=ip,
+            details={
+                "browser": device.browser,
+                "os": device.os,
+                "kind": device.kind,
+                "new_device": self._is_new_device(name, device, now),
+            },
+        )
         for device in evicted:
             self._audit.record(
                 "account.session_limit",
@@ -556,6 +570,27 @@ class AuthService:
             )
         ):
             session.delete(row)
+
+    def _is_new_device(self, name: str, device: devices.Device, now: datetime) -> bool:
+        """Whether no sign-in of the last 90 days came from this kind of browser and system
+        ("Đăng nhập trên thiết bị lạ" in the security log, Trung 28/11). Before any sign-in
+        recorded the device (first sign-in, or the first after this update) nothing is new."""
+        since = now - timedelta(days=90)
+        with self._db.session() as session:
+            earlier: Sequence[Any] = session.scalars(
+                select(AuditEvent.details).where(
+                    AuditEvent.action == "auth.login",
+                    AuditEvent.outcome == "success",
+                    AuditEvent.actor == name,
+                    AuditEvent.ts >= since,
+                )
+            ).all()
+        seen = {
+            (d.get("browser"), d.get("os"), d.get("kind"))
+            for d in earlier
+            if isinstance(d, dict) and "kind" in d
+        }
+        return bool(seen) and (device.browser, device.os, device.kind) not in seen
 
     def _make_room(self, session: Session, user_id: int, now: datetime) -> list[devices.Device]:
         """End the sessions signed in longest ago, so that the sign-in about to be added keeps

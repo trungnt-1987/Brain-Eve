@@ -92,7 +92,7 @@ const vi = {
     },
     log: {
       title: 'Nhật ký bảo mật',
-      lead: 'Những gì đã xảy ra với tài khoản và dữ liệu trong 90 ngày gần nhất, trên mọi bộ não. Chỉ xem được, không sửa hay xoá được. Trang hiện tối đa 30 sự kiện mới nhất, đủ cả thì tải CSV.',
+      lead: 'Những gì đã xảy ra với tài khoản và dữ liệu trong 90 ngày gần nhất, trên mọi bộ não. Chỉ xem được, không sửa hay xoá được. Mặc định chỉ hiện sự kiện quan trọng: đăng nhập, lần bị từ chối, thay đổi tài khoản, dữ liệu bị xoá hoặc sửa, dữ liệu mang ra ngoài và kết nối mới. Trang hiện tối đa 30 sự kiện mới nhất, đủ cả thì tải CSV.',
       days: 'Khoảng thời gian',
       daysN: '{{count}} ngày',
       kind: 'Loại',
@@ -107,6 +107,8 @@ const vi = {
       brain: 'Bộ não',
       empty: 'Không có sự kiện nào khớp bộ lọc.',
       moreN: 'Xem thêm {{count}} sự kiện',
+      important: 'Chỉ sự kiện quan trọng',
+      withCode: 'có mã 2 lớp',
       less: 'Thu gọn',
       older: 'Trang này chỉ hiện {{count}} sự kiện mới nhất. Muốn xem cũ hơn, bấm Tải CSV.',
       csv: 'Tải CSV',
@@ -118,6 +120,7 @@ const vi = {
       details: 'Chi tiết',
       actions: {
         auth_login: 'Đăng nhập',
+        auth_login_new_device: 'Đăng nhập trên thiết bị lạ',
         auth_logout: 'Đăng xuất',
         auth_lock: 'Khoá phiên',
         auth_unlock: 'Mở khoá phiên',
@@ -321,7 +324,7 @@ const en: typeof vi = {
     },
     log: {
       title: 'Security log',
-      lead: 'What happened to the account and the data in the last 90 days, in every Brain. Read-only: nothing can be changed or deleted. Up to 30 of the newest events are shown here; the CSV file has them all.',
+      lead: 'What happened to the account and the data in the last 90 days, in every Brain. Read-only: nothing can be changed or deleted. By default only important events show: sign-ins, refusals, account changes, data deleted or edited, data taken out and new connections. Up to 30 of the newest events are shown here; the CSV file has them all.',
       days: 'Period',
       daysN: '{{count}} days',
       kind: 'Kind',
@@ -336,6 +339,8 @@ const en: typeof vi = {
       brain: 'Brain',
       empty: 'No events match the filters.',
       moreN: 'Show {{count}} more',
+      important: 'Important events only',
+      withCode: 'with a two-factor code',
       less: 'Show less',
       older: 'Only the {{count}} newest events are shown here. For older ones, use Download CSV.',
       csv: 'Download CSV',
@@ -347,6 +352,7 @@ const en: typeof vi = {
       details: 'Details',
       actions: {
         auth_login: 'Sign in',
+        auth_login_new_device: 'Sign in from a new device',
         auth_logout: 'Sign out',
         auth_lock: 'Session locked',
         auth_unlock: 'Session unlocked',

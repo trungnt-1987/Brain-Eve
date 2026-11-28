@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Nhật ký bảo mật" (round 12 S5): the audit trail of the last 90 days, read-only, filtered by
-// kind and result. Two lines per event; the 10 newest are shown, "Xem thêm" opens up to 30
-// (Trung 28/11) and anything older is in the CSV file. Every value from the log is shown as
-// text (React escapes it); nothing in it is a link.
-import { ChevronDown, ChevronUp, Download, ShieldCheck, ShieldX } from 'lucide-react';
+// kind and result, and by default only the events that matter for security (Trung 28/11).
+// Two lines per event; the 10 newest are shown, "Xem thêm" opens up to 30 and anything older
+// is in the CSV file. A sign-in from a new kind of device stands out. Every value from the log
+// is shown as text (React escapes it); nothing in it is a link.
+import { ChevronDown, ChevronUp, Download, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 import { formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
@@ -21,26 +23,40 @@ import {
   type LogFilter,
   type LogOutcome,
 } from './settingsApi';
+import { deviceName } from './DeviceList';
 import './i18n';
 
 /** Events shown before "Xem thêm". */
 const LOG_FIRST = 10;
 
-/** Short "key: value" text of an event's details (already redacted by the server). */
-function detailText(details: Record<string, unknown> | null): string {
+/** Detail keys shown in other words: the device as "Chrome trên Windows", the flags as labels. */
+const DEVICE_KEYS = new Set(['browser', 'os', 'kind', 'new_device', 'with_code']);
+
+/** Short text of an event's details (already redacted by the server): the device in words,
+ * then "key: value" for the rest. */
+function detailText(details: Record<string, unknown> | null, t: TFunction): string {
   if (!details) return '';
-  return Object.entries(details)
-    .filter(([, value]) => value !== null && value !== undefined && value !== '')
-    .map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`)
-    .join(' · ')
-    .slice(0, 300);
+  const parts: string[] = [];
+  if (details.browser || details.os) {
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+    parts.push(deviceName({ browser: text(details.browser), os: text(details.os) }, t));
+  }
+  for (const [key, value] of Object.entries(details)) {
+    if (DEVICE_KEYS.has(key) || value === null || value === undefined || value === '') continue;
+    parts.push(`${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
+  }
+  if (details.with_code === true) parts.push(t('settings.log.withCode'));
+  return parts.join(' · ').slice(0, 300);
 }
+
+/** A successful sign-in from a browser and system not seen in the last 90 days. */
+const newDevice = (entry: LogEntry) => entry.ok && entry.action === 'auth.login' && entry.details?.new_device === true;
 
 export function SecurityLog() {
   const { t, i18n } = useTranslation();
   useDisplay();
   const id = useId();
-  const [filter, setFilter] = useState<LogFilter>({ days: 90, category: null, outcome: null });
+  const [filter, setFilter] = useState<LogFilter>({ days: 90, category: null, outcome: null, important: true });
   const [entries, setEntries] = useState<LogEntry[] | null>(null);
   const [older, setOlder] = useState(false);
   const [open, setOpen] = useState(false);
@@ -79,9 +95,10 @@ export function SecurityLog() {
     }
   }
 
-  const label = (action: string) => {
-    const key = `settings.log.actions.${action.replace(/\./g, '_')}`;
-    return i18n.exists(key) ? t(key) : action;
+  const label = (entry: LogEntry) => {
+    if (newDevice(entry)) return t('settings.log.actions.auth_login_new_device');
+    const key = `settings.log.actions.${entry.action.replace(/\./g, '_')}`;
+    return i18n.exists(key) ? t(key) : entry.action;
   };
 
   const shown = entries ? (open ? entries : entries.slice(0, LOG_FIRST)) : [];
@@ -127,6 +144,14 @@ export function SecurityLog() {
             <option value="denied">{t('settings.log.outcome.denied')}</option>
           </select>
         </label>
+        <label className="log-only">
+          <input
+            type="checkbox"
+            checked={filter.important}
+            onChange={(e) => choose({ ...filter, important: e.target.checked })}
+          />
+          {t('settings.log.important')}
+        </label>
         <button type="button" className="btn-soft log-csv" onClick={() => void csv()}>
           <Download aria-hidden="true" />
           {t('settings.log.csv')}
@@ -151,7 +176,8 @@ export function SecurityLog() {
       {entries && entries.length > 0 && (
         <ol id={listId} className="log-list" aria-label={t('settings.log.title')}>
           {shown.map((entry) => {
-            const Icon = entry.ok ? ShieldCheck : ShieldX;
+            const fresh = newDevice(entry);
+            const Icon = fresh ? ShieldAlert : entry.ok ? ShieldCheck : ShieldX;
             const who = entry.actor ?? entry.target;
             const where = entry.brain_id ? (entry.brain ?? entry.brain_id) : null;
             // [label, value]; on a phone the labels are only read out, so the values fit.
@@ -160,13 +186,13 @@ export function SecurityLog() {
                 [t('settings.log.who'), who],
                 [t('settings.log.where'), entry.ip],
                 [t('settings.log.brain'), where],
-                ['', detailText(entry.details)],
+                ['', detailText(entry.details, t)],
               ] as const
             ).filter((fact): fact is readonly [string, string] => Boolean(fact[1]));
             const factText = facts.map(([key, value]) => (key ? `${key}: ${value}` : value)).join(' · ');
-            const name = label(entry.action);
+            const name = label(entry);
             return (
-              <li key={entry.id} className={entry.ok ? 'log-row' : 'log-row bad'}>
+              <li key={entry.id} className={fresh ? 'log-row warn' : entry.ok ? 'log-row' : 'log-row bad'}>
                 <Icon className="log-icon" aria-hidden="true" />
                 <div className="log-main">
                   <span className="log-what">

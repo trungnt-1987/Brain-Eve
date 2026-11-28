@@ -348,6 +348,20 @@ describe('Nhật ký bảo mật', () => {
       brain: 'Brain chính',
       details: null,
     },
+    {
+      id: 6,
+      ts: '2026-11-28T04:00:00Z',
+      action: 'auth.login',
+      category: 'login',
+      outcome: 'success',
+      ok: true,
+      actor: 'trung',
+      target: null,
+      ip: '113.161.72.15',
+      brain_id: null,
+      brain: null,
+      details: { browser: 'Safari', os: 'iOS', kind: 'phone', new_device: true },
+    },
   ];
 
   it('shows each event in two lines and filters', async () => {
@@ -358,13 +372,17 @@ describe('Nhật ký bảo mật', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(within(rows[0] as HTMLElement).getByText('Đổi mật khẩu')).toHaveAttribute('title', 'account.password');
     expect(rows[0]).toHaveTextContent('Người làm: trung · Từ: 192.168.116.1 · sessions_ended: 2');
+    expect(rows[3]).toHaveTextContent('Đăng nhập trên thiết bị lạ');
+    expect(rows[3]).toHaveTextContent('Safari trên iOS');
+    expect(rows[3]).not.toHaveTextContent('new_device');
+    expect(rows[3]).toHaveClass('warn');
     expect(within(rows[1] as HTMLElement).getByText('Bị từ chối')).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('Người làm: trung · Từ: 203.0.113.9');
     // An action without a label shows its code as it is.
     expect(within(rows[2] as HTMLElement).getByText('brain.something_new')).not.toHaveAttribute('title');
     expect(rows[2]).toHaveTextContent('Bộ não: Brain chính');
-    expect(String(calls('GET', '/api/auth/security-log')[0]?.[0])).toBe('/api/auth/security-log?days=90&limit=30');
-    // Three events: nothing to open, and nothing older to point at.
+    expect(String(calls('GET', '/api/auth/security-log')[0]?.[0])).toBe('/api/auth/security-log?days=90&limit=30&important=true');
+    // Four events: nothing to open, and nothing older to point at.
     expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
     expect(screen.queryByText(/Muốn xem cũ hơn/)).toBeNull();
 
@@ -372,6 +390,9 @@ describe('Nhật ký bảo mật', () => {
     await user.selectOptions(screen.getByLabelText('Loại'), 'account');
     await user.selectOptions(screen.getByLabelText('Kết quả'), 'denied');
     await user.selectOptions(screen.getByLabelText('Khoảng thời gian'), '7');
+    const only = screen.getByRole('checkbox', { name: 'Chỉ sự kiện quan trọng' });
+    expect(only).toBeChecked();
+    await user.click(only);
     expect(await screen.findByText('Không có sự kiện nào khớp bộ lọc.')).toBeInTheDocument();
     expect(String(calls('GET', '/api/auth/security-log').at(-1)?.[0])).toBe(
       '/api/auth/security-log?days=7&limit=30&category=account&outcome=denied',
@@ -419,7 +440,7 @@ describe('Nhật ký bảo mật', () => {
     const link = click.mock.contexts[0] as HTMLAnchorElement;
     expect(link.download).toBe('eve-nhat-ky-bao-mat-20261128-0800.csv');
     expect(String(calls('GET', '/api/auth/security-log.csv')[0]?.[0])).toBe(
-      '/api/auth/security-log.csv?days=90&category=login',
+      '/api/auth/security-log.csv?days=90&category=login&important=true',
     );
     await user.click(screen.getByRole('button', { name: 'Tải CSV' }));
     expect(await screen.findByText('Chưa tải được tệp CSV.')).toBeInTheDocument();
