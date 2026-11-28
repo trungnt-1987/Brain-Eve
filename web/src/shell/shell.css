@@ -437,6 +437,7 @@
    empty space separates them, so the gap goes. The Brain button gives way (ellipsis). */
 @media (pointer: coarse) {
   .topbar-actions { gap: 0; }
+  .brain-btn { padding: 0 8px; gap: 6px; }
   .bell { min-width: 44px; justify-content: center; }
   .nav-link { min-height: 44px; }
 }

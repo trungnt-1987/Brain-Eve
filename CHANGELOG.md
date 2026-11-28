@@ -21,7 +21,7 @@
 
 - **Eve trên điện thoại, phần 2 và trợ năng** (M9 PR10b, câu hỏi vòng 12 P4–P5):
   - **Thanh dưới trên điện thoại** (màn hình hẹp hơn 720 px): Tổng quan, Trò chuyện, Nhiệm vụ, Thông báo và "Thêm". "Thêm" mở toàn bộ menu và thay nút ☰ cũ. Thanh có chỗ riêng ở cuối màn hình, nên ô gõ của Trò chuyện, ghi chú và thông báo nổi không bị che.
-  - **Kiểm tra trợ năng tự động.** axe-core kiểm WCAG 2.0/2.1 mức A và AA trên 19 màn hình, nền sáng và tối, trên máy tính và điện thoại, mỗi lần chạy CI. Trên điện thoại còn đo mọi nút, liên kết và ô nhập phải từ 44 × 44 px.
+  - **Kiểm tra trợ năng tự động.** axe-core kiểm WCAG 2.0/2.1 mức A và AA trên 19 màn hình, nền sáng và tối, trên máy tính và điện thoại, mỗi lần chạy CI. Trên điện thoại còn đo mọi nút, liên kết và ô nhập phải từ 44 × 44 px; trên màn hình cảm ứng mọi nút, ô nhập, thẻ lọc và công tắc đạt cỡ này (máy tính dùng chuột giữ cỡ cũ). Để tên Brain không bị cắt, lối tắt Cài đặt ở thanh trên ẩn khi màn hình hẹp hơn 720 px (vẫn ở Thêm > Hệ thống > Cài đặt).
   - **Sửa độ tương phản**: chữ mờ (Telegram đang tắt ở Tổng quan, engine đang tắt trong Trò chuyện, ngày ngoài tháng ở lịch Nhiệm vụ, công cụ đang tắt) dùng màu chữ phụ thay cho độ trong suốt, đủ tương phản mức AA.
   - **Giảm chuyển động**: khi máy bật chế độ này, mọi hiệu ứng chuyển động trên mọi màn hình kết thúc ngay.
   - **Bảng kiểm làm tay** cho bàn phím, giảm chuyển động và điện thoại: `docs/release/bang-kiem-tro-nang.md`.

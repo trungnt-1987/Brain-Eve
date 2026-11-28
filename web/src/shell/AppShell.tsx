@@ -358,9 +358,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
+            {/* On a phone the top bar has no room for six 44 px controls and the Brain name
+                (PR10, P5); Settings stays two taps away in "Thêm". */}
             <Link
               to="/settings"
-              className="icon-btn"
+              className="icon-btn only-wide"
               aria-label={t('nav.settings')}
               title={t('nav.settings')}
               aria-current={screen?.id === 'settings' ? 'page' : undefined}
