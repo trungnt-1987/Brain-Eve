@@ -8,7 +8,7 @@
 ### Tính năng
 
 - **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
-  - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core trên nền Deep Navy. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
+  - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
     - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
     - Trên iPhone/iPad có thẻ hướng dẫn Chia sẻ > Thêm vào MH chính, tối đa mỗi tuần một lần, kèm nút "Đừng nhắc nữa".
     - Chỉ cài được qua HTTPS hoặc localhost.
