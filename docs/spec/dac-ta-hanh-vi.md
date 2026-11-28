@@ -98,7 +98,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
 | LRN-01 | Mức 1: sau hội thoại, rút ký ức đáng nhớ, ghi vào vault **chỉ khi vault là git** | P | BC |
-| LRN-02 | Người dùng xem, sửa, xoá, hoàn tác ký ức đã rút; điều đã xoá hoặc hoàn tác không được học lại; tạm dừng và chỉnh thông số tự học riêng từng Bộ não (M9 PR8b) | P | KH |
+| LRN-02 | Người dùng xem, sửa, xoá, hoàn tác ký ức đã rút; điều đã xoá hoặc hoàn tác không được học lại; tạm dừng và chỉnh thông số tự học riêng từng Bộ não (M9 PR8b); "Học thêm" hiện danh sách gợi ý để tích chọn, mục không tích không được học (PR8c) | P | KH |
 | LRN-03 | Evidence store + context runtime lõi, viết lại phòng sạch | P | KH |
 | LRN-04 | Cải tiến chạy trong sandbox; chỉ áp dụng khi người dùng duyệt | P | KH |
 | LRN-05 | harness2 lấy nguyên văn từ upstream `github.com/google-research/harness2`, commit `1cfe254e8d25b15f37048c3730134686abe60335`, đặt trong `third_party/harness2/` kèm LICENSE (Apache-2.0) và tệp provenance ghi SHA-256 (EVE-041) | P | XM, KH |

@@ -15,6 +15,7 @@ import {
   type ProposalAction,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
 
 export const isPending = (p: Proposal) => p.status === 'draft' || p.status === 'passed' || p.status === 'failed';
@@ -196,40 +197,15 @@ function ApproveDialog({
   const cancel = useRef<HTMLButtonElement | null>(null);
   const counts = useMemo(() => countChanges(parseDiff(proposal.diff)), [proposal.diff]);
 
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    // Focus starts on Huỷ, so a stray Enter does not approve.
-    cancel.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCancel();
-      } else if (event.key === 'Tab' && box.current) {
-        // Keep the focus inside the dialog.
-        const items = Array.from(box.current.querySelectorAll<HTMLElement>('button'));
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      opener?.focus?.();
-    };
-  }, [onCancel]);
+  // Focus starts on Huỷ, so a stray Enter does not approve.
+  useDialogKeys(box, cancel, onCancel);
 
   return (
     <div className="lrn-modal-wrap">
       <div className="lrn-modal-scrim" aria-hidden="true" onClick={onCancel} />
       <div
         ref={box}
+        tabIndex={-1}
         className="lrn-modal panel"
         role="alertdialog"
         aria-modal="true"

@@ -142,10 +142,10 @@ export const deleteMemory = (id: number, options: { keepalive?: boolean } = {}) 
   request<undefined>('DELETE', `/api/learning/memories/${id}`, undefined, options);
 export const undoMemory = (id: number) =>
   request<{ commit: string }>('POST', `/api/learning/memories/${id}/undo`);
-/** What one manual "Học ngay" run did (H6: works while learning is paused). */
+/** What one manual "Học thêm" run did (H6: works while learning is paused). */
 export interface ExtractResult {
   conversation_id: string;
-  status: 'ok' | 'empty' | 'partial' | 'error' | 'busy' | 'project_chat' | 'nothing_new';
+  status: 'ok' | 'empty' | 'partial' | 'error' | 'busy' | 'project_chat' | 'nothing_new' | 'unsaved';
   written: string[];
   candidates: number;
   rejected: Record<string, number>;
@@ -153,8 +153,33 @@ export interface ExtractResult {
   proposed: string[];
 }
 
-export const extractNow = (conversationId: string) =>
-  request<ExtractResult>('POST', `/api/learning/extract/${encodeURIComponent(conversationId)}`);
+/** One thing Eve would remember after "Học thêm", shown with a tick box (PR8b table, C1). */
+export interface PreviewItem {
+  index: number;
+  title: string;
+  category: string;
+  content: string;
+  confidence: number;
+}
+/** What "Học thêm" found. ``review``: ``items`` wait for the owner's ticks under
+ * ``preview_id`` until ``expires_at``; any other status is final, nothing to choose. */
+export interface PreviewResult {
+  conversation_id: string;
+  status: 'review' | ExtractResult['status'];
+  preview_id: string | null;
+  items: PreviewItem[];
+  rejected: Record<string, number>;
+  expires_at: string | null;
+  error: string | null;
+}
+export const previewLearning = (conversationId: string) =>
+  request<PreviewResult>('POST', `/api/learning/extract/${encodeURIComponent(conversationId)}/preview`);
+/** Write the ticked suggestions; what was not ticked is not learned. */
+export const keepPreview = (previewId: string, chosen: number[]) =>
+  request<ExtractResult>('POST', `/api/learning/previews/${encodeURIComponent(previewId)}`, { chosen });
+/** The owner closed the list: nothing is written, the chat is left as it was. */
+export const cancelPreview = (previewId: string, options: { keepalive?: boolean } = {}) =>
+  request<undefined>('DELETE', `/api/learning/previews/${encodeURIComponent(previewId)}`, undefined, options);
 export const listProposals = () => request<Proposal[]>('GET', '/api/learning/proposals');
 export const createProposal = (input: {
   title: string;

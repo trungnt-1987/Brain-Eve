@@ -60,8 +60,37 @@ lượt chạy ghi `rejected.forgotten`. Eve không bao giờ dùng lại đư�
 ức mới, nên ký ức mới không bị "vạ lây". Evidence quá 365 ngày được xoá tự động mỗi ngày một lần.
 
 Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ**: các điều học từ cuộc đang mở, mỗi điều có
-nút Hoàn tác (ký ức đã sửa thì nút này xoá), nút **Học ngay từ cuộc này** (chạy được cả khi đang
-tạm dừng) và lối sang trang Tự học. Trò chuyện trong dự án không dùng để tự học.
+nút Hoàn tác (ký ức đã sửa thì nút này xoá), nút **Học thêm** màu vàng cam nằm cùng hàng tiêu đề
+(tên đầy đủ "Học thêm từ cuộc này" hiện khi rê chuột; chạy được cả khi đang tạm dừng) và lối sang
+trang Tự học. Trò chuyện trong dự án không dùng để tự học.
+
+**Học thêm có danh sách chọn** (bảng giữ/bỏ PR8b, ghi chú C1): bấm **Học thêm**, Eve
+đọc phần mới của cuộc trò chuyện rồi mở hộp **Eve gợi ý ghi nhớ**, **chưa ghi gì vào kho**. Mỗi
+gợi ý có ô tích, tiêu đề, nội dung (dài thì hiện 2 dòng, bấm **Xem đủ** để mở hết), loại và độ tin
+cậy; mục tin cậy Cao/Vừa tích sẵn, mục Thấp để trống; mục loại Chỉ dẫn khi được tích sẽ thành đề
+xuất chờ duyệt như cũ. Điều Eve đã biết hoặc anh đã xoá trước đó không hiện trong danh sách. Bấm ra
+ngoài hộp không đóng hộp, phải bấm **Đóng** hoặc Esc.
+
+| Thao tác | Kết quả |
+|---|---|
+| **Ghi nhớ N mục** | Chỉ ghi các mục đã tích. Mục không tích **không được học**; cuộc trò chuyện được đánh dấu đã đọc tới cùng tin nhắn, nên tự học nền không đưa lại các gợi ý đó (`rejected.not_chosen`) |
+| **Không nhớ gì từ đoạn này** (bỏ tích hết) | Không ghi gì, cuộc trò chuyện vẫn được đánh dấu đã đọc |
+| **Đóng** hoặc Esc, rời cuộc trò chuyện, đóng hoặc tải lại tab | Không ghi gì, cuộc trò chuyện giữ nguyên; lần tự học nền sau xử lý như thường, kể cả các gợi ý anh đã thấy trong danh sách. Muốn bỏ hẳn thì chọn **Không nhớ gì từ đoạn này** |
+| Để quá 15 phút | Danh sách hết hạn (lượt chạy ghi `expired`), như Đóng |
+| Ghi lỗi (kho git hoặc ổ đĩa lỗi) trước khi ghi được mục nào | Lượt chạy ghi `unsaved` ("Chưa ghi được"); tự học nền **không** tự thử lại cuộc này (để không ghi cả mục anh không tích), anh bấm **Học thêm** lại để chọn và ghi |
+| Cuộc trò chuyện bị xoá hoặc chuyển vào dự án trong lúc danh sách mở | Ghi nhớ bị từ chối, danh sách đóng, không ghi gì |
+
+Trong lúc danh sách đang mở, tự học nền không đọc cuộc trò chuyện đó. Danh sách chỉ nằm trong bộ
+nhớ máy chủ (tối đa 20 danh sách; khởi động lại thì mất, như hết hạn) và bị xoá khỏi bộ nhớ ngay khi
+hết 15 phút. Tự học nền vẫn tự ghi như trước, không qua danh sách. API cũ `POST
+/api/learning/extract/{id}` (ghi thẳng, không danh sách) vẫn còn cho lệnh gọi API, giao diện không
+dùng nữa. API: `POST /api/learning/extract/{id}/preview` (trả `preview_id` và các gợi ý),
+`POST /api/learning/previews/{preview_id}` thân `{"chosen": [0, 2]}`, `DELETE
+/api/learning/previews/{preview_id}`; đều cần phiên và mã CSRF, chỉ cho cuộc trò chuyện của người
+gọi. Kiểm toán (chỉ ghi số, không ghi nội dung): `learning.preview` (số gợi ý hiện ra, `run`),
+`learning.extract` kèm `chosen`, `preview: true`, `run` khi anh ghi nhớ, `learning.preview.close`
+kèm `reason` (`closed`, `replaced`, `expired`, `evicted`, `not_learnable`, `no_vault`) khi danh sách
+đóng mà không ghi.
 
 ## 3. Cấu hình
 
@@ -81,7 +110,7 @@ Trên web, tab **Hoạt động** đổi riêng cho từng Bộ não (bảng `le
 
 | Mục | Giá trị nhận | Ghi chú |
 |---|---|---|
-| Tạm dừng tự học | bật/tắt | Chỉ dừng việc Eve tự đọc trò chuyện; "Học ngay" vẫn chạy |
+| Tạm dừng tự học | bật/tắt | Chỉ dừng việc Eve tự đọc trò chuyện; "Học thêm" vẫn chạy |
 | Thời gian chờ | 1–1440 phút | Web cho chọn 5 phút đến 24 giờ |
 | Độ tin cậy tối thiểu | 0,5–0,95 | |
 | Số điều tối đa mỗi lần | 1–20 | |

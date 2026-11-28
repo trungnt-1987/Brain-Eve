@@ -15,12 +15,20 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
+from eve.core.errors import NotFoundError
 from eve.learning import harness
-from eve.learning.service import CONFIDENCE_RANGE, IDLE_RANGE, PER_RUN_RANGE
+from eve.learning.service import (
+    CONFIDENCE_RANGE,
+    IDLE_RANGE,
+    PER_RUN_RANGE,
+    PreviewGoneError,
+)
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
 ProposalId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
+#: ``secrets.token_urlsafe(16)``: a "Học thêm" list waiting for the owner's ticks (C1).
+PreviewId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{22}$")]
 
 
 class MemoryEdit(BaseModel):
@@ -42,6 +50,17 @@ class SettingsIn(BaseModel):
         default=None, ge=CONFIDENCE_RANGE[0], le=CONFIDENCE_RANGE[1]
     )
     max_per_run: int | None = Field(default=None, ge=PER_RUN_RANGE[0], le=PER_RUN_RANGE[1])
+
+
+class KeepIn(BaseModel):
+    """The ticked suggestions of one "Học thêm" list, by their number on it (C1). An empty
+    list keeps nothing."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    chosen: list[Annotated[int, Field(ge=0, lt=PER_RUN_RANGE[1])]] = Field(
+        max_length=PER_RUN_RANGE[1]
+    )
 
 
 class ProposalIn(BaseModel):
@@ -142,6 +161,41 @@ async def extract_now(conversation_id: str, state: StateDep, info: SessionDep) -
     state.chat.get(info.user_id, conversation_id)  # 404 unless it is the caller's
     result = await state.learning.extract(conversation_id, actor=info.username)
     return asdict(result)
+
+
+@router.post("/extract/{conversation_id}/preview")
+async def preview_now(conversation_id: str, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Học thêm" with ticks (PR8b table, C1): Eve's suggestions from one of the owner's
+    chats, with nothing written until the owner chooses."""
+    state.chat.get(info.user_id, conversation_id)  # 404 unless it is the caller's
+    return asdict(await state.learning.preview(conversation_id, actor=info.username))
+
+
+@router.post("/previews/{preview_id}")
+async def keep_preview(
+    preview_id: PreviewId, body: KeepIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Write what the owner ticked; what was not ticked is not learned."""
+    conversation_id = state.learning.preview_conversation(preview_id)
+    if conversation_id is None:
+        raise PreviewGoneError("this list has expired; press Học thêm again")
+    state.chat.get(info.user_id, conversation_id)  # still the caller's chat
+    result = await state.learning.keep(preview_id, body.chosen, actor=info.username)
+    return asdict(result)
+
+
+@router.delete("/previews/{preview_id}", status_code=204)
+def cancel_preview(preview_id: PreviewId, state: StateDep, info: SessionDep) -> None:
+    """The owner closed the list: nothing is written, the chat is left as it was. Closing
+    a list that is gone, or not the caller's, does nothing (security review F14)."""
+    conversation_id = state.learning.preview_conversation(preview_id)
+    if conversation_id is None:
+        return
+    try:
+        state.chat.get(info.user_id, conversation_id)
+    except NotFoundError:
+        return
+    state.learning.cancel_preview(preview_id, actor=info.username)
 
 
 @router.get("/evidence")
