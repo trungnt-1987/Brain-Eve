@@ -48,7 +48,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: /mobile(-a11y)?\.spec\.ts/,
       dependencies: ['app'],
       use: { ...devices['Pixel 7'], storageState: '.e2e/owner-state.json' },
     },

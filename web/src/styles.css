@@ -302,3 +302,45 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .chat-tools-link { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--muted); }
 .chat-tools-link:hover { color: var(--brand); background: var(--surface-2); }
 .chat-tools-link svg { width: 18px; height: 18px; }
+
+/* Reduced motion (M9 PR10, P5): when the device asks for less motion, every animation, transition
+ * and smooth scroll ends at once on every screen, including ones added later. The graph views
+ * (notes/graphStyle.ts) also read this setting and stop spinning. Nothing in Eve waits for an
+ * animation to end, so ending them early changes no behaviour. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch targets (M9 PR10, P5): where the main pointer is a finger, every button, field and tab is
+ * at least 44 by 44 px, so it is hit the first time. A mouse keeps the compact sizes. The floor is
+ * !important because screens size their own controls with more specific rules (".log-filters
+ * select"), and a floor only ever makes a control larger. Screens add their own rule for controls
+ * drawn differently (links that stand alone, switches); tests/e2e/specs/mobile-a11y.spec.ts
+ * measures every screen on a phone. */
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
+  [role='button'],
+  [role='tab'],
+  a.btn-soft,
+  a.btn-primary,
+  .icon-btn,
+  .skip-link {
+    min-height: 44px !important;
+  }
+  button,
+  [role='button'],
+  [role='tab'],
+  .icon-btn {
+    min-width: 44px !important;
+  }
+  /* A "Show more" line opens with a full-height row. */
+  summary { padding-block: 12px; }
+}

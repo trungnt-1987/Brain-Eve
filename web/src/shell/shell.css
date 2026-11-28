@@ -432,3 +432,11 @@
   /* Room under the content, toasts and cards for the bar. */
   .content { padding-bottom: calc(16px + var(--bottom-bar)); }
 }
+
+/* Touch targets (PR10, P5): the top bar icons are 44 px squares on a touch screen; their own
+   empty space separates them, so the gap goes. The Brain button gives way (ellipsis). */
+@media (pointer: coarse) {
+  .topbar-actions { gap: 0; }
+  .bell { min-width: 44px; justify-content: center; }
+  .nav-link { min-height: 44px; }
+}

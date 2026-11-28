@@ -19,6 +19,13 @@
   - **Báo bản mới.** Bản build ghi mã của nó vào `<meta name="eve-build">` và `/version.json`. Trang hỏi lúc mở, lúc kết nối lại máy chủ sau khi mất kết nối và lúc 3h sáng mỗi ngày (theo giờ của máy; tab bị ẩn lúc đó thì hỏi bù khi mở lại), rồi hiện "Eve có bản cập nhật mới · Tải lại". Eve không tự tải lại trang.
   - **nginx.** Trả manifest đúng loại `application/manifest+json`, `version.json` không lưu đệm.
 
+- **Eve trên điện thoại, phần 2 và trợ năng** (M9 PR10b, câu hỏi vòng 12 P4–P5):
+  - **Thanh dưới trên điện thoại** (màn hình hẹp hơn 720 px): Tổng quan, Trò chuyện, Nhiệm vụ, Thông báo và "Thêm". "Thêm" mở toàn bộ menu và thay nút ☰ cũ. Thanh có chỗ riêng ở cuối màn hình, nên ô gõ của Trò chuyện, ghi chú và thông báo nổi không bị che.
+  - **Kiểm tra trợ năng tự động.** axe-core kiểm WCAG 2.0/2.1 mức A và AA trên 19 màn hình, nền sáng và tối, trên máy tính và điện thoại, mỗi lần chạy CI. Trên điện thoại còn đo mọi nút, liên kết và ô nhập phải từ 44 × 44 px.
+  - **Sửa độ tương phản**: chữ mờ (Telegram đang tắt ở Tổng quan, engine đang tắt trong Trò chuyện, ngày ngoài tháng ở lịch Nhiệm vụ, công cụ đang tắt) dùng màu chữ phụ thay cho độ trong suốt, đủ tương phản mức AA.
+  - **Giảm chuyển động**: khi máy bật chế độ này, mọi hiệu ứng chuyển động trên mọi màn hình kết thúc ngay.
+  - **Bảng kiểm làm tay** cho bàn phím, giảm chuyển động và điện thoại: `docs/release/bang-kiem-tro-nang.md`.
+
 - **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
   chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
   `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm

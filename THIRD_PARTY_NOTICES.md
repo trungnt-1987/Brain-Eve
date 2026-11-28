@@ -64,3 +64,8 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   3.0.1 and its dependencies `d3-dispatch`, `d3-quadtree` and `d3-timer`
   (ISC, Mike Bostock) unmodified, only to compute node positions; drawing and
   interaction are Eve's own code.
+- Accessibility tests (M9 PR10b): `axe-core` 4.14.0 and `@axe-core/playwright`
+  4.14.0 (MPL-2.0, Deque Systems) are dev dependencies of the end-to-end tests
+  in `tests/e2e/` only. They are installed from npm, used unmodified, never
+  bundled into the web assets or any image, and no code is copied. MPL-2.0
+  applies per file, so Eve One's own test files stay MIT.

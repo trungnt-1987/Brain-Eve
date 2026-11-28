@@ -368,7 +368,8 @@
 .cx-chip-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
 .cx-echip .cx-chip-text { font-weight: 500; }
 .cx-echip { flex: none; color: var(--muted); }
-.cx-echip.is-off .cx-chip-text { opacity: 0.7; }
+/* An engine without thinking levels: a dashed outline, not faded text (AA contrast, PR10b). */
+.cx-echip.is-off { border-style: dashed; border-color: var(--line); }
 .cx-chip .cx-caret { width: 12px; height: 12px; flex: none; opacity: 0.6; }
 .cx-mpin { width: 13px; height: 13px; flex: none; color: var(--brand); }
 .cx-pop { position: absolute; right: 4px; bottom: calc(100% + 6px); z-index: 60; box-sizing: border-box; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 8px 28px rgb(15 30 55 / 18%); }

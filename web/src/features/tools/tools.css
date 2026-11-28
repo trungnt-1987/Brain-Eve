@@ -24,7 +24,8 @@
 .tools-table th, .tools-table td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .tools-table tbody tr:last-child td { border-bottom: 0; }
 .tools-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
-.tools-table tr.is-off .tool-name, .tools-table tr.is-off .tool-desc { opacity: 0.6; }
+/* A tool that is off: muted text (AA contrast), not faded (PR10b). */
+.tools-table tr.is-off .tool-name { color: var(--muted); }
 .tool-name { font-family: var(--f-mono); font-size: 0.85rem; }
 .tool-desc { display: block; margin-top: 2px; color: var(--muted); font-size: 0.82rem; max-width: 60ch; }
 .tool-src { display: inline-block; font-size: 0.78rem; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; color: var(--muted); }
