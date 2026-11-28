@@ -405,7 +405,7 @@ def test_update_builds_while_eve_runs_backs_up_and_starts_the_new_version(
     for name in ("data.tar.gz", "keys.tar.gz", "meta.json"):
         assert stat.S_IMODE((backup / name).stat().st_mode) == 0o600
     listing = subprocess.run(  # noqa: S603
-        ["tar", "-tzf", str(backup / "data.tar.gz")],
+        ["tar", "-tzf", str(backup / "data.tar.gz")],  # noqa: S607
         capture_output=True,
         check=True,
     ).stdout.decode()
@@ -696,7 +696,7 @@ def test_a_restore_that_fails_leaves_the_current_folders(
         real(src, dst, *args, **kwargs)
 
     monkeypatch.setattr(eve_updater.os, "rename", flaky)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="I/O error"):
         eve_updater.restore_backup(backup, {"data": data, "keys": keys}, "x")
     monkeypatch.setattr(eve_updater.os, "rename", real)
     assert (data / "f").read_text(encoding="utf-8") == "after"

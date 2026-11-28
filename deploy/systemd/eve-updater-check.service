@@ -5,7 +5,8 @@
 # eve-updater-check.path ("Kiểm tra lại" in Eve). Install: docs/ops/trinh-cap-nhat.md.
 # Before copying: put the account that owns /opt/brain-eve in User= (it already has git access
 # to the repository; never root), and change the paths if the checkout lives elsewhere or
-# EVE_UPDATER_PATH in .env points the two updater folders somewhere else.
+# EVE_UPDATER_PATH in .env points the two updater folders somewhere else. The script is the
+# root-owned copy in /usr/local/lib/eve-updater (ADR 0013, section 9), not the checkout's.
 [Unit]
 Description=Eve updater: check for new releases
 After=network-online.target
@@ -19,7 +20,7 @@ StartLimitBurst=30
 [Service]
 Type=oneshot
 User=CHANGE_ME
-ExecStart=/usr/bin/python3 -I /opt/brain-eve/deploy/updater/eve_updater.py check \
+ExecStart=/usr/bin/python3 -I /usr/local/lib/eve-updater/eve_updater.py check \
   --repo /opt/brain-eve \
   --state /opt/brain-eve/deploy/volumes/updater/state \
   --requests /opt/brain-eve/deploy/volumes/updater/requests
