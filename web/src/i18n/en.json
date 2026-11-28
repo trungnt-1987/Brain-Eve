@@ -392,7 +392,6 @@
     "skip": "Skip to main content",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
-    "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "theme": "Appearance",
     "themes": {
@@ -415,7 +414,10 @@
     "lock": "Lock",
     "hide": "Hide content",
     "veiled": "Content is hidden",
-    "show": "Show content"
+    "show": "Show content",
+    "more": "More",
+    "moreLabel": "More, open the full menu",
+    "bottomNav": "Quick navigation"
   },
   "overview": {
     "greet": {

@@ -92,7 +92,7 @@
   z-index: 55;
   left: 16px;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + var(--bottom-bar, env(safe-area-inset-bottom)));
   max-width: 420px;
   margin-inline: auto;
   display: flex;

@@ -477,10 +477,60 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('button', { name: 'Ẩn nội dung' }));
     const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
     expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
+    expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
     await user.click(screen.getByRole('button', { name: 'Khoá' }));
     expect(lock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('phone bottom bar (PR10, P4)', () => {
+    function bar() {
+      return within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' }));
+    }
+
+    it('has Overview, Chat, Tasks, Notifications with the unread number, and More', async () => {
+      renderShell('/tasks');
+      expect(bar().getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/overview');
+      expect(bar().getByRole('link', { name: 'Trò chuyện' })).toHaveAttribute('href', '/chat');
+      expect(bar().getByRole('link', { name: 'Nhiệm vụ' })).toHaveAttribute('aria-current', 'page');
+      const notices = await bar().findByRole('link', { name: 'Thông báo, 1 chưa đọc' });
+      expect(notices).toHaveAttribute('href', '/notifications');
+      expect(within(notices).getByText('1')).toBeInTheDocument();
+      expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveAttribute('aria-expanded', 'false');
+      // The ☰ button of the top bar is gone: "Thêm" is the one way to the whole menu.
+      expect(screen.queryByRole('button', { name: 'Mở menu' })).toBeNull();
+    });
+
+    it('shows 99+ for a large unread number', async () => {
+      for (let i = 0; i < 3; i += 1) api.queue('GET /api/inbox/unread-count', jsonResponse(200, { count: 250 }));
+      renderShell();
+      const notices = await bar().findByRole('link', { name: 'Thông báo, 250 chưa đọc' });
+      expect(within(notices).getByText('99+')).toBeInTheDocument();
+    });
+
+    it('"Thêm" opens the drawer with the focus inside, Escape gives it back to "Thêm"', async () => {
+      const user = userEvent.setup();
+      const { container } = renderShell();
+      const more = bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' });
+      await user.click(more);
+      expect(container.querySelector('.app')).toHaveClass('drawer-open');
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
+      expect(more).toHaveFocus();
+    });
+
+    it('following a link in the drawer closes it and moves the focus to the new screen', async () => {
+      const user = userEvent.setup();
+      const { container } = renderShell();
+      await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
+      await user.click(nav('Nhiệm vụ'));
+      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
+      expect(screen.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
   });
 });

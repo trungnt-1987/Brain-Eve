@@ -177,7 +177,7 @@
   }
   .nt-pop-close { display: inline-grid; }
   .nt-pop-foot { margin-top: auto; }
-  .nt-toasts { right: 16px; left: 16px; width: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .nt-toasts { right: 16px; left: 16px; width: auto; bottom: calc(16px + var(--bottom-bar, env(safe-area-inset-bottom))); }
   .nt-item { flex-wrap: wrap; padding: 12px; }
   .nt-actions { width: 100%; justify-content: flex-end; }
   .nt-search { max-width: none; }

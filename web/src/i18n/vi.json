@@ -392,7 +392,6 @@
     "skip": "Bỏ qua, tới nội dung chính",
     "collapse": "Thu gọn thanh bên",
     "expand": "Mở rộng thanh bên",
-    "openMenu": "Mở menu",
     "closeMenu": "Đóng menu",
     "theme": "Giao diện",
     "themes": {
@@ -415,7 +414,10 @@
     "lock": "Khoá",
     "hide": "Ẩn nội dung",
     "veiled": "Nội dung đang được ẩn",
-    "show": "Hiện nội dung"
+    "show": "Hiện nội dung",
+    "more": "Thêm",
+    "moreLabel": "Thêm, mở toàn bộ menu",
+    "bottomNav": "Điều hướng nhanh"
   },
   "overview": {
     "greet": {

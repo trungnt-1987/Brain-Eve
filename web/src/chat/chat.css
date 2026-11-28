@@ -3,8 +3,9 @@
 /* Chat screen (M9 PR4): list | conversation | what Eve uses. Markdown answers are styled in
    markdown.css, which the Markdown component loads wherever it is used. */
 
-/* The chat fills the height under the top bar; only its columns scroll. */
-.main:has(.cx) { height: 100dvh; }
+/* The chat fills the height under the top bar; only its columns scroll. On a phone the bottom
+   bar (PR10) takes its own strip, so the composer stays above it. */
+.main:has(.cx) { height: calc(100dvh - var(--bottom-bar, 0px)); }
 .content:has(> .cx) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
 .content:has(> .cx) > .page-head { margin-bottom: 10px; }
 

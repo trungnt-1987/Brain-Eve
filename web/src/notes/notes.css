@@ -51,8 +51,9 @@
 .sb-dot.cat-8 { background: var(--cat-8); }
 .sb-dot.cat-x { background: transparent; border: 1.5px dashed var(--muted); }
 
-/* The screen fills the height under the top bar; only the list and the note scroll. */
-.main:has(.sb) { height: 100dvh; }
+/* The screen fills the height under the top bar; only the list and the note scroll. On a phone
+   the bottom bar (PR10) takes its own strip. */
+.main:has(.sb) { height: calc(100dvh - var(--bottom-bar, 0px)); }
 .content:has(> .sb) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 12px; }
 .content:has(> .sb) > .page-head { margin-bottom: 10px; }
 

@@ -62,10 +62,12 @@ export function watchErrors(page: Page): () => void {
   return () => expect(problems, problems.join('\n')).toEqual([]);
 }
 
-/** Follow a sidebar link; on a phone the sidebar is a drawer behind the menu button. */
+/** Follow a sidebar link; on a phone the sidebar is a drawer behind "More" in the bottom bar. */
 export async function goTo(page: Page, name: string): Promise<void> {
-  const menu = page.getByRole('button', { name: /^(Open menu|Mở menu)$/ });
-  if (await menu.isVisible()) await menu.click();
+  const more = page
+    .getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ })
+    .getByRole('button', { name: /^(More, open the full menu|Thêm, mở toàn bộ menu)$/ });
+  if (await more.isVisible()) await more.click();
   await page
     .getByRole('navigation', { name: /^(Main navigation|Điều hướng chính)$/ })
     .getByRole('link', { name, exact: true })
