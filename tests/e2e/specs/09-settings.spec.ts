@@ -34,10 +34,19 @@ test('settings: devices and the security log, with a CSV copy', async ({ page })
   await expect(here).toContainText('IP 127.0.0.1');
   await expect(here.getByRole('button')).toHaveCount(0);
 
+  // The 10 newest events, two lines each; "Show N more" opens up to 30, older ones are in the CSV.
   const log = page.getByRole('list', { name: 'Security log' });
+  await expect(log.getByRole('listitem').first()).toBeVisible();
+  expect(await log.getByRole('listitem').count()).toBeLessThanOrEqual(10);
+  const more = page.getByRole('button', { name: /^Show \d+ more$/ });
+  if (await more.count()) {
+    await more.click();
+    await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await log.getByRole('listitem').count()).toBeLessThanOrEqual(30);
+  }
+  await page.getByLabel('Kind').selectOption('login');
   await expect(log.getByRole('listitem').filter({ hasText: 'Sign in' }).first()).toBeVisible();
   await page.getByLabel('Result').selectOption('denied');
-  await page.getByLabel('Kind').selectOption('login');
   // The setup step signs in once with a wrong code first, so a refused sign-in is there.
   await expect(log.getByRole('listitem').first()).toContainText('Refused');
 

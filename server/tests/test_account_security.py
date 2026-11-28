@@ -263,7 +263,8 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     listed = client.get("/api/auth/sessions")
     assert listed.status_code == 200
     assert listed.headers["cache-control"] == "no-store"
-    rows = listed.json()
+    assert listed.json()["limit"] == 5
+    rows = listed.json()["sessions"]
     assert [r["current"] for r in rows] == [True, False]
     assert rows[1]["device"] == {"browser": "Safari", "os": "iOS", "kind": "phone"}
     assert len(rows[0]["ref"]) == 24
@@ -283,6 +284,16 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     assert end("0" * 24, "123456").status_code == 404
     assert end("xyz", "123456").status_code == 422
     assert end(rows[1]["ref"], "12345").status_code == 422
+    # The phone signed in after this device, so it needs a code.
+    assert rows[1]["needs_code"] is True
+    assert rows[0]["needs_code"] is False
+    missing = client.post(
+        f"/api/auth/sessions/{rows[1]['ref']}/end", json={}, headers={"X-CSRF-Token": csrf}
+    )
+    assert missing.status_code == 400
+    assert missing.json()["error"]["code"] == "totp_required"
+    with state.core.db.session() as session:
+        assert session.query(User).one().failed_logins == 0
     assert end(rows[1]["ref"], _again(state, owner_secret), None).status_code == 403  # no CSRF
 
     # A wrong code ends nothing and counts like a wrong sign-in (review of PR9, M1).
@@ -297,12 +308,16 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     ended = end(rows[1]["ref"], code)
     assert ended.status_code == 204
     assert phone.get("/api/auth/session").status_code == 401
-    assert len(client.get("/api/auth/sessions").json()) == 1
+    assert len(client.get("/api/auth/sessions").json()["sessions"]) == 1
     event = _audit(state, "account.session_end")[0]
-    assert (event.target, event.details) == (rows[1]["ref"], {"browser": "Safari", "os": "iOS"})
+    assert (event.target, event.details) == (
+        rows[1]["ref"],
+        {"browser": "Safari", "os": "iOS", "with_code": True},
+    )
     # The same code cannot sign anything else out.
     third = _second_client(client, state, owner_secret, SAFARI_IPHONE)
-    ref = next(r["ref"] for r in client.get("/api/auth/sessions").json() if not r["current"])
+    listed = client.get("/api/auth/sessions").json()["sessions"]
+    ref = next(r["ref"] for r in listed if not r["current"])
     with state.core.db.session() as session:
         session.query(User).update({User.totp_last_step: totp.verify(owner_secret, code, None)})
     assert end(ref, code).status_code == 400
@@ -328,7 +343,100 @@ def test_sign_out_every_other_device(
     assert response.json() == {"ended": 2}
     assert all(o.get("api/auth/session").status_code == 401 for o in others)
     assert client.get("/api/auth/session").status_code == 200
-    assert (_audit(state, "account.sessions_end_others")[0].details or {})["count"] == 2
+    assert _audit(state, "account.sessions_end_others")[0].details == {
+        "count": 2,
+        "with_code": True,
+    }
+
+
+def test_the_newest_device_signs_older_ones_out_without_a_code(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """Trung 28/11 (A10): a code is asked only for a device that signed in after this one.
+    Someone holding an older (stolen) session cannot sign out a newer sign-in without it."""
+    login(client, owner_secret)
+    middle = _second_client(client, state, owner_secret, CHROME_WIN)
+    newest = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    now = utcnow()
+    with state.core.db.session() as session:
+        rows = session.query(AuthSession).order_by(AuthSession.created_at).all()
+        for age, row in zip((3, 2, 1), rows, strict=True):
+            row.authenticated_at = now - timedelta(hours=age)
+
+    def csrf_of(who: TestClient) -> str:
+        return str(who.get("/api/auth/session").json()["csrf_token"])
+
+    # The oldest device (client) cannot end the newer ones without a code.
+    listed = client.get("/api/auth/sessions").json()["sessions"]
+    assert [r["needs_code"] for r in listed if not r["current"]] == [True, True]
+    refused = client.post(
+        "/api/auth/sessions/end-others", json={}, headers={"X-CSRF-Token": csrf_of(client)}
+    )
+    assert refused.json()["error"]["code"] == "totp_required"
+    assert middle.get("/api/auth/session").status_code == 200
+
+    # The newest one ends the middle one without a code; a code it sends anyway is ignored.
+    listed = newest.get("/api/auth/sessions").json()["sessions"]
+    assert all(r["needs_code"] is False for r in listed)
+    ref = next(r["ref"] for r in listed if r["device"]["browser"] == "Chrome")
+    ended = newest.post(
+        f"/api/auth/sessions/{ref}/end", json={}, headers={"X-CSRF-Token": csrf_of(newest)}
+    )
+    assert ended.status_code == 204
+    assert middle.get("/api/auth/session").status_code == 401
+    assert _audit(state, "account.session_end")[-1].details == {
+        "browser": "Chrome",
+        "os": "Windows",
+        "with_code": False,
+    }
+    # ...and every other (older) device, still without a code.
+    gone = newest.post(
+        "/api/auth/sessions/end-others",
+        json={"totp": "000000"},
+        headers={"X-CSRF-Token": csrf_of(newest)},
+    )
+    assert gone.json() == {"ended": 1}
+    assert client.get("/api/auth/session").status_code == 401
+    assert newest.get("/api/auth/session").status_code == 200
+    with state.core.db.session() as session:
+        assert session.query(User).one().failed_logins == 0
+
+
+def test_a_sixth_device_signs_out_the_oldest(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """At most five devices at once (Trung 28/11): one more sign-in ends the session that
+    was signed in longest ago, locked or not, and says so in the security log."""
+    login(client, owner_secret)
+    others = [_second_client(client, state, owner_secret, CHROME_WIN) for _ in range(4)]
+    now = utcnow()
+    with state.core.db.session() as session:
+        rows = session.query(AuthSession).order_by(AuthSession.created_at).all()
+        # Sign-in times 5, 4, 3, 2 and 1 days ago; the oldest is also locked.
+        for age, row in zip(range(5, 0, -1), rows, strict=True):
+            row.created_at = row.authenticated_at = now - timedelta(days=age)
+        rows[0].locked_at = now
+    assert len(others[0].get("/api/auth/sessions").json()["sessions"]) == 5
+
+    sixth = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    assert client.get("/api/auth/session").status_code == 401
+    assert all(o.get("/api/auth/session").status_code == 200 for o in others)
+    listed = sixth.get("/api/auth/sessions").json()
+    assert (listed["limit"], len(listed["sessions"])) == (5, 5)
+    [event] = _audit(state, "account.session_limit")
+    assert event.actor == "trung"
+    assert event.details == {"browser": None, "os": None, "limit": 5}
+    assert audit_view.category("account.session_limit") == "account"
+
+    # The next one ends the Chrome signed in 4 days ago, not the phone that just came in.
+    _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    assert others[0].get("/api/auth/session").status_code == 401
+    assert sixth.get("/api/auth/session").status_code == 200
+    assert _audit(state, "account.session_limit")[-1].details == {
+        "browser": "Chrome",
+        "os": "Windows",
+        "limit": 5,
+    }
 
 
 def test_a_revoked_session_is_not_brought_back(
@@ -352,7 +460,7 @@ def test_idle_sessions_show_as_locked(
         for row in session.query(AuthSession).all():
             if row.user_agent and "iPhone" in row.user_agent:
                 row.last_seen_at = utcnow() - timedelta(hours=2)
-    rows = client.get("/api/auth/sessions").json()
+    rows = client.get("/api/auth/sessions").json()["sessions"]
     assert [r["locked"] for r in rows] == [False, True]
 
 

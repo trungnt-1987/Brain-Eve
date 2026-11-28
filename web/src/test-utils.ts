@@ -63,6 +63,7 @@ export const THIS_DEVICE = {
   last_seen_at: '2026-11-28T08:00:00Z',
   expires_at: '2026-12-12T01:00:00Z',
   locked: false,
+  needs_code: false,
 };
 
 /** ``/api/b/<id>/x`` and ``/ws/b/<id>/x`` as ``/api/x`` and ``/ws/x``, so routes stay short. */
@@ -95,7 +96,7 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
       return Promise.resolve(jsonResponse(200, displaySaved));
     }
     // Cài đặt > Tài khoản và bảo mật (M9 PR9): only this device, and an empty log.
-    if (keys[1] === 'GET /api/auth/sessions') return Promise.resolve(jsonResponse(200, [THIS_DEVICE]));
+    if (keys[1] === 'GET /api/auth/sessions') return Promise.resolve(jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE] }));
     if (keys[1] === 'GET /api/auth/security-log') return Promise.resolve(jsonResponse(200, { entries: [], next_before: null }));
     const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));

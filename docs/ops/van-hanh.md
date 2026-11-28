@@ -53,8 +53,8 @@
 | Việc | Lệnh |
 |---|---|
 | Đổi mật khẩu khi còn nhớ mật khẩu cũ | Web: Cài đặt > Tài khoản và bảo mật > Mật khẩu > Đổi mật khẩu (cần mật khẩu hiện tại và mã 2 lớp; mọi thiết bị khác bị đăng xuất) |
-| Xem và đăng xuất thiết bị | Web: Cài đặt > Tài khoản và bảo mật > Thiết bị đang đăng nhập > Đăng xuất (nhập mã 2 lớp trong hộp xác nhận). Mất ứng dụng xác thực: `eve owner reset-totp` |
-| Xem, tải nhật ký bảo mật (90 ngày) | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật > Tải CSV. Cũ hơn 90 ngày: bảng `audit_events` trong bản sao lưu |
+| Xem và đăng xuất thiết bị | Web: Cài đặt > Tài khoản và bảo mật > Thiết bị đang đăng nhập > Đăng xuất > xác nhận (thiết bị đăng nhập sau máy đang dùng cần thêm mã 2 lớp). Mất ứng dụng xác thực: `eve owner reset-totp`. Tối đa 5 thiết bị cùng lúc (`EVE_SESSION_MAX_PER_USER` trong `.env`); đăng nhập máy thứ 6 thì máy đăng nhập lâu nhất tự bị đăng xuất |
+| Xem, tải nhật ký bảo mật (90 ngày) | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật (trang hiện tối đa 30 sự kiện mới nhất) > Tải CSV để có đủ. Cũ hơn 90 ngày: bảng `audit_events` trong bản sao lưu |
 | Mở khoá tài khoản | `docker compose run --rm eve-server eve owner unlock <user>` |
 | Đổi mật khẩu (đăng xuất mọi phiên) | `docker compose run --rm eve-server eve owner reset-password <user>` |
 | Cấp lại TOTP (mất điện thoại) | `docker compose run --rm eve-server eve owner reset-totp <user>` |

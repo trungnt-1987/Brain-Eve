@@ -368,6 +368,7 @@ class SessionOut(BaseModel):
     last_seen_at: datetime
     expires_at: datetime
     locked: bool
+    needs_code: bool
 
     @classmethod
     def of(cls, view: SessionView) -> SessionOut:
@@ -381,6 +382,7 @@ class SessionOut(BaseModel):
             last_seen_at=view.last_seen_at,
             expires_at=view.expires_at,
             locked=view.locked,
+            needs_code=view.needs_code,
         )
 
 
@@ -391,17 +393,27 @@ class EndedResponse(BaseModel):
 SessionRef = Annotated[str, Path(pattern=r"^[0-9a-f]{24}$")]
 
 
+class SessionsOut(BaseModel):
+    #: Devices signed in at once; one more sign-in ends the one signed in longest ago.
+    limit: int
+    sessions: list[SessionOut]
+
+
 @router.get("/sessions")
-def list_sessions(state: StateDep, info: SessionDep, response: Response) -> list[SessionOut]:
+def list_sessions(state: StateDep, info: SessionDep, response: Response) -> SessionsOut:
     """Every device signed in to this account, this one first."""
     response.headers["Cache-Control"] = "no-store"
-    return [SessionOut.of(v) for v in state.auth.list_sessions(info.user_id, info.session_id)]
+    views = state.auth.list_sessions(info.user_id, info.session_id)
+    return SessionsOut(
+        limit=state.settings.session_max_per_user, sessions=[SessionOut.of(v) for v in views]
+    )
 
 
 class CodeRequest(BaseModel):
-    """A fresh two-factor code, to confirm signing devices out."""
+    """A fresh two-factor code, to confirm signing out a device that signed in after this one.
+    Left out when every device concerned signed in earlier (``needs_code`` in the list)."""
 
-    totp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    totp: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 def _sessions_limit(request: Request, state: AppState) -> str:
@@ -416,8 +428,9 @@ def _sessions_limit(request: Request, state: AppState) -> str:
 def end_session(
     ref: SessionRef, body: CodeRequest, request: Request, state: StateDep, info: SessionDep
 ) -> None:
-    """Sign one other device out, with a fresh two-factor code. The device in use signs out
-    with ``/logout`` instead."""
+    """Sign one other device out; a device that signed in after this one needs a fresh
+    two-factor code (``totp_required`` without one). The device in use signs out with
+    ``/logout`` instead."""
     ip = _sessions_limit(request, state)
     state.auth.end_session(
         info.user_id, info.session_id, ref, body.totp, actor=info.username, ip=ip
@@ -428,7 +441,8 @@ def end_session(
 def end_other_sessions(
     body: CodeRequest, request: Request, state: StateDep, info: SessionDep
 ) -> EndedResponse:
-    """Sign every other device out, with a fresh two-factor code."""
+    """Sign every other device out; a fresh two-factor code is needed when one of them
+    signed in after this one."""
     ip = _sessions_limit(request, state)
     ended = state.auth.end_other_sessions(
         info.user_id, info.session_id, body.totp, actor=info.username, ip=ip

@@ -194,10 +194,19 @@ describe('Thiết bị đang đăng nhập', () => {
     device: { browser: 'Samsung Internet', os: 'Android', kind: 'phone' },
     ip: '10.0.0.7',
     locked: true,
+    needs_code: true, // signed in after this device
+  };
+  const OLD_LAPTOP = {
+    ...THIS_DEVICE,
+    ref: 'eeeeeeeeeeeeeeeeeeeeeeee',
+    current: false,
+    device: { browser: 'Edge', os: 'Windows', kind: 'desktop' },
+    authenticated_at: '2026-11-20T01:00:00Z',
+    needs_code: false,
   };
 
   it('lists every signed-in browser and signs one out with a fresh code', async () => {
-    api.queue('GET /api/auth/sessions', jsonResponse(200, [THIS_DEVICE, PHONE]));
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, PHONE] }));
     api.queue('POST /api/auth/sessions/ffffffffffffffffffffffff/end', jsonResponse(400, { error: { code: 'wrong_code', message: 'x' } }));
     api.queue('POST /api/auth/sessions/ffffffffffffffffffffffff/end', jsonResponse(204, null));
     const user = userEvent.setup();
@@ -209,6 +218,7 @@ describe('Thiết bị đang đăng nhập', () => {
     const here = screen.getByText('Chrome trên Windows').closest('li') as HTMLElement;
     expect(within(here).getByText('Thiết bị này')).toBeInTheDocument();
     expect(within(here).queryByRole('button')).toBeNull();
+    expect(screen.getByText(/Đăng nhập cùng lúc tối đa 5 thiết bị/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đăng xuất Samsung Internet trên Android' }));
     const box = within(phone).getByRole('form', { name: /Đăng xuất Samsung Internet trên Android\?/ });
@@ -231,7 +241,7 @@ describe('Thiết bị đang đăng nhập', () => {
   });
 
   it('asks for a code before signing out every other device', async () => {
-    api.queue('GET /api/auth/sessions', jsonResponse(200, [THIS_DEVICE, PHONE]));
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, PHONE] }));
     api.queue('POST /api/auth/sessions/end-others', jsonResponse(200, { ended: 1 }));
     const user = userEvent.setup();
     render(<DeviceList />);
@@ -241,9 +251,55 @@ describe('Thiết bị đang đăng nhập', () => {
     await user.click(within(box).getByRole('button', { name: 'Huỷ' }));
     expect(screen.queryByRole('form')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
+    expect(screen.getByText(/Có thiết bị đăng nhập sau máy anh đang dùng/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '123456{Enter}');
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 1 thiết bị.');
     const [, init] = calls('POST', '/api/auth/sessions/end-others')[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({ totp: '123456' });
+  });
+
+  it('signs out a device that signed in earlier without a code (Trung 28/11)', async () => {
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, OLD_LAPTOP] }));
+    api.queue('POST /api/auth/sessions/eeeeeeeeeeeeeeeeeeeeeeee/end', jsonResponse(204, null));
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, OLD_LAPTOP] }));
+    api.queue('POST /api/auth/sessions/end-others', jsonResponse(200, { ended: 1 }));
+    const user = userEvent.setup();
+    render(<DeviceList />);
+    const laptop = (await screen.findByText('Edge trên Windows')).closest('li') as HTMLElement;
+    expect(within(laptop).getByText(/^Đăng nhập 20\/11\/2026/)).toBeInTheDocument();
+    await user.click(within(laptop).getByRole('button', { name: 'Đăng xuất Edge trên Windows' }));
+    const box = within(laptop).getByRole('form', { name: 'Đăng xuất Edge trên Windows?' });
+    expect(within(box).queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
+    const yes = within(box).getByRole('button', { name: 'Đăng xuất' });
+    expect(yes).toHaveFocus();
+    await user.click(yes);
+    expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 1 thiết bị.');
+    const [, init] = calls('POST', '/api/auth/sessions/eeeeeeeeeeeeeeeeeeeeeeee/end')[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({});
+
+    await user.click(await screen.findByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
+    expect(screen.queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
+    await user.click(within(screen.getByRole('form')).getByRole('button', { name: 'Đăng xuất' }));
+    await waitFor(() => expect(calls('POST', '/api/auth/sessions/end-others')).toHaveLength(1));
+    const [, others] = calls('POST', '/api/auth/sessions/end-others')[0] ?? [];
+    expect(JSON.parse(String(others?.body))).toEqual({});
+  });
+
+  it('asks for the code when a device signed in meanwhile', async () => {
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, OLD_LAPTOP] }));
+    api.queue('POST /api/auth/sessions/end-others', jsonResponse(400, { error: { code: 'totp_required', message: 'x' } }));
+    api.queue('GET /api/auth/sessions', jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE, OLD_LAPTOP, PHONE] }));
+    api.queue('POST /api/auth/sessions/end-others', jsonResponse(200, { ended: 2 }));
+    const user = userEvent.setup();
+    render(<DeviceList />);
+    await user.click(await screen.findByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
+    await user.click(within(screen.getByRole('form')).getByRole('button', { name: 'Đăng xuất' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vừa có thiết bị đăng nhập sau máy này');
+    expect(await screen.findByText('Samsung Internet trên Android')).toBeInTheDocument();
+    const code = screen.getByLabelText('Mã xác thực 2 lớp (6 số)');
+    await user.type(code, '123456{Enter}');
+    expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 2 thiết bị.');
+    const [, init] = calls('POST', '/api/auth/sessions/end-others')[1] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({ totp: '123456' });
   });
 });
@@ -294,34 +350,54 @@ describe('Nhật ký bảo mật', () => {
     },
   ];
 
-  it('shows each event in words, filters and pages', async () => {
-    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: ENTRIES, next_before: 7 }));
-    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: [], next_before: null }));
+  it('shows each event in two lines and filters', async () => {
+    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: ENTRIES, next_before: null }));
     const user = userEvent.setup();
     render(<SecurityLog />);
     const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
     const rows = within(list).getAllByRole('listitem');
-    expect(within(rows[0] as HTMLElement).getByText('Đổi mật khẩu')).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText('sessions_ended: 2')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('Đổi mật khẩu')).toHaveAttribute('title', 'account.password');
+    expect(rows[0]).toHaveTextContent('Người làm: trung · Từ: 192.168.116.1 · sessions_ended: 2');
     expect(within(rows[1] as HTMLElement).getByText('Bị từ chối')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('Từ: 203.0.113.9')).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent('Người làm: trung · Từ: 203.0.113.9');
     // An action without a label shows its code as it is.
-    expect(within(rows[2] as HTMLElement).getByText('brain.something_new')).toBeInTheDocument();
-    expect(within(rows[2] as HTMLElement).getByText('Bộ não: Brain chính')).toBeInTheDocument();
-    expect(String(calls('GET', '/api/auth/security-log')[0]?.[0])).toBe('/api/auth/security-log?days=90&limit=50');
+    expect(within(rows[2] as HTMLElement).getByText('brain.something_new')).not.toHaveAttribute('title');
+    expect(rows[2]).toHaveTextContent('Bộ não: Brain chính');
+    expect(String(calls('GET', '/api/auth/security-log')[0]?.[0])).toBe('/api/auth/security-log?days=90&limit=30');
+    // Three events: nothing to open, and nothing older to point at.
+    expect(screen.queryByRole('button', { name: /Xem thêm/ })).toBeNull();
+    expect(screen.queryByText(/Muốn xem cũ hơn/)).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Xem thêm' }));
-    await waitFor(() => expect(calls('GET', '/api/auth/security-log')).toHaveLength(2));
-    expect(String(calls('GET', '/api/auth/security-log')[1]?.[0])).toContain('before=7');
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Xem thêm' })).toBeNull());
-
+    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: [], next_before: null }));
     await user.selectOptions(screen.getByLabelText('Loại'), 'account');
     await user.selectOptions(screen.getByLabelText('Kết quả'), 'denied');
     await user.selectOptions(screen.getByLabelText('Khoảng thời gian'), '7');
     expect(await screen.findByText('Không có sự kiện nào khớp bộ lọc.')).toBeInTheDocument();
     expect(String(calls('GET', '/api/auth/security-log').at(-1)?.[0])).toBe(
-      '/api/auth/security-log?days=7&limit=50&category=account&outcome=denied',
+      '/api/auth/security-log?days=7&limit=30&category=account&outcome=denied',
     );
+  });
+
+  it('shows the 10 newest, opens up to 30 and points to the CSV for older ones', async () => {
+    const many = Array.from({ length: 30 }, (_, n) => ({ ...ENTRIES[0], id: 100 - n }));
+    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: many, next_before: 71 }));
+    const user = userEvent.setup();
+    render(<SecurityLog />);
+    const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    const open = screen.getByRole('button', { name: 'Xem thêm 20 sự kiện' });
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Muốn xem cũ hơn/)).toBeNull();
+
+    await user.click(open);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(30);
+    expect(screen.getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Trang này chỉ hiện 30 sự kiện mới nhất. Muốn xem cũ hơn, bấm Tải CSV.')).toBeInTheDocument();
+    // Opening does not ask the server again, and the page never asks for older events.
+    expect(calls('GET', '/api/auth/security-log')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
   });
 
   it('downloads the same rows as a CSV file, and says when it cannot', async () => {

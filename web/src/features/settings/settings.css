@@ -203,18 +203,28 @@
 .log-filters select { min-height: 40px; }
 .log-csv { margin-left: auto; }
 .log-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.log-row { display: flex; gap: 10px; padding: 10px 14px; background: var(--surface); }
+.log-row { display: flex; gap: 10px; padding: 8px 14px; background: var(--surface); }
 .log-row + .log-row { border-top: 1px solid var(--line); }
 .log-icon { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--ok); }
 .log-row.bad .log-icon { color: var(--err); }
-.log-main { display: grid; gap: 2px; min-width: 0; }
-.log-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.log-outcome { font-size: 0.78rem; font-weight: 600; color: var(--ok); }
+/* Two lines: what happened and when, then who, where and the details. On a phone the time
+   moves to the start of the second line so the action name keeps its room. */
+.log-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what time" "meta meta"; gap: 1px 12px; min-width: 0; flex: 1; }
+.log-what { grid-area: what; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.log-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.log-outcome { flex: none; font-size: 0.78rem; font-weight: 600; color: var(--ok); }
 .log-row.bad .log-outcome { color: var(--err); }
-.log-cat { font-size: 0.78rem; color: var(--muted); }
-.log-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 0.82rem; color: var(--muted); }
-.log-details { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
-.log-code { font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); justify-self: start; }
+.log-cat { font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.log-main time { grid-area: time; align-self: baseline; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-meta { grid-area: meta; font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.log-foot .btn-soft svg { width: 16px; height: 16px; }
+.log-foot p { margin: 0; }
+@media (max-width: 560px) {
+  .log-main { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "what what" "time meta"; }
+  .log-cat { display: none; }
+  .log-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* ---- Shortcuts (S6) */
 .key-groups { display: grid; gap: 4px; }

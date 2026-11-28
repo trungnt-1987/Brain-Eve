@@ -31,20 +31,28 @@ export interface SignedInDevice {
   last_seen_at: string;
   expires_at: string;
   locked: boolean;
+  /** Signed in at the same time as this device or later: signing it out needs a code. */
+  needs_code: boolean;
 }
 
-export function listDevices(): Promise<SignedInDevice[]> {
-  return request<SignedInDevice[]>('GET', '/api/auth/sessions');
+export interface DeviceList {
+  /** Devices signed in at once; one more sign-in signs out the one signed in longest ago. */
+  limit: number;
+  sessions: SignedInDevice[];
 }
 
-/** Sign one other device out. Needs a fresh two-factor code, so a stolen session cannot keep
- * signing the owner out. */
-export function signOutDevice(ref: string, totp: string): Promise<void> {
-  return request<undefined>('POST', `/api/auth/sessions/${encodeURIComponent(ref)}/end`, { totp });
+export function listDevices(): Promise<DeviceList> {
+  return request<DeviceList>('GET', '/api/auth/sessions');
 }
 
-export async function signOutOtherDevices(totp: string): Promise<number> {
-  return (await request<{ ended: number }>('POST', '/api/auth/sessions/end-others', { totp })).ended;
+/** Sign one other device out. A device that signed in after this one needs a fresh
+ * two-factor code (Trung 28/11), so a stolen older session cannot keep signing the owner out. */
+export function signOutDevice(ref: string, totp: string | null): Promise<void> {
+  return request<undefined>('POST', `/api/auth/sessions/${encodeURIComponent(ref)}/end`, totp ? { totp } : {});
+}
+
+export async function signOutOtherDevices(totp: string | null): Promise<number> {
+  return (await request<{ ended: number }>('POST', '/api/auth/sessions/end-others', totp ? { totp } : {})).ended;
 }
 
 export type LogCategory = 'login' | 'account' | 'data' | 'settings';
@@ -85,8 +93,11 @@ function logQuery(filter: LogFilter, extra: Record<string, string> = {}): string
   return params.toString();
 }
 
+/** The page shows at most this many events; older ones are in the CSV file. */
+export const LOG_PAGE_MAX = 30;
+
 export function getSecurityLog(filter: LogFilter, before: number | null = null): Promise<LogPage> {
-  const extra: Record<string, string> = { limit: '50' };
+  const extra: Record<string, string> = { limit: String(LOG_PAGE_MAX) };
   if (before !== null) extra.before = String(before);
   return request<LogPage>('GET', `/api/auth/security-log?${logQuery(filter, extra)}`);
 }

@@ -21,11 +21,16 @@
   (`P@ssw0rd`, `Qw3rty`), bỏ dấu (`mậtkhẩu`) và chuỗi lặp từ (`adminadminadmin1`). **Thiết bị đang
   đăng nhập**: mỗi trình duyệt một dòng với tên trình duyệt và hệ điều hành, loại máy, IP, lúc đăng
   nhập, lần dùng gần nhất, nhãn "Thiết bị này" và "Đang khoá"; đăng xuất từng thiết bị hoặc "Đăng
-  xuất mọi thiết bị khác" cần nhập mã 2 lớp mới trong hộp xác nhận (người lấy được một phiên không
-  đăng xuất được chủ; mã sai tính như đăng nhập sai); ghi kiểm toán `account.session_end`,
-  `account.sessions_end_others`. **Nhật ký bảo mật**: 90 ngày gần nhất trên mọi Bộ não, lọc theo
-  thời gian (7, 30, 90 ngày), loại (Đăng nhập, Bảo mật tài khoản, Dữ liệu, Cài đặt và kết nối) và
-  kết quả (Thành công, Bị từ chối), mỗi lần 50 sự kiện kèm "Xem thêm", chỉ xem; **Tải CSV** đúng các
+  xuất mọi thiết bị khác" có hộp xác nhận; thiết bị đăng nhập sau máy đang dùng (lần cuối nhập mật
+  khẩu và mã) cần thêm mã 2 lớp mới (Trung chốt 28/11: người cầm một phiên cũ không đăng xuất được
+  lần đăng nhập mới của chủ; mã sai tính như đăng nhập sai); "Đăng nhập lúc" là lần cuối nhập mật
+  khẩu và mã; ghi kiểm toán `account.session_end`, `account.sessions_end_others`. **Tối đa 5 thiết
+  bị** đăng nhập cùng lúc (Trung 28/11, kể cả thiết bị đang khoá, đổi bằng
+  `EVE_SESSION_MAX_PER_USER`): đăng nhập thêm một thiết bị thì thiết bị có giờ "Đăng nhập lúc" xa
+  nhất tự bị đăng xuất, ghi kiểm toán `account.session_limit`. **Nhật ký bảo mật**: 90 ngày gần nhất
+  trên mọi Bộ não, lọc theo thời gian (7, 30, 90 ngày), loại (Đăng nhập, Bảo mật tài khoản, Dữ liệu,
+  Cài đặt và kết nối) và kết quả (Thành công, Bị từ chối), mỗi sự kiện gọn 2 dòng, hiện 10 sự kiện
+  mới nhất, "Xem thêm" mở tới 30, cũ hơn thì tải CSV (Trung 28/11), chỉ xem; **Tải CSV** đúng các
   dòng đang lọc (UTF-8 có BOM để Excel đọc đúng tiếng Việt, ô bắt đầu bằng `=`, `+`, `-`, `@` được
   thêm dấu `'` để Excel không chạy công thức, tối đa 50.000 dòng), mỗi lần tải ghi kiểm toán
   `audit.export`, có giới hạn số lần tải mỗi phút. Tên đăng nhập không tồn tại chỉ hiện chữ đầu và
@@ -37,8 +42,9 @@
   (đi kèm, giao diện web, máy chủ kèm phiên bản). Không tự hỏi Internet xem có bản mới. Mã commit và
   ngày build lấy từ lúc build ảnh Docker: `EVE_COMMIT=$(git rev-parse --short HEAD) docker compose
   build` (sổ tay vận hành mục 5.2); không truyền thì hiện "Không rõ". API mới: `POST
-  /api/auth/password`, `GET /api/auth/sessions`, `POST /api/auth/sessions/{ref}/end`, `POST
-  /api/auth/sessions/end-others` (hai đường này nhận `{"totp": "123456"}`), `GET
+  /api/auth/password`, `GET /api/auth/sessions` (trả `{limit, sessions}`), `POST
+  /api/auth/sessions/{ref}/end`, `POST /api/auth/sessions/end-others` (hai đường này nhận `{"totp":
+  "123456"}` khi cần mã, mỗi thiết bị trong danh sách có `needs_code`), `GET
   /api/auth/security-log`, `GET /api/auth/security-log.csv`, `GET /api/system/about`. Không có
   migration.
 - **Học thêm có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): nút "Học ngay từ cuộc

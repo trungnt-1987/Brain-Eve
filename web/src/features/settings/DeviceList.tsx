@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Thiết bị đang đăng nhập" (round 12 S4): every signed-in browser with its kind, IP, sign-in
-// time and last use; sign one out, or every other one. Both need a fresh two-factor code, so a
-// stolen session cannot keep signing the owner out (independent review of PR9, M1). The device
-// in use signs out from the account card instead. The server logs each action.
+// time and last use; sign one out, or every other one. A device that signed in after this one
+// needs a fresh two-factor code, so a stolen older session cannot keep signing the owner out
+// (independent review of PR9, M1; Trung's choice 28/11). Older ones go with a plain "yes". The
+// device in use signs out from the account card instead. The server logs each action.
 import { Laptop, LogOut, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +33,7 @@ function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('settings.devices.failed');
   if (err.code === 'wrong_code') return t('settings.devices.wrongCode');
   if (err.code === 'not_found') return t('settings.devices.gone');
+  if (err.code === 'totp_required') return t('settings.devices.codeNow');
   if (err.code === 'account_locked' || err.code === 'rate_limited') {
     return t(`settings.devices.${err.code}`, { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) });
   }
@@ -46,10 +48,13 @@ export function DeviceList() {
   useDisplay(); // dates follow the chosen format and time zone
   const id = useId();
   const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
+  const [limit, setLimit] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [code, setCode] = useState('');
+  // The server asked for a code the list did not expect (a device signed in again meanwhile).
+  const [forceCode, setForceCode] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Each bump asks the server for the list again (after a sign-out, or "Thử lại").
@@ -61,7 +66,8 @@ export function DeviceList() {
     listDevices()
       .then((list) => {
         if (!live) return;
-        setDevices(list);
+        setDevices(list.sessions);
+        setLimit(list.limit);
         setFailed(false);
       })
       .catch(() => live && setFailed(true));
@@ -70,17 +76,26 @@ export function DeviceList() {
     };
   }, [round]);
 
-  // The code box gets the focus when it opens (the owner just asked for it).
+  // The code box (or the confirm button when no code is needed) gets the focus when it opens.
   const codeInput = useRef<HTMLInputElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (pending) codeInput.current?.focus({ preventScroll: true });
-  }, [pending]);
+    if (!pending) return;
+    (codeInput.current ?? confirmButton.current)?.focus({ preventScroll: true });
+  }, [pending, forceCode]);
 
   function ask(next: Pending | null) {
     setPending(next);
     setCode('');
+    setForceCode(false);
     setStatus(null);
   }
+
+  const needsCode =
+    forceCode ||
+    (pending?.kind === 'one'
+      ? pending.device.needs_code
+      : pending?.kind === 'others' && (devices ?? []).some((d) => !d.current && d.needs_code));
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
@@ -89,8 +104,9 @@ export function DeviceList() {
     setStatus(null);
     try {
       let count = 1;
-      if (pending.kind === 'one') await signOutDevice(pending.device.ref, code);
-      else count = await signOutOtherDevices(code);
+      const totp = needsCode ? code : null;
+      if (pending.kind === 'one') await signOutDevice(pending.device.ref, totp);
+      else count = await signOutOtherDevices(totp);
       setStatus({ ok: true, text: t('settings.devices.ended', { count }) });
       setPending(null);
       reload();
@@ -98,6 +114,10 @@ export function DeviceList() {
       setStatus({ ok: false, text: errorText(err, t) });
       if (err instanceof ApiError && err.code === 'not_found') {
         setPending(null);
+        reload();
+      }
+      if (err instanceof ApiError && err.code === 'totp_required') {
+        setForceCode(true);
         reload();
       }
     } finally {
@@ -109,23 +129,34 @@ export function DeviceList() {
   const others = devices?.filter((d) => !d.current).length ?? 0;
   const question =
     pending?.kind === 'one' ? t('settings.devices.confirmOne', { name: pending.name }) : t('settings.devices.confirmOthers');
+  const why = pending?.kind === 'one' ? t('settings.devices.whyCodeOne') : t('settings.devices.whyCodeOthers');
 
   const confirmBox = pending && (
     <form className="dev-confirm" aria-label={question} onSubmit={confirm} noValidate>
       <p>{question}</p>
-      <label>
-        {t('settings.devices.code')}
-        <input
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          value={code}
-          ref={codeInput}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        />
-      </label>
+      {needsCode && (
+        <>
+          <p className="muted">{why}</p>
+          <label>
+            {t('settings.devices.code')}
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              ref={codeInput}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+          </label>
+        </>
+      )}
       <div className="acct-actions">
-        <button type="submit" className="set-danger" disabled={busy || code.length !== 6}>
+        <button
+          type="submit"
+          className="set-danger"
+          ref={needsCode ? undefined : confirmButton}
+          disabled={busy || (needsCode && code.length !== 6)}
+        >
           {t('settings.devices.confirm')}
         </button>
         <button type="button" className="btn-soft" disabled={busy} onClick={() => ask(null)}>
@@ -139,6 +170,7 @@ export function DeviceList() {
     <section className="panel acct-sec dev-sec" aria-labelledby={`${id}-t`}>
       <h2 id={`${id}-t`}>{t('settings.devices.title')}</h2>
       <p className="muted">{t('settings.devices.lead')}</p>
+      {limit !== null && <p className="muted">{t('settings.devices.limit', { count: limit })}</p>}
       {devices === null && !failed && (
         <p className="muted" role="status">
           {t('settings.devices.loading')}
@@ -173,7 +205,7 @@ export function DeviceList() {
                     </span>
                     <span className="dev-meta">
                       {device.ip && <span>{t('settings.devices.ip', { ip: device.ip })}</span>}
-                      <span>{t('settings.devices.signedIn', { when: formatDateTime(device.created_at) })}</span>
+                      <span>{t('settings.devices.signedIn', { when: formatDateTime(device.authenticated_at ?? device.created_at) })}</span>
                       <span>{t('settings.devices.lastSeen', { when: formatDateTime(device.last_seen_at) })}</span>
                     </span>
                   </div>

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, CursorResult, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from eve.auth import devices, passwords, totp
@@ -125,6 +125,16 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+def _signed_in(row: Any) -> datetime:
+    """Last sign-in with password and TOTP (PIN unlocks keep it); old rows lack it."""
+    return cast(datetime, row.authenticated_at or row.created_at)
+
+
+def _signed_in_at() -> ColumnElement[datetime]:
+    """:func:`_signed_in` in SQL."""
+    return func.coalesce(AuthSession.authenticated_at, AuthSession.created_at)
+
+
 def session_ref(session_id: str) -> str:
     """The name the device list gives a session: derived from, never equal to, its id.
 
@@ -200,6 +210,9 @@ class SessionView:
     last_seen_at: datetime
     expires_at: datetime
     locked: bool
+    #: Signed in (password and TOTP) at the same time as this device or later, so signing it
+    #: out from here needs a fresh TOTP code (Trung 28/11, A10). Always false for this device.
+    needs_code: bool
 
 
 PIN_PATTERN = re.compile(r"\d{6}")
@@ -323,10 +336,12 @@ class AuthService:
         token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
         expires = now + self.session_lifetime
+        evicted: list[devices.Device] = []
         with self._db.session() as session:
             claimed = self._claim_step(session, user, step, password, now)
             if claimed:
                 self._purge_user_sessions(session, user.id, now)
+                evicted = self._make_room(session, user.id, now)
                 session.add(
                     AuthSession(
                         id=hash_token(token),
@@ -346,6 +361,18 @@ class AuthService:
             raise AuthenticationError(GENERIC_LOGIN_ERROR)
         self.throttle.success(client)
         self._audit.record("auth.login", "success", actor=name, ip=ip)
+        for device in evicted:
+            self._audit.record(
+                "account.session_limit",
+                "success",
+                actor=name,
+                ip=ip,
+                details={
+                    "browser": device.browser,
+                    "os": device.os,
+                    "limit": self._settings.session_max_per_user,
+                },
+            )
         return LoginResult(token, csrf, user.id, user.username, expires)
 
     @property
@@ -529,6 +556,38 @@ class AuthService:
             )
         ):
             session.delete(row)
+
+    def _make_room(self, session: Session, user_id: int, now: datetime) -> list[devices.Device]:
+        """End the sessions signed in longest ago, so that the sign-in about to be added keeps
+        the user within ``session_max_per_user`` devices (Trung 28/11). Locked sessions count:
+        they still open with the PIN. "Signed in" is the last sign-in with password and TOTP,
+        the time the device list shows; a PIN unlock keeps it, a password unlock renews it.
+
+        Runs after the TOTP step was claimed, which updates the user's row, so two sign-ins of
+        the same user cannot both count the same sessions.
+        """
+        live = session.scalars(
+            select(AuthSession)
+            .where(
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+            .order_by(_signed_in_at().desc(), AuthSession.created_at.desc(), AuthSession.id.desc())
+        ).all()
+        oldest = live[max(self._settings.session_max_per_user - 1, 0) :]
+        if not oldest:
+            return []
+        session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.id.in_([row.id for row in oldest]),
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        return [devices.describe(row.user_agent) for row in oldest]
 
     def lock_after(self, user: User) -> timedelta:
         """Idle time before a session locks: the owner's choice, capped by the server."""
@@ -968,6 +1027,7 @@ class AuthService:
                     AuthSession.expires_at > now,
                 )
             ).all()
+            mine = next((_signed_in(row) for row in rows if row.id == current_id), None)
             views = [
                 SessionView(
                     ref=session_ref(row.id),
@@ -980,6 +1040,7 @@ class AuthService:
                     expires_at=row.expires_at,
                     locked=row.locked_at is not None
                     or now - row.last_seen_at >= self.lock_after(row.user),
+                    needs_code=row.id != current_id and (mine is None or _signed_in(row) >= mine),
                 )
                 for row in rows
             ]
@@ -990,37 +1051,46 @@ class AuthService:
         user_id: int,
         current_id: str,
         ref: str,
-        code: str,
+        code: str | None,
         *,
         actor: str,
         ip: str | None = None,
     ) -> None:
         """Sign one other device out (the device list's Đăng xuất button).
 
-        Needs a fresh TOTP code: without it, someone holding a stolen session could keep
-        signing the owner out of every new sign-in (independent review of PR9, M1).
+        A device signed in (password and TOTP) before this one goes without a code. One signed
+        in at the same time or later needs a fresh TOTP code: otherwise someone holding a
+        stolen session could keep signing the owner out of every new sign-in (independent
+        review of PR9, M1; Trung's choice 28/11). A code given when none is needed is ignored.
         """
         now = utcnow()
         with self._db.session() as session:
-            ids = session.scalars(
-                select(AuthSession.id).where(
+            rows = session.execute(
+                select(AuthSession.id, AuthSession.authenticated_at, AuthSession.created_at).where(
                     AuthSession.user_id == user_id,
                     AuthSession.revoked_at.is_(None),
                     AuthSession.expires_at > now,
                 )
             ).all()
-            found = next((i for i in ids if hmac.compare_digest(session_ref(i), ref)), None)
+            found = next((r for r in rows if hmac.compare_digest(session_ref(r.id), ref)), None)
             if found is None:
                 raise NotFoundError("no such session")
-            if found == current_id:
+            if found.id == current_id:
                 raise CurrentSessionError("this is the session in use; sign out instead")
-        self.confirm_totp(user_id, code, ip=ip)
+            mine = next((r for r in rows if r.id == current_id), None)
+            if mine is None:
+                raise AuthenticationError("session expired")
+        with_code = _signed_in(found) >= _signed_in(mine)
+        if with_code:
+            if code is None:
+                raise TotpRequiredError("that device signed in after this one: confirm with a code")
+            self.confirm_totp(user_id, code, ip=ip)
         with self._db.session() as session:
-            row = session.get(AuthSession, found)
+            row = session.get(AuthSession, found.id)
             agent = row.user_agent if row is not None else None
             result = session.execute(
                 update(AuthSession)
-                .where(AuthSession.id == found, AuthSession.revoked_at.is_(None))
+                .where(AuthSession.id == found.id, AuthSession.revoked_at.is_(None))
                 .values(revoked_at=utcnow())
                 .execution_options(synchronize_session=False)
             )
@@ -1034,28 +1104,65 @@ class AuthService:
             actor=actor,
             target=ref,
             ip=ip,
-            details={"browser": device.browser, "os": device.os},
+            details={"browser": device.browser, "os": device.os, "with_code": with_code},
         )
 
     def end_other_sessions(
-        self, user_id: int, current_id: str, code: str, *, actor: str, ip: str | None = None
+        self,
+        user_id: int,
+        current_id: str,
+        code: str | None,
+        *,
+        actor: str,
+        ip: str | None = None,
     ) -> int:
-        """Sign every other device out, with a fresh TOTP code. Returns how many ended."""
-        self.confirm_totp(user_id, code, ip=ip)
+        """Sign every other device out. Returns how many ended.
+
+        Needs a fresh TOTP code when one of them signed in at the same time as this device or
+        later (see :meth:`end_session`). Without a code only older sessions end, so a sign-in
+        that lands meanwhile is left alone.
+        """
+        now = utcnow()
         with self._db.session() as session:
-            ended = self._revoke_others(session, user_id, current_id, utcnow())
+            rows = session.execute(
+                select(AuthSession.id, AuthSession.authenticated_at, AuthSession.created_at).where(
+                    AuthSession.user_id == user_id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.expires_at > now,
+                )
+            ).all()
+        mine = next((r for r in rows if r.id == current_id), None)
+        if mine is None:
+            raise AuthenticationError("session expired")
+        mine_at = _signed_in(mine)
+        with_code = any(r.id != current_id and _signed_in(r) >= mine_at for r in rows)
+        if with_code:
+            if code is None:
+                raise TotpRequiredError("a device signed in after this one: confirm with a code")
+            self.confirm_totp(user_id, code, ip=ip)
+        with self._db.session() as session:
+            ended = self._revoke_others(
+                session, user_id, current_id, utcnow(), older_than=None if with_code else mine_at
+            )
         self._audit.record(
             "account.sessions_end_others",
             "success",
             actor=actor,
             ip=ip,
-            details={"count": ended},
+            details={"count": ended, "with_code": with_code},
         )
         return ended
 
     @staticmethod
-    def _revoke_others(session: Session, user_id: int, keep_id: str, now: datetime) -> int:
-        result = session.execute(
+    def _revoke_others(
+        session: Session,
+        user_id: int,
+        keep_id: str,
+        now: datetime,
+        *,
+        older_than: datetime | None = None,
+    ) -> int:
+        query = (
             update(AuthSession)
             .where(
                 AuthSession.user_id == user_id,
@@ -1066,6 +1173,9 @@ class AuthService:
             .values(revoked_at=now)
             .execution_options(synchronize_session=False)
         )
+        if older_than is not None:
+            query = query.where(_signed_in_at() < older_than)
+        result = session.execute(query)
         return int(cast("CursorResult[Any]", result).rowcount)
 
     def purge_expired(self) -> int:

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Nhật ký bảo mật" (round 12 S5): the audit trail of the last 90 days, read-only, filtered by
-// kind and result, 50 events at a time, and the same rows as a CSV file. Every value from
-// the log is shown as text (React escapes it); nothing in it is a link.
-import { Download, ShieldCheck, ShieldX } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+// kind and result. Two lines per event; the 10 newest are shown, "Xem thêm" opens up to 30
+// (Trung 28/11) and anything older is in the CSV file. Every value from the log is shown as
+// text (React escapes it); nothing in it is a link.
+import { ChevronDown, ChevronUp, Download, ShieldCheck, ShieldX } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../../ui/datetime';
@@ -14,12 +15,16 @@ import {
   getSecurityLog,
   LOG_CATEGORIES,
   LOG_DAYS,
+  LOG_PAGE_MAX,
   type LogCategory,
   type LogEntry,
   type LogFilter,
   type LogOutcome,
 } from './settingsApi';
 import './i18n';
+
+/** Events shown before "Xem thêm". */
+const LOG_FIRST = 10;
 
 /** Short "key: value" text of an event's details (already redacted by the server). */
 function detailText(details: Record<string, unknown> | null): string {
@@ -37,9 +42,9 @@ export function SecurityLog() {
   const id = useId();
   const [filter, setFilter] = useState<LogFilter>({ days: 90, category: null, outcome: null });
   const [entries, setEntries] = useState<LogEntry[] | null>(null);
-  const [next, setNext] = useState<number | null>(null);
+  const [older, setOlder] = useState(false);
+  const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [csvFailed, setCsvFailed] = useState(false);
   const asked = useRef(0);
 
@@ -48,8 +53,8 @@ export function SecurityLog() {
     getSecurityLog(filter)
       .then((page) => {
         if (ticket !== asked.current) return; // a newer filter is on its way
-        setEntries(page.entries);
-        setNext(page.next_before);
+        setEntries(page.entries.slice(0, LOG_PAGE_MAX));
+        setOlder(page.next_before !== null);
       })
       .catch(() => {
         if (ticket === asked.current) setFailed(true);
@@ -59,25 +64,10 @@ export function SecurityLog() {
   /** A new filter starts the list again from the newest event. */
   function choose(wanted: LogFilter) {
     setEntries(null);
-    setNext(null);
+    setOlder(false);
+    setOpen(false);
     setFailed(false);
     setFilter(wanted);
-  }
-
-  async function more() {
-    if (next === null) return;
-    const ticket = asked.current;
-    setLoadingMore(true);
-    try {
-      const page = await getSecurityLog(filter, next);
-      if (ticket !== asked.current) return;
-      setEntries((old) => [...(old ?? []), ...page.entries]);
-      setNext(page.next_before);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoadingMore(false);
-    }
   }
 
   async function csv() {
@@ -93,6 +83,9 @@ export function SecurityLog() {
     const key = `settings.log.actions.${action.replace(/\./g, '_')}`;
     return i18n.exists(key) ? t(key) : action;
   };
+
+  const shown = entries ? (open ? entries : entries.slice(0, LOG_FIRST)) : [];
+  const listId = `${id}-list`;
 
   return (
     <section className="panel acct-sec log-sec" aria-labelledby={`${id}-t`}>
@@ -156,50 +149,62 @@ export function SecurityLog() {
       )}
       {entries && entries.length === 0 && <p className="muted">{t('settings.log.empty')}</p>}
       {entries && entries.length > 0 && (
-        <ol className="log-list" aria-label={t('settings.log.title')}>
-          {entries.map((entry) => {
+        <ol id={listId} className="log-list" aria-label={t('settings.log.title')}>
+          {shown.map((entry) => {
             const Icon = entry.ok ? ShieldCheck : ShieldX;
-            const details = detailText(entry.details);
+            const who = entry.actor ?? entry.target;
+            const where = entry.brain_id ? (entry.brain ?? entry.brain_id) : null;
+            // [label, value]; on a phone the labels are only read out, so the values fit.
+            const facts = (
+              [
+                [t('settings.log.who'), who],
+                [t('settings.log.where'), entry.ip],
+                [t('settings.log.brain'), where],
+                ['', detailText(entry.details)],
+              ] as const
+            ).filter((fact): fact is readonly [string, string] => Boolean(fact[1]));
+            const factText = facts.map(([key, value]) => (key ? `${key}: ${value}` : value)).join(' · ');
+            const name = label(entry.action);
             return (
               <li key={entry.id} className={entry.ok ? 'log-row' : 'log-row bad'}>
                 <Icon className="log-icon" aria-hidden="true" />
                 <div className="log-main">
                   <span className="log-what">
-                    <b>{label(entry.action)}</b>
+                    <b title={name !== entry.action ? entry.action : undefined}>{name}</b>
                     <span className="log-outcome">{t(`settings.log.outcome.${entry.ok ? 'ok' : 'denied'}`)}</span>
                     <span className="log-cat">{t(`settings.log.category.${entry.category}`)}</span>
                   </span>
-                  <span className="log-meta">
-                    <time dateTime={entry.ts}>{formatDateTime(entry.ts)}</time>
-                    {(entry.actor ?? entry.target) && (
-                      <span>
-                        {t('settings.log.who')}: {entry.actor ?? entry.target}
-                      </span>
-                    )}
-                    {entry.ip && (
-                      <span>
-                        {t('settings.log.where')}: {entry.ip}
-                      </span>
-                    )}
-                    {entry.brain_id && (
-                      <span>
-                        {t('settings.log.brain')}: {entry.brain ?? entry.brain_id}
-                      </span>
-                    )}
-                  </span>
-                  {details && <span className="log-details">{details}</span>}
-                  {entry.action !== label(entry.action) && <code className="log-code">{entry.action}</code>}
+                  <time dateTime={entry.ts}>{formatDateTime(entry.ts)}</time>
+                  {facts.length > 0 && (
+                    <span className="log-meta" title={factText}>
+                      {facts.map(([key, value], n) => (
+                        <Fragment key={n}>
+                          {n > 0 && ' · '}
+                          {key && <span className="log-k">{key}: </span>}
+                          {value}
+                        </Fragment>
+                      ))}
+                    </span>
+                  )}
                 </div>
               </li>
             );
           })}
         </ol>
       )}
-      {next !== null && entries && (
-        <div className="acct-actions">
-          <button type="button" className="btn-soft" disabled={loadingMore} onClick={() => void more()}>
-            {t('settings.log.more')}
+      {entries && entries.length > LOG_FIRST && (
+        <div className="log-foot">
+          <button
+            type="button"
+            className="btn-soft"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+            {open ? t('settings.log.less') : t('settings.log.moreN', { count: entries.length - LOG_FIRST })}
           </button>
+          {open && older && <p className="muted">{t('settings.log.older', { count: LOG_PAGE_MAX })}</p>}
         </div>
       )}
     </section>
