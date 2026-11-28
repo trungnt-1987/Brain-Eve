@@ -4,15 +4,13 @@
 // right, in two groups. Colour mode, its schedule and the font size stay in this browser;
 // palette, language, date format, clock and time zone are saved on the server for every
 // device. Each row says which, and shows "Saved" or the error after a change (D1).
-// Settings › Thông báo (M9 PR8a) follows, from features/notify. Other blocks of Settings and
-// the page frame come with PR9 (thread M9.1).
+// Since M9 PR9 it is one section of the Settings frame (SettingsPage), at /settings/display.
 import { Clock, Monitor, Moon, Sun } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { DateFormat, Palette } from '../api';
-import { NotifySettings } from '../features/notify/NotifySettings';
-import { LANGUAGES, type Language } from '../i18n';
+import type { DateFormat, Palette } from '../../api';
+import { LANGUAGES, type Language } from '../../i18n';
 import {
   COMMON_ZONES,
   DATE_FORMATS,
@@ -23,12 +21,10 @@ import {
   knownZones,
   offsetLabel,
   usableZone,
-} from '../ui/datetime';
-import { changeDisplay, PALETTES, useDisplay } from '../ui/display';
-import { FONT_SIZES, type FontSize, type Theme, THEMES, useFontSize, useSchedule, useTheme } from '../ui/theme';
-import './settings.css';
-
-type Status = { ok: boolean; text: string } | null;
+} from '../../ui/datetime';
+import { changeDisplay, PALETTES, useDisplay } from '../../ui/display';
+import { FONT_SIZES, type FontSize, type Theme, THEMES, useFontSize, useSchedule, useTheme } from '../../ui/theme';
+import { Row, Segmented, type Status, useRowStatus } from './parts';
 
 const LANGUAGE_NAMES: Record<Language, string> = { vi: 'Tiếng Việt', en: 'English' };
 const THEME_ICONS: Record<Theme, ReactNode> = {
@@ -38,94 +34,10 @@ const THEME_ICONS: Record<Theme, ReactNode> = {
   schedule: <Clock aria-hidden="true" />,
 };
 
-/** "Saved" for a moment after a change, or the error until the next change. */
-function useRowStatus(): [Status, (status: Status) => void] {
-  const [status, setStatus] = useState<Status>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const show = (next: Status) => {
-    window.clearTimeout(timer.current);
-    setStatus(next);
-    if (next?.ok) timer.current = window.setTimeout(() => setStatus(null), 2000);
-  };
-  return [status, show];
-}
-
-function Row({
-  label,
-  hint,
-  where,
-  status,
-  children,
-  labelId,
-  extra,
-}: {
-  label: string;
-  hint?: ReactNode;
-  where: 'browser' | 'server';
-  status: Status;
-  children: ReactNode;
-  labelId: string;
-  extra?: ReactNode;
-}) {
+export function DisplaySection() {
   const { t } = useTranslation();
   return (
-    <div className="set-row">
-      <div className="set-label">
-        <span className="set-name">
-          <span id={labelId}>{label}</span>
-          <span className={`set-where set-where-${where}`}>{t(`settings.where.${where}`)}</span>
-        </span>
-        {hint && <span className="set-hint">{hint}</span>}
-      </div>
-      <div className="set-control">
-        {children}
-        <span className={status && !status.ok ? 'set-status bad' : 'set-status'} role="status">
-          {status?.text ?? ''}
-        </span>
-      </div>
-      {extra}
-    </div>
-  );
-}
-
-/** Native radios drawn as one joined button bar: arrow keys and screen readers just work. */
-function Segmented<T extends string>({
-  name,
-  labelId,
-  value,
-  options,
-  onChange,
-}: {
-  name: string;
-  labelId: string;
-  value: T;
-  options: { value: T; label: string; icon?: ReactNode }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="seg" role="radiogroup" aria-labelledby={labelId}>
-      {options.map((o) => (
-        <label key={o.value} className={o.value === value ? 'seg-item on' : 'seg-item'}>
-          <input
-            type="radio"
-            name={name}
-            value={o.value}
-            checked={o.value === value}
-            onChange={() => onChange(o.value)}
-          />
-          {o.icon}
-          <span>{o.label}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-export function SettingsPage() {
-  const { t } = useTranslation();
-  return (
-    <div className="page">
+    <>
       <section className="panel set-display" aria-labelledby="set-display">
         <h2 className="page-title" id="set-display">
           {t('settings.display')}
@@ -144,8 +56,7 @@ export function SettingsPage() {
           <ZoneRow />
         </div>
       </section>
-      <NotifySettings />
-    </div>
+    </>
   );
 }
 

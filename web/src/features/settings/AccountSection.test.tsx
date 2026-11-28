@@ -4,11 +4,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import '../i18n';
-import { setCsrfToken } from '../api';
-import i18n from '../i18n';
-import { jsonResponse, routedFetch, SESSION } from '../test-utils';
-import { AccountPage } from './AccountPage';
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { jsonResponse, routedFetch, SESSION } from '../../test-utils';
+import { AccountSection } from './AccountSection';
 
 let fetchMock: ReturnType<typeof routedFetch>;
 const onSessionChange = vi.fn();
@@ -32,10 +32,10 @@ afterEach(() => {
 });
 
 function renderPage(session = SESSION) {
-  return render(<AccountPage session={session} onSignOut={vi.fn()} onLock={vi.fn()} onSessionChange={onSessionChange} />);
+  return render(<AccountSection session={session} onSignOut={vi.fn()} onLock={vi.fn()} onSessionChange={onSessionChange} />);
 }
 
-describe('AccountPage', () => {
+describe('AccountSection', () => {
   it('saves the auto-lock time on the server', async () => {
     const user = userEvent.setup();
     renderPage();

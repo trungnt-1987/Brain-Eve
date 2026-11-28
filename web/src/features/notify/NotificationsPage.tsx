@@ -233,7 +233,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
         <span className={`status ${stream === 'live' ? 'status-open' : ''}`}>
           {stream === 'live' ? t('notify.page.live') : t('notify.page.offline')}
         </span>
-        <Link to="/settings#notify" className="icon-btn" aria-label={t('notify.page.settings')} title={t('notify.page.settings')}>
+        <Link to="/settings/notify" className="icon-btn" aria-label={t('notify.page.settings')} title={t('notify.page.settings')}>
           <Settings aria-hidden="true" />
         </Link>
       </div>

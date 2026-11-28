@@ -52,6 +52,19 @@ export const DISPLAY_DEFAULTS = {
   server_timezone: 'Asia/Ho_Chi_Minh',
 };
 
+/** The browser in use, as GET /api/auth/sessions lists it. */
+export const THIS_DEVICE = {
+  ref: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+  current: true,
+  device: { browser: 'Chrome', os: 'Windows', kind: 'desktop' },
+  ip: '192.168.116.1',
+  created_at: '2026-11-28T01:00:00Z',
+  authenticated_at: '2026-11-28T01:00:00Z',
+  last_seen_at: '2026-11-28T08:00:00Z',
+  expires_at: '2026-12-12T01:00:00Z',
+  locked: false,
+};
+
 /** ``/api/b/<id>/x`` and ``/ws/b/<id>/x`` as ``/api/x`` and ``/ws/x``, so routes stay short. */
 export function withoutBrainPrefix(url: string): string {
   return url.replace(/^\/(api|ws)\/b\/[a-z0-9]{8}(?=\/|\?|$)/, '/$1');
@@ -81,6 +94,9 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
       displaySaved = { ...displaySaved, ...sent };
       return Promise.resolve(jsonResponse(200, displaySaved));
     }
+    // Cài đặt > Tài khoản và bảo mật (M9 PR9): only this device, and an empty log.
+    if (keys[1] === 'GET /api/auth/sessions') return Promise.resolve(jsonResponse(200, [THIS_DEVICE]));
+    if (keys[1] === 'GET /api/auth/security-log') return Promise.resolve(jsonResponse(200, { entries: [], next_before: null }));
     const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
   });

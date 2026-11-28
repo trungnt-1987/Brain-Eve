@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Calls of Cài đặt > Tài khoản và bảo mật and Giới thiệu (M9 PR9, round 12 S3 to S7).
+import { ApiError, brainPath, request, setCsrfToken, type SessionInfo } from '../../api';
+
+export interface PasswordResult extends SessionInfo {
+  sessions_ended: number;
+}
+
+/** Change the password. The server signs every other device out and gives this one a new
+ * cookie value and CSRF token, which the next requests use. */
+export async function changePassword(current: string, next: string, totp: string): Promise<PasswordResult> {
+  const result = await request<PasswordResult>('POST', '/api/auth/password', {
+    current_password: current,
+    new_password: next,
+    totp,
+  });
+  setCsrfToken(result.csrf_token);
+  return result;
+}
+
+export type DeviceKind = 'phone' | 'tablet' | 'desktop' | 'unknown';
+
+export interface SignedInDevice {
+  ref: string;
+  current: boolean;
+  device: { browser: string | null; os: string | null; kind: DeviceKind };
+  ip: string | null;
+  created_at: string;
+  authenticated_at: string | null;
+  last_seen_at: string;
+  expires_at: string;
+  locked: boolean;
+}
+
+export function listDevices(): Promise<SignedInDevice[]> {
+  return request<SignedInDevice[]>('GET', '/api/auth/sessions');
+}
+
+/** Sign one other device out. Needs a fresh two-factor code, so a stolen session cannot keep
+ * signing the owner out. */
+export function signOutDevice(ref: string, totp: string): Promise<void> {
+  return request<undefined>('POST', `/api/auth/sessions/${encodeURIComponent(ref)}/end`, { totp });
+}
+
+export async function signOutOtherDevices(totp: string): Promise<number> {
+  return (await request<{ ended: number }>('POST', '/api/auth/sessions/end-others', { totp })).ended;
+}
+
+export type LogCategory = 'login' | 'account' | 'data' | 'settings';
+export type LogOutcome = 'ok' | 'denied';
+export const LOG_CATEGORIES: readonly LogCategory[] = ['login', 'account', 'data', 'settings'];
+export const LOG_DAYS = [7, 30, 90] as const;
+
+export interface LogEntry {
+  id: number;
+  ts: string;
+  action: string;
+  category: LogCategory;
+  outcome: string;
+  ok: boolean;
+  actor: string | null;
+  target: string | null;
+  ip: string | null;
+  brain_id: string | null;
+  brain: string | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface LogPage {
+  entries: LogEntry[];
+  next_before: number | null;
+}
+
+export interface LogFilter {
+  days: number;
+  category: LogCategory | null;
+  outcome: LogOutcome | null;
+}
+
+function logQuery(filter: LogFilter, extra: Record<string, string> = {}): string {
+  const params = new URLSearchParams({ days: String(filter.days), ...extra });
+  if (filter.category) params.set('category', filter.category);
+  if (filter.outcome) params.set('outcome', filter.outcome);
+  return params.toString();
+}
+
+export function getSecurityLog(filter: LogFilter, before: number | null = null): Promise<LogPage> {
+  const extra: Record<string, string> = { limit: '50' };
+  if (before !== null) extra.before = String(before);
+  return request<LogPage>('GET', `/api/auth/security-log?${logQuery(filter, extra)}`);
+}
+
+/** Fetch the CSV and hand it to the browser as a file (a plain link would let download
+ * managers grab the address without the session cookie). */
+export async function downloadSecurityLog(filter: LogFilter): Promise<void> {
+  const response = await fetch(brainPath(`/api/auth/security-log.csv?${logQuery(filter)}`), {
+    credentials: 'same-origin',
+    headers: { Accept: 'text/csv' },
+  });
+  if (!response.ok) throw new ApiError(response.status, 'http_error', response.statusText, null);
+  const blob = await response.blob();
+  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'eve-nhat-ky-bao-mat.csv';
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface AboutInfo {
+  version: string;
+  commit: string | null;
+  built_at: string | null;
+  python: string;
+  server_timezone: string;
+  core_revision: string | null;
+  brains: { id: string; label: string; revision: string | null }[];
+  packages: { name: string; version: string; license: string | null }[];
+}
+
+export function getAbout(): Promise<AboutInfo> {
+  return request<AboutInfo>('GET', '/api/system/about');
+}

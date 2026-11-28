@@ -164,7 +164,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current }: Props) {
               {t('notify.bell.readAll')}
             </button>
             <Link
-              to="/settings#notify"
+              to="/settings/notify"
               className="icon-btn"
               aria-label={t('notify.bell.settings')}
               title={t('notify.bell.settings')}

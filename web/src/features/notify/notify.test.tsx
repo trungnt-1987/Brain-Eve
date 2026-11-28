@@ -195,7 +195,7 @@ describe('the bell (T1, T7)', () => {
     inApp(<BellMenu unread={0} liveVersion={0} onChanged={vi.fn()} current={false} />);
     await user.click(screen.getByRole('button', { name: 'Thông báo' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Cài đặt thông báo' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/settings#notify');
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings/notify');
     await user.click(screen.getByRole('button', { name: 'Thông báo' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Mở trang Thông báo' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/notifications');

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,7 +79,8 @@ describe('App', () => {
       totp: '123456',
     });
 
-    await user.click(screen.getByRole('link', { name: 'Tài khoản' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name: 'Cài đặt' }));
+    await user.click(screen.getByRole('link', { name: /Tài khoản và bảo mật/ }));
     await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, type Page, test } from '@playwright/test';
 
-import { expectAccessibleBasics, goTo, openEnglish } from './helpers';
+import { expectAccessibleBasics, goTo, goToSettings, openEnglish } from './helpers';
 
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -15,9 +15,18 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const screen of ['Tasks', 'Webhooks', 'Chat', 'Second Brain', 'Self-learning', 'Projects', 'Account']) {
+  for (const screen of ['Tasks', 'Webhooks', 'Chat', 'Second Brain', 'Self-learning', 'Projects']) {
     await goTo(page, screen);
     await noHorizontalScroll(page);
+  }
+  // Settings lists its sections first on a phone, then shows one with a way back (PR9, S1).
+  for (const section of ['Display', 'Account and security', 'Keyboard shortcuts', 'About']) {
+    await goToSettings(page, section);
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeHidden();
+    await noHorizontalScroll(page);
+    await expectAccessibleBasics(page);
+    await page.getByRole('link', { name: 'Settings', exact: true }).last().click();
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
   }
   // The bell box covers the phone screen (round 11, T1); the full page is one link away.
   await page.getByRole('banner').getByRole('button', { name: /^Notifications/ }).click();
@@ -28,7 +37,7 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await expectAccessibleBasics(page);
   await box.getByRole('link', { name: 'Open the Notifications page' }).click();
   await noHorizontalScroll(page);
-  await goTo(page, 'Settings');
+  await goToSettings(page, 'Notifications');
   await expect(page.getByRole('switch', { name: 'Phone for Job results' })).toBeVisible();
   await noHorizontalScroll(page);
 });

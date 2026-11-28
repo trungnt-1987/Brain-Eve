@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Account, under System in the sidebar: who is signed in, auto-lock time and the quick-unlock
-// PIN (M9 PR2), and sign-out. Both settings live on the server, so every device follows them
-// (decision round 2: one PIN for all devices). Password change and devices come later.
+// Cài đặt > Tài khoản và bảo mật (M9 PR9, round 12 S2: the old Account page moved here):
+// who is signed in, the password (S3), auto-lock time and the quick-unlock PIN (M9 PR2),
+// the signed-in devices (S4) and the security log (S5). The lock time and the PIN live on
+// the server, so every device follows them (decision round 2: one PIN for all devices).
 import { KeyRound, Lock, LogOut } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../api';
+import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
+import { DeviceList } from './DeviceList';
+import { PasswordForm } from './PasswordForm';
+import { SecurityLog } from './SecurityLog';
+import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
 
@@ -23,11 +28,12 @@ function errorKey(err: unknown): string {
   return ['weak_pin', 'wrong_code', 'account_locked', 'rate_limited'].includes(err.code) ? err.code : 'generic';
 }
 
-export function AccountPage({ session, onSignOut, onLock, onSessionChange }: Props) {
+export function AccountSection({ session, onSignOut, onLock, onSessionChange }: Props) {
   const { t } = useTranslation();
   const role = t(`shell.role.${session.role === 'owner' ? 'owner' : 'other'}`);
   return (
-    <div className="page">
+    <>
+      <h2 className="visually-hidden">{t('settings.sections.account')}</h2>
       <section className="panel" aria-labelledby="acct-who">
         <div className="acct-card">
           <span className="acct-avatar" aria-hidden="true">
@@ -47,10 +53,12 @@ export function AccountPage({ session, onSignOut, onLock, onSessionChange }: Pro
           </button>
         </div>
       </section>
+      <PasswordForm username={session.username} />
       <LockTime session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
-      <p className="muted">{t('account.later')}</p>
-    </div>
+      <DeviceList />
+      <SecurityLog />
+    </>
   );
 }
 
