@@ -27,9 +27,11 @@ forbid: [memory/learned/old-note.md]
 from __future__ import annotations
 
 import difflib
+import logging
 import shutil
 import tempfile
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -50,12 +52,24 @@ from eve.learning.runtime import ContextRuntime
 from eve.learning.safety import injection_findings, secret_findings
 from eve.security.audit import AuditLog
 
+logger = logging.getLogger("eve.learning.sandbox")
+
 ALLOWED_FOLDERS = ("memory", "skills", "agents", "workflows")
 EVAL_FOLDER = "evals"
 MAX_PROPOSAL_BYTES = 64_000
 OPEN_STATES = ("draft", "passed", "failed")
 #: ``created_by`` of proposals that Level 1 learning makes on its own.
 LEARNING_ACTOR = "eve-learning"
+
+
+def _diff_lines(text: str) -> list[str]:
+    """Lines for the diff, each ending in a newline. difflib glues a last line without one
+    to the next line of the diff, so "-b" and "+b changed" would show as one removed line
+    and the approve dialog would count wrong (M9 PR8b security review)."""
+    lines = [line + "\n" for line in text.split("\n")]
+    if text == "" or text.endswith("\n"):
+        lines.pop()
+    return lines
 
 
 class ProposalError(EveError):
@@ -187,6 +201,8 @@ class ImprovementService:
         self.evidence = evidence
         self._audit = audit
         self._harness_root = harness_root
+        #: Tells the owner a learned instruction waits for approval (round 11, H8; AppState).
+        self.on_proposed: Callable[[ProposalView], object] | None = None
 
     # ------------------------------------------------------------------ helpers
     def _current_text(self, path: str) -> str | None:
@@ -200,8 +216,8 @@ class ImprovementService:
         proposed = row.proposed_text if row.action == "write" else None
         diff = "".join(
             difflib.unified_diff(
-                (current or "").splitlines(keepends=True),
-                (proposed or "").splitlines(keepends=True),
+                _diff_lines(current or ""),
+                _diff_lines(proposed or ""),
                 fromfile=f"a/{row.target_path}",
                 tofile=f"b/{row.target_path}",
             )
@@ -330,6 +346,12 @@ class ImprovementService:
             },
             actor=LEARNING_ACTOR,
         )
+        if self.on_proposed is not None:
+            try:
+                self.on_proposed(view)
+            except Exception:
+                # The proposal is saved; a notice that cannot go out must not lose it.
+                logger.warning("proposal notice not sent", exc_info=True)
         return view.id
 
     def list(self, *, status: str | None = None, limit: int = 100) -> list[ProposalView]:

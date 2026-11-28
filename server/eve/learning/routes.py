@@ -12,10 +12,11 @@ from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.learning import harness
+from eve.learning.service import CONFIDENCE_RANGE, IDLE_RANGE, PER_RUN_RANGE
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
@@ -27,6 +28,20 @@ class MemoryEdit(BaseModel):
 
     body: str = Field(min_length=1, max_length=4000)
     base_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class SettingsIn(BaseModel):
+    """A change in the Hoạt động tab (H6): only the fields it names; a number sent as
+    ``null`` goes back to the server default."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    paused: bool | None = None
+    idle_minutes: int | None = Field(default=None, ge=IDLE_RANGE[0], le=IDLE_RANGE[1])
+    min_confidence: float | None = Field(
+        default=None, ge=CONFIDENCE_RANGE[0], le=CONFIDENCE_RANGE[1]
+    )
+    max_per_run: int | None = Field(default=None, ge=PER_RUN_RANGE[0], le=PER_RUN_RANGE[1])
 
 
 class ProposalIn(BaseModel):
@@ -53,10 +68,37 @@ def status(state: StateDep, _: SessionDep) -> dict[str, Any]:
     return info
 
 
+@router.get("/settings")
+def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The pause switch and the three numbers this Brain uses, with the server defaults."""
+    return asdict(state.learning.prefs())
+
+
+@router.patch("/settings")
+def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
+    change = {name: getattr(body, name) for name in body.model_fields_set}
+    if change.get("paused") is None:
+        change.pop("paused", None)  # the switch has no default to go back to
+    return asdict(state.learning.update_prefs(change, actor=info.username))
+
+
 @router.get("/memories")
-def memories(state: StateDep, _: SessionDep, include_removed: bool = False) -> list[dict[str, Any]]:
-    """Memories Eve extracted, newest first."""
-    return [asdict(m) for m in state.learning.memories(include_removed=include_removed)]
+def memories(
+    state: StateDep,
+    info: SessionDep,
+    include_removed: bool = False,
+    conversation_id: Annotated[str | None, Query(max_length=32)] = None,
+) -> list[dict[str, Any]]:
+    """Memories Eve extracted, newest first; ``conversation_id`` keeps one chat's (H7)."""
+    if conversation_id is not None:
+        state.chat.get(info.user_id, conversation_id)  # 404 unless it is the caller's
+    return [
+        asdict(m)
+        for m in state.learning.memories(
+            include_removed=include_removed, conversation_id=conversation_id
+        )
+    ]
 
 
 @router.get("/memories/{memory_id}")

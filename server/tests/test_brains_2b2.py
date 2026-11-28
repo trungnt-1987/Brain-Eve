@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from eve.auth import totp
@@ -273,6 +274,14 @@ def test_full_export_is_sealed_and_imports_switched_off(
                          timezone="UTC", action="notify", payload="{}", enabled=True)
         )  # fmt: skip
         session.add(InboxItem(kind="system", title="Tin thật", untrusted=False))
+        # Learning numbers no API would take; the pause switch is the owner's (PR8b review).
+        session.execute(
+            sa.text(
+                "INSERT INTO learning_settings (id, paused, idle_minutes, min_confidence,"
+                " max_per_run, digest_on, updated_by) VALUES (1, 'có', 'x', -1, 1000000,"
+                " 'hôm nay', 'ai đó')"
+            )
+        )
 
     full = f"/api/brains/{src}/export"
     assert err(api.post(full, json={"kind": "full", "password": PASSWORD})) == "totp_required"
@@ -319,6 +328,11 @@ def test_full_export_is_sealed_and_imports_switched_off(
     with copy.db.session() as session:
         assert session.get(PluginState, "hello").enabled is False  # type: ignore[union-attr]
         assert session.query(ToolSetting).count() == 0
+        learning = session.execute(sa.text("SELECT * FROM learning_settings")).mappings().all()
+        assert [dict(r) for r in learning] == [
+            {"id": 1, "paused": 1, "idle_minutes": None, "min_confidence": None,
+             "max_per_run": None, "digest_on": None, "updated_at": None, "updated_by": None}
+        ]  # fmt: skip
         assert all(not j.enabled for j in session.query(ScheduledJob))
         items = session.query(InboxItem).all()
         assert all(i.untrusted for i in items if i.title == "Tin thật")
