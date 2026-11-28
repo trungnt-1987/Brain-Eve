@@ -22,7 +22,7 @@
 .ov-hello { min-width: 0; }
 .ov-hello h2 { margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
 .ov-hello p { margin: 0; font-size: 0.85rem; }
-.ov-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.ov-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
 .ov-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 0.9rem; }
 .ov-primary svg { width: 16px; height: 16px; flex: none; }
@@ -49,18 +49,28 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-strip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ov-editbar { display: grid; gap: 8px; }
-.ov-editbar p { margin: 0; }
-.ov-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+.ov-editbar p { margin: 0; font-size: 0.85rem; }
+.ov-show { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; }
+.ov-show legend { float: left; margin-right: 6px; font-size: 0.85rem; font-weight: 600; }
+.ov-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.ov-toggle:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
+.ov-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
 .ov-save-error { margin: 0; color: var(--err); font-size: 0.88rem; }
 
-.ov-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.ov-card { padding: 0; overflow: hidden; min-width: 0; display: flex; flex-direction: column; }
-.ov-card.span-4 { grid-column: span 4; }
-.ov-card.span-5 { grid-column: span 5; }
-.ov-card.span-6 { grid-column: span 6; }
-.ov-card.span-7 { grid-column: span 7; }
-.ov-card.span-8 { grid-column: span 8; }
-.ov-card.span-12 { grid-column: span 12; }
+.ov-grid { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.ov-card { position: relative; z-index: 1; padding: 0; overflow: hidden; min-width: 0; display: flex; flex-direction: column; grid-column: span var(--span, 6); }
+.ov-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .ov-card-head {
   display: flex;
   align-items: center;
@@ -82,7 +92,7 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
    there is not, the rows share what is left and a long card scrolls inside itself. */
 .ov-grid.fit { grid-auto-rows: minmax(0, max-content); align-content: start; align-items: stretch; }
 .ov-grid.fit .ov-card { min-height: 0; }
-.ov-grid.fit .ov-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
 .ov-body > p { margin: 0; }
 .ov-card.alarm { border-color: var(--err); box-shadow: 0 0 0 1px var(--err), var(--shadow); }
 .ov-card.alarm .ov-card-head { background: var(--err-soft); }
@@ -91,6 +101,75 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-grid.editing .ov-card { outline: 2px dashed var(--line); outline-offset: 3px; }
 .ov-grid.editing .ov-card-head { cursor: grab; background: var(--surface-2); }
 .ov-card.dragging { opacity: 0.4; }
+
+/* Edit mode guides: the 12 columns, a faint line every 20 px, and where the window ends. */
+.ov-guide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100%;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  pointer-events: none;
+}
+/* The column and 20 px marks show while a card is being resized, above the cards. */
+.ov-grid.resizing .ov-guide {
+  z-index: 2;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 19px, color-mix(in srgb, var(--brand) 22%, transparent) 19px 20px);
+}
+.ov-guide > span { border-radius: 4px; }
+.ov-grid.resizing .ov-guide > span { background: color-mix(in srgb, var(--brand) 8%, transparent); outline: 1px dashed color-mix(in srgb, var(--brand) 45%, transparent); }
+.ov-screen-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--warn); }
+.ov-screen-line span {
+  position: absolute;
+  right: 0;
+  top: -22px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ov-size {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.ov-card.resizing .ov-size { color: var(--brand-strong); border-color: var(--brand); }
+.ov-card.resizing { outline-color: var(--brand) !important; }
+.ov-resize {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--brand);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.ov-resize svg { width: 16px; height: 16px; }
+.ov-resize:hover,
+.ov-resize:focus-visible { border-color: var(--brand); background: var(--brand-soft); }
+.ov-grid.editing .ov-body { padding-bottom: 40px; }
+.ov-grid.editing .ov-card h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-card.drop-before { box-shadow: -5px 0 0 var(--brand); }
 .ov-card.drop-after { box-shadow: 5px 0 0 var(--brand); }
 
@@ -198,11 +277,16 @@ a.btn-soft { text-decoration: none; white-space: nowrap; }
 .ov-note-text small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 960px) {
-  .ov-card[class*='span-'] { grid-column: span 6; }
-  .ov-card.span-12 { grid-column: span 12; }
+  .ov-card { grid-column: span 6; }
+  .ov-card.wide { grid-column: span 12; }
+  .ov-guide,
+  .ov-resize,
+  .ov-size { display: none; }
 }
 @media (max-width: 720px) {
   .ov-grid { grid-template-columns: minmax(0, 1fr); }
-  .ov-card[class*='span-'] { grid-column: auto; }
+  .ov-card,
+  .ov-card.wide { grid-column: auto; }
+  .ov-card.sized { height: auto !important; max-height: 70vh; }
   .ov-ask { flex-direction: column; }
 }

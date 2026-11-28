@@ -11,6 +11,7 @@ import {
   Bell,
   BotMessageSquare,
   Check,
+  ChevronsDownUp,
   CircleAlert,
   CircleCheck,
   Clock,
@@ -20,8 +21,7 @@ import {
   Flag,
   LayoutGrid,
   type LucideIcon,
-  Maximize2,
-  Plus,
+  MoveDiagonal2,
   RotateCcw,
   Send,
   Sparkles,
@@ -29,8 +29,11 @@ import {
   Unlink,
 } from 'lucide-react';
 import {
+  type CSSProperties,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -45,12 +48,19 @@ import { getLayout, saveLayout, type SessionInfo } from '../api';
 import {
   type CardId,
   type CardLayout,
+  COLUMNS,
   DEFAULT_LAYOUT,
+  DEFAULT_PARTS,
+  HEIGHT_STEP,
   move,
-  nextSpan,
   normalize,
+  normalizeParts,
+  type OverviewParts,
   place,
+  resize,
   sameLayout,
+  sameParts,
+  snapHeight,
   update,
 } from '../overview/layout';
 import {
@@ -131,9 +141,25 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const [ask, setAsk] = useState('');
   const [dragId, setDragId] = useState<CardId | null>(null);
   const [drop, setDrop] = useState<{ id: CardId; after: boolean } | null>(null);
+  const [parts, setParts] = useState<OverviewParts>(() => ({
+    ...DEFAULT_PARTS,
+  }));
   const savedLayout = useRef<CardLayout[] | null>(null);
+  const savedParts = useRef<OverviewParts>({ ...DEFAULT_PARTS });
   const gridRef = useRef<HTMLDivElement>(null);
   const [fitHeight, setFitHeight] = useState<number | null>(null);
+  /** Edit mode: where the window ends, in px from the top of the grid (a guide line). */
+  const [screenLine, setScreenLine] = useState<number | null>(null);
+  /** Edit mode: each card's size on screen, for the "6/12 · 540 × 260 px" label. */
+  const [sizes, setSizes] = useState<Partial<Record<CardId, { w: number; h: number }>>>({});
+  const [resizingId, setResizingId] = useState<CardId | null>(null);
+  const resizeDrag = useRef<{
+    id: CardId;
+    left: number;
+    top: number;
+    col: number;
+    gap: number;
+  } | null>(null);
   const loc = locale(i18n.language);
 
   const load = useCallback((background: boolean) => {
@@ -171,8 +197,11 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       .then((saved) => {
         if (!active) return;
         const cards = normalize(saved.overview as Partial<CardLayout>[] | null);
+        const shown = normalizeParts(saved.overview_parts);
         savedLayout.current = cards;
+        savedParts.current = shown;
         setLayout(cards);
+        setParts(shown);
       })
       .catch(() => {
         savedLayout.current = normalize(null);
@@ -182,45 +211,132 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     };
   }, []);
 
-  // Save edits after a short pause, so a burst of clicks is one request.
+  // Save edits after a short pause, so a burst of clicks (or a drag) is one request.
   useEffect(() => {
-    if (savedLayout.current === null || sameLayout(layout, savedLayout.current)) return;
+    if (savedLayout.current === null) return;
+    if (sameLayout(layout, savedLayout.current) && sameParts(parts, savedParts.current)) return;
     const timer = window.setTimeout(() => {
       setSaveState('saving');
-      saveLayout(layout)
+      saveLayout(layout, parts)
         .then(() => {
           savedLayout.current = layout;
+          savedParts.current = parts;
           setSaveState('idle');
         })
         .catch(() => setSaveState('error'));
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [layout]);
+  }, [layout, parts]);
 
   const title = (id: CardId) => t(`overview.card.${id}`);
 
   // Give the cards the height left under the greeting, so the page fits the window. The top of
-  // the grid does not depend on its own height, so measuring again settles at once.
+  // the grid does not depend on its own height, so measuring again settles at once. Once the
+  // owner sets a card's height, or while editing, the cards keep their sizes and the page may
+  // scroll; edit mode then draws where the window ends.
+  const autoFit = !editing && layout.every((c) => c.hidden || c.height === undefined);
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const fit = () => {
-      if (!window.matchMedia?.(FIT_QUERY).matches) {
-        setFitHeight(null);
-        return;
-      }
+      const computer = window.matchMedia?.(FIT_QUERY).matches ?? false;
       const top = grid.getBoundingClientRect().top + window.scrollY;
-      setFitHeight(Math.max(FIT_MIN_PX, Math.floor(window.innerHeight - top - FIT_GAP_PX)));
+      const room = Math.floor(window.innerHeight - top - FIT_GAP_PX);
+      setFitHeight(computer && autoFit ? Math.max(FIT_MIN_PX, room) : null);
+      setScreenLine(computer && editing ? room : null);
     };
     fit();
     window.addEventListener('resize', fit);
     void document.fonts?.ready.then(fit);
     return () => window.removeEventListener('resize', fit);
-  }, [editing, saveState]);
+  }, [editing, saveState, autoFit, parts]);
+
+  // Edit mode: keep each card's size on screen for its label.
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!editing || !grid || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      setSizes((old) => {
+        const next = { ...old };
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.card as CardId | undefined;
+          const box = entry.target.getBoundingClientRect();
+          if (id) next[id] = { w: Math.round(box.width), h: Math.round(box.height) };
+        }
+        return next;
+      });
+    });
+    grid.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [editing, layout]);
 
   function change(next: CardLayout[], message: string) {
     setLayout(next);
     setAnnounce(message);
+  }
+
+  function sizedMessage(id: CardId, span: number, height: number | undefined): string {
+    return t('overview.edit.sized', {
+      card: title(id),
+      span,
+      height: height === undefined ? t('overview.edit.heightAuto') : `${height} px`,
+    });
+  }
+
+  /** The grid's column width and gap, to turn a pointer position into whole columns. */
+  function gridMetrics(): { col: number; gap: number } {
+    const grid = gridRef.current;
+    if (!grid) return { col: 1, gap: 16 };
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
+    return {
+      col: (grid.getBoundingClientRect().width - gap * (COLUMNS - 1)) / COLUMNS,
+      gap,
+    };
+  }
+
+  function startResize(event: PointerEvent<HTMLButtonElement>, id: CardId) {
+    if (event.button !== 0) return;
+    const card = event.currentTarget.closest('[data-card]');
+    if (!card) return;
+    event.preventDefault();
+    const box = card.getBoundingClientRect();
+    resizeDrag.current = { id, left: box.left, top: box.top, ...gridMetrics() };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setResizingId(id);
+  }
+
+  function moveResize(event: PointerEvent<HTMLButtonElement>) {
+    const drag = resizeDrag.current;
+    if (!drag) return;
+    // The card's right edge follows the pointer to the nearest column; its bottom edge to the
+    // nearest 20 px mark, so cards stretched one after another line up on the same marks.
+    const span = Math.round((event.clientX - drag.left + drag.gap) / (drag.col + drag.gap));
+    setLayout((l) => resize(l, drag.id, span, event.clientY - drag.top));
+  }
+
+  function endResize() {
+    const drag = resizeDrag.current;
+    if (!drag) return;
+    resizeDrag.current = null;
+    setResizingId(null);
+    const card = layout.find((c) => c.id === drag.id);
+    if (card) setAnnounce(sizedMessage(card.id, card.span, card.height));
+  }
+
+  function keyResize(event: KeyboardEvent<HTMLButtonElement>, card: CardLayout) {
+    const shown = sizes[card.id]?.h ?? event.currentTarget.closest('[data-card]')?.getBoundingClientRect().height ?? 0;
+    const height = card.height ?? snapHeight(shown);
+    let span = card.span;
+    let next: number | undefined = card.height;
+    if (event.key === 'ArrowRight') span += 1;
+    else if (event.key === 'ArrowLeft') span -= 1;
+    else if (event.key === 'ArrowDown') next = height + HEIGHT_STEP;
+    else if (event.key === 'ArrowUp') next = height - HEIGHT_STEP;
+    else return;
+    event.preventDefault();
+    const resized = resize(layout, card.id, span, next);
+    const after = resized.find((c) => c.id === card.id);
+    change(resized, after ? sizedMessage(card.id, after.span, after.height) : '');
   }
 
   function submitAsk(event: FormEvent) {
@@ -239,13 +355,13 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
   function onDrop(event: DragEvent<HTMLElement>, id: CardId) {
     event.preventDefault();
-    if (dragId && drop) change(place(layout, dragId, id, drop.after), t('overview.edit.moved', { card: title(dragId) }));
+    if (dragId && drop)
+      change(place(layout, dragId, id, drop.after), t('overview.edit.moved', { card: title(dragId) }));
     setDragId(null);
     setDrop(null);
   }
 
   const visible = layout.filter((c) => !c.hidden);
-  const hidden = layout.filter((c) => c.hidden);
   const state = (source: Source) =>
     failed.has(source) ? 'failed' : loaded.has(source) ? 'ready' : ('loading' as const);
 
@@ -256,36 +372,48 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   return (
     <div className="page overview">
       <div className="ov-top">
-        <div className="ov-hello">
-          <h2>{t(`overview.greet.${greetingKey(hourOf(now))}`, { name: displayName(session.username) })}</h2>
-          <p className="muted">
-            {formatLongDate(now)}
-          </p>
-        </div>
-        <form className="panel ov-ask" onSubmit={submitAsk}>
-          <label className="visually-hidden" htmlFor="ov-ask">
-            {t('overview.ask.label')}
-          </label>
-          <input
-            id="ov-ask"
-            value={ask}
-            onChange={(e) => setAsk(e.target.value)}
-            placeholder={t('overview.ask.placeholder')}
-            maxLength={4000}
-            autoComplete="off"
-          />
-          <button type="submit" className="ov-primary" disabled={!ask.trim()}>
-            <Send aria-hidden="true" />
-            {t('overview.ask.send')}
-          </button>
-        </form>
+        {parts.greeting && (
+          <div className="ov-hello">
+            <h2>
+              {t(`overview.greet.${greetingKey(hourOf(now))}`, {
+                name: displayName(session.username),
+              })}
+            </h2>
+            <p className="muted">{formatLongDate(now)}</p>
+          </div>
+        )}
+        {parts.ask && (
+          <form className="panel ov-ask" onSubmit={submitAsk}>
+            <label className="visually-hidden" htmlFor="ov-ask">
+              {t('overview.ask.label')}
+            </label>
+            <input
+              id="ov-ask"
+              value={ask}
+              onChange={(e) => setAsk(e.target.value)}
+              placeholder={t('overview.ask.placeholder')}
+              maxLength={4000}
+              autoComplete="off"
+            />
+            <button type="submit" className="ov-primary" disabled={!ask.trim()}>
+              <Send aria-hidden="true" />
+              {t('overview.ask.send')}
+            </button>
+          </form>
+        )}
         <div className="ov-tools">
           {editing ? (
             <>
               <button
                 type="button"
                 className="btn-soft"
-                onClick={() => change(DEFAULT_LAYOUT.map((c) => ({ ...c })), t('overview.edit.reset'))}
+                onClick={() => {
+                  setParts({ ...DEFAULT_PARTS });
+                  change(
+                    DEFAULT_LAYOUT.map((c) => ({ ...c })),
+                    t('overview.edit.reset'),
+                  );
+                }}
               >
                 <RotateCcw aria-hidden="true" />
                 {t('overview.edit.reset')}
@@ -304,25 +432,44 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         </div>
       </div>
 
-
       {editing && (
         <div className="ov-editbar">
           <p className="muted">{t('overview.edit.help')}</p>
-          <div className="ov-hidden">
-            <span>{t('overview.edit.hidden')}</span>
-            {hidden.length === 0 && <span className="muted">{t('overview.edit.noneHidden')}</span>}
-            {hidden.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="btn-soft"
-                onClick={() => change(update(layout, c.id, { hidden: false }), t('overview.edit.shown', { card: title(c.id) }))}
-              >
-                <Plus aria-hidden="true" />
-                {title(c.id)}
-              </button>
+          <fieldset className="ov-show">
+            <legend>{t('overview.edit.show')}</legend>
+            {(['greeting', 'ask'] as const).map((part) => (
+              <label key={part} className="ov-toggle">
+                <input
+                  type="checkbox"
+                  checked={parts[part]}
+                  onChange={(e) => {
+                    setParts((p) => ({ ...p, [part]: e.target.checked }));
+                    setAnnounce(
+                      t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', {
+                        card: t(`overview.part.${part}`),
+                      }),
+                    );
+                  }}
+                />
+                {t(`overview.part.${part}`)}
+              </label>
             ))}
-          </div>
+            {layout.map((c) => (
+              <label key={c.id} className="ov-toggle">
+                <input
+                  type="checkbox"
+                  checked={!c.hidden}
+                  onChange={(e) =>
+                    change(
+                      update(layout, c.id, { hidden: !e.target.checked }),
+                      t(e.target.checked ? 'overview.edit.shown' : 'overview.edit.hiddenOne', { card: title(c.id) }),
+                    )
+                  }
+                />
+                {title(c.id)}
+              </label>
+            ))}
+          </fieldset>
         </div>
       )}
       {saveState === 'error' && (
@@ -333,9 +480,25 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
 
       <div
         ref={gridRef}
-        className={`ov-grid${editing ? ' editing' : ''}${fitHeight ? ' fit' : ''}`}
+        className={`ov-grid${editing ? ' editing' : ''}${resizingId ? ' resizing' : ''}${fitHeight ? ' fit' : ''}`}
         style={fitHeight ? { height: fitHeight } : undefined}
       >
+        {editing && (
+          <div
+            className="ov-guide"
+            aria-hidden="true"
+            style={screenLine !== null ? { height: `max(100%, ${screenLine + 4}px)` } : undefined}
+          >
+            {Array.from({ length: COLUMNS }, (_, i) => (
+              <span key={i} />
+            ))}
+            {screenLine !== null && screenLine > 0 && (
+              <div className="ov-screen-line" style={{ top: screenLine }}>
+                <span>{t('overview.edit.screenEnd')}</span>
+              </div>
+            )}
+          </div>
+        )}
         {visible.map((card, index) => {
           const Icon = CARD_ICON[card.id];
           const body = renderCard(card.id);
@@ -344,9 +507,11 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           return (
             <section
               key={card.id}
-              className={`panel ov-card span-${card.span}${body.alarm ? ' alarm' : ''}${dragId === card.id ? ' dragging' : ''}${dropClass}`}
+              className={`panel ov-card${card.span >= 9 ? ' wide' : ''}${card.height ? ' sized' : ''}${body.alarm ? ' alarm' : ''}${dragId === card.id ? ' dragging' : ''}${resizingId === card.id ? ' resizing' : ''}${dropClass}`}
+              style={{ '--span': card.span, height: card.height } as CSSProperties}
+              data-card={card.id}
               aria-labelledby={`ov-${card.id}`}
-              draggable={editing}
+              draggable={editing && resizingId === null}
               onDragStart={(e) => {
                 setDragId(card.id);
                 e.dataTransfer.effectAllowed = 'move';
@@ -370,8 +535,12 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                       type="button"
                       className="icon-btn"
                       disabled={index === 0}
-                      aria-label={t('overview.edit.earlier', { card: title(card.id) })}
-                      onClick={() => change(move(layout, card.id, -1), t('overview.edit.moved', { card: title(card.id) }))}
+                      aria-label={t('overview.edit.earlier', {
+                        card: title(card.id),
+                      })}
+                      onClick={() =>
+                        change(move(layout, card.id, -1), t('overview.edit.moved', { card: title(card.id) }))
+                      }
                     >
                       <ArrowUp aria-hidden="true" />
                     </button>
@@ -379,27 +548,49 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                       type="button"
                       className="icon-btn"
                       disabled={index === visible.length - 1}
-                      aria-label={t('overview.edit.later', { card: title(card.id) })}
-                      onClick={() => change(move(layout, card.id, 1), t('overview.edit.moved', { card: title(card.id) }))}
+                      aria-label={t('overview.edit.later', {
+                        card: title(card.id),
+                      })}
+                      onClick={() =>
+                        change(move(layout, card.id, 1), t('overview.edit.moved', { card: title(card.id) }))
+                      }
                     >
                       <ArrowDown aria-hidden="true" />
                     </button>
+                    {card.height !== undefined && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={t('overview.edit.autoHeight', {
+                          card: title(card.id),
+                        })}
+                        title={t('overview.edit.autoHeight', {
+                          card: title(card.id),
+                        })}
+                        onClick={() =>
+                          change(
+                            update(layout, card.id, { height: undefined }),
+                            sizedMessage(card.id, card.span, undefined),
+                          )
+                        }
+                      >
+                        <ChevronsDownUp aria-hidden="true" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-btn"
-                      aria-label={t('overview.edit.size', { card: title(card.id), span: card.span })}
-                      onClick={() => {
-                        const span = nextSpan(card.span);
-                        change(update(layout, card.id, { span }), t('overview.edit.sized', { card: title(card.id), span }));
-                      }}
-                    >
-                      <Maximize2 aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={t('overview.edit.hide', { card: title(card.id) })}
-                      onClick={() => change(update(layout, card.id, { hidden: true }), t('overview.edit.hiddenOne', { card: title(card.id) }))}
+                      aria-label={t('overview.edit.hide', {
+                        card: title(card.id),
+                      })}
+                      onClick={() =>
+                        change(
+                          update(layout, card.id, { hidden: true }),
+                          t('overview.edit.hiddenOne', {
+                            card: title(card.id),
+                          }),
+                        )
+                      }
                     >
                       <EyeOff aria-hidden="true" />
                     </button>
@@ -414,6 +605,34 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
               </div>
               <div className="ov-body">{body.content}</div>
               {body.foot && <div className="ov-foot">{body.foot}</div>}
+              {editing && (
+                <>
+                  <span className="ov-size" aria-hidden="true">
+                    {t(card.height === undefined ? 'overview.edit.sizeAuto' : 'overview.edit.sizeFixed', {
+                      span: card.span,
+                      w: sizes[card.id]?.w ?? '…',
+                      h: card.height ?? sizes[card.id]?.h ?? '…',
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className="ov-resize"
+                    aria-label={t('overview.edit.size', {
+                      card: title(card.id),
+                      span: card.span,
+                    })}
+                    aria-describedby="ov-resize-help"
+                    title={t('overview.edit.resizeHelp')}
+                    onPointerDown={(e) => startResize(e, card.id)}
+                    onPointerMove={moveResize}
+                    onPointerUp={endResize}
+                    onPointerCancel={endResize}
+                    onKeyDown={(e) => keyResize(e, card)}
+                  >
+                    <MoveDiagonal2 aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </section>
           );
         })}
@@ -421,6 +640,11 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
       <div className="visually-hidden" aria-live="polite">
         {announce}
       </div>
+      {editing && (
+        <p id="ov-resize-help" className="visually-hidden">
+          {t('overview.edit.resizeHelp')}
+        </p>
+      )}
     </div>
   );
 
@@ -439,7 +663,12 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     return content();
   }
 
-  function renderCard(id: CardId): { content: ReactNode; pill?: ReactNode; alarm?: boolean; foot?: ReactNode } {
+  function renderCard(id: CardId): {
+    content: ReactNode;
+    pill?: ReactNode;
+    alarm?: boolean;
+    foot?: ReactNode;
+  } {
     switch (id) {
       case 'todo': {
         const items = todoItems(data, now);
@@ -459,15 +688,24 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                 const ItemIcon = TODO_ICON[item.kind];
                 return (
                   <li key={`${item.kind}-${item.label ?? ''}`} className="ov-row">
-                    <ItemIcon aria-hidden="true" className={item.kind === 'channel' || item.kind === 'jobError' ? 'bad' : ''} />
+                    <ItemIcon
+                      aria-hidden="true"
+                      className={item.kind === 'channel' || item.kind === 'jobError' ? 'bad' : ''}
+                    />
                     <div className="ov-row-text">
                       <b>
                         {item.kind === 'channel'
                           ? t('overview.todo.channel', { name: item.label })
-                          : t(`overview.todo.${item.kind}`, { count: item.count })}
+                          : t(`overview.todo.${item.kind}`, {
+                              count: item.count,
+                            })}
                       </b>
                       {item.kind === 'channel' && item.problem && (
-                        <small>{t(`overview.problem.${item.problem}`, { count: item.failures ?? 0 })}</small>
+                        <small>
+                          {t(`overview.problem.${item.problem}`, {
+                            count: item.failures ?? 0,
+                          })}
+                        </small>
                       )}
                     </div>
                     <Link className="btn-soft" to={item.to}>
@@ -495,7 +733,16 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                 <Sparkles aria-hidden="true" />
                 <span>
                   {t('overview.strip.count', { count: backgroundCount })}
-                  {next && <> · {t('overview.strip.next', { name: next.job.name, time: time(next.at) })}</>}
+                  {next && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      {t('overview.strip.next', {
+                        name: next.job.name,
+                        time: time(next.at),
+                      })}
+                    </>
+                  )}
                 </span>
               </Link>
             ) : undefined,
@@ -519,7 +766,9 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                     <span className="ov-tl-name">
                       {e.job.name}
                       {e.failed && <small> · {t('overview.reminders.failed')}</small>}
-                      {e.past && !e.failed && <span className="visually-hidden"> · {t('overview.reminders.done')}</span>}
+                      {e.past && !e.failed && (
+                        <span className="visually-hidden"> · {t('overview.reminders.done')}</span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -569,7 +818,9 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                             </b>
                             <small>
                               {health.state === 'attention'
-                                ? t(`overview.problem.${health.problem}`, { count: health.failures ?? 0 })
+                                ? t(`overview.problem.${health.problem}`, {
+                                    count: health.failures ?? 0,
+                                  })
                                 : c.last_received_at
                                   ? t('overview.bots.lastMessage', {
                                       when: sinceText(new Date(c.last_received_at), now, loc),
@@ -626,7 +877,13 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                   {data.meta
                     ? t(data.meta.scheduler_running ? 'overview.system.running' : 'overview.system.stopped')
                     : t(state('meta') === 'failed' ? 'overview.loadError' : 'common.loading')}
-                  {data.meta && <small>{t('overview.system.timezone', { tz: data.meta.timezone })}</small>}
+                  {data.meta && (
+                    <small>
+                      {t('overview.system.timezone', {
+                        tz: data.meta.timezone,
+                      })}
+                    </small>
+                  )}
                 </dd>
               </div>
               <div className="plain">

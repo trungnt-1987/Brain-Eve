@@ -505,18 +505,27 @@
       "start": "Tuỳ chỉnh bố cục",
       "done": "Xong",
       "reset": "Khôi phục mặc định",
-      "help": "Kéo thẻ để đổi chỗ, hoặc dùng nút mũi tên. Nút phóng to đổi cỡ thẻ, nút con mắt ẩn thẻ. Bố cục lưu trên máy chủ, dùng chung mọi thiết bị (điện thoại tự xếp một cột).",
-      "hidden": "Thẻ đang ẩn:",
-      "noneHidden": "không có",
+      "help": "Kéo thẻ để đổi chỗ (hoặc dùng nút mũi tên). Kéo góc dưới phải của thẻ để đổi cỡ: độ rộng bám theo 12 cột, chiều cao bám theo mốc 20 px, nên các thẻ dễ thẳng hàng. Bố cục lưu trên máy chủ, dùng chung mọi thiết bị (điện thoại tự xếp một cột).",
       "shown": "Đã hiện thẻ {{card}}",
       "hiddenOne": "Đã ẩn thẻ {{card}}",
       "moved": "Đã đổi chỗ thẻ {{card}}",
-      "sized": "Thẻ {{card}} rộng {{span}}/12",
+      "sized": "Thẻ {{card}}: rộng {{span}}/12 cột, cao {{height}}",
       "earlier": "Đưa thẻ {{card}} lên trước",
       "later": "Đưa thẻ {{card}} ra sau",
       "size": "Đổi cỡ thẻ {{card}} (đang {{span}}/12)",
       "hide": "Ẩn thẻ {{card}}",
-      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp."
+      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp.",
+      "show": "Hiển thị trên trang",
+      "heightAuto": "theo nội dung",
+      "autoHeight": "Cho thẻ {{card}} cao theo nội dung",
+      "resizeHelp": "Kéo để đổi cỡ. Bàn phím: mũi tên trái/phải đổi độ rộng theo cột, lên/xuống đổi chiều cao 20 px.",
+      "sizeFixed": "{{span}}/12 cột · {{w}} × {{h}} px",
+      "sizeAuto": "{{span}}/12 cột · {{w}} × {{h}} px · cao tự động",
+      "screenEnd": "Mép dưới màn hình"
+    },
+    "part": {
+      "greeting": "Lời chào",
+      "ask": "Ô hỏi nhanh"
     }
   },
   "planned": {

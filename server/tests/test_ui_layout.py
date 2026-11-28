@@ -25,6 +25,8 @@ DEFAULT = [
     {"id": "notes", "span": 12, "hidden": True},
 ]
 
+EMPTY = {"version": 1, "overview": None, "overview_parts": None}
+
 
 def test_layout_needs_a_session(client: TestClient) -> None:
     assert client.get("/api/auth/layout").status_code == 401
@@ -33,12 +35,15 @@ def test_layout_needs_a_session(client: TestClient) -> None:
 
 def test_layout_round_trip(client: TestClient, owner_secret: str) -> None:
     csrf = login(client, owner_secret)
-    assert client.get("/api/auth/layout").json() == {"version": 1, "overview": None}
+    assert client.get("/api/auth/layout").json() == EMPTY
     saved = client.put(
         "/api/auth/layout", json={"overview": DEFAULT}, headers={"X-CSRF-Token": csrf}
     )
     assert saved.status_code == 200, saved.text
-    assert client.get("/api/auth/layout").json()["overview"] == DEFAULT
+    # A card without a height is as tall as its content needs.
+    assert client.get("/api/auth/layout").json()["overview"] == [
+        {**c, "height": None} for c in DEFAULT
+    ]
 
 
 @pytest.mark.parametrize(
@@ -46,7 +51,13 @@ def test_layout_round_trip(client: TestClient, owner_secret: str) -> None:
     [
         [{"id": "todo", "span": 7}, {"id": "todo", "span": 5}],  # twice
         [{"id": "weather", "span": 7}],  # unknown card
-        [{"id": "todo", "span": 3}],  # unknown size
+        [{"id": "todo", "span": 2}],  # too narrow
+        [{"id": "todo", "span": 13}],  # wider than the grid
+        [{"id": "todo", "span": 7.5}],  # not a whole column
+        [{"id": "todo", "span": "7"}],  # not a number
+        [{"id": "todo", "span": 7, "height": 130}],  # not a 20 px step
+        [{"id": "todo", "span": 7, "height": 100}],  # too short
+        [{"id": "todo", "span": 7, "height": 1220}],  # too tall
         [{"id": "todo", "span": 7, "html": "<b>x</b>"}],  # extra field
         [{"id": "todo", "span": 7}] * 11,  # too many
     ],
@@ -57,6 +68,32 @@ def test_layout_rejects_unknown_shapes(
     csrf = login(client, owner_secret)
     response = client.put(
         "/api/auth/layout", json={"overview": overview}, headers={"X-CSRF-Token": csrf}
+    )
+    assert response.status_code == 422
+
+
+def test_layout_keeps_free_sizes_and_parts(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    body = {
+        "overview": [
+            {"id": "todo", "span": 3, "hidden": False, "height": 240},
+            {"id": "notes", "span": 9, "hidden": False},
+        ],
+        "overview_parts": {"greeting": False, "ask": True},
+    }
+    saved = client.put("/api/auth/layout", json=body, headers={"X-CSRF-Token": csrf})
+    assert saved.status_code == 200, saved.text
+    got = client.get("/api/auth/layout").json()
+    assert got["overview"] == [{"height": None, **c} for c in body["overview"]]
+    assert got["overview_parts"] == body["overview_parts"]
+
+
+def test_layout_rejects_unknown_parts(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    response = client.put(
+        "/api/auth/layout",
+        json={"overview_parts": {"greeting": True, "weather": True}},
+        headers={"X-CSRF-Token": csrf},
     )
     assert response.status_code == 422
 
@@ -76,7 +113,7 @@ def test_broken_stored_layout_falls_back_to_default(
     with state.core.db.session() as session:
         for user in session.query(User).all():
             user.ui_layout = '{"overview": [{"id": "gone", "span": 7}]}'
-    assert client.get("/api/auth/layout").json() == {"version": 1, "overview": None}
+    assert client.get("/api/auth/layout").json() == EMPTY
 
 
 def test_note_list_says_when_each_note_changed(client: TestClient, owner_secret: str) -> None:

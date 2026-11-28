@@ -505,18 +505,27 @@
       "start": "Customise layout",
       "done": "Done",
       "reset": "Restore default",
-      "help": "Drag a card to move it, or use the arrow buttons. The enlarge button changes a card's size, the eye button hides it. The layout is saved on the server for every device (phones show one column).",
-      "hidden": "Hidden cards:",
-      "noneHidden": "none",
+      "help": "Drag a card to move it (or use the arrow buttons). Drag a card's bottom-right corner to resize it: the width snaps to the 12 columns and the height to 20 px marks, so cards line up easily. The layout is saved on the server for every device (phones show one column).",
       "shown": "Card {{card}} shown",
       "hiddenOne": "Card {{card}} hidden",
       "moved": "Card {{card}} moved",
-      "sized": "Card {{card}} is {{span}}/12 wide",
+      "sized": "Card {{card}}: {{span}}/12 columns wide, {{height}} tall",
       "earlier": "Move card {{card}} earlier",
       "later": "Move card {{card}} later",
-      "size": "Change the size of card {{card}} (now {{span}}/12)",
+      "size": "Resize card {{card}} (now {{span}}/12)",
       "hide": "Hide card {{card}}",
-      "saveError": "The layout could not be saved on the server. Your changes stay on this page; saving is tried again on your next change."
+      "saveError": "The layout could not be saved on the server. Your changes stay on this page; saving is tried again on your next change.",
+      "show": "Shown on the page",
+      "heightAuto": "as tall as its content",
+      "autoHeight": "Make card {{card}} as tall as its content",
+      "resizeHelp": "Drag to resize. Keyboard: left/right arrows change the width by a column, up/down the height by 20 px.",
+      "sizeFixed": "{{span}}/12 columns · {{w}} × {{h}} px",
+      "sizeAuto": "{{span}}/12 columns · {{w}} × {{h}} px · automatic height",
+      "screenEnd": "Bottom of the screen"
+    },
+    "part": {
+      "greeting": "Greeting",
+      "ask": "Quick question box"
     }
   },
   "planned": {
