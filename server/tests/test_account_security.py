@@ -1,0 +1,495 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Cài đặt > Tài khoản và bảo mật (M9 PR9, round 12 S3 to S5) and Giới thiệu (S7)."""
+
+from __future__ import annotations
+
+import csv
+import io
+import time
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.auth import devices, passwords, totp
+from eve.auth.models import AuthSession, User
+from eve.core.db import utcnow
+from eve.core.errors import AuthenticationError
+from eve.security import audit_view
+from eve.security.models import AuditEvent
+from eve.state import AppState
+from eve.system import about
+from tests.conftest import ORIGIN, PASSWORD, login
+
+NEW_PASSWORD = "mây trắng bay qua đồi chè 7"
+CHROME_WIN = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+SAFARI_IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like "
+    "Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+)
+
+
+def _code(secret: str, steps: int = 1) -> str:
+    return totp.current_code(secret, time.time() + 30 * steps)
+
+
+def _again(state: AppState, secret: str) -> str:
+    """A code that has not been used yet: forget the last used step (codes are 30 s apart
+    and the window is one step each side, so a test cannot wait for new ones)."""
+    with state.core.db.session() as session:
+        session.query(User).update({User.totp_last_step: None})
+    return totp.current_code(secret)
+
+
+def _audit(state: AppState, action: str) -> list[AuditEvent]:
+    with state.core.db.session() as session:
+        rows = session.query(AuditEvent).filter(AuditEvent.action == action).all()
+        for row in rows:
+            session.expunge(row)
+        return rows
+
+
+def _second_client(client: TestClient, state: AppState, secret: str, user_agent: str) -> TestClient:
+    other = TestClient(
+        client.app,
+        base_url="http://localhost",
+        headers={"Origin": ORIGIN, "User-Agent": user_agent},
+    )
+    response = other.post(
+        "/api/auth/login",
+        json={"username": "trung", "password": PASSWORD, "totp": _again(state, secret)},
+    )
+    assert response.status_code == 200, response.text
+    return other
+
+
+# ---- password policy --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "Password123!",
+        "matkhau@2026",
+        "qwerty 123456",
+        "123456789012",
+        "1q2w3e4r5t6y",
+        "Anhyeuem2026!",
+        "eveone2026!!",
+        "PasswordWelcome1",
+        # look-alike digits and symbols, tones, a word over and over (review of PR9, L2)
+        "Passw0rd2026!",
+        "P@ssword2026",
+        "Qw3rty123456",
+        "Adm1n1strator!",
+        "mậtkhẩu2026!",
+        "adminadminadmin1",
+        "passwordpasswordpassword",
+    ],
+)
+def test_common_passwords_are_refused(password: str) -> None:
+    with pytest.raises(passwords.WeakPasswordError) as caught:
+        passwords.check_policy(password, "trung")
+    assert caught.value.details["reason"] == "common"
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        PASSWORD,
+        NEW_PASSWORD,
+        "Tr0ng-Ha-Noi-9x",
+        "202611281234",
+        "my dog likes rain",
+        "Tr0ub4dor&3xyz!",
+        "ngựa vằn ăn cỏ trên đồi",
+    ],
+)
+def test_ordinary_passwords_pass(password: str) -> None:
+    passwords.check_policy(password, "trung")
+
+
+def test_policy_reasons() -> None:
+    for password, reason in [
+        ("short", "length"),
+        ("abababababab", "repetitive"),
+        ("trung-loves-rain-9", "username"),
+    ]:
+        with pytest.raises(passwords.WeakPasswordError) as caught:
+            passwords.check_policy(password, "trung")
+        assert caught.value.details["reason"] == reason
+
+
+def test_device_names() -> None:
+    assert devices.describe(CHROME_WIN) == devices.Device("Chrome", "Windows", "desktop")
+    assert devices.describe(SAFARI_IPHONE) == devices.Device("Safari", "iOS", "phone")
+    edge = CHROME_WIN + " Edg/131.0.0.0"
+    assert devices.describe(edge).browser == "Edge"
+    tablet = "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+    assert devices.describe(tablet) == devices.Device("Chrome", "Android", "tablet")
+    assert devices.describe(None) == devices.Device(None, None, "unknown")
+    assert devices.describe("curl/8.5").kind == "unknown"
+
+
+# ---- change password (S3) ----------------------------------------------------------------
+
+
+def test_change_password_signs_other_devices_out(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    other = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    old_cookie = client.cookies.get("eve_session")
+    response = client.post(
+        "/api/auth/password",
+        json={
+            "current_password": PASSWORD,
+            "new_password": NEW_PASSWORD,
+            "totp": _again(state, owner_secret),
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["sessions_ended"] == 1
+    assert body["csrf_token"] != csrf
+    assert client.cookies.get("eve_session") != old_cookie
+    # This device keeps working with the new CSRF token; the other one is signed out.
+    assert client.get("/api/auth/session").status_code == 200
+    assert other.get("/api/auth/session").status_code == 401
+    # The old password no longer signs in, the new one does.
+    fresh = TestClient(client.app, base_url="http://localhost", headers={"Origin": ORIGIN})
+    bad = fresh.post(
+        "/api/auth/login",
+        json={"username": "trung", "password": PASSWORD, "totp": _again(state, owner_secret)},
+    )
+    assert bad.status_code == 401
+    good = fresh.post(
+        "/api/auth/login",
+        json={"username": "trung", "password": NEW_PASSWORD, "totp": _again(state, owner_secret)},
+    )
+    assert good.status_code == 200, good.text
+    events = _audit(state, "account.password")
+    assert [(e.outcome, (e.details or {}).get("sessions_ended")) for e in events] == [
+        ("success", 1)
+    ]
+    assert NEW_PASSWORD not in str(events[0].details)
+
+
+def test_wrong_password_or_code_gets_one_answer_and_counts(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    for current, code in [("not the password!!", _code(owner_secret)), (PASSWORD, "000000")]:
+        response = client.post(
+            "/api/auth/password",
+            json={"current_password": current, "new_password": NEW_PASSWORD, "totp": code},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "wrong_password"
+    # Still signed in (400, not 401), and both failures are on the account and in the log.
+    assert client.get("/api/auth/session").status_code == 200
+    failures = [e for e in _audit(state, "account.password") if e.outcome == "failure"]
+    assert len(failures) == 2
+    with state.core.db.session() as session:
+        user = session.query(User).one()
+        assert user.failed_logins == 2
+
+
+def test_weak_password_does_not_use_up_the_code(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    code = _code(owner_secret)
+    for new, reason in [("Password123!", "common"), (PASSWORD, "same"), ("short", "length")]:
+        response = client.post(
+            "/api/auth/password",
+            json={"current_password": PASSWORD, "new_password": new, "totp": code},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 400
+        error = response.json()["error"]
+        assert (error["code"], error["details"]["reason"]) == ("weak_password", reason)
+    response = client.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": NEW_PASSWORD, "totp": code},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_change_password_needs_csrf(client: TestClient, owner_secret: str) -> None:
+    login(client, owner_secret)
+    response = client.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": NEW_PASSWORD, "totp": "123456"},
+    )
+    assert response.status_code == 403
+
+
+def test_a_code_is_not_reused(client: TestClient, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    code = _code(owner_secret)
+    first = client.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": NEW_PASSWORD, "totp": code},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert first.status_code == 200
+    again = client.post(
+        "/api/auth/password",
+        json={
+            "current_password": NEW_PASSWORD,
+            "new_password": "một mật khẩu khác hẳn 42",
+            "totp": code,
+        },
+        headers={"X-CSRF-Token": first.json()["csrf_token"]},
+    )
+    assert again.status_code == 400
+    assert again.json()["error"]["code"] == "wrong_password"
+
+
+# ---- devices (S4) ------------------------------------------------------------------------
+
+
+def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_secret: str) -> None:
+    csrf = login(client, owner_secret)
+    phone = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    listed = client.get("/api/auth/sessions")
+    assert listed.status_code == 200
+    assert listed.headers["cache-control"] == "no-store"
+    rows = listed.json()
+    assert [r["current"] for r in rows] == [True, False]
+    assert rows[1]["device"] == {"browser": "Safari", "os": "iOS", "kind": "phone"}
+    assert len(rows[0]["ref"]) == 24
+    # Refs are not the stored session ids.
+    with state.core.db.session() as session:
+        ids = {s.id for s in session.query(AuthSession).all()}
+    assert not ({r["ref"] for r in rows} & ids)
+    assert not any(r["ref"] in i for r in rows for i in ids)
+
+    def end(ref: str, code: str, csrf_token: str | None = csrf) -> Any:
+        headers = {"X-CSRF-Token": csrf_token} if csrf_token else {}
+        return client.post(f"/api/auth/sessions/{ref}/end", json={"totp": code}, headers=headers)
+
+    here = end(rows[0]["ref"], "123456")
+    assert here.status_code == 409
+    assert here.json()["error"]["code"] == "current_session"
+    assert end("0" * 24, "123456").status_code == 404
+    assert end("xyz", "123456").status_code == 422
+    assert end(rows[1]["ref"], "12345").status_code == 422
+    assert end(rows[1]["ref"], _again(state, owner_secret), None).status_code == 403  # no CSRF
+
+    # A wrong code ends nothing and counts like a wrong sign-in (review of PR9, M1).
+    wrong = end(rows[1]["ref"], "000000" if _code(owner_secret, 0) != "000000" else "111111")
+    assert wrong.status_code == 400
+    assert wrong.json()["error"]["code"] == "wrong_code"
+    assert phone.get("/api/auth/session").status_code == 200
+    with state.core.db.session() as session:
+        assert session.query(User).one().failed_logins == 1
+
+    code = _again(state, owner_secret)
+    ended = end(rows[1]["ref"], code)
+    assert ended.status_code == 204
+    assert phone.get("/api/auth/session").status_code == 401
+    assert len(client.get("/api/auth/sessions").json()) == 1
+    event = _audit(state, "account.session_end")[0]
+    assert (event.target, event.details) == (rows[1]["ref"], {"browser": "Safari", "os": "iOS"})
+    # The same code cannot sign anything else out.
+    third = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    ref = next(r["ref"] for r in client.get("/api/auth/sessions").json() if not r["current"])
+    with state.core.db.session() as session:
+        session.query(User).update({User.totp_last_step: totp.verify(owner_secret, code, None)})
+    assert end(ref, code).status_code == 400
+    assert third.get("/api/auth/session").status_code == 200
+
+
+def test_sign_out_every_other_device(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    others = [_second_client(client, state, owner_secret, SAFARI_IPHONE) for _ in (1, 2)]
+    refused = client.post(
+        "/api/auth/sessions/end-others", json={"totp": "000000"}, headers={"X-CSRF-Token": csrf}
+    )
+    if _code(owner_secret, 0) != "000000":
+        assert refused.status_code == 400
+        assert all(o.get("api/auth/session").status_code == 200 for o in others)
+    response = client.post(
+        "/api/auth/sessions/end-others",
+        json={"totp": _again(state, owner_secret)},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.json() == {"ended": 2}
+    assert all(o.get("api/auth/session").status_code == 401 for o in others)
+    assert client.get("/api/auth/session").status_code == 200
+    assert (_audit(state, "account.sessions_end_others")[0].details or {})["count"] == 2
+
+
+def test_a_revoked_session_is_not_brought_back(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """A sign-out that lands while the device unlocks wins (review of PR9, L1)."""
+    login(client, owner_secret)
+    with state.core.db.session() as session:
+        row = session.query(AuthSession).one()
+        session.query(AuthSession).update({AuthSession.revoked_at: utcnow()})
+        with pytest.raises(AuthenticationError):
+            state.auth._reissue(session, row, utcnow(), None, full=False)
+
+
+def test_idle_sessions_show_as_locked(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    login(client, owner_secret)
+    _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    with state.core.db.session() as session:
+        for row in session.query(AuthSession).all():
+            if row.user_agent and "iPhone" in row.user_agent:
+                row.last_seen_at = utcnow() - timedelta(hours=2)
+    rows = client.get("/api/auth/sessions").json()
+    assert [r["locked"] for r in rows] == [False, True]
+
+
+def test_account_routes_need_a_session(client: TestClient) -> None:
+    assert client.get("/api/auth/sessions").status_code == 401
+    assert client.get("/api/auth/security-log").status_code == 401
+    assert client.get("/api/auth/security-log.csv").status_code == 401
+    assert client.get("/api/system/about").status_code == 401
+
+
+# ---- security log (S5) ---------------------------------------------------------------------
+
+
+def test_categories() -> None:
+    assert audit_view.category("auth.login") == "login"
+    assert audit_view.category("auth.lock") == "login"
+    assert audit_view.category("auth.lock_minutes") == "account"
+    assert audit_view.category("auth.pin_set") == "account"
+    assert audit_view.category("account.password") == "account"
+    assert audit_view.category("account.notify") == "settings"
+    assert audit_view.category("mcp.server_add") == "settings"
+    assert audit_view.category("brain.note.write") == "data"
+    assert audit_view.category("something.new") == "data"
+
+
+def test_security_log_filters_and_pages(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    login(client, owner_secret)
+    audit = state.core.audit
+    audit.record("brain.note.write", "success", actor="trung", target="a.md")
+    audit.record("mcp.server_add", "success", actor="trung")
+    audit.record("auth.pin_set", "success", actor="trung")
+    audit.record("auth.login", "failure", target="trung", details={"reason": "bad_password"})
+    audit.record("auth.lock_minutes", "success", actor="trung")
+    with state.core.db.session() as session:
+        session.add(
+            AuditEvent(action="auth.login", outcome="success", ts=utcnow() - timedelta(days=91))
+        )
+
+    def get(**params: str | int) -> Any:
+        response = client.get("/api/auth/security-log", params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    everything = get()
+    actions = [e["action"] for e in everything["entries"]]
+    assert actions[:5] == [
+        "auth.lock_minutes",
+        "auth.login",
+        "auth.pin_set",
+        "mcp.server_add",
+        "brain.note.write",
+    ]
+    # The 91-day-old login is outside the window.
+    assert sum(1 for a in actions if a == "auth.login") == 2  # this test's login + the failure
+    logins = get(category="login")["entries"]
+    assert {e["action"] for e in logins} == {"auth.login"}
+    account = {e["action"] for e in get(category="account")["entries"]}
+    assert account == {"auth.pin_set", "auth.lock_minutes", "user.create"}
+    assert {e["action"] for e in get(category="settings")["entries"]} == {"mcp.server_add"}
+    assert {e["action"] for e in get(category="data")["entries"]} == {
+        "brain.note.write",
+        "brain.create",
+    }
+    denied = get(outcome="denied")["entries"]
+    assert [(e["action"], e["ok"]) for e in denied] == [("auth.login", False)]
+
+    first = get(limit=2)
+    assert len(first["entries"]) == 2
+    second = get(limit=2, before=first["next_before"])
+    assert second["entries"][0]["id"] < first["entries"][1]["id"]
+    assert client.get("/api/auth/security-log", params={"days": 91}).status_code == 422
+    assert client.get("/api/auth/security-log", params={"category": "x"}).status_code == 422
+    assert client.get("/api/auth/security-log", params={"before": 10**20}).status_code == 422
+
+
+def test_unknown_sign_in_names_are_masked(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """A password typed into the name box must not show in the log (review of PR9, L3)."""
+    login(client, owner_secret)
+    client.post(
+        "/api/auth/login",
+        json={"username": "Secret-Pass-2026", "password": "x", "totp": "123456"},
+    )
+    entries = client.get("/api/auth/security-log", params={"outcome": "denied"}).json()["entries"]
+    targets = [e["target"] for e in entries]
+    assert "s…(16)" in targets
+    assert not any("ecret" in (t or "") for t in targets)
+    text = client.get("/api/auth/security-log.csv").content.decode("utf-8")
+    assert "ecret" not in text
+
+
+def test_security_log_csv(client: TestClient, state: AppState, owner_secret: str) -> None:
+    login(client, owner_secret)
+    state.core.audit.record("brain.note.write", "success", actor="trung", target="=HYPERLINK(1)")
+    response = client.get("/api/auth/security-log.csv", params={"category": "data"})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-disposition"].startswith('attachment; filename="eve-nhat-ky')
+    text = response.content.decode("utf-8")
+    assert text.startswith("﻿")
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    assert rows[0] == list(audit_view.CSV_HEADER)
+    assert rows[1][2] == "brain.note.write"
+    assert rows[1][5] == "'=HYPERLINK(1)"  # a spreadsheet must not run it
+    export = _audit(state, "audit.export")
+    assert (export[0].details or {})["rows"] == len(rows) - 1
+
+
+# ---- about (S7) ----------------------------------------------------------------------------
+
+
+def test_about(client: TestClient, state: AppState, owner_secret: str) -> None:
+    login(client, owner_secret)
+    response = client.get("/api/system/about")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["version"] == "0.0.0"
+    assert body["core_revision"].startswith("c")
+    assert body["brains"]
+    assert body["brains"][0]["revision"]
+    names = {p["name"].lower() for p in body["packages"]}
+    assert {"fastapi", "sqlalchemy", "argon2-cffi"} <= names
+    assert "pytest" not in names  # dev tools are not runtime dependencies
+
+
+def test_build_stamp(tmp_path: Path) -> None:
+    assert about.build_stamp(tmp_path) == about.Build(None, None)
+    (tmp_path / "BUILD_COMMIT").write_text("15780e1\n")
+    (tmp_path / "BUILD_DATE").write_text("2026-11-28T08:00:00Z\n")
+    stamp = about.build_stamp(tmp_path)
+    assert stamp.commit == "15780e1"
+    assert stamp.built_at is not None
+    assert stamp.built_at.year == 2026
+    (tmp_path / "BUILD_COMMIT").write_text("<script>")
+    (tmp_path / "BUILD_DATE").write_text("yesterday")
+    assert about.build_stamp(tmp_path) == about.Build(None, None)

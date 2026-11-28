@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/auth`` endpoints: login, logout, current session, lock and PIN unlock."""
+"""``/api/auth`` endpoints: login, logout, current session, lock and PIN unlock; from M9 PR9
+also the password change, the device list and the security log of Cài đặt > Tài khoản và
+bảo mật (round 12 S3 to S5)."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
 from eve.auth.layout import UiLayout
-from eve.auth.service import SessionInfo, UnlockResult
+from eve.auth.service import SessionInfo, SessionView, UnlockResult
 from eve.core.db import utcnow
 from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
 from eve.core.notify import NotifyChange, NotifyPrefs
+from eve.security import audit_view
 from eve.security.web import SAFE_METHODS, client_ip
 from eve.state import AppState, get_state
 
@@ -309,3 +313,225 @@ def preferences(
     )
     token = request.cookies.get(cookie_name(state.settings.secure_cookies))
     return SessionResponse.of(state.auth.validate(token))
+
+
+# ---- Tài khoản và bảo mật (M9 PR9, round 12 S3 to S5) --------------------------------------
+
+
+class PasswordRequest(BaseModel):
+    """The current password and a fresh TOTP code, and the new password."""
+
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+    totp: str = Field(min_length=6, max_length=8)
+
+
+class PasswordResponse(SessionResponse):
+    """This session with its new CSRF token, and how many other devices were signed out."""
+
+    sessions_ended: int
+
+
+@router.post("/password")
+def change_password(
+    body: PasswordRequest, request: Request, response: Response, state: StateDep, info: SessionDep
+) -> PasswordResponse:
+    """Change the password. Every other device is signed out; this one stays signed in with a
+    new cookie value and CSRF token."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"password:{ip}")
+    if wait:
+        raise RateLimitedError("too many attempts", retry_after=wait)
+    result, ended = state.auth.change_password(
+        info.session_id, body.current_password, body.new_password, body.totp, ip=ip
+    )
+    _set_cookie(response, state, result.token, result.expires_at)
+    base = SessionResponse.of(result.info)
+    return PasswordResponse(**base.model_dump(), sessions_ended=ended)
+
+
+class DeviceOut(BaseModel):
+    browser: str | None
+    os: str | None
+    kind: Kind
+
+
+class SessionOut(BaseModel):
+    """One signed-in device. ``ref`` names it for the Đăng xuất button."""
+
+    ref: str
+    current: bool
+    device: DeviceOut
+    ip: str | None
+    created_at: datetime
+    authenticated_at: datetime | None
+    last_seen_at: datetime
+    expires_at: datetime
+    locked: bool
+
+    @classmethod
+    def of(cls, view: SessionView) -> SessionOut:
+        return cls(
+            ref=view.ref,
+            current=view.current,
+            device=DeviceOut(browser=view.device.browser, os=view.device.os, kind=view.device.kind),
+            ip=view.ip,
+            created_at=view.created_at,
+            authenticated_at=view.authenticated_at,
+            last_seen_at=view.last_seen_at,
+            expires_at=view.expires_at,
+            locked=view.locked,
+        )
+
+
+class EndedResponse(BaseModel):
+    ended: int
+
+
+SessionRef = Annotated[str, Path(pattern=r"^[0-9a-f]{24}$")]
+
+
+@router.get("/sessions")
+def list_sessions(state: StateDep, info: SessionDep, response: Response) -> list[SessionOut]:
+    """Every device signed in to this account, this one first."""
+    response.headers["Cache-Control"] = "no-store"
+    return [SessionOut.of(v) for v in state.auth.list_sessions(info.user_id, info.session_id)]
+
+
+class CodeRequest(BaseModel):
+    """A fresh two-factor code, to confirm signing devices out."""
+
+    totp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+def _sessions_limit(request: Request, state: AppState) -> str:
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"sessions:{ip}")
+    if wait:
+        raise RateLimitedError("too many attempts", retry_after=wait)
+    return ip
+
+
+@router.post("/sessions/{ref}/end", status_code=204)
+def end_session(
+    ref: SessionRef, body: CodeRequest, request: Request, state: StateDep, info: SessionDep
+) -> None:
+    """Sign one other device out, with a fresh two-factor code. The device in use signs out
+    with ``/logout`` instead."""
+    ip = _sessions_limit(request, state)
+    state.auth.end_session(
+        info.user_id, info.session_id, ref, body.totp, actor=info.username, ip=ip
+    )
+
+
+@router.post("/sessions/end-others")
+def end_other_sessions(
+    body: CodeRequest, request: Request, state: StateDep, info: SessionDep
+) -> EndedResponse:
+    """Sign every other device out, with a fresh two-factor code."""
+    ip = _sessions_limit(request, state)
+    ended = state.auth.end_other_sessions(
+        info.user_id, info.session_id, body.totp, actor=info.username, ip=ip
+    )
+    return EndedResponse(ended=ended)
+
+
+class LogEntryOut(BaseModel):
+    id: int
+    ts: datetime
+    action: str
+    category: audit_view.Category
+    outcome: str
+    ok: bool
+    actor: str | None
+    target: str | None
+    ip: str | None
+    brain_id: str | None
+    brain: str | None
+    details: dict[str, Any] | None
+
+
+class LogPageOut(BaseModel):
+    entries: list[LogEntryOut]
+    next_before: int | None
+
+
+Days = Annotated[int, Query(ge=1, le=audit_view.MAX_DAYS)]
+CategoryQuery = Annotated[audit_view.Category | None, Query()]
+OutcomeQuery = Annotated[audit_view.Outcome | None, Query()]
+
+
+def _owner(info: SessionInfo) -> None:
+    """The security log shows every Brain's events and their IP addresses: owner only."""
+    if info.role != "owner":
+        raise PermissionDeniedError("only the owner can read the security log")
+
+
+def _brain_names(state: AppState) -> dict[str, str]:
+    return {b.id: b.label for b in state.core.brains.infos()}
+
+
+@router.get("/security-log")
+def security_log(
+    state: StateDep,
+    info: SessionDep,
+    response: Response,
+    days: Days = audit_view.MAX_DAYS,
+    category: CategoryQuery = None,
+    outcome: OutcomeQuery = None,
+    before: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=audit_view.PAGE_MAX)] = 50,
+) -> LogPageOut:
+    """The audit trail, newest first, a page at a time. Read-only."""
+    _owner(info)
+    response.headers["Cache-Control"] = "no-store"
+    page = audit_view.AuditReader(state.core.db).page(
+        days=days, wanted=category, outcome=outcome, before=before, limit=limit
+    )
+    names = _brain_names(state)
+    return LogPageOut(
+        entries=[
+            LogEntryOut(
+                **e.__dict__, brain=names.get(e.brain_id) if e.brain_id is not None else None
+            )
+            for e in page.entries
+        ],
+        next_before=page.next_before,
+    )
+
+
+@router.get("/security-log.csv")
+def security_log_csv(
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    days: Days = audit_view.MAX_DAYS,
+    category: CategoryQuery = None,
+    outcome: OutcomeQuery = None,
+) -> Response:
+    """The same rows as one CSV file. The download itself is written to the log."""
+    _owner(info)
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    # Up to 50,000 rows each time: the same per-minute budget as sign-in attempts.
+    wait = state.login_limiter.hit(f"audit-csv:{ip}")
+    if wait:
+        raise RateLimitedError("too many downloads", retry_after=wait)
+    rows = audit_view.AuditReader(state.core.db).rows(days=days, wanted=category, outcome=outcome)
+    body = audit_view.to_csv(rows, _brain_names(state))
+    state.core.audit.record(
+        "audit.export",
+        "success",
+        actor=info.username,
+        ip=ip,
+        details={"rows": len(rows), "days": days, "category": category, "outcome": outcome},
+    )
+    stamp = utcnow().strftime("%Y%m%d-%H%M")
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="eve-nhat-ky-bao-mat-{stamp}.csv"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

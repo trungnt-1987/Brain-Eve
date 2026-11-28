@@ -34,6 +34,7 @@ from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
 from eve.security.web import client_ip, install_web_security
 from eve.state import AppState, CoreState
+from eve.system.routes import router as system_router
 
 logger = logging.getLogger("eve.app")
 
@@ -106,6 +107,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(channels_router)
     app.include_router(projects_router)
     app.include_router(secrets_router)
+    app.include_router(system_router)
     return app
 
 

@@ -20,12 +20,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, func, or_, select, update
+from sqlalchemy import CursorResult, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from eve.auth import devices, passwords, totp
 from eve.auth import display as ui_display
 from eve.auth import layout as ui_layout
-from eve.auth import passwords, totp
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
 from eve.core import notify
@@ -105,9 +105,33 @@ class InvalidUsernameError(EveError):
     code = "invalid_username"
 
 
+class WrongPasswordError(EveError):
+    """The current password or the TOTP code is wrong (one answer for both, like login).
+
+    Not 401: the session itself is fine, and the web app treats 401 as "signed out".
+    """
+
+    code = "wrong_password"
+
+
+class CurrentSessionError(ConflictError):
+    """The device list cannot end the session it is shown in; use Đăng xuất for that."""
+
+    code = "current_session"
+
+
 def hash_token(token: str) -> str:
     """Session id stored in the database: SHA-256 of the cookie value."""
     return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def session_ref(session_id: str) -> str:
+    """The name the device list gives a session: derived from, never equal to, its id.
+
+    The id is what the cookie hashes to, so it is not shown even to the owner. A session
+    gets a new id (and so a new ref) every time it is unlocked.
+    """
+    return hashlib.sha256(f"eve-session-ref:{session_id}".encode("ascii")).hexdigest()[:24]
 
 
 @dataclass(frozen=True)
@@ -160,6 +184,22 @@ class SessionInfo:
         return bool(presented) and hmac.compare_digest(
             self.csrf_token.encode(), (presented or "").encode("utf-8", "replace")
         )
+
+
+@dataclass(frozen=True)
+class SessionView:
+    """One signed-in device as Cài đặt > Tài khoản và bảo mật lists it (round 12 S4)."""
+
+    ref: str
+    current: bool
+    device: devices.Device
+    ip: str | None
+    #: The first sign-in of this session, and the last one with password and TOTP.
+    created_at: datetime
+    authenticated_at: datetime | None
+    last_seen_at: datetime
+    expires_at: datetime
+    locked: bool
 
 
 PIN_PATTERN = re.compile(r"\d{6}")
@@ -585,8 +625,16 @@ class AuthService:
             ip=ip or row.ip,
             user_agent=row.user_agent,
         )
-        session.delete(row)
-        session.flush()
+        # Only a session nobody revoked meanwhile is replaced: a sign-out from another device
+        # that lands between reading the row and this point must not be undone.
+        gone = session.execute(
+            delete(AuthSession)
+            .where(AuthSession.id == row.id, AuthSession.revoked_at.is_(None))
+            .execution_options(synchronize_session=False)
+        )
+        if cast("CursorResult[Any]", gone).rowcount != 1:
+            raise AuthenticationError("session expired")
+        session.expunge(row)
         session.add(fresh)
         session.flush()
         return token, fresh
@@ -844,6 +892,181 @@ class AuthService:
             if row is not None and row.revoked_at is None:
                 row.revoked_at = utcnow()
         self._audit.record("auth.logout", "success", actor=actor, ip=ip)
+
+    # ---- password and devices from the web (M9 PR9, round 12 S3 and S4) ---------------
+
+    def change_password(
+        self,
+        session_id: str,
+        current: str,
+        new: str,
+        code: str,
+        *,
+        ip: str | None = None,
+    ) -> tuple[UnlockResult, int]:
+        """Change the password with the current password and a fresh TOTP code.
+
+        The new password meets the policy before anything is checked, so a weak one does not
+        use up the code. A wrong password or code counts towards the same lockouts as a login
+        and gets one answer for both. On success every other session ends and this one gets a
+        new cookie value, CSRF token and lifetime, like a full sign-in. Returns the session
+        and how many other sessions ended.
+        """
+        now = utcnow()
+        with self._db.session() as session:
+            row = session.get(AuthSession, session_id)
+            if row is None or row.revoked_at is not None or row.expires_at <= now:
+                raise AuthenticationError("session expired")
+            name = row.user.username
+        passwords.check_policy(new, name)
+        if new == current:
+            raise passwords.WeakPasswordError("the new password is the current one", reason="same")
+        try:
+            user, step = self._authenticate(name, current, code, ip, now, "account.password")
+        except AuthenticationError:
+            raise WrongPasswordError("the password or code is not valid") from None
+        new_hash = passwords.hash_password(new)
+        result: UnlockResult | None = None
+        ended = 0
+        with self._db.session() as session:
+            if self._claim_step(session, user, step, None, now):
+                row = session.get(AuthSession, session_id)
+                if row is None or row.revoked_at is not None:
+                    # Signed out meanwhile: roll back, the password stays as it was.
+                    raise AuthenticationError("session expired")
+                session.execute(
+                    update(User)
+                    .where(User.id == user.id)
+                    .values(password_hash=new_hash, failed_logins=0, lockouts=0, locked_until=None)
+                    .execution_options(synchronize_session=False)
+                )
+                ended = self._revoke_others(session, user.id, session_id, now)
+                token, fresh = self._reissue(session, row, now, ip, full=True)
+                result = UnlockResult(self._info(fresh), token, fresh.expires_at)
+        if result is None:
+            self._fail(user.id, name, ip, "totp_replay", now, "account.password")
+            raise WrongPasswordError("the password or code is not valid")
+        self.throttle.success(ip or "unknown")
+        self._audit.record(
+            "account.password",
+            "success",
+            actor=name,
+            ip=ip,
+            details={"sessions_ended": ended},
+        )
+        return result, ended
+
+    def list_sessions(self, user_id: int, current_id: str) -> list[SessionView]:
+        """The owner's sessions that can still be used: this one first, then the most
+        recently used."""
+        now = utcnow()
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(AuthSession).where(
+                    AuthSession.user_id == user_id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.expires_at > now,
+                )
+            ).all()
+            views = [
+                SessionView(
+                    ref=session_ref(row.id),
+                    current=row.id == current_id,
+                    device=devices.describe(row.user_agent),
+                    ip=row.ip,
+                    created_at=row.created_at,
+                    authenticated_at=row.authenticated_at,
+                    last_seen_at=row.last_seen_at,
+                    expires_at=row.expires_at,
+                    locked=row.locked_at is not None
+                    or now - row.last_seen_at >= self.lock_after(row.user),
+                )
+                for row in rows
+            ]
+        return sorted(views, key=lambda v: (not v.current, -v.last_seen_at.timestamp()))
+
+    def end_session(
+        self,
+        user_id: int,
+        current_id: str,
+        ref: str,
+        code: str,
+        *,
+        actor: str,
+        ip: str | None = None,
+    ) -> None:
+        """Sign one other device out (the device list's Đăng xuất button).
+
+        Needs a fresh TOTP code: without it, someone holding a stolen session could keep
+        signing the owner out of every new sign-in (independent review of PR9, M1).
+        """
+        now = utcnow()
+        with self._db.session() as session:
+            ids = session.scalars(
+                select(AuthSession.id).where(
+                    AuthSession.user_id == user_id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.expires_at > now,
+                )
+            ).all()
+            found = next((i for i in ids if hmac.compare_digest(session_ref(i), ref)), None)
+            if found is None:
+                raise NotFoundError("no such session")
+            if found == current_id:
+                raise CurrentSessionError("this is the session in use; sign out instead")
+        self.confirm_totp(user_id, code, ip=ip)
+        with self._db.session() as session:
+            row = session.get(AuthSession, found)
+            agent = row.user_agent if row is not None else None
+            result = session.execute(
+                update(AuthSession)
+                .where(AuthSession.id == found, AuthSession.revoked_at.is_(None))
+                .values(revoked_at=utcnow())
+                .execution_options(synchronize_session=False)
+            )
+            if cast("CursorResult[Any]", result).rowcount != 1:
+                # Signed out or unlocked (new id) meanwhile: list again and retry.
+                raise NotFoundError("no such session")
+        device = devices.describe(agent)
+        self._audit.record(
+            "account.session_end",
+            "success",
+            actor=actor,
+            target=ref,
+            ip=ip,
+            details={"browser": device.browser, "os": device.os},
+        )
+
+    def end_other_sessions(
+        self, user_id: int, current_id: str, code: str, *, actor: str, ip: str | None = None
+    ) -> int:
+        """Sign every other device out, with a fresh TOTP code. Returns how many ended."""
+        self.confirm_totp(user_id, code, ip=ip)
+        with self._db.session() as session:
+            ended = self._revoke_others(session, user_id, current_id, utcnow())
+        self._audit.record(
+            "account.sessions_end_others",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"count": ended},
+        )
+        return ended
+
+    @staticmethod
+    def _revoke_others(session: Session, user_id: int, keep_id: str, now: datetime) -> int:
+        result = session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.user_id == user_id,
+                AuthSession.id != keep_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+            .values(revoked_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        return int(cast("CursorResult[Any]", result).rowcount)
 
     def purge_expired(self) -> int:
         """Delete sessions that can no longer be used. Login also purges the user's own."""
