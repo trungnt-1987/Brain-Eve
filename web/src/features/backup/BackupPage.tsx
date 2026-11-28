@@ -12,18 +12,15 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { formatDateTime } from '../../ui/datetime';
 import { type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import './backup.css';
 import './i18n';
 
 const POLL_MS = 3000;
 
-function when(value: string, language: string): string {
-  return new Date(value).toLocaleString(language === 'en' ? 'en-GB' : 'vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  });
-}
+// Date format and time zone as the owner chose in Settings (Hiển thị).
+const when = (value: string): string => formatDateTime(value);
 
 export function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -43,8 +40,7 @@ function errorText(err: unknown, t: (k: string) => string): string {
 }
 
 export function BackupPage() {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language;
+  const { t } = useTranslation();
   const [data, setData] = useState<BackupStatus | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -178,7 +174,7 @@ export function BackupPage() {
             <span className="bk-label">{t('backup.last')}</span>
             {last ? (
               <>
-                <strong>{when(last.at, lang)}</strong>
+                <strong>{when(last.at)}</strong>
                 <span className="bk-sub">
                   {last.ok ? t('backup.ok') : t('backup.bad')}
                   {last.size != null && ` · ${size(last.size)}`}
@@ -191,14 +187,14 @@ export function BackupPage() {
           </div>
           <div className="bk-tile">
             <span className="bk-label">{t('backup.next')}</span>
-            <strong>{when(data.next_run, lang)}</strong>
+            <strong>{when(data.next_run)}</strong>
             <span className="bk-sub">{t('backup.nextHint')}</span>
           </div>
           <div className={`bk-tile ${test ? (test.ok ? 'bk-ok' : 'bk-bad') : ''}`}>
             <span className="bk-label">{t('backup.test')}</span>
             {test ? (
               <>
-                <strong>{when(test.at, lang)}</strong>
+                <strong>{when(test.at)}</strong>
                 <span className="bk-sub">{test.ok ? t('backup.ok') : t('backup.bad')}</span>
               </>
             ) : (
@@ -253,9 +249,9 @@ export function BackupPage() {
                     <small className={target.last_push && !target.last_push.ok ? 'error' : 'muted'}>
                       {target.last_push
                         ? target.last_push.ok
-                          ? t('backup.pushOk', { at: when(target.last_push.at, lang) })
+                          ? t('backup.pushOk', { at: when(target.last_push.at) })
                           : t('backup.pushBad', {
-                              at: when(target.last_push.at, lang),
+                              at: when(target.last_push.at),
                               message: target.last_push.message,
                             })
                         : t('backup.pushNever')}
@@ -297,7 +293,7 @@ export function BackupPage() {
               </thead>
               <tbody>
                 {data.archives.map((item) => {
-                  const time = when(item.created, lang);
+                  const time = when(item.created);
                   return (
                     <tr key={item.name}>
                       <td>{time}</td>
@@ -335,7 +331,7 @@ export function BackupPage() {
         {asking && (
           <TotpPrompt
             title={t('backup.downloadAsk', {
-              time: when(data.archives.find((a) => a.name === asking)?.created ?? '', lang),
+              time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
             })}
             help={t('backup.downloadWarn')}
             confirmLabel={t('backup.download')}

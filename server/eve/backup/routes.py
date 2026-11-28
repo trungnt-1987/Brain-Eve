@@ -2,6 +2,9 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """``/api/backup``: the Backup screen (M11 EVE-106).
 
+Server-wide, not under a Brain (ADR 0012): one archive holds the core database and every Brain,
+so ``/api/b/<id>/backup`` is refused like the other core groups. Owner session only.
+
 * ``GET /api/backup``: status, archives, cloud targets, running job. Never paths or secrets.
 * ``POST /api/backup/jobs/{kind}``: ``backup`` (create, then push) or ``restore_test``. One job
   at a time, each at most once every 10 minutes, no TOTP (round 6, E3).
@@ -16,18 +19,28 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.confirm import confirm_with_totp
-from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import NotFoundError, RateLimitedError
+from eve.auth.routes import SessionDep
+from eve.auth.service import SessionInfo
+from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
 from eve.security.web import client_ip
+from eve.state import CoreState, get_core
 
 router = APIRouter(tags=["backup"])
+
+CoreDep = Annotated[CoreState, Depends(get_core)]
+
+
+def _owner(info: SessionInfo) -> None:
+    # An archive holds every Brain's chats and vault in plaintext.
+    if info.role != "owner":
+        raise PermissionDeniedError("only the owner can use the Backup screen")
 
 
 class JobOut(BaseModel):
@@ -66,8 +79,8 @@ class DownloadOut(BaseModel):
     expires_in: int
 
 
-def _status(state: StateDep) -> StatusOut:
-    data = state.backup.status()
+def _status(core: CoreState) -> StatusOut:
+    data = core.backup.status()
     return StatusOut(
         schedule=data.schedule,
         timezone=data.timezone,
@@ -88,44 +101,48 @@ def _status(state: StateDep) -> StatusOut:
 
 
 @router.get("/api/backup")
-def backup_status(state: StateDep, _: SessionDep) -> StatusOut:
-    return _status(state)
+def backup_status(core: CoreDep, info: SessionDep) -> StatusOut:
+    _owner(info)
+    return _status(core)
 
 
 @router.post("/api/backup/jobs/{kind}", status_code=202)
-async def start_job(kind: str, state: StateDep, info: SessionDep) -> StatusOut:
+async def start_job(kind: str, core: CoreDep, info: SessionDep) -> StatusOut:
     # async: the job runs as a task on the server's event loop, its work in a thread.
-    state.backup.start(kind, actor=info.username)
-    return await asyncio.to_thread(_status, state)
+    _owner(info)
+    core.backup.start(kind, actor=info.username)
+    return await asyncio.to_thread(_status, core)
 
 
 @router.post("/api/backup/archives/{name}/download")
 def offer_download(
-    name: str, body: CodeIn, request: Request, state: StateDep, info: SessionDep
+    name: str, body: CodeIn, request: Request, core: CoreDep, info: SessionDep
 ) -> DownloadOut:
-    state.backup.archive_path(name)  # 404 before asking for a code
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    wait = state.login_limiter.hit(f"backup-download:{ip}")
+    _owner(info)
+    core.backup.archive_path(name)  # 404 before asking for a code
+    ip = client_ip(request.scope, core.settings.trusted_proxy_header)
+    wait = core.login_limiter.hit(f"backup-download:{ip}")
     if wait:
         raise RateLimitedError("too many download requests", retry_after=wait)
-    confirm_with_totp(state, request, info.user_id, body.code)
-    token = state.backup.offer_download(name, info.user_id)
-    state.audit.record(
+    confirm_with_totp(core, request, info.user_id, body.code)
+    token = core.backup.offer_download(name, info.user_id)
+    core.audit.record(
         "backup.download_offer", "success", actor=info.username, ip=ip, details={"file": name}
     )
     return DownloadOut(url=f"/api/backup/download/{token}", expires_in=60)
 
 
 @router.get("/api/backup/download/{token}")
-def download(token: str, request: Request, state: StateDep, info: SessionDep) -> FileResponse:
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+def download(token: str, request: Request, core: CoreDep, info: SessionDep) -> FileResponse:
+    _owner(info)
+    ip = client_ip(request.scope, core.settings.trusted_proxy_header)
     try:
-        path = state.backup.take_download(token, info.user_id)
+        path = core.backup.take_download(token, info.user_id)
     except NotFoundError:
-        state.audit.record("backup.download", "failure", actor=info.username, ip=ip)
+        core.audit.record("backup.download", "failure", actor=info.username, ip=ip)
         raise
     # The archive is plaintext (chats, vault): every copy that leaves is on record (A.8.15).
-    state.audit.record(
+    core.audit.record(
         "backup.download", "success", actor=info.username, ip=ip, details={"file": path.name}
     )
     return FileResponse(

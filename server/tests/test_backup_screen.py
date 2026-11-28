@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from eve.__main__ import main
 from eve.auth import totp
 from eve.backup import screen as screen_module
+from eve.backup.archive import verify_backup
 from eve.backup.rclone import Rclone, provider_of, remote_providers
 from eve.backup.service import BackupBusyError, BackupService
 from eve.core.config import Settings
@@ -147,7 +148,7 @@ def test_push_goes_to_the_standby_when_the_primary_fails(
     settings.backup_primary_remote = "od-crypt:eve"
     settings.backup_standby_remote = "gdrive-crypt:eve"
     service = BackupService(
-        settings, state.audit, Rclone("rclone", conf, CryptRunner("od-crypt:eve"))
+        settings, state.core.audit, Rclone("rclone", conf, CryptRunner("od-crypt:eve"))
     )
     service.create()
     results = service.push(actor="trung")
@@ -155,15 +156,15 @@ def test_push_goes_to_the_standby_when_the_primary_fails(
         ("primary", "od-crypt:eve", False),
         ("standby", "gdrive-crypt:eve", True),
     ]
-    pushes = [e for e in state.audit.recent() if e.action == "backup.push"]
+    pushes = [e for e in state.core.audit.recent() if e.action == "backup.push"]
     assert {(e.details or {}).get("role") for e in pushes} == {"primary", "standby"}
     assert {e.actor for e in pushes} == {"trung"}
 
 
 def test_one_job_at_a_time_across_processes(settings: Settings, state: AppState) -> None:
-    service = BackupService(settings, state.audit)
+    service = BackupService(settings, state.core.audit)
     with service.lock():
-        with pytest.raises(BackupBusyError), BackupService(settings, state.audit).lock():
+        with pytest.raises(BackupBusyError), BackupService(settings, state.core.audit).lock():
             pass
         # The CLI (its own process in production) refuses too.
         assert main(["backup", "create"]) == 1
@@ -176,7 +177,7 @@ def test_screen_status_jobs_and_limits(
 ) -> None:
     settings.backup_primary_remote = "gdrive-crypt:eve"
     settings.backup_standby_remote = "od-crypt:eve"
-    state.backup.service.rclone = Rclone("rclone", conf, CryptRunner())
+    state.core.backup.service.rclone = Rclone("rclone", conf, CryptRunner())
     empty = api.get("/api/backup").json()
     assert empty["stale"] is True
     assert empty["archives"] == []
@@ -212,10 +213,10 @@ def test_screen_status_jobs_and_limits(
 def test_busy_job_and_cli_lock_do_not_cost_the_wait(
     api: TestClient, state: AppState, settings: Settings
 ) -> None:
-    state.backup._running = screen_module.JobView("backup", "x", started_at=datetime.now(UTC))
+    state.core.backup._running = screen_module.JobView("backup", "x", started_at=datetime.now(UTC))
     assert api.post("/api/backup/jobs/restore_test").json()["error"]["code"] == "backup_busy"
-    state.backup._running = None
-    with BackupService(settings, state.audit).lock():
+    state.core.backup._running = None
+    with BackupService(settings, state.core.audit).lock():
         assert api.post("/api/backup/jobs/backup").status_code == 202
         body = wait_idle(api)
     assert body["last_jobs"]["backup"]["ok"] is False
@@ -242,7 +243,7 @@ def test_push_without_rclone_config_keeps_the_archive(
 def test_download_needs_a_code_and_a_one_time_link(
     api: TestClient, state: AppState, owner_secret: str
 ) -> None:
-    backup, _ = state.backup.service.create()
+    backup, _ = state.core.backup.service.create()
     name = backup.path.name
     url = f"/api/backup/archives/{name}/download"
     assert api.post("/api/backup/archives/x.tar.gz/download", json={}).status_code == 404
@@ -260,17 +261,17 @@ def test_download_needs_a_code_and_a_one_time_link(
     assert "attachment" in got.headers["content-disposition"]
     assert got.headers["cache-control"] == "no-store"
     assert api.get(link).status_code == 404  # used once
-    events = [(e.action, e.outcome) for e in state.audit.recent()]
+    events = [(e.action, e.outcome) for e in state.core.audit.recent()]
     assert ("backup.download_offer", "success") in events
     assert ("backup.download", "success") in events  # served
     assert ("backup.download", "failure") in events  # the second, refused use
 
 
 def test_download_link_is_bound_to_the_owner_and_expires(state: AppState) -> None:
-    backup, _ = state.backup.service.create()
+    backup, _ = state.core.backup.service.create()
     clock = [100.0]
     screen = screen_module.BackupScreen(
-        state.settings, state.audit, state.backup.service, clock=lambda: clock[0]
+        state.settings, state.core.audit, state.core.backup.service, clock=lambda: clock[0]
     )
     token = screen.offer_download(backup.path.name, user_id=1)
     with pytest.raises(NotFoundError):
@@ -287,10 +288,27 @@ def test_next_run_and_staleness(state: AppState, settings: Settings) -> None:
 
     settings.backup_schedule = "02:30"
     # 26/11 20:00 UTC is 27/11 03:00 in Ho Chi Minh City: the next run is 28/11 02:30.
-    run = state.backup.next_run(datetime(2026, 11, 26, 20, 0, tzinfo=UTC))
+    run = state.core.backup.next_run(datetime(2026, 11, 26, 20, 0, tzinfo=UTC))
     assert (run.day, run.hour, run.minute) == (28, 2, 30)
-    state.backup.service.create()
+    state.core.backup.service.create()
     later = datetime.now(UTC) + timedelta(hours=27)
-    assert state.backup.status(later).stale is True
-    assert state.backup.status().stale is False
-    assert isinstance(state.audit, AuditLog)
+    assert state.core.backup.status(later).stale is True
+    assert state.core.backup.status().stale is False
+    assert isinstance(state.core.audit, AuditLog)
+
+
+def test_backup_is_server_wide_and_holds_every_brain(api: TestClient, state: AppState) -> None:
+    # One archive for the core database and every Brain (ADR 0012): no URL under a Brain.
+    assert api.get(f"/api/b/{state.brain_id}/backup").status_code == 404
+    assert api.post(f"/api/b/{state.brain_id}/backup/jobs/backup").status_code == 404
+    assert api.post("/api/backup/jobs/backup").status_code == 202
+    body = wait_idle(api)
+    assert body["last_jobs"]["backup"]["ok"] is True
+    report = verify_backup(state.core.backup.service.backup_dir / body["archives"][0]["name"])
+    assert report.ok
+    assert report.manifest["format"] == 2
+    assert report.manifest["brains"] == [state.brain_id]
+    # Recorded once in the shared trail, not tagged with a Brain.
+    created = state.core.audit.latest(("backup.create",))
+    assert created
+    assert created[0].brain_id is None
