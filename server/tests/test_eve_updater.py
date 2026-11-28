@@ -236,10 +236,10 @@ def test_one_bad_entry_does_not_stop_the_rest(
         )
     real = eve_updater._take
 
-    def flaky(dir_fd: int, name: str) -> str | None:
+    def flaky(dir_fd: int, name: str, read: Any) -> str | None:
         if ids[0] in name:
             raise IsADirectoryError(21, "Is a directory")  # swapped for a folder meanwhile
-        taken: str | None = real(dir_fd, name)
+        taken: str | None = real(dir_fd, name, read)
         return taken
 
     monkeypatch.setattr(eve_updater, "_take", flaky)

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Eve updater, host side (M9 PR11a, round 13; ADR 0013).
+"""Eve updater, host side (M9 PR11a and PR11b, round 13; ADR 0013).
 
-Runs on the host under systemd, as the account that owns the Eve checkout, never inside a
-container and never with Docker's socket handed to Eve. This version only *checks*:
+Runs on the host under systemd, never inside a container and never with Docker's socket handed
+to Eve. Two steps, two units:
+
+``check`` (the account that owns the Eve checkout, PR11a):
 
 1. waits until at least :data:`CHECK_COOLDOWN` seconds passed since the last fetch, whoever
    asks and however often (security review PR11a, M2);
@@ -15,14 +17,25 @@ container and never with Docker's socket handed to Eve. This version only *check
    host already has; a release tag that moved upstream is refused and reported;
 4. keeps the stable release tags ``eve-vX.Y.Z`` on the ``eve`` branch where each one follows
    the previous release and its own ``CHANGELOG.md`` has its ``## [X.Y.Z]`` section (a tag put
-   on an old commit is rejected and reported, review M1);
+   on an old commit is rejected and reported, review M1), and tells which ones are signed with
+   a key pinned on the host (PR11b);
 5. reads each tag's ``CHANGELOG.md`` (``git show``, nothing is checked out) and writes the
    summary to ``status.json`` in the state folder, which Eve mounts read-only.
 
-Only fixed error codes reach ``status.json``: git's own messages can hold a URL with a token.
+``apply`` (root, installed outside the checkout, PR11b): takes one "update" or "back to the
+previous version" request, checks it again on its own (the newest release, signed with a pinned
+key, after the running one), then: new code (git runs as the checkout's owner, never as root),
+build while Eve still runs, stop, back up the data and the keys, start, watch the health for
+three minutes, and put everything back by itself when the new version does not come up. It
+writes its progress and history to ``apply.json`` in the state folder.
+
+Only fixed error codes reach the state folder: git's own messages can hold a URL with a token.
 Standard library only; run it with ``python3 -I``.
 
     python3 -I eve_updater.py check --repo /opt/brain-eve \\
+        --state /opt/brain-eve/deploy/volumes/updater/state \\
+        --requests /opt/brain-eve/deploy/volumes/updater/requests
+    sudo python3 -I eve_updater.py apply --repo /opt/brain-eve \\
         --state /opt/brain-eve/deploy/volumes/updater/state \\
         --requests /opt/brain-eve/deploy/volumes/updater/requests
 """
@@ -36,20 +49,23 @@ import fnmatch
 import json
 import logging
 import os
+import pwd
 import re
 import secrets
+import shutil
 import stat
-import subprocess  # nosec B404 - runs git with fixed arguments, never a shell
+import subprocess  # nosec B404 - runs git, docker and tar with fixed arguments, never a shell
 import sys
 import tempfile
 import time
 import unicodedata
-from collections.abc import Sequence
-from datetime import UTC, datetime
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
-UPDATER_VERSION = "2"
+UPDATER_VERSION = "3"
 SCHEMA = 1
 STATUS_NAME = "status.json"
 LOCK_NAME = ".lock"
@@ -83,6 +99,47 @@ MIGRATION_DIRS = ("server/eve/migrations/versions", "server/eve/migrations_core/
 _CREDENTIALS = re.compile(r"(://)[^/@\s]+@")
 _LINK = re.compile(r"\[([^\[\]\n]{0,300})\]\(([^()\s]{0,500})\)")
 
+# ---- apply step (PR11b)
+#: The keys that may sign release tags, one ``allowed_signers`` line each (ssh-keygen(1)).
+SIGNERS = Path("/etc/eve-updater/allowed_signers")
+#: Only files of these accounts are trusted as the list of keys (tests add their own).
+TRUSTED_UIDS: tuple[int, ...] = (0,)
+#: Root's own folder: the history the apply step trusts, the run in progress, docker's config.
+PRIVATE = Path("/var/lib/eve-updater")
+BACKUPS = Path("/var/backups/eve-updater")
+APPLY_NAME = "apply.json"
+HISTORY_NAME = "history.json"
+RUN_NAME = "run.json"
+APPLY_LOCK = ".apply.lock"
+APPLY_REQUEST_RE = re.compile(r"(update|rollback)-([0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})\.json")
+APPLY_GLOBS = ("update-*.json", "rollback-*.json")  # what eve-updater-apply.path reacts to
+#: A request older than this is not acted on (for example one left before a reboot).
+REQUEST_MAX_AGE = 15 * 60
+KEEP_BACKUPS = 3
+ROLLBACK_DAYS = 7
+#: No update or rollback starts sooner than this after the last one ended.
+APPLY_COOLDOWN = 300
+HEALTH_SECONDS = 180
+HEALTH_EVERY = 5.0
+BUILD_TIMEOUT = 3600
+COMPOSE_TIMEOUT = 600
+HISTORY_KEEP = 200
+HISTORY_SHOWN = 50
+#: Free room kept beside a backup or a restore, on top of the data's own size.
+SPACE_MARGIN = 256 * 1024 * 1024
+DATA_TARGET = "/var/lib/eve/data"
+KEYS_TARGET = "/var/lib/eve/keys"
+#: Images of the version before the last update (the 7-day rollback, without a build).
+ROLLBACK_TAG = "eve-rollback"
+#: Images in use when a run started, until it ends (putting things back after a failure).
+RUN_TAG = "eve-run-before"
+SAFE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+HEALTH_PROBE = (
+    "import urllib.request;"
+    "print(urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).read()"
+    ".decode('utf-8', 'replace')[:300])"
+)
+
 logger = logging.getLogger("eve-updater")
 
 
@@ -95,24 +152,102 @@ class GitError(Exception):
         self.moved_tag = moved_tag
 
 
+class RefusedError(Exception):
+    """The apply step does not take the request; nothing on the host changed. ``code`` is one
+    of the fixed codes Eve knows."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Owner:
+    """The account that owns the checkout. The apply step runs as root, but every git command
+    runs as this account: git never works on a repository as root (ADR 0013, section 9)."""
+
+    uid: int
+    gid: int
+    name: str
+    home: str
+
+    @classmethod
+    def of_repo(cls, repo: Path) -> Owner:
+        uid = os.stat(repo / ".git").st_uid
+        if uid == 0:
+            raise RefusedError("repo_owner")
+        return cls._of(pwd.getpwuid(uid))
+
+    @classmethod
+    def me(cls) -> Owner:
+        return cls._of(pwd.getpwuid(os.geteuid()))
+
+    @staticmethod
+    def _of(entry: pwd.struct_passwd) -> Owner:
+        return Owner(entry.pw_uid, entry.pw_gid, entry.pw_name, entry.pw_dir)
+
+
+#: Set by the apply step for its whole run: git runs as this account. The check step already
+#: runs as the owner and leaves it unset.
+_RUN_AS: Owner | None = None
+
+
+@contextlib.contextmanager
+def run_git_as(owner: Owner | None) -> Iterator[None]:
+    global _RUN_AS  # one setting for every git call of a run
+    before = _RUN_AS
+    _RUN_AS = owner
+    _SSH_CONFIGURED.clear()
+    try:
+        yield
+    finally:
+        _RUN_AS = before
+        _SSH_CONFIGURED.clear()
+
+
+def _spawn(
+    argv: list[str], *, env: dict[str, str], timeout: float
+) -> subprocess.CompletedProcess[bytes]:
+    """Run a git command, as the checkout's owner when the apply step (root) runs it."""
+    owner = _RUN_AS
+    if owner is not None and os.geteuid() == 0 and owner.uid != 0:
+        return subprocess.run(  # noqa: S603  # nosec B603 - fixed arguments, no shell
+            argv,
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+            check=False,
+            user=owner.uid,
+            group=owner.gid,
+            extra_groups=[],
+            umask=0o022,
+        )
+    return subprocess.run(  # noqa: S603  # nosec B603 - fixed arguments, no shell
+        argv, capture_output=True, timeout=timeout, env=env, check=False
+    )
+
+
 # ------------------------------------------------------------------------------ git
 _SSH_CONFIGURED: dict[str, bool] = {}
 
 
 def _env(repo: Path) -> dict[str, str]:
     """git without prompts. ssh gets ``BatchMode`` only when the owner set no ssh command of
-    their own (``core.sshCommand``, for example a deploy key): theirs wins (review N4)."""
-    env = dict(os.environ)
+    their own (``core.sshCommand``, for example a deploy key): theirs wins (review N4). Started
+    by root, git gets only what it needs, under the owner's name and home, nothing of root's."""
+    owner = _RUN_AS
+    if owner is None:
+        env = dict(os.environ)
+    else:
+        env = {"PATH": SAFE_PATH, "HOME": owner.home, "USER": owner.name, "LOGNAME": owner.name}
     env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false", "LC_ALL": "C"})
     key = str(repo)
     if key not in _SSH_CONFIGURED:
         try:
-            probe = subprocess.run(  # noqa: S603  # nosec B603 B607 - fixed git arguments
-                ["git", "-C", key, "config", "--get", "core.sshCommand"],  # noqa: S607
-                capture_output=True,
-                timeout=GIT_TIMEOUT,
+            probe = _spawn(
+                ["git", "-C", key, "config", "--get", "core.sshCommand"],
                 env=env,
-                check=False,
+                timeout=GIT_TIMEOUT,
             )
             _SSH_CONFIGURED[key] = bool(probe.stdout.strip())
         except (OSError, subprocess.TimeoutExpired):
@@ -125,15 +260,8 @@ def _env(repo: Path) -> dict[str, str]:
 def git(repo: Path, *args: str, timeout: int = GIT_TIMEOUT, check: bool = True) -> str:
     """Run git in ``repo`` without a prompt; stdout as text. Output never goes to the log
     unredacted."""
-    env = _env(repo)
     try:
-        done = subprocess.run(  # noqa: S603  # nosec B603 B607 - fixed git arguments, no shell
-            ["git", "-C", str(repo), *args],  # noqa: S607 - git from PATH, as the operator runs it
-            capture_output=True,
-            timeout=timeout,
-            env=env,
-            check=False,
-        )
+        done = _spawn(["git", "-C", str(repo), *args], env=_env(repo), timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError(f"git {args[0]} did not finish") from exc
     if check and done.returncode != 0:
@@ -148,25 +276,88 @@ def git(repo: Path, *args: str, timeout: int = GIT_TIMEOUT, check: bool = True) 
 
 
 def is_ancestor(repo: Path, older: str, newer: str) -> bool:
-    env_args = ("merge-base", "--is-ancestor", older, newer)
+    argv = ["git", "-C", str(repo), "merge-base", "--is-ancestor", older, newer]
     try:
-        subprocess.run(  # noqa: S603  # nosec B603 B607 - fixed git arguments, no shell
-            ["git", "-C", str(repo), *env_args],  # noqa: S607 - git from PATH
-            capture_output=True,
-            timeout=GIT_TIMEOUT,
-            check=True,
-            env=_env(repo),
-        )
-    except subprocess.CalledProcessError:
-        return False
+        done = _spawn(argv, env=_env(repo), timeout=GIT_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError("git merge-base did not finish") from exc
-    return True
+    return done.returncode == 0
+
+
+def trusted_signers(path: Path | None) -> tuple[Path | None, str | None]:
+    """The pinned list of keys that may sign release tags, when it is safe to trust: a regular
+    file of root that neither group nor others may write, in a folder of root that only root
+    may write, with at least one key. Else ``None`` and why (``no_signers``,
+    ``signers_unsafe``)."""
+    if path is None:
+        return None, "no_signers"
+    try:
+        info = os.lstat(path)
+        folder = os.lstat(path.parent)
+    except FileNotFoundError:
+        return None, "no_signers"
+    except OSError:
+        return None, "signers_unsafe"
+    for entry, kind in ((info, stat.S_ISREG), (folder, stat.S_ISDIR)):
+        if not kind(entry.st_mode) or entry.st_uid not in TRUSTED_UIDS or entry.st_mode & 0o022:
+            logger.warning("the list of signing keys is not safe to trust (owner or mode)")
+            return None, "signers_unsafe"
+    try:
+        with open(path, "rb") as handle:  # a regular file: checked just above
+            text = handle.read(65536).decode("utf-8", "replace")
+    except OSError:
+        return None, "signers_unsafe"
+    if not any(line.strip() and not line.lstrip().startswith("#") for line in text.splitlines()):
+        return None, "no_signers"
+    return path, None
+
+
+def tag_signed(repo: Path, tag: str, signers: Path | None) -> bool:
+    """The tag is an annotated tag that names itself ``tag`` and points at a commit, signed by
+    one of the pinned keys. git's own settings for signatures (the owner's or the system's,
+    which could name another program) are overridden on the command line. A signed tag of
+    another release copied under this name names the other release, so it does not count."""
+    if signers is None:
+        return False
+    try:
+        out = git(
+            repo,
+            "for-each-ref",
+            "--format=%(objecttype)%00%(tag)%00%(*objecttype)",
+            f"refs/tags/{tag}",
+        )
+    except GitError:
+        return False
+    if out.rstrip("\n").split("\0") != ["tag", tag, "commit"]:
+        return False
+    argv = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "gpg.format=ssh",
+        "-c",
+        "gpg.ssh.program=ssh-keygen",
+        "-c",
+        f"gpg.ssh.allowedSignersFile={signers}",
+        "verify-tag",
+        f"refs/tags/{tag}",
+    ]
+    try:
+        done = _spawn(argv, env=_env(repo), timeout=GIT_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if done.returncode != 0:
+        logger.warning("tag %s: no valid signature of a pinned key", tag)
+    return done.returncode == 0
 
 
 # ------------------------------------------------------------------------------ requests
+T = TypeVar("T")
+
+
 def take_requests(folder: Path) -> list[str]:
-    """Remove every request entry and return the ids of the valid ones.
+    """Remove every "check again" entry and return the ids of the valid ones.
 
     Eve writes these files, so a broken Eve could write anything: a link (not followed), a
     pipe (not opened for blocking reads), a folder, a huge file, bad JSON, a name that the path
@@ -176,7 +367,22 @@ def take_requests(folder: Path) -> list[str]:
     cannot be handled never stops the others or the check (security review PR11a, M2). Work
     goes through a handle on the folder, so a renamed or swapped folder is not followed.
     """
-    taken: list[str] = []
+    return _sweep(folder, (REQUEST_GLOB,), (".check-",), _read_request)
+
+
+def take_apply_requests(folder: Path) -> list[dict[str, str]]:
+    """The same for "update" and "back to the previous version" (``update-*.json``,
+    ``rollback-*.json``): every entry goes, the valid ones come back."""
+    return _sweep(folder, APPLY_GLOBS, (".update-", ".rollback-"), _read_apply)
+
+
+def _sweep(  # noqa: UP047 - runs on Python 3.11 too
+    folder: Path,
+    globs: tuple[str, ...],
+    temps: tuple[str, ...],
+    read: Callable[[int, str], T | None],
+) -> list[T]:
+    taken: list[T] = []
     try:
         dir_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
@@ -190,11 +396,11 @@ def take_requests(folder: Path) -> list[str]:
             return taken
         for name in names:
             try:
-                if fnmatch.fnmatchcase(name, REQUEST_GLOB):
-                    ident = _take(dir_fd, name)
-                    if ident is not None:
-                        taken.append(ident)
-                elif name.startswith(".check-") and name.endswith(".tmp"):
+                if any(fnmatch.fnmatchcase(name, g) for g in globs):
+                    found = _take(dir_fd, name, read)
+                    if found is not None:
+                        taken.append(found)
+                elif name.startswith(temps) and name.endswith(".tmp"):
                     _drop_stale(dir_fd, name)
             except OSError as exc:
                 logger.warning("request %r not handled: %s", name[:80], exc.strerror)
@@ -203,8 +409,10 @@ def take_requests(folder: Path) -> list[str]:
     return taken
 
 
-def _take(dir_fd: int, name: str) -> str | None:
-    ident = _read_request(dir_fd, name) if REQUEST_RE.fullmatch(name) else None
+def _take(  # noqa: UP047 - runs on Python 3.11 too
+    dir_fd: int, name: str, read: Callable[[int, str], T | None]
+) -> T | None:
+    found = read(dir_fd, name)
     try:
         os.unlink(name, dir_fd=dir_fd)
     except FileNotFoundError:
@@ -214,9 +422,9 @@ def _take(dir_fd: int, name: str) -> str | None:
         # anything. The dot name keeps it out of the path unit's sight.
         _set_aside(dir_fd, name)
         return None
-    if ident is None:
-        logger.warning("request %r ignored: not a valid check request", name[:80])
-    return ident
+    if found is None:
+        logger.warning("request %r ignored: not a valid request", name[:80])
+    return found
 
 
 def _set_aside(dir_fd: int, name: str) -> None:
@@ -239,7 +447,9 @@ def _drop_stale(dir_fd: int, name: str) -> None:
         os.unlink(name, dir_fd=dir_fd)
 
 
-def _read_request(dir_fd: int, name: str) -> str | None:
+def _read_small(dir_fd: int, name: str) -> dict[str, Any] | None:
+    """A JSON object from a small regular file, without following a link or blocking on a
+    pipe; ``None`` for anything else."""
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
         fd = os.open(name, flags, dir_fd=dir_fd)
@@ -260,7 +470,14 @@ def _read_request(dir_fd: int, name: str) -> str | None:
         body = json.loads(raw.decode("ascii"))
     except (UnicodeDecodeError, ValueError):
         return None
-    if not isinstance(body, dict) or body.get("schema") != 1 or body.get("action") != "check":
+    return body if isinstance(body, dict) else None
+
+
+def _read_request(dir_fd: int, name: str) -> str | None:
+    if not REQUEST_RE.fullmatch(name):
+        return None
+    body = _read_small(dir_fd, name)
+    if body is None or body.get("schema") != 1 or body.get("action") != "check":
         return None
     ident = body.get("id")
     if not isinstance(ident, str) or not ID_RE.fullmatch(ident):
@@ -268,6 +485,56 @@ def _read_request(dir_fd: int, name: str) -> str | None:
     if name != f"check-{ident}.json":
         return None
     return ident
+
+
+def _read_apply(dir_fd: int, name: str) -> dict[str, str] | None:
+    """``update-<id>.json`` (``tag``, ``commit``) or ``rollback-<id>.json`` (``update_id``),
+    as Eve writes them: only known fields of the expected shape are kept."""
+    match = APPLY_REQUEST_RE.fullmatch(name)
+    if match is None:
+        return None
+    action, ident = match.groups()
+    body = _read_small(dir_fd, name)
+    if body is None or body.get("schema") != 1 or body.get("action") != action:
+        return None
+    if body.get("id") != ident:
+        return None
+    by = body.get("by")
+    requested_at = body.get("requested_at")
+    if not isinstance(by, str) or not isinstance(requested_at, str):
+        return None
+    when = _parse_time(requested_at)
+    if when is None:
+        return None
+    request = {
+        "action": action,
+        "id": ident,
+        "by": clean_text(by)[:64],
+        "requested_at": when.isoformat(timespec="seconds"),
+    }
+    if action == "update":
+        tag, commit = body.get("tag"), body.get("commit")
+        if not isinstance(tag, str) or not TAG_RE.fullmatch(tag):
+            return None
+        if not isinstance(commit, str) or not COMMIT_RE.fullmatch(commit):
+            return None
+        request.update(tag=tag, commit=commit)
+    else:
+        target = body.get("update_id")
+        if not isinstance(target, str) or not ID_RE.fullmatch(target):
+            return None
+        request["update_id"] = target
+    return request
+
+
+def _parse_time(text: str) -> datetime | None:
+    if len(text) > 40:
+        return None
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
 # ------------------------------------------------------------------------------ CHANGELOG
@@ -405,7 +672,8 @@ def parse_changelog(text: str, version: str) -> list[dict[str, Any]]:
 # ------------------------------------------------------------------------------ check
 def _version(tag: str) -> tuple[int, int, int]:
     match = TAG_RE.match(tag)
-    assert match is not None  # noqa: S101 - callers filter by TAG_RE first
+    if match is None:  # callers filter by TAG_RE first
+        raise ValueError(tag)
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
@@ -472,9 +740,12 @@ def _migrations(repo: Path, host_commit: str | None, commit: str) -> int | None:
     return min(count, MAX_MIGRATIONS)
 
 
-def collect(repo: Path, host_commit: str | None) -> tuple[list[dict[str, Any]], str | None]:
+def collect(
+    repo: Path, host_commit: str | None, signers: Path | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
     """Stable releases on the ``eve`` branch, newest first, with their notes, and what went
-    wrong with them (``tag_rejected``, ``changelog_unreadable``) or ``None``.
+    wrong with them (``tag_rejected``, ``changelog_unreadable``) or ``None``. ``signed``: the
+    tag carries a valid signature of a key in ``signers`` (PR11b).
 
     Anyone who may push a tag could name an old commit ``eve-v9.0.0`` (security review PR11a,
     M1). So, oldest version first, a release counts only when its commit comes after the
@@ -516,7 +787,10 @@ def collect(repo: Path, host_commit: str | None) -> tuple[list[dict[str, Any]], 
         kept.append(release)
         previous = commit
     kept.reverse()
-    return kept[:MAX_RELEASES], problem
+    kept = kept[:MAX_RELEASES]
+    for release in kept:
+        release["signed"] = tag_signed(repo, release["tag"], signers)
+    return kept, problem
 
 
 def fit(status: dict[str, Any]) -> bytes:
@@ -535,16 +809,19 @@ def fit(status: dict[str, Any]) -> bytes:
 
 
 def write_status(folder: Path, status: dict[str, Any]) -> None:
-    """Whole file or nothing: write a temporary file, then rename it over ``status.json``."""
-    body = fit(status)
-    fd, temp = tempfile.mkstemp(prefix=".status-", suffix=".tmp", dir=folder)
+    write_file(folder, STATUS_NAME, fit(status))
+
+
+def write_file(folder: Path, name: str, body: bytes, mode: int = 0o644) -> None:
+    """Whole file or nothing: write a temporary file beside it, then rename it over ``name``."""
+    fd, temp = tempfile.mkstemp(prefix=f".{name}-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(body)
             handle.flush()
-            os.fchmod(handle.fileno(), 0o644)
+            os.fchmod(handle.fileno(), mode)
             os.fsync(handle.fileno())
-        os.replace(temp, folder / STATUS_NAME)
+        os.replace(temp, folder / name)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(temp)
@@ -598,6 +875,7 @@ def check(
     *,
     fetch: bool = True,
     cooldown: float = CHECK_COOLDOWN,
+    signers: Path | None = SIGNERS,
 ) -> int:
     """One check. Always leaves a status file; 0 when everything worked, 1 otherwise."""
     state.mkdir(parents=True, exist_ok=True)
@@ -625,7 +903,7 @@ def check(
                 f"refs/remotes/origin/{BRANCH}",
                 check=False,
             ).strip():
-                releases, problem = collect(repo, host_commit)
+                releases, problem = collect(repo, host_commit, trusted_signers(signers)[0])
                 error = error or problem
             elif error is None:
                 error = "no_branch"
@@ -649,19 +927,1084 @@ def check(
         return 0 if error is None else 1
 
 
+# ------------------------------------------------------------------------------ apply: docker
+class ComposeError(Exception):
+    """A docker command failed; its output went to the journal only."""
+
+
+Runner = Callable[[list[str], dict[str, str], float, Path], "subprocess.CompletedProcess[bytes]"]
+
+
+def _run_root(
+    argv: list[str], env: dict[str, str], timeout: float, cwd: Path
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(  # noqa: S603  # nosec B603 - fixed docker arguments, no shell
+        argv, capture_output=True, env=env, timeout=timeout, cwd=cwd, check=False
+    )
+
+
+def with_tag(image: str, tag: str) -> str:
+    """``eve-server:local`` -> ``eve-server:<tag>`` (a registry port is not a tag)."""
+    base = image.split("@", 1)[0]
+    if base.rfind(":") > base.rfind("/"):
+        base = base[: base.rfind(":")]
+    return f"{base}:{tag}"
+
+
+@dataclass
+class Compose:
+    """``docker compose`` for the Eve stack, run by root in ``deploy/`` of the checkout, so
+    ``.env`` and the compose files are the ones the owner uses. Fixed arguments only; output
+    goes to the journal (cut), never to the state folder."""
+
+    project: Path
+    home: Path
+    run: Runner = _run_root
+
+    def _env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        env = {
+            "PATH": SAFE_PATH,
+            "HOME": str(self.home),
+            "DOCKER_CONFIG": str(self.home / "docker"),
+            "LC_ALL": "C",
+        }
+        env.update(extra or {})
+        return env
+
+    def _call(
+        self,
+        argv: list[str],
+        *,
+        timeout: float = COMPOSE_TIMEOUT,
+        extra: dict[str, str] | None = None,
+        check: bool = True,
+    ) -> str:
+        what = " ".join(argv[1:3])
+        try:
+            done = self.run(argv, self._env(extra), timeout, self.project)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ComposeError(f"docker {what} did not finish") from exc
+        if check and done.returncode != 0:
+            tail = _CREDENTIALS.sub(r"\1***@", done.stderr.decode("utf-8", "replace"))[-600:]
+            logger.warning("docker %s exited %s: %s", what, done.returncode, tail.strip())
+            raise ComposeError(f"docker {what} exited {done.returncode}")
+        return done.stdout.decode("utf-8", "replace")
+
+    def compose(self, *args: str, **kwargs: Any) -> str:
+        return self._call(["docker", "compose", *args], **kwargs)
+
+    def docker(self, *args: str, **kwargs: Any) -> str:
+        return self._call(["docker", *args], **kwargs)
+
+    def ready(self) -> bool:
+        try:
+            self.compose("version", timeout=30)
+        except ComposeError:
+            return False
+        return True
+
+    def config(self) -> dict[str, Any]:
+        try:
+            doc = json.loads(self.compose("config", "--format", "json"))
+        except ValueError as exc:
+            raise ComposeError("docker compose config is not JSON") from exc
+        if not isinstance(doc, dict) or not isinstance(doc.get("services"), dict):
+            raise ComposeError("docker compose config has no services")
+        return doc
+
+    def image_id(self, image: str) -> str | None:
+        out = self.docker("image", "inspect", "--format", "{{.Id}}", image, check=False).strip()
+        return out if re.fullmatch(r"sha256:[0-9a-f]{64}", out) else None
+
+    def tag(self, source: str, target: str) -> None:
+        self.docker("image", "tag", source, target)
+
+    def untag(self, image: str) -> None:
+        self.docker("image", "rm", image, check=False)
+
+    def build(self, commit: str) -> None:
+        self.compose("build", timeout=BUILD_TIMEOUT, extra={"EVE_COMMIT": commit})
+
+    def stop(self, *services: str, check: bool = True) -> None:
+        self.compose("stop", *services, check=check)
+
+    def up(self) -> None:
+        self.compose("up", "-d", "--no-build")
+
+    def state(self, service: str) -> tuple[str, str | None] | None:
+        """``(status, health)`` of the service's container; ``None`` when there is none."""
+        found = self.compose("ps", "-q", service, check=False).split()
+        if not found or not re.fullmatch(r"[0-9a-f]{12,64}", found[0]):
+            return None
+        out = self.docker("inspect", "--format", "{{json .State}}", found[0], check=False)
+        try:
+            state = json.loads(out)
+        except ValueError:
+            return None
+        if not isinstance(state, dict):
+            return None
+        health = state.get("Health")
+        level = health.get("Status") if isinstance(health, dict) else None
+        return str(state.get("Status")), str(level) if level else None
+
+    def version(self) -> str | None:
+        """The version Eve answers with on ``/api/health``, asked inside its own container."""
+        out = self.compose(
+            "exec", "-T", "eve-server", "python", "-c", HEALTH_PROBE, check=False, timeout=30
+        )
+        try:
+            body = json.loads(out.strip() or "null")
+        except ValueError:
+            return None
+        found = body.get("version") if isinstance(body, dict) else None
+        if isinstance(found, str) and re.fullmatch(r"[0-9A-Za-z.+-]{1,40}", found):
+            return found
+        return None
+
+
+def wait_healthy(
+    compose: Compose,
+    services: Sequence[str],
+    version: str | None,
+    *,
+    seconds: float = HEALTH_SECONDS,
+    every: float = HEALTH_EVERY,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str | None:
+    """``None`` once every service runs (healthy where it has a health check) and Eve answers
+    with ``version`` (any version when ``None``); else, after ``seconds``, the error code."""
+    deadline = clock() + seconds
+    error = "health_failed"
+    while True:
+        states = [compose.state(s) for s in services]
+        if all(s is not None and s[0] == "running" and s[1] in (None, "healthy") for s in states):
+            answered = compose.version()
+            if answered is not None and (version is None or answered == version):
+                return None
+            error = "wrong_version" if answered is not None else "health_failed"
+        if clock() >= deadline:
+            return error
+        sleep(every)
+
+
+# ------------------------------------------------------------------------------ apply: backups
+def tree_size(path: Path) -> int:
+    """Bytes of the regular files under ``path``; links are not followed."""
+    total = 0
+    stack = [path]
+    while stack:
+        with os.scandir(stack.pop()) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    stack.append(Path(entry.path))
+                elif stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+    return total
+
+
+def free_space(path: Path) -> int:
+    info = os.statvfs(path)
+    return info.f_bavail * info.f_frsize
+
+
+def _tar(argv: list[str], *, stdout: int | None = None) -> None:
+    done = subprocess.run(  # noqa: S603  # nosec B603 - fixed tar arguments, no shell
+        argv,
+        stdout=subprocess.DEVNULL if stdout is None else stdout,
+        stderr=subprocess.PIPE,
+        env={"PATH": SAFE_PATH, "LC_ALL": "C"},
+        timeout=BUILD_TIMEOUT,
+        check=False,
+    )
+    if done.returncode != 0:
+        logger.warning("tar exited %s: %s", done.returncode, done.stderr.decode()[-300:].strip())
+        raise OSError(f"tar exited {done.returncode}")
+
+
+def make_backup(folder: Path, ident: str, sources: dict[str, Path], meta: dict[str, Any]) -> Path:
+    """``data.tar.gz`` and ``keys.tar.gz`` of the stopped server (owners, modes and all), mode
+    600, in a folder only root may open (U9). Half a backup never stays behind."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    dest = folder / ident
+    dest.mkdir(mode=0o700)
+    try:
+        for name, source in sources.items():
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open(dest / f"{name}.tar.gz", flags, 0o600)
+            try:
+                _tar(
+                    [
+                        "tar",
+                        "--create",
+                        "--gzip",
+                        "--numeric-owner",
+                        "-C",
+                        str(source),
+                        "-f",
+                        "-",
+                        ".",
+                    ],
+                    stdout=fd,
+                )
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        body = json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8")
+        write_file(dest, "meta.json", body, mode=0o600)
+    except BaseException:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    return dest
+
+
+def backup_whole(path: Path, names: Sequence[str]) -> bool:
+    return path.is_dir() and all((path / f"{n}.tar.gz").is_file() for n in names)
+
+
+def restore_backup(backup: Path, targets: dict[str, Path], ident: str) -> list[Path]:
+    """Put data and keys back from a backup. Each archive is unpacked beside its folder first;
+    then the folders are swapped by renames, all or none, so a failure leaves the current
+    folders whole. The folders swapped out come back, to remove once Eve runs again."""
+    staged: dict[str, Path] = {}
+    try:
+        for name, target in targets.items():
+            work = target.parent / f".eve-restore-{ident}-{name}"
+            if work.exists():
+                shutil.rmtree(work)
+            work.mkdir(mode=0o700)
+            staged[name] = work
+            _tar(
+                [
+                    "tar",
+                    "--extract",
+                    "--gzip",
+                    "--numeric-owner",
+                    "--same-owner",
+                    "--same-permissions",
+                    "-C",
+                    str(work),
+                    "-f",
+                    str(backup / f"{name}.tar.gz"),
+                ]
+            )
+    except BaseException:
+        for work in staged.values():
+            shutil.rmtree(work, ignore_errors=True)
+        raise
+    moved: list[tuple[Path, Path]] = []  # (from, to), undone in reverse on failure
+    olds: list[Path] = []
+    try:
+        for name, target in targets.items():
+            old = target.parent / f".eve-old-{ident}-{name}"
+            os.rename(target, old)
+            moved.append((target, old))
+            olds.append(old)
+        for name, target in targets.items():
+            os.rename(staged[name], target)
+            moved.append((staged[name], target))
+    except BaseException:
+        for source, dest in reversed(moved):
+            with contextlib.suppress(OSError):
+                os.rename(dest, source)
+        for work in staged.values():
+            shutil.rmtree(work, ignore_errors=True)
+        raise
+    return olds
+
+
+def prune_backups(folder: Path, keep: str | None) -> None:
+    """Keep the newest :data:`KEEP_BACKUPS` and the one a rollback still needs (``keep``)."""
+    try:
+        names = sorted(n for n in os.listdir(folder) if ID_RE.fullmatch(n))
+    except OSError:
+        return
+    kept = set(names[-KEEP_BACKUPS:]) | ({keep} if keep else set())
+    for name in names:
+        if name not in kept:
+            shutil.rmtree(folder / name, ignore_errors=True)
+            logger.info("backup %s removed (keeping %d)", name, KEEP_BACKUPS)
+
+
+# ------------------------------------------------------------------------------ apply: runs
+STEPS: dict[str, tuple[str, ...]] = {
+    "update": ("verify", "code", "build", "stop", "backup", "start", "health"),
+    "rollback": ("verify", "code", "build", "stop", "backup", "restore", "start", "health"),
+}
+STEP_ERRORS = {
+    "verify": "internal",
+    "code": "code_failed",
+    "build": "build_failed",
+    "stop": "stop_failed",
+    "backup": "backup_failed",
+    "restore": "restore_failed",
+    "start": "start_failed",
+    "health": "health_failed",
+    "revert": "revert_failed",
+}
+#: Services whose health counts, when the compose file has them.
+WATCHED = ("eve-server", "eve-web")
+
+
+class StepError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _ref() -> dict[str, str | None]:
+    return {"version": None, "tag": None, "commit": None}
+
+
+@dataclass
+class Run:
+    """One update or rollback, as Eve's page shows it while it runs."""
+
+    request: dict[str, str]
+    publish: Callable[[], None]
+    now: Callable[[], datetime]
+    steps: list[dict[str, str]] = field(default_factory=list)
+    started_at: str = ""
+    updated_at: str = ""
+    finished_at: str | None = None
+    origin: dict[str, str | None] = field(default_factory=_ref)
+    target: dict[str, str | None] = field(default_factory=_ref)
+    origin_ref: str | None = None
+    migrations: int | None = None
+    result: str | None = None
+    error: str | None = None
+    backup: str | None = None
+    data_restored: bool = False
+    stopped: bool = False
+    touched: bool = False
+    leftovers: list[Path] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.steps = [{"key": k, "state": "pending"} for k in STEPS[self.request["action"]]]
+        self.started_at = self.updated_at = self._stamp()
+
+    @property
+    def ident(self) -> str:
+        return self.request["id"]
+
+    def _stamp(self) -> str:
+        return self.now().isoformat(timespec="seconds")
+
+    def _entry(self, key: str) -> dict[str, str]:
+        for entry in self.steps:
+            if entry["key"] == key:
+                return entry
+        entry = {"key": key, "state": "pending"}
+        self.steps.append(entry)
+        return entry
+
+    def touch(self) -> None:
+        self.updated_at = self._stamp()
+        try:
+            self.publish()
+        except OSError:
+            logger.warning("progress could not be written")
+
+    def skip(self, key: str) -> None:
+        self._entry(key)["state"] = "skipped"
+        self.touch()
+
+    @contextlib.contextmanager
+    def step(self, key: str) -> Iterator[None]:
+        entry = self._entry(key)
+        entry["state"] = "running"
+        self.touch()
+        logger.info("%s %s: %s", self.request["action"], self.ident, key)
+        try:
+            yield
+        except (RefusedError, StepError):
+            entry["state"] = "failed"
+            self.touch()
+            raise
+        except Exception as exc:
+            entry["state"] = "failed"
+            self.touch()
+            logger.exception("%s %s: step %s failed", self.request["action"], self.ident, key)
+            raise StepError(STEP_ERRORS[key]) from exc
+        entry["state"] = "done"
+        self.touch()
+
+    def finish(self, result: str, error: str | None) -> None:
+        self.result, self.error = result, error
+        for entry in self.steps:
+            if entry["state"] in ("pending", "running"):
+                entry["state"] = "skipped"
+        self.finished_at = self._stamp()
+        self.updated_at = self.finished_at
+
+    def doc(self) -> dict[str, Any]:
+        """The run for Eve (``apply.json``): no paths, no output of any command."""
+        return {
+            "id": self.ident,
+            "action": self.request["action"],
+            "state": "done" if self.result else "running",
+            "result": self.result,
+            "error": self.error,
+            "started_at": self.started_at,
+            "updated_at": self.updated_at,
+            "finished_at": self.finished_at,
+            "from": dict(self.origin),
+            "to": dict(self.target),
+            "steps": [dict(s) for s in self.steps],
+        }
+
+    def entry(self) -> dict[str, Any]:
+        """The run for root's own history."""
+        return {
+            **self.doc(),
+            "by": self.request["by"],
+            "requested_at": self.request["requested_at"],
+            "from_ref": self.origin_ref,
+            "migrations": self.migrations,
+            "data_restored": self.data_restored,
+            "backup": self.backup,
+            "count": 1,
+        }
+
+
+#: What Eve's page shows of the current or last run.
+RUN_FIELDS = (
+    "id",
+    "action",
+    "state",
+    "result",
+    "error",
+    "started_at",
+    "updated_at",
+    "finished_at",
+    "from",
+    "to",
+    "steps",
+)
+#: What Eve's page may show of a history entry.
+SHOWN_FIELDS = (
+    "id",
+    "action",
+    "by",
+    "requested_at",
+    "started_at",
+    "finished_at",
+    "result",
+    "error",
+    "from",
+    "to",
+    "migrations",
+    "data_restored",
+    "count",
+)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """What the compose file says: the images built from the checkout and where the data and
+    the keys live on the host."""
+
+    images: dict[str, str]
+    sources: dict[str, Path]
+    services: tuple[str, ...]
+
+
+def load_history(private: Path) -> list[dict[str, Any]]:
+    try:
+        raw = (private / HISTORY_NAME).read_bytes()
+    except FileNotFoundError:
+        return []
+    except OSError:
+        logger.warning("update history cannot be read")
+        return []
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        logger.warning("update history is not JSON; starting a new one")
+        return []
+    if not isinstance(data, list):
+        return []
+    return [e for e in data if isinstance(e, dict)][:HISTORY_KEEP]
+
+
+@dataclass
+class Apply:
+    """The apply step: one request per run, under a lock, checked again from the repository
+    and the host (never from what Eve or the check step wrote)."""
+
+    repo: Path
+    state: Path
+    requests: Path | None
+    private: Path
+    backups: Path
+    signers: Path | None
+    compose: Compose
+    owner: Owner | None
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    monotonic: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+    health_seconds: float = HEALTH_SECONDS
+    history: list[dict[str, Any]] = field(default_factory=list)
+    current: Run | None = None
+    problem: str | None = None
+
+    # ---------------------------------------------------------------- the whole run
+    def main(self) -> int:
+        self.private.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(self.private / APPLY_LOCK, "a+b") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            with run_git_as(self.owner):
+                return self._main()
+
+    def _main(self) -> int:
+        self.history = load_history(self.private)
+        self._mark_interrupted()
+        taken = take_apply_requests(self.requests) if self.requests is not None else []
+        request = self._pick(taken)
+        self.problem = self._readiness()
+        if request is None:
+            self.publish()
+            return 0
+        run = Run(request, self.publish, self.clock)
+        self.current = run
+        self._save_marker(run)
+        try:
+            if self.problem:
+                raise RefusedError(self.problem)
+            self._not_too_soon()
+            if request["action"] == "update":
+                self._update(run)
+            else:
+                self._rollback(run)
+        except RefusedError as exc:
+            for entry in run.steps:
+                if entry["key"] == "verify" and entry["state"] == "pending":
+                    entry["state"] = "failed"  # refused before the checks of the request
+            run.finish("refused", exc.code)
+        except StepError as exc:  # a check that could not be made (git, docker)
+            run.finish("revert_failed" if run.stopped else "failed", exc.code)
+        except Exception:
+            logger.exception("%s %s failed", request["action"], run.ident)
+            run.finish("revert_failed" if run.stopped else "failed", "internal")
+        self._record(run)
+        return 0 if run.result == "success" else 1
+
+    def _record(self, run: Run) -> None:
+        if run.result in ("success", "failed", "reverted"):
+            for old in run.leftovers:
+                shutil.rmtree(old, ignore_errors=True)
+        elif run.leftovers:
+            logger.warning(
+                "folders kept for a manual restore: %s", ", ".join(map(str, run.leftovers))
+            )
+        entry = run.entry()
+        first = self.history[0] if self.history else None
+        if (
+            run.result == "refused"
+            and first is not None
+            and first.get("result") == "refused"
+            and first.get("error") == run.error
+            and first.get("action") == entry["action"]
+        ):
+            # The same refusal again (a broken or hostile Eve asking in a loop): counted, so the
+            # history keeps what really happened (security review PR11b).
+            first["count"] = min(int(first.get("count") or 1) + 1, 9999)
+            first["finished_at"] = run.finished_at
+        else:
+            self.history.insert(0, entry)
+        del self.history[HISTORY_KEEP:]
+        write_file(
+            self.private,
+            HISTORY_NAME,
+            json.dumps(self.history, ensure_ascii=False, indent=1).encode("utf-8"),
+            mode=0o600,
+        )
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.private / RUN_NAME)
+        self.current = None
+        if run.result == "success":
+            offer = self._last_success()
+            prune_backups(self.backups, offer.get("backup") if offer else None)
+        self.publish()
+        logger.info("%s %s: %s %s", entry["action"], run.ident, run.result, run.error or "")
+
+    def _save_marker(self, run: Run) -> None:
+        body = json.dumps(run.entry(), ensure_ascii=False).encode("utf-8")
+        write_file(self.private, RUN_NAME, body, mode=0o600)
+
+    def _mark_interrupted(self) -> None:
+        """A run that never ended (power cut, reboot): recorded once, never resumed by itself.
+        What is on the host is unknown, so the page sends the owner to the runbook."""
+        try:
+            raw = (self.private / RUN_NAME).read_bytes()
+        except FileNotFoundError:
+            return
+        except OSError:
+            return
+        try:
+            entry = json.loads(raw)
+        except ValueError:
+            entry = None
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            entry.update(result="interrupted", error="interrupted", state="done")
+            entry["finished_at"] = self.clock().isoformat(timespec="seconds")
+            for step in entry.get("steps") or []:
+                if isinstance(step, dict) and step.get("state") in ("pending", "running"):
+                    step["state"] = "skipped"
+            self.history.insert(0, entry)
+            write_file(
+                self.private,
+                HISTORY_NAME,
+                json.dumps(self.history, ensure_ascii=False, indent=1).encode("utf-8"),
+                mode=0o600,
+            )
+            logger.warning("run %s was interrupted; see the runbook", entry["id"])
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.private / RUN_NAME)
+
+    def _pick(self, taken: list[dict[str, str]]) -> dict[str, str] | None:
+        now = self.clock()
+        fresh = []
+        for request in taken:
+            when = _parse_time(request["requested_at"])
+            age = (now - when).total_seconds() if when else REQUEST_MAX_AGE + 1
+            if age > REQUEST_MAX_AGE or age < -300:
+                logger.warning("request %s ignored: too old or from the future", request["id"])
+                continue
+            fresh.append(request)
+        fresh.sort(key=lambda r: r["id"])
+        for request in fresh[:-1]:
+            logger.warning("request %s ignored: a newer one came", request["id"])
+        return fresh[-1] if fresh else None
+
+    def _readiness(self) -> str | None:
+        if self.owner is None:
+            return "repo_owner"
+        problem = trusted_signers(self.signers)[1]
+        if problem:
+            return problem
+        if not self.compose.ready():
+            return "docker"
+        return None
+
+    def _not_too_soon(self) -> None:
+        until = self._cooldown_until()
+        if until is not None and self.clock() < until:
+            raise RefusedError("too_soon")
+
+    def _cooldown_until(self) -> datetime | None:
+        for entry in self.history:
+            if entry.get("result") != "refused":
+                ended = _parse_time(str(entry.get("finished_at") or ""))
+                return ended + timedelta(seconds=APPLY_COOLDOWN) if ended else None
+        return None
+
+    def _last_success(self) -> dict[str, Any] | None:
+        return next((e for e in self.history if e.get("result") == "success"), None)
+
+    def offer(self) -> dict[str, Any] | None:
+        """The rollback the owner may ask for: the last successful run was an update, less
+        than :data:`ROLLBACK_DAYS` ago, and its backup is still there when it is needed."""
+        last = self._last_success()
+        if last is None or last.get("action") != "update":
+            return None
+        ended = _parse_time(str(last.get("finished_at") or ""))
+        origin = last.get("from")
+        if ended is None or not isinstance(origin, dict) or not origin.get("commit"):
+            return None
+        until = ended + timedelta(days=ROLLBACK_DAYS)
+        if self.clock() >= until:
+            return None
+        restores = last.get("migrations") != 0
+        if restores and not self._backup_there(last):
+            return None
+        return {
+            "update_id": last.get("id"),
+            "to": {k: origin.get(k) for k in ("version", "tag", "commit")},
+            "until": until.isoformat(timespec="seconds"),
+            "restores_data": restores,
+            "backup_at": last.get("started_at"),
+        }
+
+    def _backup_there(self, entry: dict[str, Any]) -> bool:
+        name = entry.get("backup")
+        return (
+            isinstance(name, str)
+            and bool(ID_RE.fullmatch(name))
+            and backup_whole(self.backups / name, ("data", "keys"))
+        )
+
+    def publish(self) -> None:
+        """``apply.json`` for Eve: ready or why not, the current or last run, the history and
+        the rollback on offer. Rewritten at every step."""
+        run: dict[str, Any] | None
+        if self.current is not None:
+            run = self.current.doc()
+        elif self.history:
+            run = {k: self.history[0].get(k) for k in RUN_FIELDS}
+        else:
+            run = None
+        until = self._cooldown_until()
+        doc = {
+            "schema": SCHEMA,
+            "updater": UPDATER_VERSION,
+            "written_at": self.clock().isoformat(timespec="seconds"),
+            "ready": self.problem is None,
+            "problem": self.problem,
+            "cooldown_until": until.isoformat(timespec="seconds") if until else None,
+            "run": run,
+            "history": [{k: e.get(k) for k in SHOWN_FIELDS} for e in self.history[:HISTORY_SHOWN]],
+            "rollback": self.offer(),
+        }
+        body = json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8")
+        write_file(self.state, APPLY_NAME, body, mode=0o644)
+
+    # ---------------------------------------------------------------- checks on the host
+    @contextlib.contextmanager
+    def _git_lock(self) -> Iterator[None]:
+        """The check step's lock, so a fetch never runs during a checkout. Created with the
+        state folder's owner when it is missing: root must not leave a file the check step
+        cannot open."""
+        path = self.state / LOCK_NAME
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CREAT | os.O_EXCL, 0o644)
+            folder = os.stat(self.state)
+            if os.geteuid() == 0:
+                os.fchown(fd, folder.st_uid, folder.st_gid)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    def _head(self) -> tuple[str, str | None]:
+        head = git(self.repo, "rev-parse", "--verify", "HEAD^{commit}").strip()
+        if not COMMIT_RE.match(head):
+            raise RefusedError("internal")
+        ref = git(self.repo, "symbolic-ref", "-q", "HEAD", check=False).strip()
+        return head, ref if ref.startswith("refs/heads/") else None
+
+    def _clean_tree(self) -> None:
+        """Files of the repository changed by hand on the host are never overwritten."""
+        if git(self.repo, "status", "--porcelain=v1", "--untracked-files=no").strip():
+            raise RefusedError("tree_dirty")
+
+    def _checkout(self, commit: str, ref: str | None) -> None:
+        args = ("-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false")
+        branch = ref[len("refs/heads/") :] if ref else None
+        if (
+            branch
+            and git(self.repo, "rev-parse", "-q", "--verify", ref or "", check=False).strip()
+            == commit
+        ):
+            git(self.repo, *args, "checkout", "--quiet", branch, "--")
+        else:
+            git(self.repo, *args, "checkout", "--quiet", "--detach", commit, "--")
+        if git(self.repo, "rev-parse", "HEAD").strip() != commit:
+            raise GitError("checkout did not land on the commit")
+
+    def _short(self) -> str:
+        return git(self.repo, "rev-parse", "--short", "HEAD").strip()
+
+    def _layout(self) -> Layout:
+        try:
+            config = self.compose.config()
+        except ComposeError as exc:
+            raise RefusedError("docker") from exc
+        services: dict[str, Any] = config["services"]
+        server = services.get("eve-server")
+        if not isinstance(server, dict):
+            raise RefusedError("layout_unsupported")
+        project = str(config.get("name") or "eve")
+        images = {
+            name: str(svc.get("image") or f"{project}-{name}")
+            for name, svc in services.items()
+            if isinstance(svc, dict) and "build" in svc
+        }
+        sources: dict[str, Path] = {}
+        for name, target in (("data", DATA_TARGET), ("keys", KEYS_TARGET)):
+            found = None
+            for volume in server.get("volumes") or []:
+                if (
+                    isinstance(volume, dict)
+                    and volume.get("type") == "bind"
+                    and volume.get("target") == target
+                ):
+                    found = Path(str(volume.get("source")))
+            # A named volume, a link or a mount point cannot be swapped by a rename.
+            if (
+                found is None
+                or not found.is_absolute()
+                or found.is_symlink()
+                or not found.is_dir()
+                or os.path.ismount(found)
+            ):
+                raise RefusedError("layout_unsupported")
+            sources[name] = found
+        size = sum(tree_size(p) for p in sources.values())
+        self.backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+        need = size + SPACE_MARGIN
+        if free_space(self.backups) < need or free_space(sources["data"].parent) < need:
+            raise RefusedError("no_space")
+        watched = tuple(s for s in WATCHED if isinstance(services.get(s), dict))
+        return Layout(images, sources, watched)
+
+    def _keep_images(self, layout: Layout) -> None:
+        for image in layout.images.values():
+            if self.compose.image_id(image):
+                self.compose.tag(image, with_tag(image, RUN_TAG))
+
+    def _put_images_back(self, layout: Layout) -> None:
+        for image in layout.images.values():
+            kept = with_tag(image, RUN_TAG)
+            if self.compose.image_id(kept):
+                self.compose.tag(kept, image)
+                self.compose.untag(kept)
+
+    def _health(self, layout: Layout, version: str | None) -> str | None:
+        return wait_healthy(
+            self.compose,
+            layout.services,
+            version,
+            seconds=self.health_seconds,
+            clock=self.monotonic,
+            sleep=self.sleep,
+        )
+
+    def _backup(self, run: Run, layout: Layout) -> None:
+        meta = {
+            "id": run.ident,
+            "action": run.request["action"],
+            "created_at": self.clock().isoformat(timespec="seconds"),
+            "from": run.origin,
+            "to": run.target,
+            "images": layout.images,
+            "sources": {k: str(v) for k, v in layout.sources.items()},
+        }
+        make_backup(self.backups, run.ident, layout.sources, meta)
+        run.backup = run.ident
+
+    # ---------------------------------------------------------------- update
+    def _update(self, run: Run) -> None:
+        request = run.request
+        with run.step("verify"):
+            with self._git_lock():
+                head, ref = self._head()
+                releases, _ = collect(self.repo, head, trusted_signers(self.signers)[0])
+                newest = releases[0] if releases else None
+                if (
+                    newest is None
+                    or newest["tag"] != request["tag"]
+                    or newest["commit"] != request["commit"]
+                ):
+                    raise RefusedError("not_latest")
+                if not newest.get("signed"):
+                    raise RefusedError("not_signed")
+                if newest["commit"] == head or not is_ancestor(self.repo, head, newest["commit"]):
+                    raise RefusedError("not_newer")
+                self._clean_tree()
+                run.migrations = _migrations(self.repo, head, newest["commit"])
+            layout = self._layout()
+            here = next((r for r in releases if r["commit"] == head), None)
+            run.origin = {
+                "version": self.compose.version() or (here["version"] if here else None),
+                "tag": here["tag"] if here else None,
+                "commit": head,
+            }
+            run.origin_ref = ref
+            run.target = {
+                "version": newest["version"],
+                "tag": newest["tag"],
+                "commit": newest["commit"],
+            }
+        try:
+            with run.step("code"):
+                self._keep_images(layout)
+                with self._git_lock():
+                    self._checkout(newest["commit"], None)
+            with run.step("build"):
+                self.compose.build(self._short())
+            with run.step("stop"):
+                run.stopped = True
+                self.compose.stop("eve-server")
+            with run.step("backup"):
+                self._backup(run, layout)
+            with run.step("start"):
+                run.touched = True
+                self.compose.up()
+            with run.step("health"):
+                error = self._health(layout, newest["version"])
+                if error:
+                    raise StepError(error)
+        except StepError as exc:
+            self._put_back(run, layout, head, ref, run.origin.get("version"), exc.code)
+            return
+        for image in layout.images.values():
+            kept = with_tag(image, RUN_TAG)
+            if self.compose.image_id(kept):
+                self.compose.tag(kept, with_tag(image, ROLLBACK_TAG))
+                self.compose.untag(kept)
+        run.finish("success", None)
+
+    # ---------------------------------------------------------------- rollback
+    def _rollback(self, run: Run) -> None:
+        request = run.request
+        with run.step("verify"):
+            last = self._last_success()
+            if (
+                last is None
+                or last.get("action") != "update"
+                or last.get("id") != request["update_id"]
+            ):
+                raise RefusedError("rollback_unavailable")
+            ended = _parse_time(str(last.get("finished_at") or ""))
+            if ended is None or self.clock() >= ended + timedelta(days=ROLLBACK_DAYS):
+                raise RefusedError("rollback_expired")
+            went_from, went_to = last.get("from"), last.get("to")
+            if not isinstance(went_from, dict) or not isinstance(went_to, dict):
+                raise RefusedError("rollback_unavailable")
+            back_to = str(went_from.get("commit") or "")
+            if not COMMIT_RE.match(back_to):
+                raise RefusedError("rollback_unavailable")
+            with self._git_lock():
+                head, ref = self._head()
+                if head != went_to.get("commit"):
+                    raise RefusedError("rollback_unavailable")  # the checkout was changed by hand
+                self._clean_tree()
+                if not git(self.repo, "cat-file", "-t", back_to, check=False).strip() == "commit":
+                    raise RefusedError("rollback_unavailable")
+            restores = last.get("migrations") != 0
+            if restores and not self._backup_there(last):
+                raise RefusedError("backup_missing")
+            layout = self._layout()
+            run.origin = {
+                "version": self.compose.version() or went_to.get("version"),
+                "tag": went_to.get("tag"),
+                "commit": head,
+            }
+            run.origin_ref = ref
+            run.target = {k: went_from.get(k) for k in ("version", "tag", "commit")}
+            run.migrations = last.get("migrations")
+        try:
+            with run.step("code"):
+                self._keep_images(layout)
+                with self._git_lock():
+                    self._checkout(back_to, last.get("from_ref"))
+            with run.step("build"):
+                previous = {i: with_tag(i, ROLLBACK_TAG) for i in layout.images.values()}
+                if previous and all(self.compose.image_id(p) for p in previous.values()):
+                    for image, kept in previous.items():
+                        self.compose.tag(kept, image)
+                else:
+                    self.compose.build(self._short())
+            with run.step("stop"):
+                run.stopped = True
+                self.compose.stop("eve-server")
+            with run.step("backup"):
+                self._backup(run, layout)  # what changed since the update stays on the host
+            if restores:
+                with run.step("restore"):
+                    run.touched = True
+                    run.leftovers += restore_backup(
+                        self.backups / str(last["backup"]), layout.sources, run.ident
+                    )
+                    run.data_restored = True
+            else:
+                run.skip("restore")
+            with run.step("start"):
+                run.touched = True
+                self.compose.up()
+            with run.step("health"):
+                error = self._health(layout, run.target.get("version"))
+                if error:
+                    raise StepError(error)
+        except StepError as exc:
+            self._put_back(run, layout, head, ref, run.origin.get("version"), exc.code)
+            return
+        for image in layout.images.values():
+            self.compose.untag(with_tag(image, RUN_TAG))
+            self.compose.untag(with_tag(image, ROLLBACK_TAG))
+        run.finish("success", None)
+
+    # ---------------------------------------------------------------- putting things back
+    def _put_back(
+        self,
+        run: Run,
+        layout: Layout,
+        commit: str,
+        ref: str | None,
+        version: str | None,
+        error: str,
+    ) -> None:
+        """After a failed step: the code, the images and (once the new version may have
+        written to it) the data of before this run, then Eve again, watched like the update."""
+        try:
+            with run.step("revert"):
+                if run.stopped:
+                    self.compose.stop("eve-server", check=False)
+                if run.touched and run.backup:
+                    run.leftovers += restore_backup(
+                        self.backups / run.backup, layout.sources, f"{run.ident}-back"
+                    )
+                    run.data_restored = True
+                with self._git_lock():
+                    self._checkout(commit, ref)
+                self._put_images_back(layout)
+                if run.stopped:
+                    self.compose.up()
+                    if self._health(layout, version):
+                        raise StepError("revert_failed")
+        except StepError:
+            run.finish("revert_failed", error)
+            return
+        run.finish("reverted" if run.touched else "failed", error)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    here = Path(__file__).resolve()
     parser = argparse.ArgumentParser(prog="eve-updater", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("check", help="look for new releases and write status.json")
-    run.add_argument("--repo", type=Path, default=here.parents[2])
+    run.add_argument("--repo", type=Path, required=True)
     run.add_argument("--state", type=Path, required=True)
     run.add_argument("--requests", type=Path, default=None)
+    run.add_argument("--signers", type=Path, default=SIGNERS)
     run.add_argument("--no-fetch", action="store_true", help="use the tags already fetched")
+    act = sub.add_parser("apply", help="update or go back, when Eve asked (root, systemd)")
+    act.add_argument("--repo", type=Path, required=True)
+    act.add_argument("--state", type=Path, required=True)
+    act.add_argument("--requests", type=Path, default=None)
+    act.add_argument("--signers", type=Path, default=SIGNERS)
+    act.add_argument("--private", type=Path, default=PRIVATE)
+    act.add_argument("--backups", type=Path, default=BACKUPS)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     os.umask(0o022)
-    return check(args.repo.resolve(), args.state, args.requests, fetch=not args.no_fetch)
+    repo = args.repo.resolve()
+    if args.command == "check":
+        return check(repo, args.state, args.requests, fetch=not args.no_fetch, signers=args.signers)
+    if os.geteuid() != 0:
+        logger.error("the apply step runs as root (eve-updater-apply.service)")
+        return 2
+    try:
+        owner: Owner | None = Owner.of_repo(repo)
+    except (RefusedError, OSError, KeyError):
+        logger.error("the checkout must belong to an ordinary account, never root")
+        owner = None
+    compose = Compose(repo / "deploy", args.private)
+    return Apply(
+        repo=repo,
+        state=args.state,
+        requests=args.requests,
+        private=args.private,
+        backups=args.backups,
+        signers=args.signers,
+        compose=compose,
+        owner=owner,
+    ).main()
 
 
 if __name__ == "__main__":
