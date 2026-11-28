@@ -132,6 +132,7 @@ def test_account_wide_pin_limit_switches_pin_off(
     sessions = []
     for _ in range(2):
         clock.now += 30
+        client.cookies.clear()  # a second browser: signing in again in the same one ends its session
         csrf = login(client, owner_secret)
         sessions.append((client.cookies.get("eve_session") or "", csrf))
     _set_pin(client, sessions[-1][1], owner_secret, clock)
@@ -252,6 +253,7 @@ def test_locked_session_survives_login_purge(
     client.post("/api/auth/lock", headers=_h(csrf))
     at(timedelta(hours=2))
     clock.now += 30
+    client.cookies.clear()
     login(client, owner_secret)  # another device signs in; the old one stays locked
     client.cookies.clear()
     client.cookies.set("eve_session", cookie or "")

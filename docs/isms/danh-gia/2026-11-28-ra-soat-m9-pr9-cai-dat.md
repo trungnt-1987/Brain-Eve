@@ -105,4 +105,11 @@ Kiểm thử sau khi sửa:
 
 - `tests/test_account_security.py`: 78 ca. Thêm các ca: lần thử bị từ chối được ghi, đăng nhập lại cùng trình duyệt, đồng hồ lùi, chi tiết máy bị đăng xuất.
 - `vitest` phần Cài đặt: 34 ca. Thêm: tiêu điểm vào câu hỏi, cách ghi chi tiết.
-- Kết quả chạy toàn bộ: xem mục dưới.
+- `tests/test_session_lock.py`: 2 ca dùng một trình duyệt để giả lập "thiết bị khác" đăng nhập. Sau khi sửa L3, hai ca này xoá cookie trước lần đăng nhập thứ hai, đúng như một thiết bị khác. Chạy lại cả tệp: 28 ca đạt.
+
+Kết quả chạy toàn bộ trên bản cuối:
+
+- `pytest`: 1468 ca đạt. Lần chạy toàn bộ được 1466 ca đạt và 2 ca hỏng ở trên; hai ca đó đã sửa và chạy lại riêng. Độ phủ 92,8%.
+- `vitest`: 350 ca đạt.
+- Playwright E2E: 29/29 đạt.
+- `ruff`, `mypy`, `eslint`, `tsc`: sạch.
