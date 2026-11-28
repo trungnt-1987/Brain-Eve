@@ -25,6 +25,14 @@ ssh-keygen -t ed25519 -C "eve-release-signing" -f "$env:USERPROFILE\.ssh\eve_rel
 Sao lưu khoá bí mật ra chỗ an toàn ngoài máy (ví dụ cùng chỗ với `master.key`, trong
 `03-backup`, mã hoá). Mất khoá thì làm lại mục 1 và mục 7.2 trên máy chủ.
 
+### Ký từ nhiều máy (Windows và macOS)
+
+Mỗi máy một khoá riêng, không chép khoá bí mật qua lại. Trên macOS tạo khoá bằng
+`ssh-keygen -t ed25519 -C "eve-release-signing-mac" -f ~/.ssh/eve_release_signing` (mục 2 thay
+`$env:USERPROFILE\.ssh\` bằng `~/.ssh/`). Trên máy chủ mỗi khoá là một dòng trong
+`allowed_signers`, thêm bằng `sudo tee -a` để không ghi đè dòng cũ ([trinh-cap-nhat.md](trinh-cap-nhat.md)
+mục 7.2). Mất hay lộ một máy thì chỉ xoá dòng của máy đó (mục 4).
+
 ## 2. Cấu hình git trong kho Eve (một lần)
 
 Chỉ đặt cho kho này (không có `--global`):
