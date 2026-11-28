@@ -35,6 +35,11 @@ UNTRUSTED_CARD_NOTICE = "Eve: có lời nhắc của một thẻ tạo từ webh
 UNTRUSTED_NOTICE = "Eve: có thông báo mới từ bên ngoài (webhook). Mở Eve để xem."
 #: Characters of an item's body repeated on a messaging channel.
 CHANNEL_BODY_CHARS = 500
+#: Categories whose body stays on Eve's own notification page, even with
+#: ``EVE_PUSH_SHOW_BODY`` (M9 PR8b security review): a learned instruction's title and the
+#: names of learned memories are written from chats, and a chat may have read a web page or
+#: a channel. Lock screens and messaging apps get only the fixed title.
+INBOX_ONLY_BODY = frozenset({"learning", "learning_digest"})
 #: Old read and archived items are removed this often (round 11, T8).
 PRUNE_EVERY_SECONDS = 6 * 3600
 PRUNE_FIRST_SECONDS = 120
@@ -214,7 +219,7 @@ class JobsModule:
         url = self.url_prefix + notice_url(item)
         if item.untrusted:
             return PushMessage(GENERIC_PUSH_TITLE, tag=f"inbox-{item.id}", url=url)
-        if self.settings.push_show_body:
+        if self.settings.push_show_body and item.category not in INBOX_ONLY_BODY:
             return PushMessage(item.title, item.body[:200], tag=f"inbox-{item.id}", url=url)
         return PushMessage(item.title, tag=f"inbox-{item.id}", url=url)
 
@@ -260,7 +265,7 @@ def channel_text(item: InboxView, show_body: bool = False) -> str:
             return UNTRUSTED_CARD_NOTICE
         return UNTRUSTED_NOTICE
     body = item.body.strip()
-    if not show_body or item.category == "reminder" or not body:
+    if not show_body or item.category == "reminder" or item.category in INBOX_ONLY_BODY or not body:
         return item.title
     if len(body) > CHANNEL_BODY_CHARS:
         body = body[: CHANNEL_BODY_CHARS - 1] + "…"
@@ -268,12 +273,16 @@ def channel_text(item: InboxView, show_body: bool = False) -> str:
 
 
 def notice_url(item: InboxView) -> str:
-    """Where a click on the notice opens (round 11, T2): the card, the job of the Eve tab,
-    or the notification page."""
+    """Where a click on the notice opens (round 11, T2): the card, the job of the Eve tab, a
+    learning proposal or the learned memories (H8), or the notification page."""
     ref = item.source_ref or ""
     kind, _, ident = ref.partition(":")
     if kind == "card" and ident:
         return f"/tasks?card={quote(ident, safe='')}"
     if kind == "job" and ident:
         return f"/tasks?tab=eve&job={quote(ident, safe='')}"
+    if kind == "proposal" and ident:
+        return f"/learning?proposal={quote(ident, safe='')}"
+    if kind == "learning" and ident == "memories":
+        return "/learning?tab=memories"
     return f"/notifications?item={item.id}"

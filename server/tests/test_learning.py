@@ -893,8 +893,17 @@ def test_new_memory_never_reuses_a_removed_path(
     asyncio.run(_collect(state, owner_id, "Anh vẫn thích trà sen.", cid))
     asyncio.run(_collect(state, owner_id, "Ghi nhớ trà sen nhé.", cid))
     newest = _user_ids(state, owner_id, cid)[-1]
-    again = _learner(state, _answer(_memory("Trà", "Anh thích uống trà sen.", [newest])))
-    second = asyncio.run(again.extract(cid)).written[0]
+    # What the owner deleted is not learned again (round 11, H3).
+    same = _learner(state, _answer(_memory("Trà", "Anh thích uống trà sen.", [newest])))
+    refused = asyncio.run(same.extract(cid))
+    assert refused.written == []
+    assert refused.rejected == {"forgotten": 1}
+
+    asyncio.run(_collect(state, owner_id, "Buổi chiều anh uống cà phê sữa đá.", cid))
+    asyncio.run(_collect(state, owner_id, "Nhớ giúp anh nhé.", cid))
+    newest = _user_ids(state, owner_id, cid)[-2]
+    other = _memory("Trà", "Buổi chiều anh uống cà phê sữa đá.", [newest])
+    second = asyncio.run(_learner(state, _answer(other)).extract(cid)).written[0]
     assert second != first
     assert second.endswith("-tra-2.md")
 

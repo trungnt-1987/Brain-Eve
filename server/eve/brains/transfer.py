@@ -725,6 +725,13 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
         cleanup = (
             *_STRIP_SQL,
             "DELETE FROM tool_settings",
+            # Learning (M9 PR8b security review): a file does not choose how sure Eve must
+            # be or how often it writes to the vault. The pause switch is kept, and any
+            # value that is not 0 counts as paused.
+            "DELETE FROM learning_settings WHERE id != 1",
+            "UPDATE learning_settings SET paused = CASE WHEN paused = 0 THEN 0 ELSE 1 END,"
+            " idle_minutes = NULL, min_confidence = NULL, max_per_run = NULL,"
+            " digest_on = NULL, updated_at = NULL, updated_by = NULL",
             "UPDATE inbox_items SET untrusted = 1",
             # Eve's work on a card arrives switched off with its job: the card is the owner's.
             "UPDATE kanban_cards SET assignee = 'me', eve_state = NULL"

@@ -48,8 +48,10 @@ class InboxKind(StrEnum):
     WEBHOOK = "webhook"
     KANBAN = "kanban"
     SYSTEM = "system"
-    #: Self-learning: a proposal waiting for the owner, the daily "Eve đã nhớ" (M9 PR8).
+    #: Self-learning: a proposal waiting for the owner (M9 PR8b, H8).
     LEARNING = "learning"
+    #: Once a day, "Eve đã nhớ N điều hôm nay" (M9 PR8b, H8).
+    LEARNING_DIGEST = "learning_digest"
 
 
 class Level(StrEnum):
@@ -362,7 +364,7 @@ def _view_filter(view: str) -> list[ColumnElement[bool]]:
     return [InboxItem.archived_at.is_(None), InboxItem.read_at.is_(None)]
 
 
-_KNOWN_KINDS = ("reminder", "job", "webhook", "kanban", "learning")
+_KNOWN_KINDS = ("reminder", "job", "webhook", "kanban", "learning", "learning_digest")
 
 
 def _category_filter(category: str) -> ColumnElement[bool]:
@@ -377,6 +379,8 @@ def _category_filter(category: str) -> ColumnElement[bool]:
         return InboxItem.kind.in_(("webhook", "kanban"))
     if category == "learning":
         return InboxItem.kind == "learning"
+    if category == "learning_digest":
+        return InboxItem.kind == "learning_digest"
     return not_(InboxItem.kind.in_(_KNOWN_KINDS))
 
 

@@ -16,12 +16,16 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from eve.brain.notes import Note
 from eve.brain.store import BrainStore
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
@@ -31,7 +35,7 @@ from eve.engines.base import EngineRequest, Message, Role
 from eve.engines.registry import EngineRegistry
 from eve.learning import extract
 from eve.learning.evidence import EvidenceStore
-from eve.learning.models import LearnedMemory, LearningRun
+from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
 from eve.security.audit import AuditLog
 
@@ -46,6 +50,35 @@ STALE_RUN = timedelta(minutes=15)
 DONE_STATUSES = ("ok", "empty", "partial")
 #: How often the background loop applies evidence retention (A.8.10).
 PRUNE_EVERY = timedelta(days=1)
+#: The local hour after which "Eve đã nhớ N điều hôm nay" goes out (round 11, H8).
+DIGEST_HOUR = 20
+#: Deleted or undone memories compared with new candidates, newest first (round 11, H3):
+#: enough for months of use, bounded so a long history never slows a run down.
+FORGOTTEN_LIMIT = 200
+#: Ranges the owner may pick in the Hoạt động tab (H6). The environment may hold any value
+#: the configuration accepts; it stays the default until the owner picks one of these.
+IDLE_RANGE = (1, 1440)
+CONFIDENCE_RANGE = (0.5, 0.95)
+PER_RUN_RANGE = (1, 20)
+_RANGES: dict[str, tuple[float, float]] = {
+    "idle_minutes": IDLE_RANGE,
+    "min_confidence": CONFIDENCE_RANGE,
+    "max_per_run": PER_RUN_RANGE,
+}
+
+
+def _usable(name: str, value: object) -> bool:
+    """Whether a stored number is one the API could have saved (M9 PR8b security review).
+
+    Anything else (a value from an imported file, text in a number column) counts as "not
+    chosen", so the server default applies and the page still opens to fix it.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    if name != "min_confidence" and not isinstance(value, int):
+        return False
+    low, high = _RANGES[name]
+    return low <= value <= high  # NaN compares false
 
 
 class LearningDisabledError(EveError):
@@ -69,6 +102,22 @@ class RunResult:
 
 
 @dataclass(frozen=True)
+class LearningPrefs:
+    """What this Brain's learning uses now: the owner's choice, else the server default."""
+
+    paused: bool
+    idle_minutes: int
+    min_confidence: float
+    max_per_run: int
+    #: The server defaults (``EVE_LEARNING_*``) the numbers fall back to.
+    defaults: dict[str, Any]
+    #: Which numbers the owner chose (the others follow the defaults).
+    chosen: list[str]
+    updated_at: datetime | None
+    updated_by: str | None
+
+
+@dataclass(frozen=True)
 class MemoryView:
     """A learned memory with its current state in the vault."""
 
@@ -86,6 +135,8 @@ class MemoryView:
     content_hash: str | None
     created_at: datetime
     updated_at: datetime
+    #: Title of the conversation it was learned from ("Học từ: ...", H2), if it still exists.
+    conversation_title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +153,8 @@ class RunView:
     error: str | None
     started_at: datetime
     finished_at: datetime | None
+    #: Title of the chat it read (the Hoạt động tab, H6), if the chat still exists.
+    conversation_title: str | None = None
 
 
 class LearningService:
@@ -127,22 +180,115 @@ class LearningService:
         #: Receives "instruction" memories as improvement proposals (wired in AppState).
         #: Standing instructions change how Eve behaves, so they always wait for the owner.
         self.proposer: Callable[[str, extract.Candidate], str | None] | None = None
+        #: Puts the daily "Eve đã nhớ N điều hôm nay" in the inbox: (title, body) (H8).
+        self.notify_digest: Callable[[str, str], object] | None = None
+        #: The owner's time zone, for "today" and the digest hour (wired in AppState).
+        self.zone: Callable[[], ZoneInfo] = lambda: ZoneInfo(settings.timezone)
+        #: Text of deleted or undone memories at the commit that created them (immutable).
+        self._forgotten: dict[int, Note | None] = {}
+
+    # ------------------------------------------------------------- settings (H6)
+    def _defaults(self) -> dict[str, Any]:
+        s = self._settings
+        return {
+            "idle_minutes": s.learning_idle_minutes,
+            "min_confidence": s.learning_min_confidence,
+            "max_per_run": s.learning_max_per_run,
+        }
+
+    def _prefs_of(self, row: LearningSettings | None) -> LearningPrefs:
+        defaults = self._defaults()
+        chosen = {
+            name: getattr(row, name)
+            for name in defaults
+            if row is not None and _usable(name, getattr(row, name))
+        }
+        values = {**defaults, **chosen}
+        return LearningPrefs(
+            paused=bool(row.paused) if row is not None else False,
+            idle_minutes=int(values["idle_minutes"]),
+            min_confidence=float(values["min_confidence"]),
+            max_per_run=int(values["max_per_run"]),
+            defaults=defaults,
+            chosen=sorted(chosen),
+            updated_at=row.updated_at if row is not None else None,
+            updated_by=row.updated_by if row is not None else None,
+        )
+
+    @staticmethod
+    def _settings_row(session: Session) -> LearningSettings:
+        """Row 1, made if missing. One statement, so two saves at once never both insert it
+        (security review); the insert also starts the write, so the save is serialised."""
+        session.execute(
+            sqlite_insert(LearningSettings)
+            .values(id=1, paused=False)
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+        row = session.get(LearningSettings, 1, populate_existing=True)
+        if row is None:  # pragma: no cover - the insert above made it
+            raise NotFoundError("learning settings row missing")
+        return row
+
+    def prefs(self) -> LearningPrefs:
+        """The pause switch and the three numbers this Brain uses now."""
+        with self._db.session() as session:
+            return self._prefs_of(session.get(LearningSettings, 1))
+
+    def update_prefs(self, change: dict[str, Any], *, actor: str) -> LearningPrefs:
+        """Save what ``change`` names; a number given as ``None`` goes back to the default.
+
+        Audited with every value before and after (ISO 27001 A.8.15): the switch decides
+        whether Eve keeps writing to the owner's vault. Both are read in the same write, so
+        the audit never shows a change someone else made at the same moment.
+        """
+        with self._db.session() as session:
+            row = self._settings_row(session)
+            before = self._prefs_of(row)
+            for name, value in change.items():
+                setattr(row, name, value)
+            row.updated_at = utcnow()
+            row.updated_by = actor
+            session.flush()
+            after = self._prefs_of(row)
+        changed = {
+            name: [getattr(before, name), getattr(after, name)]
+            for name in ("paused", "idle_minutes", "min_confidence", "max_per_run")
+            if getattr(before, name) != getattr(after, name)
+        }
+        self._audit.record(
+            "learning.settings", "success", actor=actor, details={"changed": changed}
+        )
+        return after
 
     # ------------------------------------------------------------------ status
     def status(self) -> dict[str, object]:
-        """Switches and counters for the learning page."""
+        """Switches and counters for the learning page (the summary line of H1)."""
+        prefs = self.prefs()
         with self._db.session() as session:
             memories = session.scalar(select(func.count()).select_from(LearnedMemory)) or 0
+            kept = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(LearnedMemory)
+                    .where(LearnedMemory.status.in_(("active", "edited")))
+                )
+                or 0
+            )
             runs = session.scalar(select(func.count()).select_from(LearningRun)) or 0
+            last_run = session.scalar(select(func.max(LearningRun.finished_at)))
         return {
             "enabled": self._settings.learning_enabled,
+            "paused": prefs.paused,
             "level": 1,
             "vault_is_git": self.brain.is_git(),
             "engine": self._settings.learning_engine,
-            "idle_minutes": self._settings.learning_idle_minutes,
-            "min_confidence": self._settings.learning_min_confidence,
+            "idle_minutes": prefs.idle_minutes,
+            "min_confidence": prefs.min_confidence,
+            "max_per_run": prefs.max_per_run,
             "memories": int(memories),
+            "memories_kept": int(kept),
             "runs": int(runs),
+            "last_run_at": last_run,
             "evidence": self.evidence.counts(),
         }
 
@@ -164,7 +310,7 @@ class LearningService:
         conversations that are really due (finished ones cannot crowd out newer ones).
         """
         now = now or utcnow()
-        cutoff = now - timedelta(minutes=self._settings.learning_idle_minutes)
+        cutoff = now - timedelta(minutes=self.prefs().idle_minutes)
         cutoff_retry = now - RETRY_AFTER
         mark = (
             select(func.coalesce(func.max(LearningRun.through_message_id), 0))
@@ -225,6 +371,8 @@ class LearningService:
         """
         if not self._settings.learning_enabled:
             return []
+        if (await asyncio.to_thread(self.prefs)).paused:
+            return []  # "Tạm dừng tự học" (H6): the owner can still ask for one chat by hand
         if not await asyncio.to_thread(self.brain.is_git):
             return []  # LRN-01: nothing is written; status page shows vault_is_git = false
         conversations = await asyncio.to_thread(self.pending, now=now)
@@ -271,6 +419,51 @@ class LearningService:
                 await self.sweep()
             except Exception:
                 logger.exception("learning sweep failed")
+            try:
+                await asyncio.to_thread(self.digest)
+            except Exception:
+                logger.exception("learning digest failed")
+
+    # ----------------------------------------------------------- daily digest (H8)
+    def digest(self, *, now: datetime | None = None) -> int:
+        """After ``DIGEST_HOUR`` local time, one notice a day with what Eve learned today.
+
+        Nothing is sent on a day Eve learned nothing. Returns how many memories it counted
+        (0 when nothing went out).
+        """
+        if self.notify_digest is None:
+            return 0
+        tz = self.zone()
+        local = (now or utcnow()).astimezone(tz)
+        if local.hour < DIGEST_HOUR:
+            return 0
+        today = local.date().isoformat()
+        since = datetime.combine(local.date(), time(0), tzinfo=tz)
+        with self._db.session() as session:
+            row = session.get(LearningSettings, 1)
+            if row is not None and row.digest_on == today:
+                return 0
+            titles = list(
+                session.scalars(
+                    select(LearnedMemory.title)
+                    .where(
+                        LearnedMemory.created_at >= since,
+                        LearnedMemory.status.in_(("active", "edited")),
+                    )
+                    .order_by(LearnedMemory.id)
+                ).all()
+            )
+            if not titles:
+                return 0
+            row = self._settings_row(session)
+            if row.digest_on == today:  # another digest went out meanwhile
+                return 0
+            row.digest_on = today
+        shown = "\n".join(f"- {t}" for t in titles[:10])
+        if len(titles) > 10:
+            shown += f"\n- và {len(titles) - 10} điều khác"
+        self.notify_digest(f"Eve đã nhớ {len(titles)} điều hôm nay", shown)
+        return len(titles)
 
     # -------------------------------------------------------------- extraction
     def _load(
@@ -414,6 +607,41 @@ class LearningService:
         except (OSError, EveError):
             logger.warning("could not clean up a failed memory write", exc_info=True)
 
+    def _forgotten_notes(self) -> list[Note]:
+        """What the owner deleted or undid, as Eve first wrote it (round 11, H3).
+
+        A candidate close to one of these is not written again: deleting a memory means
+        "do not learn this", not "learn it again from the next chat".
+        """
+        with self._db.session() as session:
+            rows = session.execute(
+                select(LearnedMemory.id, LearnedMemory.path, LearnedMemory.commit)
+                .where(
+                    LearnedMemory.status.in_(("deleted", "reverted")),
+                    LearnedMemory.commit.is_not(None),
+                )
+                .order_by(LearnedMemory.id.desc())
+                .limit(FORGOTTEN_LIMIT)
+            ).all()
+        known = self._forgotten
+        window: dict[int, Note | None] = {}
+        for row_id, path, commit in rows:
+            if not commit:  # pragma: no cover - the query keeps only committed rows
+                continue
+            if row_id in known:
+                window[row_id] = known[row_id]
+                continue
+            try:
+                window[row_id] = self.brain.read_at(path, commit)
+            except EveError:
+                window[row_id] = None  # history rewritten or file too large: for good
+            except Exception:
+                # git was slow or could not run: try again next time, never stop this run
+                logger.warning("could not read a forgotten memory", exc_info=True)
+        # Only the current window is kept, so the cache never outgrows FORGOTTEN_LIMIT.
+        self._forgotten = window
+        return [note for note in window.values() if note is not None]
+
     def _write(
         self, conv_id: str, accepted: list[extract.Candidate], rejected: dict[str, int]
     ) -> tuple[list[str], list[str], str | None]:
@@ -424,9 +652,14 @@ class LearningService:
         """
         written: list[str] = []
         proposed: list[str] = []
+        # Read before taking the lock: after a restart this can be many git reads.
+        forgotten = self._forgotten_notes()
         with self._write_lock:
             existing = self.brain.notes("memory")
             for candidate in accepted:
+                if extract.find_duplicate(candidate, forgotten):
+                    rejected["forgotten"] = rejected.get("forgotten", 0) + 1
+                    continue
                 duplicate = extract.find_duplicate(candidate, existing)
                 if duplicate:
                     rejected["duplicate"] = rejected.get("duplicate", 0) + 1
@@ -508,9 +741,10 @@ class LearningService:
         actor: str,
     ) -> RunResult:
         engine_id = self._settings.learning_engine or conv.engine
+        prefs = await asyncio.to_thread(self.prefs)
         try:
             engine = await asyncio.to_thread(self.registry.get, engine_id)
-            system, user = extract.build_prompt(transcript, self._settings.learning_max_per_run)
+            system, user = extract.build_prompt(transcript, prefs.max_per_run)
             completion = await engine.complete(
                 EngineRequest(
                     messages=[Message(Role.USER, user)],
@@ -528,8 +762,8 @@ class LearningService:
         accepted, rejected_items = extract.parse_candidates(
             completion.text,
             set(sources),
-            min_confidence=self._settings.learning_min_confidence,
-            max_items=self._settings.learning_max_per_run,
+            min_confidence=prefs.min_confidence,
+            max_items=prefs.max_per_run,
             sources=sources,
         )
         rejected: dict[str, int] = {}
@@ -583,6 +817,7 @@ class LearningService:
             rows = session.scalars(
                 select(LearningRun).order_by(LearningRun.id.desc()).limit(min(limit, 200))
             ).all()
+            titles = self._titles(session, {r.conversation_id for r in rows})
             return [
                 RunView(
                     r.id,
@@ -595,12 +830,13 @@ class LearningService:
                     r.error,
                     r.started_at,
                     r.finished_at,
+                    titles.get(r.conversation_id),
                 )
                 for r in rows
             ]
 
     # ------------------------------------------------------ owner review (LRN-02)
-    def _view(self, row: LearnedMemory) -> MemoryView:
+    def _view(self, row: LearnedMemory, conversation_title: str | None = None) -> MemoryView:
         exists = self.brain.root.is_dir() and self.brain.exists(row.path)
         note = self.brain.read(row.path) if exists else None
         status = row.status
@@ -621,16 +857,33 @@ class LearningService:
             content_hash=note.content_hash if note else None,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            conversation_title=conversation_title,
         )
 
-    def memories(self, *, include_removed: bool = False) -> list[MemoryView]:
-        """Learned memories, newest first."""
+    @staticmethod
+    def _titles(session: Session, ids: set[str]) -> dict[str, str]:
+        if not ids:
+            return {}
+        rows = session.execute(
+            select(Conversation.id, Conversation.title).where(Conversation.id.in_(ids))
+        ).all()
+        # An untitled chat gives "" (the page says "chưa đặt tên"); a deleted one is absent.
+        return {str(cid): str(title or "") for cid, title in rows}
+
+    def memories(
+        self, *, include_removed: bool = False, conversation_id: str | None = None
+    ) -> list[MemoryView]:
+        """Learned memories, newest first; ``conversation_id`` keeps those learned from one
+        chat (the chat's side panel, H7)."""
         with self._db.session() as session:
             query = select(LearnedMemory).order_by(LearnedMemory.id.desc())
             if not include_removed:
                 query = query.where(LearnedMemory.status.in_(("active", "edited")))
+            if conversation_id is not None:
+                query = query.where(LearnedMemory.conversation_id == conversation_id)
             rows = session.scalars(query).all()
-        return [self._view(r) for r in rows]
+            titles = self._titles(session, {r.conversation_id for r in rows if r.conversation_id})
+        return [self._view(r, titles.get(r.conversation_id or "")) for r in rows]
 
     def _row(self, session: Session, memory_id: int) -> LearnedMemory:
         row = session.get(LearnedMemory, memory_id)
@@ -642,7 +895,8 @@ class LearningService:
         """One learned memory."""
         with self._db.session() as session:
             row = self._row(session, memory_id)
-        return self._view(row)
+            titles = self._titles(session, {row.conversation_id} if row.conversation_id else set())
+        return self._view(row, titles.get(row.conversation_id or ""))
 
     def edit(self, memory_id: int, body: str, base_hash: str, *, actor: str) -> MemoryView:
         """Owner correction; keeps frontmatter, records positive evidence."""

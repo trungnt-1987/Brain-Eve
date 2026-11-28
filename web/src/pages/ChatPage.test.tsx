@@ -634,6 +634,34 @@ describe('ChatPage', () => {
     expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
   });
 
+  it('scrolls to and marks the message "Học từ" links to (/chat?c=&m=, round 11 H2)', async () => {
+    const id = 'c'.repeat(32);
+    fetchApi.queue(`GET /api/chat/conversations/${id}`, jsonResponse(200, { ...CONV, id, title: 'Từ Tự học' }));
+    fetchApi.queue(
+      `GET /api/chat/conversations/${id}/messages`,
+      jsonResponse(200, [message(3, 'user', 'Anh dùng Winbox'), message(4, 'assistant', 'Em ghi nhận')]),
+    );
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      render(
+        <MemoryRouter initialEntries={[`/chat?c=${id}&m=3`]}>
+          <ChatPage />
+        </MemoryRouter>,
+      );
+      await screen.findByText('Anh dùng Winbox');
+      const target = document.getElementById('msg-3');
+      await waitFor(() => expect(scrolled).toContain(target));
+      expect(target).toHaveClass('cx-msg-focus');
+      expect(document.getElementById('msg-4')).not.toHaveClass('cx-msg-focus');
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('says so when the linked chat is gone', async () => {
     render(
       <MemoryRouter initialEntries={[`/chat?c=${'d'.repeat(32)}`]}>

@@ -32,7 +32,7 @@ import { BrainsPage } from '../brains/BrainsPage';
 import { useBrains } from '../brains/BrainsContext';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
-import { LearningPage } from '../pages/LearningPage';
+import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { PlannedPage } from '../pages/PlannedPage';
 import { SettingsPage } from '../pages/SettingsPage';

@@ -88,6 +88,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
 
   return (
     <article
+      id={message.id > 0 ? `msg-${message.id}` : undefined}
       className={`cx-msg cx-msg-${message.role} cx-msg-${message.status}${live ? ' cx-msg-live' : ''}`}
       aria-busy={live ? 'true' : undefined}
     >

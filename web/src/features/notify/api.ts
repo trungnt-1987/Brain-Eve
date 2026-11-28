@@ -6,7 +6,7 @@ import { request } from '../../api';
 import type { InboxItem } from '../tasks/api';
 
 /** The six kinds of notice, in the order the table and the filter show them (T4). */
-export const CATEGORIES = ['reminder', 'job', 'job_error', 'webhook', 'system', 'learning'] as const;
+export const CATEGORIES = ['reminder', 'job', 'job_error', 'webhook', 'system', 'learning', 'learning_digest'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The three ways a notice can reach the owner: the bell, the phone, the messaging channels. */
@@ -87,12 +87,15 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   const ident = at < 0 ? '' : ref.slice(at + 1);
   if (kind === 'card' && ident) return `/tasks?card=${encodeURIComponent(ident)}`;
   if (kind === 'job' && ident) return `/tasks?tab=eve&job=${encodeURIComponent(ident)}`;
+  // Self-learning (M9 PR8b, H8): a proposal waiting for approval, or the day's memories.
+  if (kind === 'proposal' && ident) return `/learning?proposal=${encodeURIComponent(ident)}`;
+  if (kind === 'learning' && ident === 'memories') return '/learning?tab=memories';
   return `/notifications?item=${item.id}`;
 }
 
-/** Whether a click opens another screen (a card or a job), not just this notice. */
+/** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
-  return /^(card|job):./.test(item.source_ref ?? '');
+  return /^(card|job|proposal):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
 }
 
 /** A page path in a push link, inside this site and this Brain's frame, or ``null``. */

@@ -7,6 +7,36 @@
 
 ### Tính năng
 
+- **Tự học** (M9 PR8b, câu hỏi vòng 11 H1–H8): trang làm lại với dòng tóm tắt (Đang bật, Đang
+  tạm dừng hoặc Đã tắt trên máy chủ, lần học gần nhất, số điều đang nhớ) và 3 tab. **Chờ anh
+  duyệt** (có số, mở trước khi có đề xuất đang chờ): mỗi thẻ có Vì sao, **Thay đổi gì** (dòng thêm
+  tô xanh, dòng bớt tô đỏ, "Xem toàn văn trước/sau") và **Kết quả chạy thử** (ca đạt trước/sau,
+  từng bước ✓/✗); nút Chạy thử, **Duyệt chỉ bấm được khi chạy thử đạt** và mở hộp xác nhận của Eve
+  One nêu tệp thay đổi và số dòng thêm/bớt (không hỏi mã 2 lớp), Từ chối; đề xuất đã áp dụng có
+  Hoàn tác; đề xuất đã xử lý gom ở "Đã xử lý (N)"; "Tạo đề xuất thủ công" vẫn giữ, gấp gọn cuối tab.
+  **Eve đã nhớ**: thẻ chia theo loại có số đếm, ô tìm không phân biệt dấu, mỗi thẻ có độ tin cậy
+  bằng chữ (Cao, Vừa, Thấp), "Học từ: <tên cuộc trò chuyện>" mở đúng tin nhắn được trích
+  (`/chat?c=<id>&m=<id tin>`, tin đó được tô viền vài giây) và ngày học; bấm thẻ mở ngăn bên phải
+  để sửa (tự lưu sau 2 giây như ghi chú), Hoàn tác hoặc **Xoá có Hoàn tác 8 giây**. **Eve không học
+  lại đúng điều anh đã xoá hoặc hoàn tác** (so với 200 ký ức đã bỏ gần nhất). **Hoạt động**: công
+  tắc **Tạm dừng tự học** và 3 thông số riêng cho từng Bộ não (thời gian chờ, độ tin cậy tối thiểu,
+  số điều tối đa mỗi lần; "Mặc định" dùng biến môi trường), các lần học gần đây kèm tên cuộc trò
+  chuyện, thông tin kỹ thuật. Tạm dừng chỉ dừng việc Eve tự đọc; nút **Học ngay từ cuộc này** vẫn
+  chạy. Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ** liệt kê điều học từ cuộc đang mở, mỗi
+  điều có Hoàn tác, kèm nút Học ngay và lối sang Tự học. **Thông báo**: có đề xuất mới thì Eve gửi
+  tin Tự học mở đúng đề xuất (`/learning?proposal=<id>`); mỗi ngày từ 20:00 theo múi giờ của anh,
+  nếu hôm đó có nhớ thêm, Eve gửi một tin **Tóm tắt Tự học** "Eve đã nhớ N điều hôm nay" (loại tin
+  mới thứ 7 trong Cài đặt > Thông báo, mặc định chỉ Chuông). API mới: `GET/PATCH
+  /api/learning/settings` (PATCH chỉ đổi trường được nêu, `null` về mặc định; ghi kiểm toán
+  `learning.settings` kèm giá trị trước/sau), tham số `conversation_id` của
+  `GET /api/learning/memories`, trường `conversation_title` của ký ức và lượt chạy, các trường
+  `paused`, `max_per_run`, `memories_kept`, `last_run_at` của `GET /api/learning/status`. Migration
+  Brain `0014_learning_settings` (bảng `learning_settings`, có downgrade). Theo rà soát bảo mật độc
+  lập: tiêu đề đề xuất và tên điều đã nhớ chỉ hiện trên trang Thông báo của Eve, điện thoại và
+  Telegram/Zalo chỉ nhận tiêu đề chung (kể cả khi bật `EVE_PUSH_SHOW_BODY`); nhập Brain từ tệp
+  đưa 3 thông số Tự học về mặc định và giữ công tắc Tạm dừng; số lưu sai phạm vi được coi như
+  "Mặc định" để trang vẫn mở được; lệnh xoá đang chờ 8 giây được gửi ngay khi ẩn hoặc đóng tab;
+  `GET /api/learning/memories?conversation_id=` chỉ trả cuộc trò chuyện của người gọi.
 - **Thông báo** (M9 PR8a, câu hỏi vòng 11): bấm **chuông** mở khung thả xuống ngay dưới chuông
   với 20 tin mới nhất của Bộ não đang mở, nút "Đọc hết", bánh răng tới Cài đặt và "Mở trang Thông
   báo" (trên điện thoại khung phủ toàn màn hình). Số trên chuông **đếm mọi Bộ não**; dưới danh sách

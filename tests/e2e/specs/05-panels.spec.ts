@@ -4,16 +4,48 @@ import { expect, test } from '@playwright/test';
 
 import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
 
-test('learning page: memories, proposals and status tabs', async ({ page }) => {
+test('learning page: three tabs, a proposal tested, approved in the dialog and undone (round 11)', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Self-learning');
-  await expect(page.getByText('Nothing learned yet.')).toBeVisible();
+  // Nothing waits, so "Eve remembers" opens first (H1).
+  await expect(page.getByRole('tab', { name: /Eve remembers/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Eve does not remember anything yet.')).toBeVisible();
   await expectAccessibleBasics(page);
-  await page.getByRole('button', { name: 'Improvement proposals' }).click();
-  await expect(page.getByText('No proposals yet.')).toBeVisible();
-  await page.getByRole('button', { name: 'Status' }).click();
+
+  await page.getByRole('tab', { name: /Waiting for you/ }).click();
+  await expect(page.getByText('No proposal is waiting for you.')).toBeVisible();
+  await page.getByText('Write a proposal yourself').click();
+  await page.getByLabel('Proposal title').fill('E2E check list');
+  await page.getByLabel('Target note').fill('skills/e2e-check.md');
+  await page.getByLabel('New content (Markdown)').fill('1. Back up\n2. Check the backup');
+  await page.getByRole('button', { name: 'Create proposal' }).click();
+  const card = page.getByRole('article', { name: 'E2E check list' });
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(page.getByRole('tab', { name: /Waiting for you/ })).toContainText('1');
   await expectAccessibleBasics(page);
+
+  // H4: test first; Approve opens the Eve One dialog naming the file (H5).
+  await card.getByRole('button', { name: 'Test' }).click();
+  await expect(card.getByText('Test passed', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Approve "E2E check list"?' });
+  await expect(dialog.getByText('skills/e2e-check.md')).toBeVisible();
+  await expectAccessibleBasics(page);
+  await dialog.getByRole('button', { name: 'Approve and apply' }).click();
+  await expect(page.getByText('Proposal applied.')).toBeVisible();
+  await page.getByText('Handled (1)').click();
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Proposal undone.')).toBeVisible();
+
+  // H6: pause, then back on, so the rest of the suite learns as before.
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const pause = page.getByRole('switch', { name: 'Pause learning' });
+  await pause.check();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  await expectAccessibleBasics(page);
+  await pause.uncheck();
+  await expect(page.getByText('On', { exact: true })).toBeVisible();
   await goTo(page, 'Overview');
   done();
 });

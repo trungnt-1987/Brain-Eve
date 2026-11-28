@@ -330,27 +330,6 @@
   "learning": {
     "title": "Tự học",
     "open": "Tự học và cải tiến",
-    "tab": {
-      "memories": "Ký ức đã học",
-      "proposals": "Đề xuất cải tiến",
-      "status": "Trạng thái"
-    },
-    "memoriesHelp": "Eve One tự rút các ký ức này từ hội thoại (Mức 1). Mỗi ký ức là một commit git trong vault: sửa, xoá hoặc hoàn tác được.",
-    "noMemories": "Chưa có ký ức nào được học.",
-    "noProposals": "Chưa có đề xuất.",
-    "missing": "(tệp không còn trong vault)",
-    "body": "Nội dung ký ức",
-    "confidence": "độ tin cậy {{value}}%",
-    "edit": "Sửa",
-    "save": "Lưu",
-    "undo": "Hoàn tác",
-    "delete": "Xoá",
-    "confirmDelete": "Xoá ký ức \"{{title}}\"? Lịch sử git vẫn giữ bản cũ.",
-    "confirmApprove": "Áp dụng thay đổi này vào vault thật? Có thể hoàn tác bằng Rollback.",
-    "saved": "Đã lưu ký ức.",
-    "undone": "Đã hoàn tác (commit revert).",
-    "deleted": "Đã xoá ký ức.",
-    "created": "Đã tạo đề xuất. Bấm Chạy thử để kiểm tra trong sandbox.",
     "category": {
       "preference": "Sở thích",
       "profile": "Hồ sơ",
@@ -358,30 +337,9 @@
       "fact": "Dữ kiện",
       "instruction": "Chỉ dẫn"
     },
-    "memoryStatus": {
-      "active": "mới học",
-      "edited": "đã sửa",
-      "deleted": "đã xoá",
-      "reverted": "đã hoàn tác",
-      "missing": "mất tệp"
-    },
-    "proposalStatus": {
-      "draft": "Bản nháp",
-      "passed": "Đạt thử nghiệm",
-      "failed": "Không đạt",
-      "applied": "Đã áp dụng",
-      "rejected": "Đã từ chối",
-      "rolled_back": "Đã rollback"
-    },
     "action": {
       "write": "Ghi/sửa ghi chú",
       "delete": "Xoá ghi chú"
-    },
-    "do": {
-      "test": "Chạy thử (sandbox)",
-      "approve": "Duyệt và áp dụng",
-      "reject": "Từ chối",
-      "rollback": "Rollback"
     },
     "check": {
       "base_unchanged": "Ghi chú gốc chưa bị sửa",
@@ -389,9 +347,6 @@
       "no_secrets": "Không chứa bí mật",
       "no_injection": "Không có câu lệnh chèn",
       "no_regression": "Không làm hỏng ca đánh giá"
-    },
-    "report": {
-      "cases": "Ca đánh giá đạt: trước {{before}}, sau {{after}} / {{total}}"
     },
     "form": {
       "title": "Tên đề xuất",
@@ -401,21 +356,7 @@
       "rationale": "Lý do",
       "submit": "Tạo đề xuất"
     },
-    "status": {
-      "enabled": "Tự học bật",
-      "level": "Mức",
-      "vault": "Vault là git",
-      "noGit": "Không: Eve One sẽ không ghi ký ức",
-      "engine": "Engine rút ký ức",
-      "sameEngine": "cùng engine của cuộc trò chuyện",
-      "idle": "Chờ cuộc trò chuyện im (phút)",
-      "counts": "Số liệu",
-      "countsValue": "{{memories}} ký ức, {{runs}} lượt chạy"
-    },
-    "yes": "Có",
-    "no": "Không",
     "error": {
-      "load": "Không tải được dữ liệu tự học.",
       "conflict": "Trạng thái đã thay đổi (ghi chú bị sửa ở nơi khác hoặc đề xuất không còn đạt). Tải lại để xem.",
       "invalid": "Đề xuất không hợp lệ (đường dẫn, nội dung có bí mật, hoặc không thay đổi gì).",
       "generic": "Thao tác không thành công."

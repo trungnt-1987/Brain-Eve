@@ -241,9 +241,9 @@ export const restoreDue = (items: Rescheduled[]) => call<Card[]>('POST', '/api/k
 
 export interface InboxItem {
   id: number;
-  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system' | 'learning';
+  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system' | 'learning' | 'learning_digest';
   level: 'info' | 'warning' | 'error';
-  /** One of the six kinds of Settings › Thông báo (M9 PR8, round 11 T4). */
+  /** One of the kinds of Settings › Thông báo (M9 PR8, round 11 T4 and H8). */
   category: Category;
   title: string;
   body: string;

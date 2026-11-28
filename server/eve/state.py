@@ -32,11 +32,12 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
 from eve.engines.registry import EngineRegistry
+from eve.jobs.inbox import InboxKind
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
-from eve.learning.sandbox import ImprovementService
+from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
@@ -135,6 +136,11 @@ class AppState:
         self.jobs.notify_owner = self.channels.notify_owner
         self.jobs.prefs = self.core.auth.owner_notify
         self.jobs.url_prefix = f"/b/{self.brain_id}"
+        # Self-learning tells the owner through the same inbox (M9 PR8b, round 11 H8): a
+        # learned instruction waiting for approval, and once a day what Eve remembered.
+        self.improvements.on_proposed = self._proposal_notice
+        self.learning.notify_digest = self._learning_digest
+        self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
         self.projects.engine_check = self.chat.check_engine
         self.projects.on_jobs_removed = self.jobs.jobs.forget
@@ -142,6 +148,20 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    def _proposal_notice(self, proposal: ProposalView) -> None:
+        """A learned instruction waits for the owner (H8). Its title, written from a chat,
+        stays on the notification page: lock screens and channels get only the fixed title
+        (``INBOX_ONLY_BODY``), so a web page read in a chat cannot speak there as Eve."""
+        self.jobs.inbox.add(
+            InboxKind.LEARNING,
+            "Eve có đề xuất mới chờ anh duyệt",
+            proposal.title,
+            source_ref=f"proposal:{proposal.id}",
+        )
+
+    def _learning_digest(self, title: str, body: str) -> None:
+        self.jobs.inbox.add(InboxKind.LEARNING_DIGEST, title, body, source_ref="learning:memories")
 
     def _note_title(self, path: str) -> str | None:
         try:

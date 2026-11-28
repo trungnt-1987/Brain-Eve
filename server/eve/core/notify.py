@@ -3,7 +3,9 @@
 """Where each kind of notice goes, and how long old notices are kept (M9 PR8, round 11).
 
 Every inbox item falls in one category (T4): Nhắc hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ
-thống, Tự học. For each one the owner turns three ways on or off:
+thống, Tự học, and the daily Tóm tắt Tự học (round 11 H8: "Eve đã nhớ N điều hôm nay", on the
+bell only by default, while a proposal waiting for approval also reaches the phone). For each
+one the owner turns three ways on or off:
 
 - ``bell``: the item counts on the bell and may pop up a toast. Off, it is still stored, but
   as read, so it never rings and the page still lists it under "Tất cả".
@@ -26,7 +28,9 @@ from typing import Any, Literal, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-Category = Literal["reminder", "job", "job_error", "webhook", "system", "learning"]
+Category = Literal[
+    "reminder", "job", "job_error", "webhook", "system", "learning", "learning_digest"
+]
 CATEGORIES: tuple[str, ...] = get_args(Category)
 
 
@@ -45,6 +49,8 @@ def category_of(kind: str, level: str) -> str:
         return "webhook"
     if kind == "learning":
         return "learning"
+    if kind == "learning_digest":
+        return "learning_digest"
     return "system"
 
 
@@ -59,7 +65,8 @@ class Route(BaseModel):
 
 
 #: Defaults from round 11 (T4, H8): reminders and failures reach everywhere, results stay on
-#: the bell, webhooks, system notices and learning proposals also reach the phone.
+#: the bell, webhooks, system notices and learning proposals also reach the phone; the daily
+#: learning digest stays on the bell (H8).
 DEFAULT_ROUTES: dict[str, Route] = {
     "reminder": Route(bell=True, push=True, channel=True),
     "job": Route(bell=True, push=False, channel=False),
@@ -67,6 +74,7 @@ DEFAULT_ROUTES: dict[str, Route] = {
     "webhook": Route(bell=True, push=True, channel=False),
     "system": Route(bell=True, push=True, channel=False),
     "learning": Route(bell=True, push=True, channel=False),
+    "learning_digest": Route(bell=True, push=False, channel=False),
 }
 DEFAULT_READ_DAYS = 90
 DEFAULT_ARCHIVED_DAYS = 30
