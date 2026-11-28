@@ -39,9 +39,9 @@ test('install: the manifest names Eve One, its icons load and the build id is pu
 test('new version: a different build on the server offers a reload and never reloads by itself', async ({ page }) => {
   await openEnglish(page);
   await page.route('/version.json', (route) => route.fulfill({ json: { build: 'ffffffffffffffff' } }));
-  // A page that comes back into view asks at once (otherwise every 10 minutes).
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  const band = page.getByRole('status').filter({ hasText: 'A new version of Eve is ready.' });
+  // A page asks when it opens (and then at 0h every day).
+  await page.reload();
+  const band = page.getByRole('status').filter({ hasText: 'An update for Eve is ready.' });
   await expect(band).toBeVisible();
   await band.getByRole('button', { name: 'Later' }).click();
   await expect(band).toBeHidden();
@@ -62,12 +62,39 @@ test.describe('with the service worker', () => {
     await expect
       .poll(() => page.evaluate(async () => Boolean(await caches.match('/index.html'))), { timeout: 15_000 })
       .toBe(true);
+    // Open a screen whose address carries a value, then read what the worker kept.
+    await page.goto('/settings/about?probe=e2e-secret-value');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const cache = await caches.open('eve-shell-v1');
+            const page = await cache.match('/index.html');
+            const served = await (await fetch('/index.html', { cache: 'no-store' })).text();
+            return {
+              keys: (await cache.keys()).map((r) => r.url),
+              pageUrl: page?.url ?? null,
+              same: page ? (await page.text()) === served : false,
+            };
+          }),
+        { timeout: 15_000 },
+      )
+      .toMatchObject({ same: true });
     const kept = await page.evaluate(async () => {
       const cache = await caches.open('eve-shell-v1');
-      return (await cache.keys()).map((r) => new URL(r.url).pathname);
+      const page = await cache.match('/index.html');
+      return { keys: (await cache.keys()).map((r) => r.url), pageUrl: page?.url ?? '' };
     });
-    // Only the frame: no API answers or anything the owner wrote.
-    expect(kept.every((path) => path === '/index.html' || path.startsWith('/assets/'))).toBe(true);
+    // Only the frame: Eve's own index.html and flat built files; no API answers, nothing the
+    // owner wrote, and not the address that was opened.
+    for (const key of kept.keys) {
+      const path = new URL(key).pathname;
+      expect(path === '/index.html' || /^\/assets\/[\w-][\w.-]*$/.test(path), key).toBe(true);
+      expect(key).not.toContain('e2e-secret-value');
+    }
+    expect(kept.pageUrl).not.toContain('e2e-secret-value');
+    expect(kept.keys.length).toBeGreaterThan(1);
 
     await context.setOffline(true);
     await page.reload();
@@ -75,7 +102,7 @@ test.describe('with the service worker', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Lost the connection to the Eve server' })).toBeVisible();
 
     await context.setOffline(false);
-    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/Lost the connection/)).toBeHidden();
   });
 });

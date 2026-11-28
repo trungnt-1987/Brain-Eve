@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Bands at the top of every screen, the sign-in page included: "Mất kết nối" while the server
-// does not answer (round 12 P2) and "Eve có bản mới · Tải lại" after the server was updated
+// does not answer (round 12 P2) and "Eve có bản cập nhật mới · Tải lại" after the server was updated
 // (P3). The install button and the iPhone hint (P1) live in the signed-in frame.
 import { Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

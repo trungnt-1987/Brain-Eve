@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Whether the Eve server answers (round 12 P2). Every API call reports what happened: a
-// network failure, or nginx saying the server behind it is down (502/504), marks Eve as out
-// of reach; any other answer marks it back. While out of reach, /api/health is asked again
+// network failure, or nginx or Cloudflare saying the server behind them is down (an HTML 5xx
+// page; Eve's own errors are JSON), marks Eve as out of reach; any other answer marks it back. While out of reach, /api/health is asked again
 // after 3, 5, 10 and then every 30 seconds, and at once when the device comes back online or
 // the tab is shown again. The "Mất kết nối" band reads this state.
 import { useSyncExternalStore } from 'react';
@@ -32,14 +32,16 @@ function schedule(): void {
   clearTimeout(timer);
   const delay = DELAYS_MS[Math.min(attempt, DELAYS_MS.length - 1)];
   attempt += 1;
-  timer = setTimeout(() => void checkNow(), delay);
+  timer = setTimeout(() => {
+    timer = undefined;
+    void checkNow();
+  }, delay);
 }
 
-/** Answers that mean nginx is up but the Eve server behind it is not. */
+/** Answers that mean nginx or Cloudflare is up but the Eve server behind it is not: 502, 503,
+ * 504, Cloudflare's 520-530. Eve's own errors (a 500, an engine that is not ready) are JSON. */
 export function isGatewayDown(response: Response): boolean {
-  if (response.status === 502 || response.status === 504) return true;
-  // Eve's own 503s (an engine that is not ready) come as JSON; nginx's are HTML.
-  return response.status === 503 && !(response.headers.get('content-type') ?? '').includes('json');
+  return response.status >= 500 && !(response.headers.get('content-type') ?? '').includes('json');
 }
 
 /** Called by the API client after each request. */
@@ -58,12 +60,12 @@ export function reportFailure(error: unknown): void {
 export async function checkNow(): Promise<boolean> {
   try {
     const response = await fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' });
-    set(response.ok);
+    set(!isGatewayDown(response));
   } catch {
-    if (reachable) set(false);
-    else schedule();
+    set(false);
   }
-  if (!reachable && timer === undefined) schedule();
+  // Still out of reach: ask again later, also when this check found it out of reach before.
+  if (!reachable) schedule();
   return reachable;
 }
 

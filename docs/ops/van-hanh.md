@@ -246,6 +246,44 @@ URL mới. Một bot (cùng token) chỉ được gắn vào một Brain; Zalo c
    Mọi thay đổi làm sau khi tách sẽ mất. Lưu ý: chưa `git checkout` bản cũ mà đã chạy lại thì máy
    chủ thấy `eve.db` và tách lại lần nữa.
 
+### 5.5. Eve trên điện thoại: bản mới, khung trang và cách gỡ service worker (M9 PR10)
+
+Từ PR10a, trình duyệt giữ khung trang của Eve (chỉ `index.html` và `/assets/`, không có dữ liệu
+cá nhân) qua service worker `/sw.js`. Việc này chỉ có khi mở Eve bằng HTTPS hoặc localhost. Mở
+qua `http://<IP VM>` thì không có service worker, như trước.
+
+Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
+
+| # | Kiểm tra | Lệnh hoặc cách xem | Kết quả đúng |
+|---|---|---|---|
+| 1 | Mã bản mới | `curl -s http://127.0.0.1:8080/version.json` | `{"build":"<16 ký tự hex>"}`, khác lần trước nếu giao diện đổi |
+| 2 | Manifest đúng loại | `curl -sI http://127.0.0.1:8080/manifest.webmanifest` | `Content-Type: application/manifest+json`, `Cache-Control: no-cache` |
+| 3 | `sw.js` không lưu đệm | `curl -sI http://127.0.0.1:8080/sw.js` | `Cache-Control: no-cache` |
+| 4 | Trang đang mở | Mở lại Eve (F5) hoặc chờ tới 3h sáng | Dải "Eve có bản cập nhật mới · Tải lại". Trang đang mở trong lúc cập nhật thì hiện ngay khi Eve kết nối lại máy chủ |
+
+**Tắt khung trang trên mọi máy** (chỉ khi khung trang gây lỗi không sửa kịp):
+
+1. Thay nội dung `web/public/sw.js` bằng bản chuyển thẳng dưới đây. Bản này giữ thông báo đẩy (đăng ký nhận thông báo của các máy không mất), xoá bộ đệm `eve-` và không xử lý `fetch` nữa, nên mọi trang đi thẳng tới máy chủ. Không dùng `self.registration.unregister()`: lệnh đó xoá luôn đăng ký thông báo đẩy của mọi máy, và trang sẽ đăng ký lại service worker ở lần mở sau.
+
+   ```js
+   // SPDX-License-Identifier: MIT
+   // Copyright 2026 Ngô Thành Trung and Eve One contributors
+   // Eve One service worker, frame switched off: notifications only.
+   self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+   self.addEventListener('activate', (event) => {
+     event.waitUntil((async () => {
+       for (const key of await caches.keys()) if (key.startsWith('eve-')) await caches.delete(key);
+       await self.clients.claim();
+     })());
+   });
+   // Chép nguyên hai phần self.addEventListener('push', …) và ('notificationclick', …) của sw.js hiện tại vào đây.
+   ```
+
+2. Build và chạy lại theo mục 5.2. Mỗi máy nhận bản này ở lần mở Eve kế tiếp (`sw.js` không lưu đệm). Kiểm tra trên một máy: Chrome > F12 > Application > Cache storage không còn `eve-shell-v1`. Trên một máy đơn lẻ có thể xoá tay: Chrome > Cài đặt trang web > Xoá dữ liệu.
+3. Sửa xong lỗi thì phát hành lại `sw.js` đầy đủ.
+
+**Rollback:** revert PR10a. Không có migration, không đổi dữ liệu máy chủ. Máy đã giữ khung trang tự bỏ khung cũ ở lần mở sau, vì trang luôn hỏi máy chủ trước.
+
 ## 6. Xử lý sự cố bảo mật
 
 | Tình huống | Làm ngay | Sau đó |

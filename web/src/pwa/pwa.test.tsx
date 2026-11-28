@@ -11,7 +11,7 @@ import { jsonResponse } from '../test-utils';
 import { isGatewayDown, isReachable, reportFailure, reportResponse, resetConnection } from './connection';
 import { resetInstall } from './install';
 import { HINT_EVERY_MS, InstallButton, IosInstallHint, PwaBands } from './PwaBands';
-import { serverBuild, VERSION_CHECK_MS } from './version';
+import { serverBuild, untilCheckHour } from './version';
 
 const fetchMock = vi.fn<typeof fetch>();
 const IPHONE =
@@ -39,13 +39,17 @@ afterEach(() => {
 });
 
 describe('connection', () => {
-  it('tells the server is down only for network failures and nginx gateway errors', () => {
+  it('tells the server is down only for network failures and gateway error pages', () => {
     expect(isGatewayDown(htmlResponse(502))).toBe(true);
     expect(isGatewayDown(htmlResponse(504))).toBe(true);
     expect(isGatewayDown(htmlResponse(503))).toBe(true);
     // Eve's own 503 (an engine that is not ready) is an answer from the server.
     expect(isGatewayDown(jsonResponse(503, { error: { code: 'engine_unavailable' } }))).toBe(false);
     expect(isGatewayDown(jsonResponse(500, {}))).toBe(false);
+    // Cloudflare (option B) answers 520-530 with its own page when the server is down.
+    expect(isGatewayDown(htmlResponse(530))).toBe(true);
+    expect(isGatewayDown(htmlResponse(429))).toBe(false);
+    expect(isGatewayDown(htmlResponse(404))).toBe(false);
     reportFailure(new DOMException('stopped', 'AbortError'));
     expect(isReachable()).toBe(true);
     reportResponse(htmlResponse(502));
@@ -72,6 +76,34 @@ describe('connection', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: 'ok' }));
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Thử lại ngay' }));
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('keeps asking while nginx says the server is down, every time, until it answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetchMock.mockResolvedValue(htmlResponse(502));
+    render(<PwaBands />);
+    await expect(request('GET', '/api/notes')).rejects.toThrow();
+    expect(await screen.findByRole('status')).toHaveTextContent('Mất kết nối');
+    const checks = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/health').length;
+    // 3 + 5 + 10 + 30 + 30 seconds: five checks, all answered 502 by nginx.
+    for (const step of [3_000, 5_000, 10_000, 30_000, 30_000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(step);
+      });
+    }
+    expect(checks()).toBe(5);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    // A rate limit or a missing page is still an answer from the server.
+    fetchMock.mockResolvedValue(jsonResponse(429, {}));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(isReachable()).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(checks()).toBe(6);
   });
 
   it('waits for the server instead of showing the sign-in page', async () => {
@@ -109,23 +141,59 @@ describe('new version', () => {
     expect(await serverBuild()).toBe('cc499d09da1a46bf');
   });
 
-  it('offers a reload when the server has another build, never reloads by itself', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it('asks when the page opens and at 3h, offers a reload, never reloads by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 10, 29, 2, 30, 0) });
     stamp('aaaa1111bbbb2222');
     fetchMock.mockResolvedValue(jsonResponse(200, { build: 'aaaa1111bbbb2222' }));
     render(<PwaBands />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/version.json', expect.objectContaining({ cache: 'no-store' })));
     expect(screen.queryByRole('status')).toBeNull();
 
+    // No more asking every 10 minutes (owner, C1 and round 13 U3): the next check is at 3h.
     fetchMock.mockResolvedValue(jsonResponse(200, { build: 'cccc3333dddd4444' }));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(VERSION_CHECK_MS);
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const band = await screen.findByRole('status');
-    expect(band).toHaveTextContent('Eve có bản mới.');
+    expect(band).toHaveTextContent('Eve có bản cập nhật mới.');
     expect(screen.getByRole('button', { name: 'Tải lại' })).toBeInTheDocument();
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Để sau' }));
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('a tab hidden at 3h asks when it is shown again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 10, 29, 2, 50, 0) });
+    stamp('aaaa1111bbbb2222');
+    fetchMock.mockResolvedValue(jsonResponse(200, { build: 'aaaa1111bbbb2222' }));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    render(<PwaBands />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    fetchMock.mockResolvedValue(jsonResponse(200, { build: 'cccc3333dddd4444' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('status')).toHaveTextContent('Eve có bản cập nhật mới.');
+  });
+
+  it('counts the time to the next 3h on this device', () => {
+    expect(untilCheckHour(new Date(2026, 10, 29, 2, 30, 0))).toBe(30 * 60_000);
+    expect(untilCheckHour(new Date(2026, 10, 29, 3, 0, 0))).toBe(24 * 60 * 60_000);
+    expect(untilCheckHour(new Date(2026, 10, 28, 23, 0, 0))).toBe(4 * 60 * 60_000);
   });
 
   it('does not ask in development, where the page has no build id', async () => {

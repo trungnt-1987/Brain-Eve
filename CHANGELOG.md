@@ -7,6 +7,18 @@
 
 ### Tính năng
 
+- **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
+  - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core trên nền Deep Navy. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
+    - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
+    - Trên iPhone/iPad có thẻ hướng dẫn Chia sẻ > Thêm vào MH chính, tối đa mỗi tuần một lần, kèm nút "Đừng nhắc nữa".
+    - Chỉ cài được qua HTTPS hoặc localhost.
+  - **Khi mất kết nối.** Service worker giờ chạy ở mọi lần mở qua HTTPS (trước chỉ khi bật thông báo đẩy). Nó chỉ giữ khung trang (`index.html` và `/assets/`), không giữ dữ liệu cá nhân, và không bao giờ đụng `/api`, `/ws`, `/webhooks`.
+    - Trang luôn hỏi máy chủ trước. Máy chủ không trả lời hoặc quá 5 giây thì Eve mở khung đã lưu.
+    - Dải "Mất kết nối với máy chủ Eve. Đang thử lại…" hiện khi gọi máy chủ thất bại hoặc nginx trả 502/504. Eve tự hỏi lại `/api/health` sau 3, 5, 10 rồi mỗi 30 giây, và có nút "Thử lại ngay".
+    - Mở Eve lúc máy chủ chưa chạy thì hiện lời chờ thay cho trang đăng nhập.
+  - **Báo bản mới.** Bản build ghi mã của nó vào `<meta name="eve-build">` và `/version.json`. Trang hỏi lúc mở, lúc kết nối lại máy chủ sau khi mất kết nối và lúc 3h sáng mỗi ngày (theo giờ của máy; tab bị ẩn lúc đó thì hỏi bù khi mở lại), rồi hiện "Eve có bản cập nhật mới · Tải lại". Eve không tự tải lại trang.
+  - **nginx.** Trả manifest đúng loại `application/manifest+json`, `version.json` không lưu đệm.
+
 - **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
   chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
   `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm
