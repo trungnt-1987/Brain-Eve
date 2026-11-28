@@ -1,7 +1,7 @@
 # ADR 0013: Trình cập nhật chạy trên máy chủ, tách khỏi Eve
 
 - Trạng thái: Chấp nhận (28/11/2026). Bước kiểm tra áp dụng ở M9 PR11a; bước cập nhật và quay lại
-  bản trước làm ở PR11b, sẽ ghi thêm vào mục "Ghi chú triển khai" ở cuối.
+  bản trước ở PR11b (mục 9).
 - Căn cứ: vòng 13 (28/11/2026, câu U1 đến U10) của chủ dự án; ISO/IEC 27001:2022 A.8.2 (quyền
   truy cập đặc quyền), A.8.8 (quản lý lỗ hổng kỹ thuật), A.8.9 (quản lý cấu hình), A.8.19 (cài
   phần mềm lên hệ thống vận hành), A.8.32 (quản lý thay đổi)
@@ -158,6 +158,9 @@ trình cập nhật tự kiểm tra tag đích theo mục 5 trước khi làm.
 
 ### 8. Ghi chú cho PR11b (rà soát bảo mật PR11a, M1 và N10)
 
+> Đã chốt ở PR11b (28/11/2026): chủ dự án chọn **ký tag bằng khoá SSH**, trình cập nhật cài ra
+> `/usr/local/lib/eve-updater`, chủ là root. Chi tiết ở mục 9.
+
 PR11b đưa mã từ tag lên chạy, nên điều kiện ở mục 5 không đủ. Trước khi làm PR11b cần chốt:
 
 - **Ai được đặt tag phát hành.** Một trong hai cách:
@@ -169,13 +172,98 @@ PR11b đưa mã từ tag lên chạy, nên điều kiện ở mục 5 không đ�
   bằng tài khoản máy chủ ở lần sau. PR11b cài trình cập nhật ra chỗ riêng, chủ là `root`, tài khoản
   chạy không ghi được.
 
+### 9. Bước cập nhật và quay lại bản trước (PR11b)
+
+**9.1. Tag phải do chủ dự án ký.** Bản phát hành là tag có chú thích, ký bằng khoá SSH của chủ dự
+án (`git tag -s`, chủ chọn ngày 28/11/2026). Khoá công khai được ghim trên máy chủ ở
+`/etc/eve-updater/allowed_signers`: tệp thường của root, nhóm và người khác không ghi được, nằm
+trong thư mục của root. Trình cập nhật kiểm bằng `git verify-tag` và tự đặt
+`gpg.format=ssh`, `gpg.ssh.program=ssh-keygen`, `gpg.ssh.allowedSignersFile` trên dòng lệnh, nên cấu
+hình git của tài khoản hay của máy không đổi được cách kiểm. Tag phải trỏ vào một commit và tự ghi
+đúng tên mình (`%(tag)`), nên tag đã ký của bản khác chép sang tên mới không được nhận. Bước kiểm
+tra ghi `signed` cho từng bản vào `status.json`; trang chỉ bật "Cập nhật ngay" khi bản mới nhất có
+chữ ký hợp lệ. Kể cả tài khoản GitHub bị chiếm thì cũng không tạo được bản phát hành hợp lệ.
+
+**9.2. Ai làm gì.**
+
+| Phần | Chạy bằng | Việc |
+|---|---|---|
+| `eve-updater-check.service` | Tài khoản sở hữu kho | Như PR11a, thêm kiểm chữ ký từng tag |
+| `eve-updater-apply.service` | root | Cập nhật hoặc quay lại khi Eve để lại yêu cầu; chạy thêm một lần lúc khởi động máy |
+| `eve-updater-apply.path` | systemd | Theo dõi `update-*.json` và `rollback-*.json` trong thư mục yêu cầu |
+| Eve | uid 10001 trong container | Đọc `apply.json` (chỉ đọc); để lại yêu cầu sau khi chủ nhập mã TOTP |
+
+Cả hai unit chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py` (chủ root, `644`), không chạy
+bản trong kho mã: một tag không thay được chương trình đang kiểm nó. Lên bản có sửa trình cập nhật
+thì chủ chép lại bằng `sudo install` theo `docs/ops/trinh-cap-nhat.md`.
+
+Bước apply chạy bằng root vì nó dừng và chạy lại Docker, sao lưu và đặt lại thư mục dữ liệu của
+tài khoản 10001. Mọi lệnh git trong bước này chạy bằng tài khoản sở hữu kho (đổi uid, gid, bỏ nhóm
+phụ, môi trường sạch, `core.hooksPath=/dev/null`): git không bao giờ làm việc trên kho bằng root.
+Unit giới hạn quyền: `ProtectSystem=strict`, chỉ ghi được kho mã, thư mục sao lưu và
+`/var/lib/eve-updater`; capability chỉ gồm đổi tài khoản và giữ chủ, quyền của tệp dữ liệu.
+
+**9.3. Yêu cầu từ Eve.** `update-<id>.json` (`tag`, `commit` của bản trang đang hiện) hoặc
+`rollback-<id>.json` (`update_id`), cùng khuôn và cùng cách quét như yêu cầu kiểm tra (mục 4): mọi
+mục khớp mẫu đều bị lấy đi, chỉ tệp thường tối đa 4 KB đúng khuôn mới được đọc. Yêu cầu cũ hơn 15
+phút bị bỏ; có nhiều yêu cầu thì lấy cái mới nhất. Bước apply **không tin yêu cầu**: nó tự đọc lại
+kho mã và kiểm lại từ đầu.
+
+Phía Eve: chỉ chủ; Eve kiểm các điều kiện trước rồi mới tiêu mã TOTP (mã 2 lớp), CSRF, kiểm toán
+`system.update`. Đang có yêu cầu chờ hoặc đang chạy thì từ chối (`409 update_blocked`).
+
+**9.4. Các bước cập nhật.**
+
+| Bước | Việc | Eve |
+|---|---|---|
+| verify | Bản yêu cầu là bản mới nhất, có chữ ký, mới hơn và nối tiếp commit đang chạy; kho không bị sửa tay (`tree_dirty`); dữ liệu và khoá là thư mục bind thường (`layout_unsupported`); đủ chỗ trống (`no_space`) | Vẫn chạy |
+| code | Gắn tag `:eve-run-before` cho image hiện tại, `git checkout --detach` commit đích | Vẫn chạy |
+| build | `docker compose build` | Vẫn chạy |
+| stop | Dừng `eve-server` | Ngừng |
+| backup | `data.tar.gz`, `keys.tar.gz`, `meta.json` vào `/var/backups/eve-updater/<id>/` (thư mục `700`, tệp `600`) | Ngừng |
+| start | `docker compose up -d --no-build` | Khởi động |
+| health | Trong 180 giây: `eve-server`, `eve-web` chạy (healthy nếu có health check) và `/api/health` báo đúng số phiên bản của tag | Chạy bản mới |
+
+Thành công: image bản cũ được giữ với tag `:eve-rollback` để quay lại nhanh. Giữ 3 bản sao lưu mới
+nhất, cộng bản mà nút quay lại còn cần.
+
+Một bước lỗi: bước `revert` đưa lại mã (cả nhánh nếu trước đó đang ở nhánh), tag image, và dữ liệu
+(chỉ khi bản mới đã có thể ghi vào dữ liệu), rồi chạy lại Eve và kiểm sức khoẻ như trên. Kết quả:
+`failed` (Eve chưa bị dừng, không đổi gì), `reverted` (đã tự quay lại), `revert_failed` (không tự
+quay lại được, cần chủ xử lý theo sổ tay vận hành), `refused` (không làm gì).
+
+**9.5. Quay lại bản trước.** Trong 7 ngày kể từ lần cập nhật thành công gần nhất, một lần. Nếu bản
+mới không có migration thì chỉ đổi mã và image, dữ liệu giữ nguyên. Có migration thì phục hồi dữ
+liệu từ bản sao lưu trước khi cập nhật (code cũ không chạy được trên cơ sở dữ liệu đã nâng
+revision), và **dữ liệu hiện tại được sao lưu riêng trước**. Từ chối khi: không còn gì để quay lại,
+kho đã đổi bằng tay, quá 7 ngày, mất bản sao lưu, hay chưa đủ 5 phút từ lần chạy trước.
+
+Cách xử lý dữ liệu khi quay lại là phương án khuyến nghị trong thẻ hỏi chủ dự án ngày 28/11/2026;
+thẻ chưa có trả lời, đổi phương án thì sửa mục này.
+
+**9.6. Trạng thái và lịch sử.** `state/apply.json` (`644`, Eve đọc): sẵn sàng hay vì sao không
+(`repo_owner`, `no_signers`, `signers_unsafe`, `docker`), lần chạy hiện tại hoặc gần nhất với từng
+bước, 50 mục lịch sử, lời mời quay lại. Không có đường dẫn sao lưu hay đầu ra lệnh nào. Lịch sử đầy
+đủ của root ở `/var/lib/eve-updater/history.json` (`600`, 200 mục); cùng một lời từ chối lặp lại
+được đếm, không thêm dòng mới. Lần chạy dở (mất điện, khởi động lại) có dấu `run.json`, được ghi
+`interrupted` ở lần khởi động sau và **không tự chạy tiếp**.
+
+Eve đọc `apply.json` như dữ liệu không tin cậy: mã lỗi lạ đọc thành `internal`, mục lịch sử sai khuôn
+bị bỏ riêng. Lần chạy không cập nhật tiến trình quá 2 giờ 10 phút được coi là đã dừng. Khi một lần
+chạy xong, Eve báo một lần lên chuông bằng lời cố định của Eve và ghi `system.update_result`.
+
+**9.7. Phát hành.** Trước khi đặt tag `eve-vX.Y.Z`: `server/eve/__init__.py` phải có
+`__version__ = "X.Y.Z"`, nếu không bước health thấy sai số phiên bản (`wrong_version`) và tự quay
+lại. Cách ký tag: `docs/ops/ky-tag-phat-hanh.md`.
+
 ## Hệ quả
 
 Tích cực:
 
 - Container Eve vẫn không có quyền trên máy chủ. Kẻ chiếm được Eve chỉ đọc được tệp trạng thái và
   chỉ khiến trình cập nhật kiểm tra thêm, tối đa mỗi 30 giây một lần (giới hạn giữ ở phía máy chủ,
-  mục 4).
+  mục 4). Với PR11b, kẻ đó cùng lắm khiến máy chủ cập nhật lên đúng bản mới nhất có chữ ký của chủ,
+  hoặc quay lại bản trước trong 7 ngày; mỗi lần cách nhau ít nhất 5 phút, có sao lưu và ghi lịch sử.
 - Không có token GitHub mới để giữ hay xoay.
 - Trang hiện được ghi chú phát hành từ chính `CHANGELOG.md` của tag, kể cả khi kho còn private.
 
@@ -189,4 +277,8 @@ Tiêu cực, chấp nhận:
   mỗi dòng một gạch đầu dòng có tiêu đề in đậm). Mục `### Lưu ý khi cập nhật` hiện trong ô "Trước
   khi cập nhật".
 - Số migration đếm theo tệp mới thêm vào thư mục migration giữa bản đang chạy và tag, nên chỉ là ước
-  lượng. Thời gian ngừng "3 đến 5 phút" cũng là ước tính.
+  lượng. Thời gian ngừng "1 đến 3 phút" (build trước khi dừng) cũng là ước tính.
+- Bước apply chạy bằng root và điều khiển Docker. Lỗi trong script đó ảnh hưởng cả máy chủ, nên nó
+  chỉ dùng thư viện chuẩn, lệnh cố định không qua shell, và có rà soát bảo mật riêng.
+- Mỗi lần phát hành chủ phải ký tag trên máy mình (thêm một lệnh).
+- Build trên máy chủ chậm hơn kéo image dựng sẵn. Image có chữ ký trên GHCR để lại tới khi kho public.

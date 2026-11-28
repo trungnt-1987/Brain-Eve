@@ -16,6 +16,15 @@
   - **Trình cập nhật trên máy chủ** (`deploy/updater/eve_updater.py`, unit `eve-updater-check.service`, `.timer`, `.path`): dịch vụ systemd, không chạy trong container và không dùng `docker.sock`. Nó `git fetch` nhánh `eve` cùng các tag, đọc `CHANGELOG.md` của từng tag `eve-vX.Y.Z` nằm trên nhánh `eve`, rồi ghi `status.json` cho Eve đọc (chỉ đọc). Kiểm tra mỗi ngày lúc 03:00 và khi chủ bấm "Kiểm tra lại": Eve chỉ để lại một tệp yêu cầu, không tự hỏi Internet. Cách cài: `docs/ops/trinh-cap-nhat.md`.
   - API `GET /api/system/update`, `GET /api/system/update/brief`, `POST /api/system/update/check` (202; 409 `updater_not_installed`; 429 khi vừa hỏi trong 30 giây). Kiểm toán `system.update_check` và `system.update_available`.
 
+- **Cập nhật ngay và Quay lại bản trước** (M9 PR11b, vòng 13 U4, U5, U9; ADR 0013 mục 9):
+  - **Cập nhật ngay** ở trang Hệ thống > Cập nhật: chỉ chủ, nhập mã TOTP, chỉ lên bản mới nhất có **tag ký bằng khoá SSH của chủ** (khoá công khai ghim trên máy chủ). Hộp xác nhận ghi rõ sao lưu, thời gian ngừng, số migration và việc tự quay lại. Nút tắt thì ghi lý do bằng lời.
+  - **Trình cập nhật làm**: kiểm lại bản phát hành từ kho, build bản mới trong lúc Eve vẫn chạy, dừng Eve, sao lưu dữ liệu và khoá (giữ 3 bản, quyền `600`, chỉ root đọc), chạy bản mới, kiểm tra sức khoẻ 3 phút (kể cả số phiên bản). Lỗi thì tự quay lại mã, image và dữ liệu.
+  - **Tiến trình** từng bước trên trang, tự nối lại khi Eve khởi động lại; xong thì có nút "Tải lại trang". Mỗi lần chạy xong có một thông báo chuông.
+  - **Quay lại bản trước** trong 7 ngày: không có migration thì chỉ đổi mã, có migration thì dữ liệu hiện tại được sao lưu riêng rồi mới trả dữ liệu lúc trước khi cập nhật.
+  - **Lịch sử cập nhật**: kết quả, người bấm, lỗi bằng lời; lời từ chối lặp lại được đếm.
+  - Bước cập nhật là dịch vụ riêng chạy bằng root (`eve-updater-apply.service`, `.path`), chạy bản sao của root ở `/usr/local/lib/eve-updater`, không chạy bản trong kho mã; lệnh git trong đó vẫn chạy bằng tài khoản sở hữu kho. Eve vẫn không có quyền gì trên máy chủ.
+  - API `POST /api/system/update/apply` và `POST /api/system/update/rollback` (202; 409 `update_blocked` kèm lý do; cần mã TOTP). Kiểm toán `system.update` và `system.update_result`.
+
 - **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
   - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
     - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
@@ -444,6 +453,7 @@
 
 - **Từ v0.0.0 lên: tách dữ liệu nhiều Brain.** Lần đầu bản mới chạy trên dữ liệu cũ, máy chủ tự tách `eve.db` thành `core.db` và "Brain chính", kèm khoá mới `keys/brains/<mã>.key`. Chụp snapshot VM khi đã tắt máy và sao lưu trước, rồi làm theo `docs/ops/van-hanh.md` mục 5.4.
 - **Trang Cập nhật cần trình cập nhật trên máy chủ.** Cài một lần bằng `sudo` theo `docs/ops/trinh-cap-nhat.md`. Không cài thì Eve vẫn chạy, trang chỉ ghi "Trình cập nhật chưa được cài".
+- **Nút Cập nhật ngay cần bước cập nhật trên máy chủ và khoá ký tag.** Tạo khoá ký trên máy của anh (`docs/ops/ky-tag-phat-hanh.md`), ghim khoá công khai và cài unit `eve-updater-apply.*` theo `docs/ops/trinh-cap-nhat.md` mục 7. Từ bản này cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`: chép lại unit `eve-updater-check.service` (mục 3.2, 7.3). Mỗi bản phát hành phải có `__version__` trong `server/eve/__init__.py` đúng số của tag.
 
 ## [0.0.0] - 2026-11-20
 
