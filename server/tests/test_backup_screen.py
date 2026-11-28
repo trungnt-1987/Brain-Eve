@@ -312,3 +312,30 @@ def test_backup_is_server_wide_and_holds_every_brain(api: TestClient, state: App
     created = state.core.audit.latest(("backup.create",))
     assert created
     assert created[0].brain_id is None
+
+
+def test_list_skips_vanished_and_create_drops_partials(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.backup import archive
+
+    service = state.core.backup.service
+    service.backup_dir.mkdir(parents=True, exist_ok=True)
+    stale = service.backup_dir / ".eve-backup-20261101T000000Z.tar.gz.partial"
+    stale.write_bytes(b"cut off")
+    with service.lock():
+        backup, _ = service.create()
+    assert not stale.exists()
+    # A file pruned between listing and stat() is skipped, not a 500.
+    gone = service.backup_dir / "eve-backup-20261101T000000Z.tar.gz"
+    gone.write_bytes(b"x")
+    real_stat = Path.stat
+
+    def flaky(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self.name == gone.name and not kwargs and not args:
+            raise FileNotFoundError(self)
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", flaky)
+    names = [b.path.name for b in archive.list_backups(service.backup_dir)]
+    assert names == [backup.path.name]

@@ -130,7 +130,7 @@ describe('BackupPage', () => {
     const user = userEvent.setup();
     render(<BackupPage />);
     const rows = await screen.findAllByRole('row');
-    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: /Tải bản/ }));
+    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: /Tải về bản/ }));
     expect(calls('POST /api/backup/archives/eve-backup-20261126T023100Z.tar.gz/download')).toHaveLength(0);
     const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
     expect(within(form).getByText(/chưa mã hoá/)).toBeInTheDocument();

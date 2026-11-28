@@ -339,7 +339,9 @@
   OneDrive; danh sách bản sao lưu và tải về cần mã TOTP (liên kết một lần, 60 giây). Synology hiện
   "Đang phát triển". Biến mới `EVE_BACKUP_PRIMARY_REMOTE`, `EVE_BACKUP_STANDBY_REMOTE` (đích chính
   lỗi thì đích dự phòng vẫn nhận), `EVE_BACKUP_SCHEDULE`; `eve-backup.timer` ghi rõ múi giờ
-  Asia/Ho_Chi_Minh. API `/api/backup`.
+  Asia/Ho_Chi_Minh. API `/api/backup` là nhóm API chung của máy chủ (không theo Brain, chỉ chủ
+  dùng được); mỗi bản sao lưu gồm cơ sở dữ liệu chung và mọi Brain. Dòng "Sao lưu" ở Nhiệm vụ >
+  Eve làm hiện lần gần nhất, lần tới và mở màn hình Sao lưu.
 
 ### Sửa lỗi
 

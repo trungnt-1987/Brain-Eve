@@ -63,6 +63,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         sweeper.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await sweeper
+        # A "Back up now" still running gets a few seconds; if it is cut off, the next run
+        # removes its half-written file (EVE-106 review L2).
+        await core.backup.wait(timeout=8)
         await core.brains.shutdown()
         core.db.dispose()
 

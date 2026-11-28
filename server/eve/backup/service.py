@@ -84,6 +84,16 @@ class BackupService:
         finally:
             os.close(fd)
 
+    def _drop_partials(self) -> None:
+        """Remove archives left half written by a run that was killed (e.g. ``docker stop``).
+
+        Called by :meth:`create`, whose callers hold :meth:`lock`, so no other run is writing.
+        """
+        if not self.backup_dir.is_dir():
+            return
+        for path in self.backup_dir.glob(".eve-backup-*.partial"):
+            path.unlink(missing_ok=True)
+
     def brain_sources(self) -> list[BrainSource]:
         """Database and notes folder of every Brain in the core database's list."""
         from eve.brains.layout import brain_paths
@@ -108,6 +118,7 @@ class BackupService:
         Before the split of eve.db the data is still the single database of v0.0.x, and the
         archive has format 1; afterwards it holds the core database and every Brain (format 2).
         """
+        self._drop_partials()
         try:
             legacy = self.settings.legacy_database_path
             if legacy.exists():

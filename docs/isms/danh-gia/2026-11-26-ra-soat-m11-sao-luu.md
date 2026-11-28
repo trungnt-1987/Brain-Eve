@@ -60,3 +60,23 @@ Không có phát hiện mức cao hoặc trung bình. Kiểm thử: 10 bài mớ
 - **R-M11-B2:** nút Sao lưu ngay và Kiểm tra khôi phục không cần TOTP (anh Trung chọn ở E3).
   - Giảm thiểu: giới hạn 1 lần trong 10 phút và mỗi lúc chỉ chạy một việc.
   - Hai nút chỉ tạo hoặc kiểm tra bản sao lưu, không xoá hay ghi đè dữ liệu thật.
+
+## Bổ sung 28/11: đưa lên bố cục nhiều Brain (ADR 0012)
+
+Phạm vi: `/api/backup` thành nhóm API chung của máy chủ (không nhận `/api/b/<id>/`), chỉ vai trò
+`owner`, `BackupScreen` nằm ở `CoreState` với nhật ký kiểm toán chung, bản nén định dạng 2 gồm mọi
+Brain; dòng "Sao lưu" ở Nhiệm vụ > Eve làm đọc trạng thái thật. Rà soát độc lập lần 2: không có
+mức Cao hay Trung bình.
+
+| Mã | Mức | Phát hiện | Xử lý |
+|---|---|---|---|
+| L1 | Thấp | Bản sao lưu lúc tách `eve.db` (lần khởi động đầu sau nâng cấp) không giữ khoá `.eve-backup.lock`; nếu trùng giây với lịch thì có thể ghi chung tệp tạm | Chấp nhận: chỉ chạy một lần, máy thử đã tách xong; ghi lại để xử lý khi sửa mã tách |
+| L2 | Thấp | Tắt máy chủ khi đang "Sao lưu ngay" để lại tệp `.partial` mãi mãi | Đã sửa: lúc tắt chờ việc đang chạy tối đa 8 giây; lần sao lưu sau (đang giữ khoá) xoá tệp dở |
+| L3 | Thấp | Xoá bớt bản cũ đúng lúc màn hình đọc danh sách thì trả lỗi 500 | Đã sửa: tệp vừa biến mất được bỏ qua. Tải về đúng bản vừa bị xoá thì trả 404 (đã ghi nhật ký) |
+| N1 | Ghi chú | Lấy và xoá mã tải về không nguyên tử | Đã sửa: dùng `pop`, yêu cầu thứ hai nhận 404 |
+| N2 | Ghi chú | Bộ não trong thùng rác (còn khôi phục được 30 ngày) không có trong bản sao lưu mới | Ghi nhận, chờ anh Trung quyết (xem R-M11-B3) |
+| N3 | Ghi chú | Các API chung cần ít nhất một Brain đang mở để kiểm tra phiên | Có sẵn từ 2b-1, giống `/api/brains`; giữ nguyên |
+| N4 | Ghi chú | Lần sao lưu lúc tách không ghi tên tệp vào nhật ký | Hiển thị, không ảnh hưởng an toàn |
+
+- **R-M11-B3 (mở):** bộ não đã chuyển vào thùng rác chỉ còn trong các bản sao lưu cũ (giữ 14 bản
+  tại máy chủ, 90 ngày trên đám mây), dù trong 30 ngày vẫn khôi phục được từ thùng rác.

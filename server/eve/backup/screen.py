@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import secrets
@@ -227,10 +228,11 @@ class BackupScreen:
         self._task = asyncio.get_running_loop().create_task(self._run(job))
         return job
 
-    async def wait(self) -> None:
+    async def wait(self, timeout: float | None = None) -> None:
         """Wait for the running job (tests and shutdown)."""
-        if self._task is not None:
-            await asyncio.gather(self._task, return_exceptions=True)
+        if self._task is not None and not self._task.done():
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.gather(self._task, return_exceptions=True), timeout)
 
     async def _run(self, job: JobView) -> None:
         try:
@@ -307,7 +309,8 @@ class BackupScreen:
         offer = self._downloads.get(token)
         if offer is None or offer.user_id != user_id:
             raise NotFoundError("download link expired")
-        del self._downloads[token]
+        if self._downloads.pop(token, None) is None:  # a parallel request took it first
+            raise NotFoundError("download link expired")
         if offer.expires <= self._clock():
             raise NotFoundError("download link expired")
         return self.archive_path(offer.name)
