@@ -123,7 +123,8 @@
 .proj-chat-head h2 { margin: 0; font-size: 1rem; }
 .proj-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-chat-list { flex: 1; }
-.proj-chat-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+/* minmax(0, 1fr): a long chat title is cut with "…" instead of widening the page on phones. */
+.proj-chat-list ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .proj-chat-row {
   width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
   background: transparent; color: var(--ink); border: 1px solid transparent; padding: 10px 12px; border-radius: var(--r-sm);
