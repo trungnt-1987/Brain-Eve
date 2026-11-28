@@ -478,6 +478,8 @@ describe('AppShell', () => {
     const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
     expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
     expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
+    // Everything but the veil, the skip link included (security review PR10b, N1).
+    expect(container.querySelector('.app > .skip-link')).toHaveAttribute('inert');
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
@@ -521,6 +523,39 @@ describe('AppShell', () => {
       await user.keyboard('{Escape}');
       expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
       expect(more).toHaveFocus();
+    });
+
+    it('on a phone the drawer is a dialog: closed it is out of reach, open the screen behind it is', async () => {
+      // jsdom has no layout: pretend to be narrower than 720 px (security review PR10b, L2).
+      const matchMedia = vi.fn((query: string) => ({
+        matches: query === '(max-width: 720px)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      vi.stubGlobal('matchMedia', matchMedia);
+      try {
+        const user = userEvent.setup();
+        const { container } = renderShell();
+        const part = (name: string) => container.querySelector(`.app > ${name}`);
+        expect(part('.side')).toHaveAttribute('inert');
+        expect(part('.main')).not.toHaveAttribute('inert');
+        expect(part('.bottombar')).not.toHaveAttribute('inert');
+        await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
+        expect(part('.side')).not.toHaveAttribute('inert');
+        expect(part('.main')).toHaveAttribute('inert');
+        expect(part('.bottombar')).toHaveAttribute('inert');
+        expect(part('.skip-link')).toHaveAttribute('inert');
+        // The scrim stays live: a tap on it closes the drawer.
+        expect(part('.scrim')).not.toHaveAttribute('inert');
+        expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(part('.side')).toHaveAttribute('inert');
+        expect(part('.main')).not.toHaveAttribute('inert');
+        expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveFocus();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('following a link in the drawer closes it and moves the focus to the new screen', async () => {

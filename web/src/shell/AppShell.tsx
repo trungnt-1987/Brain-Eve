@@ -78,6 +78,22 @@ interface Props {
   onSessionChange: (session: SessionInfo) => void;
 }
 
+/** Same line as the drawer and the bottom bar in shell.css. */
+const NARROW = '(max-width: 720px)';
+
+function useNarrow(): boolean {
+  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
+  const [narrow, setNarrow] = useState(query);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const list = window.matchMedia(NARROW);
+    const change = () => setNarrow(list.matches);
+    list.addEventListener('change', change);
+    return () => list.removeEventListener('change', change);
+  }, []);
+  return narrow;
+}
+
 export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props) {
   const { t } = useTranslation();
   const location = useLocation();
@@ -104,15 +120,24 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
 
   useIdleLock(session.lock_minutes, onLock);
 
-  // While hidden, the app behind the veil cannot be reached with Tab or a screen reader.
+  // Only what can be seen can be reached with Tab or a screen reader (security review PR10b, L2/N1):
+  // - while hidden, everything but the veil;
+  // - on a phone, the drawer is a dialog: while it is open the screen and the bottom bar behind
+  //   its scrim are out of reach, and while it is closed (off screen) the drawer itself is.
+  // This runs before the drawer's focus effect below, so the drawer is reachable when it opens.
+  const narrow = useNarrow();
   useEffect(() => {
-    const parts = document.querySelectorAll('.app > .side, .app > .main, .app > .bottombar');
-    for (const el of parts) {
-      if (veiled) el.setAttribute('inert', '');
+    const app = document.querySelector('.app');
+    if (!app) return;
+    for (const el of Array.from(app.children)) {
+      if (el.classList.contains('veil') || el.classList.contains('scrim')) continue;
+      const side = el.classList.contains('side');
+      const away = veiled || (narrow && (side ? !drawer : drawer));
+      if (away) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
     }
     if (veiled) showRef.current?.focus();
-  }, [veiled]);
+  }, [veiled, narrow, drawer]);
 
   const refresh = useCallback(() => {
     unreadCount()

@@ -476,3 +476,10 @@
   .cx-conn { font-size: 0; padding: 2px; }
   .cx-confirm { margin-left: 0; }
 }
+
+/* Touch targets (PR10, P5): the project picker is a face with an invisible select over it; the face
+   takes the 44 px, so the select (inset 0) covers exactly what is seen (security review N3). */
+@media (pointer: coarse) {
+  .cx-pick { min-height: 44px; }
+  .cx-pick-face { flex: 1; }
+}

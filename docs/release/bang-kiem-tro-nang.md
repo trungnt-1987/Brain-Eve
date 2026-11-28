@@ -12,6 +12,7 @@ có bằng chứng kiểm thử theo ISO/IEC 27001:2022 A.8.29 (kiểm thử tro
 | Vùng chạm tối thiểu 44 × 44 px trên điện thoại, mọi màn hình, menu và hộp chuông | `mobile-a11y.spec.ts` | Không có nút, liên kết hay ô nhập nào nhỏ hơn |
 | Thanh dưới trên điện thoại: mỗi mục cao ít nhất 44 px, "Thêm" đưa con trỏ vào menu, Esc trả con trỏ về | `mobile.spec.ts` | Đạt |
 | Không cuộn ngang trên điện thoại | `mobile.spec.ts` | Đạt |
+| Bàn phím trên điện thoại: con trỏ không nằm dưới thanh dưới; menu "Thêm" giữ con trỏ; menu đóng không nhận con trỏ; khi Ẩn nội dung thì thanh dưới không với tới được | `mobile-a11y.spec.ts` | Đạt |
 
 Phần tự kiểm không thay được phần làm tay bên dưới: axe chỉ thấy lỗi trong mã, không biết thứ
 tự Tab có hợp lý hay không.
@@ -27,13 +28,14 @@ Mở Eve bằng Chrome hoặc Edge, bấm vào thanh địa chỉ rồi chỉ d�
 | K3 | `Shift` + `Tab` | Đi ngược lại đúng thứ tự của K2 |
 | K4 | Mở và đi qua menu bên trái | Tới được mọi mục; `Enter` mở đúng màn hình |
 | K5 | Bấm `?` khi không gõ chữ | Mở hộp "Phím tắt"; `Esc` đóng; con trỏ về chỗ cũ |
-| K6 | Mở mọi hộp thoại (xác nhận xoá, duyệt tự học, chọn Brain, chuông thông báo) | Con trỏ vào trong hộp; `Tab` không ra ngoài hộp; `Esc` đóng; con trỏ về nút đã mở hộp |
+| K6 | Mở mọi hộp thoại (xác nhận xoá, duyệt tự học, chọn Brain, chuông thông báo) và menu "Thêm" trên điện thoại | Con trỏ vào trong hộp; `Tab` không tới được phần phía sau (qua mục cuối thì ra thanh địa chỉ của trình duyệt rồi quay lại); `Esc` đóng; con trỏ về nút đã mở hộp |
 | K7 | Cài đặt: đi qua các mục con | Mỗi mục có địa chỉ riêng; nút gạt bật/tắt được bằng `Space` |
 | K8 | Trò chuyện: gõ và gửi | `Enter` gửi, `Shift` + `Enter` xuống dòng, `Alt` + `N` mở cuộc mới |
 | K9 | Second Brain: tìm và chọn ghi chú | `/` vào ô tìm; `↑` `↓` chọn; `Enter` mở |
 | K10 | Nhiệm vụ: chuyển thẻ | `Alt` + `←` `→` chuyển cột, `Alt` + `↑` `↓` đổi thứ tự |
 | K11 | Biểu mẫu báo lỗi (mở khoá sai PIN, ô bắt buộc để trống) | Lỗi hiện rõ ngay dưới ô; trình đọc màn hình đọc lỗi mà không cần di con trỏ |
 | K12 | Phóng to trình duyệt 200% (`Ctrl` + `+`) | Không mất chữ, không chồng chữ, không cần cuộn ngang trên màn hình rộng 1280 px |
+| K13 | Màn hình hẹp (dưới 720 px) với bàn phím: `Tab` qua một màn dài (Kênh nhắn tin, Tài khoản và bảo mật) | Nút đang chọn luôn hiện đủ, không nằm dưới thanh trên cùng hay thanh dưới; menu đóng không nhận con trỏ |
 
 Danh sách phím đầy đủ nằm ở Cài đặt > Phím tắt; khi thêm phím mới thì thêm vào danh sách đó
 và thêm một dòng vào bảng này.

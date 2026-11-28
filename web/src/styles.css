@@ -2,6 +2,10 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 * { box-sizing: border-box; }
 
+/* A control that takes the focus, or that a screen scrolls to, is never left under the sticky top
+ * bar (56 px) or the phone bottom bar (WCAG 2.2, 2.4.11; security review PR10b, L1). */
+html { scroll-padding-top: 64px; scroll-padding-bottom: calc(var(--bottom-bar, 0px) + 8px); }
+
 /* Scroll bars take the theme's colours instead of the system's (feedback 26/11: a black bar on the
  * light theme looked out of place). */
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }

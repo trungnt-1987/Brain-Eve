@@ -372,7 +372,9 @@
 /* ---- phone bottom bar (M9 PR10, round 12 P4) ---- */
 .bottombar { display: none; }
 @media (max-width: 720px) {
-  .app { --bottom-bar: calc(56px + env(safe-area-inset-bottom)); }
+  /* On :root, so the page's own scrolling (html) sees it too: the focus and scrollIntoView stop
+     above the bar instead of behind it (security review PR10b, L1). */
+  :root { --bottom-bar: calc(56px + env(safe-area-inset-bottom)); }
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
