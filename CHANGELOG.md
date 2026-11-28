@@ -28,6 +28,10 @@
   - **Bảng kiểm làm tay** cho bàn phím, giảm chuyển động và điện thoại: `docs/release/bang-kiem-tro-nang.md`.
   - Dependabot cập nhật cả các gói kiểm thử E2E (Playwright, axe).
 
+- **Kiểm thử trên điện thoại** (M9 PR10c, câu hỏi vòng 12 P6–P7):
+  - **Ảnh chụp tự động mọi màn hình** bằng tiếng Việt, nền sáng và tối, trên máy tính và điện thoại (thêm trang đăng nhập, menu "Thêm" và hộp Thông báo trên điện thoại), chỉ với dữ liệu thử. Mỗi lần chạy E2E đều chụp và báo lỗi nếu màn nào có lỗi JavaScript; ảnh nằm ở `tests/e2e/screenshots/`. Trên GitHub chỉ lần chạy CI bằng tay mới giữ ảnh (artifact `screenshots`, 7 ngày), để không tốn dung lượng Actions.
+  - **Bảng kiểm trên điện thoại** Android, Chrome: 36 mục theo từng màn, cách mở Eve trên điện thoại khi chưa có HTTPS (cáp USB và chuyển cổng của Chrome, kèm cảnh báo và cách quay lại), bảng ghi kết quả: `docs/release/bang-kiem-dien-thoai.md`.
+
 - **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
   chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
   `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm

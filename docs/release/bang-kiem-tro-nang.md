@@ -62,8 +62,9 @@ chuyển động trên mọi màn hình, kể cả màn hình thêm sau này, k�
 
 ## 4. Điện thoại (làm tay)
 
-Thiết bị kiểm thử: Android, Chrome (vòng hỏi 12, P6). Bảng kiểm tương tác cho điện thoại và ảnh
-chụp tự động thuộc PR10c.
+Thiết bị kiểm thử: Android, Chrome (vòng hỏi 12, P6). Bốn mục dưới đây là phần trợ năng; bảng
+kiểm đầy đủ trên điện thoại (36 mục theo từng màn, cách mở Eve khi chưa có HTTPS, ảnh mẫu) nằm ở
+[bang-kiem-dien-thoai.md](bang-kiem-dien-thoai.md).
 
 | # | Kiểm tra | Kết quả đúng |
 |---|---|---|
