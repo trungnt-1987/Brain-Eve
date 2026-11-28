@@ -39,6 +39,7 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
@@ -97,6 +98,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     return () => resetDisplay();
   }, []);
   const [veiled, setVeiled] = useState(false);
+  const [iosHint, setIosHint] = useState(false);
   const showRef = useRef<HTMLButtonElement>(null);
 
   useIdleLock(session.lock_minutes, onLock);
@@ -275,6 +277,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           <div className="nav-foot">{NAV_GROUPS.filter((g) => g.foot).map(navGroup)}</div>
         </nav>
         <div className="side-foot">
+          <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
           <div className="side-lang">
             <LanguageSwitch account />
           </div>
@@ -398,6 +401,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       {/* Hidden behind the veil: a toast must not show what the veil covers. */}
       {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
       {!veiled && <ShortcutsHotkey />}
+      {!veiled && <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />}
       {veiled && (
         <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
           <div className="veil-box">

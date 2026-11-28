@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* App on the device (M9 PR10): connection and new-version bands, install button, iPhone hint. */
+
+/* Bands float at the top centre, over the top bar, on every screen. */
+.pwa-bands {
+  position: fixed;
+  z-index: 60;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+.pwa-bands:empty { display: none; }
+.pwa-band {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-size: 0.88rem;
+}
+.pwa-band > svg { width: 18px; height: 18px; flex: none; }
+.pwa-band.offline { border-color: var(--warn); background: var(--warn-soft); }
+.pwa-band.offline > svg { color: var(--warn); }
+.pwa-band.update > svg { color: var(--brand); }
+.pwa-band span { min-width: 0; }
+.pwa-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: var(--btn);
+  color: var(--btn-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pwa-btn:hover { background: var(--btn-hover); }
+.pwa-btn:disabled { opacity: 0.6; cursor: progress; }
+.pwa-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pwa-x:hover { background: var(--surface-2); color: var(--ink); }
+.pwa-x svg { width: 16px; height: 16px; }
+
+/* "Cài Eve lên máy": a row like the sidebar links, above the language box. */
+.pwa-install {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pwa-install:hover { background: var(--brand-soft); border-color: var(--brand); }
+.pwa-install svg { width: 18px; height: 18px; flex: none; color: var(--brand); }
+@media (min-width: 721px) {
+  .collapsed .pwa-install { justify-content: center; padding-inline: 0; }
+}
+
+/* iPhone/iPad: how to add Eve to the home screen. */
+.pwa-ios {
+  position: fixed;
+  z-index: 55;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  max-width: 420px;
+  margin-inline: auto;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.pwa-ios-icon { width: 22px; height: 22px; flex: none; color: var(--brand); margin-top: 2px; }
+.pwa-ios h2 { margin: 0 0 4px; font-size: 1rem; }
+.pwa-ios p { margin: 0 0 6px; font-size: 0.9rem; }
+.pwa-ios-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pwa-ios-actions button { min-height: 44px; }
+
+/* Shown instead of the sign-in page while the server cannot be reached. */
+.pwa-unreachable {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .pwa-band { font-size: 0.84rem; }
+}
