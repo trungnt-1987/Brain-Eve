@@ -11,7 +11,7 @@ import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import { sourcePath } from '../notify/api';
-import type { Release, UpdateInfo } from './api';
+import type { ApplyInfo, Release, UpdateInfo } from './api';
 import { UPDATE_EVENT } from './api';
 import { UpdatePage } from './UpdatePage';
 
@@ -24,6 +24,7 @@ function release(version: string, extra: Partial<Release> = {}): Release {
     commit: `${version.replace(/\./g, '')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.slice(0, 40),
     date: '2026-12-01',
     migrations: 2,
+    signed: true,
     sections: [
       { kind: 'security', title: 'Bảo mật', items: [{ title: 'Vá lỗi đọc tệp', summary: '' }] },
       {
@@ -33,6 +34,21 @@ function release(version: string, extra: Partial<Release> = {}): Release {
       },
       { kind: 'notes', title: 'Lưu ý khi cập nhật', items: [{ title: 'Đổi cổng', summary: 'mặc định sang 8081.' }] },
     ],
+    ...extra,
+  };
+}
+
+function applyInfo(extra: Partial<ApplyInfo> = {}): ApplyInfo {
+  return {
+    installed: true,
+    ready: true,
+    update_blocked: null,
+    rollback_blocked: null,
+    pending: false,
+    cooldown_until: null,
+    run: null,
+    history: [],
+    rollback: null,
     ...extra,
   };
 }
@@ -52,6 +68,7 @@ function info(extra: Partial<UpdateInfo> = {}): UpdateInfo {
     more_newer: false,
     pending_check: false,
     can_check: true,
+    apply: applyInfo(),
     ...extra,
   };
 }
@@ -100,14 +117,14 @@ describe('UpdatePage', () => {
     expect(within(news).getByText(/Cập nhật lên bản mới nhất cũng mang theo 1 bản/)).toBeInTheDocument();
     const before = within(news).getByRole('note');
     expect(within(before).getByText(/Có 2 thay đổi cơ sở dữ liệu/)).toBeInTheDocument();
-    expect(within(before).getByText(/ngừng khoảng 3 đến 5 phút/)).toBeInTheDocument();
+    expect(within(before).getByText(/ngừng khoảng 1 đến 3 phút/)).toBeInTheDocument();
     // The notes of every newer version, here one from each.
     expect(within(before).getAllByText('Đổi cổng')).toHaveLength(2);
     // Features come before fixes and security, whatever order the notes had.
     const groups = within(news).getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
     expect(groups.slice(0, 2)).toEqual(['Tính năng1', 'Bảo mật1']);
     expect(within(news).getByText('Trang mới ở 0.0.2')).toBeInTheDocument();
-    expect(within(news).getByRole('button', { name: 'Cập nhật ngay' })).toBeDisabled();
+    expect(within(news).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();
     expect(within(news).getByText('v0.0.1', { exact: false })).toBeInTheDocument();
     const earlier = screen.getByRole('region', { name: 'Các bản trước' });
     expect(within(earlier).getByText('đang chạy')).toBeInTheDocument();

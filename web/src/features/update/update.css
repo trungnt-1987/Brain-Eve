@@ -62,3 +62,27 @@
 /* The red dot next to "Cập nhật" (round 13 U8), also on a folded "Hệ thống". */
 .nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); flex: none; margin-left: auto; }
 .collapsed .nav-link .nav-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
+
+/* PR11b: update now, progress, rollback, history. */
+.upd-confirm { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
+.upd-run.bad { border-color: var(--warn); }
+.upd-run h2 svg { color: var(--brand-strong); }
+.upd-run.bad h2 svg { color: var(--warn); }
+.upd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.upd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: center; }
+.upd-step svg { width: 18px; height: 18px; color: var(--muted); }
+.upd-step.done svg { color: var(--ok); }
+.upd-step.running svg { color: var(--brand-strong); }
+.upd-step.running span { font-weight: 600; }
+.upd-step.failed svg, .upd-step.failed span { color: var(--err); }
+.upd-step.skipped span { color: var(--muted); }
+.upd-rollback h2 svg { color: var(--muted); }
+.upd-hist { margin: 0; padding: 0; list-style: none; display: grid; }
+.upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; align-items: start; }
+.upd-hist-row + .upd-hist-row { border-top: 1px solid var(--line); }
+.upd-hist-what { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.upd-badge { font-size: 0.78rem; font-weight: 600; border-radius: 999px; padding: 2px 8px; justify-self: start; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+.upd-hist-row.success .upd-badge { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }

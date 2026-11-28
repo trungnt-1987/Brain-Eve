@@ -3,7 +3,8 @@
 // Hệ thống > Cập nhật (M9 PR11a, round 13 U7): the running version, the new version with what it
 // brings and what to know before updating, the last check and "Kiểm tra lại", and the notes of
 // earlier versions. All of it comes from the host updater's state file (ADR 0013); every text
-// from a release note is shown as text. "Cập nhật ngay" arrives with the updater's update step.
+// from a release note is shown as text. PR11b: "Cập nhật ngay", its progress while Eve restarts,
+// "Quay lại bản trước" for 7 days and the history (ApplyParts.tsx).
 import { CircleAlert, CircleCheck, CloudDownload, History, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,7 @@ import { ApiError } from '../../api';
 import { formatDate, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
 import { announceUpdate, checkAgain, getUpdate, type Release, type UpdateInfo } from './api';
+import { RollbackPanel, RunProgress, UpdateHistory, UpdateNow } from './ApplyParts';
 import './i18n';
 import './update.css';
 
@@ -21,6 +23,14 @@ const POLL_FOR_MS = 3 * 60 * 1000;
 /** A daily check older than this is worth a word. */
 const STALE_MS = 48 * 60 * 60 * 1000;
 const SHOWN_KINDS = ['features', 'fixes', 'security', 'other'] as const;
+/** While an update or rollback runs: ask every few seconds, for as long as the service may run. */
+const RUN_POLL_MS = 3000;
+const RUN_FOR_MS = (2 * 60 + 15) * 60 * 1000;
+
+/** The apply step is working or about to: the page follows it. */
+function busy(next: UpdateInfo): boolean {
+  return next.apply.pending || next.apply.run?.state === 'running';
+}
 
 function releaseDate(date: string | null): string {
   // A calendar day: read at noon UTC so no time zone moves it to the day before.
@@ -88,8 +98,18 @@ export function UpdatePage() {
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [waitingSince, setWaitingSince] = useState<number | null>(null);
   const checkedBefore = useRef<string | null>(null);
+  /** An update or rollback is followed: since when, and the id of the run asked for here. */
+  const [runSince, setRunSince] = useState<number | null>(null);
+  const askedRun = useRef<string | null>(null);
+  /** The run this page followed, still shown once it ended. */
+  const [shownRun, setShownRun] = useState<string | null>(null);
+  /** Eve does not answer while it restarts during an update. */
+  const [offline, setOffline] = useState(false);
+  /** The version this page was loaded with: after an update, its files are the old ones. */
+  const [pageVersion, setPageVersion] = useState<string | null>(null);
 
   const show = useCallback((next: UpdateInfo) => {
+    setPageVersion((first) => first ?? next.running.version);
     setInfo(next);
     setSeenAt(Date.now());
     setFailed(false);
@@ -122,6 +142,12 @@ export function UpdatePage() {
           checkedBefore.current = first.checked_at;
           setWaitingSince(Date.now());
         }
+        // The same for an update or rollback in progress.
+        if (busy(first)) {
+          askedRun.current = first.apply.run?.state === 'running' ? first.apply.run.id : null;
+          setShownRun(askedRun.current);
+          setRunSince(Date.now());
+        }
       },
       () => live && setFailed(true),
     );
@@ -148,6 +174,45 @@ export function UpdatePage() {
     }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [waitingSince, load, t]);
+
+  // An update or rollback runs: follow it, also while Eve is down for its restart.
+  useEffect(() => {
+    if (runSince === null) return;
+    const timer = window.setInterval(() => {
+      void getUpdate(true).then(
+        (next) => {
+          show(next);
+          setOffline(false);
+          const run = next.apply.run;
+          if (run && (askedRun.current === null || run.id === askedRun.current)) {
+            askedRun.current = run.id;
+            setShownRun(run.id);
+          }
+          const ours = run !== null && run.id === askedRun.current;
+          if (!busy(next) && ours && run.state === 'done') {
+            setRunSince(null);
+          } else if (!busy(next) && !ours && Date.now() - runSince > POLL_FOR_MS) {
+            // The request went and no run of it came: the apply step did not take it.
+            setRunSince(null);
+            setShownRun(null);
+            setNote({ text: t('update.run.notTaken'), bad: true });
+          } else if (Date.now() - runSince > RUN_FOR_MS) {
+            setRunSince(null);
+          }
+        },
+        () => setOffline(true),
+      );
+    }, RUN_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [runSince, show, t]);
+
+  function followRun(ident: string) {
+    askedRun.current = ident;
+    setShownRun(null);
+    setNote(null);
+    setRunSince(Date.now());
+    void load(true);
+  }
 
   async function ask() {
     setAsking(true);
@@ -204,6 +269,13 @@ export function UpdatePage() {
   // button off for good (asking again reuses it and follows it once more, review N9).
   const waiting = waitingSince !== null;
   const unknown = t('update.running.unknown');
+  const following = runSince !== null;
+  const run = info.apply.run;
+  // The run followed here, or a last run that needs the owner (it could not put Eve back).
+  const shown =
+    following ||
+    (run !== null && run.id === shownRun) ||
+    (run?.state === 'done' && (run.result === 'revert_failed' || run.result === 'interrupted'));
 
   return (
     <div className="page upd-page">
@@ -222,6 +294,15 @@ export function UpdatePage() {
           <CircleAlert aria-hidden="true" />
           <p>{t('update.missing.unreadable')}</p>
         </section>
+      )}
+
+      {shown && (
+        <RunProgress
+          run={run !== null && (!following || run.id === shownRun) ? run : null}
+          pending={info.apply.pending}
+          offline={offline}
+          runningVersion={pageVersion ?? running.version}
+        />
       )}
 
       <section className="panel upd-running" aria-labelledby={`${id}-r`}>
@@ -302,17 +383,11 @@ export function UpdatePage() {
             </details>
           ))}
 
-          <div className="upd-actions">
-            <button type="button" className="btn-primary" disabled aria-describedby={`${id}-soon`}>
-              <CloudDownload aria-hidden="true" />
-              {t('update.news.updateNow')}
-            </button>
-            <p className="muted" id={`${id}-soon`}>
-              {t('update.news.updateSoon')}
-            </p>
-          </div>
+          <UpdateNow latest={latest} running={running.version} apply={info.apply} following={following} onAsked={followRun} />
         </section>
       )}
+
+      {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
       <section className="panel upd-check" aria-labelledby={`${id}-c`}>
         <h2 id={`${id}-c`}>{t('update.check.title')}</h2>
@@ -359,6 +434,8 @@ export function UpdatePage() {
           </p>
         </div>
       </section>
+
+      {info.apply.installed && <UpdateHistory history={info.apply.history} />}
 
       <section className="panel upd-earlier" aria-labelledby={`${id}-e`}>
         <h2 id={`${id}-e`}>
