@@ -50,7 +50,8 @@ function useReason() {
 function submitError(t: (k: string) => string, err: unknown, reason: (c: string, k: 'blocked' | 'error') => string): string {
   if (err instanceof ApiError) {
     if (err.code === 'update_blocked') return reason(String(err.details.reason ?? 'internal'), 'blocked');
-    if (err.code === 'wrong_code' || err.code === 'totp_required') return t('update.apply.wrongCode');
+    if (err.code === 'wrong_code' || err.code === 'totp_required') return t('totp.wrong');
+    if (err.code === 'account_locked' || err.code === 'rate_limited') return t('totp.locked');
     if (err.code === 'updater_not_installed') return reason('no_folder', 'blocked');
     if (err.code === 'updater_busy') return t('update.check.full');
   }

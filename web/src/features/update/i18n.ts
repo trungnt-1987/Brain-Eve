@@ -46,7 +46,6 @@ const vi = {
       confirmReturn:
         "Nếu bản mới không chạy ổn trong 3 phút, Eve tự quay lại bản cũ cùng dữ liệu cũ. Sau khi xong, anh vẫn quay lại bản trước được trong 7 ngày.",
       until: "(đến {{time}})",
-      wrongCode: "Mã xác thực không đúng.",
       sendFailed: "Không gửi được yêu cầu cập nhật.",
       blocked: {
         no_update: "Đang là bản mới nhất.",
@@ -261,7 +260,6 @@ const en: typeof vi = {
       confirmReturn:
         "If the new version does not run well within 3 minutes, Eve goes back to the old version and the old data by itself. Afterwards you can still go back for 7 days.",
       until: "(until {{time}})",
-      wrongCode: "Wrong verification code.",
       sendFailed: "Could not send the update request.",
       blocked: {
         no_update: "Up to date.",

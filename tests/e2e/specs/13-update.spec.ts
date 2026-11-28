@@ -2,13 +2,14 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Hệ thống > Cập nhật (M9 PR11a, round 13): the red dot in the menu, the new version with what it
 // brings, and "Check again" handed to the host updater. No updater runs in the E2E stack: the
-// test plays its part by taking the request and writing a newer status file.
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// test plays its part by taking the request and writing a newer status file (PR11b: apply.json,
+// the update request and the end of the run).
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { openEnglish, watchErrors } from './helpers';
+import { openEnglish, owner, totp, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
 
@@ -45,5 +46,85 @@ test('update: red dot, the new version and check again', async ({ page }) => {
   writeFileSync(`${UPDATER}state/status.json`, JSON.stringify(status));
   await expect(check.getByText('Check finished.')).toBeVisible();
   await expect(check.getByRole('button', { name: 'Check again' })).toBeEnabled();
+  done();
+});
+
+test('update now: TOTP, the request for the apply step, then the run it reports', async ({ page }) => {
+  const done = watchErrors(page);
+  const statusFile = `${UPDATER}state/status.json`;
+  const applyFile = `${UPDATER}state/apply.json`;
+  const before = readFileSync(statusFile, 'utf-8');
+  try {
+    // The updater found the release signed with the pinned key, and its apply step is ready.
+    const status = JSON.parse(before) as { releases: Record<string, unknown>[] };
+    status.releases[0].signed = true;
+    writeFileSync(statusFile, JSON.stringify(status));
+    const apply = {
+      schema: 1,
+      updater: '3',
+      written_at: new Date().toISOString(),
+      ready: true,
+      problem: null,
+      cooldown_until: null,
+      run: null,
+      history: [],
+      rollback: null,
+    };
+    writeFileSync(applyFile, JSON.stringify(apply));
+    await openEnglish(page);
+    await page.goto('/update');
+    const news = page.getByRole('region', { name: 'New version 0.0.1' });
+    await news.getByRole('button', { name: 'Update now' }).click();
+    const box = page.getByRole('form', { name: /code/i });
+    await expect(box).toContainText('backed up on the server');
+    // The sign-in used the current step; a confirmation needs a code not used yet.
+    await box.getByLabel(/code/i).fill(totp(owner().totp_secret, Math.floor(Date.now() / 30_000) + 1));
+    await box.getByRole('button', { name: 'Update now' }).click();
+    await expect(page.getByRole('heading', { name: 'Sending the update request' })).toBeVisible();
+
+    const waiting = readdirSync(`${UPDATER}requests`).filter((n) => n.startsWith('update-'));
+    expect(waiting).toHaveLength(1);
+    const request = JSON.parse(readFileSync(`${UPDATER}requests/${waiting[0]}`, 'utf-8')) as Record<string, unknown>;
+    expect(request).toMatchObject({
+      schema: 1,
+      action: 'update',
+      tag: 'eve-v0.0.1',
+      commit: '0123456789abcdef0123456789abcdef01234567',
+      by: 'owner',
+    });
+
+    // The apply step takes it, works, and ends.
+    rmSync(`${UPDATER}requests/${waiting[0]}`);
+    const ref = { version: '0.0.1', tag: 'eve-v0.0.1', commit: '0123456789abcdef0123456789abcdef01234567' };
+    const run = {
+      id: request.id,
+      action: 'update',
+      state: 'done',
+      result: 'success',
+      error: null,
+      started_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      finished_at: new Date().toISOString(),
+      from: { version: '0.0.0', tag: 'eve-v0.0.0', commit: '5feee48dfa64687dc372a8454eab852661b13ef7' },
+      to: ref,
+      steps: ['verify', 'code', 'build', 'stop', 'backup', 'start', 'health'].map((key) => ({ key, state: 'done' })),
+    };
+    writeFileSync(
+      applyFile,
+      JSON.stringify({
+        ...apply,
+        written_at: new Date().toISOString(),
+        run,
+        history: [{ ...run, by: 'owner', requested_at: request.requested_at, migrations: 1, data_restored: false, count: 1 }],
+      }),
+    );
+    await expect(page.getByText('Done.', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Reload the page' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Update history' })).toContainText('Update v0.0.0 → v0.0.1');
+  } finally {
+    writeFileSync(statusFile, before);
+    if (existsSync(applyFile)) rmSync(applyFile);
+    for (const name of readdirSync(`${UPDATER}requests`)) rmSync(`${UPDATER}requests/${name}`, { force: true });
+  }
   done();
 });

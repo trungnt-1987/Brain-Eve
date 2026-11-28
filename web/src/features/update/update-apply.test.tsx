@@ -226,7 +226,7 @@ describe('Cập nhật ngay', () => {
         name: 'Cập nhật ngay',
       }),
     );
-    expect(await screen.findByText('Mã xác thực không đúng.')).toBeInTheDocument();
+    expect(await screen.findByText(/Mã TOTP không đúng hoặc đã dùng/)).toBeInTheDocument();
   });
 
   it('gives the reason the server refused, from its details', async () => {
