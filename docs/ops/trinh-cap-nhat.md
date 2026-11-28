@@ -156,7 +156,7 @@ Kết quả cần có: thấy `status.json` trong `state`, còn `requests` trố
 | "Kho mã trên máy chủ chưa có nhánh eve" (`no_branch`) | Kho trên máy chủ không có `origin/eve` | `git -C /opt/brain-eve branch -r` |
 | Nút "Kiểm tra lại" bị tắt dù đã cài | Container không ghi được vào `requests` | `ls -ld volumes/updater/requests` phải ra `drwxrws--- … 10001` (mục 3.1) |
 | "Trình cập nhật chưa trả lời" sau 3 phút | Path unit không chạy | `systemctl status eve-updater-check.path` |
-| "Đã hơn một ngày chưa kiểm tra" | Timer dừng, hoặc máy chủ tắt quá lâu | `systemctl list-timers eve-updater-check.timer` |
+| "Đã hơn hai ngày chưa kiểm tra" | Timer dừng, hoặc máy chủ tắt quá lâu | `systemctl list-timers eve-updater-check.timer` |
 | "Thư mục yêu cầu đã đầy" (`updater_busy`) | Path unit không chạy nên yêu cầu dồn lại, hoặc còn tệp lạ trong `requests` | `systemctl status eve-updater-check.path`, rồi `ls -la volumes/updater/requests` |
 | Path unit ở trạng thái `failed` (`trigger-limit-hit` hoặc `start-limit-hit`) | Có quá nhiều yêu cầu trong một phút, hoặc dịch vụ lỗi liên tục | Đọc nhật ký trước, sửa nguyên nhân, rồi `sudo systemctl reset-failed eve-updater-check.service eve-updater-check.path` và `sudo systemctl start eve-updater-check.path` |
 | "Có tag phát hành bị bỏ qua" (`tag_rejected`) | Có tag `eve-v…` gắn vào commit không nối tiếp bản trước, hoặc `CHANGELOG.md` của tag không có mục của bản đó | Nhật ký ghi tên tag. Xem ai đã đặt tag trên GitHub; tag đặt nhầm thì xoá trên GitHub, lần kiểm tra sau sẽ xoá nó trên máy chủ |

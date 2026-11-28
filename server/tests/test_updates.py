@@ -102,6 +102,20 @@ def test_new_release(client: TestClient, folders: tuple[Path, Path], owner_secre
     assert body["can_check"] is True
     brief = client.get("/api/system/update/brief").json()
     assert brief == {"available": True, "version": "0.0.2"}
+    assert body["more_newer"] is False
+
+
+def test_server_further_behind_than_the_list(folders: tuple[Path, Path]) -> None:
+    """B4: the list keeps the newest releases only; the page says when it ends too soon."""
+    service = updates.UpdateService(folders[0], folders[1])
+    newest = [_release(f"0.{i}.0") for i in range(updates.MAX_RELEASES, 0, -1)]
+    _write(folders[0], _status(*newest))
+    view = service.view()
+    assert len(view.newer) == updates.MAX_RELEASES
+    assert view.earlier == []
+    assert view.more_newer is True
+    _write(folders[0], _status(*newest[1:], _release("0.0.0")))
+    assert service.view().more_newer is False  # the running one is in the list
 
 
 def test_running_tag(folders: tuple[Path, Path]) -> None:

@@ -69,9 +69,9 @@ CHECK_COOLDOWN = 30.0
 MAX_CHANGELOG_BYTES = 2_000_000
 #: Longer CHANGELOG lines are cut before any pattern runs on them (review L1).
 MAX_LINE = 4000
-MAX_RELEASES = 30
+MAX_RELEASES = 10
 #: Release tags looked at, newest first; more than this on the branch is not a real history.
-MAX_CANDIDATES = 2 * MAX_RELEASES
+MAX_CANDIDATES = 60
 MAX_SECTIONS = 12
 MAX_ITEMS = 200
 MAX_MIGRATIONS = 999

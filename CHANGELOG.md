@@ -10,8 +10,8 @@
 - **Trang Cập nhật** (M9 PR11a, câu hỏi vòng 13 U1–U10, ADR 0013): mục mới **Hệ thống > Cập nhật**, chỉ chủ xem được.
   - **Bản đang chạy**: phiên bản, mã commit, ngày build, kèm "Đang là bản mới nhất" hoặc "Có bản mới".
   - **Bản mới**: ngày phát hành và ô "Trước khi cập nhật" (số thay đổi cơ sở dữ liệu, thời gian ngừng ước tính, các mục "Lưu ý khi cập nhật"). Các chức năng sẽ cập nhật được nhóm theo Tính năng, Sửa lỗi, Bảo mật. Nút "Cập nhật ngay" đã có nhưng còn tắt cho tới PR11b.
-  - **Kiểm tra bản mới**: lần kiểm tra gần nhất, lỗi ghi bằng lời, cảnh báo khi quá một ngày chưa kiểm tra, nút "Kiểm tra lại".
-  - **Các bản trước**: ghi chú của các bản đã phát hành, mới nhất ở trên.
+  - **Kiểm tra bản mới**: lần kiểm tra gần nhất, lỗi ghi bằng lời, cảnh báo khi quá hai ngày chưa kiểm tra, nút "Kiểm tra lại".
+  - **Các bản trước**: ghi chú của các bản đã phát hành, mới nhất ở trên. Trang giữ 10 bản gần nhất; máy chủ chậm hơn cả 10 bản đó thì ô "Trước khi cập nhật" nhắc đọc `CHANGELOG.md` cho lưu ý của các bản cũ hơn.
   - **Chấm đỏ** ở mục "Cập nhật" (và ở nhóm "Hệ thống" khi nhóm đang gập) khi có bản mới. Mỗi bản mới có đúng một thông báo chuông ở Brain mặc định, bấm vào thì mở trang Cập nhật.
   - **Trình cập nhật trên máy chủ** (`deploy/updater/eve_updater.py`, unit `eve-updater-check.service`, `.timer`, `.path`): dịch vụ systemd, không chạy trong container và không dùng `docker.sock`. Nó `git fetch` nhánh `eve` cùng các tag, đọc `CHANGELOG.md` của từng tag `eve-vX.Y.Z` nằm trên nhánh `eve`, rồi ghi `status.json` cho Eve đọc (chỉ đọc). Kiểm tra mỗi ngày lúc 03:00 và khi chủ bấm "Kiểm tra lại": Eve chỉ để lại một tệp yêu cầu, không tự hỏi Internet. Cách cài: `docs/ops/trinh-cap-nhat.md`.
   - API `GET /api/system/update`, `GET /api/system/update/brief`, `POST /api/system/update/check` (202; 409 `updater_not_installed`; 429 khi vừa hỏi trong 30 giây). Kiểm toán `system.update_check` và `system.update_available`.

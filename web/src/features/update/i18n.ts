@@ -25,6 +25,7 @@ const vi = {
       migrations_one: 'Có {{count}} thay đổi cơ sở dữ liệu (migration). Lúc cập nhật, Eve sao lưu dữ liệu trước.',
       migrations_other: 'Có {{count}} thay đổi cơ sở dữ liệu (migration). Lúc cập nhật, Eve sao lưu dữ liệu trước.',
       noMigrations: 'Không có thay đổi cơ sở dữ liệu.',
+      cut: 'Máy chủ chậm hơn cả {{count}} bản trong danh sách. Trang chỉ giữ {{count}} bản gần nhất, nên lưu ý của các bản cũ hơn không có ở đây: xem CHANGELOG.md trên GitHub trước khi cập nhật.',
       downtime: 'Eve ngừng khoảng 3 đến 5 phút trong lúc cập nhật (ước tính). Kênh nhắn tin nhận lại tin khi Eve chạy lại.',
       changes: 'Chức năng sẽ cập nhật',
       empty: 'Bản này không có ghi chú thay đổi.',
@@ -51,7 +52,7 @@ const vi = {
       busy: 'Vừa kiểm tra xong, anh thử lại sau ít giây.',
       failed: 'Không gửi được yêu cầu kiểm tra.',
       full: 'Trình cập nhật không nhận yêu cầu (thư mục yêu cầu đã đầy). Kiểm tra eve-updater-check.path trên máy chủ.',
-      stale: 'Đã hơn một ngày chưa kiểm tra. Bộ hẹn giờ eve-updater-check trên máy chủ có thể đã dừng.',
+      stale: 'Đã hơn hai ngày chưa kiểm tra. Bộ hẹn giờ eve-updater-check trên máy chủ có thể đã dừng.',
       error: {
         fetch_failed: 'Không lấy được dữ liệu từ GitHub (mạng hoặc quyền git của máy chủ). Thông tin bên dưới là của lần lấy được gần nhất.',
         no_branch: 'Kho mã trên máy chủ chưa có nhánh eve.',
@@ -103,6 +104,7 @@ const en: typeof vi = {
       migrations_one: '{{count}} database change (migration). Eve backs up its data first when it updates.',
       migrations_other: '{{count}} database changes (migrations). Eve backs up its data first when it updates.',
       noMigrations: 'No database changes.',
+      cut: 'The server is behind all {{count}} versions in the list. The page keeps only the newest {{count}}, so the notes of older versions are not here: read CHANGELOG.md on GitHub before you update.',
       downtime: 'Eve stops for about 3 to 5 minutes while it updates (estimate). Messaging channels get their messages again once Eve is back.',
       changes: 'What the update brings',
       empty: 'This version has no release notes.',
@@ -129,7 +131,7 @@ const en: typeof vi = {
       busy: 'A check just ran; try again in a few seconds.',
       failed: 'Could not ask for a check.',
       full: 'The updater does not take requests (the request folder is full). Check eve-updater-check.path on the server.',
-      stale: 'No check for more than a day. The eve-updater-check timer on the server may have stopped.',
+      stale: 'No check for more than two days. The eve-updater-check timer on the server may have stopped.',
       error: {
         fetch_failed: 'Could not reach GitHub (network or the server\'s git access). The information below is from the last time it worked.',
         no_branch: 'The checkout on the server has no eve branch.',

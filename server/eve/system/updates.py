@@ -51,7 +51,7 @@ MAX_STATUS_BYTES = 1_000_000
 #: The request folder never holds more than this many files from Eve.
 MAX_REQUEST_FILES = 20
 #: Releases kept from the state file (the updater writes at most this many).
-MAX_RELEASES = 30
+MAX_RELEASES = 10
 #: The owner may ask for a fresh check this often.
 CHECK_EVERY_SECONDS = 30.0
 
@@ -268,6 +268,9 @@ class UpdateView:
     newer: list[Release]
     #: Releases up to the running version, newest first ("earlier versions").
     earlier: list[Release]
+    #: Every release in the list is newer and the list is full: the server is more than
+    #: MAX_RELEASES behind, so the notes of the oldest new releases are not in it (B4).
+    more_newer: bool
     pending_check: bool
     can_check: bool
 
@@ -353,6 +356,7 @@ class UpdateService:
             available=bool(newer),
             newer=newer,
             earlier=earlier,
+            more_newer=bool(newer) and not earlier and len(releases) >= MAX_RELEASES,
             pending_check=self.pending_check(),
             can_check=self.can_check(),
         )

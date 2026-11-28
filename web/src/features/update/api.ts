@@ -38,6 +38,8 @@ export interface UpdateInfo {
   available: boolean;
   newer: Release[];
   earlier: Release[];
+  /** The server is further behind than the list goes: older new versions are left out. */
+  more_newer: boolean;
   pending_check: boolean;
   can_check: boolean;
 }

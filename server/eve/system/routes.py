@@ -144,6 +144,8 @@ class UpdateOut(BaseModel):
     available: bool
     newer: list[ReleaseOut]
     earlier: list[ReleaseOut]
+    #: The server is further behind than the list goes (it keeps the newest releases only).
+    more_newer: bool
     #: A "check again" request waits for the updater.
     pending_check: bool
     #: Eve can leave a request (the request folder is there and writable).
@@ -167,6 +169,7 @@ class UpdateOut(BaseModel):
             available=view.available,
             newer=[ReleaseOut.of(r) for r in view.newer],
             earlier=[ReleaseOut.of(r) for r in view.earlier],
+            more_newer=view.more_newer,
             pending_check=view.pending_check,
             can_check=view.can_check,
         )

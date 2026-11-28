@@ -49,6 +49,7 @@ function info(extra: Partial<UpdateInfo> = {}): UpdateInfo {
     available: true,
     newer: [release('0.0.2'), release('0.0.1', { migrations: 1 })],
     earlier: [release('0.0.0', { migrations: null })],
+    more_newer: false,
     pending_check: false,
     can_check: true,
     ...extra,
@@ -165,11 +166,25 @@ describe('UpdatePage', () => {
     expect(await screen.findByText('Vừa kiểm tra xong, anh thử lại sau ít giây.')).toBeInTheDocument();
   });
 
-  it('warns when the daily check has not run for more than a day', async () => {
-    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  it('warns when the daily check has not run for more than two days', async () => {
+    const old = new Date(Date.now() - 49 * 60 * 60 * 1000).toISOString();
     api.queue('GET /api/system/update', jsonResponse(200, info({ checked_at: old })));
     renderPage();
-    expect(await screen.findByText(/Đã hơn một ngày chưa kiểm tra/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã hơn hai ngày chưa kiểm tra/)).toBeInTheDocument();
+  });
+
+  it('does not warn after one missed daily check', async () => {
+    const old = new Date(Date.now() - 40 * 60 * 60 * 1000).toISOString();
+    api.queue('GET /api/system/update', jsonResponse(200, info({ checked_at: old })));
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Kiểm tra lại' })).toBeInTheDocument();
+    expect(screen.queryByText(/chưa kiểm tra\./)).not.toBeInTheDocument();
+  });
+
+  it('says when the server is further behind than the list goes', async () => {
+    api.queue('GET /api/system/update', jsonResponse(200, info({ earlier: [], more_newer: true })));
+    renderPage();
+    expect(await screen.findByText(/Máy chủ chậm hơn cả 2 bản trong danh sách/)).toBeInTheDocument();
   });
 
   it('offers to try again when the page cannot load', async () => {

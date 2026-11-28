@@ -19,7 +19,7 @@ import './update.css';
 const POLL_MS = 3000;
 const POLL_FOR_MS = 3 * 60 * 1000;
 /** A daily check older than this is worth a word. */
-const STALE_MS = 36 * 60 * 60 * 1000;
+const STALE_MS = 48 * 60 * 60 * 1000;
 const SHOWN_KINDS = ['features', 'fixes', 'security', 'other'] as const;
 
 function releaseDate(date: string | null): string {
@@ -280,6 +280,12 @@ export function UpdatePage() {
                 <Info aria-hidden="true" />
                 <span>{t('update.news.downtime')}</span>
               </li>
+              {info.more_newer && (
+                <li>
+                  <TriangleAlert aria-hidden="true" />
+                  <span>{t('update.news.cut', { count: newer.length })}</span>
+                </li>
+              )}
               <Notes releases={newer} />
             </ul>
           </div>

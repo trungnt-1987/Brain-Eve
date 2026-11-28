@@ -70,7 +70,7 @@ Mỗi bên coi tệp của bên kia là **đầu vào không tin cậy**:
 | `checked_at` | Lúc kiểm tra xong (ISO 8601, có múi giờ) |
 | `check.ok`, `check.error` | Kết quả lần kiểm tra; mã lỗi cố định: `fetch_failed`, `no_branch`, `git_failed`, `changelog_unreadable`, `tag_rejected` (có tag bị loại theo mục 5), `tag_moved` (tag phát hành trên GitHub bị dời sang commit khác), `internal` |
 | `host_commit` | Commit đang check out trên máy chủ |
-| `releases[]` | Tối đa 30 bản, mới nhất trước: `tag`, `version`, `commit`, `date`, `migrations` (số migration mới so với bản đang check out, `null` nếu không mới hơn), `sections[]` |
+| `releases[]` | Tối đa 10 bản (chủ dự án chọn, bảng giữ/bỏ PR11a B4), mới nhất trước: `tag`, `version`, `commit`, `date`, `migrations` (số migration mới so với bản đang check out, `null` nếu không mới hơn), `sections[]` |
 | `sections[]` | Các mục `###` trong `CHANGELOG.md` của tag: `kind` (`features`, `fixes`, `security`, `notes`, `other`), `title`, `items[]` gồm `title` và `summary` (câu đầu) |
 
 Trình cập nhật tự giữ giới hạn của Eve (`migrations` tối đa 999, chữ đã bỏ ký tự vô hình) và giữ
