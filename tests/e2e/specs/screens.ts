@@ -49,13 +49,20 @@ export async function shootEveryScreen(
         colorScheme: scheme,
         reducedMotion: 'reduce',
       });
-      const signIn = await fresh.newPage();
-      await signIn.addInitScript(() => window.localStorage.setItem('eve.lang', 'vi'));
-      await signIn.goto('/');
-      await expect(signIn.getByRole('button', { name: 'Đăng nhập' })).toBeVisible();
-      await settle(signIn);
-      await signIn.screenshot({ path: `${dir}00-dang-nhap.png` });
-      await fresh.close();
+      try {
+        const signIn = await fresh.newPage();
+        // Signed out, the session check answers 401 and Chrome logs it; only script errors count.
+        const scriptErrors: string[] = [];
+        signIn.on('pageerror', (err) => scriptErrors.push(err.message));
+        await signIn.addInitScript(() => window.localStorage.setItem('eve.lang', 'vi'));
+        await signIn.goto('/');
+        await expect(signIn.getByRole('button', { name: 'Đăng nhập' })).toBeVisible();
+        await settle(signIn);
+        await signIn.screenshot({ path: `${dir}00-dang-nhap.png` });
+        expect(scriptErrors, scriptErrors.join('\n')).toEqual([]);
+      } finally {
+        await fresh.close();
+      }
 
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       for (const [index, screen] of SCREENS.entries()) {
@@ -85,9 +92,10 @@ export async function shootEveryScreen(
       }
     }
   } finally {
-    // Later specs expect the account in English, as the other specs leave it.
-    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
-    await openEnglish(page);
+    // Best effort: later specs set the language themselves, and a failure here must not hide
+    // the error that ended the loop above (review PR10c, L3).
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' }).catch(() => undefined);
+    await openEnglish(page).catch(() => undefined);
   }
   errorsSeen();
 }

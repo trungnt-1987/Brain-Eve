@@ -4,6 +4,9 @@
 thay đổi giao diện, sau khi máy chủ đã lên bản mới. Kết quả ghi vào mục 5 và lưu cùng hồ sơ phát
 hành (`docs/release/`), làm bằng chứng kiểm thử chấp nhận theo ISO/IEC 27001:2022 A.8.29.
 
+Chỉ thử trên máy chủ thử nghiệm, hoặc một Brain riêng chỉ có dữ liệu thử (A.8.31, A.8.33): các mục
+M3, M4, M5 và A6 tạo rồi xoá dữ liệu.
+
 Phần máy tự kiểm (axe, vùng chạm, bàn phím trên điện thoại) nằm ở
 [bảng kiểm trợ năng](bang-kiem-tro-nang.md); bảng này chỉ gồm những gì cần ngón tay và máy thật.
 
@@ -23,15 +26,16 @@ tên miền HTTPS (EVE-071), có ba cách:
 
 | Cách | Thử được | Rủi ro | Phải thay đổi |
 |---|---|---|---|
-| 1. Cáp USB và chuyển cổng của Chrome (khuyến nghị) | Mọi mục, kể cả nhóm A | Thấp: không mở cổng ra mạng LAN; gỡ lỗi USB phải tắt sau khi thử | Bật tạm "Gỡ lỗi USB" trên điện thoại |
-| 2. Wi-Fi qua chuyển cổng của máy ảo (NAT) | Bố cục và các màn hình; không có nhóm A | Trung bình: mật khẩu và mã 2 lớp đi dạng chữ thường qua Wi-Fi; mở cổng cho cả mạng LAN | Port forwarding của máy ảo, rule tường lửa, thêm địa chỉ vào `EVE_ALLOWED_HOSTS` và `EVE_ALLOWED_ORIGINS`, khởi động lại Eve |
+| 1. Cáp USB và chuyển cổng của Chrome (khuyến nghị) | Mọi mục, kể cả nhóm A | Thấp khi máy chủ thử chạy ngay trên máy tính quản trị: không mở cổng ra mạng LAN; gỡ lỗi USB phải tắt sau khi thử | Bật tạm "Gỡ lỗi USB" trên điện thoại |
+| 2. Wi-Fi qua chuyển cổng của máy ảo (NAT) | Bố cục và các màn hình; không có nhóm A | Trung bình: mật khẩu, mã 2 lớp và cookie phiên đi dạng chữ thường qua Wi-Fi, ai nghe lén cùng mạng có thể chiếm phiên; mở cổng cho mạng LAN | Port forwarding của máy ảo, rule tường lửa, thêm địa chỉ vào `EVE_ALLOWED_HOSTS` và `EVE_ALLOWED_ORIGINS`, khởi động lại Eve |
 | 3. HTTPS qua Cloudflare Tunnel (EVE-071) | Mọi mục, đúng như dùng thật | Thấp | Tên miền và tunnel |
 
 ### Cách 1, từng bước
 
-0. Trên máy chủ, `deploy/.env` có `localhost` trong `EVE_ALLOWED_HOSTS` và `http://localhost:8080`
-   trong `EVE_ALLOWED_ORIGINS` (mặc định của `deploy/.env.example`). Kiểm chỉ đọc:
-   `grep -E "^EVE_ALLOWED_(HOSTS|ORIGINS)=" /opt/brain-eve/deploy/.env`.
+0. Trên máy chủ, `deploy/.env` có `EVE_ENV=test` (bản `prod` chỉ nhận địa chỉ HTTPS), `localhost`
+   trong `EVE_ALLOWED_HOSTS` và `http://localhost:8080` trong `EVE_ALLOWED_ORIGINS` (mặc định của
+   `deploy/.env.example`). Kiểm chỉ đọc:
+   `grep -E "^EVE_(ENV|ALLOWED_HOSTS|ALLOWED_ORIGINS)=" /opt/brain-eve/deploy/.env`.
 1. Điện thoại: bật Tùy chọn nhà phát triển (thường là Cài đặt > Thông tin điện thoại > chạm "Số hiệu
    bản tạo" 7 lần; tên mục khác nhau theo hãng).
 2. Điện thoại: Tùy chọn nhà phát triển > bật "Gỡ lỗi USB" (USB debugging).
@@ -43,12 +47,28 @@ tên miền HTTPS (EVE-071), có ba cách:
 
 > **Cảnh báo.** Khi bật gỡ lỗi USB, máy tính đã được cho phép điều khiển được điện thoại qua cáp.
 > Chỉ cho phép máy tính quản trị, không cắm vào máy lạ hay trạm sạc công cộng, và tắt ngay sau khi
-> thử (mục D2). Trong lúc chuyển cổng, ứng dụng khác trên điện thoại cũng gọi được tới
+> thử (mục D3). Trong lúc chuyển cổng, ứng dụng khác trên điện thoại cũng gọi được tới
 > `localhost:8080`; Eve vẫn đòi đăng nhập.
 
-Quay lại như cũ: bỏ "Enable port forwarding"; trên điện thoại "Thu hồi quyền gỡ lỗi USB" và tắt
-"Gỡ lỗi USB"; gỡ ứng dụng Eve đã cài; kết thúc phiên của điện thoại ở Cài đặt > Tài khoản. Máy chủ
-không thay đổi gì.
+Quay lại như cũ, theo thứ tự:
+
+1. Khi điện thoại còn đăng nhập: Cài đặt > Thông báo > "Tắt thông báo trên trình duyệt này" (A8),
+   để máy chủ xoá đăng ký thông báo của điện thoại (đăng ký không gắn với phiên, kết thúc phiên
+   không xoá nó).
+2. Kết thúc phiên của điện thoại ở Cài đặt > Tài khoản (T6).
+3. Gỡ ứng dụng Eve; Chrome > Cài đặt > Cài đặt trang web > Tất cả trang web > `localhost:8080` > Xoá
+   và đặt lại (D2).
+4. Bỏ "Enable port forwarding"; trên điện thoại "Thu hồi quyền gỡ lỗi USB" và tắt "Gỡ lỗi USB" (D3).
+
+Cấu hình máy chủ không đổi. Trên máy chủ chỉ còn nhật ký phiên, nhật ký bảo mật (giữ làm hồ sơ) và
+khoá VAPID của thông báo đẩy (tạo ở lần bật đầu tiên, dùng lại về sau).
+
+### Cách 2, nếu buộc phải dùng
+
+Chỉ trên Wi-Fi tin cậy (ở nhà), rule tường lửa chỉ cho IP của điện thoại và hồ sơ mạng Private.
+Thử xong: xoá port forwarding và rule tường lửa, bỏ địa chỉ đã thêm khỏi `EVE_ALLOWED_HOSTS` và
+`EVE_ALLOWED_ORIGINS`, khởi động lại Eve, kết thúc phiên của điện thoại và xoá dữ liệu trang trong
+Chrome như bước 3 ở trên.
 
 ## 3. Các mục kiểm
 
@@ -81,7 +101,7 @@ Những phần có trên mọi màn hình. Đây là phần chính của PR10b.
 
 ### M. Từng màn hình
 
-Mỗi màn chỉ cần đọc qua và làm một thao tác. Dữ liệu tạo ra để thử thì xoá ngay ở cuối mục.
+Mỗi màn chỉ cần đọc qua và làm một thao tác. Chỉ thử trên máy test, với dữ liệu thử; dữ liệu tạo ra để thử thì xoá ngay ở cuối mục. Ảnh chụp lỗi phải cắt hoặc che thông tin thật và không đưa vào kho mã.
 
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
@@ -109,6 +129,7 @@ Phần của PR10a. Chrome chỉ cho cài ứng dụng và nhận thông báo đ
 | A5 | **Bật thông báo đẩy, gửi thử.** (1) Cài đặt > Thông báo, mục “Thiết bị này”: chạm “Bật thông báo trình duyệt”, cho phép khi Android hỏi. (2) Chạm “Gửi thử”, rồi thoát ra màn hình chính. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Thông báo của Eve hiện trên điện thoại trong vòng một phút. |
 | A6 | **Nhắc hẹn tới điện thoại.** (1) Nhiệm vụ > thẻ “Eve làm” > “Việc mới cho Eve”: tạo lời nhắc “Một lần”, 2 phút nữa. (2) Đóng Eve, chờ tới giờ, rồi chạm vào thông báo. Thử xong thì xoá lời nhắc. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Đúng giờ có thông báo trên điện thoại; chạm vào thì mở Eve. |
 | A7 | **Báo bản mới.** Khi máy chủ lên bản sau, mở Eve trên điện thoại (bản đã cài). *Thử ở lần cập nhật máy chủ kế tiếp.* | Hiện dải “Eve có bản cập nhật mới.” với “Tải lại” và “Để sau”. Eve không tự tải lại. |
+| A8 | **Tắt thông báo đẩy sau khi thử (làm trước T6).** Cài đặt > Thông báo, mục “Thiết bị này”: chạm “Tắt thông báo trên trình duyệt này”. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Eve báo đã tắt; máy chủ xoá đăng ký của điện thoại này, nên điện thoại không nhận thông báo nữa, kể cả khi không cắm cáp. |
 
 ### T. Trợ năng và an toàn
 
@@ -125,16 +146,18 @@ Cài đặt của Android có tên mục khác nhau theo hãng máy; không tìm
 
 ### D. Dọn dẹp sau khi thử (bắt buộc)
 
-Đưa điện thoại và máy tính về như trước khi thử. Máy chủ không thay đổi gì.
+Đưa điện thoại và máy tính về như trước khi thử. Trên máy chủ chỉ còn nhật ký phiên và nhật ký bảo mật của lần thử (giữ làm hồ sơ) và khoá VAPID của thông báo đẩy (tạo một lần, dùng lại về sau).
 
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
-| D1 | **Gỡ Eve khỏi điện thoại.** Giữ biểu tượng Eve > Gỡ cài đặt. Với cách 1, bản này chỉ chạy khi có cáp nên không cần giữ. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Biểu tượng không còn trên màn hình chính. |
-| D2 | **Tắt chuyển cổng và gỡ lỗi USB.** (1) Máy tính: bỏ đánh dấu “Enable port forwarding”, đóng tab chrome://inspect. (2) Điện thoại: Tùy chọn nhà phát triển > “Thu hồi quyền gỡ lỗi USB”, rồi tắt “Gỡ lỗi USB”. Có thể tắt luôn Tùy chọn nhà phát triển. | Rút cáp ra cắm lại thì điện thoại không còn hỏi “Cho phép gỡ lỗi USB?”, vì gỡ lỗi USB đã tắt. |
+| D1 | **Gỡ Eve khỏi điện thoại.** Giữ biểu tượng Eve > Gỡ cài đặt. Với cách 1, bản này chỉ mở được khi có cáp nên không cần giữ. *Cần cách 1 (cáp USB) hoặc HTTPS.* | Biểu tượng không còn trên màn hình chính. |
+| D2 | **Xoá dữ liệu Eve trong Chrome của điện thoại.** Chrome > Cài đặt > Cài đặt trang web > Tất cả trang web > localhost:8080 > Xoá và đặt lại. | Không còn dữ liệu, bộ nhớ đệm, service worker hay quyền thông báo của Eve cho địa chỉ localhost:8080, để ứng dụng khác dùng cổng đó sau này không đọc được. |
+| D3 | **Tắt chuyển cổng và gỡ lỗi USB.** (1) Máy tính: bỏ đánh dấu “Enable port forwarding”, đóng tab chrome://inspect. (2) Điện thoại: Tùy chọn nhà phát triển > “Thu hồi quyền gỡ lỗi USB”, rồi tắt “Gỡ lỗi USB”. Có thể tắt luôn Tùy chọn nhà phát triển. | Rút cáp ra cắm lại thì điện thoại không còn hỏi “Cho phép gỡ lỗi USB?”, vì gỡ lỗi USB đã tắt. |
 
 ## 4. Khi có mục Lỗi
 
-Ghi màn hình, thao tác và điều thấy được (ảnh chụp nếu có). Lỗi chặn việc dùng (không đăng nhập
+Ghi màn hình, thao tác và điều thấy được. Ảnh chụp lỗi phải cắt hoặc che thông tin thật và không
+đưa vào kho mã. Lỗi chặn việc dùng (không đăng nhập
 được, mất dữ liệu, lộ nội dung khi Ẩn nội dung hoặc Khoá) thì không phát hành cho tới khi sửa xong.
 
 ## 5. Ghi kết quả
