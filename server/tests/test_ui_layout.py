@@ -74,20 +74,18 @@ def test_layout_rejects_unknown_shapes(
 
 def test_layout_keeps_square_grid_sizes_and_parts(client: TestClient, owner_secret: str) -> None:
     csrf = login(client, owner_secret)
-    body = {
-        "version": 2,
-        "overview": [
-            {"id": "todo", "span": 6, "hidden": False, "rows": 5},
-            {"id": "notes", "span": 24, "hidden": False},
-        ],
-        "overview_parts": {"greeting": False, "ask": True},
-    }
+    cards: list[dict[str, object]] = [
+        {"id": "todo", "span": 6, "hidden": False, "rows": 5},
+        {"id": "notes", "span": 24, "hidden": False},
+    ]
+    parts = {"greeting": False, "ask": True}
+    body = {"version": 2, "overview": cards, "overview_parts": parts}
     saved = client.put("/api/auth/layout", json=body, headers={"X-CSRF-Token": csrf})
     assert saved.status_code == 200, saved.text
     got = client.get("/api/auth/layout").json()
     assert got["version"] == 2
-    assert got["overview"] == [{"rows": None, **c} for c in body["overview"]]
-    assert got["overview_parts"] == body["overview_parts"]
+    assert got["overview"] == [{"rows": None, **c} for c in cards]
+    assert got["overview_parts"] == parts
 
 
 @pytest.mark.parametrize(
