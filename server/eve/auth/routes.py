@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
 from eve.auth.layout import UiLayout
-from eve.auth.service import SessionInfo, SessionView, UnlockResult
+from eve.auth.service import SessionInfo, SessionView, UnlockResult, hash_token
 from eve.core.db import utcnow
 from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
 from eve.core.notify import NotifyChange, NotifyPrefs
@@ -164,12 +164,14 @@ def login(
     wait = state.login_limiter.hit(f"login:{ip}")
     if wait:
         raise RateLimitedError("too many login attempts", retry_after=wait)
+    old = request.cookies.get(cookie_name(state.settings.secure_cookies))
     result = state.auth.login(
         body.username,
         body.password,
         body.totp,
         ip=ip,
         user_agent=request.headers.get("user-agent"),
+        replaces=hash_token(old) if old and old.isascii() else None,
     )
     _set_cookie(response, state, result.token, result.expires_at)
     return SessionResponse.of(state.auth.validate(result.token))

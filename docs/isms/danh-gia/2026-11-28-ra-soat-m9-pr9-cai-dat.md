@@ -70,3 +70,39 @@ này. Ghi nhận 2 điểm.
 - `vitest`: 346 đạt (hộp nhập mã khi đăng xuất thiết bị: mã sai, mã đúng, Huỷ).
 - Playwright E2E: 29/29, thêm `09-settings.spec.ts`.
 - `ruff`, `mypy`, `eslint`, `tsc`: sạch.
+
+## Rà soát bổ sung sau các thay đổi Trung yêu cầu ngày 28/11
+
+Phạm vi: commit `e8b8da0`. Nội dung gồm:
+
+- tối đa 5 thiết bị;
+- chỉ hỏi mã khi máy kia đăng nhập cùng lúc hoặc sau;
+- nhật ký gọn 2 dòng.
+
+Người rà soát độc lập (chỉ đọc, chạy thử trên bản sao `git archive`) không thấy lỗi Cao hay Trung bình. Theo người rà soát, một phiên cũ bị lấy không đăng xuất được phiên mới hơn của chủ khi chưa có mã. Các trường hợp đã thử:
+
+- giờ trùng nhau;
+- mở khoá bằng PIN;
+- `authenticated_at` rỗng;
+- giờ có và không có múi giờ;
+- đăng nhập chen vào giữa.
+
+Khi hai lần đăng nhập chạy cùng lúc ở mức 5 thiết bị, vẫn còn đúng 5 phiên.
+
+| # | Mức | Phát hiện | Xử lý |
+|---|---|---|---|
+| L1 | Thấp | Phiên cũ thử đăng xuất máy mới hơn mà không có mã chỉ nhận lỗi 400 `totp_required` và không để lại dấu vết. Đây lại là dấu hiệu rõ nhất của phiên bị lấy | Đã sửa: ghi `account.session_end` / `account.sessions_end_others` kết quả `denied`, `reason=code_needed`. Không tính vào khoá tài khoản. Sự kiện thuộc nhóm quan trọng. Trang hiện "thiếu mã 2 lớp" |
+| L2 | Thấp | Thứ tự đăng nhập dựa vào đồng hồ. Đồng hồ máy chủ lùi (NTP, khôi phục snapshot VM) thì lần đăng nhập mới có giờ sớm hơn phiên bị lấy, nên phiên đó đăng xuất được máy mới mà không cần mã | Đã sửa: giờ đăng nhập mới (và mở khoá bằng mật khẩu) lấy giá trị lớn hơn giữa `now` và giờ đăng nhập mới nhất đang sống cộng 1 µs. Có ca kiểm thử lùi đồng hồ 5 phút |
+| L3 | Thấp | Trình duyệt còn phiên mà đăng nhập lại (thẻ thứ hai đang ở trang đăng nhập) thì phiên cũ vẫn sống nhưng cookie đã bị ghi đè. Phiên đó chiếm một trong 5 chỗ, nên có thể đẩy một máy thật ra | Đã sửa: đăng nhập nhận mã phiên của cookie đang gửi kèm và kết thúc phiên đó trong cùng giao dịch, chỉ khi cùng người dùng |
+| L4 | Thấp | Khi không cần mã, tiêu điểm nhảy vào nút "Đăng xuất" màu đỏ. Bấm Enter hai lần (hoặc giữ phím) là đăng xuất ngay | Đã sửa: tiêu điểm vào câu hỏi (`tabIndex=-1`), Enter không gửi. Có ca kiểm thử |
+| N5 | Ghi chú | `account.session_limit` chỉ có IP của lần đăng nhập mới, không rõ máy nào bị đăng xuất | Đã sửa: thêm `target` (mã tham chiếu), `device_ip` và `signed_in` của máy bị đăng xuất. Trang hiện "IP máy đó …, đăng nhập lúc …" |
+| N6 | Ghi chú | Kiểm toán ghi các dòng đã chọn, không phải các dòng `UPDATE` thật sự thu hồi (khác nhau được trên PostgreSQL) | Đã sửa: `UPDATE … RETURNING`, chỉ ghi các dòng trả về |
+| N7 | Ghi chú (thiết kế) | Phiên mới hơn bị lấy (cookie ngay sau đăng nhập, mã bị lừa lấy) đăng xuất được mọi máy cũ hơn mà không cần mã | Ghi nhận và chấp nhận theo lựa chọn của Trung (A10). Đã ghi vào R81 cách khắc phục: đăng nhập lại, đăng xuất phiên lạ không cần mã, rồi đổi mật khẩu |
+| N8 | Ghi chú | Dòng thứ hai của nhật ký bị cắt bằng dấu "…", chỉ đọc đủ qua `title` (không dùng được trên điện thoại) | Đã sửa: dòng thứ hai xuống dòng khi dài. Giới hạn 30 dòng giữ nguyên theo yêu cầu của Trung, cũ hơn thì tải CSV |
+| N9 | Ghi chú | Câu giải thích chưa gắn với ô nhập mã | Đã sửa: `aria-describedby` |
+
+Kiểm thử sau khi sửa:
+
+- `tests/test_account_security.py`: 78 ca. Thêm các ca: lần thử bị từ chối được ghi, đăng nhập lại cùng trình duyệt, đồng hồ lùi, chi tiết máy bị đăng xuất.
+- `vitest` phần Cài đặt: 34 ca. Thêm: tiêu điểm vào câu hỏi, cách ghi chi tiết.
+- Kết quả chạy toàn bộ: xem mục dưới.

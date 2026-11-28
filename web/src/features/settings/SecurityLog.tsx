@@ -30,19 +30,27 @@ import './i18n';
 const LOG_FIRST = 10;
 
 /** Detail keys shown in other words: the device as "Chrome trên Windows", the flags as labels. */
-const DEVICE_KEYS = new Set(['browser', 'os', 'kind', 'new_device', 'with_code']);
+const WORDED_KEYS = new Set(['browser', 'os', 'kind', 'new_device', 'with_code', 'device_ip', 'signed_in', 'reason']);
 
 /** Short text of an event's details (already redacted by the server): the device in words,
  * then "key: value" for the rest. */
 function detailText(details: Record<string, unknown> | null, t: TFunction): string {
   if (!details) return '';
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
   const parts: string[] = [];
   if (details.browser || details.os) {
-    const text = (value: unknown) => (typeof value === 'string' ? value : null);
     parts.push(deviceName({ browser: text(details.browser), os: text(details.os) }, t));
   }
+  // The device a sixth sign-in signed out: its own address and when it had signed in.
+  const deviceIp = text(details.device_ip);
+  if (deviceIp) parts.push(t('settings.log.deviceIp', { ip: deviceIp }));
+  const signedIn = text(details.signed_in);
+  if (signedIn && !Number.isNaN(Date.parse(signedIn))) {
+    parts.push(t('settings.log.signedIn', { when: formatDateTime(signedIn) }));
+  }
+  if (details.reason === 'code_needed') parts.push(t('settings.log.codeNeeded'));
   for (const [key, value] of Object.entries(details)) {
-    if (DEVICE_KEYS.has(key) || value === null || value === undefined || value === '') continue;
+    if (WORDED_KEYS.has(key) || value === null || value === undefined || value === '') continue;
     parts.push(`${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
   }
   if (details.with_code === true) parts.push(t('settings.log.withCode'));

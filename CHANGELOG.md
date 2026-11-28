@@ -24,10 +24,12 @@
   xuất mọi thiết bị khác" có hộp xác nhận; thiết bị đăng nhập sau máy đang dùng (lần cuối nhập mật
   khẩu và mã) cần thêm mã 2 lớp mới (Trung chốt 28/11: người cầm một phiên cũ không đăng xuất được
   lần đăng nhập mới của chủ; mã sai tính như đăng nhập sai); "Đăng nhập lúc" là lần cuối nhập mật
-  khẩu và mã; ghi kiểm toán `account.session_end`, `account.sessions_end_others`. **Tối đa 5 thiết
-  bị** đăng nhập cùng lúc (Trung 28/11, kể cả thiết bị đang khoá, đổi bằng
+  khẩu và mã; ghi kiểm toán `account.session_end`, `account.sessions_end_others`, kể cả lần bị
+  từ chối vì thiếu mã; giờ đăng nhập mới luôn sau mọi phiên đang sống, kể cả khi đồng hồ máy chủ
+  lùi. **Tối đa 5 thiết bị** đăng nhập cùng lúc (Trung 28/11, kể cả thiết bị đang khoá, đổi bằng
   `EVE_SESSION_MAX_PER_USER`): đăng nhập thêm một thiết bị thì thiết bị có giờ "Đăng nhập lúc" xa
-  nhất tự bị đăng xuất, ghi kiểm toán `account.session_limit`. **Nhật ký bảo mật**: 90 ngày gần nhất
+  nhất tự bị đăng xuất, ghi kiểm toán `account.session_limit` kèm IP và giờ đăng nhập của máy đó;
+  đăng nhập lại trên cùng trình duyệt thì phiên cũ của nó kết thúc luôn. **Nhật ký bảo mật**: 90 ngày gần nhất
   trên mọi Bộ não, lọc theo thời gian (7, 30, 90 ngày), loại (Đăng nhập, Bảo mật tài khoản, Dữ liệu,
   Cài đặt và kết nối) và kết quả (Thành công, Bị từ chối) và ô "Chỉ sự kiện quan trọng" (bật sẵn,
   Trung 28/11: đăng nhập, mọi lần bị từ chối, thay đổi tài khoản và khoá, dữ liệu bị xoá hoặc sửa,

@@ -76,12 +76,14 @@ export function DeviceList() {
     };
   }, [round]);
 
-  // The code box (or the confirm button when no code is needed) gets the focus when it opens.
+  // The code box gets the focus when it opens. Without a code the question does, not the
+  // sign-out button: a second Enter (double press, key repeat) must not sign devices out
+  // before the owner has read the question (review of PR9 delta, L4).
   const codeInput = useRef<HTMLInputElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
+  const questionText = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!pending) return;
-    (codeInput.current ?? confirmButton.current)?.focus({ preventScroll: true });
+    (codeInput.current ?? questionText.current)?.focus({ preventScroll: true });
   }, [pending, forceCode]);
 
   function ask(next: Pending | null) {
@@ -133,13 +135,18 @@ export function DeviceList() {
 
   const confirmBox = pending && (
     <form className="dev-confirm" aria-label={question} onSubmit={confirm} noValidate>
-      <p>{question}</p>
+      <p tabIndex={-1} ref={questionText}>
+        {question}
+      </p>
       {needsCode && (
         <>
-          <p className="muted">{why}</p>
+          <p className="muted" id={`${id}-why`}>
+            {why}
+          </p>
           <label>
             {t('settings.devices.code')}
             <input
+              aria-describedby={`${id}-why`}
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
@@ -154,7 +161,6 @@ export function DeviceList() {
         <button
           type="submit"
           className="set-danger"
-          ref={needsCode ? undefined : confirmButton}
           disabled={busy || (needsCode && code.length !== 6)}
         >
           {t('settings.devices.confirm')}

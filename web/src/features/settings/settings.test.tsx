@@ -271,7 +271,10 @@ describe('Thiết bị đang đăng nhập', () => {
     const box = within(laptop).getByRole('form', { name: 'Đăng xuất Edge trên Windows?' });
     expect(within(box).queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
     const yes = within(box).getByRole('button', { name: 'Đăng xuất' });
-    expect(yes).toHaveFocus();
+    // The question takes the focus, not the sign-out button: a second Enter does nothing.
+    expect(within(box).getByText('Đăng xuất Edge trên Windows?')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(calls('POST', '/api/auth/sessions/eeeeeeeeeeeeeeeeeeeeeeee/end')).toHaveLength(0);
     await user.click(yes);
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 1 thiết bị.');
     const [, init] = calls('POST', '/api/auth/sessions/eeeeeeeeeeeeeeeeeeeeeeee/end')[0] ?? [];
@@ -363,6 +366,35 @@ describe('Nhật ký bảo mật', () => {
       details: { browser: 'Safari', os: 'iOS', kind: 'phone', new_device: true },
     },
   ];
+
+  it('words the details of a sign-out by the device limit and of a refused sign-out', async () => {
+    const base = ENTRIES[0] as (typeof ENTRIES)[number];
+    const entries = [
+      {
+        ...base,
+        id: 21,
+        action: 'account.session_limit',
+        target: 'abcdefabcdefabcdefabcdef',
+        details: { browser: 'Edge', os: 'Windows', device_ip: '10.0.0.7', signed_in: '2026-11-20T03:00:00Z', limit: 5 },
+      },
+      {
+        ...base,
+        id: 20,
+        action: 'account.session_end',
+        outcome: 'denied',
+        ok: false,
+        details: { browser: 'Safari', os: 'iOS', reason: 'code_needed' },
+      },
+    ];
+    api.queue('GET /api/auth/security-log', jsonResponse(200, { entries, next_before: null }));
+    render(<SecurityLog />);
+    const list = await screen.findByRole('list', { name: 'Nhật ký bảo mật' });
+    const [limit, refused] = within(list).getAllByRole('listitem') as HTMLElement[];
+    expect(limit).toHaveTextContent(/Edge trên Windows · IP máy đó: 10\.0\.0\.7 · đăng nhập lúc 20\/11\/2026 \d\d:00 · limit: 5/);
+    expect(limit).not.toHaveTextContent('device_ip');
+    expect(refused).toHaveTextContent('Safari trên iOS · thiếu mã 2 lớp');
+    expect(refused).not.toHaveTextContent('code_needed');
+  });
 
   it('shows each event in two lines and filters', async () => {
     api.queue('GET /api/auth/security-log', jsonResponse(200, { entries: ENTRIES, next_before: null }));

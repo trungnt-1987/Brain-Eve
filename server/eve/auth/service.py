@@ -323,8 +323,13 @@ class AuthService:
         *,
         ip: str | None = None,
         user_agent: str | None = None,
+        replaces: str | None = None,
     ) -> LoginResult:
         """Check password and TOTP. Same error for every failure.
+
+        ``replaces`` is the session id of the cookie the browser still sends, if any. Its row
+        is ended with the sign-in, because the new cookie overwrites it: otherwise it would
+        keep one of the ``session_max_per_user`` places that nobody can use.
 
         Lockout has two levels: the client IP after ``login_max_failures`` failures, and the
         account after ``login_account_max_failures`` failures from all clients together.
@@ -338,18 +343,20 @@ class AuthService:
         token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
         expires = now + self.session_lifetime
-        evicted: list[devices.Device] = []
+        evicted: list[Any] = []
         with self._db.session() as session:
             claimed = self._claim_step(session, user, step, password, now)
             if claimed:
                 self._purge_user_sessions(session, user.id, now)
+                if replaces:
+                    self._end_replaced(session, user.id, replaces, now)
                 evicted = self._make_room(session, user.id, now)
                 session.add(
                     AuthSession(
                         id=hash_token(token),
                         user_id=user.id,
                         created_at=now,
-                        authenticated_at=now,
+                        authenticated_at=self._next_sign_in(session, user.id, now),
                         last_seen_at=now,
                         expires_at=expires,
                         csrf_token=csrf,
@@ -375,15 +382,21 @@ class AuthService:
                 "new_device": self._is_new_device(name, device, now),
             },
         )
-        for device in evicted:
+        for row in evicted:
+            # ``ip`` is where the new sign-in came from; the device that was signed out is
+            # named by its ref, its own address and the time it had signed in.
+            gone = devices.describe(row.user_agent)
             self._audit.record(
                 "account.session_limit",
                 "success",
                 actor=name,
+                target=session_ref(row.id),
                 ip=ip,
                 details={
-                    "browser": device.browser,
-                    "os": device.os,
+                    "browser": gone.browser,
+                    "os": gone.os,
+                    "device_ip": row.ip,
+                    "signed_in": _signed_in(row).isoformat(),
                     "limit": self._settings.session_max_per_user,
                 },
             )
@@ -592,17 +605,19 @@ class AuthService:
         }
         return bool(seen) and (device.browser, device.os, device.kind) not in seen
 
-    def _make_room(self, session: Session, user_id: int, now: datetime) -> list[devices.Device]:
+    def _make_room(self, session: Session, user_id: int, now: datetime) -> list[Any]:
         """End the sessions signed in longest ago, so that the sign-in about to be added keeps
         the user within ``session_max_per_user`` devices (Trung 28/11). Locked sessions count:
         they still open with the PIN. "Signed in" is the last sign-in with password and TOTP,
         the time the device list shows; a PIN unlock keeps it, a password unlock renews it.
 
         Runs after the TOTP step was claimed, which updates the user's row, so two sign-ins of
-        the same user cannot both count the same sessions.
+        the same user cannot both count the same sessions. Returns the rows the UPDATE really
+        ended (RETURNING): a session unlocked meanwhile has a new id, is not ended and is not
+        reported as signed out.
         """
         live = session.scalars(
-            select(AuthSession)
+            select(AuthSession.id)
             .where(
                 AuthSession.user_id == user_id,
                 AuthSession.revoked_at.is_(None),
@@ -613,16 +628,52 @@ class AuthService:
         oldest = live[max(self._settings.session_max_per_user - 1, 0) :]
         if not oldest:
             return []
+        return list(
+            session.execute(
+                update(AuthSession)
+                .where(AuthSession.id.in_(oldest), AuthSession.revoked_at.is_(None))
+                .values(revoked_at=now)
+                .returning(
+                    AuthSession.id,
+                    AuthSession.user_agent,
+                    AuthSession.ip,
+                    AuthSession.authenticated_at,
+                    AuthSession.created_at,
+                )
+                .execution_options(synchronize_session=False)
+            ).all()
+        )
+
+    @staticmethod
+    def _end_replaced(session: Session, user_id: int, session_id: str, now: datetime) -> None:
+        """End the session whose cookie a new sign-in overwrites (same user only)."""
         session.execute(
             update(AuthSession)
             .where(
-                AuthSession.id.in_([row.id for row in oldest]),
+                AuthSession.id == session_id,
+                AuthSession.user_id == user_id,
                 AuthSession.revoked_at.is_(None),
             )
             .values(revoked_at=now)
             .execution_options(synchronize_session=False)
         )
-        return [devices.describe(row.user_agent) for row in oldest]
+
+    @staticmethod
+    def _next_sign_in(session: Session, user_id: int, now: datetime) -> datetime:
+        """Time stamp of a new sign-in with password and TOTP: ``now``, but always later than
+        every live sign-in of the user. The device list asks for a code only to end a device
+        signed in at the same time or later, so if the server clock stepped back (NTP, a VM
+        snapshot restored) a stolen older session must still not look newer (review L2)."""
+        newest = session.scalar(
+            select(func.max(_signed_in_at())).where(
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+        )
+        if newest is None or newest < now:
+            return now
+        return newest + timedelta(microseconds=1)
 
     def lock_after(self, user: User) -> timedelta:
         """Idle time before a session locks: the owner's choice, capped by the server."""
@@ -712,7 +763,9 @@ class AuthService:
             id=hash_token(token),
             user_id=row.user_id,
             created_at=row.created_at,
-            authenticated_at=now if full else (row.authenticated_at or row.created_at),
+            authenticated_at=(
+                self._next_sign_in(session, row.user_id, now) if full else _signed_in(row)
+            ),
             last_seen_at=now,
             expires_at=now + self.session_lifetime if full else row.expires_at,
             csrf_token=secrets.token_urlsafe(32),
@@ -1101,7 +1154,12 @@ class AuthService:
         now = utcnow()
         with self._db.session() as session:
             rows = session.execute(
-                select(AuthSession.id, AuthSession.authenticated_at, AuthSession.created_at).where(
+                select(
+                    AuthSession.id,
+                    AuthSession.authenticated_at,
+                    AuthSession.created_at,
+                    AuthSession.user_agent,
+                ).where(
                     AuthSession.user_id == user_id,
                     AuthSession.revoked_at.is_(None),
                     AuthSession.expires_at > now,
@@ -1116,13 +1174,22 @@ class AuthService:
             if mine is None:
                 raise AuthenticationError("session expired")
         with_code = _signed_in(found) >= _signed_in(mine)
+        device = devices.describe(found.user_agent)
         if with_code:
             if code is None:
+                # Recorded: a session trying to sign a newer device out is the clearest sign
+                # that it was stolen (review L1). No failure counts toward lockout.
+                self._audit.record(
+                    "account.session_end",
+                    "denied",
+                    actor=actor,
+                    target=ref,
+                    ip=ip,
+                    details={"browser": device.browser, "os": device.os, "reason": "code_needed"},
+                )
                 raise TotpRequiredError("that device signed in after this one: confirm with a code")
             self.confirm_totp(user_id, code, ip=ip)
         with self._db.session() as session:
-            row = session.get(AuthSession, found.id)
-            agent = row.user_agent if row is not None else None
             result = session.execute(
                 update(AuthSession)
                 .where(AuthSession.id == found.id, AuthSession.revoked_at.is_(None))
@@ -1132,7 +1199,6 @@ class AuthService:
             if cast("CursorResult[Any]", result).rowcount != 1:
                 # Signed out or unlocked (new id) meanwhile: list again and retry.
                 raise NotFoundError("no such session")
-        device = devices.describe(agent)
         self._audit.record(
             "account.session_end",
             "success",
@@ -1173,6 +1239,13 @@ class AuthService:
         with_code = any(r.id != current_id and _signed_in(r) >= mine_at for r in rows)
         if with_code:
             if code is None:
+                self._audit.record(
+                    "account.sessions_end_others",
+                    "denied",
+                    actor=actor,
+                    ip=ip,
+                    details={"reason": "code_needed"},
+                )
                 raise TotpRequiredError("a device signed in after this one: confirm with a code")
             self.confirm_totp(user_id, code, ip=ip)
         with self._db.session() as session:

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from eve.auth import devices, passwords, totp
 from eve.auth.models import AuthSession, User
+from eve.auth.service import session_ref
 from eve.core.db import utcnow
 from eve.core.errors import AuthenticationError
 from eve.security import audit_view
@@ -294,6 +295,15 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     assert missing.json()["error"]["code"] == "totp_required"
     with state.core.db.session() as session:
         assert session.query(User).one().failed_logins == 0
+    # The try is in the security log: an older session going after a newer one is the clearest
+    # sign of a stolen session (review L1).
+    [refused] = _audit(state, "account.session_end")
+    assert (refused.outcome, refused.target, refused.details) == (
+        "denied",
+        rows[1]["ref"],
+        {"browser": "Safari", "os": "iOS", "reason": "code_needed"},
+    )
+    assert audit_view.important(refused.action, refused.outcome)
     assert end(rows[1]["ref"], _again(state, owner_secret), None).status_code == 403  # no CSRF
 
     # A wrong code ends nothing and counts like a wrong sign-in (review of PR9, M1).
@@ -309,8 +319,9 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     assert ended.status_code == 204
     assert phone.get("/api/auth/session").status_code == 401
     assert len(client.get("/api/auth/sessions").json()["sessions"]) == 1
-    event = _audit(state, "account.session_end")[0]
-    assert (event.target, event.details) == (
+    event = _audit(state, "account.session_end")[-1]
+    assert (event.outcome, event.target, event.details) == (
+        "success",
         rows[1]["ref"],
         {"browser": "Safari", "os": "iOS", "with_code": True},
     )
@@ -374,6 +385,8 @@ def test_the_newest_device_signs_older_ones_out_without_a_code(
     )
     assert refused.json()["error"]["code"] == "totp_required"
     assert middle.get("/api/auth/session").status_code == 200
+    [tried] = _audit(state, "account.sessions_end_others")
+    assert (tried.outcome, tried.details) == ("denied", {"reason": "code_needed"})
 
     # The newest one ends the middle one without a code; a code it sends anyway is ignored.
     listed = newest.get("/api/auth/sessions").json()["sessions"]
@@ -416,6 +429,7 @@ def test_a_sixth_device_signs_out_the_oldest(
         for age, row in zip(range(5, 0, -1), rows, strict=True):
             row.created_at = row.authenticated_at = now - timedelta(days=age)
         rows[0].locked_at = now
+        first_ref = session_ref(rows[0].id)
     assert len(others[0].get("/api/auth/sessions").json()["sessions"]) == 5
 
     sixth = _second_client(client, state, owner_secret, SAFARI_IPHONE)
@@ -424,19 +438,79 @@ def test_a_sixth_device_signs_out_the_oldest(
     listed = sixth.get("/api/auth/sessions").json()
     assert (listed["limit"], len(listed["sessions"])) == (5, 5)
     [event] = _audit(state, "account.session_limit")
-    assert event.actor == "trung"
-    assert event.details == {"browser": None, "os": None, "limit": 5}
+    assert (event.actor, event.target) == ("trung", first_ref)
+    # The device that went is named by its own address and sign-in time (review note 5).
+    assert event.details == {
+        "browser": None,
+        "os": None,
+        "device_ip": "testclient",
+        "signed_in": (now - timedelta(days=5)).isoformat(),
+        "limit": 5,
+    }
     assert audit_view.category("account.session_limit") == "account"
 
     # The next one ends the Chrome signed in 4 days ago, not the phone that just came in.
     _second_client(client, state, owner_secret, SAFARI_IPHONE)
     assert others[0].get("/api/auth/session").status_code == 401
     assert sixth.get("/api/auth/session").status_code == 200
-    assert _audit(state, "account.session_limit")[-1].details == {
-        "browser": "Chrome",
-        "os": "Windows",
-        "limit": 5,
-    }
+    last = _audit(state, "account.session_limit")[-1].details
+    assert last is not None
+    assert (last["browser"], last["os"], last["limit"]) == ("Chrome", "Windows", 5)
+
+
+def test_signing_in_again_in_the_same_browser_frees_its_place(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """The new cookie overwrites the old one, so the old session ends with the sign-in instead
+    of keeping one of the five places (review L3)."""
+    login(client, owner_secret)
+    phone = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    # Same browser, same cookie: for example the sign-in page left open in a second tab.
+    assert (
+        phone.post(
+            "/api/auth/login",
+            json={"username": "trung", "password": PASSWORD, "totp": _again(state, owner_secret)},
+        ).status_code
+        == 200
+    )
+    with state.core.db.session() as session:
+        live = session.query(AuthSession).filter(AuthSession.revoked_at.is_(None)).count()
+    assert live == 2
+    assert client.get("/api/auth/session").status_code == 200
+    assert phone.get("/api/auth/session").status_code == 200
+    # A cookie that is not a session of this user changes nothing.
+    stranger = TestClient(
+        client.app, base_url="http://localhost", headers={"Origin": ORIGIN}, cookies={}
+    )
+    stranger.cookies.set(next(iter(client.cookies.keys())), "not-a-session")
+    assert (
+        stranger.post(
+            "/api/auth/login",
+            json={"username": "trung", "password": PASSWORD, "totp": _again(state, owner_secret)},
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/auth/session").status_code == 200
+
+
+def test_a_clock_step_back_keeps_the_sign_in_order(
+    client: TestClient, state: AppState, owner_secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new sign-in is stamped after every live one even if the server clock went back, so a
+    stolen older session still needs a code to end it (review L2)."""
+    login(client, owner_secret)
+    real = utcnow
+    monkeypatch.setattr("eve.auth.service.utcnow", lambda: real() - timedelta(minutes=5))
+    phone = _second_client(client, state, owner_secret, SAFARI_IPHONE)
+    monkeypatch.undo()
+    with state.core.db.session() as session:
+        rows = session.query(AuthSession).order_by(AuthSession.authenticated_at).all()
+        # The phone's clock time is 5 minutes earlier, yet it is stamped as the newer sign-in.
+        assert rows[0].created_at > rows[1].created_at
+        assert "iPhone" in (rows[1].user_agent or "")
+    listed = client.get("/api/auth/sessions").json()["sessions"]
+    assert [r["needs_code"] for r in listed if not r["current"]] == [True]
+    assert phone.get("/api/auth/session").status_code == 200
 
 
 def test_a_revoked_session_is_not_brought_back(
