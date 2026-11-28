@@ -15,6 +15,7 @@ from eve.auth.layout import UiLayout
 from eve.auth.service import SessionInfo, UnlockResult
 from eve.core.db import utcnow
 from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
+from eve.core.notify import NotifyChange, NotifyPrefs
 from eve.security.web import SAFE_METHODS, client_ip
 from eve.state import AppState, get_state
 
@@ -275,6 +276,25 @@ def patch_display(body: DisplayPrefs, state: StateDep, info: SessionDep) -> Disp
     field sent as null goes back to its default."""
     prefs = state.auth.update_display(info.user_id, body)
     return DisplayResponse(**prefs.model_dump(), server_timezone=state.settings.timezone)
+
+
+@router.get("/notify")
+def get_notify(state: StateDep, info: SessionDep) -> NotifyPrefs:
+    """Where each kind of notice goes and how long old ones stay (Settings > Thông báo)."""
+    return state.auth.get_notify(info.user_id)
+
+
+@router.patch("/notify")
+def patch_notify(
+    body: NotifyChange, request: Request, state: StateDep, info: SessionDep
+) -> NotifyPrefs:
+    """Change the routes or retention days the body names; the rest keep their values."""
+    return state.auth.update_notify(
+        info.user_id,
+        body,
+        actor=info.username,
+        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+    )
 
 
 @router.put("/preferences")

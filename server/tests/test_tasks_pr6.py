@@ -599,25 +599,39 @@ def test_cards_follow_the_owner_time_zone(state: AppState) -> None:
     assert tasks.zone_name == "Asia/Ho_Chi_Minh"
 
 
-def test_card_reminder_reaches_the_paired_channels(state: AppState) -> None:
+def _run_with_channels(state: AppState, *job_ids: str) -> list[str]:
+    """Run jobs while the app is started, and return what reached the channels."""
     sent: list[str] = []
 
     async def notify(text: str) -> int:
         sent.append(text)
         return 1
 
-    state.jobs.jobs.notify_owner = notify
+    state.jobs.notify_owner = notify
+
+    async def scenario() -> None:
+        await state.jobs.start()
+        try:
+            for job_id in job_ids:
+                await state.jobs.jobs.run_job(job_id)
+            await state.jobs.drain()
+        finally:
+            state.jobs.shutdown()
+
+    asyncio.run(scenario())
+    return sent
+
+
+def test_card_reminder_reaches_the_paired_channels(state: AppState) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     card = tasks.after_change(
         kanban.create("Trả phí", due_at=datetime.now(UTC) + timedelta(days=1), remind_minutes=60)
     )
     [job] = _reminders(state, card.id)
-    asyncio.run(state.jobs.jobs.run_job(job.id))
-    assert sent == ["Nhắc việc: Trả phí"]
-    # A plain reminder stays in the inbox, as before.
+    # Since PR8 every reminder reaches the channels by default (round 11, T4), not only those
+    # of a card; Settings > Thông báo can turn it off (tests/test_notify_pr8.py).
     plain = state.jobs.jobs.create("Uống nước", _cron(), JobAction.REMIND, "Uống nước")
-    asyncio.run(state.jobs.jobs.run_job(plain.id))
-    assert sent == ["Nhắc việc: Trả phí"]
+    assert _run_with_channels(state, job.id, plain.id) == ["Nhắc việc: Trả phí", "Uống nước"]
 
 
 def test_notify_owner_only_reaches_paired_channels(state: AppState) -> None:

@@ -7,7 +7,7 @@
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { getStatus, type LearningStatus } from '../../learningApi';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
@@ -78,6 +78,9 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
   const [view, setView] = useState<'list' | 'calendar'>(readView);
   const [version, reload] = useReducer((n: number) => n + 1, 0);
   const now = useMemo(() => new Date(), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A notice about a job opens its drawer and run history: /tasks?tab=eve&job=<id> (PR8, T2).
+  const [params, setParams] = useSearchParams();
+  const askedJob = params.get('job');
   const menuRef = useRef<HTMLDivElement | null>(null);
   // Set while a reload comes from the poll below, so those reads do not keep the session awake.
   const polled = useRef(false);
@@ -101,6 +104,19 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
       active = false;
     };
   }, [version, projectId]);
+
+  // The job a notice points to opens once the list has it; a job that is gone shows nothing.
+  const linkedJob = askedJob ? jobs.find((j) => j.id === askedJob) : undefined;
+  const drawer: Editing = editing ?? (linkedJob ? { job: linkedJob } : null);
+
+  function closeEditing() {
+    setEditing(null);
+    if (params.has('job')) {
+      const next = new URLSearchParams(params);
+      next.delete('job');
+      setParams(next, { replace: true });
+    }
+  }
 
   // Titles of the cards that own jobs, and the board for the calendar.
   useEffect(() => {
@@ -450,16 +466,16 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
           </>
         )}
       </div>
-      {editing && (
+      {drawer && (
         <JobDrawer
-          key={editing.job?.id ?? 'new'}
-          job={editing.job}
+          key={drawer.job?.id ?? 'new'}
+          job={drawer.job}
           projectId={projectId}
           onSaved={() => {
-            setEditing(null);
+            closeEditing();
             reload();
           }}
-          onClose={() => setEditing(null)}
+          onClose={closeEditing}
         />
       )}
     </div>

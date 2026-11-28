@@ -508,9 +508,10 @@ class ChannelService:
         await self._record("channel.test", "success", actor=actor, target=channel_id)
 
     async def notify_owner(self, text: str) -> int:
-        """Send a task reminder to the owner on every channel that is on and paired (M9 PR6,
-        C5). Like "Gửi test", only to the account bound by pairing. Returns how many
-        channels took it; a channel that fails is logged and audited by :meth:`deliver`."""
+        """Send a notice to the owner on every channel that is on and paired (M9 PR6 C5; every
+        category the owner routes to channels since PR8, round 11 T4). Like "Gửi test", only
+        to the account bound by pairing. Returns how many channels took it; a channel that
+        fails is logged and audited by :meth:`deliver`."""
         with self._db.session() as session:
             rows = [
                 (row.id, row.owner_ref)

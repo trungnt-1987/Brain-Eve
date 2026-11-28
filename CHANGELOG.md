@@ -7,6 +7,36 @@
 
 ### Tính năng
 
+- **Thông báo** (M9 PR8a, câu hỏi vòng 11): bấm **chuông** mở khung thả xuống ngay dưới chuông
+  với 20 tin mới nhất của Bộ não đang mở, nút "Đọc hết", bánh răng tới Cài đặt và "Mở trang Thông
+  báo" (trên điện thoại khung phủ toàn màn hình). Số trên chuông **đếm mọi Bộ não**; dưới danh sách
+  có dòng "Brain test: 3 tin mới" bấm để chuyển Bộ não, chỉ số đếm đi qua các Bộ não, không có nội
+  dung (`GET /api/brains/unread`). **Bấm một thông báo mở đúng nguồn** và đánh dấu đã đọc: thẻ thì
+  mở khung chi tiết thẻ, việc của Eve thì mở việc cùng lịch sử chạy ở tab Eve làm
+  (`/tasks?tab=eve&job=<id>`), tin không có nguồn thì mở rộng tại chỗ. Thông báo đẩy lên điện
+  thoại cũng mở đúng nguồn và đúng Bộ não (`/b/<id>/...`). Đang mở web thì Nhắc hẹn, Việc lỗi và
+  tin cảnh báo hiện **toast** góc dưới phải 8 giây (rê chuột hoặc focus thì giữ lại), tin thường
+  chỉ tăng số trên chuông; tin từ webhook chỉ hiện câu báo chung, không hiện nội dung. **Trang
+  Thông báo** làm lại: Chưa đọc (mặc định) · Tất cả · Đã lưu trữ có số đếm, lọc theo loại (Nhắc
+  hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ thống, Tự học), **tìm theo chữ không phân biệt hoa
+  thường và dấu** ("hop" tìm được "Họp", như ô tìm của Trò chuyện), chia nhóm Hôm nay, Hôm qua,
+  Trước đó theo múi giờ đã chọn, tải thêm khi cuộn (kèm nút "Tải thêm"), nội dung 3 dòng có "Xem
+  thêm", Bỏ lưu trữ được, **Xoá có Hoàn tác 8 giây**. **Cài đặt > Thông báo**: bảng 6 loại tin × 3
+  công tắc Chuông · Điện thoại · Kênh nhắn tin, lưu ngay từng công tắc trên máy chủ cho tài khoản
+  (mọi Bộ não, mọi thiết bị), mặc định Nhắc hẹn và Việc lỗi bật cả 3, Kết quả việc chỉ Chuông,
+  Webhook, Hệ thống, Tự học thì Chuông và Điện thoại. Tắt chuông thì tin vẫn lưu ở "Tất cả" nhưng
+  không đếm (tính là đã đọc). Kênh nhắn tin nhận mọi loại tin được bật (trước đây chỉ lời nhắc của
+  thẻ); như điện thoại, kênh chỉ nhận tiêu đề, trừ khi máy chủ bật `EVE_PUSH_SHOW_BODY` thì Kết quả
+  việc và Việc lỗi kèm tối đa 500 ký tự nội dung; tin webhook chỉ nhận câu báo chung; kênh lỗi
+  không làm hỏng thông báo. Nút bật thông báo trình
+  duyệt và "Gửi thử" chuyển từ trang Thông báo sang đây. **Thời gian giữ tin**: tự xoá tin đã đọc
+  sau 90 ngày và tin đã lưu trữ sau 30 ngày (đổi được, hoặc "Không tự xoá"); tin chưa đọc không
+  bao giờ tự xoá, kể cả khi đã lưu trữ; máy chủ dọn 6 giờ một lần, mỗi lần có xoá thì ghi kiểm
+  toán `inbox.prune` kèm số tin. API mới: `GET/PATCH /api/auth/notify` (PATCH chỉ đổi công tắc
+  được nêu; ghi kiểm toán `account.notify` kèm từng công tắc và số ngày trước/sau),
+  `GET /api/inbox/counts`, tham số `view`, `category`, `q` của
+  `GET /api/inbox`, trường `category` của mỗi tin. Migration lõi `c0003_notify_prefs` (cột
+  `users.notify_prefs`, có downgrade).
 - **Nhiệm vụ** (M9 PR6, câu hỏi vòng 10): gộp Công việc và Nhắc hẹn thành một trang ở hàng trên
   của menu, cạnh Trò chuyện và Dự án; nhóm "Việc" bỏ đi, **Webhook** thành màn hình riêng trong
   nhóm Kết nối; `/reminders` chuyển sang `/tasks?tab=eve`. Tab **Của tôi**: nút lọc Tất cả, Hôm

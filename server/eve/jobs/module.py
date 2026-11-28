@@ -5,13 +5,15 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
+from collections.abc import Awaitable, Callable
 from concurrent.futures import Future
+from urllib.parse import quote
 
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError
+from eve.core.notify import NotifyPrefs
 from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxHub, InboxService, InboxView
 from eve.jobs.kanban import KanbanService
@@ -27,6 +29,15 @@ from eve.security.web import RateLimiter
 logger = logging.getLogger("eve.jobs")
 
 GENERIC_PUSH_TITLE = "Eve One: có thông báo mới"
+#: What the messaging channels get for text that came from outside Eve: never the text itself
+#: under Eve's name (M9 PR6, G8).
+UNTRUSTED_CARD_NOTICE = "Eve: có lời nhắc của một thẻ tạo từ webhook. Mở Eve để xem."
+UNTRUSTED_NOTICE = "Eve: có thông báo mới từ bên ngoài (webhook). Mở Eve để xem."
+#: Characters of an item's body repeated on a messaging channel.
+CHANNEL_BODY_CHARS = 500
+#: Old read and archived items are removed this often (round 11, T8).
+PRUNE_EVERY_SECONDS = 6 * 3600
+PRUNE_FIRST_SECONDS = 120
 
 
 class JobsModule:
@@ -54,7 +65,16 @@ class JobsModule:
         self.tasks = CardTasks(kanban, jobs)
         self.webhook_limiter = RateLimiter(settings.webhook_rate_per_minute)
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._pruner: asyncio.Task[None] | None = None
         self.pending_pushes: set[Future[int]] = set()
+        #: The owner's choices in Settings > Thông báo (wired to the account in AppState).
+        self.prefs: Callable[[], NotifyPrefs] = NotifyPrefs
+        #: Sends a text to the owner on this Brain's paired messaging channels (AppState).
+        self.notify_owner: Callable[[str], Awaitable[int]] | None = None
+        #: The Brain's part of page URLs (``/b/<id>``): a click on a phone notice opens the
+        #: Brain the notice belongs to, whichever Brain the phone showed last.
+        self.url_prefix = ""
+        inbox.bell = self._rings
         inbox.listeners.append(self._on_new_item)
 
     @classmethod
@@ -118,29 +138,142 @@ class JobsModule:
         self.kanban.interrupted()
         if self.settings.jobs_scheduler_enabled:
             self.jobs.start()
+            self._pruner = asyncio.create_task(self._prune_loop())
 
     def shutdown(self) -> None:
         """Called when the app stops."""
         self.jobs.shutdown()
+        if self._pruner is not None:
+            self._pruner.cancel()
+            self._pruner = None
         self._loop = None
 
+    # -- notices -----------------------------------------------------------------------------
+
+    def _prefs(self) -> NotifyPrefs:
+        try:
+            return self.prefs()
+        except Exception:
+            logger.warning("notification choices unreadable; using the defaults", exc_info=True)
+            return NotifyPrefs()
+
+    def _rings(self, category: str) -> bool:
+        return self._prefs().route(category).bell
+
+    def prune(self) -> int:
+        """Remove old read and archived items as the owner chose (round 11, T8). Audited when
+        anything goes, with the counts and the days that applied (ISO 27001 A.8.10)."""
+        prefs = self._prefs()
+        removed = self.inbox.prune(read_days=prefs.read_days, archived_days=prefs.archived_days)
+        total = removed["read"] + removed["archived"]
+        if total:
+            logger.info("old notices removed", extra={"count": total})
+            self.jobs.audit.record(
+                "inbox.prune",
+                "success",
+                actor="system",
+                details={
+                    **removed,
+                    "read_days": prefs.read_days,
+                    "archived_days": prefs.archived_days,
+                },
+            )
+        return total
+
+    async def _prune_loop(self) -> None:
+        await asyncio.sleep(PRUNE_FIRST_SECONDS)
+        while True:
+            try:
+                await asyncio.to_thread(self.prune)
+            except Exception:
+                logger.warning("removing old notices failed", exc_info=True)
+            await asyncio.sleep(PRUNE_EVERY_SECONDS)
+
+    async def drain(self) -> None:
+        """Wait for the pushes and channel messages already started (tests, shutdown)."""
+        while self.pending_pushes:
+            await asyncio.gather(
+                *(asyncio.wrap_future(f) for f in list(self.pending_pushes)),
+                return_exceptions=True,
+            )
+
     def _on_new_item(self, item: InboxView) -> None:
+        """Every new item reaches the open pages; the phone and the messaging channels only
+        when the owner turned them on for its category (round 11, T4)."""
         self.hub.publish(item)
         loop = self._loop
         if loop is None or loop.is_closed():
             return
-        if self.settings.push_show_body and not item.untrusted:
-            message = PushMessage(item.title, item.body[:200], tag=f"inbox-{item.id}")
-        elif item.untrusted:
-            message = PushMessage(GENERIC_PUSH_TITLE, tag=f"inbox-{item.id}")
-        else:
-            message = PushMessage(item.title, tag=f"inbox-{item.id}")
-        with contextlib.suppress(RuntimeError):
-            future = asyncio.run_coroutine_threadsafe(self.push.send_all(message), loop)
-            self.pending_pushes.add(future)
-            future.add_done_callback(self._push_done)
+        route = self._prefs().route(item.category)
+        if route.push:
+            self._start(self.push.send_all(self._push_message(item)), loop)
+        if route.channel and self.notify_owner is not None:
+            self._start(self._to_channels(item), loop)
+
+    def _push_message(self, item: InboxView) -> PushMessage:
+        url = self.url_prefix + notice_url(item)
+        if item.untrusted:
+            return PushMessage(GENERIC_PUSH_TITLE, tag=f"inbox-{item.id}", url=url)
+        if self.settings.push_show_body:
+            return PushMessage(item.title, item.body[:200], tag=f"inbox-{item.id}", url=url)
+        return PushMessage(item.title, tag=f"inbox-{item.id}", url=url)
+
+    async def _to_channels(self, item: InboxView) -> int:
+        if self.notify_owner is None:
+            return 0
+        try:
+            return await self.notify_owner(channel_text(item, self.settings.push_show_body))
+        except Exception:
+            # The inbox already has it; a channel that is down must not fail anything.
+            logger.warning("notice not sent to channels", exc_info=True)
+            return 0
+
+    def _start(self, work: Awaitable[int], loop: asyncio.AbstractEventLoop) -> None:
+        async def run() -> int:
+            return await work
+
+        try:
+            future = asyncio.run_coroutine_threadsafe(run(), loop)
+        except RuntimeError:
+            close = getattr(work, "close", None)
+            if close is not None:
+                close()
+            return
+        self.pending_pushes.add(future)
+        future.add_done_callback(self._push_done)
 
     def _push_done(self, future: Future[int]) -> None:
         self.pending_pushes.discard(future)
         if not future.cancelled() and future.exception() is not None:
             logger.warning("push delivery failed", exc_info=future.exception())
+
+
+def channel_text(item: InboxView, show_body: bool = False) -> str:
+    """The message a paired channel gets for one item. Text from outside Eve is never
+    repeated there under Eve's name (G8): a fixed notice says to open Eve instead.
+
+    The body (a job's result or its error text) goes along only when the operator lets item
+    text onto lock screens (``EVE_PUSH_SHOW_BODY``): a messaging app is a server outside Eve and
+    shows previews too, so it follows the same choice as the phone (security review)."""
+    if item.untrusted:
+        if (item.source_ref or "").startswith("card:"):
+            return UNTRUSTED_CARD_NOTICE
+        return UNTRUSTED_NOTICE
+    body = item.body.strip()
+    if not show_body or item.category == "reminder" or not body:
+        return item.title
+    if len(body) > CHANNEL_BODY_CHARS:
+        body = body[: CHANNEL_BODY_CHARS - 1] + "…"
+    return f"{item.title}\n\n{body}"
+
+
+def notice_url(item: InboxView) -> str:
+    """Where a click on the notice opens (round 11, T2): the card, the job of the Eve tab,
+    or the notification page."""
+    ref = item.source_ref or ""
+    kind, _, ident = ref.partition(":")
+    if kind == "card" and ident:
+        return f"/tasks?card={quote(ident, safe='')}"
+    if kind == "job" and ident:
+        return f"/tasks?tab=eve&job={quote(ident, safe='')}"
+    return f"/notifications?item={item.id}"

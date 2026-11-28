@@ -28,6 +28,7 @@ from eve.auth import layout as ui_layout
 from eve.auth import passwords, totp
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
+from eve.core import notify
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import (
@@ -793,6 +794,47 @@ class AuthService:
                 raise AuthenticationError("not signed in")
             prefs = ui_display.merge(ui_display.load(user.ui_prefs), change)
             user.ui_prefs = ui_display.dump(prefs)
+        return prefs
+
+    def get_notify(self, user_id: int) -> notify.NotifyPrefs:
+        """Where each kind of notice goes and how long old ones stay (M9 PR8)."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            return notify.load(user.notify_prefs)
+
+    def owner_notify(self) -> notify.NotifyPrefs:
+        """The owner's notification choices (v0 has one owner); the defaults when there is
+        no owner yet. Every Brain's inbox reads them for each new item."""
+        with self._db.session() as session:
+            user = session.scalars(select(User).order_by(User.id).limit(1)).first()
+            return notify.load(user.notify_prefs if user is not None else None)
+
+    def update_notify(
+        self,
+        user_id: int,
+        change: notify.NotifyChange,
+        *,
+        actor: str | None = None,
+        ip: str | None = None,
+    ) -> notify.NotifyPrefs:
+        """Save the parts ``change`` names and keep the rest. Audited: the choices decide what
+        leaves the server for the phone and the messaging channels."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            before = notify.load(user.notify_prefs)
+            prefs = notify.merge(before, change)
+            user.notify_prefs = notify.dump(prefs)
+        self._audit.record(
+            "account.notify",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"changed": notify.diff(before, prefs)},
+        )
         return prefs
 
     def logout(self, session_id: str, *, actor: str | None = None, ip: str | None = None) -> None:

@@ -4,12 +4,14 @@
 // right, in two groups. Colour mode, its schedule and the font size stay in this browser;
 // palette, language, date format, clock and time zone are saved on the server for every
 // device. Each row says which, and shows "Saved" or the error after a change (D1).
-// Other blocks of Settings and the page frame come with PR9 (thread M9.1).
+// Settings › Thông báo (M9 PR8a) follows, from features/notify. Other blocks of Settings and
+// the page frame come with PR9 (thread M9.1).
 import { Clock, Monitor, Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { DateFormat, Palette } from '../api';
+import { NotifySettings } from '../features/notify/NotifySettings';
 import { LANGUAGES, type Language } from '../i18n';
 import {
   COMMON_ZONES,
@@ -142,6 +144,7 @@ export function SettingsPage() {
           <ZoneRow />
         </div>
       </section>
+      <NotifySettings />
     </div>
   );
 }

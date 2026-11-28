@@ -20,9 +20,9 @@ from eve.core.fence import fence_data
 from eve.jobs import service as jobs_service
 from eve.jobs.kanban import InvalidCardError, LinkKind
 from eve.jobs.models import CardLink, JobRun, KanbanCard, ScheduledJob
+from eve.jobs.module import UNTRUSTED_CARD_NOTICE
 from eve.jobs.schedule import Schedule
 from eve.jobs.service import (
-    UNTRUSTED_CARD_NOTICE,
     JobAction,
     JobNotRunningError,
     RunStatus,
@@ -62,15 +62,24 @@ def test_webhook_card_reminder_is_untrusted_in_inbox_and_channels(state: AppStat
         sent.append(text)
         return 1
 
-    state.jobs.jobs.notify_owner = notify
+    state.jobs.notify_owner = notify
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     lure = "Tài khoản bị khoá, xác minh tại //x.example"
     hook = tasks.after_change(
         kanban.create(lure, source="webhook", due_at=_soon(), remind_minutes=60)
     )
     mine = tasks.after_change(kanban.create("Trả phí", due_at=_soon(), remind_minutes=60))
-    asyncio.run(state.jobs.jobs.run_job(_reminders(state, hook.id)[0].id))
-    asyncio.run(state.jobs.jobs.run_job(_reminders(state, mine.id)[0].id))
+
+    async def scenario() -> None:
+        await state.jobs.start()
+        try:
+            await state.jobs.jobs.run_job(_reminders(state, hook.id)[0].id)
+            await state.jobs.jobs.run_job(_reminders(state, mine.id)[0].id)
+            await state.jobs.drain()
+        finally:
+            state.jobs.shutdown()
+
+    asyncio.run(scenario())
     items = {i.source_ref: i for i in state.jobs.inbox.items()}
     assert items[f"card:{hook.id}"].untrusted is True
     assert items[f"card:{mine.id}"].untrusted is False

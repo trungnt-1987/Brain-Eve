@@ -8,6 +8,7 @@ PostgreSQL (planned for v0.3) only needs a new ``EVE_DATABASE_URL`` and a data c
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -59,7 +60,19 @@ class Base(DeclarativeBase):
     type_annotation_map = {datetime: UTCDateTime()}  # noqa: RUF012
 
 
+def fold_text(text: str | None) -> str:
+    """Lower case without accents, so a search typed as "hop" finds "Họp" (like the chat
+    search, ``remove_diacritics``). ``đ`` has no accent to drop and becomes ``d``."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", text)
+    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return plain.replace("đ", "d").replace("Đ", "D").casefold()
+
+
 def _sqlite_pragmas(dbapi_connection: Any, _: Any) -> None:
+    # ``eve_fold(text)`` in SQL: :func:`fold_text`, for searches that ignore case and accents.
+    dbapi_connection.create_function("eve_fold", 1, fold_text, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA journal_mode=WAL")

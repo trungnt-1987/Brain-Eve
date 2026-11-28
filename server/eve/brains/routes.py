@@ -11,6 +11,7 @@ server folder (:mod:`eve.brains.folders`).
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -22,7 +23,7 @@ from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep
 from eve.brains import folders, sealed
 from eve.brains.manager import BrainTies
-from eve.brains.registry import LABEL_MAX, BrainInfo, DefaultBrainError
+from eve.brains.registry import LABEL_MAX, BrainInfo, BrainNotFoundError, DefaultBrainError
 from eve.brains.transfer import (
     CHUNK,
     ExportJob,
@@ -31,6 +32,8 @@ from eve.brains.transfer import (
     UploadTooLargeError,
 )
 from eve.state import CoreState, get_core
+
+logger = logging.getLogger("eve.brains.routes")
 
 router = APIRouter(prefix="/api/brains", tags=["brains"])
 
@@ -145,6 +148,32 @@ def _list(core: CoreState) -> BrainList:
 def list_brains(core: CoreDep, _: SessionDep) -> BrainList:
     """The picker's content."""
     return _list(core)
+
+
+class UnreadOut(BaseModel):
+    """Unread notices of one Brain, for the bell (M9 PR8, round 11 T5)."""
+
+    id: str
+    label: str
+    unread: int
+
+
+@router.get("/unread")
+def unread_by_brain(core: CoreDep, _: SessionDep) -> list[UnreadOut]:
+    """How many unread notices each open Brain holds, in the picker's order. The bell of one
+    Brain lists the others with a number, so nothing waits unseen in a Brain not shown."""
+    out: list[UnreadOut] = []
+    for info in core.brains.infos():
+        try:
+            count = core.brains.get(info.id).jobs.inbox.unread_count()
+        except BrainNotFoundError:
+            continue  # closed or moved to the trash meanwhile
+        except Exception:
+            # One Brain that cannot answer must not hide the others from the bell.
+            logger.warning("unread count unavailable", extra={"brain": info.id}, exc_info=True)
+            continue
+        out.append(UnreadOut(id=info.id, label=info.label, unread=count))
+    return out
 
 
 @router.post("", status_code=201)

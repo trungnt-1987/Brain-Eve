@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Client for notifications (M9 PR8a, round 11): the owner's choices of Settings › Thông báo,
+// the lists, counts and search of the Thông báo page, and the unread count of every Brain.
+import { request } from '../../api';
+import type { InboxItem } from '../tasks/api';
+
+/** The six kinds of notice, in the order the table and the filter show them (T4). */
+export const CATEGORIES = ['reminder', 'job', 'job_error', 'webhook', 'system', 'learning'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** The three ways a notice can reach the owner: the bell, the phone, the messaging channels. */
+export const WAYS = ['bell', 'push', 'channel'] as const;
+export type Way = (typeof WAYS)[number];
+export type Route = Record<Way, boolean>;
+
+export interface NotifyPrefs {
+  version: 1;
+  routes: Record<Category, Route>;
+  /** Read items are removed after this many days; 0 keeps them (T8). */
+  read_days: number;
+  archived_days: number;
+}
+
+export interface NotifyChange {
+  routes?: Partial<Record<Category, Route>>;
+  read_days?: number;
+  archived_days?: number;
+}
+
+export const getNotify = () => request<NotifyPrefs>('GET', '/api/auth/notify');
+export const changeNotify = (change: NotifyChange) => request<NotifyPrefs>('PATCH', '/api/auth/notify', change);
+
+// -- the Thông báo page -------------------------------------------------------------------------
+
+/** Chưa đọc · Tất cả · Đã lưu trữ (T3). */
+export const VIEWS = ['unread', 'all', 'archived'] as const;
+export type View = (typeof VIEWS)[number];
+
+export interface InboxCounts {
+  views: Record<View, number>;
+  categories: Record<Category, number>;
+}
+
+export const PAGE_SIZE = 50;
+export const MAX_QUERY = 100;
+
+export interface NoticeQuery {
+  view: View;
+  category?: Category | null;
+  q?: string;
+  beforeId?: number;
+  limit?: number;
+}
+
+export function listNotices(query: NoticeQuery, background = false): Promise<InboxItem[]> {
+  const p = new URLSearchParams({ view: query.view, limit: String(query.limit ?? PAGE_SIZE) });
+  if (query.category) p.set('category', query.category);
+  const words = query.q?.trim().slice(0, MAX_QUERY);
+  if (words) p.set('q', words);
+  if (query.beforeId) p.set('before_id', String(query.beforeId));
+  return request<InboxItem[]>('GET', `/api/inbox?${p.toString()}`, undefined, background ? { background } : undefined);
+}
+
+export const inboxCounts = (view: View) => request<InboxCounts>('GET', `/api/inbox/counts?view=${view}`);
+
+// -- every Brain (T7) ---------------------------------------------------------------------------
+
+export interface BrainUnread {
+  id: string;
+  label: string;
+  unread: number;
+}
+
+/** Counted by the server for each open Brain; no text of another Brain reaches this page. */
+export const brainsUnread = () =>
+  request<BrainUnread[]>('GET', '/api/brains/unread', undefined, { background: true });
+
+// -- where a notice leads (T2) --------------------------------------------------------------------
+
+/** The screen a notice opens: its card, the run history of its job, or the notice itself on the
+ * Thông báo page. Same rule as the server's push links (``eve.jobs.module.notice_url``). */
+export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
+  const ref = item.source_ref ?? '';
+  const at = ref.indexOf(':');
+  const kind = at < 0 ? ref : ref.slice(0, at);
+  const ident = at < 0 ? '' : ref.slice(at + 1);
+  if (kind === 'card' && ident) return `/tasks?card=${encodeURIComponent(ident)}`;
+  if (kind === 'job' && ident) return `/tasks?tab=eve&job=${encodeURIComponent(ident)}`;
+  return `/notifications?item=${item.id}`;
+}
+
+/** Whether a click opens another screen (a card or a job), not just this notice. */
+export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
+  return /^(card|job):./.test(item.source_ref ?? '');
+}
+
+/** A page path in a push link, inside this site and this Brain's frame, or ``null``. */
+export function pagePath(url: string, origin: string, brainId: string): { brain: string; path: string } | null {
+  let target: URL;
+  try {
+    target = new URL(url, origin);
+  } catch {
+    return null;
+  }
+  if (target.origin !== origin) return null;
+  const match = /^\/b\/([a-z0-9]{8})(\/.*)?$/.exec(target.pathname);
+  const brain = match?.[1] ?? brainId;
+  const rest = match ? (match[2] ?? '/') : target.pathname;
+  // Defence in depth: "//host" or "/\\host" would read as another site to some routers.
+  if (/^\/[/\\]/.test(rest)) return null;
+  return { brain, path: `${rest}${target.search}` };
+}

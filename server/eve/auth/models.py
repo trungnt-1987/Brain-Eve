@@ -35,6 +35,9 @@ class User(Base):
     ui_layout: Mapped[str | None] = mapped_column(Text, default=None)
     #: Display choices as JSON (M9.2), checked by ``eve.auth.display`` on the way in.
     ui_prefs: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Where each kind of notice goes and how long old ones stay, as JSON (M9 PR8), checked
+    #: by ``eve.core.notify`` on the way in.
+    notify_prefs: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

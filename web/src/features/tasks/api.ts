@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for reminders/jobs, task cards, inbox, push and webhooks (EVE-037..040, M9 PR6).
 import { request, type RequestOptions } from '../../api';
+import type { Category } from '../notify/api';
 
 function call<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T> {
   return request<T>(method, path, body, options);
@@ -240,8 +241,10 @@ export const restoreDue = (items: Rescheduled[]) => call<Card[]>('POST', '/api/k
 
 export interface InboxItem {
   id: number;
-  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system';
+  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system' | 'learning';
   level: 'info' | 'warning' | 'error';
+  /** One of the six kinds of Settings › Thông báo (M9 PR8, round 11 T4). */
+  category: Category;
   title: string;
   body: string;
   source_ref: string | null;
