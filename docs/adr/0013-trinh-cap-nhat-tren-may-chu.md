@@ -177,12 +177,17 @@ PR11b đưa mã từ tag lên chạy, nên điều kiện ở mục 5 không đ�
 **9.1. Tag phải do chủ dự án ký.** Bản phát hành là tag có chú thích, ký bằng khoá SSH của chủ dự
 án (`git tag -s`, chủ chọn ngày 28/11/2026). Khoá công khai được ghim trên máy chủ ở
 `/etc/eve-updater/allowed_signers`: tệp thường của root, nhóm và người khác không ghi được, nằm
-trong thư mục của root. Trình cập nhật kiểm bằng `git verify-tag` và tự đặt
-`gpg.format=ssh`, `gpg.ssh.program=ssh-keygen`, `gpg.ssh.allowedSignersFile` trên dòng lệnh, nên cấu
-hình git của tài khoản hay của máy không đổi được cách kiểm. Tag phải trỏ vào một commit và tự ghi
+trong thư mục của root. git chọn chương trình kiểm theo **loại chữ ký có trong tag**, không theo
+`gpg.format`: chữ ký OpenPGP hay X.509 sẽ được kiểm bằng `gpg` của chủ kho (keyring của họ, hoặc
+chương trình ghi trong cấu hình git của họ). Vì vậy trình cập nhật đọc thẳng đối tượng tag và chỉ
+nhận tag có **đúng một** khối `SSH SIGNATURE`, không có khối chữ ký loại khác; rồi chạy
+`git verify-tag` với `gpg.format=ssh`, `gpg.ssh.program=ssh-keygen`, `gpg.ssh.allowedSignersFile`
+đặt trên dòng lệnh, `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program` đặt thành `/bin/false`,
+và `GIT_NO_REPLACE_OBJECTS=1` (rà soát PR11b, M1). Tag phải trỏ vào một commit và tự ghi
 đúng tên mình (`%(tag)`), nên tag đã ký của bản khác chép sang tên mới không được nhận. Bước kiểm
 tra ghi `signed` cho từng bản vào `status.json`; trang chỉ bật "Cập nhật ngay" khi bản mới nhất có
-chữ ký hợp lệ. Kể cả tài khoản GitHub bị chiếm thì cũng không tạo được bản phát hành hợp lệ.
+chữ ký hợp lệ. Kẻ chiếm tài khoản GitHub hay quyền ghi kho không có khoá ký, nên không tạo được bản
+phát hành hợp lệ. Giới hạn: tài khoản sở hữu kho trên máy chủ thì được tin gần như root (mục 9.2).
 
 **9.2. Ai làm gì.**
 
@@ -202,6 +207,12 @@ tài khoản 10001. Mọi lệnh git trong bước này chạy bằng tài kho�
 phụ, môi trường sạch, `core.hooksPath=/dev/null`): git không bao giờ làm việc trên kho bằng root.
 Unit giới hạn quyền: `ProtectSystem=strict`, chỉ ghi được kho mã, thư mục sao lưu và
 `/var/lib/eve-updater`; capability chỉ gồm đổi tài khoản và giữ chủ, quyền của tệp dữ liệu.
+
+**Tài khoản sở hữu kho được tin gần như root.** Nó vốn chạy được `docker compose` (nhóm docker),
+tức là đã tương đương root trên máy. Những gì nó đặt được trong kho (cấu hình git, `deploy/.env`,
+`docker-compose.override.yml`, các tệp trong thư mục state) đều ảnh hưởng tới bước apply. Bước apply
+vẫn tự che những chỗ rẻ: khoá `.lock` phải là tệp thường, chờ tối đa 10 phút; chữ ký chỉ là SSH.
+Nếu sau này bỏ tài khoản này khỏi nhóm docker thì phải xem lại ranh giới này (rà soát PR11b, N1).
 
 **9.3. Yêu cầu từ Eve.** `update-<id>.json` (`tag`, `commit` của bản trang đang hiện) hoặc
 `rollback-<id>.json` (`update_id`), cùng khuôn và cùng cách quét như yêu cầu kiểm tra (mục 4): mọi
@@ -242,11 +253,20 @@ Cách xử lý dữ liệu khi quay lại là phương án khuyến nghị trong
 thẻ chưa có trả lời, đổi phương án thì sửa mục này.
 
 **9.6. Trạng thái và lịch sử.** `state/apply.json` (`644`, Eve đọc): sẵn sàng hay vì sao không
-(`repo_owner`, `no_signers`, `signers_unsafe`, `docker`), lần chạy hiện tại hoặc gần nhất với từng
-bước, 50 mục lịch sử, lời mời quay lại. Không có đường dẫn sao lưu hay đầu ra lệnh nào. Lịch sử đầy
-đủ của root ở `/var/lib/eve-updater/history.json` (`600`, 200 mục); cùng một lời từ chối lặp lại
-được đếm, không thêm dòng mới. Lần chạy dở (mất điện, khởi động lại) có dấu `run.json`, được ghi
-`interrupted` ở lần khởi động sau và **không tự chạy tiếp**.
+(`needs_attention`, `repo_owner`, `no_signers`, `signers_unsafe`, `docker`), lần chạy hiện tại hoặc
+gần nhất với từng bước, 50 mục lịch sử, lời mời quay lại. Không có đường dẫn sao lưu hay đầu ra lệnh
+nào. Lịch sử đầy đủ của root ở `/var/lib/eve-updater/history.json` (`600`, 200 mục); cùng một lời từ
+chối lặp lại được đếm, không thêm dòng mới, và chỉ giữ 20 lời từ chối mới nhất, nên một Eve hỏng hay
+bị chiếm không đẩy được các lần chạy thật ra khỏi lịch sử. Tên thư mục sao lưu do root tự đặt (thời
+điểm và số ngẫu nhiên), id của Eve chỉ để hiển thị.
+
+Lần chạy dở có bản ghi `run.json` (`600`) được viết lại **sau từng bước**: commit cũ, thư mục sao
+lưu, Eve đã dừng chưa, bản mới đã chạy trên dữ liệu chưa. Mất điện hay khởi động lại thì lần sau nó
+được ghi `interrupted` cùng các thông tin đó, và **không tự chạy tiếp**. Khi systemd dừng lần chạy
+(Docker khởi động lại, hết giờ, tắt máy), script bắt SIGTERM và đặt lại như sau một bước lỗi. Sau
+`revert_failed` hay `interrupted`, root để tệp `/var/lib/eve-updater/needs-attention`: mọi lần cập
+nhật hay quay lại mới bị từ chối (`needs_attention`) cho tới khi người vận hành làm xong sổ tay
+5.6 và xoá tệp (rà soát PR11b, M2, L3, L5).
 
 Eve đọc `apply.json` như dữ liệu không tin cậy: mã lỗi lạ đọc thành `internal`, mục lịch sử sai khuôn
 bị bỏ riêng. Lần chạy không cập nhật tiến trình quá 2 giờ 10 phút được coi là đã dừng. Khi một lần

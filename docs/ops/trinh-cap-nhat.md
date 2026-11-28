@@ -258,7 +258,9 @@ cd /opt/brain-eve/deploy && sudo docker compose config | grep -B2 -A1 'target: /
 ```
 
 Bước 6 dùng địa chỉ `EVE_WEB_BIND` trong `.env`. Nếu `.env` có `EVE_DATA_PATH` hoặc `EVE_KEYS_PATH`
-trỏ ra ổ khác thì bước 3 vẫn phải là `type: bind` tới một thư mục thường.
+trỏ ra ngoài `/opt/brain-eve` thì bước 3 vẫn phải là `type: bind` tới một thư mục thường, **và** ở
+mục 7.3 phải thêm thư mục cha của chúng vào `ReadWritePaths=` của `eve-updater-apply.service`. Thiếu
+thì trình cập nhật từ chối (`layout_unsupported`), vì nó sẽ không đặt lại được dữ liệu khi cần.
 
 ### 7.2. Ghim khoá công khai dùng ký tag
 
@@ -288,6 +290,7 @@ Chạy lại kiểm tra để trang biết bản nào có chữ ký: `sudo syste
 sudo cp /opt/brain-eve/deploy/systemd/eve-updater-apply.{service,path} /etc/systemd/system/
 sudo cp /opt/brain-eve/deploy/systemd/eve-updater-check.service /etc/systemd/system/
 sudo sed -i "s/^User=CHANGE_ME$/User=$USER/" /etc/systemd/system/eve-updater-check.service
+sudo install -d -o root -g root -m 700 /var/backups/eve-updater
 sudo systemctl daemon-reload
 systemd-analyze verify /etc/systemd/system/eve-updater-apply.{service,path} /etc/systemd/system/eve-updater-check.service
 grep -n 'ExecStart' /etc/systemd/system/eve-updater-{check,apply}.service
@@ -296,8 +299,10 @@ grep -n 'ExecStart' /etc/systemd/system/eve-updater-{check,apply}.service
 Kết quả cần có: `systemd-analyze` không in lỗi; cả hai `ExecStart` trỏ vào
 `/usr/local/lib/eve-updater/eve_updater.py`.
 
-Lệnh thứ hai chép lại unit kiểm tra, vì từ PR11b nó cũng chạy bản sao của root. Kho mã hay thư mục
-updater không nằm ở chỗ mặc định thì sửa đường dẫn như mục 3.3.
+Lệnh thứ hai chép lại unit kiểm tra, vì từ PR11b nó cũng chạy bản sao của root. Lệnh `install -d`
+tạo sẵn thư mục sao lưu: unit chỉ cho ghi vào những thư mục đã có (unit cũng tự tạo nó trước mỗi lần
+chạy). Kho mã hay thư mục updater không nằm ở chỗ mặc định thì sửa đường dẫn như mục 3.3; dữ liệu
+nằm ngoài `/opt/brain-eve` thì thêm vào `ReadWritePaths=` như mục 7.1.
 
 ### 7.4. Chạy lần đầu, rồi bật path unit
 
@@ -314,14 +319,14 @@ Kết quả cần có:
 - dịch vụ ở `inactive (dead)` với `status=0/SUCCESS` (không có yêu cầu thì nó chỉ ghi trạng thái);
 - `apply.json` có `"ready": true` và `"problem": null`;
 - `/var/lib/eve-updater` và `/var/backups/eve-updater` thuộc root, quyền `700`
-  (`sudo ls -ld /var/lib/eve-updater /var/backups/eve-updater`; thư mục sao lưu chỉ có sau lần
-  cập nhật đầu).
+  (`sudo ls -ld /var/lib/eve-updater /var/backups/eve-updater`).
 
 `enable` cho dịch vụ để nó chạy một lần mỗi khi máy khởi động: lần cập nhật bị cắt ngang (mất điện)
 được ghi "Bị dừng giữa chừng" và **không** tự chạy tiếp.
 
 | `problem` | Nghĩa | Cách xử lý |
 |---|---|---|
+| `needs_attention` | Lần chạy trước kết thúc "Cần xử lý" hoặc "Bị dừng giữa chừng" | Sổ tay vận hành mục 5.6; bước cuối là xoá `/var/lib/eve-updater/needs-attention` |
 | `repo_owner` | `/opt/brain-eve/.git` thuộc root | Như mục 1 bước 3 |
 | `no_signers` | Chưa có `/etc/eve-updater/allowed_signers` hoặc tệp trống | Mục 7.2 |
 | `signers_unsafe` | Tệp hoặc thư mục khoá không thuộc root, hoặc nhóm/người khác ghi được | `sudo chown root:root …; sudo chmod 644 …` (thư mục `755`) |
@@ -341,15 +346,23 @@ Lần đầu, nên thử trên VM thử trước, với một tag thử do anh k
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 
 Script của root không tự đổi theo kho (đó là chủ ý). Khi `CHANGELOG.md` của bản mới ghi có sửa
-trình cập nhật, sau khi cập nhật xong:
+trình cập nhật, sau khi cập nhật xong, lấy script **từ tag đã kiểm chữ ký**, không lấy từ thư mục làm
+việc (thay `X.Y.Z` bằng bản vừa lên):
 
 ```bash
-diff /opt/brain-eve/deploy/updater/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py && echo "giống nhau"
-sudo install -o root -g root -m 644 /opt/brain-eve/deploy/updater/eve_updater.py /usr/local/lib/eve-updater/
-sudo cp /opt/brain-eve/deploy/systemd/eve-updater-apply.{service,path} /etc/systemd/system/ && sudo systemctl daemon-reload
+cd /opt/brain-eve
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=/etc/eve-updater/allowed_signers verify-tag eve-vX.Y.Z
+git show eve-vX.Y.Z:deploy/updater/eve_updater.py > /tmp/eve_updater.py
+diff /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py
+sudo install -o root -g root -m 644 /tmp/eve_updater.py /usr/local/lib/eve-updater/eve_updater.py && rm /tmp/eve_updater.py
+for u in eve-updater-apply.service eve-updater-apply.path eve-updater-check.service; do git show eve-vX.Y.Z:deploy/systemd/$u | sudo tee /etc/systemd/system/$u >/dev/null; done
+sudo sed -i "s/^User=CHANGE_ME$/User=$USER/" /etc/systemd/system/eve-updater-check.service
+sudo systemctl daemon-reload
 ```
 
-Đọc phần khác nhau (`diff`) trước khi chép: đây là chương trình chạy bằng root.
+Kết quả cần có: `verify-tag` in `Good "git" signature for release@eve`. Đọc phần khác nhau (`diff`)
+trước khi chép: đây là chương trình chạy bằng root. Nếu đã sửa unit (đường dẫn, `ReadWritePaths`)
+thì sửa lại như mục 7.3 trước `daemon-reload`.
 
 ### 7.7. Xử lý sự cố
 

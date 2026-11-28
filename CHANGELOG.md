@@ -380,6 +380,11 @@
 
 ### Bảo mật
 
+- **Rà soát bảo mật độc lập Cập nhật ngay và Quay lại bản trước** (M9 PR11b, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11b-cap-nhat.md`): không có mức cao; đã sửa 3 mức trung bình, 5 mức thấp và 5 ghi chú (một phần nhỏ của một ghi chú được ghi nhận).
+  - **Chỉ chữ ký SSH bằng khoá đã ghim được nhận.** Tag ký bằng GPG hay X.509 bị từ chối, vì git sẽ kiểm chúng bằng keyring và cấu hình của tài khoản trên máy chủ.
+  - **Mất điện hay systemd dừng giữa chừng**: trình cập nhật ghi lại tiến trình sau từng bước, bắt tín hiệu dừng để đặt lại bản cũ, và sau một lần chạy hỏng thì khoá việc cập nhật (`needs_attention`) tới khi xử lý xong theo sổ tay vận hành 5.6.
+  - Lời từ chối lặp lại không đẩy được các lần chạy thật ra khỏi lịch sử. Bản mới đổi chỗ để dữ liệu thì không được nhận. Dữ liệu nằm ngoài kho mã phải được unit cho ghi, nếu không trình cập nhật từ chối trước khi dừng Eve.
+  - Unit: tự tạo thư mục sao lưu trước lần chạy đầu, không dừng lần chạy khi Docker khởi động lại, bỏ `RestrictSUIDSGID` (làm hỏng việc đặt lại dữ liệu).
 - **Rà soát bảo mật độc lập trang Cập nhật và trình cập nhật** (M9 PR11a, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11a-cap-nhat.md`): không có mức cao; đã sửa 2 mức trung bình, 5 mức thấp và 9 ghi chú.
   - **Tag phát hành lạ không được đưa ra.** Tag `eve-vX.Y.Z` phải nối tiếp bản phát hành trước và có mục `## [X.Y.Z]` trong `CHANGELOG.md` của chính nó; tag số lớn gắn vào commit cũ bị bỏ và trang báo "Có tag phát hành bị bỏ qua". Trình cập nhật chỉ lấy nhánh `eve` và tag `eve-v*`, xoá tag đã xoá trên GitHub, không theo tag bị dời và báo việc đó. Mọi bản mới chưa báo đều có thông báo, nên một tag lạ không chặn thông báo của bản vá sau.
   - **Máy chủ tự giới hạn số lần kiểm tra**: tối đa mỗi 30 giây một lần `git fetch`, dù Eve hỏi bao nhiêu. Mọi tệp khớp mẫu yêu cầu đều bị lấy đi, nên một tên lạ không kích dịch vụ chạy mãi; một mục lỗi không dừng lần chạy. Unit systemd thêm giới hạn CPU, bộ nhớ, số tiến trình, số lần chạy và lọc lời gọi hệ thống.

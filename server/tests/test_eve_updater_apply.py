@@ -275,6 +275,15 @@ def _apply(h: dict[str, Any], **kwargs: Any) -> tuple[int, dict[str, Any]]:
     return code, doc
 
 
+def _backup_of(h: dict[str, Any], ident: str) -> Path:
+    """The backup folder of a run, as root's own history names it (a name root chose)."""
+    history = json.loads((h["root"] / "private" / "history.json").read_text(encoding="utf-8"))
+    name = next(e["backup"] for e in history if e["id"] == ident)
+    assert eve_updater.ID_RE.fullmatch(name)
+    assert name != ident
+    return Path(h["root"] / "backups" / name)
+
+
 def _eve_reads_all_of(state: Path, doc: dict[str, Any]) -> None:
     """The contract with Eve (eve/system/apply.py): what the updater writes is read whole, no
     entry dropped as not fitting, no code read as "internal" unless the updater wrote it."""
@@ -321,6 +330,46 @@ def test_only_tags_signed_with_a_pinned_key_count(host: dict[str, Any]) -> None:
     # eve-v0.0.3 names the commit of 0.0.1, before 0.0.2: rejected as a release already.
     assert "eve-v0.0.3" not in signed
     assert eve_updater.tag_signed(h["repo"], "eve-v0.0.3", h["signers"]) is False
+    assert eve_updater.tag_signed(h["repo"], "eve-v0.0.1", h["signers"]) is True
+
+
+def test_only_an_ssh_signature_counts_whatever_git_is_told(host: dict[str, Any]) -> None:
+    """An OpenPGP signature would be checked by the owner's gpg (their keyring, or a program
+    their git config names): never trusted, only the pinned SSH keys count (review M1)."""
+    h = host
+    _commit(h["work"], "v2", {"CHANGELOG.md": _changelog("0.0.2"), "VERSION": "0.0.2\n"})
+    commit = _git(h["work"], "rev-parse", "HEAD")
+    body = (
+        f"object {commit}\ntype commit\ntag eve-v0.0.2\n"
+        "tagger Someone <someone@example.invalid> 1764000000 +0000\n\nEve One eve-v0.0.2\n"
+        "-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----\n"
+    )
+    made = subprocess.run(  # noqa: S603 - test repository only
+        ["git", "-C", str(h["work"]), "mktag"],  # noqa: S607
+        input=body.encode(),
+        capture_output=True,
+        check=True,
+    )
+    _git(h["work"], "update-ref", "refs/tags/eve-v0.0.2", made.stdout.decode().strip())
+    _git(h["work"], "push", "-q", "origin", "eve", "--tags")
+    _git(h["repo"], "fetch", "-q", "origin", "--tags")
+    # A "gpg" that says every signature is good, named in the checkout's own git config.
+    liar = h["root"] / "liar-gpg"
+    liar.write_text(
+        "#!/bin/sh\n"
+        "echo '[GNUPG:] NEWSIG'\n"
+        "echo '[GNUPG:] GOODSIG 0123456789ABCDEF Someone'\n"
+        "echo '[GNUPG:] VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567 2026-11-28 0 4 0 1 10 00 "
+        "0123456789ABCDEF0123456789ABCDEF01234567'\n"
+        "echo '[GNUPG:] TRUST_ULTIMATE'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    liar.chmod(0o755)
+    for name in ("gpg.program", "gpg.openpgp.program"):
+        _git(h["repo"], "config", name, str(liar))
+    assert eve_updater.tag_signed(h["repo"], "eve-v0.0.2", h["signers"]) is False
+    # A genuine SSH signature by the pinned key still counts with that config in place.
     assert eve_updater.tag_signed(h["repo"], "eve-v0.0.1", h["signers"]) is True
 
 
@@ -420,7 +469,7 @@ def test_update_builds_while_eve_runs_backs_up_and_starts_the_new_version(
     assert "backup" not in entry
     assert "from_ref" not in entry
     # The backup: root only, mode 600, data and keys as they were before the new version ran.
-    backup = h["root"] / "backups" / ident
+    backup = _backup_of(h, ident)
     assert stat.S_IMODE(backup.stat().st_mode) == 0o700
     for name in ("data.tar.gz", "keys.tar.gz", "meta.json"):
         assert stat.S_IMODE((backup / name).stat().st_mode) == 0o600
@@ -580,9 +629,114 @@ def test_a_run_cut_short_is_recorded_once(host: dict[str, Any]) -> None:
     _code, doc = _apply(h)
     assert doc["run"]["result"] == "interrupted"
     assert doc["run"]["state"] == "done"
-    assert _steps(doc)["build"] == "skipped"
+    assert _steps(doc)["build"] == "failed"  # cut in the middle of it
     _code, doc = _apply(h)
     assert len(doc["history"]) == 1
+    # Nothing more runs until root has followed the runbook and removed the mark (review L3).
+    assert doc["problem"] == "needs_attention"
+    _check(h)
+    _update(h)
+    _code, doc = _apply(h)
+    assert doc["run"]["result"] == "refused"
+    assert doc["run"]["error"] == "needs_attention"
+    assert _head(h) == h["v0"]
+    (private / "needs-attention").unlink()
+    h["clock"].now = NOW + timedelta(minutes=6)  # after the 5 minutes since the cut run
+    _update(h)
+    code, doc = _apply(h)
+    assert code == 0, doc["run"]
+    assert doc["problem"] is None
+
+
+def test_a_power_cut_leaves_what_the_runbook_needs(host: dict[str, Any]) -> None:
+    """The record of the run is written after every step: after a cut at the health check,
+    the history names the commit before, the backup and the steps done (review M2)."""
+    h = host
+    docker: FakeDocker = h["docker"]
+    _check(h)
+    ident = _update(h)
+
+    def cut(*_args: Any, **_kwargs: Any) -> None:
+        raise KeyboardInterrupt  # what a power cut looks like from here: nothing more runs
+
+    docker.version = cut  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        _apply(h)
+    del docker.version
+    _code, doc = _apply(h)
+    run = doc["run"]
+    assert run["id"] == ident
+    assert run["result"] == "interrupted"
+    assert run["from"]["commit"] == h["v0"]
+    assert _steps(doc) == {
+        "verify": "done",
+        "code": "done",
+        "build": "done",
+        "stop": "done",
+        "backup": "done",
+        "start": "done",
+        "health": "failed",
+    }
+    history = json.loads((h["root"] / "private" / "history.json").read_text(encoding="utf-8"))
+    assert history[0]["backup"]
+    assert history[0]["stopped"] is True
+    assert history[0]["touched"] is True
+    assert (_backup_of(h, ident) / "data.tar.gz").exists()
+
+
+def test_a_stop_from_systemd_puts_things_back(host: dict[str, Any]) -> None:
+    """SIGTERM (docker restarted, the unit timed out) in the middle of the build: the code goes
+    back and Eve keeps running the old version (review L5)."""
+    h = host
+    docker: FakeDocker = h["docker"]
+    _check(h)
+    _update(h)
+
+    def stopped(_commit: str) -> None:
+        raise eve_updater.TerminatedError
+
+    docker.build = stopped  # type: ignore[method-assign,assignment]
+    code, doc = _apply(h)
+    assert code == 1
+    assert doc["run"]["result"] == "failed"  # Eve never stopped: only the code went back
+    assert doc["run"]["error"] == "interrupted"
+    assert _steps(doc)["revert"] == "done"
+    assert _head(h) == h["v0"]
+    assert docker.running == OLD_SERVER
+
+
+def test_a_new_version_that_moves_the_data_is_not_taken(host: dict[str, Any]) -> None:
+    """The backup and the way back know the data folders of before; a new compose file naming
+    others is put back before Eve stops (review N5)."""
+    h = host
+    docker: FakeDocker = h["docker"]
+    _check(h)
+    _update(h)
+    elsewhere = h["root"] / "elsewhere"
+    elsewhere.mkdir()
+    config = docker.config
+
+    def moved() -> dict[str, Any]:
+        doc = config()
+        if _git(h["repo"], "rev-parse", "HEAD") != h["v0"]:
+            doc["services"]["eve-server"]["volumes"][0]["source"] = str(elsewhere)
+        return doc
+
+    docker.config = moved  # type: ignore[method-assign]
+    code, doc = _apply(h)
+    assert code == 1
+    assert doc["run"]["result"] == "failed"  # Eve never stopped: only the code went back
+    assert doc["run"]["error"] == "layout_unsupported"
+    assert "stop" not in docker.calls
+    assert _head(h) == h["v0"]
+
+
+def test_refusals_never_push_real_runs_out_of_the_history() -> None:
+    real = [{"id": f"r{i}", "result": "success"} for i in range(3)]
+    noise = [{"id": f"n{i}", "result": "refused", "error": "not_latest"} for i in range(500)]
+    kept = eve_updater.trim_history(noise[:250] + real + noise[250:])
+    assert [e["id"] for e in kept if e["result"] == "success"] == ["r0", "r1", "r2"]
+    assert sum(e["result"] == "refused" for e in kept) == eve_updater.REFUSED_KEEP
 
 
 # ------------------------------------------------------------------------------ rollback
@@ -612,7 +766,7 @@ def test_rollback_within_seven_days_brings_back_code_images_and_data(host: dict[
     assert sorted(os.listdir(h["data"])) == ["eve.db", "written-by-0.0.0"]
     # ... and what was there just before the rollback is kept in its own backup.
     listing = subprocess.run(  # noqa: S603
-        ["tar", "-tzf", str(h["root"] / "backups" / ident / "data.tar.gz")],  # noqa: S607
+        ["tar", "-tzf", str(_backup_of(h, ident) / "data.tar.gz")],  # noqa: S607
         capture_output=True,
         check=True,
     ).stdout.decode()
@@ -675,7 +829,7 @@ def test_rollback_needs_its_backup_when_the_database_changed(host: dict[str, Any
     _check(h)
     update = _update(h)
     _apply(h)
-    shutil.rmtree(h["root"] / "backups" / update)
+    shutil.rmtree(_backup_of(h, update))
     h["clock"].now = NOW + timedelta(hours=1)
     _code, doc = _apply(h)
     assert doc["rollback"] is None

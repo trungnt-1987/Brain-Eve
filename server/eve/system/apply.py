@@ -39,7 +39,13 @@ ID_PATTERN = r"^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$"
 #: Used with fullmatch only (review N2 of PR11a).
 APPLY_REQUEST_NAME = re.compile(r"(update|rollback)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.json")
 #: Why the apply step cannot take requests at all (its own check of the host).
-APPLY_PROBLEMS: tuple[str, ...] = ("repo_owner", "no_signers", "signers_unsafe", "docker")
+APPLY_PROBLEMS: tuple[str, ...] = (
+    "needs_attention",
+    "repo_owner",
+    "no_signers",
+    "signers_unsafe",
+    "docker",
+)
 #: Why a run was refused or failed. Anything else reads as "internal".
 RUN_ERRORS: tuple[str, ...] = (
     *APPLY_PROBLEMS,
@@ -296,6 +302,7 @@ Blocked = Literal[
     "apply_missing",  # the apply step is not installed (no apply.json)
     "apply_unreadable",
     "no_folder",  # Eve cannot write to the request folder
+    "needs_attention",  # a run ended badly; root clears it after the runbook (review L3)
     "repo_owner",
     "no_signers",
     "signers_unsafe",

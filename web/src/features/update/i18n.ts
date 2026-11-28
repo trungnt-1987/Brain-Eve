@@ -54,6 +54,8 @@ const vi = {
         apply_unreadable:
           "Không đọc được tệp trạng thái của bước cập nhật. Chạy trên máy chủ: sudo systemctl start eve-updater-apply",
         no_folder: "Eve không ghi được vào thư mục yêu cầu của trình cập nhật.",
+        needs_attention:
+          "Lần cập nhật trước kết thúc không ổn. Xử lý trên máy chủ theo docs/ops/van-hanh.md mục 5.6, rồi mới cập nhật tiếp được.",
         repo_owner:
           "Kho mã trên máy chủ phải thuộc một tài khoản thường, không phải root.",
         no_signers:
@@ -79,12 +81,13 @@ const vi = {
           "Có tệp trong kho mã trên máy chủ bị sửa tay, trình cập nhật không ghi đè.",
         no_space: "Máy chủ không đủ chỗ trống cho bản sao lưu.",
         layout_unsupported:
-          "Thư mục dữ liệu của Eve không phải thư mục thường trên máy chủ, không sao lưu tự động được.",
+          "Thư mục dữ liệu của Eve không phải thư mục thường trình cập nhật ghi được, hoặc bản mới đổi chỗ để dữ liệu, nên không sao lưu và quay lại tự động được.",
         too_soon: "Lần trước vừa xong chưa đủ 5 phút.",
         rollback_unavailable:
           "Không còn quay lại được (kho mã đã đổi, hoặc đã quay lại rồi).",
         rollback_expired: "Đã quá 7 ngày kể từ lần cập nhật.",
         backup_missing: "Không còn bản sao lưu cần để quay lại.",
+        needs_attention: "Lần trước kết thúc không ổn, cần xử lý trên máy chủ trước.",
         repo_owner: "Kho mã trên máy chủ thuộc root.",
         no_signers: "Máy chủ chưa có khoá để kiểm chữ ký.",
         signers_unsafe: "Tệp khoá ký trên máy chủ không an toàn.",
@@ -268,6 +271,8 @@ const en: typeof vi = {
         apply_unreadable:
           "The update step's state file cannot be read. On the server: sudo systemctl start eve-updater-apply",
         no_folder: "Eve cannot write to the updater's request folder.",
+        needs_attention:
+          "The last update did not end well. Fix it on the server with docs/ops/van-hanh.md section 5.6 before updating again.",
         repo_owner:
           "The checkout on the server must belong to an ordinary account, not root.",
         no_signers:
@@ -294,12 +299,13 @@ const en: typeof vi = {
           "Files of the checkout on the server were changed by hand; the updater does not overwrite them.",
         no_space: "Not enough free space on the server for the backup.",
         layout_unsupported:
-          "Eve's data folders are not plain folders on the server; they cannot be backed up automatically.",
+          "Eve's data folders are not plain folders the updater may write, or the new version moves the data, so backup and going back cannot be automatic.",
         too_soon: "Less than 5 minutes since the last run.",
         rollback_unavailable:
           "Going back is no longer possible (the checkout changed, or it went back already).",
         rollback_expired: "More than 7 days since the update.",
         backup_missing: "The backup needed to go back is gone.",
+        needs_attention: "The last run did not end well; it needs fixing on the server first.",
         repo_owner: "The checkout on the server belongs to root.",
         no_signers: "The server has no key to check signatures.",
         signers_unsafe: "The signing key file on the server is not safe.",

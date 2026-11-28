@@ -10,12 +10,15 @@
 # /usr/local/lib/eve-updater, never the one in the checkout: a release could otherwise replace
 # the program that checks it (ADR 0013, section 8). Every git command runs as the account that
 # owns /opt/brain-eve, never as root. Change the paths if the checkout lives elsewhere or
-# EVE_UPDATER_PATH in .env points the updater folders somewhere else.
+# EVE_UPDATER_PATH in .env points the updater folders somewhere else. When EVE_DATA_PATH or
+# EVE_KEYS_PATH point outside /opt/brain-eve, add their parent folders to ReadWritePaths below,
+# or the script refuses ("layout_unsupported") rather than fail half way through a restore.
 [Unit]
 Description=Eve updater: update or go back when the owner asks in Eve
 After=docker.service network-online.target
-Requires=docker.service
-Wants=network-online.target
+# Wants, not Requires: a restart of docker (an upgrade of docker-ce) must not kill a run. If
+# systemd stops the run anyway (shutdown, timeout), the script puts back what it changed.
+Wants=docker.service network-online.target
 # Runs that fail at once again and again stop here (then: systemctl reset-failed
 # eve-updater-apply.service eve-updater-apply.path). Real runs are at least 5 min apart: the
 # script refuses a new one sooner ("too_soon").
@@ -24,6 +27,8 @@ StartLimitBurst=10
 
 [Service]
 Type=oneshot
+# The backups folder must exist before ReadWritePaths can name it (first install).
+ExecStartPre=+/usr/bin/install -d -o root -g root -m 0700 /var/backups/eve-updater
 ExecStart=/usr/bin/python3 -I /usr/local/lib/eve-updater/eve_updater.py apply \
   --repo /opt/brain-eve \
   --state /opt/brain-eve/deploy/volumes/updater/state \
@@ -34,6 +39,10 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/eve-updater/eve_updater.py apply \
 # A build of the images can take long on a small server; the script has its own limits per
 # step (build 60 min, other docker commands 10 min, health 3 min).
 TimeoutStartSec=2h
+# On SIGTERM the script puts the old version back (up to the 3-minute health check and a
+# restore of the data) before it ends.
+TimeoutStopSec=20min
+KillMode=mixed
 # What the script writes itself is for root only, except apply.json (made 644 on purpose).
 UMask=0077
 StateDirectory=eve-updater
@@ -61,7 +70,8 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID: putting back a data folder must keep setgid bits the container set
+# (review L1); the script itself never makes such files.
 RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes

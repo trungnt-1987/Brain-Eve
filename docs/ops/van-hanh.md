@@ -299,7 +299,8 @@ Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
 
 Trang ghi **Cần xử lý** (`revert_failed`) khi bản mới lỗi và trình cập nhật cũng không chạy lại được
 bản cũ; **Bị dừng giữa chừng** (`interrupted`) khi máy tắt hay khởi động lại lúc đang cập nhật.
-Trình cập nhật không tự làm gì thêm. Eve có thể đang không chạy.
+Trình cập nhật không tự làm gì thêm, và từ chối mọi lần cập nhật hay quay lại mới (`needs_attention`)
+cho tới bước 7 dưới đây. Eve có thể đang không chạy.
 
 > **Cảnh báo:** làm từng bước, gửi kết quả từng bước. Không xoá thư mục nào trong
 > `/var/backups/eve-updater` hay `volumes/.eve-old-*` cho tới khi Eve chạy ổn lại.
@@ -307,13 +308,17 @@ Trình cập nhật không tự làm gì thêm. Eve có thể đang không chạ
 **Bước 1. Xem lần chạy đó làm tới đâu** (lịch sử của root có đủ thông tin, trang không hiện đường dẫn):
 
 ```bash
-sudo python3 -c "import json; e=json.load(open('/var/lib/eve-updater/history.json'))[0]; print(json.dumps({k: e.get(k) for k in ('id','action','result','error','from','from_ref','to','backup','data_restored','steps')}, indent=1, ensure_ascii=False))"
+sudo python3 -c "import json; e=next(x for x in json.load(open('/var/lib/eve-updater/history.json')) if x.get('result') in ('revert_failed','interrupted')); print(json.dumps({k: e.get(k) for k in ('id','action','result','error','from','from_ref','to','backup','stopped','touched','data_restored','steps')}, indent=1, ensure_ascii=False))"
+sudo cat /var/lib/eve-updater/needs-attention
 sudo ls -la /opt/brain-eve/deploy/volumes/ /var/backups/eve-updater/
 journalctl -u eve-updater-apply --since "-3h" --no-pager | tail -60
 ```
 
 Ghi lại: `from.commit` (bản cũ), `from_ref` (nhánh cũ, có thể trống), `backup` (tên thư mục sao lưu
-của lần chạy), và các bước `done`.
+của lần chạy), `touched` (bản mới đã chạy trên dữ liệu chưa) và các bước `done`. Trình cập nhật ghi
+những mục này sau từng bước. Nếu `from.commit` hay `backup` trống (máy tắt ngay ở bước đầu), tìm trong
+nhật ký (`journalctl` ở trên, dòng `update <id>: ...`) và thư mục sao lưu mới nhất trong
+`/var/backups/eve-updater`.
 
 **Bước 2. Dừng Eve:** `cd /opt/brain-eve/deploy && sudo docker compose stop eve-server`.
 
@@ -328,15 +333,18 @@ git -C /opt/brain-eve rev-parse HEAD
 **Bước 4. Image của bản cũ.** Nếu còn tag `eve-run-before` thì gắn lại, không phải build:
 
 ```bash
-sudo docker image ls | grep -E 'eve-(server|web).*(eve-run-before|eve-rollback|local)'
+sudo docker image ls | grep -E 'eve-(server|web).*(eve-run-before|eve-rollback)'
+grep -E '^EVE_IMAGE_TAG=' /opt/brain-eve/deploy/.env || echo "EVE_IMAGE_TAG mặc định: local"
 sudo docker image tag eve-server:eve-run-before eve-server:local
 sudo docker image tag eve-web:eve-run-before eve-web:local
 ```
 
+Nếu `.env` đặt `EVE_IMAGE_TAG` thì thay `local` ở hai lệnh cuối bằng giá trị đó.
+
 Không còn tag đó thì build lại: `sudo env EVE_COMMIT=$(git -C /opt/brain-eve rev-parse --short HEAD) docker compose build`.
 
-**Bước 5. Dữ liệu.** Chỉ cần nếu bước `start` của lần chạy đã `done` hoặc `failed` (bản mới có thể đã
-ghi vào dữ liệu). Thư mục hiện tại được **đổi tên giữ lại**, không xoá:
+**Bước 5. Dữ liệu.** Chỉ cần nếu `touched` là `true`, hoặc bước `start` của lần chạy đã `done` hoặc
+`failed` (bản mới có thể đã ghi vào dữ liệu). Thư mục hiện tại được **đổi tên giữ lại**, không xoá:
 
 ```bash
 cd /opt/brain-eve/deploy
@@ -350,9 +358,11 @@ sudo ls -la volumes/data volumes/keys
 `curl -s http://<EVE_WEB_BIND>/api/health` (version phải là bản cũ). Đăng nhập thử, xem một cuộc trò
 chuyện cũ.
 
-**Bước 7. Dọn và ghi lại.** Sau vài ngày chạy ổn mới xoá `volumes/*.hong-*`, `volumes/.eve-old-*`,
-`volumes/.eve-restore-*`. Ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản, kết quả của trình cập
-nhật, cách khôi phục). Lần cập nhật kế tiếp chỉ bấm được sau 5 phút.
+**Bước 7. Mở lại cập nhật, dọn và ghi lại.** Khi Eve đã chạy ổn bản cũ:
+`sudo rm /var/lib/eve-updater/needs-attention && sudo systemctl start eve-updater-apply.service`
+(trang Cập nhật bật lại nút sau vài giây). Sau vài ngày chạy ổn mới xoá `volumes/*.hong-*`,
+`volumes/.eve-old-*`, `volumes/.eve-restore-*`. Ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
+kết quả của trình cập nhật, cách khôi phục). Lần cập nhật kế tiếp chỉ bấm được sau 5 phút.
 
 ## 6. Xử lý sự cố bảo mật
 

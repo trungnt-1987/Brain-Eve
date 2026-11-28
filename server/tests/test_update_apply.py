@@ -162,8 +162,10 @@ def test_ready_and_signed_offers_update(
     [
         ({"signed": False}, "not_signed"),
         ({"ready": False, "problem": "no_signers"}, "no_signers"),
+        ({"ready": False, "problem": "needs_attention"}, "needs_attention"),
         ({"ready": False, "problem": "made-up"}, "internal"),
-        ({"cooldown_until": _iso(NOW + timedelta(minutes=3))}, "cooldown"),
+        # NOW is taken at import and the whole suite runs for minutes: leave a wide margin.
+        ({"cooldown_until": _iso(NOW + timedelta(hours=1))}, "cooldown"),
     ],
 )
 def test_blocked_reasons(

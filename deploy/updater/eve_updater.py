@@ -53,6 +53,7 @@ import pwd
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess  # nosec B404 - runs git, docker and tar with fixed arguments, never a shell
 import sys
@@ -110,6 +111,13 @@ BACKUPS = Path("/var/backups/eve-updater")
 APPLY_NAME = "apply.json"
 HISTORY_NAME = "history.json"
 RUN_NAME = "run.json"
+#: Left by a run that ended badly (revert_failed, interrupted): no new run until root removes it
+#: after following the runbook (review L3).
+ATTENTION_NAME = "needs-attention"
+#: Refusals kept in root's history: a loop of bad requests never pushes real runs out (L2).
+REFUSED_KEEP = 20
+#: Longest wait for the check step's lock (a fetch); never forever (review N1).
+LOCK_WAIT = 600
 APPLY_LOCK = ".apply.lock"
 APPLY_REQUEST_RE = re.compile(r"(update|rollback)-([0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})\.json")
 APPLY_GLOBS = ("update-*.json", "rollback-*.json")  # what eve-updater-apply.path reacts to
@@ -240,7 +248,15 @@ def _env(repo: Path) -> dict[str, str]:
         env = dict(os.environ)
     else:
         env = {"PATH": SAFE_PATH, "HOME": owner.home, "USER": owner.name, "LOGNAME": owner.name}
-    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false", "LC_ALL": "C"})
+    env.update(
+        {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ASKPASS": "/bin/false",
+            "LC_ALL": "C",
+            # refs/replace could show other objects than the signed ones (review M1).
+            "GIT_NO_REPLACE_OBJECTS": "1",
+        }
+    )
     key = str(repo)
     if key not in _SSH_CONFIGURED:
         try:
@@ -312,6 +328,10 @@ def trusted_signers(path: Path | None) -> tuple[Path | None, str | None]:
     return path, None
 
 
+SSH_SIGNATURE = "-----BEGIN SSH SIGNATURE-----"
+OTHER_SIGNATURES = ("-----BEGIN PGP", "-----BEGIN SIGNED MESSAGE-----", "-----BEGIN CERTIFICATE")
+
+
 def tag_signed(repo: Path, tag: str, signers: Path | None) -> bool:
     """The tag is an annotated tag that names itself ``tag`` and points at a commit, signed by
     one of the pinned keys. git's own settings for signatures (the owner's or the system's,
@@ -330,6 +350,16 @@ def tag_signed(repo: Path, tag: str, signers: Path | None) -> bool:
         return False
     if out.rstrip("\n").split("\0") != ["tag", tag, "commit"]:
         return False
+    # git picks the program by the kind of signature in the tag, not by gpg.format: an OpenPGP
+    # or X.509 signature would be checked with the owner's keyring or a program named in their
+    # config. Only one SSH signature counts, and the other programs are turned off (review M1).
+    try:
+        raw = git(repo, "cat-file", "tag", f"refs/tags/{tag}")
+    except GitError:
+        return False
+    if raw.count(SSH_SIGNATURE) != 1 or any(mark in raw for mark in OTHER_SIGNATURES):
+        logger.warning("tag %s: not signed with an SSH key", tag)
+        return False
     argv = [
         "git",
         "-C",
@@ -340,6 +370,12 @@ def tag_signed(repo: Path, tag: str, signers: Path | None) -> bool:
         "gpg.ssh.program=ssh-keygen",
         "-c",
         f"gpg.ssh.allowedSignersFile={signers}",
+        "-c",
+        "gpg.program=/bin/false",
+        "-c",
+        "gpg.openpgp.program=/bin/false",
+        "-c",
+        "gpg.x509.program=/bin/false",
         "verify-tag",
         f"refs/tags/{tag}",
     ]
@@ -1090,17 +1126,16 @@ def wait_healthy(
 
 # ------------------------------------------------------------------------------ apply: backups
 def tree_size(path: Path) -> int:
-    """Bytes of the regular files under ``path``; links are not followed."""
+    """Bytes on disk of the regular files under ``path``. Walked by file descriptors, so a
+    folder swapped for a link while Eve still runs never leads elsewhere; blocks, not sizes,
+    so a sparse file does not count as huge (review N2)."""
     total = 0
-    stack = [path]
-    while stack:
-        with os.scandir(stack.pop()) as entries:
-            for entry in entries:
-                info = entry.stat(follow_symlinks=False)
-                if stat.S_ISDIR(info.st_mode):
-                    stack.append(Path(entry.path))
-                elif stat.S_ISREG(info.st_mode):
-                    total += info.st_size
+    for _top, _dirs, files, fd in os.fwalk(path, follow_symlinks=False):
+        for name in files:
+            with contextlib.suppress(OSError):
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_blocks * 512
     return total
 
 
@@ -1254,6 +1289,19 @@ class StepError(Exception):
         self.code = code
 
 
+class TerminatedError(StepError):
+    """systemd stops the run (docker restarted, the unit timed out, shutdown): what was done
+    is put back like after a failed step, within ``TimeoutStopSec`` (review L5)."""
+
+    def __init__(self) -> None:
+        super().__init__("interrupted")
+
+
+def _on_sigterm(signum: int, frame: object) -> None:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # once: putting back must not be cut too
+    raise TerminatedError
+
+
 def _ref() -> dict[str, str | None]:
     return {"version": None, "tag": None, "commit": None}
 
@@ -1365,6 +1413,8 @@ class Run:
             "migrations": self.migrations,
             "data_restored": self.data_restored,
             "backup": self.backup,
+            "stopped": self.stopped,
+            "touched": self.touched,
             "count": 1,
         }
 
@@ -1411,6 +1461,20 @@ class Layout:
     services: tuple[str, ...]
 
 
+def trim_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """At most :data:`REFUSED_KEEP` refusals, the newest; then at most :data:`HISTORY_KEEP`
+    entries. Refusals Eve can cause at will never push real runs out (review L2)."""
+    kept: list[dict[str, Any]] = []
+    refused = 0
+    for entry in history:
+        if entry.get("result") == "refused":
+            refused += 1
+            if refused > REFUSED_KEEP:
+                continue
+        kept.append(entry)
+    return kept[:HISTORY_KEEP]
+
+
 def load_history(private: Path) -> list[dict[str, Any]]:
     try:
         raw = (private / HISTORY_NAME).read_bytes()
@@ -1426,7 +1490,7 @@ def load_history(private: Path) -> list[dict[str, Any]]:
         return []
     if not isinstance(data, list):
         return []
-    return [e for e in data if isinstance(e, dict)][:HISTORY_KEEP]
+    return trim_history([e for e in data if isinstance(e, dict)])
 
 
 @dataclass
@@ -1467,7 +1531,7 @@ class Apply:
         if request is None:
             self.publish()
             return 0
-        run = Run(request, self.publish, self.clock)
+        run = Run(request, self._progress, self.clock)
         self.current = run
         self._save_marker(run)
         try:
@@ -1514,7 +1578,9 @@ class Apply:
             first["finished_at"] = run.finished_at
         else:
             self.history.insert(0, entry)
-        del self.history[HISTORY_KEEP:]
+        self.history = trim_history(self.history)
+        if run.result == "revert_failed":
+            self._needs_attention(run.ident)
         write_file(
             self.private,
             HISTORY_NAME,
@@ -1529,6 +1595,16 @@ class Apply:
             prune_backups(self.backups, offer.get("backup") if offer else None)
         self.publish()
         logger.info("%s %s: %s %s", entry["action"], run.ident, run.result, run.error or "")
+
+    def _progress(self) -> None:
+        """After every step: root's own record of the run first (what a power cut leaves for
+        the runbook: the commit before, the backup, the steps done; review M2), then Eve's."""
+        if self.current is not None:
+            try:
+                self._save_marker(self.current)
+            except OSError:
+                logger.warning("the record of the run could not be written")
+        self.publish()
 
     def _save_marker(self, run: Run) -> None:
         body = json.dumps(run.entry(), ensure_ascii=False).encode("utf-8")
@@ -1551,9 +1627,13 @@ class Apply:
             entry.update(result="interrupted", error="interrupted", state="done")
             entry["finished_at"] = self.clock().isoformat(timespec="seconds")
             for step in entry.get("steps") or []:
-                if isinstance(step, dict) and step.get("state") in ("pending", "running"):
+                if isinstance(step, dict) and step.get("state") == "running":
+                    step["state"] = "failed"  # cut in the middle of it
+                elif isinstance(step, dict) and step.get("state") == "pending":
                     step["state"] = "skipped"
             self.history.insert(0, entry)
+            self.history = trim_history(self.history)
+            self._needs_attention(entry["id"])
             write_file(
                 self.private,
                 HISTORY_NAME,
@@ -1563,6 +1643,16 @@ class Apply:
             logger.warning("run %s was interrupted; see the runbook", entry["id"])
         with contextlib.suppress(FileNotFoundError):
             os.unlink(self.private / RUN_NAME)
+
+    def _needs_attention(self, ident: str) -> None:
+        body = (
+            f"run {ident} ended badly. Follow docs/ops/van-hanh.md section 5.6, then remove "
+            "this file to allow updates again.\n"
+        ).encode()
+        try:
+            write_file(self.private, ATTENTION_NAME, body, mode=0o600)
+        except OSError:
+            logger.warning("the needs-attention mark could not be written")
 
     def _pick(self, taken: list[dict[str, str]]) -> dict[str, str] | None:
         now = self.clock()
@@ -1580,6 +1670,8 @@ class Apply:
         return fresh[-1] if fresh else None
 
     def _readiness(self) -> str | None:
+        if os.path.lexists(self.private / ATTENTION_NAME):
+            return "needs_attention"
         if self.owner is None:
             return "repo_owner"
         problem = trusted_signers(self.signers)[1]
@@ -1668,15 +1760,26 @@ class Apply:
         state folder's owner when it is missing: root must not leave a file the check step
         cannot open."""
         path = self.state / LOCK_NAME
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = os.open(path, flags)
         except FileNotFoundError:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CREAT | os.O_EXCL, 0o644)
+            fd = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o644)
             folder = os.stat(self.state)
             if os.geteuid() == 0:
                 os.fchown(fd, folder.st_uid, folder.st_gid)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise StepError("internal")  # a FIFO or device in its place (review N1)
+            deadline = self.monotonic() + LOCK_WAIT
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if self.monotonic() >= deadline:
+                        raise StepError("internal") from None
+                    self.sleep(1)
             yield
         finally:
             os.close(fd)
@@ -1725,6 +1828,31 @@ class Apply:
             for name, svc in services.items()
             if isinstance(svc, dict) and "build" in svc
         }
+        sources = self._sources(server)
+        size = sum(tree_size(p) for p in sources.values())
+        self.backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+        need = size + SPACE_MARGIN
+        if free_space(self.backups) < need or free_space(sources["data"].parent) < need:
+            raise RefusedError("no_space")
+        watched = tuple(s for s in WATCHED if isinstance(services.get(s), dict))
+        return Layout(images, sources, watched)
+
+    def _sources_now(self) -> dict[str, Path]:
+        """The data and keys folders the compose file of the checkout names now."""
+        try:
+            config = self.compose.config()
+        except ComposeError as exc:
+            raise StepError("layout_unsupported") from exc
+        server = config["services"].get("eve-server")
+        if not isinstance(server, dict):
+            raise StepError("layout_unsupported")
+        try:
+            return self._sources(server)
+        except RefusedError as exc:
+            raise StepError(exc.code) from exc
+
+    @staticmethod
+    def _sources(server: dict[str, Any]) -> dict[str, Path]:
         sources: dict[str, Path] = {}
         for name, target in (("data", DATA_TARGET), ("keys", KEYS_TARGET)):
             found = None
@@ -1742,16 +1870,20 @@ class Apply:
                 or found.is_symlink()
                 or not found.is_dir()
                 or os.path.ismount(found)
+                # Restoring renames in the parent folder: it must be writable here, which under
+                # the unit's ProtectSystem it is only when listed in ReadWritePaths (review L4).
+                or not os.access(found.parent, os.W_OK)
             ):
                 raise RefusedError("layout_unsupported")
             sources[name] = found
-        size = sum(tree_size(p) for p in sources.values())
-        self.backups.mkdir(mode=0o700, parents=True, exist_ok=True)
-        need = size + SPACE_MARGIN
-        if free_space(self.backups) < need or free_space(sources["data"].parent) < need:
-            raise RefusedError("no_space")
-        watched = tuple(s for s in WATCHED if isinstance(services.get(s), dict))
-        return Layout(images, sources, watched)
+        return sources
+
+    def _code_version(self, commit: str) -> str | None:
+        """``__version__`` of the server's code at ``commit``: what the running version must
+        answer when going back, read from git, not from the container (review N3)."""
+        out = git(self.repo, "show", f"{commit}:server/eve/__init__.py", check=False)
+        found = re.search(r'^__version__\s*=\s*["\']([0-9A-Za-z.+-]{1,40})["\']', out, re.M)
+        return found.group(1) if found else None
 
     def _keep_images(self, layout: Layout) -> None:
         for image in layout.images.values():
@@ -1785,8 +1917,11 @@ class Apply:
             "images": layout.images,
             "sources": {k: str(v) for k, v in layout.sources.items()},
         }
-        make_backup(self.backups, run.ident, layout.sources, meta)
-        run.backup = run.ident
+        # The folder's name is root's own (Eve's id only shows): never the name of an older
+        # backup, and the order of the names is the order of the runs (review N3).
+        name = f"{self.clock().strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(4)}"
+        make_backup(self.backups, name, layout.sources, meta)
+        run.backup = name
 
     # ---------------------------------------------------------------- update
     def _update(self, run: Run) -> None:
@@ -1811,7 +1946,9 @@ class Apply:
             layout = self._layout()
             here = next((r for r in releases if r["commit"] == head), None)
             run.origin = {
-                "version": self.compose.version() or (here["version"] if here else None),
+                "version": self._code_version(head)
+                or (here["version"] if here else None)
+                or self.compose.version(),
                 "tag": here["tag"] if here else None,
                 "commit": head,
             }
@@ -1826,6 +1963,10 @@ class Apply:
                 self._keep_images(layout)
                 with self._git_lock():
                     self._checkout(newest["commit"], None)
+                # The new compose file must keep the data and keys where the backup and the
+                # way back expect them (review N5).
+                if self._sources_now() != layout.sources:
+                    raise StepError("layout_unsupported")
             with run.step("build"):
                 self.compose.build(self._short())
             with run.step("stop"):
@@ -1882,7 +2023,7 @@ class Apply:
                 raise RefusedError("backup_missing")
             layout = self._layout()
             run.origin = {
-                "version": self.compose.version() or went_to.get("version"),
+                "version": self._code_version(head) or went_to.get("version"),
                 "tag": went_to.get("tag"),
                 "commit": head,
             }
@@ -1894,6 +2035,8 @@ class Apply:
                 self._keep_images(layout)
                 with self._git_lock():
                     self._checkout(back_to, last.get("from_ref"))
+                if self._sources_now() != layout.sources:
+                    raise StepError("layout_unsupported")
             with run.step("build"):
                 previous = {i: with_tag(i, ROLLBACK_TAG) for i in layout.images.values()}
                 if previous and all(self.compose.image_id(p) for p in previous.values()):
@@ -1982,13 +2125,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     act.add_argument("--backups", type=Path, default=BACKUPS)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
-    os.umask(0o022)
     repo = args.repo.resolve()
     if args.command == "check":
+        os.umask(0o022)
         return check(repo, args.state, args.requests, fetch=not args.no_fetch, signers=args.signers)
     if os.geteuid() != 0:
         logger.error("the apply step runs as root (eve-updater-apply.service)")
         return 2
+    signal.signal(signal.SIGTERM, _on_sigterm)  # the unit's UMask=0077 stays (review N4)
     try:
         owner: Owner | None = Owner.of_repo(repo)
     except (RefusedError, OSError, KeyError):

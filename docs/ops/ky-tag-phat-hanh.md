@@ -2,9 +2,10 @@
 
 Áp dụng từ M9 PR11b. Lý do: [ADR 0013](../adr/0013-trinh-cap-nhat-tren-may-chu.md) mục 9.1.
 
-Nút "Cập nhật ngay" chỉ cập nhật lên bản có tag `eve-vX.Y.Z` **ký bằng khoá của chủ dự án**, với khoá
-công khai đã ghim trên máy chủ. Kẻ chiếm được tài khoản GitHub hay quyền ghi kho cũng không tạo được
-bản phát hành hợp lệ, vì khoá ký chỉ nằm trên máy của anh.
+Nút "Cập nhật ngay" chỉ cập nhật lên bản có tag `eve-vX.Y.Z` **ký bằng khoá SSH của chủ dự án**, với
+khoá công khai đã ghim trên máy chủ. Tag ký bằng GPG (OpenPGP) hay X.509 không được nhận. Kẻ chiếm
+được tài khoản GitHub hay quyền ghi kho cũng không tạo được bản phát hành hợp lệ, vì khoá ký chỉ nằm
+trên máy của anh.
 
 Các lệnh dưới chạy trong **PowerShell** trên máy của anh (Windows, Git for Windows), trong thư mục kho
 mã Eve. Cần OpenSSH 8.2 trở lên: `ssh-keygen -V` không báo lỗi và `ssh -V` in `OpenSSH_8.2` trở lên.
@@ -62,6 +63,10 @@ tag. Lệch thì nó coi bản mới lỗi (`wrong_version`) và tự quay lại
 Đặt nhầm tag mà **chưa đẩy**: `git tag -d eve-vX.Y.Z` rồi làm lại bước 4. Đã đẩy rồi thì không dời
 tag: máy chủ giữ tag cũ và báo "tag bị chuyển" ([trinh-cap-nhat.md](trinh-cap-nhat.md) mục 4); hãy
 phát hành bản kế tiếp.
+
+Muốn bỏ một bản đã phát hành (có lỗi) thì **phát hành bản mới hơn**, không xoá tag: tag đã ký bị xoá
+trên GitHub vẫn có thể được ai đó đẩy lại và vẫn hợp lệ, còn trình cập nhật luôn chỉ lên bản mới
+nhất.
 
 ## 4. Khi khoá bị lộ hoặc nghi bị lộ
 
