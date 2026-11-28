@@ -47,7 +47,7 @@ _HEADS: dict[str, Category] = {
     "account": "account",
     "user": "account",
     "keys": "account",
-    "secret": "account",
+    "secret": "account",  # nosec B105 - action name prefix ("secret.*"), not a password
     "audit": "account",
     "tool": "settings",
     "plugin": "settings",
