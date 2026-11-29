@@ -41,6 +41,7 @@ from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
 from eve.providers.registry import ProviderRegistry
+from eve.providers.service import ModelsService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -64,6 +65,8 @@ class CoreState:
     chat_limiter: RateLimiter
     push: PushService
     registry: BrainRegistry
+    #: The Models page (EVE-100): cards, accounts, order of use. Shared by every Brain.
+    models: ModelsService
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
 
@@ -93,6 +96,7 @@ class CoreState:
                 allowed_hosts=settings.push_allowed_hosts,
             ),
             registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
+            models=ModelsService(settings, secrets, db=db, audit=audit),
         )
 
 
@@ -218,7 +222,9 @@ class AppState:
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(brain_context, evidence)
-        registry = ProviderRegistry(settings, secrets, workspace=paths.workspace)
+        registry = ProviderRegistry(
+            settings, secrets, workspace=paths.workspace, models=core.models
+        )
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )

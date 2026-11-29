@@ -652,10 +652,13 @@ class JobsService:
             raise JobNameRequiredError("name is required")
         if not payload or len(payload) > MAX_PAYLOAD:
             raise JobTextLengthError(f"text must be 1..{MAX_PAYLOAD} characters", max=MAX_PAYLOAD)
-        if action is JobAction.PROMPT and provider and self.providers is not None:
-            known = {info.id for info in self.providers.available()}
-            if provider not in known:
-                raise UnknownProviderError(f"unknown provider {provider!r}")
+        if (
+            action is JobAction.PROMPT
+            and provider
+            and self.providers is not None
+            and not self.providers.known(provider)
+        ):
+            raise UnknownProviderError(f"unknown provider {provider!r}")
         return name, payload
 
     @staticmethod
@@ -782,13 +785,15 @@ class JobsService:
         if job.card_id and self.prompt_for is not None:
             made: str | None = await asyncio.to_thread(self.prompt_for, job)
             text = made or text
-        provider = await asyncio.to_thread(self.providers.get, job.provider)
+        # The job's own card first when it names one, else the background model; then MAIN
+        # and the fallbacks (EVE-100). Work the owner handed over runs on the "mid" pick.
+        steps = await asyncio.to_thread(self.providers.background, "mid", pin=job.provider)
         request = ProviderRequest(
             messages=[Message(Role.USER, text)],
             system=PROMPT_SYSTEM,
             max_tokens=self.prompt_max_tokens,
         )
-        completion = await provider.complete(request)
+        completion, _ = await self.providers.complete(request, steps)
         return completion.text.strip() or "(trống)"
 
     def _take_skip(self, job_id: str) -> bool:

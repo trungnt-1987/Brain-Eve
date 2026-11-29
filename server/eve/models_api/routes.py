@@ -1,0 +1,420 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""``/api/models/...``: the Models page (EVE-100). Shared by every Brain.
+
+* ``GET /api/models/page``: cards, accounts (never a value: the last four characters at most),
+  order of use, background model and its Automatic picks.
+* ``GET /api/models/{card}/models``: the card's models, live (kept five minutes) or built in.
+* ``POST /api/models/{card}/accounts`` ``{value, label?, expires_at?, ack?}``: add a key or
+  plan token. It is tested first and not saved when the test fails.
+* ``PUT /api/models/{card}/accounts/{id}/key``, ``PATCH`` and ``DELETE`` of
+  ``/api/models/{card}/accounts/{id}``, ``PUT /api/models/{card}/accounts/order``: change,
+  switch off, rename, remove, reorder.
+* ``POST /api/models/{card}/test``: test the saved key again ("Kiểm tra lại").
+* ``PUT /api/models/order``, ``PUT /api/models/{card}/card``, ``PUT /api/models/background``.
+* ``PUT``/``DELETE /api/models/{card}/endpoint``: address of Ollama or a gateway.
+* ``GET /api/models/ollama/recommendation`` and ``/ollama/models``.
+
+The owner's session is enough (round 14 B2: no TOTP, as in ma_nguon-mau). Every change is in
+the audit log; anything that calls a provider on demand (tests, reading a list again) is rate
+limited per address. Request bodies refuse unknown fields.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from eve.auth.routes import SessionDep, StateDep
+from eve.core.errors import EveError, RateLimitedError
+from eve.providers import catalog
+from eve.providers.base import ProviderUnavailableError
+from eve.providers.ollama import recommend_hardware
+from eve.providers.routing import effective_order
+from eve.providers.service import AccountView, ModelsService, ModelsSettingError
+from eve.security.web import client_ip
+
+router = APIRouter(tags=["models"])
+
+CardId = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_]{1,31}$")]
+AccountId = Annotated[str, Path(pattern=r"^(main|[a-z0-9]{8})$")]
+ModelName = Annotated[str, Field(min_length=1, max_length=128)]
+Effort = Annotated[str | None, Field(default=None, max_length=8)]
+
+
+class AccountOut(BaseModel):
+    """One account of a card. Never the value."""
+
+    id: str
+    label: str
+    enabled: bool
+    has_key: bool
+    hint: str | None
+    expires_at: date | None
+    resting_until: datetime | None
+    resting_kind: str | None
+
+    @classmethod
+    def of(cls, view: AccountView) -> AccountOut:
+        until = (
+            datetime.fromtimestamp(view.resting_until).astimezone() if view.resting_until else None
+        )
+        return cls(**{**view.__dict__, "resting_until": until})
+
+
+class CardOut(BaseModel):
+    """One card of the Models page."""
+
+    id: str
+    label: str
+    kind: str
+    connected: bool
+    #: Place in the order of use (0 = MAIN), None when not connected.
+    position: int | None
+    multi: bool
+    needs_endpoint: bool
+    key_optional: bool
+    supports_tools: bool
+    effort_supported: bool
+    live_list: bool
+    notice: str | None
+    notice_acked: bool
+    model: str | None
+    default_model: str
+    effort: str | None
+    endpoint: str | None
+    custom_models: list[str]
+    accounts: list[AccountOut]
+
+
+class PicksOut(BaseModel):
+    light: str
+    mid: str
+    ladder: list[str]
+    checked_at: datetime | None
+
+
+class BackgroundOut(BaseModel):
+    auto: bool
+    provider: str | None
+    model: str | None
+    effort: str | None
+    #: What background work runs first right now (card and model).
+    running_provider: str | None
+    running_model: str | None
+    picks: PicksOut | None
+
+
+class PageOut(BaseModel):
+    order: list[str]
+    main: str | None
+    cards: list[CardOut]
+    background: BackgroundOut
+
+
+class ModelRow(BaseModel):
+    id: str
+    description: str = ""
+
+
+class ModelListOut(BaseModel):
+    models: list[ModelRow]
+    live: bool
+    error: str | None
+
+
+class _In(BaseModel):
+    """A request body: unknown fields are refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AccountIn(_In):
+    value: str = Field(min_length=1, max_length=4096)
+    label: str = Field(default="", max_length=40)
+    expires_at: date | None = None
+    #: The owner ticked "Tôi đã hiểu" under the card's notice (DeepSeek).
+    ack: bool = False
+
+
+class KeyIn(_In):
+    value: str = Field(min_length=1, max_length=4096)
+    expires_at: date | None = None
+
+
+class AccountPatch(_In):
+    enabled: bool | None = None
+    label: str | None = Field(default=None, max_length=40)
+
+
+class IdsIn(_In):
+    ids: list[Annotated[str, Field(max_length=32)]] = Field(max_length=32)
+
+
+class CardIn(_In):
+    model: ModelName | None = None
+    effort: Effort = None
+
+
+class EndpointIn(_In):
+    url: str = Field(min_length=8, max_length=300)
+    key: str | None = Field(default=None, max_length=4096)
+    models: list[ModelName] = Field(default_factory=list, max_length=20)
+
+
+class BackgroundIn(_In):
+    auto: bool
+    provider: str | None = Field(default=None, max_length=32)
+    model: ModelName | None = None
+    effort: Effort = "off"
+
+
+class TestOut(BaseModel):
+    ok: bool
+    models: int
+
+
+def _models(state: StateDep) -> ModelsService:
+    return state.core.models
+
+
+def _limit(request: Request, state: StateDep) -> None:
+    """Tests call the provider: a few a minute per address, like the secrets API."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    wait = state.login_limiter.hit(f"models:{ip}")
+    if wait:
+        raise RateLimitedError("too many provider calls; wait a moment", retry_after=wait)
+
+
+def _page(state: StateDep) -> PageOut:
+    service = _models(state)
+    doc = service.doc()
+    connected = service.connected(doc)
+    order = effective_order(doc.order, connected)
+    cards: list[CardOut] = []
+    for spec in catalog.CARDS:
+        mine = doc.profiles.get(spec.id)
+        cards.append(
+            CardOut(
+                id=spec.id,
+                label=spec.label,
+                kind=spec.kind,
+                connected=spec.id in connected,
+                position=order.index(spec.id) if spec.id in order else None,
+                multi=spec.multi,
+                needs_endpoint=spec.endpoint,
+                key_optional=spec.key_optional,
+                supports_tools=spec.supports_tools,
+                effort_supported=spec.effort,
+                live_list=spec.live_list,
+                notice=spec.notice,
+                notice_acked=spec.id in doc.acks,
+                model=mine.model if mine else None,
+                default_model=catalog.default_model(state.settings, spec.id),
+                effort=mine.effort if mine else None,
+                endpoint=service.endpoint(spec.id, doc) if spec.endpoint else None,
+                custom_models=list(doc.custom_models.get(spec.id, [])),
+                accounts=[AccountOut.of(a) for a in service.account_views(spec.id)],
+            )
+        )
+    steps = state.chat.registry.background()
+    main = order[0] if order else None
+    picks = doc.picks.get(main) if main else None
+    bg = doc.background
+    return PageOut(
+        order=order,
+        main=main,
+        cards=cards,
+        background=BackgroundOut(
+            auto=bg.auto,
+            provider=bg.provider,
+            model=bg.model,
+            effort=bg.effort,
+            running_provider=steps[0].provider if steps else None,
+            running_model=steps[0].model if steps else None,
+            picks=(
+                PicksOut(
+                    light=picks.light,
+                    mid=picks.mid,
+                    ladder=picks.ladder,
+                    checked_at=datetime.fromtimestamp(picks.checked).astimezone()
+                    if picks.checked
+                    else None,
+                )
+                if picks is not None and picks.sig
+                else None
+            ),
+        ),
+    )
+
+
+@router.get("/api/models/page")
+def models_page(state: StateDep, _: SessionDep) -> PageOut:
+    """Everything the Models page shows."""
+    return _page(state)
+
+
+@router.get("/api/models/ollama/recommendation")
+def ollama_recommendation(
+    _: SessionDep,
+    gpu_vram_gb: Annotated[float | None, Query(ge=0, le=512)] = None,
+    unified_memory: bool = False,
+) -> dict[str, object]:
+    """Which local models fit. Without a GPU size, assumes this machine is CPU-only."""
+    rec = recommend_hardware(gpu_vram_gb=gpu_vram_gb, unified_memory=unified_memory)
+    return {
+        "cpu_count": rec.cpu_count,
+        "ram_gb": rec.ram_gb,
+        "gpu_vram_gb": rec.gpu_vram_gb,
+        "tier": rec.tier.tier,
+        "models": list(rec.tier.models),
+        "suitable_for": rec.tier.suitable_for,
+        "note": rec.tier.note,
+        "warnings": list(rec.warnings),
+    }
+
+
+@router.get("/api/models/ollama/models")
+async def ollama_models(request: Request, state: StateDep, _: SessionDep) -> list[str]:
+    """Models pulled on the Ollama host (names only)."""
+    _limit(request, state)
+    service = _models(state)
+    if not await asyncio.to_thread(service.usable, "ollama"):
+        raise ProviderUnavailableError("Ollama has no address yet")
+    listing = await service.models("ollama", refresh=True)
+    if listing.error:
+        raise EveError("could not read the models of the Ollama host", kind=listing.error)
+    return [m["id"] for m in listing.models]
+
+
+@router.get("/api/models/{card}/models")
+async def card_models(
+    card: CardId, request: Request, state: StateDep, _: SessionDep, refresh: bool = False
+) -> ModelListOut:
+    """The card's models: live from the provider, or the built-in list. Reading again
+    (``refresh``) calls the provider, so it counts toward the per-address limit."""
+    if refresh:
+        _limit(request, state)
+    listing = await _models(state).models(card, refresh=refresh)
+    return ModelListOut(
+        models=[ModelRow(**m) for m in listing.models], live=listing.live, error=listing.error
+    )
+
+
+@router.post("/api/models/{card}/accounts", status_code=201)
+async def add_account(
+    card: CardId, body: AccountIn, request: Request, state: StateDep, info: SessionDep
+) -> AccountOut:
+    """Add a key or plan token; tested first, never saved when the test fails."""
+    _limit(request, state)
+    view = await _models(state).connect(
+        card,
+        body.value,
+        label=body.label,
+        expires_at=body.expires_at,
+        ack=body.ack,
+        actor=info.username,
+    )
+    return AccountOut.of(view)
+
+
+@router.put("/api/models/{card}/accounts/order")
+def order_accounts(card: CardId, body: IdsIn, state: StateDep, info: SessionDep) -> PageOut:
+    _models(state).order_accounts(card, body.ids, actor=info.username)
+    return _page(state)
+
+
+@router.put("/api/models/{card}/accounts/{account}/key")
+async def change_key(
+    card: CardId,
+    account: AccountId,
+    body: KeyIn,
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+) -> AccountOut:
+    """Replace one account's key or token, tested first."""
+    _limit(request, state)
+    view = await _models(state).change_key(
+        card, account, body.value, expires_at=body.expires_at, actor=info.username
+    )
+    return AccountOut.of(view)
+
+
+@router.patch("/api/models/{card}/accounts/{account}")
+def update_account(
+    card: CardId, account: AccountId, body: AccountPatch, state: StateDep, info: SessionDep
+) -> AccountOut:
+    view = _models(state).update_account(
+        card, account, enabled=body.enabled, label=body.label, actor=info.username
+    )
+    return AccountOut.of(view)
+
+
+@router.delete("/api/models/{card}/accounts/{account}", status_code=204)
+def remove_account(card: CardId, account: AccountId, state: StateDep, info: SessionDep) -> None:
+    _models(state).remove_account(card, account, actor=info.username)
+
+
+@router.post("/api/models/{card}/test")
+async def retest_card(card: CardId, request: Request, state: StateDep, info: SessionDep) -> TestOut:
+    """Test the card as saved, on its first usable account ("Kiểm tra lại")."""
+    _limit(request, state)
+    service = _models(state)
+    accounts = await asyncio.to_thread(service.usable, card)
+    if not accounts:
+        raise ModelsSettingError("this card is not connected")
+    account = accounts[0][0]
+    credential = await asyncio.to_thread(service.credential, card, account)
+    listed = await service.check(
+        card, credential=credential, endpoint=service.endpoint(card), actor=info.username
+    )
+    service.rest.wake(card, account)
+    return TestOut(ok=True, models=len(listed))
+
+
+@router.put("/api/models/order")
+def set_order(body: IdsIn, state: StateDep, info: SessionDep) -> PageOut:
+    """New order of use; the first card becomes MAIN."""
+    _models(state).set_order(body.ids, actor=info.username)
+    return _page(state)
+
+
+@router.put("/api/models/background")
+def set_background(body: BackgroundIn, state: StateDep, info: SessionDep) -> PageOut:
+    _models(state).set_background(
+        auto=body.auto,
+        provider=body.provider,
+        model=body.model,
+        effort=body.effort,
+        actor=info.username,
+    )
+    return _page(state)
+
+
+@router.put("/api/models/{card}/card")
+def set_card(card: CardId, body: CardIn, state: StateDep, info: SessionDep) -> PageOut:
+    """Model and Effort picked on a card."""
+    _models(state).set_card(card, model=body.model, effort=body.effort, actor=info.username)
+    return _page(state)
+
+
+@router.put("/api/models/{card}/endpoint")
+async def set_endpoint(
+    card: CardId, body: EndpointIn, request: Request, state: StateDep, info: SessionDep
+) -> ModelListOut:
+    """Address (and key) of Ollama or a gateway, tested first."""
+    _limit(request, state)
+    listed = await _models(state).set_endpoint(
+        card, body.url, key=body.key, models=body.models, actor=info.username
+    )
+    return ModelListOut(models=[ModelRow(**m) for m in listed], live=bool(listed), error=None)
+
+
+@router.delete("/api/models/{card}/endpoint", status_code=204)
+def remove_endpoint(card: CardId, state: StateDep, info: SessionDep) -> None:
+    _models(state).remove_endpoint(card, actor=info.username)

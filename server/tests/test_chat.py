@@ -250,11 +250,17 @@ def test_rest_api(
     headers = {"X-CSRF-Token": csrf}
 
     providers = client.get("/api/models").json()
-    assert providers["default"] == "anthropic"
+    # MAIN is the first connected card in the order of use; only the fake one is (EVE-100).
+    assert providers["default"] == "fake"
+    assert providers["order"] == ["fake"]
     assert "fake" in [e["id"] for e in providers["providers"]]
     by_id = {e["id"]: e for e in providers["providers"]}
-    # Only the Claude providers take a thinking level from the Effort slider (M9 PR4).
-    assert [k for k, e in by_id.items() if e["effort"]] == ["anthropic", "claude_code"]
+    # Every card but the two gateways maps the Effort slider to its own thinking setting.
+    assert [k for k, e in by_id.items() if not e["effort"]] == [
+        "openai_compat",
+        "anthropic_compat",
+        "fake",
+    ]
     assert all(
         "key" not in str(e).lower() or "secret set" in str(e) for e in providers["providers"]
     )

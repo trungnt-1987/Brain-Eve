@@ -7,8 +7,9 @@ off, no settings or CLAUDE.md files are loaded from disk, one turn only, and the
 is an empty sandbox under ``data/``. Tools come back in M3 through the MCP Hub, where risky
 calls wait for the owner's confirmation.
 
-Credentials: ``models.claude_code.oauth_token`` (from ``claude setup-token``) or, if absent, the
-Anthropic API key. They are passed only in the child process environment, never on disk.
+Credentials: a token from ``claude setup-token`` (one per account on the Models page). It is
+passed only in the child process environment, never on disk. Since EVE-100 Claude Code no
+longer borrows the Anthropic API key: that is its own card, as in ma_nguon-mau.
 """
 
 from __future__ import annotations
@@ -29,8 +30,32 @@ from eve.providers.base import (
     UsageEvent,
 )
 from eve.providers.effort import claude_effort
+from eve.providers.failover import kind_from_text, retry_after_from
 
 QueryFn = Callable[..., AsyncIterator[Any]]
+
+#: ``AssistantMessage.error`` values of the agent SDK and the kind each one is.
+_SDK_ERRORS = {
+    "rate_limit": "limit",
+    "billing_error": "limit",
+    "authentication_failed": "auth",
+    "server_error": "down",
+}
+_REASONS = {
+    "limit": "the Claude plan has reached its usage limit; try again later",
+    "auth": "the Claude Code sign-in was refused or has expired",
+    "down": "Claude Code did not answer",
+}
+
+
+def _failure(text: str, kind: str | None = None) -> ProviderError:
+    kind = kind or kind_from_text(text)
+    return ProviderError(
+        _REASONS.get(kind, "Claude Code returned an error"),
+        provider="claude_code",
+        kind=kind,
+        retry_after=retry_after_from(text),
+    )
 
 
 def render_transcript(request: ProviderRequest) -> str:
@@ -111,7 +136,18 @@ class ClaudeCodeProvider(Provider):
         fallback: list[str] = []
         usage: Usage | None = None
         stop = "end_turn"
-        async for message in query(prompt=render_transcript(request), options=options):
+        messages = query(prompt=render_transcript(request), options=options)
+        while True:
+            try:
+                message = await anext(messages)
+            except StopAsyncIteration:
+                break
+            except ProviderError:
+                raise
+            except Exception as exc:
+                # The CLI says why it stopped in words: a limit or a lost sign-in lets the
+                # next account or card take over (EVE-100).
+                raise _failure(str(exc)) from exc
             kind = type(message).__name__
             if kind == "StreamEvent":
                 event = getattr(message, "event", {}) or {}
@@ -120,12 +156,15 @@ class ClaudeCodeProvider(Provider):
                     streamed = True
                     yield TextDelta(str(delta.get("text", "")))
             elif kind == "AssistantMessage":
+                error = getattr(message, "error", None)
+                if error:
+                    raise _failure(str(error), _SDK_ERRORS.get(str(error), "other"))
                 for block in getattr(message, "content", []) or []:
                     if type(block).__name__ == "TextBlock":
                         fallback.append(str(getattr(block, "text", "")))
             elif kind == "ResultMessage":
                 if getattr(message, "is_error", False):
-                    raise ProviderError("Claude Code returned an error", provider=self.id)
+                    raise _failure(str(getattr(message, "result", "") or ""))
                 raw = getattr(message, "usage", None) or {}
                 usage = Usage(
                     input_tokens=int(raw.get("input_tokens") or 0)

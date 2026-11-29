@@ -75,6 +75,7 @@ class ProjectOut(BaseModel):
     provider: str | None
     model: str | None
     tool_mode: str | None
+    effort: str | None = None
     memory_only: bool
     source_kind: str
     source_access: str
@@ -111,6 +112,8 @@ class ProjectPatch(BaseModel):
     provider: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     tool_mode: str | None = Field(default=None, max_length=16)
+    #: Effort of the project's own card; ``null`` runs the card's own (EVE-100).
+    effort: str | None = Field(default=None, max_length=8)
     memory_only: bool | None = None
     source_kind: str | None = Field(default=None, max_length=16)
     source_access: str | None = Field(default=None, max_length=16)

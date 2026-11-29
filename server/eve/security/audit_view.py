@@ -54,6 +54,7 @@ _HEADS: dict[str, Category] = {
     "mcp": "settings",
     "channel": "settings",
     "webhook": "settings",
+    "models": "settings",
 }
 DEFAULT_CATEGORY: Category = "data"
 
@@ -87,7 +88,8 @@ def _category_filter(wanted: Category) -> ColumnElement[bool]:
 
 #: Events that matter for security (Trung 28/11): sign-ins, the account and its keys, data
 #: leaving or entering Eve, data edited, and new ways into Eve (channels, webhooks, MCP,
-#: tool levels, plugins, approved self-improvements).
+#: tool levels, plugins, approved self-improvements), and the AI keys and addresses of the
+#: Models page (EVE-100).
 IMPORTANT_ACTIONS: frozenset[str] = frozenset(
     {
         "auth.login",
@@ -122,6 +124,11 @@ IMPORTANT_ACTIONS: frozenset[str] = frozenset(
         "project.document_edit",
         "project.instructions",
         "chat.truncate",
+        "models.connect",
+        "models.key_change",
+        "models.disconnect",
+        "models.endpoint",
+        "models.notice_ack",
         "mcp.server_add",
         "mcp.server_update",
         "mcp.oauth",

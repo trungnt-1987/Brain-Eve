@@ -40,8 +40,14 @@ class FakeProvider(Provider):
         tool: ToolCall | None = None,
         context_window: int = 100_000,
         timeout: float = 5.0,
+        kind: str = "other",
+        name: str | None = None,
     ) -> None:
         super().__init__(default_model="fake-1", context_window=context_window, timeout=timeout)
+        if name:
+            self.id = name
+        #: Kind of the failure when ``fail`` is set (``limit`` lets the next card take over).
+        self.kind = kind
         self.chunks = list(chunks)
         self.usage = usage
         self.delay = delay
@@ -56,7 +62,7 @@ class FakeProvider(Provider):
                 await asyncio.sleep(self.delay)
             yield TextDelta(chunk)
         if self.fail:
-            raise ProviderError("fake failure")
+            raise ProviderError("fake failure", kind=self.kind)
         first_round = not any(m.role is Role.TOOL for m in request.messages)
         if self.tool and request.tools and first_round:
             yield ToolCallEvent(self.tool)

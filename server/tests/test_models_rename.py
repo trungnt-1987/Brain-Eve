@@ -40,7 +40,8 @@ def test_brain_columns_are_renamed_and_back(tmp_path: Path) -> None:
     )
     con.commit()
     con.close()
-    migrate.upgrade(_url(db))
+    # Stop at 0015: 0016 lets a chat with no model follow the order of use (ADR 0014).
+    migrate.upgrade(_url(db), "0015_provider_names")
     for table in ("conversations", "chat_messages", "projects", "scheduled_jobs", "learning_runs"):
         assert "provider" in _columns(db, table), table
         assert "engine" not in _columns(db, table), table

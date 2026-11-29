@@ -30,6 +30,7 @@ from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.mcp.routes import router as mcp_router
+from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
@@ -59,10 +60,13 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.start_all()
         # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
+        # Automatic background model: MAIN picks a light and a middle model (EVE-100).
+        picks = asyncio.create_task(core.models.auto_loop(), name="eve-models-auto")
         yield
-        sweeper.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await sweeper
+        for task in (sweeper, picks):
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await core.brains.shutdown()
         core.db.dispose()
 
@@ -101,6 +105,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(brains_router)
     app.include_router(brain_router)
+    app.include_router(models_router)
     app.include_router(chat_router)
     app.include_router(mcp_router)
     app.include_router(learning_router)

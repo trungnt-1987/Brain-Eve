@@ -51,6 +51,7 @@ from eve.learning.safety import screen
 from eve.projects import knowledge
 from eve.projects.extract import ExtractError, check_magic, file_type, run_extraction
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
+from eve.providers.base import EFFORT_LEVELS
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.projects")
@@ -148,6 +149,8 @@ class ProjectView:
     provider: str | None
     model: str | None
     tool_mode: str | None
+    #: Effort of the project's own card (EVE-100); None runs the card's own.
+    effort: str | None
     memory_only: bool
     source_kind: str
     source_access: str
@@ -236,6 +239,7 @@ def _view(row: Project, chats: int = 0, documents: int = 0) -> ProjectView:
         provider=row.provider,
         model=row.model,
         tool_mode=row.tool_mode,
+        effort=row.effort,
         memory_only=row.memory_only,
         source_kind=row.source_kind,
         source_access=row.source_access,
@@ -431,6 +435,8 @@ class ProjectService:
         self._check_look(changes.get("icon"), changes.get("color"))
         if "tool_mode" in changes and changes["tool_mode"] not in (None, *TOOL_MODES):
             raise InvalidProjectError("unknown tool mode")
+        if "effort" in changes and changes["effort"] not in (None, *EFFORT_LEVELS):
+            raise InvalidProjectError("unknown Effort level")
         provider = changes.get("provider")
         if provider and self.provider_check is not None:
             self.provider_check(provider)
@@ -465,11 +471,14 @@ class ProjectService:
             if "provider" in changes:
                 if (provider or None) != row.provider:
                     row.model = None
+                    row.effort = None
                 row.provider = provider or None
             if "model" in changes:
                 row.model = (changes["model"] or None) and str(changes["model"])[:128]
             if "tool_mode" in changes:
                 row.tool_mode = changes["tool_mode"]
+            if "effort" in changes and row.provider:
+                row.effort = changes["effort"]
             row.updated_at = self._clock()
             session.flush()
             chats, docs = self._counts(session, [row.id])

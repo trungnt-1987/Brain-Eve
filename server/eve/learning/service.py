@@ -39,6 +39,7 @@ from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
+from eve.providers.routing import Step
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.learning")
@@ -867,6 +868,36 @@ class LearningService:
             self._abort_run(run_id)
             raise
 
+    def _learning_steps(self, conv: Conversation) -> list[Step]:
+        """Where a chat is learned from: ``EVE_LEARNING_PROVIDER``, else the card that
+        answered the chat last (its pin, else MAIN). Only that card's accounts are tried: the
+        transcript never goes to another provider (risk R52). On Automatic it runs the light
+        pick of that card."""
+        provider_id = self._settings.learning_provider or conv.provider or self._last_card(conv)
+        provider_id = provider_id or self.registry.main()
+        if not provider_id:
+            return []
+        model = conv.model if provider_id == conv.provider else None
+        if model is None and not self._settings.learning_provider:
+            doc = self.registry.models.doc()
+            picks = doc.picks.get(provider_id)
+            if doc.background.auto and picks is not None and picks.light:
+                model = picks.light
+        return self.registry.single(provider_id, model=model, effort="off")
+
+    def _last_card(self, conv: Conversation) -> str | None:
+        with self._db.session() as session:
+            return session.scalar(
+                select(ChatMessage.provider)
+                .where(
+                    ChatMessage.conversation_id == conv.id,
+                    ChatMessage.role == "assistant",
+                    ChatMessage.provider.is_not(None),
+                )
+                .order_by(ChatMessage.id.desc())
+                .limit(1)
+            )
+
     async def _run(
         self,
         conversation_id: str,
@@ -878,19 +909,19 @@ class LearningService:
         *,
         preview: bool = False,
     ) -> RunResult | PreviewResult:
-        provider_id = self._settings.learning_provider or conv.provider
         prefs = await asyncio.to_thread(self.prefs)
         try:
-            provider = await asyncio.to_thread(self.registry.get, provider_id)
+            steps = await asyncio.to_thread(self._learning_steps, conv)
             system, user = extract.build_prompt(transcript, prefs.max_per_run)
-            completion = await provider.complete(
+            completion, used = await self.registry.complete(
                 ProviderRequest(
                     messages=[Message(Role.USER, user)],
                     system=system,
-                    model=conv.model if provider_id == conv.provider else None,
                     max_tokens=extract.EXTRACT_MAX_TOKENS,
-                )
+                ),
+                steps,
             )
+            provider_id = used.provider
         except EveError as exc:
             await asyncio.to_thread(self._finish_run, run_id, "error", 0, 0, exc.code)
             logger.warning(

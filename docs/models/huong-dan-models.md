@@ -7,15 +7,24 @@ Từ 29/11/2026 "Engine" đổi thành "Models" (ADR 0014): khoá `engine.*` th�
 `EVE_ENGINE_*` thành `EVE_MODELS_*`, đường API `/api/engines` thành `/api/models`. Khoá đã lưu được
 đổi tên tự động khi nâng cấp; tên biến cũ trong `.env` vẫn đọc được, máy chủ ghi cảnh báo để đổi.
 
+Từ EVE-100 trang **Models** (mục Hệ thống) là nơi chính để thêm khoá, xếp thứ tự dùng (MAIN và
+dự phòng) và chọn model nền. `.env` chỉ cho giá trị mặc định ban đầu; `eve secret set` bên dưới vẫn
+dùng được để cứu hộ: khoá đặt bằng lệnh hiện thành tài khoản đầu tiên của thẻ.
+
 ## 1. Đặt khoá API (lưu mã hoá, không nằm trong `.env`)
 
-| Nhà cung cấp | Tên bí mật | Lấy khoá ở đâu |
+| Nhà cung cấp | Tên bí mật (tài khoản đầu tiên) | Lấy khoá ở đâu |
 |---|---|---|
 | Anthropic API | `models.anthropic.api_key` | Claude Console → API Keys |
-| Claude Code | `models.claude_code.oauth_token` (hoặc dùng khoá Anthropic ở trên) | `claude setup-token` trên máy có Claude Code |
+| Claude Code | `models.claude_code.oauth_token` (từ EVE-100 không còn mượn khoá Anthropic) | `claude setup-token` trên máy có Claude Code |
 | OpenAI | `models.openai.api_key` | platform.openai.com → API keys |
 | OpenRouter | `models.openrouter.api_key` | openrouter.ai → Keys |
 | Google Gemini | `models.gemini.api_key` | Google AI Studio → Get API key |
+| Groq | `models.groq.api_key` | console.groq.com → API Keys |
+| DeepSeek | `models.deepseek.api_key` (dữ liệu xử lý tại Trung Quốc) | platform.deepseek.com → API keys |
+
+Tài khoản thứ hai trở đi do trang Models đặt tên `models.<thẻ>.key.<mã>` (Claude Code:
+`models.claude_code.token.<mã>`); không đặt các tên này bằng tay.
 
 ```bash
 docker compose exec eve-server eve secret set models.anthropic.api_key   # dán khoá, không hiện ra màn hình

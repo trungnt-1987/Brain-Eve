@@ -35,6 +35,8 @@ class Project(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
     provider: Mapped[str | None] = mapped_column(String(32), default=None)
     model: Mapped[str | None] = mapped_column(String(128), default=None)
+    #: Effort of the project's own card (EVE-100); None runs the card's own.
+    effort: Mapped[str | None] = mapped_column(String(8), default=None)
     tool_mode: Mapped[str | None] = mapped_column(String(16), default=None)
     # Round 5, W1: only the project's own memory, not the Brain's.
     memory_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

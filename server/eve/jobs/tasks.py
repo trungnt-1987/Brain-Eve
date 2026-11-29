@@ -207,12 +207,9 @@ class CardTasks:
     def delegate(self, card_id: str, *, at_due: bool, actor: str | None) -> CardView:
         """Hand the card to Eve: she runs once, now or at the due time, and reports back."""
         registry = self.jobs.providers
-        try:
-            if registry is None:
-                raise EveError("providers are not available")
-            registry.get(None)  # the default provider, which Eve's card work uses
-        except EveError as exc:
-            raise NoProviderError("no AI provider is set up yet") from exc
+        if registry is None or not registry.background("mid"):
+            # Card work runs on the background chain: at least one card must be connected.
+            raise NoProviderError("no AI provider is set up yet")
         card = self.kanban.get(card_id)
         now = self._clock()
         if at_due:

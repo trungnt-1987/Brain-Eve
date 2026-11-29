@@ -243,7 +243,7 @@ def test_ollama_reports_error() -> None:
 
 def test_ollama_list_models() -> None:
     body = json.dumps({"models": [{"name": "qwen3:4b"}, {"name": "gemma3:4b"}, {}]})
-    names = asyncio.run(ollama(transport(body, {})).list_models())
+    names = [m["id"] for m in asyncio.run(ollama(transport(body, {})).list_models())]
     assert names == ["gemma3:4b", "qwen3:4b"]
 
 

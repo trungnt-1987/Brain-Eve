@@ -19,6 +19,7 @@ import httpx
 from eve.core.errors import ConfigurationError
 from eve.core.log import redact_text
 from eve.providers.base import ProviderError
+from eve.providers.failover import kind_from_status, kind_from_text, retry_after_from
 
 logger = logging.getLogger("eve.providers")
 
@@ -47,7 +48,11 @@ def make_client(timeout: float, transport: httpx.AsyncBaseTransport | None) -> h
 
 
 async def raise_for_status(response: httpx.Response, provider: str) -> None:
-    """Turn an HTTP error into a safe :class:`ProviderError`."""
+    """Turn an HTTP error into a safe :class:`ProviderError` with its kind (EVE-100).
+
+    The body is logged redacted and kept on the error as ``body`` for code that must look at
+    it (DeepSeek's thinking switch); it is never part of the message or the details.
+    """
     if response.status_code < 400:
         return
     body = (await response.aread())[:2000].decode("utf-8", "replace")
@@ -55,13 +60,29 @@ async def raise_for_status(response: httpx.Response, provider: str) -> None:
         "provider http error",
         extra={"provider": provider, "status": response.status_code, "body": redact_text(body)},
     )
+    status = response.status_code
+    kind = kind_from_status(status)
+    if kind in {"request", "other"} and kind_from_text(body) == "limit":
+        kind = "limit"  # some gateways answer 400/402 for an empty balance
     reason = {
         401: "the API key was rejected",
+        402: "the account has no credit left",
         403: "the API key is not allowed to use this model",
         404: "the model or endpoint was not found",
         429: "the provider rate limit was reached; try again later",
-    }.get(response.status_code, f"the provider returned HTTP {response.status_code}")
-    raise ProviderError(reason, provider=provider, status=response.status_code)
+        529: "the provider is overloaded; try again later",
+    }.get(status, f"the provider returned HTTP {status}")
+    header = response.headers.get("retry-after")
+    retry = None
+    if header:
+        try:
+            retry = max(1.0, float(header))
+        except ValueError:
+            retry = None
+    retry = retry or retry_after_from(body)
+    error = ProviderError(reason, provider=provider, status=status, kind=kind, retry_after=retry)
+    error.body = body
+    raise error
 
 
 async def sse_json(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:

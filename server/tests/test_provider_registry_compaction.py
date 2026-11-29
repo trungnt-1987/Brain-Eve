@@ -30,7 +30,18 @@ from tests.fakes import FakeProvider
 def test_nothing_configured(state: AppState) -> None:
     registry = state.chat.registry
     infos = {i.id: i for i in registry.available()}
-    assert list(infos) == ["anthropic", "claude_code", "openai", "openrouter", "gemini", "ollama"]
+    assert list(infos) == [
+        "claude_code",
+        "anthropic",
+        "openai",
+        "openrouter",
+        "gemini",
+        "groq",
+        "deepseek",
+        "ollama",
+        "openai_compat",
+        "anthropic_compat",
+    ]
     assert not any(i.configured for i in infos.values())
     assert infos["ollama"].offline
     assert not infos["claude_code"].supports_tools
@@ -48,9 +59,9 @@ def test_builds_each_provider(state: AppState) -> None:
     assert isinstance(registry.get("openai"), OpenAIProvider)
     assert isinstance(registry.get("openrouter"), OpenRouterProvider)
     assert isinstance(registry.get("gemini"), GeminiProvider)
-    code = registry.get("claude_code")
-    assert isinstance(code, ClaudeCodeProvider)
-    assert code._env == {"ANTHROPIC_API_KEY": "value-123"}
+    # Claude Code no longer borrows the Anthropic key: it needs its own sign-in (EVE-100).
+    with pytest.raises(ProviderUnavailableError):
+        registry.get("claude_code")
     state.secrets.set(CLAUDE_CODE_TOKEN, "oauth-1")
     code = registry.get("claude_code")
     assert isinstance(code, ClaudeCodeProvider)

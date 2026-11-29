@@ -17,6 +17,8 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+import httpx
+
 from eve.core.errors import EveError
 from eve.providers.tokens import estimate_messages_tokens, estimate_tokens
 
@@ -56,6 +58,9 @@ class Message:
     tool_calls: tuple[ToolCall, ...] = ()
     tool_call_id: str | None = None
     name: str | None = None
+    #: The model's own reasoning for this turn, sent back only where the API asks for it
+    #: (DeepSeek in thinking mode wants it on assistant messages that called tools).
+    reasoning: str | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,15 @@ class ToolCallEvent:
 
 
 @dataclass(frozen=True)
+class ReasoningEvent:
+    """The model's reasoning for this round, once, before :class:`Done`. Never shown or stored:
+    the chat only hands it back to the same provider inside the same turn."""
+
+    text: str
+    type: str = "reasoning"
+
+
+@dataclass(frozen=True)
 class UsageEvent:
     """Provider-reported usage (may arrive more than once; the last one wins)."""
 
@@ -120,7 +134,7 @@ class Done:
     type: str = "done"
 
 
-ProviderEvent = TextDelta | ToolCallEvent | UsageEvent | Done
+ProviderEvent = TextDelta | ToolCallEvent | ReasoningEvent | UsageEvent | Done
 
 
 @dataclass(frozen=True)
@@ -139,6 +153,9 @@ class ProviderInfo:
     models: tuple[str, ...] = ()
     #: Whether the provider takes a thinking level (the Effort slider under the chat box).
     effort: bool = False
+    #: ``api`` (keys), ``plan`` (a subscription token), ``local`` (an address) or ``gateway``
+    #: (an address and maybe a key), as on the Models page (EVE-100).
+    kind: str = "api"
 
 
 @dataclass(frozen=True)
@@ -152,11 +169,36 @@ class Completion:
     model: str
 
 
+#: What went wrong with a provider, for switching to the next card (EVE-100):
+#: ``limit`` (quota or rate limit), ``auth`` (key or token refused, no access to the model),
+#: ``down`` (the provider did not answer or is overloaded), ``request`` (the request itself
+#: was refused) and ``other``. Only the first three say anything about the card itself.
+ERROR_KINDS = ("limit", "auth", "down", "model", "request", "other")
+
+
 class ProviderError(EveError):
-    """The provider failed. The message is safe to show; details stay in the log."""
+    """The provider failed. The message is safe to show; details stay in the log.
+
+    ``kind`` is one of :data:`ERROR_KINDS`; ``retry_after`` is the wait in seconds when the
+    provider said how long (``Retry-After``, "try again in 20s").
+    """
 
     status_code = 502
     code = "provider_error"
+    #: The start of the provider's error body, for code that must read it. Never shown.
+    body: str = ""
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        kind: str = "other",
+        retry_after: float | None = None,
+        **details: Any,
+    ) -> None:
+        super().__init__(message, **details)
+        self.kind = kind if kind in ERROR_KINDS else "other"
+        self.retry_after = retry_after
 
 
 class ProviderUnavailableError(EveError):
@@ -255,7 +297,7 @@ class Provider(ABC):
             while True:
                 remaining = deadline - loop.time()
                 if remaining <= 0:
-                    raise ProviderError("the provider took too long to answer")
+                    raise ProviderError("the provider took too long to answer", kind="down")
                 next_task = asyncio.ensure_future(anext(stream))
                 done, _ = await asyncio.wait(
                     {next_task, cancel_task},
@@ -269,7 +311,7 @@ class Provider(ABC):
                     if cancel_task in done:
                         stop_reason = "cancelled"
                         break
-                    raise ProviderError("the provider took too long to answer")
+                    raise ProviderError("the provider took too long to answer", kind="down")
                 try:
                     event = next_task.result()
                 except StopAsyncIteration:
@@ -288,6 +330,10 @@ class Provider(ABC):
                 yield event
         except EveError:
             raise
+        except (httpx.TransportError, OSError, TimeoutError) as exc:
+            raise ProviderError(
+                f"could not reach {self.label}", provider=self.id, kind="down"
+            ) from exc
         except Exception as exc:
             raise ProviderError(f"{self.label} request failed", provider=self.id) from exc
         finally:

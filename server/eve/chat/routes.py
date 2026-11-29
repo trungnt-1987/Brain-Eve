@@ -41,7 +41,6 @@ from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo
-from eve.providers.ollama import OllamaProvider, recommend_hardware
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -73,6 +72,8 @@ class ProviderOut(BaseModel):
     models: list[str]
     #: Whether the Effort slider applies to this provider.
     effort: bool = False
+    #: ``api``, ``plan``, ``local`` or ``gateway`` (EVE-100).
+    kind: str = "api"
 
     @classmethod
     def of(cls, info: ProviderInfo) -> ProviderOut:
@@ -83,20 +84,22 @@ class ProviderOut(BaseModel):
 
 
 class ModelsOut(BaseModel):
-    """All providers plus the default for new chats."""
+    """All providers, MAIN (``default``) and the order of use of the Models page."""
 
     default: str
     providers: list[ProviderOut]
+    #: Connected cards, MAIN first, then the fallbacks (EVE-100).
+    order: list[str] = Field(default_factory=list)
     #: Whether Eve may call tools in a chat at all (``EVE_CHAT_TOOLS_ENABLED``).
     tools_enabled: bool
 
 
 class ConversationOut(BaseModel):
-    """A conversation."""
+    """A conversation. ``provider`` None: the chat follows the Models page order."""
 
     id: str
     title: str
-    provider: str
+    provider: str | None
     model: str | None
     has_summary: bool
     created_at: datetime
@@ -188,60 +191,21 @@ class ConversationPatch(BaseModel):
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
-class RecommendationOut(BaseModel):
-    """Ollama sizing advice."""
-
-    cpu_count: int
-    ram_gb: float | None
-    gpu_vram_gb: float | None
-    tier: str
-    models: list[str]
-    suitable_for: str
-    note: str
-    warnings: list[str]
-
-
 # -- providers ---------------------------------------------------------------------------------
 
 
 @router.get("/api/models")
 def list_providers(state: StateDep, _: SessionDep) -> ModelsOut:
-    """Providers and whether each has its key or URL set."""
-    infos = state.chat.registry.available()
+    """Cards and whether each is connected, MAIN and the order of use. Never a key."""
+    registry = state.chat.registry
+    infos = registry.available()
+    order = registry.order()
     return ModelsOut(
-        default=state.settings.models_default,
+        default=order[0] if order else state.settings.models_default,
         providers=[ProviderOut.of(i) for i in infos],
+        order=order,
         tools_enabled=state.settings.chat_tools_enabled,
     )
-
-
-@router.get("/api/models/ollama/recommendation")
-def ollama_recommendation(
-    _: SessionDep,
-    gpu_vram_gb: Annotated[float | None, Query(ge=0, le=512)] = None,
-    unified_memory: bool = False,
-) -> RecommendationOut:
-    """Which local models fit. Without a GPU size, assumes this machine is CPU-only."""
-    rec = recommend_hardware(gpu_vram_gb=gpu_vram_gb, unified_memory=unified_memory)
-    return RecommendationOut(
-        cpu_count=rec.cpu_count,
-        ram_gb=rec.ram_gb,
-        gpu_vram_gb=rec.gpu_vram_gb,
-        tier=rec.tier.tier,
-        models=list(rec.tier.models),
-        suitable_for=rec.tier.suitable_for,
-        note=rec.tier.note,
-        warnings=list(rec.warnings),
-    )
-
-
-@router.get("/api/models/ollama/models")
-async def ollama_models(state: StateDep, _: SessionDep) -> list[str]:
-    """Models pulled on the configured Ollama host."""
-    provider = await asyncio.to_thread(state.chat.registry.get, "ollama")
-    if not isinstance(provider, OllamaProvider):
-        raise EveError("the ollama provider is overridden")
-    return await provider.list_models()
 
 
 # -- conversations ---------------------------------------------------------------------------
@@ -585,7 +549,8 @@ async def chat_socket(ws: WebSocket) -> None:
         await ws.close(code=WS_POLICY_VIOLATION)
         return
     socket = _Socket(ws, state, token or "", info)
-    await socket.send({"type": "ready", "default_provider": state.settings.models_default})
+    main = await asyncio.to_thread(state.chat.registry.main)
+    await socket.send({"type": "ready", "default_provider": main or state.settings.models_default})
     try:
         while True:
             raw = await ws.receive_text()

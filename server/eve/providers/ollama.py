@@ -3,7 +3,7 @@
 """Ollama provider for offline use (EVE-021) and a hardware recommendation helper.
 
 Ollama has no authentication. Run it on a LAN address that only Eve can reach (firewall it to
-Eve's IP), never on the internet. See ``docs/providers/huong-dan-providers.md``.
+Eve's IP), never on the internet. See ``docs/models/huong-dan-models.md``.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from eve.providers.base import (
     UsageEvent,
     parse_arguments,
 )
+from eve.providers.effort import ollama_think
 from eve.providers.http import make_client, ndjson, raise_for_status
 
 
@@ -39,6 +40,7 @@ class OllamaProvider(Provider):
     id = "ollama"
     label = "Ollama (offline)"
     offline = True
+    supports_effort = True
 
     def __init__(
         self,
@@ -74,6 +76,7 @@ class OllamaProvider(Provider):
             "messages": messages,
             "stream": True,
             "options": {"num_ctx": self.context_window, "num_predict": request.max_tokens},
+            **ollama_think(request.model, request.effort),
         }
         if request.tools:
             body["tools"] = [
@@ -127,13 +130,22 @@ class OllamaProvider(Provider):
             yield UsageEvent(usage)
         yield Done(stop_reason=finish, usage=usage or Usage(), model=str(request.model))
 
-    async def list_models(self) -> list[str]:
-        """Names of models pulled on the Ollama host."""
+    async def list_models(self) -> list[dict[str, str]]:
+        """Models pulled on the Ollama host, with their size."""
         async with make_client(min(self.timeout, 15.0), self._transport) as client:
             response = await client.get(f"{self.base_url}/api/tags")
             await raise_for_status(response, self.id)
             data = response.json()
-        return sorted(str(m.get("name")) for m in data.get("models") or [] if m.get("name"))
+        out: list[dict[str, str]] = []
+        for row in data.get("models") or []:
+            if not row.get("name"):
+                continue
+            details = row.get("details") or {}
+            parts = [str(details.get(k)) for k in ("parameter_size", "quantization_level")]
+            out.append(
+                {"id": str(row["name"]), "description": " ".join(p for p in parts if p != "None")}
+            )
+        return sorted(out, key=lambda m: m["id"])
 
 
 @dataclass(frozen=True)

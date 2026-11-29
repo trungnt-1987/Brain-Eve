@@ -22,7 +22,9 @@ from eve.providers.base import (
     Usage,
     UsageEvent,
 )
+from eve.providers.effort import gemini_thinking
 from eve.providers.http import make_client, raise_for_status, sse_json
+from eve.providers.openai_compat import chat_model
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -54,6 +56,7 @@ class GeminiProvider(Provider):
 
     id = "gemini"
     label = "Google Gemini"
+    supports_effort = True
 
     def __init__(
         self,
@@ -75,6 +78,9 @@ class GeminiProvider(Provider):
             "contents": to_gemini_contents(request),
             "generationConfig": {"maxOutputTokens": request.max_tokens},
         }
+        thinking = gemini_thinking(request.model, request.effort)
+        if thinking is not None:
+            body["generationConfig"]["thinkingConfig"] = thinking
         if request.system:
             body["systemInstruction"] = {"parts": [{"text": request.system}]}
         if request.tools:
@@ -132,3 +138,23 @@ class GeminiProvider(Provider):
         if usage:
             yield UsageEvent(usage)
         yield Done(stop_reason=finish, usage=usage or Usage(), model=str(request.model))
+
+    async def list_models(self) -> list[dict[str, str]]:
+        """Models of this key that can chat (``generateContent``), with Google's description."""
+        async with make_client(min(self.timeout, 20.0), self._transport) as client:
+            response = await client.get(
+                f"{GEMINI_URL}/models",
+                params={"pageSize": 1000},
+                headers={"x-goog-api-key": self._api_key},
+            )
+            await raise_for_status(response, self.id)
+            data = response.json()
+        out: list[dict[str, str]] = []
+        for row in data.get("models") or []:
+            name = str(row.get("name") or "").removeprefix("models/")
+            methods = row.get("supportedGenerationMethods") or []
+            if not name or "generateContent" not in methods or not chat_model(name):
+                continue
+            text = str(row.get("description") or row.get("displayName") or "")
+            out.append({"id": name, "description": " ".join(text.split())[:200]})
+        return out

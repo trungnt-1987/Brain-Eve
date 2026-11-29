@@ -22,7 +22,8 @@ class Conversation(Base):
     #: The owner's id in the core database (no foreign key: another file since ADR 0012).
     user_id: Mapped[int] = mapped_column(Integer, index=True)
     title: Mapped[str] = mapped_column(String(200), default="")
-    provider: Mapped[str] = mapped_column(String(32))
+    #: The card this chat is pinned to; None follows the Models page order (EVE-100).
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     model: Mapped[str | None] = mapped_column(String(128), default=None)
     summary: Mapped[str | None] = mapped_column(Text, default=None)
     summary_through_id: Mapped[int | None] = mapped_column(Integer, default=None)
