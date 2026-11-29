@@ -95,14 +95,16 @@ class BackupService:
             path.unlink(missing_ok=True)
 
     def brain_sources(self) -> list[BrainSource]:
-        """Database and notes folder of every Brain in the core database's list."""
+        """Database and notes folder of every Brain in the core database's list, trash included."""
         from eve.brains.layout import brain_paths
         from eve.brains.registry import BrainRegistry
 
         db = self.core_db or Database(self.settings.resolved_database_url)
         try:
             registry = BrainRegistry(db, AuditLog(db), max_brains=self.settings.max_brains)
-            infos = registry.listing()
+            # Brains in the trash too: they can be restored for 30 days, so a lost disk must
+            # not lose them earlier (EVE-106, Trung 29/11).
+            infos = registry.listing() + registry.trashed()
         finally:
             if self.core_db is None:
                 db.dispose()

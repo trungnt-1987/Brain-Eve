@@ -74,9 +74,9 @@ mức Cao hay Trung bình.
 | L2 | Thấp | Tắt máy chủ khi đang "Sao lưu ngay" để lại tệp `.partial` mãi mãi | Đã sửa: lúc tắt chờ việc đang chạy tối đa 8 giây; lần sao lưu sau (đang giữ khoá) xoá tệp dở |
 | L3 | Thấp | Xoá bớt bản cũ đúng lúc màn hình đọc danh sách thì trả lỗi 500 | Đã sửa: tệp vừa biến mất được bỏ qua. Tải về đúng bản vừa bị xoá thì trả 404 (đã ghi nhật ký) |
 | N1 | Ghi chú | Lấy và xoá mã tải về không nguyên tử | Đã sửa: dùng `pop`, yêu cầu thứ hai nhận 404 |
-| N2 | Ghi chú | Bộ não trong thùng rác (còn khôi phục được 30 ngày) không có trong bản sao lưu mới | Ghi nhận, chờ anh Trung quyết (xem R-M11-B3) |
+| N2 | Ghi chú | Bộ não trong thùng rác (còn khôi phục được 30 ngày) không có trong bản sao lưu mới | Đã sửa theo anh Trung (29/11): bản sao lưu gồm cả bộ não trong thùng rác; xoá hẳn (bằng tay hoặc tự động sau 30 ngày) chờ khi đang có việc sao lưu (409 `backup_busy`, lượt tự động thử lại sau 6 giờ) |
 | N3 | Ghi chú | Các API chung cần ít nhất một Brain đang mở để kiểm tra phiên | Có sẵn từ 2b-1, giống `/api/brains`; giữ nguyên |
 | N4 | Ghi chú | Lần sao lưu lúc tách không ghi tên tệp vào nhật ký | Hiển thị, không ảnh hưởng an toàn |
 
-- **R-M11-B3 (mở):** bộ não đã chuyển vào thùng rác chỉ còn trong các bản sao lưu cũ (giữ 14 bản
-  tại máy chủ, 90 ngày trên đám mây), dù trong 30 ngày vẫn khôi phục được từ thùng rác.
+- **R-M11-B3 (đã đóng 29/11):** bộ não trong thùng rác trước đây chỉ còn trong các bản sao lưu cũ;
+  nay mọi bản sao lưu đều có nó cho tới khi bị xoá hẳn.
