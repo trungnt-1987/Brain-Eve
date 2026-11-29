@@ -113,11 +113,11 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
 
 export const CHAT_DEFAULTS: Record<string, Handler> = {
   'GET /api/chat/conversations?archived=true': () => jsonResponse(200, []),
-  'GET /api/engines': () =>
+  'GET /api/models': () =>
     jsonResponse(200, {
       default: 'anthropic',
       tools_enabled: true,
-      engines: [
+      providers: [
         {
           id: 'anthropic',
           label: 'Anthropic API',

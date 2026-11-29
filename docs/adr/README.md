@@ -18,3 +18,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0009](0009-kenh-nhan-tin-va-cloudflare-tunnel.md) | Kênh nhắn tin và Cloudflare Tunnel | Chấp nhận |
 | [0011](0011-giay-phep-mit-va-ten-eve-one.md) | Giấy phép MIT và tên hiển thị "Eve One" | Chấp nhận |
 | [0012](0012-nhieu-brain-tach-biet.md) | Nhiều Brain tách biệt: lưu trữ, khoá, định tuyến | Đề xuất |
+| [0014](0014-doi-engine-thanh-models.md) | Đổi "Engine" thành "Models" | Chấp nhận |

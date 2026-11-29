@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""OpenAI and OpenRouter engines (EVE-020). Both speak the Chat Completions streaming format."""
+"""OpenAI and OpenRouter providers (EVE-020). Both speak the Chat Completions streaming format."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from typing import Any
 
 import httpx
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineEvent,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -24,7 +24,7 @@ from eve.engines.base import (
     UsageEvent,
     parse_arguments,
 )
-from eve.engines.http import make_client, raise_for_status, sse_json
+from eve.providers.http import make_client, raise_for_status, sse_json
 
 
 def to_openai_messages(messages: Sequence[Message], system: str | None) -> list[dict[str, Any]]:
@@ -52,7 +52,7 @@ def to_openai_messages(messages: Sequence[Message], system: str | None) -> list[
     return out
 
 
-class OpenAICompatibleEngine(Engine):
+class OpenAICompatibleProvider(Provider):
     """Chat Completions over SSE. Subclasses set the id, label, base URL and extra headers."""
 
     base_url = "https://api.openai.com/v1"
@@ -78,7 +78,7 @@ class OpenAICompatibleEngine(Engine):
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}"}
 
-    def _body(self, request: EngineRequest) -> dict[str, Any]:
+    def _body(self, request: ProviderRequest) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": request.model,
             "messages": to_openai_messages(request.messages, request.system),
@@ -100,7 +100,7 @@ class OpenAICompatibleEngine(Engine):
             ]
         return body
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         pending: dict[int, dict[str, str]] = {}
         finish = "end_turn"
         usage: Usage | None = None
@@ -155,14 +155,14 @@ def _finish(reason: str) -> str:
     )
 
 
-class OpenAIEngine(OpenAICompatibleEngine):
+class OpenAIProvider(OpenAICompatibleProvider):
     """OpenAI API."""
 
     id = "openai"
     label = "OpenAI"
 
 
-class OpenRouterEngine(OpenAICompatibleEngine):
+class OpenRouterProvider(OpenAICompatibleProvider):
     """OpenRouter: one key, many models."""
 
     id = "openrouter"

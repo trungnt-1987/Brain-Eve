@@ -3,7 +3,7 @@
 """Chat logic: conversations, history, full-text search and streaming replies.
 
 Message content is never written to the application log (privacy, ISO 27001 A.8.11/A.8.15);
-only ids, engine names and token counts are.
+only ids, provider names and token counts are.
 """
 
 from __future__ import annotations
@@ -26,12 +26,16 @@ from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
-from eve.engines import compaction
-from eve.engines.base import (
+from eve.mcp.hub import McpHub
+from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
+from eve.projects.models import Project
+from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
+from eve.providers import compaction
+from eve.providers.base import (
     CancelToken,
     Done,
-    EngineRequest,
     Message,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -39,11 +43,7 @@ from eve.engines.base import (
     ToolSpec,
     Usage,
 )
-from eve.engines.registry import SPECS, EngineRegistry
-from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
-from eve.projects.models import Project
-from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
+from eve.providers.registry import SPECS, ProviderRegistry
 from eve.security.audit import AuditLog
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ MARK_START = "\x02"
 MARK_END = "\x03"
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 TITLE_CHARS = 60
-#: Share of the engine's context window for project knowledge (~3 characters per token).
+#: Share of the provider's context window for project knowledge (~3 characters per token).
 PROJECT_KNOWLEDGE_SHARE = 0.25
 PROJECT_KNOWLEDGE_MAX = 16_000
 PROJECT_KNOWLEDGE_MIN = 3_000
@@ -96,7 +96,7 @@ class ConversationView:
 
     id: str
     title: str
-    engine: str
+    provider: str
     model: str | None
     has_summary: bool
     created_at: datetime
@@ -114,7 +114,7 @@ class MessageView:
     id: int
     role: str
     content: str
-    engine: str | None
+    provider: str | None
     model: str | None
     input_tokens: int
     output_tokens: int
@@ -141,7 +141,7 @@ def _conv_view(c: Conversation) -> ConversationView:
     return ConversationView(
         id=c.id,
         title=c.title,
-        engine=c.engine,
+        provider=c.provider,
         model=c.model,
         has_summary=bool(c.summary),
         created_at=c.created_at,
@@ -158,7 +158,7 @@ def _msg_view(m: ChatMessage) -> MessageView:
         id=m.id,
         role=m.role,
         content=m.content,
-        engine=m.engine,
+        provider=m.provider,
         model=m.model,
         input_tokens=m.input_tokens,
         output_tokens=m.output_tokens,
@@ -196,7 +196,7 @@ class ChatService:
     def __init__(
         self,
         db: Database,
-        registry: EngineRegistry,
+        registry: ProviderRegistry,
         settings: Settings,
         audit: AuditLog,
         context_hook: ContextHook | None = None,
@@ -214,13 +214,13 @@ class ChatService:
 
     # -- conversations -----------------------------------------------------------------------
 
-    def _check_engine(self, engine: str) -> None:
-        if engine not in SPECS and engine not in {e.id for e in self.registry.available()}:
-            raise InvalidChatError(f"unknown engine {engine!r}")
+    def _check_provider(self, provider: str) -> None:
+        if provider not in SPECS and provider not in {e.id for e in self.registry.available()}:
+            raise InvalidChatError(f"unknown provider {provider!r}")
 
-    def check_engine(self, engine: str) -> None:
-        """Raise :class:`InvalidChatError` for an engine id Eve does not know."""
-        self._check_engine(engine)
+    def check_provider(self, provider: str) -> None:
+        """Raise :class:`InvalidChatError` for a provider id Eve does not know."""
+        self._check_provider(provider)
 
     def _owned(self, session: Session, user_id: int, conversation_id: str) -> Conversation:
         conv = session.get(Conversation, conversation_id)
@@ -245,7 +245,7 @@ class ChatService:
         self,
         user_id: int,
         *,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         title: str = "",
         project_id: str | None = None,
@@ -254,15 +254,15 @@ class ChatService:
         with self._db.session() as session:
             if project_id:
                 project = self._project(session, user_id, project_id)
-                if engine is None and project.engine:
-                    engine, model = project.engine, model or project.model
-            engine = engine or self._settings.engine_default
-            self._check_engine(engine)
+                if provider is None and project.provider:
+                    provider, model = project.provider, model or project.model
+            provider = provider or self._settings.models_default
+            self._check_provider(provider)
             conv = Conversation(
                 id=uuid.uuid4().hex,
                 user_id=user_id,
                 title=title[:200],
-                engine=engine,
+                provider=provider,
                 model=model,
                 project_id=project_id or None,
             )
@@ -330,18 +330,18 @@ class ChatService:
         conversation_id: str,
         *,
         title: str | None = None,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         project_id: str | None = _UNSET,
         pinned: bool | None = None,
         archived: bool | None = None,
         unread: bool | None = None,
     ) -> ConversationView:
-        """Rename, pin, archive, mark read or unread, switch engine/model, or move into a
+        """Rename, pin, archive, mark read or unread, switch provider/model, or move into a
         project (``project_id``) or out of one (``None``). An empty ``model`` string resets to
         the default. None of these changes the chat's place in time (``updated_at``)."""
-        if engine is not None:
-            self._check_engine(engine)
+        if provider is not None:
+            self._check_provider(provider)
         with self._db.session() as session:
             conv = self._owned(session, user_id, conversation_id)
             if project_id is not _UNSET and project_id != conv.project_id:
@@ -356,8 +356,8 @@ class ChatService:
                 )
             if title is not None:
                 conv.title = title.strip()[:200]
-            if engine is not None and engine != conv.engine:
-                conv.engine = engine
+            if provider is not None and provider != conv.provider:
+                conv.provider = provider
                 conv.model = None
             if model is not None:
                 conv.model = model or None
@@ -477,7 +477,7 @@ class ChatService:
         user_id: int,
         conversation_id: str | None,
         content: str,
-        engine: str | None,
+        provider: str | None,
         model: str | None,
         project_id: str | None = None,
         replace_from: int | None = None,
@@ -496,24 +496,24 @@ class ChatService:
                 conv = self._owned(session, user_id, conversation_id)
                 if replace_from is not None:
                     removed = self._truncate(session, conv, replace_from)
-                if engine and engine != conv.engine:
-                    self._check_engine(engine)
-                    conv.engine = engine
+                if provider and provider != conv.provider:
+                    self._check_provider(provider)
+                    conv.provider = provider
                     conv.model = None
                 if model is not None:
                     conv.model = model or None
             else:
                 if project_id:
                     project = self._project(session, user_id, project_id)
-                    if not engine and project.engine:
-                        engine, model = project.engine, model or project.model
-                chosen = engine or self._settings.engine_default
-                self._check_engine(chosen)
+                    if not provider and project.provider:
+                        provider, model = project.provider, model or project.model
+                chosen = provider or self._settings.models_default
+                self._check_provider(chosen)
                 conv = Conversation(
                     id=uuid.uuid4().hex,
                     user_id=user_id,
                     title="",
-                    engine=chosen,
+                    provider=chosen,
                     model=model,
                     project_id=project_id or None,
                 )
@@ -717,7 +717,7 @@ class ChatService:
         content: str,
         *,
         conversation_id: str | None = None,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         cancel: CancelToken | None = None,
         actor: str | None = None,
@@ -753,7 +753,7 @@ class ChatService:
             user_id,
             conversation_id,
             content,
-            engine,
+            provider,
             model,
             project_id,
             replace_from,
@@ -767,15 +767,15 @@ class ChatService:
             "conversation_id": conv.id,
             "title": conv.title,
             "user_message_id": user_message_id,
-            "engine": conv.engine,
+            "provider": conv.provider,
             "model": conv.model,
             "project_id": conv.project_id,
         }
         parts: list[str] = []
         meta: dict[str, Any] = {}
-        engine_obj = None
+        provider_obj = None
         try:
-            engine_obj = await asyncio.to_thread(self.registry.get, conv.engine)
+            provider_obj = await asyncio.to_thread(self.registry.get, conv.provider)
             system = self._settings.chat_system_prompt
             project = None
             if conv.project_id and self.projects is not None:
@@ -784,7 +784,7 @@ class ChatService:
                         PROJECT_KNOWLEDGE_MAX,
                         max(
                             PROJECT_KNOWLEDGE_MIN,
-                            engine_obj.context_window * 3 * PROJECT_KNOWLEDGE_SHARE,
+                            provider_obj.context_window * 3 * PROJECT_KNOWLEDGE_SHARE,
                         ),
                     )
                 )
@@ -825,7 +825,7 @@ class ChatService:
             summary = conv.summary
             messages = [m for _, m in history]
             budget = compaction.make_budget(
-                engine_obj.context_window,
+                provider_obj.context_window,
                 self._settings.chat_max_output_tokens,
                 self._settings.chat_context_budget_tokens,
                 self._settings.chat_compaction_ratio,
@@ -834,7 +834,7 @@ class ChatService:
                 split = compaction.split_recent(messages, budget)
                 if split > 0:
                     yield {"type": "compacting"}
-                    summary = await compaction.summarize(engine_obj, summary, messages[:split])
+                    summary = await compaction.summarize(provider_obj, summary, messages[:split])
                     await asyncio.to_thread(
                         self._save_summary, conv.id, summary, history[split - 1][0]
                     )
@@ -854,11 +854,11 @@ class ChatService:
                 mode = Mode.OFF
             tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
-                if self.hub is not None and engine_obj.supports_tools and mode is not Mode.OFF
+                if self.hub is not None and provider_obj.supports_tools and mode is not Mode.OFF
                 else ()
             )
             memory_tool = (
-                project is not None and engine_obj.supports_tools and allowed(Level.SAFE, mode)
+                project is not None and provider_obj.supports_tools and allowed(Level.SAFE, mode)
             )
             if memory_tool:
                 tools = (
@@ -872,7 +872,7 @@ class ChatService:
             done: Done | None = None
             max_rounds = self._settings.tool_max_rounds
             for round_no in range(max_rounds + 1):
-                request = EngineRequest(
+                request = ProviderRequest(
                     messages=convo,
                     system=system,
                     model=conv.model,
@@ -885,7 +885,7 @@ class ChatService:
                 if round_no > 0 and parts and not parts[-1].endswith("\n"):
                     parts.append("\n\n")
                     yield {"type": "delta", "text": "\n\n"}
-                async for event in engine_obj.run(request, cancel):
+                async for event in provider_obj.run(request, cancel):
                     if isinstance(event, TextDelta):
                         parts.append(event.text)
                         round_text.append(event.text)
@@ -900,7 +900,7 @@ class ChatService:
                 if done is None or done.stop_reason == "cancelled" or not calls:
                     break
                 if not tools:
-                    for call in calls:  # engine asked for tools we did not offer
+                    for call in calls:  # provider asked for tools we did not offer
                         yield {"type": "tool_call", "id": call.id, "name": call.name}
                     break
                 convo.append(Message(Role.ASSISTANT, "".join(round_text), tool_calls=tuple(calls)))
@@ -964,15 +964,15 @@ class ChatService:
                 if cancel.cancelled:
                     done = Done("cancelled", done.usage, done.model)
                     break
-            if done is None:  # Engine.run always ends with Done
-                raise RuntimeError("engine stream ended without Done")
+            if done is None:  # Provider.run always ends with Done
+                raise RuntimeError("provider stream ended without Done")
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
             message = ChatMessage(
                 conversation_id=conv.id,
                 role="assistant",
                 content="".join(parts),
-                engine=engine_obj.id,
+                provider=provider_obj.id,
                 model=done.model,
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
@@ -987,7 +987,7 @@ class ChatService:
                 "chat reply",
                 extra={
                     "conversation": conv.id,
-                    "engine": engine_obj.id,
+                    "provider": provider_obj.id,
                     "model": done.model,
                     "input_tokens": usage.input_tokens,
                     "output_tokens": usage.output_tokens,
@@ -1012,7 +1012,7 @@ class ChatService:
                 conversation_id=conv.id,
                 role="assistant",
                 content="".join(parts),
-                engine=engine_obj.id if engine_obj else conv.engine,
+                provider=provider_obj.id if provider_obj else conv.provider,
                 model=conv.model,
                 status="error",
                 # The code lets the page say why, also after a reload; it holds no message text.
@@ -1020,10 +1020,10 @@ class ChatService:
             )
             await asyncio.to_thread(self._finish_turn, conv.id, failed)
             self._audit.record(
-                "chat.engine_error",
+                "chat.provider_error",
                 "failure",
                 actor=actor,
-                target=conv.engine,
+                target=conv.provider,
                 details={"code": exc.code, "conversation": conv.id},
             )
             yield {"type": "error", "code": exc.code, "message": exc.message}

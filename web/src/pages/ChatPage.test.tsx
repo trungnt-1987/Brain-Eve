@@ -23,7 +23,7 @@ const PROJECT = {
   archived: false,
   deleted_at: null,
   purge_at: null,
-  engine: null,
+  provider: null,
   model: null,
   tool_mode: null,
   memory_only: false,
@@ -39,7 +39,7 @@ const PROJECT = {
 const CONV = {
   id: 'c1',
   title: 'Kế hoạch backup',
-  engine: 'anthropic',
+  provider: 'anthropic',
   model: null,
   has_summary: false,
   created_at: '2026-11-18T00:00:00Z',
@@ -51,7 +51,7 @@ function message(id: number, role: 'user' | 'assistant', content: string, status
     id,
     role,
     content,
-    engine: role === 'assistant' ? 'anthropic' : null,
+    provider: role === 'assistant' ? 'anthropic' : null,
     model: role === 'assistant' ? 'claude-opus-5-5' : null,
     input_tokens: 12,
     output_tokens: 3,
@@ -93,7 +93,7 @@ async function connected() {
   const ws = FakeWebSocket.last();
   act(() => ws.open());
   expect(ws.sent[0]).toEqual({ type: 'hello', csrf: 'tok' });
-  act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+  act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
   // Connected is said to screen readers only; the dot shows only while the link is down.
   expect(await screen.findByText('Đã kết nối')).toHaveClass('visually-hidden');
   return ws;
@@ -109,7 +109,7 @@ describe('ChatPage', () => {
     expect(ws.sent[1]).toEqual({
       type: 'send',
       text: 'Xin chào',
-      engine: 'anthropic',
+      provider: 'anthropic',
       tool_mode: 'safe',
       effort: 'medium',
     });
@@ -121,7 +121,7 @@ describe('ChatPage', () => {
         conversation_id: 'c1',
         title: 'Xin chào',
         user_message_id: 1,
-        engine: 'anthropic',
+        provider: 'anthropic',
         model: null,
       });
       ws.emit({ type: 'delta', text: 'Chào ' });
@@ -145,14 +145,14 @@ describe('ChatPage', () => {
     expect(screen.queryByText(/12\+3 tokens/)).not.toBeInTheDocument();
   });
 
-  it('cancels and shows engine errors', async () => {
+  it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
     await user.click(screen.getByRole('button', { name: 'Dừng' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'cancel' });
-    act(() => ws.emit({ type: 'error', code: 'engine_unavailable', message: 'x' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('chưa được cấu hình');
+    act(() => ws.emit({ type: 'error', code: 'provider_unavailable', message: 'x' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('chưa được kết nối');
   });
 
   it('opens history, searches and highlights matches as text', async () => {
@@ -214,7 +214,7 @@ describe('ChatPage', () => {
         conversation_id: 'c1',
         title: 'x',
         user_message_id: 1,
-        engine: 'anthropic',
+        provider: 'anthropic',
         model: null,
       });
       ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
@@ -280,7 +280,7 @@ describe('ChatPage', () => {
       type: 'send',
       text: 'Chào Eve',
       conversation_id: 'c1',
-      engine: 'anthropic',
+      provider: 'anthropic',
       tool_mode: 'safe',
       replace_from: 1,
       effort: 'medium',
@@ -526,7 +526,7 @@ describe('ChatPage', () => {
     );
     const ws = FakeWebSocket.last();
     act(() => ws.open());
-    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
     const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
     expect(within(side).getByRole('heading', { name: 'Ghi chú anh gắn' })).toBeInTheDocument();
@@ -555,7 +555,7 @@ describe('ChatPage', () => {
     );
     const ws = FakeWebSocket.last();
     act(() => ws.open());
-    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Bỏ ghi chú khỏi câu hỏi' }));
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Chào{Enter}');
@@ -710,7 +710,7 @@ describe('ChatPage', () => {
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({
       type: 'send',
-      engine: 'anthropic',
+      provider: 'anthropic',
       model: 'claude-haiku-5-5',
       effort: 'xhigh',
     });
@@ -726,11 +726,11 @@ describe('ChatPage', () => {
   });
   it('hides the tools section when the server turned tool calls in chat off', async () => {
     fetchApi.queue(
-      'GET /api/engines',
+      'GET /api/models',
       jsonResponse(200, {
         default: 'anthropic',
         tools_enabled: false,
-        engines: [
+        providers: [
           {
             id: 'anthropic',
             label: 'Anthropic API',
@@ -788,7 +788,7 @@ describe('ChatPage', () => {
       type: 'send',
       text: 'Lên sitemap',
       project_id: PROJECT.id,
-      engine: 'anthropic',
+      provider: 'anthropic',
       effort: 'medium',
     });
   });

@@ -19,7 +19,7 @@ export interface Project {
   archived: boolean;
   deleted_at: string | null;
   purge_at: string | null;
-  engine: string | null;
+  provider: string | null;
   model: string | null;
   tool_mode: ToolModeSetting | null;
   memory_only: boolean;
@@ -51,7 +51,7 @@ export interface ProjectPatch {
   color?: string;
   pinned?: boolean;
   archived?: boolean;
-  engine?: string | null;
+  provider?: string | null;
   model?: string | null;
   tool_mode?: ToolModeSetting | null;
   memory_only?: boolean;

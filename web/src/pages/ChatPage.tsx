@@ -23,10 +23,10 @@ import {
   type Conversation,
   currentCsrfToken,
   deleteConversation,
-  type EngineInfo,
+  type ProviderInfo,
   getConversation,
   listConversations,
-  listEngines,
+  listProviders,
   listMessages,
   searchMessages,
   type SearchHit,
@@ -93,12 +93,12 @@ export function ChatPage() {
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
   const location = useLocation();
-  const [engines, setEngines] = useState<EngineInfo[]>([]);
-  const [engine, setEngine] = useState('');
-  /** Engine for new chats, from the server (ticked in the model list). */
-  const [defaultEngine, setDefaultEngine] = useState('');
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [provider, setProvider] = useState('');
+  /** Provider for new chats, from the server (ticked in the model list). */
+  const [defaultProvider, setDefaultProvider] = useState('');
   const [toolsEnabled, setToolsEnabled] = useState(false);
-  /** Model picked in the model menu; '' means the engine's default model. */
+  /** Model picked in the model menu; '' means the provider's default model. */
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState<Effort>(savedEffort);
   const [chats, setChats] = useState<Conversation[]>([]);
@@ -246,7 +246,7 @@ export function ChatPage() {
       setChats((rows) => rows.map((c) => (c.id === chat.id ? { ...c, unread: false } : c)));
       void updateConversation(chat.id, { unread: false }).catch(() => undefined);
     }
-    setEngine(chat.engine);
+    setProvider(chat.provider);
     setModel(chat.model ?? '');
     setMessages(await listMessages(chat.id));
   }, []);
@@ -333,13 +333,13 @@ export function ChatPage() {
 
   useEffect(() => {
     let active = true;
-    listEngines()
+    listProviders()
       .then((list) => {
         if (!active) return;
-        setEngines(list.engines);
-        setDefaultEngine(list.default);
+        setProviders(list.providers);
+        setDefaultProvider(list.default);
         setToolsEnabled(list.tools_enabled ?? true);
-        setEngine((current) => current || list.default);
+        setProvider((current) => current || list.default);
       })
       .catch(() => undefined);
     listConversations(scopeRef.current)
@@ -446,20 +446,20 @@ export function ChatPage() {
   function sendText(raw: string, replaceFrom?: number): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
-    const current = engines.find((e) => e.id === engine);
+    const current = providers.find((e) => e.id === provider);
     const shown = currentChat();
     const projectId = activeId ? shown?.project_id : scopeProject?.id;
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
       project_id: activeId ? undefined : (scopeProject?.id ?? undefined),
-      engine: engine || undefined,
+      provider: provider || undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
       model: model && model !== current?.default_model ? model : shown?.model ? '' : undefined,
       // In a project the project's tool setting applies on the server (EVE-096).
       tool_mode: projectId ? undefined : toolMode,
       replace_from: replaceFrom,
-      // Only engines that take a thinking level get one (Claude engines for now).
+      // Only providers that take a thinking level get one (Claude providers for now).
       effort: current?.effort ? effort : undefined,
       note: !activeId && attached ? attached.path : undefined,
     });
@@ -476,7 +476,7 @@ export function ChatPage() {
         id: -sentAt.getTime(),
         role: 'user',
         content: text,
-        engine: null,
+        provider: null,
         model: null,
         input_tokens: 0,
         output_tokens: 0,
@@ -519,10 +519,10 @@ export function ChatPage() {
     else setError(t('chat.actionFailed'));
   }
 
-  /** A project's own engine and model, when it has one, for the next new chat. */
-  function applyProjectEngine(project: Project | undefined) {
-    if (!project?.engine) return;
-    setEngine(project.engine);
+  /** A project's own provider and model, when it has one, for the next new chat. */
+  function applyProjectProvider(project: Project | undefined) {
+    if (!project?.provider) return;
+    setProvider(project.provider);
     setModel(project.model ?? '');
   }
 
@@ -536,7 +536,7 @@ export function ChatPage() {
     }
     void refreshChats();
     void refreshArchived();
-    if (!activeId) applyProjectEngine(known.find((p) => p.id === next));
+    if (!activeId) applyProjectProvider(known.find((p) => p.id === next));
   }
 
   async function addProject(name: string): Promise<boolean> {
@@ -759,7 +759,7 @@ export function ChatPage() {
         }}
         onOpen={(c) => {
           void openChat(c);
-          if (!c) applyProjectEngine(scopeProject ?? undefined);
+          if (!c) applyProjectProvider(scopeProject ?? undefined);
         }}
         onOpenHit={(hit) => void openHit(hit)}
         onAction={rowAction}
@@ -921,7 +921,7 @@ export function ChatPage() {
                 id: 0,
                 role: 'assistant',
                 content: pending.text,
-                engine: engine || null,
+                provider: provider || null,
                 model: null,
                 input_tokens: 0,
                 output_tokens: 0,
@@ -1019,12 +1019,12 @@ export function ChatPage() {
             )}
           </div>
           <ComposerTools
-            engines={engines}
-            defaultEngine={defaultEngine}
-            engine={engine}
+            providers={providers}
+            defaultProvider={defaultProvider}
+            provider={provider}
             model={model}
             onPick={(id, chosen) => {
-              setEngine(id);
+              setProvider(id);
               setModel(chosen);
             }}
             effort={effort}
@@ -1061,7 +1061,7 @@ export function ChatPage() {
         toolMode={toolMode}
         onToolMode={setToolMode}
         toolsEnabled={toolsEnabled}
-        engine={engines.find((e) => e.id === (chat?.engine ?? engine))}
+        provider={providers.find((e) => e.id === (chat?.provider ?? provider))}
         messageCount={messages.filter((m) => m.id > 0).length}
         busy={busy}
         locale={locale}

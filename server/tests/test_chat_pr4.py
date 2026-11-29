@@ -12,12 +12,12 @@ from fastapi.testclient import TestClient
 
 from eve.chat.service import ContextUsed, InvalidChatError
 from eve.core.config import Settings
-from eve.engines.base import ToolCall
 from eve.mcp.types import Level, Tool, ToolContext
+from eve.providers.base import ToolCall
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 from tests.test_chat import WS_URL, fake, owner_id, reply, ws_headers
 
 __all__ = ["fake", "owner_id"]
@@ -26,9 +26,9 @@ __all__ = ["fake", "owner_id"]
 # -- pinned chats ----------------------------------------------------------------------------
 
 
-def test_pinned_chats_come_first(state: AppState, owner_id: int, fake: FakeEngine) -> None:
-    old = state.chat.create(owner_id, engine="fake", title="Cũ")
-    new = state.chat.create(owner_id, engine="fake", title="Mới")
+def test_pinned_chats_come_first(state: AppState, owner_id: int, fake: FakeProvider) -> None:
+    old = state.chat.create(owner_id, provider="fake", title="Cũ")
+    new = state.chat.create(owner_id, provider="fake", title="Mới")
     assert [c.id for c in state.chat.conversations(owner_id)] == [new.id, old.id]
     assert state.chat.update(owner_id, old.id, pinned=True).pinned is True
     assert [c.id for c in state.chat.conversations(owner_id)] == [old.id, new.id]
@@ -64,10 +64,10 @@ def test_pin_over_the_api(client: TestClient, state: AppState, owner_secret: str
 
 
 def test_archived_chats_leave_the_list_and_come_back(
-    state: AppState, owner_id: int, fake: FakeEngine
+    state: AppState, owner_id: int, fake: FakeProvider
 ) -> None:
-    kept = state.chat.create(owner_id, engine="fake", title="Giữ")
-    gone = state.chat.create(owner_id, engine="fake", title="Cất")
+    kept = state.chat.create(owner_id, provider="fake", title="Giữ")
+    gone = state.chat.create(owner_id, provider="fake", title="Cất")
     before = state.chat.get(owner_id, gone.id).updated_at
     assert state.chat.update(owner_id, gone.id, archived=True).archived is True
     assert [c.id for c in state.chat.conversations(owner_id)] == [kept.id]
@@ -80,9 +80,9 @@ def test_archived_chats_leave_the_list_and_come_back(
 
 
 def test_a_finished_answer_marks_the_chat_unread(
-    state: AppState, owner_id: int, fake: FakeEngine
+    state: AppState, owner_id: int, fake: FakeProvider
 ) -> None:
-    started = state.chat.create(owner_id, engine="fake", title="Mới")
+    started = state.chat.create(owner_id, provider="fake", title="Mới")
     assert started.unread is False
     frames = reply(state, owner_id, "Chào Eve", conversation_id=started.id)
     assert frames[-1]["type"] == "done"
@@ -123,8 +123,8 @@ def _ids(state: AppState, owner_id: int, cid: str) -> list[tuple[int, str, str]]
     return [(m.id, m.role, m.content) for m in state.chat.messages(owner_id, cid)]
 
 
-def test_replace_from_rewrites_the_tail(state: AppState, owner_id: int, fake: FakeEngine) -> None:
-    first = reply(state, owner_id, "Câu một", engine="fake")
+def test_replace_from_rewrites_the_tail(state: AppState, owner_id: int, fake: FakeProvider) -> None:
+    first = reply(state, owner_id, "Câu một", provider="fake")
     cid = first[0]["conversation_id"]
     reply(state, owner_id, "Câu hai", conversation_id=cid)
     reply(state, owner_id, "Câu ba", conversation_id=cid)
@@ -156,10 +156,10 @@ def test_replace_from_rewrites_the_tail(state: AppState, owner_id: int, fake: Fa
 
 
 def test_replace_from_must_be_a_question_of_this_chat(
-    state: AppState, owner_id: int, fake: FakeEngine
+    state: AppState, owner_id: int, fake: FakeProvider
 ) -> None:
-    a = reply(state, owner_id, "Chat A", engine="fake")[0]["conversation_id"]
-    b = reply(state, owner_id, "Chat B", engine="fake")[0]["conversation_id"]
+    a = reply(state, owner_id, "Chat A", provider="fake")[0]["conversation_id"]
+    b = reply(state, owner_id, "Chat B", provider="fake")[0]["conversation_id"]
     a_rows = _ids(state, owner_id, a)
     answer_id = a_rows[1][0]
     with pytest.raises(InvalidChatError):
@@ -176,9 +176,9 @@ def test_replace_from_must_be_a_question_of_this_chat(
 
 
 def test_replace_from_drops_a_summary_that_covers_removed_text(
-    state: AppState, owner_id: int, fake: FakeEngine
+    state: AppState, owner_id: int, fake: FakeProvider
 ) -> None:
-    cid = reply(state, owner_id, "Một", engine="fake")[0]["conversation_id"]
+    cid = reply(state, owner_id, "Một", provider="fake")[0]["conversation_id"]
     reply(state, owner_id, "Hai", conversation_id=cid)
     rows = _ids(state, owner_id, cid)
     state.chat._save_summary(cid, "Tóm tắt có câu Hai", rows[3][0])
@@ -189,7 +189,7 @@ def test_replace_from_drops_a_summary_that_covers_removed_text(
 
 
 def test_ws_replace_from(
-    client: TestClient, state: AppState, owner_secret: str, fake: FakeEngine
+    client: TestClient, state: AppState, owner_secret: str, fake: FakeProvider
 ) -> None:
     csrf = login(client, owner_secret)
 
@@ -205,7 +205,7 @@ def test_ws_replace_from(
     with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
         ws.send_json({"type": "hello", "csrf": csrf})
         assert ws.receive_json()["type"] == "ready"
-        start = run(ws, {"type": "send", "text": "Hỏi", "engine": "fake"})[0]
+        start = run(ws, {"type": "send", "text": "Hỏi", "provider": "fake"})[0]
         cid, question = start["conversation_id"], start["user_message_id"]
         again = run(
             ws,
@@ -224,19 +224,21 @@ def test_ws_replace_from(
 # -- what Eve used -----------------------------------------------------------------------------
 
 
-def test_context_items_are_sent_and_kept(state: AppState, owner_id: int, fake: FakeEngine) -> None:
+def test_context_items_are_sent_and_kept(
+    state: AppState, owner_id: int, fake: FakeProvider
+) -> None:
     items = [{"kind": "memory", "path": "memory/me.md", "title": "Về anh", "learned": False}]
     state.chat.context_hook = lambda q, **_: ContextUsed("\n<memory>x</memory>", items)
-    events = reply(state, owner_id, "Chào", engine="fake")
+    events = reply(state, owner_id, "Chào", provider="fake")
     assert {"type": "context", "items": items} in events
     assert "<memory>x</memory>" in str(fake.requests[0].system)
     stored = state.chat.messages(owner_id, events[0]["conversation_id"])[-1]
     assert stored.meta == {"context": items}
 
 
-def test_a_plain_text_hook_still_works(state: AppState, owner_id: int, fake: FakeEngine) -> None:
+def test_a_plain_text_hook_still_works(state: AppState, owner_id: int, fake: FakeProvider) -> None:
     state.chat.context_hook = lambda q, **_: "\n<memory>y</memory>"
-    events = reply(state, owner_id, "Chào", engine="fake")
+    events = reply(state, owner_id, "Chào", provider="fake")
     assert all(e["type"] != "context" for e in events)
     assert state.chat.messages(owner_id, events[0]["conversation_id"])[-1].meta is None
 
@@ -248,9 +250,9 @@ def test_tool_names_are_kept_without_arguments(state: AppState, owner_id: int) -
     state.tooling.hub.register(
         Tool("lookup", "lookup tool", {"type": "object"}, Level.SAFE, "builtin", handler)
     )
-    engine = FakeEngine(tool=ToolCall("t1", "lookup", {"q": "mật khẩu wifi"}))
-    state.chat.registry.override("fake", lambda: engine)
-    events = reply(state, owner_id, "tra", engine="fake")
+    provider = FakeProvider(tool=ToolCall("t1", "lookup", {"q": "mật khẩu wifi"}))
+    state.chat.registry.override("fake", lambda: provider)
+    events = reply(state, owner_id, "tra", provider="fake")
     stored = state.chat.messages(owner_id, events[0]["conversation_id"])[-1]
     assert stored.meta == {"tools": [{"name": "lookup", "status": "ok"}]}
     assert "mật khẩu wifi" not in str(stored.meta)
@@ -260,20 +262,20 @@ def test_tool_names_are_kept_without_arguments(state: AppState, owner_id: int) -
 # -- level menu (M9 PR4 feedback 26/11) -------------------------------------------------------
 
 
-def test_engines_list_models_fastest_first(
-    client: TestClient, state: AppState, owner_secret: str, fake: FakeEngine
+def test_providers_list_models_fastest_first(
+    client: TestClient, state: AppState, owner_secret: str, fake: FakeProvider
 ) -> None:
     login(client, owner_secret)
-    engines = {e["id"]: e for e in client.get("/api/engines").json()["engines"]}
-    assert engines["anthropic"]["models"] == [
+    providers = {e["id"]: e for e in client.get("/api/models").json()["providers"]}
+    assert providers["anthropic"]["models"] == [
         "claude-haiku-5-5",
         "claude-sonnet-5-5",
         "claude-opus-5-5",
     ]
     # The default model is always offered, even when the list leaves it out.
-    assert engines["openrouter"]["models"] == ["openrouter/auto"]
-    assert engines["ollama"]["models"] == [engines["ollama"]["default_model"]]
-    assert engines["fake"]["models"] == [engines["fake"]["default_model"]]
+    assert providers["openrouter"]["models"] == ["openrouter/auto"]
+    assert providers["ollama"]["models"] == [providers["ollama"]["default_model"]]
+    assert providers["fake"]["models"] == [providers["fake"]["default_model"]]
 
 
 def test_model_lists_from_environment_are_checked() -> None:

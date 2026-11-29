@@ -30,7 +30,8 @@ from eve.security.vault import Vault, init_master_key
 NOW = "2026-11-20 10:00:00"
 TOTP = "JBSWY3DPEHPK3PXP"
 SECRETS = {
-    "engine.anthropic.api_key": "sk-ant-test",  # core: engine.
+    # A v0.0.x database names AI keys engine.*; the split moves them to core as models.*.
+    "engine.anthropic.api_key": "sk-ant-test",  # core
     "push.vapid_private_key": "vapid-test",  # core: push.
     "channel.telegram.bot_token": "123:telegram-test",  # Brain
 }
@@ -140,7 +141,7 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
     assert report.revision == "0011_chat_list"
     assert {t: report.tables[t] for t in CORE_TABLE_ROWS} == CORE_TABLE_ROWS
     assert report.tables["chat_messages"] == 2
-    assert report.core_secrets == ["engine.anthropic.api_key", "push.vapid_private_key"]
+    assert report.core_secrets == ["models.anthropic.api_key", "push.vapid_private_key"]
     assert report.brain_secrets == ["channel.telegram.bot_token"]
     assert report.vault_moves is True
     assert report.needed_bytes > report.database_bytes > 0
@@ -187,8 +188,8 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         assert (
             state.secrets.get("channel.telegram.bot_token") == SECRETS["channel.telegram.bot_token"]
         )
-        assert core.secrets.get("engine.anthropic.api_key") == SECRETS["engine.anthropic.api_key"]
-        assert state.secrets.get("engine.anthropic.api_key") == SECRETS["engine.anthropic.api_key"]
+        assert core.secrets.get("models.anthropic.api_key") == SECRETS["engine.anthropic.api_key"]
+        assert state.secrets.get("models.anthropic.api_key") == SECRETS["engine.anthropic.api_key"]
         token = _rows(data / "core.db", "select totp_secret_enc from users")[0][0]
         assert core.vault.decrypt(str(token)) == TOTP
         config = _rows(paths.db_file, "select config from mcp_servers")[0][0]
@@ -217,7 +218,7 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
 def test_the_brain_file_keeps_no_trace_of_core_data(settings: Settings, legacy: Vault) -> None:
     """Dropped tables and deleted rows must not survive in free pages of brain.db, which 2b-2
     can export on its own (security review 26/11, finding L1)."""
-    engine_token = _rows(
+    key_token = _rows(
         settings.legacy_database_path,
         "select ciphertext from secrets where name = 'engine.anthropic.api_key'",
     )[0][0]
@@ -225,7 +226,7 @@ def test_the_brain_file_keeps_no_trace_of_core_data(settings: Settings, legacy: 
     assert report.ok, report.errors
     assert report.brain_id is not None
     raw = brain_paths(settings, report.brain_id).db_file.read_bytes()
-    for marker in (HASH_MARK, CSRF_MARK, str(engine_token), "https://push.example/1"):
+    for marker in (HASH_MARK, CSRF_MARK, str(key_token), "https://push.example/1"):
         assert marker.encode() not in raw, marker
     core = (settings.data_dir / "core.db").read_bytes()
     assert HASH_MARK.encode() in core  # the account moved, it did not vanish
@@ -337,7 +338,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0014_learning_settings"
+    assert migrate.current(paths.db_url) == "0015_provider_names"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -345,7 +346,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0014_learning_settings, expected one up to 0011_chat_list"
+        "eve.db is at revision 0015_provider_names, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -432,7 +433,7 @@ def test_the_first_start_splits_once(
     assert "eve.db of Eve One v0.0.x found" in out
     assert "split of eve.db: split" in out
     assert "* users: 1" in out
-    assert "server-wide secrets -> core.db: engine.anthropic.api_key, push.vapid_private_key" in out
+    assert "server-wide secrets -> core.db: models.anthropic.api_key, push.vapid_private_key" in out
     assert "sk-ant-test" not in out
     brain_id = re.search(r"Brain chính: ([a-z0-9]{8})", out)
     assert brain_id is not None
@@ -466,7 +467,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     assert cli.main(["serve"]) == 78
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
-    assert "the split of eve.db did not finish: eve.db is at revision 0014_learning_settings" in (
+    assert "the split of eve.db did not finish: eve.db is at revision 0015_provider_names" in (
         captured.err
     )
     assert env.legacy_database_path.exists()

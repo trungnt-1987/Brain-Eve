@@ -4,7 +4,7 @@
 // source loads on its own, so one that fails leaves the others on screen. Refreshes the page
 // makes by itself are sent as background requests: they must not keep the session from
 // locking (M9 PR2).
-import { type EngineList, request } from '../api';
+import { type ProviderList, request } from '../api';
 import type { NoteSummary } from '../brainApi';
 import type { ChannelInfo } from '../features/channels/api';
 import type { Board, Job, JobsMeta } from '../features/tasks/api';
@@ -19,7 +19,7 @@ export interface OverviewData {
   unread?: number;
   proposals?: Proposal[];
   channels?: ChannelInfo[];
-  engines?: EngineList;
+  providers?: ProviderList;
   notes?: NoteSummary[];
   version?: string;
 }
@@ -39,7 +39,7 @@ export const LOADERS: Loaders = {
   unread: () => get<{ count: number }>('/api/inbox/unread-count', true).then((r) => r.count),
   proposals: (bg) => get<Proposal[]>('/api/learning/proposals', bg),
   channels: (bg) => get<ChannelInfo[]>('/api/channels', bg),
-  engines: (bg) => get<EngineList>('/api/engines', bg),
+  providers: (bg) => get<ProviderList>('/api/models', bg),
   notes: (bg) => get<NoteSummary[]>('/api/brain/notes', bg),
   version: (bg) => get<{ version: string }>('/api/health', bg).then((r) => r.version),
 };

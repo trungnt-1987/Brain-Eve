@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -22,7 +23,7 @@ from eve.brains.middleware import BrainPathMiddleware
 from eve.brains.routes import router as brains_router
 from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
-from eve.core.config import Environment, Settings, get_settings
+from eve.core.config import Environment, Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
@@ -132,6 +133,8 @@ def build_app(
     the :class:`CoreState` on ``app.state.eve``.
     """
     configure_logging(settings)
+    for old, new in legacy_env_in_use(dict(os.environ)):
+        logger.warning("environment variable %s is now %s; please rename it in .env", old, new)
     core = build_core(settings, db, vault)
     app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
     return install_web_security(app, settings, core.api_limiter), core.brains.default()

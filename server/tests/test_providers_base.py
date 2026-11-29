@@ -7,14 +7,14 @@ from collections.abc import AsyncGenerator
 
 import pytest
 
-from eve.engines.base import (
+from eve.providers.base import (
     CancelToken,
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -22,18 +22,18 @@ from eve.engines.base import (
     ToolSpec,
     parse_arguments,
 )
-from eve.engines.tokens import estimate_messages_tokens, estimate_tokens
-from tests.fakes import FakeEngine
+from eve.providers.tokens import estimate_messages_tokens, estimate_tokens
+from tests.fakes import FakeProvider
 
-REQ = EngineRequest(messages=[Message(Role.USER, "hello")], system="be brief")
+REQ = ProviderRequest(messages=[Message(Role.USER, "hello")], system="be brief")
 
 
-async def collect(engine: Engine, cancel: CancelToken | None = None) -> list[EngineEvent]:
-    return [event async for event in engine.run(REQ, cancel)]
+async def collect(provider: Provider, cancel: CancelToken | None = None) -> list[ProviderEvent]:
+    return [event async for event in provider.run(REQ, cancel)]
 
 
 def test_run_streams_and_ends_with_done() -> None:
-    events = asyncio.run(collect(FakeEngine()))
+    events = asyncio.run(collect(FakeProvider()))
     assert [e.text for e in events if isinstance(e, TextDelta)] == ["Xin ", "chào"]
     done = events[-1]
     assert isinstance(done, Done)
@@ -43,7 +43,7 @@ def test_run_streams_and_ends_with_done() -> None:
 
 
 def test_usage_is_estimated_when_missing() -> None:
-    done = asyncio.run(collect(FakeEngine(usage=None)))[-1]
+    done = asyncio.run(collect(FakeProvider(usage=None)))[-1]
     assert isinstance(done, Done)
     assert done.usage.estimated
     assert done.usage.output_tokens == estimate_tokens("Xin chào")
@@ -52,20 +52,20 @@ def test_usage_is_estimated_when_missing() -> None:
 
 def test_tool_call_is_forwarded() -> None:
     call = ToolCall("1", "search", {"q": "x"})
-    request = EngineRequest(messages=REQ.messages, tools=(ToolSpec("search", "find"),))
+    request = ProviderRequest(messages=REQ.messages, tools=(ToolSpec("search", "find"),))
 
-    async def run() -> list[EngineEvent]:
-        return [event async for event in FakeEngine(tool=call).run(request)]
+    async def run() -> list[ProviderEvent]:
+        return [event async for event in FakeProvider(tool=call).run(request)]
 
     assert ToolCallEvent(call) in asyncio.run(run())
 
 
 def test_cancel_stops_stream() -> None:
-    async def scenario() -> list[EngineEvent]:
+    async def scenario() -> list[ProviderEvent]:
         cancel = CancelToken()
-        engine = FakeEngine(chunks=["a"] * 50, delay=0.02)
-        out: list[EngineEvent] = []
-        async for event in engine.run(REQ, cancel):
+        provider = FakeProvider(chunks=["a"] * 50, delay=0.02)
+        out: list[ProviderEvent] = []
+        async for event in provider.run(REQ, cancel):
             out.append(event)
             if len(out) == 2:
                 cancel.cancel()
@@ -79,52 +79,52 @@ def test_cancel_stops_stream() -> None:
 
 
 def test_timeout_raises() -> None:
-    engine = FakeEngine(chunks=["a", "b"], delay=0.3, timeout=0.1)
-    with pytest.raises(EngineError, match="too long"):
-        asyncio.run(collect(engine))
+    provider = FakeProvider(chunks=["a", "b"], delay=0.3, timeout=0.1)
+    with pytest.raises(ProviderError, match="too long"):
+        asyncio.run(collect(provider))
 
 
-def test_engine_error_passes_through() -> None:
-    with pytest.raises(EngineError, match="fake failure"):
-        asyncio.run(collect(FakeEngine(fail=True)))
+def test_provider_error_passes_through() -> None:
+    with pytest.raises(ProviderError, match="fake failure"):
+        asyncio.run(collect(FakeProvider(fail=True)))
 
 
-class Broken(Engine):
+class Broken(Provider):
     id = "broken"
     label = "Broken"
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         raise ValueError("secret detail")
         yield TextDelta("never")  # pragma: no cover
 
 
 def test_unexpected_error_is_wrapped() -> None:
-    engine = Broken(default_model="m", context_window=10, timeout=5)
-    with pytest.raises(EngineError) as info:
-        asyncio.run(collect(engine))
+    provider = Broken(default_model="m", context_window=10, timeout=5)
+    with pytest.raises(ProviderError) as info:
+        asyncio.run(collect(provider))
     assert "secret detail" not in info.value.message
     assert isinstance(info.value.__cause__, ValueError)
 
 
 def test_complete_aggregates() -> None:
-    result = asyncio.run(FakeEngine().complete(REQ))
+    result = asyncio.run(FakeProvider().complete(REQ))
     assert result.text == "Xin chào"
     assert result.stop_reason == "end_turn"
 
 
 def test_info_and_model_override() -> None:
-    engine = FakeEngine()
-    info = engine.info(configured=False, note="n")
+    provider = FakeProvider()
+    info = provider.info(configured=False, note="n")
     assert info.id == "fake"
     assert not info.configured
-    request = EngineRequest(messages=REQ.messages, model="other")
-    events = asyncio.run(_run(engine, request))
-    assert engine.requests[0].model == "other"
+    request = ProviderRequest(messages=REQ.messages, model="other")
+    events = asyncio.run(_run(provider, request))
+    assert provider.requests[0].model == "other"
     assert isinstance(events[-1], Done)
 
 
-async def _run(engine: Engine, request: EngineRequest) -> list[EngineEvent]:
-    return [e async for e in engine.run(request)]
+async def _run(provider: Provider, request: ProviderRequest) -> list[ProviderEvent]:
+    return [e async for e in provider.run(request)]
 
 
 @pytest.mark.parametrize(

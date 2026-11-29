@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from eve.engines.base import EFFORT_LEVELS
+from eve.providers.base import EFFORT_LEVELS
 
 _CLAUDE = {
     "off": "low",

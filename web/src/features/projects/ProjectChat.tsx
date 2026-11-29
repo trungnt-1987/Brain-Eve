@@ -203,7 +203,7 @@ export function ProjectChat({
     event?.preventDefault();
     const text = draft.trim();
     if (!text || pending) return;
-    // The project's engine and tool mode apply on the server when they are not sent.
+    // The project's provider and tool mode apply on the server when they are not sent.
     const ok = socket.current?.send(
       activeId ? { text, conversation_id: activeId } : { text, project_id: project.id },
     );
@@ -221,7 +221,7 @@ export function ProjectChat({
         id: -Date.now(),
         role: 'user',
         content: text,
-        engine: null,
+        provider: null,
         model: null,
         input_tokens: 0,
         output_tokens: 0,

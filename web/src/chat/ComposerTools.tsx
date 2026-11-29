@@ -2,13 +2,13 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The row under the chat box, bottom right, laid out like ma_nguon-mau's composer (feedback
 // 26/11): the model button (green dot, model name, a pin when this chat has its own model)
-// opens a searchable list grouped by engine; the Effort button opens a Faster-Smarter slider;
+// opens a searchable list grouped by provider; the Effort button opens a Faster-Smarter slider;
 // the ring shows how full the chat's context is. Written for Eve, no code copied.
 import { Check, ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ChatMessage, EngineInfo } from '../api';
+import type { ChatMessage, ProviderInfo } from '../api';
 
 /** Thinking levels of the Effort slider, fastest first (same names as the server). */
 export const EFFORT_LEVELS = ['off', 'low', 'medium', 'high', 'xhigh', 'ultra'] as const;
@@ -20,10 +20,10 @@ export function isEffort(value: unknown): value is Effort {
   return typeof value === 'string' && (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
-/** Models an engine offers; the default model when the server sends no list. */
-export function modelsOf(engine: EngineInfo | undefined): string[] {
-  if (!engine) return [];
-  return engine.models && engine.models.length > 0 ? engine.models : [engine.default_model];
+/** Models an provider offers; the default model when the server sends no list. */
+export function modelsOf(provider: ProviderInfo | undefined): string[] {
+  if (!provider) return [];
+  return provider.models && provider.models.length > 0 ? provider.models : [provider.default_model];
 }
 
 /** A model id as a short name for the button: "claude-opus-5-5" -> "Opus 5.5". */
@@ -44,7 +44,7 @@ export function prettyModel(id: string): string {
   return words ? `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}` : id;
 }
 
-/** A model id as a row of the list: the family prefix goes, the engine heads the group. */
+/** A model id as a row of the list: the family prefix goes, the provider heads the group. */
 export function rowName(id: string): string {
   return (id.split('/').pop() ?? id).replace(/^(claude-|gpt-)/, '');
 }
@@ -69,7 +69,7 @@ function hasKeyboard(): boolean {
   }
 }
 
-/** Arrow keys move between the search box, the engine headings and the models. */
+/** Arrow keys move between the search box, the provider headings and the models. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'));
@@ -82,13 +82,13 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 }
 
 interface Props {
-  engines: EngineInfo[];
-  /** Engine for new chats (marked with a tick in the list). */
-  defaultEngine: string;
-  engine: string;
-  /** The chosen model; empty means the engine's default model. */
+  providers: ProviderInfo[];
+  /** Provider for new chats (marked with a tick in the list). */
+  defaultProvider: string;
+  provider: string;
+  /** The chosen model; empty means the provider's default model. */
   model: string;
-  onPick: (engine: string, model: string) => void;
+  onPick: (provider: string, model: string) => void;
   effort: Effort;
   onEffort: (level: Effort) => void;
   used: number;
@@ -97,9 +97,9 @@ interface Props {
 }
 
 export function ComposerTools({
-  engines,
-  defaultEngine,
-  engine,
+  providers,
+  defaultProvider,
+  provider,
   model,
   onPick,
   effort,
@@ -110,7 +110,7 @@ export function ComposerTools({
 }: Props) {
   const [open, setOpen] = useState<'model' | 'effort' | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
-  const current = engines.find((e) => e.id === engine);
+  const current = providers.find((e) => e.id === provider);
 
   // A click anywhere else closes the open list; Escape closes it and goes back to its button.
   useEffect(() => {
@@ -134,8 +134,8 @@ export function ComposerTools({
   return (
     <div className="cx-tools-row" ref={row}>
       <ModelPicker
-        engines={engines}
-        defaultEngine={defaultEngine}
+        providers={providers}
+        defaultProvider={defaultProvider}
         current={current}
         model={model}
         open={open === 'model' && !disabled}
@@ -149,7 +149,7 @@ export function ComposerTools({
       <EffortMenu
         level={effort}
         onLevel={onEffort}
-        engine={current}
+        provider={current}
         open={open === 'effort' && !disabled}
         onOpen={(next) => setOpen(next ? 'effort' : null)}
         disabled={disabled}
@@ -160,29 +160,29 @@ export function ComposerTools({
 }
 
 interface PickerProps {
-  engines: EngineInfo[];
-  defaultEngine: string;
-  current: EngineInfo | undefined;
+  providers: ProviderInfo[];
+  defaultProvider: string;
+  current: ProviderInfo | undefined;
   model: string;
   open: boolean;
   onOpen: (open: boolean) => void;
-  onPick: (engine: string, model: string) => void;
+  onPick: (provider: string, model: string) => void;
   disabled: boolean;
 }
 
-function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onPick, disabled }: PickerProps) {
+function ModelPicker({ providers, defaultProvider, current, model, open, onOpen, onPick, disabled }: PickerProps) {
   const { t } = useTranslation();
   const popId = useId();
   const chip = useRef<HTMLButtonElement | null>(null);
   const search = useRef<HTMLInputElement | null>(null);
   const [filter, setFilter] = useState('');
-  // The engine whose models are shown; '' when the reader folded every group.
+  // The provider whose models are shown; '' when the reader folded every group.
   const [expanded, setExpanded] = useState<string>('');
 
   const chosen = model || current?.default_model || '';
   const pinned = Boolean(current && model && model !== current.default_model);
   const name = chosen ? prettyModel(chosen) : (current?.label ?? t('chat.model.label'));
-  const ready = engines.filter((e) => e.configured);
+  const ready = providers.filter((e) => e.configured);
 
   useEffect(() => {
     if (open && hasKeyboard()) search.current?.focus();
@@ -192,9 +192,9 @@ function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onP
   const groups = ready
     .map((e) => {
       const all = modelsOf(e);
-      if (!query) return { engine: e, models: expanded === e.id ? all : [], open: expanded === e.id };
+      if (!query) return { provider: e, models: expanded === e.id ? all : [], open: expanded === e.id };
       const named = e.label.toLowerCase().includes(query) || e.id.includes(query);
-      return { engine: e, models: named ? all : all.filter((m) => m.toLowerCase().includes(query)), open: true };
+      return { provider: e, models: named ? all : all.filter((m) => m.toLowerCase().includes(query)), open: true };
     })
     .filter((g) => !query || g.models.length > 0);
 
@@ -215,7 +215,7 @@ function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onP
         title={title}
         onClick={() => {
           if (!open) {
-            // each opening starts with an empty search and the current engine unfolded
+            // each opening starts with an empty search and the current provider unfolded
             setFilter('');
             setExpanded(current?.id ?? '');
           }
@@ -248,23 +248,23 @@ function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onP
           {ready.length === 0 && <p className="cx-mempty">{t('chat.model.none')}</p>}
           {ready.length > 0 && groups.length === 0 && <p className="cx-mempty">{t('chat.model.noMatch')}</p>}
           {groups.map((g) => (
-            <div key={g.engine.id} className="cx-mgroup">
+            <div key={g.provider.id} className="cx-mgroup">
               <button
                 type="button"
                 className="cx-mprov"
                 aria-expanded={g.open}
-                onClick={() => setExpanded((was) => (was === g.engine.id && !query ? '' : g.engine.id))}
+                onClick={() => setExpanded((was) => (was === g.provider.id && !query ? '' : g.provider.id))}
               >
                 <span>
-                  {g.engine.label}
-                  {g.engine.id === defaultEngine && (
-                    <Check className="cx-mdefault" aria-label={t('chat.model.defaultEngine')} />
+                  {g.provider.label}
+                  {g.provider.id === defaultProvider && (
+                    <Check className="cx-mdefault" aria-label={t('chat.model.defaultProvider')} />
                   )}
                 </span>
                 {g.open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
               </button>
               {g.models.map((m) => {
-                const selected = g.engine.id === current?.id && m === chosen;
+                const selected = g.provider.id === current?.id && m === chosen;
                 return (
                   <button
                     key={m}
@@ -272,7 +272,7 @@ function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onP
                     className={`cx-mitem${selected ? ' is-current' : ''}`}
                     aria-current={selected ? 'true' : undefined}
                     title={m}
-                    onClick={() => onPick(g.engine.id, m === g.engine.default_model ? '' : m)}
+                    onClick={() => onPick(g.provider.id, m === g.provider.default_model ? '' : m)}
                   >
                     <span className="cx-mtick" aria-hidden="true">
                       {selected && <Check />}
@@ -292,18 +292,18 @@ function ModelPicker({ engines, defaultEngine, current, model, open, onOpen, onP
 interface EffortProps {
   level: Effort;
   onLevel: (level: Effort) => void;
-  engine: EngineInfo | undefined;
+  provider: ProviderInfo | undefined;
   open: boolean;
   onOpen: (open: boolean) => void;
   disabled: boolean;
 }
 
-function EffortMenu({ level, onLevel, engine, open, onOpen, disabled }: EffortProps) {
+function EffortMenu({ level, onLevel, provider, open, onOpen, disabled }: EffortProps) {
   const { t } = useTranslation();
   const popId = useId();
   const chip = useRef<HTMLButtonElement | null>(null);
   const slider = useRef<HTMLInputElement | null>(null);
-  const supported = Boolean(engine?.effort);
+  const supported = Boolean(provider?.effort);
   const index = EFFORT_LEVELS.indexOf(level);
   const label = t(`chat.effort.levels.${level}`);
 
@@ -321,7 +321,7 @@ function EffortMenu({ level, onLevel, engine, open, onOpen, disabled }: EffortPr
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
         aria-label={`${t('chat.effort.label')}: ${label}`}
-        title={supported ? undefined : t('chat.effort.locked', { engine: engine?.label ?? '' })}
+        title={supported ? undefined : t('chat.effort.locked', { provider: provider?.label ?? '' })}
         onClick={() => onOpen(!open)}
         disabled={disabled}
       >
@@ -371,7 +371,7 @@ function EffortMenu({ level, onLevel, engine, open, onOpen, disabled }: EffortPr
               </div>
             </>
           ) : (
-            <p className="cx-elocked">{t('chat.effort.locked', { engine: engine?.label ?? '' })}</p>
+            <p className="cx-elocked">{t('chat.effort.locked', { provider: provider?.label ?? '' })}</p>
           )}
         </div>
       )}

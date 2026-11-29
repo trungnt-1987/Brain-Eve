@@ -12,7 +12,7 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
   await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  // Model button like ma_nguon-mau: a searchable list grouped by engine, the current model ticked.
+  // Model button like ma_nguon-mau: a searchable list grouped by provider, the current model ticked.
   const modelButton = chat.getByRole('button', { name: 'Model: Qwen3 4b' });
   await modelButton.click();
   const picker = chat.getByRole('dialog', { name: 'Choose a model' });

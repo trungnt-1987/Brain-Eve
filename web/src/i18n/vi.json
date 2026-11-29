@@ -42,7 +42,7 @@
     "noResults": "Không tìm thấy.",
     "history": "Lịch sử trò chuyện",
     "untitled": "(chưa đặt tên)",
-    "engine": "Engine",
+    "provider": "Model",
     "notConfigured": "chưa cấu hình",
     "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
     "input": "Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)",
@@ -60,8 +60,8 @@
     },
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
-      "engine_unavailable": "Engine này chưa được cấu hình khoá API hoặc địa chỉ.",
-      "engine_error": "Engine báo lỗi. Thử lại hoặc chọn engine khác.",
+      "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
+      "provider_error": "Model báo lỗi. Thử lại hoặc chọn Model khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
       "busy": "Eve One đang trả lời. Bấm Dừng trước khi gửi tiếp.",
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
@@ -190,10 +190,10 @@
       "search": "Tìm model...",
       "pinned": "ghim riêng cho cuộc trò chuyện này",
       "pinnedHint": "Model ghim riêng cho cuộc trò chuyện này (đổi ở cuộc khác không ảnh hưởng).",
-      "defaultHint": "Theo model mặc định của engine.",
-      "defaultEngine": "Engine mặc định cho cuộc trò chuyện mới",
+      "defaultHint": "Theo model mặc định của nhà cung cấp.",
+      "defaultProvider": "Model mặc định cho cuộc trò chuyện mới",
       "noMatch": "Không có model khớp.",
-      "none": "Chưa có engine nào được cấu hình. Thêm khoá API bằng lệnh eve secret set trên máy chủ."
+      "none": "Chưa có Model nào được kết nối. Thêm khoá API bằng lệnh eve secret set trên máy chủ."
     },
     "effort": {
       "label": "Mức suy nghĩ",
@@ -202,7 +202,7 @@
       "smarter": "Smarter",
       "recommended": "Recommended",
       "ultraHint": "max effort",
-      "locked": "{{engine}} chưa nhận mức suy nghĩ. Hiện chỉ Anthropic API và Claude Code dùng thanh này.",
+      "locked": "{{provider}} chưa nhận mức suy nghĩ. Hiện chỉ Anthropic API và Claude Code dùng thanh này.",
       "levels": {
         "off": "Off",
         "low": "Light",
@@ -376,7 +376,7 @@
     "connections": "Kết nối MCP",
     "channels": "Kênh nhắn tin",
     "webhooks": "Webhook",
-    "engine": "Engine AI",
+    "models": "Models",
     "account": "Tài khoản",
     "group": {
       "brain": "Bộ não",
@@ -492,8 +492,8 @@
       }
     },
     "system": {
-      "engine": "Engine AI mặc định",
-      "engineMissing": "Chưa có khoá hoặc chưa cấu hình, Eve chưa trả lời được",
+      "provider": "Model mặc định",
+      "providerMissing": "Chưa có khoá hoặc chưa cấu hình, Eve chưa trả lời được",
       "scheduler": "Lịch chạy nhắc hẹn",
       "running": "Đang chạy",
       "stopped": "Đã dừng",
@@ -533,7 +533,7 @@
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
     "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
-    "engine": "Chọn mô hình AI chính và nhà cung cấp trên giao diện đang được xây dựng."
+    "models": "Trang chọn Model chính và nhà cung cấp đang được xây dựng."
   },
   "settings": {
     "display": "Hiển thị",
@@ -619,7 +619,7 @@
     "connections": "Máy chủ MCP: nguồn dữ liệu và công cụ",
     "channels": "Telegram, Zalo, Messenger",
     "webhooks": "Webhook vào từ Grafana, GitHub và dịch vụ khác",
-    "engine": "Mô hình AI chính và nhà cung cấp",
+    "models": "Model chính và các nhà cung cấp",
     "backup": "Trạng thái, lịch sử, nơi lưu bản sao lưu",
     "settings": "Hiển thị, ngôn ngữ và tuỳ chọn khác",
     "account": "Đăng nhập, bảo mật",
@@ -806,7 +806,7 @@
     "loadFailed": "Không tải được danh sách bộ não.",
     "retry": "Thử lại",
     "listTitle": "Các bộ não",
-    "lead": "Mỗi bộ não có ghi chú, hội thoại, dự án, công việc, kênh nhắn tin và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau. Tài khoản, PIN, Engine AI và cài đặt hiển thị dùng chung.",
+    "lead": "Mỗi bộ não có ghi chú, hội thoại, dự án, công việc, kênh nhắn tin và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau. Tài khoản, PIN, Models và cài đặt hiển thị dùng chung.",
     "current": "Đang mở",
     "isDefault": "Mặc định",
     "paused": "Tạm dừng",

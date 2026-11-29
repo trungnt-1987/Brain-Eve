@@ -12,7 +12,7 @@ const BASE: ChatMessage = {
   id: 1,
   role: 'assistant',
   content: '',
-  engine: 'anthropic',
+  provider: 'anthropic',
   model: null,
   input_tokens: 0,
   output_tokens: 0,
@@ -37,14 +37,14 @@ describe('MessageFooter and MessageError', () => {
   });
 
   it('says why an answer failed and shows its status', () => {
-    const { container } = both({ ...BASE, meta: { error: 'engine_unavailable' } });
-    expect(screen.getByRole('note')).toHaveTextContent('Engine này chưa được cấu hình khoá API hoặc địa chỉ.');
+    const { container } = both({ ...BASE, meta: { error: 'provider_unavailable' } });
+    expect(screen.getByRole('note')).toHaveTextContent('Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.');
     expect(container.querySelector('footer')).toHaveTextContent(/^lỗi$/);
   });
 
   it('falls back to a general reason for failures saved before the code was kept', () => {
     both(BASE);
-    expect(screen.getByRole('note')).toHaveTextContent('Engine báo lỗi');
+    expect(screen.getByRole('note')).toHaveTextContent('Model báo lỗi');
   });
 
   it('shows nothing under a complete answer, not even model or tokens', () => {

@@ -218,8 +218,8 @@ export function ActivityTab({ status, onSettings }: Props) {
             <dd>{status.vault_is_git ? t('learn.activity.yes') : t('learn.activity.no')}</dd>
           </div>
           <div>
-            <dt>{t('learn.activity.engine')}</dt>
-            <dd>{status.engine ?? t('learn.activity.sameEngine')}</dd>
+            <dt>{t('learn.activity.provider')}</dt>
+            <dd>{status.provider ?? t('learn.activity.sameProvider')}</dd>
           </div>
           <div>
             <dt>harness2</dt>

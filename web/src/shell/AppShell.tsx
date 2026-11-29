@@ -425,7 +425,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="tools" element={<ToolsPage />} />
             <Route path="connections" element={<ConnectionsPage />} />
             <Route path="channels" element={<ChannelsPage />} />
-            <Route path="engine" element={<PlannedPage screen="engine" />} />
+            <Route path="models" element={<PlannedPage screen="models" />} />
             <Route path="backup" element={<PlannedPage screen="backup" />} />
             {['settings', 'settings/:section'].map((path) => (
               <Route

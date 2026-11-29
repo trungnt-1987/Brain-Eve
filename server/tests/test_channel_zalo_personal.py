@@ -20,7 +20,7 @@ from eve.channels.zalo_personal import ZaloPersonalAdapter, sign_eve
 from eve.core.config import Settings, get_settings
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 SECRET = "s" * 64
 QR = "data:image/png;base64," + "iVBORw0KGgo" * 3
@@ -176,8 +176,8 @@ def test_owner_round_trip_through_sidecar(
     enabled: tuple[AppState, Sidecar], client: TestClient
 ) -> None:
     state, sidecar = enabled
-    engine = FakeEngine(["Dạ ", "anh"])
-    state.chat.registry.override(state.settings.engine_default, lambda: engine)
+    provider = FakeProvider(["Dạ ", "anh"])
+    state.chat.registry.override(state.settings.models_default, lambda: provider)
     state.auth.create_owner("trung", "correct horse battery staple")
     path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
     code = state.channels.start_pairing("zalo_personal", actor="t").code

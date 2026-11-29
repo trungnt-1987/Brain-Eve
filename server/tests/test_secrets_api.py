@@ -135,7 +135,7 @@ def test_bad_values_are_refused_before_the_code(
 
 
 @pytest.mark.parametrize(
-    "name", ["channel.telegram.webhook_secret", "internal.key", "../etc", "engine.unknown.key"]
+    "name", ["channel.telegram.webhook_secret", "internal.key", "../etc", "models.unknown.key"]
 )
 def test_unregistered_names_cannot_be_written(
     api: TestClient, state: AppState, owner_secret: str, name: str

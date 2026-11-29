@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Test doubles for engines."""
+"""Test doubles for providers."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -24,7 +24,7 @@ from eve.engines.base import (
 DEFAULT_USAGE = Usage(10, 2)
 
 
-class FakeEngine(Engine):
+class FakeProvider(Provider):
     """Replays scripted chunks. Records every request it receives."""
 
     id = "fake"
@@ -47,16 +47,16 @@ class FakeEngine(Engine):
         self.delay = delay
         self.fail = fail
         self.tool = tool
-        self.requests: list[EngineRequest] = []
+        self.requests: list[ProviderRequest] = []
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         self.requests.append(request)
         for chunk in self.chunks:
             if self.delay:
                 await asyncio.sleep(self.delay)
             yield TextDelta(chunk)
         if self.fail:
-            raise EngineError("fake failure")
+            raise ProviderError("fake failure")
         first_round = not any(m.role is Role.TOOL for m in request.messages)
         if self.tool and request.tools and first_round:
             yield ToolCallEvent(self.tool)

@@ -42,7 +42,7 @@
     "noResults": "Nothing found.",
     "history": "Chat history",
     "untitled": "(untitled)",
-    "engine": "Engine",
+    "provider": "Model",
     "notConfigured": "not configured",
     "empty": "Send Eve One your first question.",
     "input": "Type a message (Enter to send, Shift+Enter for a new line)",
@@ -60,8 +60,8 @@
     },
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
-      "engine_unavailable": "This engine has no API key or address configured.",
-      "engine_error": "The engine reported an error. Try again or pick another engine.",
+      "provider_unavailable": "This model is not connected yet: it has no API key or address.",
+      "provider_error": "The model reported an error. Try again or pick another model.",
       "rate_limited": "Sending too fast. Please wait a moment.",
       "busy": "Eve One is still answering. Press Stop first.",
       "unauthenticated": "Your session ended. Please sign in again.",
@@ -190,10 +190,10 @@
       "search": "Search models...",
       "pinned": "pinned to this chat",
       "pinnedHint": "Model pinned to this chat (changing it in another chat does not affect this one).",
-      "defaultHint": "Follows the engine's default model.",
-      "defaultEngine": "Default engine for new chats",
+      "defaultHint": "Follows the provider's default model.",
+      "defaultProvider": "Default model for new chats",
       "noMatch": "No matching model.",
-      "none": "No engine is configured yet. Add an API key with eve secret set on the server."
+      "none": "No model is connected yet. Add an API key with eve secret set on the server."
     },
     "effort": {
       "label": "Thinking level",
@@ -202,7 +202,7 @@
       "smarter": "Smarter",
       "recommended": "Recommended",
       "ultraHint": "max effort",
-      "locked": "{{engine}} does not take a thinking level yet. Only Anthropic API and Claude Code use this slider for now.",
+      "locked": "{{provider}} does not take a thinking level yet. Only Anthropic API and Claude Code use this slider for now.",
       "levels": {
         "off": "Off",
         "low": "Light",
@@ -376,7 +376,7 @@
     "connections": "MCP connections",
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
-    "engine": "AI engine",
+    "models": "Models",
     "account": "Account",
     "group": {
       "brain": "Brain",
@@ -492,8 +492,8 @@
       }
     },
     "system": {
-      "engine": "Default AI engine",
-      "engineMissing": "No key or not set up yet, so Eve cannot answer",
+      "provider": "Default model",
+      "providerMissing": "No key or not set up yet, so Eve cannot answer",
       "scheduler": "Reminder scheduler",
       "running": "Running",
       "stopped": "Stopped",
@@ -533,7 +533,7 @@
   "planned": {
     "generic": "This screen is being built.",
     "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
-    "engine": "Choosing the main AI model and provider from the web is being built."
+    "models": "Choosing the main model and providers from the web is being built."
   },
   "settings": {
     "display": "Display",
@@ -619,7 +619,7 @@
     "connections": "MCP servers: data sources and tools",
     "channels": "Telegram, Zalo, Messenger",
     "webhooks": "Incoming webhooks from Grafana, GitHub and other services",
-    "engine": "Main AI model and providers",
+    "models": "Main model and providers",
     "backup": "Status, history and where backups go",
     "settings": "Display, language and other options",
     "account": "Sign-in and security",
@@ -806,7 +806,7 @@
     "loadFailed": "Could not load the list of brains.",
     "retry": "Try again",
     "listTitle": "Brains",
-    "lead": "Each brain has its own notes, chats, projects, tasks, messaging channels and encryption key; brains never see each other's data. The account, PIN, AI engines and display settings are shared.",
+    "lead": "Each brain has its own notes, chats, projects, tasks, messaging channels and encryption key; brains never see each other's data. The account, PIN, Models and display settings are shared.",
     "current": "In this tab",
     "isDefault": "Default",
     "paused": "Paused",

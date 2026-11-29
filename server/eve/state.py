@@ -31,7 +31,6 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
-from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxKind
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
@@ -41,6 +40,7 @@ from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
+from eve.providers.registry import ProviderRegistry
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -120,7 +120,7 @@ class AppState:
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
-        self.jobs.bind_engines(self.chat.registry)
+        self.jobs.bind_providers(self.chat.registry)
         self.learning.proposer = self.improvements.propose_learned
         # Projects (EVE-095): chats load project context; facts about the owner become
         # proposals (round 5 W2); purged projects drop their scheduler triggers.
@@ -142,7 +142,7 @@ class AppState:
         self.learning.notify_digest = self._learning_digest
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
-        self.projects.engine_check = self.chat.check_engine
+        self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
         self.channels.peers = self._channel_peers
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
@@ -218,7 +218,7 @@ class AppState:
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(brain_context, evidence)
-        registry = EngineRegistry(settings, secrets, workspace=paths.workspace)
+        registry = ProviderRegistry(settings, secrets, workspace=paths.workspace)
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )

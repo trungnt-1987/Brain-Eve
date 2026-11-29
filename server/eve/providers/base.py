@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Common engine interface (EVE-017): streaming, tool calls, cancellation and token counts.
+"""Common provider interface (EVE-017): streaming, tool calls, cancellation and token counts.
 
-Every provider implements :meth:`Engine._stream`. Callers use :meth:`Engine.run`, which adds
+Every provider implements :meth:`Provider._stream`. Callers use :meth:`Provider.run`, which adds
 cancellation, an overall timeout and token estimation when the provider reports no usage.
 """
 
@@ -18,7 +18,7 @@ from enum import StrEnum
 from typing import Any
 
 from eve.core.errors import EveError
-from eve.engines.tokens import estimate_messages_tokens, estimate_tokens
+from eve.providers.tokens import estimate_messages_tokens, estimate_tokens
 
 
 class Role(StrEnum):
@@ -68,13 +68,13 @@ class Usage:
 
 
 #: Thinking levels offered under the chat box (M9 PR4), from fastest to most thorough. The
-#: names follow ma_nguon-mau's Effort slider; each engine maps them onto what its API takes.
+#: names follow ma_nguon-mau's Effort slider; each provider maps them onto what its API takes.
 EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
 
 
 @dataclass(frozen=True)
-class EngineRequest:
-    """Everything an engine needs for one completion."""
+class ProviderRequest:
+    """Everything a provider needs for one completion."""
 
     messages: Sequence[Message]
     system: str | None = None
@@ -82,7 +82,7 @@ class EngineRequest:
     tools: Sequence[ToolSpec] = ()
     max_tokens: int = 8192
     #: Thinking level chosen under the chat box (one of :data:`EFFORT_LEVELS`), or None for
-    #: the engine's own default. Engines that cannot set it ignore it.
+    #: the provider's own default. Providers that cannot set it ignore it.
     effort: str | None = None
 
 
@@ -112,7 +112,7 @@ class UsageEvent:
 
 @dataclass(frozen=True)
 class Done:
-    """Always the last event of :meth:`Engine.run`."""
+    """Always the last event of :meth:`Provider.run`."""
 
     stop_reason: str
     usage: Usage
@@ -120,12 +120,12 @@ class Done:
     type: str = "done"
 
 
-EngineEvent = TextDelta | ToolCallEvent | UsageEvent | Done
+ProviderEvent = TextDelta | ToolCallEvent | UsageEvent | Done
 
 
 @dataclass(frozen=True)
-class EngineInfo:
-    """What the UI shows in the engine picker."""
+class ProviderInfo:
+    """What the UI shows in the provider picker."""
 
     id: str
     label: str
@@ -137,13 +137,13 @@ class EngineInfo:
     note: str | None = None
     #: Models for the model menu, fastest first (M9 PR4); empty means the default only.
     models: tuple[str, ...] = ()
-    #: Whether the engine takes a thinking level (the Effort slider under the chat box).
+    #: Whether the provider takes a thinking level (the Effort slider under the chat box).
     effort: bool = False
 
 
 @dataclass(frozen=True)
 class Completion:
-    """Result of :meth:`Engine.complete`."""
+    """Result of :meth:`Provider.complete`."""
 
     text: str
     tool_calls: tuple[ToolCall, ...]
@@ -152,22 +152,22 @@ class Completion:
     model: str
 
 
-class EngineError(EveError):
+class ProviderError(EveError):
     """The provider failed. The message is safe to show; details stay in the log."""
 
     status_code = 502
-    code = "engine_error"
+    code = "provider_error"
 
 
-class EngineUnavailableError(EveError):
-    """The engine is unknown or not configured (missing key, URL or package)."""
+class ProviderUnavailableError(EveError):
+    """The provider is unknown or not configured (missing key, URL or package)."""
 
     status_code = 503
-    code = "engine_unavailable"
+    code = "provider_unavailable"
 
 
 class CancelToken:
-    """Cooperative cancellation shared between the chat socket and a running engine."""
+    """Cooperative cancellation shared between the chat socket and a running provider."""
 
     def __init__(self) -> None:
         self._event = asyncio.Event()
@@ -199,7 +199,7 @@ def parse_arguments(raw: str | dict[str, Any] | None) -> dict[str, Any]:
     return value if isinstance(value, dict) else {"_value": value}
 
 
-class Engine(ABC):
+class Provider(ABC):
     """Base class for every AI provider."""
 
     #: Stable id used in settings, the API and the database.
@@ -207,7 +207,7 @@ class Engine(ABC):
     label: str = ""
     supports_tools: bool = True
     offline: bool = False
-    #: Whether :attr:`EngineRequest.effort` changes anything for this engine.
+    #: Whether :attr:`ProviderRequest.effort` changes anything for this provider.
     supports_effort: bool = False
 
     def __init__(self, *, default_model: str, context_window: int, timeout: float) -> None:
@@ -215,9 +215,9 @@ class Engine(ABC):
         self.context_window = context_window
         self.timeout = timeout
 
-    def info(self, *, configured: bool = True, note: str | None = None) -> EngineInfo:
-        """Describe this engine for the UI."""
-        return EngineInfo(
+    def info(self, *, configured: bool = True, note: str | None = None) -> ProviderInfo:
+        """Describe this provider for the UI."""
+        return ProviderInfo(
             id=self.id,
             label=self.label,
             default_model=self.default_model,
@@ -230,16 +230,16 @@ class Engine(ABC):
         )
 
     @abstractmethod
-    def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         """Provider-specific streaming. ``request.model`` is always set here."""
 
     async def run(
-        self, request: EngineRequest, cancel: CancelToken | None = None
-    ) -> AsyncIterator[EngineEvent]:
+        self, request: ProviderRequest, cancel: CancelToken | None = None
+    ) -> AsyncIterator[ProviderEvent]:
         """Stream events, ending with exactly one :class:`Done`.
 
         Cancellation closes the provider stream (and its HTTP connection) right away. Errors
-        become :class:`EngineError`; the original exception is chained for the log.
+        become :class:`ProviderError`; the original exception is chained for the log.
         """
         model = request.model or self.default_model
         request = replace(request, model=model)
@@ -255,7 +255,7 @@ class Engine(ABC):
             while True:
                 remaining = deadline - loop.time()
                 if remaining <= 0:
-                    raise EngineError("the engine took too long to answer")
+                    raise ProviderError("the provider took too long to answer")
                 next_task = asyncio.ensure_future(anext(stream))
                 done, _ = await asyncio.wait(
                     {next_task, cancel_task},
@@ -269,7 +269,7 @@ class Engine(ABC):
                     if cancel_task in done:
                         stop_reason = "cancelled"
                         break
-                    raise EngineError("the engine took too long to answer")
+                    raise ProviderError("the provider took too long to answer")
                 try:
                     event = next_task.result()
                 except StopAsyncIteration:
@@ -289,7 +289,7 @@ class Engine(ABC):
         except EveError:
             raise
         except Exception as exc:
-            raise EngineError(f"{self.label} request failed", engine=self.id) from exc
+            raise ProviderError(f"{self.label} request failed", provider=self.id) from exc
         finally:
             cancel_task.cancel()
             with contextlib.suppress(BaseException):
@@ -303,7 +303,7 @@ class Engine(ABC):
         yield Done(stop_reason=stop_reason, usage=usage, model=model)
 
     async def complete(
-        self, request: EngineRequest, cancel: CancelToken | None = None
+        self, request: ProviderRequest, cancel: CancelToken | None = None
     ) -> Completion:
         """Run to the end and return the whole answer (used by compaction and jobs)."""
         parts: list[str] = []
@@ -321,4 +321,4 @@ class Engine(ABC):
                     usage=event.usage,
                     model=event.model,
                 )
-        raise EngineError("engine stream ended without a result")  # pragma: no cover
+        raise ProviderError("provider stream ended without a result")  # pragma: no cover

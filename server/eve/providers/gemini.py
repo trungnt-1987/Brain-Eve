@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Google Gemini engine (EVE-020) over the ``streamGenerateContent`` SSE endpoint."""
+"""Google Gemini provider (EVE-020) over the ``streamGenerateContent`` SSE endpoint."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from urllib.parse import quote
 
 import httpx
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -22,12 +22,12 @@ from eve.engines.base import (
     Usage,
     UsageEvent,
 )
-from eve.engines.http import make_client, raise_for_status, sse_json
+from eve.providers.http import make_client, raise_for_status, sse_json
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
-def to_gemini_contents(request: EngineRequest) -> list[dict[str, Any]]:
+def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
     """Gemini uses roles ``user``/``model`` and ``parts``."""
     contents: list[dict[str, Any]] = []
     names = {call.id: call.name for m in request.messages for call in m.tool_calls}
@@ -49,7 +49,7 @@ def to_gemini_contents(request: EngineRequest) -> list[dict[str, Any]]:
     return contents
 
 
-class GeminiEngine(Engine):
+class GeminiProvider(Provider):
     """Gemini API with an API key from Google AI Studio."""
 
     id = "gemini"
@@ -70,7 +70,7 @@ class GeminiEngine(Engine):
         self._api_key = api_key
         self._transport = transport
 
-    def _body(self, request: EngineRequest) -> dict[str, Any]:
+    def _body(self, request: ProviderRequest) -> dict[str, Any]:
         body: dict[str, Any] = {
             "contents": to_gemini_contents(request),
             "generationConfig": {"maxOutputTokens": request.max_tokens},
@@ -88,7 +88,7 @@ class GeminiEngine(Engine):
             ]
         return body
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         model = quote(str(request.model), safe="-._")
         url = f"{GEMINI_URL}/models/{model}:streamGenerateContent?alt=sse"
         usage: Usage | None = None

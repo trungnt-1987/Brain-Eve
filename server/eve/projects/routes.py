@@ -72,7 +72,7 @@ class ProjectOut(BaseModel):
     archived: bool
     deleted_at: datetime | None
     purge_at: datetime | None
-    engine: str | None
+    provider: str | None
     model: str | None
     tool_mode: str | None
     memory_only: bool
@@ -100,7 +100,7 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectPatch(BaseModel):
-    """Change a project. Omitted fields stay; ``engine: null`` returns to the default."""
+    """Change a project. Omitted fields stay; ``provider: null`` returns to the default."""
 
     name: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
@@ -108,7 +108,7 @@ class ProjectPatch(BaseModel):
     color: str | None = Field(default=None, max_length=16)
     pinned: bool | None = None
     archived: bool | None = None
-    engine: str | None = Field(default=None, max_length=32)
+    provider: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     tool_mode: str | None = Field(default=None, max_length=16)
     memory_only: bool | None = None
@@ -260,7 +260,7 @@ def get_project(project_id: str, state: StateDep, info: SessionDep) -> ProjectOu
 def patch_project(
     project_id: str, body: ProjectPatch, state: StateDep, info: SessionDep
 ) -> ProjectOut:
-    """Rename, restyle, pin, archive, or change engine, tool mode, memory switch, source."""
+    """Rename, restyle, pin, archive, or change provider, tool mode, memory switch, source."""
     changes = {k: getattr(body, k) for k in body.model_fields_set}
     view = state.projects.update(info.user_id, project_id, changes, actor=info.username)
     return ProjectOut.of(view)

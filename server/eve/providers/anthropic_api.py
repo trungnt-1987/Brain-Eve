@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Anthropic API engine (EVE-019) using the official ``anthropic`` SDK.
+"""Anthropic API provider (EVE-019) using the official ``anthropic`` SDK.
 
 Defaults follow current API guidance: model ``claude-opus-5-5``, adaptive thinking (the model
 default, so nothing is sent), streaming, and the server-side refusal fallback for models that
@@ -14,13 +14,13 @@ from typing import Any
 
 import anthropic
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -28,7 +28,7 @@ from eve.engines.base import (
     Usage,
     UsageEvent,
 )
-from eve.engines.effort import claude_effort
+from eve.providers.effort import claude_effort
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -69,7 +69,7 @@ def to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:
     return out
 
 
-class AnthropicEngine(Engine):
+class AnthropicProvider(Provider):
     """Claude through the Messages API with an API key from the Claude Console."""
 
     id = "anthropic"
@@ -94,7 +94,7 @@ class AnthropicEngine(Engine):
         )
         self._use_fallbacks = use_fallbacks
 
-    def _params(self, request: EngineRequest) -> dict[str, Any]:
+    def _params(self, request: ProviderRequest) -> dict[str, Any]:
         model = str(request.model)
         params: dict[str, Any] = {
             "model": model,
@@ -116,7 +116,7 @@ class AnthropicEngine(Engine):
             params["fallbacks"] = "default"
         return params
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         try:
             async with self._client.beta.messages.stream(**self._params(request)) as stream:
                 async for event in stream:
@@ -124,21 +124,21 @@ class AnthropicEngine(Engine):
                         yield TextDelta(event.text)
                 final = await stream.get_final_message()
         except anthropic.AuthenticationError as exc:
-            raise EngineError("the API key was rejected", engine=self.id) from exc
+            raise ProviderError("the API key was rejected", provider=self.id) from exc
         except anthropic.PermissionDeniedError as exc:
-            raise EngineError(
-                "the API key is not allowed to use this model", engine=self.id
+            raise ProviderError(
+                "the API key is not allowed to use this model", provider=self.id
             ) from exc
         except anthropic.NotFoundError as exc:
-            raise EngineError("the model was not found", engine=self.id) from exc
+            raise ProviderError("the model was not found", provider=self.id) from exc
         except anthropic.RateLimitError as exc:
-            raise EngineError("the provider rate limit was reached; try again later") from exc
+            raise ProviderError("the provider rate limit was reached; try again later") from exc
         except anthropic.APIStatusError as exc:
-            raise EngineError(
-                f"the provider returned HTTP {exc.status_code}", engine=self.id
+            raise ProviderError(
+                f"the provider returned HTTP {exc.status_code}", provider=self.id
             ) from exc
         except anthropic.APIConnectionError as exc:
-            raise EngineError("could not reach the Anthropic API", engine=self.id) from exc
+            raise ProviderError("could not reach the Anthropic API", provider=self.id) from exc
 
         for block in final.content:
             if block.type == "tool_use":

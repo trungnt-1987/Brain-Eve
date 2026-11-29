@@ -10,7 +10,7 @@ py="${EVE_PYTHON:-python3}"
 export EVE_DATA_DIR="$here/.e2e/data"
 export EVE_ENV="${EVE_ENV:-test}"
 export EVE_LOG_LEVEL="${EVE_LOG_LEVEL:-WARNING}"
-export EVE_ENGINE_DEFAULT=ollama
+export EVE_MODELS_DEFAULT=ollama
 export EVE_OLLAMA_BASE_URL="http://127.0.0.1:${FAKE_OLLAMA_PORT:-11434}"
 export EVE_ALLOWED_ORIGINS="${EVE_ALLOWED_ORIGINS:-http://127.0.0.1:5173}"
 # The suite replays a day of clicks in about a minute from one IP. Raise the general API

@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Thay đổi
+
+- **"Engine" đổi thành "Models"** (EVE-100, ADR 0014). Trên giao diện, chỗ nói về nhiều AI ghi "Models", chỗ nói về một AI ghi "Model"; mục menu "Engine AI" thành "Models" (`/models`).
+  - Tên kỹ thuật đổi theo: `/api/engines` thành `/api/models`; cột `engine` thành `provider` (migration Brain `0015_provider_names`); khoá `engine.*` thành `models.*` (migration lõi `c0004_models_names`, khoá đã lưu tự đổi tên); `EVE_ENGINE_DEFAULT`, `EVE_ENGINE_TIMEOUT_SECONDS`, `EVE_LEARNING_ENGINE` thành `EVE_MODELS_DEFAULT`, `EVE_MODELS_TIMEOUT_SECONDS`, `EVE_LEARNING_PROVIDER`.
+  - Tên biến cũ trong `.env` vẫn đọc được, máy chủ ghi cảnh báo để đổi. `eve secret set engine.*` bị từ chối và chỉ tên mới.
+
 ### Tính năng
 
 - **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):

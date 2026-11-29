@@ -13,8 +13,8 @@ export function MessageError({ message }: { message: ChatMessage }) {
   if (message.status !== 'error') return null;
   const code = message.meta?.error;
   const text = code
-    ? t(`chat.error.${code}`, { defaultValue: t('chat.error.engine_error') })
-    : t('chat.error.engine_error');
+    ? t(`chat.error.${code}`, { defaultValue: t('chat.error.provider_error') })
+    : t('chat.error.provider_error');
   return (
     <p className="msg-reason" role="note">
       {text}

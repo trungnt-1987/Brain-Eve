@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Project settings: name and look, engine, tool mode, memory switch, document source and the
+// Project settings: name and look, provider, tool mode, memory switch, document source and the
 // TOTP-confirmed move to the trash (round 5: W1, X1-X3, Y1).
 import { Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type EngineInfo, listEngines } from '../../api';
+import { type ProviderInfo, listProviders } from '../../api';
 import {
   patchProject,
   type Project,
@@ -35,7 +35,7 @@ export function SettingsPanel({
   onTrashed: () => void;
 }) {
   const { t } = useTranslation();
-  const [engines, setEngines] = useState<EngineInfo[]>([]);
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description);
   const [icon, setIcon] = useState(project.icon);
@@ -50,9 +50,9 @@ export function SettingsPanel({
 
   useEffect(() => {
     let active = true;
-    listEngines()
+    listProviders()
       .then((list) => {
-        if (active) setEngines(list.engines);
+        if (active) setProviders(list.providers);
       })
       .catch(() => undefined);
     return () => {
@@ -154,13 +154,13 @@ export function SettingsPanel({
 
       <div className="proj-group">
         <label className="field">
-          <span>{t('projects.settings.engine')}</span>
+          <span>{t('projects.settings.provider')}</span>
           <select
-            value={project.engine ?? ''}
-            onChange={(e) => void apply({ engine: e.target.value || null })}
+            value={project.provider ?? ''}
+            onChange={(e) => void apply({ provider: e.target.value || null })}
           >
-            <option value="">{t('projects.settings.engineDefault')}</option>
-            {engines.map((e) => (
+            <option value="">{t('projects.settings.providerDefault')}</option>
+            {providers.map((e) => (
               <option key={e.id} value={e.id} disabled={!e.configured}>
                 {e.label}
                 {e.configured ? '' : ` (${t('chat.notConfigured')})`}

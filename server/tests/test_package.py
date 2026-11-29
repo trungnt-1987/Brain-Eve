@@ -16,7 +16,7 @@ MODULES = [
     "core",
     "auth",
     "security",
-    "engines",
+    "providers",
     "mcp",
     "plugins",
     "brain",

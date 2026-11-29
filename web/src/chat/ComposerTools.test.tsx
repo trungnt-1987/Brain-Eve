@@ -4,11 +4,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ChatMessage, EngineInfo } from '../api';
+import type { ChatMessage, ProviderInfo } from '../api';
 import '../i18n';
 import { ComposerTools, contextTokens, type Effort, modelsOf, prettyModel, rowName } from './ComposerTools';
 
-const ollama: EngineInfo = {
+const ollama: ProviderInfo = {
   id: 'ollama',
   label: 'Ollama (offline)',
   default_model: 'qwen3:4b',
@@ -19,7 +19,7 @@ const ollama: EngineInfo = {
   note: null,
 };
 
-const anthropic: EngineInfo = {
+const anthropic: ProviderInfo = {
   id: 'anthropic',
   label: 'Anthropic API',
   default_model: 'claude-opus-5-5',
@@ -32,7 +32,7 @@ const anthropic: EngineInfo = {
   effort: true,
 };
 
-const openai: EngineInfo = {
+const openai: ProviderInfo = {
   id: 'openai',
   label: 'OpenAI',
   default_model: 'gpt-5',
@@ -49,7 +49,7 @@ function answer(input: number, output: number): ChatMessage {
     id: 2,
     role: 'assistant',
     content: 'x',
-    engine: 'ollama',
+    provider: 'ollama',
     model: null,
     input_tokens: input,
     output_tokens: output,
@@ -64,9 +64,9 @@ function setup(over: Partial<Parameters<typeof ComposerTools>[0]> = {}) {
   const onEffort = vi.fn();
   render(
     <ComposerTools
-      engines={[anthropic, openai, ollama]}
-      defaultEngine="anthropic"
-      engine="anthropic"
+      providers={[anthropic, openai, ollama]}
+      defaultProvider="anthropic"
+      provider="anthropic"
       model=""
       onPick={onPick}
       effort={'medium' as Effort}
@@ -94,16 +94,16 @@ describe('ComposerTools', () => {
     expect(contextTokens([])).toBe(0);
   });
 
-  it('lists the models of configured engines, searches them and picks one', async () => {
+  it('lists the models of configured providers, searches them and picks one', async () => {
     const user = userEvent.setup();
     const { onPick } = setup();
     const chip = screen.getByRole('button', { name: 'Model: Opus 5.5' });
     await user.click(chip);
     const pop = screen.getByRole('dialog', { name: 'Chọn model' });
-    // Engines without a key are not listed; the current engine is unfolded with a tick on its model.
+    // Providers without a key are not listed; the current provider is unfolded with a tick on its model.
     expect(within(pop).queryByText(/Ollama/)).not.toBeInTheDocument();
     expect(within(pop).getByRole('button', { name: /opus-5-5/ })).toHaveAttribute('aria-current', 'true');
-    expect(within(pop).getByLabelText('Engine mặc định cho cuộc trò chuyện mới')).toBeInTheDocument();
+    expect(within(pop).getByLabelText('Model mặc định cho cuộc trò chuyện mới')).toBeInTheDocument();
     expect(within(pop).queryByRole('button', { name: /5-mini/ })).not.toBeInTheDocument();
 
     await user.type(within(pop).getByRole('searchbox', { name: 'Tìm model...' }), 'mini');
@@ -139,9 +139,9 @@ describe('ComposerTools', () => {
     expect(onEffort).toHaveBeenCalledWith('ultra');
   });
 
-  it('says when an engine takes no thinking level and warns when the context is nearly full', async () => {
+  it('says when an provider takes no thinking level and warns when the context is nearly full', async () => {
     const user = userEvent.setup();
-    setup({ engine: 'openai', used: 121600 });
+    setup({ provider: 'openai', used: 121600 });
     const chip = screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' });
     await user.click(chip);
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();

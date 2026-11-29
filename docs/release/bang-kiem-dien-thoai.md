@@ -106,7 +106,7 @@ Mỗi màn chỉ cần đọc qua và làm một thao tác. Chỉ thử trên m�
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
 | M1 | **Tổng quan.** Cuộn hết trang. Gõ thử vào ô “Hỏi nhanh Eve”, không gửi. | Các thẻ xếp một cột, chữ không chồng nhau, không tràn ra ngoài thẻ. |
-| M2 | **Trò chuyện.** (1) Mở danh sách hội thoại bằng nút bên trái tiêu đề, rồi đóng lại. (2) Chạm ô nhập tin (chưa cần gửi). | Danh sách mở và đóng được, ô nhập và nút chọn mô hình nằm trọn trên thanh dưới. Máy chủ chưa có Engine AI thì chỉ kiểm bố cục. |
+| M2 | **Trò chuyện.** (1) Mở danh sách hội thoại bằng nút bên trái tiêu đề, rồi đóng lại. (2) Chạm ô nhập tin (chưa cần gửi). | Danh sách mở và đóng được, ô nhập và nút chọn mô hình nằm trọn trên thanh dưới. Máy chủ chưa kết nối Model nào thì chỉ kiểm bố cục. |
 | M3 | **Dự án.** (1) Chạm “Dự án mới”, đặt tên “Thử điện thoại”, mở dự án. (2) Xoá dự án vào Thùng rác, rồi xoá hẳn trong Thùng rác. | Mọi nút chạm được, hộp xác nhận xoá hiện đủ trên màn hình. |
 | M4 | **Nhiệm vụ.** (1) Thêm việc “Thử điện thoại”. (2) Đổi giữa Bảng, Danh sách, Lịch. (3) Chạm việc vừa thêm để mở chi tiết, đóng lại, rồi xoá việc. | Ba cách xem đều hiện đúng; chi tiết mở phủ cả màn hình và đóng được. |
 | M5 | **Second Brain.** (1) Chạm “Ghi chú mới”, gõ vài dòng, chờ chữ “Đã lưu”. (2) Chuyển sang Đồ thị: kéo bằng một ngón, phóng to bằng hai ngón. (3) Xoá ghi chú vừa tạo. | Ghi chú tự lưu. Đồ thị kéo và phóng được, trang không cuộn theo khi kéo đồ thị. |

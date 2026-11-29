@@ -39,7 +39,7 @@ function schedule(): void {
 }
 
 /** Answers that mean nginx or Cloudflare is up but the Eve server behind it is not: 502, 503,
- * 504, Cloudflare's 520-530. Eve's own errors (a 500, an engine that is not ready) are JSON. */
+ * 504, Cloudflare's 520-530. Eve's own errors (a 500, an provider that is not ready) are JSON. */
 export function isGatewayDown(response: Response): boolean {
   return response.status >= 500 && !(response.headers.get('content-type') ?? '').includes('json');
 }

@@ -20,7 +20,6 @@ from mcp.types import ToolAnnotations
 from sqlalchemy import select
 
 from eve.core.errors import ConflictError, NotFoundError
-from eve.engines.base import ToolCall
 from eve.mcp.external import (
     ExternalServers,
     McpServerError,
@@ -34,6 +33,7 @@ from eve.mcp.external import (
 )
 from eve.mcp.models import McpServer
 from eve.mcp.types import Level, Mode, ToolContext
+from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import login
 

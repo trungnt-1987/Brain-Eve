@@ -49,10 +49,10 @@ _CHAT_ID_CHARS = frozenset("0123456789abcdef")
 OWNER_SOURCES = frozenset({"web", "chat"})
 
 
-class NoEngineError(ConflictError):
-    """No AI engine is set up, so Eve cannot work on the card yet."""
+class NoProviderError(ConflictError):
+    """No AI provider is set up, so Eve cannot work on the card yet."""
 
-    code = "no_engine"
+    code = "no_provider"
 
 
 class NoDueDateError(InvalidCardError):
@@ -206,13 +206,13 @@ class CardTasks:
 
     def delegate(self, card_id: str, *, at_due: bool, actor: str | None) -> CardView:
         """Hand the card to Eve: she runs once, now or at the due time, and reports back."""
-        registry = self.jobs.engines
+        registry = self.jobs.providers
         try:
             if registry is None:
-                raise EveError("engines are not available")
-            registry.get(None)  # the default engine, which Eve's card work uses
+                raise EveError("providers are not available")
+            registry.get(None)  # the default provider, which Eve's card work uses
         except EveError as exc:
-            raise NoEngineError("no AI engine is set up yet") from exc
+            raise NoProviderError("no AI provider is set up yet") from exc
         card = self.kanban.get(card_id)
         now = self._clock()
         if at_due:

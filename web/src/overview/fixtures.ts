@@ -21,7 +21,7 @@ export function job(id: string, name: string, patch: Partial<Job> = {}): Job {
     timezone: 'Asia/Ho_Chi_Minh',
     action: 'remind',
     payload: name,
-    engine: null,
+    provider: null,
     enabled: true,
     next_run_at: null,
     last_run_at: null,

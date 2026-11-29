@@ -5,14 +5,14 @@
 import { brainPath, type ContextNote, notifyAuth } from '../api';
 
 export type ServerEvent =
-  | { type: 'ready'; default_engine: string }
+  | { type: 'ready'; default_provider: string }
   | { type: 'pong' }
   | {
       type: 'start';
       conversation_id: string;
       title: string;
       user_message_id: number;
-      engine: string;
+      provider: string;
       model: string | null;
     }
   | { type: 'compacting' }
@@ -66,10 +66,10 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 export interface SendFrame {
   text: string;
   conversation_id?: string;
-  engine?: string;
-  /** Model chosen under the chat box; an empty string goes back to the engine's default. */
+  provider?: string;
+  /** Model chosen under the chat box; an empty string goes back to the provider's default. */
   model?: string;
-  /** Thinking level of the Effort slider; only sent for engines that take one. */
+  /** Thinking level of the Effort slider; only sent for providers that take one. */
   effort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'ultra';
   tool_mode?: ToolMode;
   /** Start the new chat inside this project (ignored when conversation_id is set). */

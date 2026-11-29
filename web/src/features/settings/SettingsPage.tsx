@@ -29,8 +29,8 @@ export const SECTIONS: readonly { id: SectionId; icon: LucideIcon }[] = [
 ];
 
 /** Screens of their own that Settings points to (built by other threads). */
-const ELSEWHERE: readonly { id: 'engine' | 'backup'; path: string; icon: LucideIcon }[] = [
-  { id: 'engine', path: '/engine', icon: Cpu },
+const ELSEWHERE: readonly { id: 'models' | 'backup'; path: string; icon: LucideIcon }[] = [
+  { id: 'models', path: '/models', icon: Cpu },
   { id: 'backup', path: '/backup', icon: Archive },
 ];
 

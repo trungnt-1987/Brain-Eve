@@ -29,7 +29,7 @@ class ScheduledJob(Base):
     timezone: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(16))
     payload: Mapped[str] = mapped_column(Text)
-    engine: Mapped[str | None] = mapped_column(String(32), default=None)
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     next_run_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(default=None)

@@ -43,8 +43,8 @@ describe('connection', () => {
     expect(isGatewayDown(htmlResponse(502))).toBe(true);
     expect(isGatewayDown(htmlResponse(504))).toBe(true);
     expect(isGatewayDown(htmlResponse(503))).toBe(true);
-    // Eve's own 503 (an engine that is not ready) is an answer from the server.
-    expect(isGatewayDown(jsonResponse(503, { error: { code: 'engine_unavailable' } }))).toBe(false);
+    // Eve's own 503 (an provider that is not ready) is an answer from the server.
+    expect(isGatewayDown(jsonResponse(503, { error: { code: 'provider_unavailable' } }))).toBe(false);
     expect(isGatewayDown(jsonResponse(500, {}))).toBe(false);
     // Cloudflare (option B) answers 520-530 with its own page when the server is down.
     expect(isGatewayDown(htmlResponse(530))).toBe(true);

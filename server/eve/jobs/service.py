@@ -9,7 +9,7 @@ no second copy of job state to drift or back up.
 Actions:
 
 * ``remind``: put the job's text in the inbox (and push it to the browser);
-* ``prompt``: send the text to an engine and put the answer in the inbox. Answers are
+* ``prompt``: send the text to a provider and put the answer in the inbox. Answers are
   generated without tools, so a scheduled prompt cannot act on anything by itself.
 
 Only one Eve process may run the scheduler (``EVE_JOBS_SCHEDULER_ENABLED``); v0 runs a single
@@ -40,12 +40,12 @@ from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.engines.base import EngineRequest, Message, Role
-from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
 from eve.projects.models import Project
+from eve.providers.base import Message, ProviderRequest, Role
+from eve.providers.registry import ProviderRegistry
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.jobs")
@@ -104,10 +104,10 @@ class TooManyJobsError(InvalidJobError):
     code = "too_many_jobs"
 
 
-class UnknownEngineError(InvalidJobError):
-    """A prompt job names an engine that is not available."""
+class UnknownProviderError(InvalidJobError):
+    """A prompt job names a provider that is not available."""
 
-    code = "unknown_engine"
+    code = "unknown_provider"
 
 
 class RunStatus(StrEnum):
@@ -193,7 +193,7 @@ class JobView:
     timezone: str
     action: str
     payload: str
-    engine: str | None
+    provider: str | None
     enabled: bool
     next_run_at: datetime | None
     last_run_at: datetime | None
@@ -219,7 +219,7 @@ class JobView:
             timezone=row.timezone,
             action=row.action,
             payload=row.payload,
-            engine=row.engine,
+            provider=row.provider,
             enabled=row.enabled,
             next_run_at=row.next_run_at,
             last_run_at=row.last_run_at,
@@ -269,10 +269,10 @@ class JobsService:
         self._audit = audit
         self.default_timezone = default_timezone
         self.prompt_max_tokens = prompt_max_tokens
-        self.engines: EngineRegistry | None = None
+        self.providers: ProviderRegistry | None = None
         self._clock = clock
         self._scheduler: AsyncIOScheduler | None = None
-        # Jobs running in this process, and the engine call of each running prompt (E3 "Dừng").
+        # Jobs running in this process, and the provider call of each running prompt (E3 "Dừng").
         self._active: set[str] = set()
         self._calls: dict[str, asyncio.Task[str]] = {}
         self._stopping: set[str] = set()
@@ -331,13 +331,13 @@ class JobsService:
         action: JobAction,
         payload: str,
         *,
-        engine: str | None = None,
+        provider: str | None = None,
         actor: str | None = None,
         project_id: str | None = None,
         card_id: str | None = None,
     ) -> JobView:
         """Store and schedule a new job."""
-        name, payload = self._check(name, payload, action, engine)
+        name, payload = self._check(name, payload, action, provider)
         now = self._clock()
         with self._db.session() as session:
             project = (
@@ -365,7 +365,7 @@ class JobsService:
                 timezone=schedule.timezone,
                 action=action.value,
                 payload=payload,
-                engine=engine,
+                provider=provider,
                 enabled=True,
                 created_at=now,
                 project_id=project,
@@ -386,7 +386,7 @@ class JobsService:
         name: str | None = None,
         schedule: Schedule | None = None,
         payload: str | None = None,
-        engine: str | None = None,
+        provider: str | None = None,
         enabled: bool | None = None,
         actor: str | None = None,
         project_id: str | None = _UNSET,
@@ -405,11 +405,11 @@ class JobsService:
                 name if name is not None else row.name,
                 payload if payload is not None else row.payload,
                 JobAction(row.action),
-                engine if engine is not None else row.engine,
+                provider if provider is not None else row.provider,
             )
             row.name, row.payload = new_name, new_payload
-            if engine is not None:
-                row.engine = engine or None
+            if provider is not None:
+                row.provider = provider or None
             if schedule is not None:
                 row.schedule_kind = schedule.kind.value
                 row.cron, row.run_at = schedule.cron, schedule.run_at
@@ -473,7 +473,7 @@ class JobsService:
                 timezone=src.timezone,
                 action=src.action,
                 payload=src.payload,
-                engine=src.engine,
+                provider=src.provider,
                 enabled=src.enabled,
                 created_at=now,
                 project_id=src.project_id,
@@ -520,7 +520,7 @@ class JobsService:
 
     def stop(self, job_id: str, *, actor: str | None = None) -> JobView:
         """Stop the running prompt of a job. A repeating job keeps its schedule (E3). A prompt
-        that is still starting is stopped as soon as its engine call exists."""
+        that is still starting is stopped as soon as its provider call exists."""
         call = self._calls.get(job_id)
         if call is None or call.done():
             starting = (
@@ -644,7 +644,7 @@ class JobsService:
         return out
 
     def _check(
-        self, name: str, payload: str, action: JobAction, engine: str | None
+        self, name: str, payload: str, action: JobAction, provider: str | None
     ) -> tuple[str, str]:
         name = " ".join(name.split())[:200]
         payload = payload.strip()
@@ -652,10 +652,10 @@ class JobsService:
             raise JobNameRequiredError("name is required")
         if not payload or len(payload) > MAX_PAYLOAD:
             raise JobTextLengthError(f"text must be 1..{MAX_PAYLOAD} characters", max=MAX_PAYLOAD)
-        if action is JobAction.PROMPT and engine and self.engines is not None:
-            known = {info.id for info in self.engines.available()}
-            if engine not in known:
-                raise UnknownEngineError(f"unknown engine {engine!r}")
+        if action is JobAction.PROMPT and provider and self.providers is not None:
+            known = {info.id for info in self.providers.available()}
+            if provider not in known:
+                raise UnknownProviderError(f"unknown provider {provider!r}")
         return name, payload
 
     @staticmethod
@@ -776,19 +776,19 @@ class JobsService:
             return True
 
     async def _run_prompt(self, job: JobView) -> str:
-        if self.engines is None:
-            raise EveError("engines are not available")
+        if self.providers is None:
+            raise EveError("providers are not available")
         text = job.payload
         if job.card_id and self.prompt_for is not None:
             made: str | None = await asyncio.to_thread(self.prompt_for, job)
             text = made or text
-        engine = await asyncio.to_thread(self.engines.get, job.engine)
-        request = EngineRequest(
+        provider = await asyncio.to_thread(self.providers.get, job.provider)
+        request = ProviderRequest(
             messages=[Message(Role.USER, text)],
             system=PROMPT_SYSTEM,
             max_tokens=self.prompt_max_tokens,
         )
-        completion = await engine.complete(request)
+        completion = await provider.complete(request)
         return completion.text.strip() or "(trống)"
 
     def _take_skip(self, job_id: str) -> bool:

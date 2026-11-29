@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Ollama engine for offline use (EVE-021) and a hardware recommendation helper.
+"""Ollama provider for offline use (EVE-021) and a hardware recommendation helper.
 
 Ollama has no authentication. Run it on a LAN address that only Eve can reach (firewall it to
-Eve's IP), never on the internet. See ``docs/engines/huong-dan-engines.md``.
+Eve's IP), never on the internet. See ``docs/providers/huong-dan-providers.md``.
 """
 
 from __future__ import annotations
@@ -16,12 +16,12 @@ from typing import Any
 
 import httpx
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -30,10 +30,10 @@ from eve.engines.base import (
     UsageEvent,
     parse_arguments,
 )
-from eve.engines.http import make_client, ndjson, raise_for_status
+from eve.providers.http import make_client, ndjson, raise_for_status
 
 
-class OllamaEngine(Engine):
+class OllamaProvider(Provider):
     """Local models through Ollama's ``/api/chat``."""
 
     id = "ollama"
@@ -55,7 +55,7 @@ class OllamaEngine(Engine):
         self.base_url = base_url
         self._transport = transport
 
-    def _body(self, request: EngineRequest) -> dict[str, Any]:
+    def _body(self, request: ProviderRequest) -> dict[str, Any]:
         messages: list[dict[str, Any]] = []
         if request.system:
             messages.append({"role": "system", "content": request.system})
@@ -89,7 +89,7 @@ class OllamaEngine(Engine):
             ]
         return body
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         usage: Usage | None = None
         finish = "end_turn"
         calls = 0
@@ -100,7 +100,7 @@ class OllamaEngine(Engine):
             await raise_for_status(resp, self.id)
             async for chunk in ndjson(resp):
                 if chunk.get("error"):
-                    raise EngineError("Ollama reported an error", engine=self.id)
+                    raise ProviderError("Ollama reported an error", provider=self.id)
                 message = chunk.get("message") or {}
                 if message.get("content"):
                     yield TextDelta(message["content"])

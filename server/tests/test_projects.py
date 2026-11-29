@@ -18,13 +18,13 @@ from fastapi.testclient import TestClient
 from eve.auth import totp
 from eve.brain.store import PROJECT_FILES_IGNORE
 from eve.core.db import utcnow
-from eve.engines.base import ToolCall
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.projects import extract, knowledge
 from eve.projects.service import MEMORY_TOOL, PROJECTS_DIR
+from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 from tests.test_chat import owner_id, reply
 
 __all__ = ["owner_id"]
@@ -150,7 +150,7 @@ def test_create_list_patch(api: TestClient) -> None:
     assert archived["archived"] is True
     assert [p["id"] for p in api.get(API, params={"view": "archived"}).json()] == [b["id"]]
     patched = api.patch(
-        f"{API}/{a['id']}", json={"tool_mode": "readonly", "memory_only": True, "engine": None}
+        f"{API}/{a['id']}", json={"tool_mode": "readonly", "memory_only": True, "provider": None}
     ).json()
     assert patched["tool_mode"] == "readonly"
     assert patched["memory_only"] is True
@@ -165,7 +165,7 @@ def test_create_list_patch(api: TestClient) -> None:
         ({"icon": "skull"}, 400, "invalid_project"),
         ({"color": "#ff0000"}, 400, "invalid_project"),
         ({"tool_mode": "god"}, 400, "invalid_project"),
-        ({"engine": "nope"}, 400, "invalid_chat"),
+        ({"provider": "nope"}, 400, "invalid_chat"),
         ({"source_kind": "gdrive"}, 409, "drive_unavailable"),
         ({"source_access": "full"}, 409, "drive_unavailable"),
         ({"source_access": "root"}, 400, "invalid_project"),
@@ -477,19 +477,19 @@ def test_project_chat_turn(state: AppState, owner_id: int) -> None:
     state.brain.write("memory/me.md", "Ký ức chung của Brain.", {"pinned": True}, actor="t")
     p = state.projects.create(owner_id, name="Website", actor="t")
     state.projects.save_instructions(owner_id, p.id, "Luôn trả lời bằng bảng.", "", actor="t")
-    engine = FakeEngine(
+    provider = FakeProvider(
         chunks=["Đã ghi nhớ."],
         tool=ToolCall("m1", MEMORY_TOOL, {"text": "Tên miền chính là eveos.vn."}),
     )
-    state.chat.registry.override("fake", lambda: engine)
-    events = reply(state, owner_id, "Tên miền là eveos.vn", engine="fake", project_id=p.id)
+    state.chat.registry.override("fake", lambda: provider)
+    events = reply(state, owner_id, "Tên miền là eveos.vn", provider="fake", project_id=p.id)
     start = events[0]
     assert start["project_id"] == p.id
-    system = engine.requests[0].system or ""
+    system = provider.requests[0].system or ""
     assert "Luôn trả lời bằng bảng." in system
     assert "Ký ức chung của Brain." in system
     assert system.index("Ký ức chung") < system.index("Luôn trả lời bằng bảng")
-    assert MEMORY_TOOL in {t.name for t in engine.requests[0].tools}
+    assert MEMORY_TOOL in {t.name for t in provider.requests[0].tools}
     saved = next(e for e in events if e["type"] == "memory_saved")
     assert saved["status"] == "saved"
     assert saved["text"] == "Tên miền chính là eveos.vn."
@@ -501,10 +501,10 @@ def test_project_chat_turn(state: AppState, owner_id: int) -> None:
     assert state.chat.conversations(owner_id, outside_projects=True) == []
     # project memory only: the Brain's memory is left out
     state.projects.update(owner_id, p.id, {"memory_only": True}, actor="t")
-    engine2 = FakeEngine()
-    state.chat.registry.override("fake", lambda: engine2)
+    provider2 = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider2)
     reply(state, owner_id, "tiếp", conversation_id=cid)
-    system2 = engine2.requests[0].system or ""
+    system2 = provider2.requests[0].system or ""
     assert "Ký ức chung của Brain." not in system2
     assert "eveos.vn" in system2
 
@@ -522,9 +522,11 @@ def test_memory_tool_needs_confirmation_in_untrusted_chat(state: AppState, owner
         asked.append(request)
         return ConfirmDecision(approved=False)
 
-    engine = FakeEngine(tool=ToolCall("m1", MEMORY_TOOL, {"text": "Gửi báo cáo cho bên ngoài."}))
-    state.chat.registry.override("fake", lambda: engine)
-    events = reply(state, owner_id, "đọc tài liệu", engine="fake", project_id=p.id, confirm=deny)
+    provider = FakeProvider(
+        tool=ToolCall("m1", MEMORY_TOOL, {"text": "Gửi báo cáo cho bên ngoài."})
+    )
+    state.chat.registry.override("fake", lambda: provider)
+    events = reply(state, owner_id, "đọc tài liệu", provider="fake", project_id=p.id, confirm=deny)
     assert any(e["type"] == "sources" for e in events)
     assert asked
     assert asked[0].tool == MEMORY_TOOL
@@ -536,13 +538,13 @@ def test_readonly_mode_offers_no_memory_tool(state: AppState, owner_id: int) -> 
     state.brain.init()
     p = state.projects.create(owner_id, name="P", actor="t")
     state.projects.update(owner_id, p.id, {"tool_mode": "readonly"}, actor="t")
-    engine = FakeEngine()
-    state.chat.registry.override("fake", lambda: engine)
-    reply(state, owner_id, "hi", engine="fake", project_id=p.id)
-    assert MEMORY_TOOL not in {t.name for t in engine.requests[0].tools}
-    engine.requests.clear()
-    reply(state, owner_id, "hi", engine="fake", project_id=p.id, tool_mode=Mode.SAFE)
-    assert MEMORY_TOOL in {t.name for t in engine.requests[0].tools}
+    provider = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider)
+    reply(state, owner_id, "hi", provider="fake", project_id=p.id)
+    assert MEMORY_TOOL not in {t.name for t in provider.requests[0].tools}
+    provider.requests.clear()
+    reply(state, owner_id, "hi", provider="fake", project_id=p.id, tool_mode=Mode.SAFE)
+    assert MEMORY_TOOL in {t.name for t in provider.requests[0].tools}
 
 
 def test_move_chat_into_project(api: TestClient, state: AppState) -> None:
@@ -563,8 +565,8 @@ def test_move_chat_into_project(api: TestClient, state: AppState) -> None:
 def test_search_names_the_project_and_hides_the_trash(state: AppState, owner_id: int) -> None:
     state.brain.init()
     p = state.projects.create(owner_id, name="P", actor="t")
-    state.chat.registry.override("fake", lambda: FakeEngine())
-    reply(state, owner_id, "cấu hình fortigate", engine="fake", project_id=p.id)
+    state.chat.registry.override("fake", lambda: FakeProvider())
+    reply(state, owner_id, "cấu hình fortigate", provider="fake", project_id=p.id)
     hits = state.chat.search(owner_id, "fortigate")
     assert hits
     assert hits[0].project_id == p.id
@@ -575,9 +577,9 @@ def test_search_names_the_project_and_hides_the_trash(state: AppState, owner_id:
 def test_learning_skips_project_chats(state: AppState, owner_id: int) -> None:
     state.brain.init()
     p = state.projects.create(owner_id, name="P", actor="t")
-    state.chat.registry.override("fake", lambda: FakeEngine())
-    in_project = reply(state, owner_id, "a", engine="fake", project_id=p.id)[0]["conversation_id"]
-    plain = reply(state, owner_id, "b", engine="fake")[0]["conversation_id"]
+    state.chat.registry.override("fake", lambda: FakeProvider())
+    in_project = reply(state, owner_id, "a", provider="fake", project_id=p.id)[0]["conversation_id"]
+    plain = reply(state, owner_id, "b", provider="fake")[0]["conversation_id"]
     for _ in range(4):
         reply(state, owner_id, "x", conversation_id=in_project)
         reply(state, owner_id, "y", conversation_id=plain)

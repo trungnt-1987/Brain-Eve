@@ -12,23 +12,23 @@ import httpx
 import pytest
 
 from eve.core.errors import ConfigurationError
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
     ToolCallEvent,
     ToolSpec,
 )
-from eve.engines.gemini import GeminiEngine
-from eve.engines.http import check_base_url
-from eve.engines.ollama import OllamaEngine, _ram_gb, recommend_hardware
-from eve.engines.openai_compat import OpenAIEngine, OpenRouterEngine
+from eve.providers.gemini import GeminiProvider
+from eve.providers.http import check_base_url
+from eve.providers.ollama import OllamaProvider, _ram_gb, recommend_hardware
+from eve.providers.openai_compat import OpenAIProvider, OpenRouterProvider
 
 TOOL = ToolSpec("lookup", "Look up a word", {"type": "object", "properties": {}})
 HISTORY = [
@@ -36,7 +36,7 @@ HISTORY = [
     Message(Role.ASSISTANT, "", tool_calls=(ToolCall("c1", "lookup", {"w": "a"}),)),
     Message(Role.TOOL, "result", tool_call_id="c1"),
 ]
-REQ = EngineRequest(messages=HISTORY, system="sys", tools=[TOOL], max_tokens=100)
+REQ = ProviderRequest(messages=HISTORY, system="sys", tools=[TOOL], max_tokens=100)
 
 Captured = dict[str, Any]
 
@@ -55,23 +55,23 @@ def sse(*objects: object) -> str:
     return "".join(f"data: {json.dumps(o)}\n\n" for o in objects) + "data: [DONE]\n\n"
 
 
-async def _collect(engine: Engine, request: EngineRequest = REQ) -> list[EngineEvent]:
-    return [e async for e in engine.run(request)]
+async def _collect(provider: Provider, request: ProviderRequest = REQ) -> list[ProviderEvent]:
+    return [e async for e in provider.run(request)]
 
 
-def run(engine: Engine, request: EngineRequest = REQ) -> list[EngineEvent]:
-    return asyncio.run(_collect(engine, request))
+def run(provider: Provider, request: ProviderRequest = REQ) -> list[ProviderEvent]:
+    return asyncio.run(_collect(provider, request))
 
 
-def texts(events: list[EngineEvent]) -> str:
+def texts(events: list[ProviderEvent]) -> str:
     return "".join(e.text for e in events if isinstance(e, TextDelta))
 
 
-Factory = Callable[[httpx.MockTransport], Engine]
+Factory = Callable[[httpx.MockTransport], Provider]
 
 
-def openai(t: httpx.MockTransport) -> Engine:
-    return OpenAIEngine(
+def openai(t: httpx.MockTransport) -> Provider:
+    return OpenAIProvider(
         api_key="k-1", default_model="gpt-x", context_window=1000, timeout=5, transport=t
     )
 
@@ -123,7 +123,7 @@ def test_openai_stream_text_tools_usage() -> None:
 
 def test_openrouter_base_and_title() -> None:
     captured: Captured = {}
-    engine = OpenRouterEngine(
+    provider = OpenRouterProvider(
         api_key="k",
         default_model="openrouter/auto",
         context_window=1000,
@@ -132,7 +132,7 @@ def test_openrouter_base_and_title() -> None:
             sse({"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}), captured
         ),
     )
-    events = run(engine, EngineRequest(messages=[Message(Role.USER, "hi")]))
+    events = run(provider, ProviderRequest(messages=[Message(Role.USER, "hi")]))
     assert texts(events) == "ok"
     assert captured["url"].startswith("https://openrouter.ai/api/v1/")
     assert captured["headers"]["x-title"] == "Eve One"
@@ -146,9 +146,9 @@ def test_openrouter_base_and_title() -> None:
 )
 def test_http_errors_are_safe(status: int, phrase: str) -> None:
     leaked = "sk-" + "z" * 24  # built at runtime so secret scanners do not flag the test
-    engine = openai(transport(json.dumps({"error": leaked}), {}, status))
-    with pytest.raises(EngineError, match=phrase) as info:
-        run(engine)
+    provider = openai(transport(json.dumps({"error": leaked}), {}, status))
+    with pytest.raises(ProviderError, match=phrase) as info:
+        run(provider)
     assert "sk-" not in info.value.message
 
 
@@ -177,14 +177,14 @@ def test_gemini_stream() -> None:
         )
         + "\n\n"
     )
-    engine = GeminiEngine(
+    provider = GeminiProvider(
         api_key="g-key",
         default_model="gemini-x",
         context_window=1000,
         timeout=5,
         transport=transport(body, captured),
     )
-    events = run(engine)
+    events = run(provider)
     assert texts(events) == "Một hai"
     assert any(isinstance(e, ToolCallEvent) and e.call.name == "lookup" for e in events)
     done = events[-1]
@@ -201,8 +201,8 @@ def test_gemini_stream() -> None:
     assert sent["tools"][0]["functionDeclarations"][0]["name"] == "lookup"
 
 
-def ollama(t: httpx.MockTransport) -> OllamaEngine:
-    return OllamaEngine(
+def ollama(t: httpx.MockTransport) -> OllamaProvider:
+    return OllamaProvider(
         base_url="http://192.168.1.20:11434",
         default_model="qwen3:4b",
         context_window=8192,
@@ -237,7 +237,7 @@ def test_ollama_stream() -> None:
 
 
 def test_ollama_reports_error() -> None:
-    with pytest.raises(EngineError, match="Ollama"):
+    with pytest.raises(ProviderError, match="Ollama"):
         run(ollama(transport(json.dumps({"error": "model not found"}) + "\n", {})))
 
 

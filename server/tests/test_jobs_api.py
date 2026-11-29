@@ -106,10 +106,10 @@ def test_job_validation_errors(client: TestClient, csrf: dict[str, str]) -> None
                 "name": "x",
                 "schedule": {"kind": "cron", "cron": "0 8 * * *"},
                 "action": "prompt",
-                "engine": "nope",
+                "provider": "nope",
                 "payload": "p",
             },
-            "unknown_engine",
+            "unknown_provider",
             None,
         ),
     ]

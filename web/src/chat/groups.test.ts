@@ -17,7 +17,7 @@ function chat(id: string, updated: Date, pinned = false): Conversation {
   return {
     id,
     title: id,
-    engine: 'anthropic',
+    provider: 'anthropic',
     model: null,
     has_summary: false,
     pinned,
@@ -31,7 +31,7 @@ function msg(id: number, role: 'user' | 'assistant', meta?: ChatMessage['meta'])
     id,
     role,
     content: `m${id}`,
-    engine: null,
+    provider: null,
     model: null,
     input_tokens: 0,
     output_tokens: 0,

@@ -22,7 +22,7 @@ class Conversation(Base):
     #: The owner's id in the core database (no foreign key: another file since ADR 0012).
     user_id: Mapped[int] = mapped_column(Integer, index=True)
     title: Mapped[str] = mapped_column(String(200), default="")
-    engine: Mapped[str] = mapped_column(String(32))
+    provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(128), default=None)
     summary: Mapped[str | None] = mapped_column(Text, default=None)
     summary_through_id: Mapped[int | None] = mapped_column(Integer, default=None)
@@ -54,7 +54,7 @@ class ChatMessage(Base):
     )
     role: Mapped[str] = mapped_column(String(16))
     content: Mapped[str] = mapped_column(Text)
-    engine: Mapped[str | None] = mapped_column(String(32), default=None)
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     model: Mapped[str | None] = mapped_column(String(128), default=None)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)

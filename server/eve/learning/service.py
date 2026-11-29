@@ -3,7 +3,7 @@
 """Level 1 self-learning service and the learned-memory lifecycle (EVE-042, EVE-045).
 
 Flow: a conversation that has been idle for ``learning_idle_minutes`` and holds at least
-``learning_min_user_messages`` new owner messages is sent to the extraction engine once.
+``learning_min_user_messages`` new owner messages is sent to the extraction provider once.
 Accepted memories become notes under ``memory/learned/``, one git commit each, so the owner
 can edit, delete or undo every one of them (LRN-02). Nothing is written when the vault is
 not a git repository (LRN-01).
@@ -32,13 +32,13 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.engines.base import EngineRequest, Message, Role
-from eve.engines.registry import EngineRegistry
 from eve.learning import extract
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate
 from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
+from eve.providers.base import Message, ProviderRequest, Role
+from eve.providers.registry import ProviderRegistry
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.learning")
@@ -164,7 +164,7 @@ class PreviewResult:
 class _Preview:
     conversation_id: str
     run_id: int
-    engine: str | None
+    provider: str | None
     actor: str
     candidates: list[Candidate]
     rejected: dict[str, int]
@@ -220,7 +220,7 @@ class RunView:
     conversation_id: str
     through_message_id: int
     status: str
-    engine: str | None
+    provider: str | None
     candidates: int
     written: int
     error: str | None
@@ -237,7 +237,7 @@ class LearningService:
         self,
         db: Database,
         brain: BrainStore,
-        registry: EngineRegistry,
+        registry: ProviderRegistry,
         evidence: EvidenceStore,
         audit: AuditLog,
         settings: Settings,
@@ -358,7 +358,7 @@ class LearningService:
             "paused": prefs.paused,
             "level": 1,
             "vault_is_git": self.brain.is_git(),
-            "engine": self._settings.learning_engine,
+            "provider": self._settings.learning_provider,
             "idle_minutes": prefs.idle_minutes,
             "min_confidence": prefs.min_confidence,
             "max_per_run": prefs.max_per_run,
@@ -448,7 +448,7 @@ class LearningService:
     async def sweep(self, *, now: datetime | None = None) -> list[RunResult]:
         """Process every pending conversation once.
 
-        One conversation failing (deleted meanwhile, engine down, vault error) is recorded
+        One conversation failing (deleted meanwhile, provider down, vault error) is recorded
         and the sweep carries on with the rest.
         """
         if not self._settings.learning_enabled:
@@ -577,7 +577,7 @@ class LearningService:
             session.expunge(conv)
             return conv, mark, messages
 
-    def _start_run(self, conversation_id: str, through: int, engine: str | None) -> int | None:
+    def _start_run(self, conversation_id: str, through: int, provider: str | None) -> int | None:
         """Claim the conversation in the database; ``None`` if another process holds it.
 
         A list of suggestions lives only in this process's memory, so a ``review`` row with
@@ -615,7 +615,7 @@ class LearningService:
                 conversation_id=conversation_id,
                 through_message_id=through,
                 status="running",
-                engine=engine,
+                provider=provider,
             )
             session.add(run)
             session.flush()
@@ -850,12 +850,12 @@ class LearningService:
         # past them; anything cut by the size limit is read on the next run.
         sources = {m.id: m.content for m in kept if m.role == "user"}
         through = max(m.id for m in kept)
-        engine_id = self._settings.learning_engine or conv.engine
-        run_id = await asyncio.to_thread(self._start_run, conversation_id, through, engine_id)
+        provider_id = self._settings.learning_provider or conv.provider
+        run_id = await asyncio.to_thread(self._start_run, conversation_id, through, provider_id)
         if run_id is None:
             return RunResult(conversation_id, "busy")
         if not sources:
-            # Only assistant text fit this time: nothing can be cited, skip the engine call.
+            # Only assistant text fit this time: nothing can be cited, skip the provider call.
             await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
             return RunResult(conversation_id, "empty")
         try:
@@ -878,16 +878,16 @@ class LearningService:
         *,
         preview: bool = False,
     ) -> RunResult | PreviewResult:
-        engine_id = self._settings.learning_engine or conv.engine
+        provider_id = self._settings.learning_provider or conv.provider
         prefs = await asyncio.to_thread(self.prefs)
         try:
-            engine = await asyncio.to_thread(self.registry.get, engine_id)
+            provider = await asyncio.to_thread(self.registry.get, provider_id)
             system, user = extract.build_prompt(transcript, prefs.max_per_run)
-            completion = await engine.complete(
-                EngineRequest(
+            completion = await provider.complete(
+                ProviderRequest(
                     messages=[Message(Role.USER, user)],
                     system=system,
-                    model=conv.model if engine_id == conv.engine else None,
+                    model=conv.model if provider_id == conv.provider else None,
                     max_tokens=extract.EXTRACT_MAX_TOKENS,
                 )
             )
@@ -920,7 +920,7 @@ class LearningService:
                 self._hold,
                 conversation_id,
                 run_id,
-                engine_id,
+                provider_id,
                 actor,
                 accepted,
                 rejected,
@@ -940,7 +940,7 @@ class LearningService:
                 "written": written,
                 "proposed": proposed,
                 "rejected": rejected,
-                "engine": engine_id,
+                "provider": provider_id,
                 "error": error,
             },
         )
@@ -960,7 +960,7 @@ class LearningService:
         self,
         conv_id: str,
         run_id: int,
-        engine_id: str | None,
+        provider_id: str | None,
         actor: str,
         accepted: list[Candidate],
         rejected: dict[str, int],
@@ -993,7 +993,7 @@ class LearningService:
                 actor=actor,
                 target=conv_id,
                 details={"written": [], "proposed": [], "rejected": rejected,
-                         "engine": engine_id, "error": None, "preview": True,
+                         "provider": provider_id, "error": None, "preview": True,
                          "run": run_id},
             )  # fmt: skip
             return PreviewResult(conv_id, "empty", rejected=rejected)
@@ -1009,7 +1009,7 @@ class LearningService:
             if not getattr(claimed, "rowcount", 0):
                 return PreviewResult(conv_id, "error", rejected=rejected, error="interrupted")
         preview_id = secrets.token_urlsafe(16)
-        held = _Preview(conv_id, run_id, engine_id, actor, shown, rejected, created, total)
+        held = _Preview(conv_id, run_id, provider_id, actor, shown, rejected, created, total)
         dropped: list[_Preview] = []
         with self._previews_lock:
             self._previews[preview_id] = held
@@ -1026,7 +1026,7 @@ class LearningService:
             details={
                 "shown": len(shown),
                 "rejected": rejected,
-                "engine": engine_id,
+                "provider": provider_id,
                 "run": run_id,
             },
         )
@@ -1162,7 +1162,7 @@ class LearningService:
                 "written": written,
                 "proposed": proposed,
                 "rejected": rejected,
-                "engine": held.engine,
+                "provider": held.provider,
                 "error": error,
                 "chosen": len(picked),
                 "preview": True,
@@ -1195,7 +1195,7 @@ class LearningService:
                     r.conversation_id,
                     r.through_message_id,
                     r.status,
-                    r.engine,
+                    r.provider,
                     r.candidates,
                     r.written,
                     r.error,

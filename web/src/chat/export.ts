@@ -35,7 +35,7 @@ function oneLine(text: string): string {
 
 /** The chat as Markdown: a title, when it was exported, then each message under its author. */
 export function chatMarkdown(
-  chat: Pick<Conversation, 'title' | 'engine' | 'model'>,
+  chat: Pick<Conversation, 'title' | 'provider' | 'model'>,
   messages: readonly ChatMessage[],
   labels: ExportLabels,
   _locale: string,
@@ -45,7 +45,7 @@ export function chatMarkdown(
   const lines = [
     `# ${oneLine(chat.title) || labels.untitled}`,
     '',
-    `> ${labels.exported(stamp(now))} · ${[chat.engine, chat.model].filter(Boolean).join(' / ')}`,
+    `> ${labels.exported(stamp(now))} · ${[chat.provider, chat.model].filter(Boolean).join(' / ')}`,
   ];
   for (const m of messages) {
     const text = m.content.trim();

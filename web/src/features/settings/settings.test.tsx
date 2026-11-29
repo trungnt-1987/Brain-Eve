@@ -82,11 +82,11 @@ describe('Settings frame', () => {
       'Tài khoản và bảo mật',
       'Phím tắt',
       'Giới thiệu',
-      'Engine AI',
+      'Models',
       'Sao lưu',
     ]);
     expect(within(list).getByRole('link', { name: 'Hiển thị' })).toHaveAttribute('aria-current', 'page');
-    expect(within(list).getByRole('link', { name: 'Engine AI' })).toHaveAttribute('href', '/engine');
+    expect(within(list).getByRole('link', { name: 'Models' })).toHaveAttribute('href', '/models');
     expect(screen.queryByRole('link', { name: 'Cài đặt' })).toBeNull(); // no way back needed
   });
 

@@ -6,7 +6,7 @@ Three kinds are supported:
 
 * ``once``: a single moment (``run_at``, timezone-aware);
 * ``cron``: a standard five-field crontab line evaluated in the job's timezone;
-* ``interval``: every N minutes (at least 5, to protect paid engines from runaway loops).
+* ``interval``: every N minutes (at least 5, to protect paid providers from runaway loops).
 
 Standard cron numbers Sunday as 0 (or 7). APScheduler's ``from_crontab`` numbers Monday as 0,
 so ``0 8 * * 1`` would silently fire on Tuesdays. The day-of-week field is therefore rewritten

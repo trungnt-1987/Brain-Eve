@@ -62,7 +62,7 @@ from eve.core.db import Database
 from eve.core.errors import EveError
 from eve.security.audit import AuditLog
 from eve.security.columns import BRAIN_ENCRYPTED, reencrypt
-from eve.security.secrets import is_core_secret
+from eve.security.secrets import is_core_secret, renamed_secret
 from eve.security.vault import Vault, VaultError, init_master_key
 
 logger = logging.getLogger("eve.brains.split")
@@ -333,7 +333,7 @@ def _survey(settings: Settings, layout: _Layout, report: SplitReport) -> None:
                 names = sorted(str(n) for n in found)
     finally:
         engine.dispose()
-    report.core_secrets = [n for n in names if is_core_secret(n)]
+    report.core_secrets = [renamed_secret(n) for n in names if is_core_secret(n)]
     report.brain_secrets = [n for n in names if not is_core_secret(n)]
     report.database_bytes = _size(layout.legacy)
     report.vault_dir = str(layout.vault)
@@ -401,6 +401,11 @@ def _move_core_rows(core: Path, copy: Path) -> list[str]:
                 pick = sa.select(*(src.c[c] for c in cols)).where(src.c.name.in_(names))
                 conn.execute(sa.insert(dst).from_select(list(cols), pick))
                 conn.execute(sa.delete(src).where(src.c.name.in_(names)))
+                # AI keys from before the Models rename take their new name (ADR 0014).
+                for name in names:
+                    if (new := renamed_secret(name)) != name:
+                        conn.execute(sa.update(dst).where(dst.c.name == name).values(name=new))
+                names = [renamed_secret(n) for n in names]
             conn.commit()
             conn.exec_driver_sql("DETACH DATABASE old")
             return names

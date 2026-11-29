@@ -1,31 +1,35 @@
-# Hướng dẫn cấu hình engine AI (M2)
+# Hướng dẫn cấu hình Models (M2, đổi tên 29/11/2026)
 
 Áp dụng cho Eve chạy bằng Docker Compose trên VM thử nghiệm (Ubuntu 26.04). Mọi lệnh chạy
 trong thư mục `deploy/` trên máy chủ Eve.
 
+Từ 29/11/2026 "Engine" đổi thành "Models" (ADR 0014): khoá `engine.*` thành `models.*`, biến
+`EVE_ENGINE_*` thành `EVE_MODELS_*`, đường API `/api/engines` thành `/api/models`. Khoá đã lưu được
+đổi tên tự động khi nâng cấp; tên biến cũ trong `.env` vẫn đọc được, máy chủ ghi cảnh báo để đổi.
+
 ## 1. Đặt khoá API (lưu mã hoá, không nằm trong `.env`)
 
-| Engine | Tên bí mật | Lấy khoá ở đâu |
+| Nhà cung cấp | Tên bí mật | Lấy khoá ở đâu |
 |---|---|---|
-| Anthropic API | `engine.anthropic.api_key` | Claude Console → API Keys |
-| Claude Code | `engine.claude_code.oauth_token` (hoặc dùng khoá Anthropic ở trên) | `claude setup-token` trên máy có Claude Code |
-| OpenAI | `engine.openai.api_key` | platform.openai.com → API keys |
-| OpenRouter | `engine.openrouter.api_key` | openrouter.ai → Keys |
-| Google Gemini | `engine.gemini.api_key` | Google AI Studio → Get API key |
+| Anthropic API | `models.anthropic.api_key` | Claude Console → API Keys |
+| Claude Code | `models.claude_code.oauth_token` (hoặc dùng khoá Anthropic ở trên) | `claude setup-token` trên máy có Claude Code |
+| OpenAI | `models.openai.api_key` | platform.openai.com → API keys |
+| OpenRouter | `models.openrouter.api_key` | openrouter.ai → Keys |
+| Google Gemini | `models.gemini.api_key` | Google AI Studio → Get API key |
 
 ```bash
-docker compose exec eve-server eve secret set engine.anthropic.api_key   # dán khoá, không hiện ra màn hình
+docker compose exec eve-server eve secret set models.anthropic.api_key   # dán khoá, không hiện ra màn hình
 docker compose exec eve-server eve secret list                           # chỉ liệt kê tên
-docker compose exec eve-server eve secret delete engine.openai.api_key   # thu hồi
+docker compose exec eve-server eve secret delete models.openai.api_key   # thu hồi
 ```
 
-Kiểm tra: mở web Eve → ô **Engine**: engine đã có khoá không còn chữ "chưa cấu hình".
+Kiểm tra: mở web Eve → nút chọn **Model** dưới ô chat: nhà cung cấp đã có khoá hiện trong danh sách.
 Khoá đổi có hiệu lực ngay, không cần khởi động lại.
 
 **Lưu ý điều khoản [Nhận định]:** token `claude setup-token` gắn với thuê bao Claude cá nhân.
 Chỉ dùng cho chính anh. Bản thương mại cho khách phải để mỗi khách dùng khoá API riêng (rủi ro R13).
 
-## 2. Claude Code engine
+## 2. Claude Code
 
 Ảnh Docker mặc định không kèm Claude Code (nặng khoảng 360 MB). Muốn dùng thì thêm dòng sau vào
 `deploy/.env` rồi build lại. Đặt trong `.env` để các lần `docker compose build` sau vẫn giữ Claude Code:
@@ -39,7 +43,7 @@ docker compose build eve-server && docker compose up -d
 đăng nhập trên trình duyệt, rồi đặt token in ra vào Eve (dán vào lệnh, không hiện ra màn hình):
 
 ```bash
-docker compose exec eve-server eve secret set engine.claude_code.oauth_token
+docker compose exec eve-server eve secret set models.claude_code.oauth_token
 ```
 
 Ở M2, Claude Code chỉ trò chuyện: mọi công cụ (Bash, đọc/ghi tệp, web) bị tắt. Công cụ sẽ bật
@@ -57,23 +61,23 @@ VMware Workstation không chuyển GPU vào VM, nên khuyến nghị chạy Olla
    EVE_OLLAMA_BASE_URL=http://<IP host>:11434
    EVE_OLLAMA_MODEL=qwen3:8b
    ```
-4. `docker compose up -d` rồi kiểm tra: `GET /api/engines/ollama/models` (đăng nhập web trước)
+4. `docker compose up -d` rồi kiểm tra: `GET /api/models/ollama/models` (đăng nhập web trước)
    trả danh sách model đã pull.
 
-Gợi ý cấu hình: `GET /api/engines/ollama/recommendation?gpu_vram_gb=12` trả mức phần cứng và
+Gợi ý cấu hình: `GET /api/models/ollama/recommendation?gpu_vram_gb=12` trả mức phần cứng và
 model phù hợp (tối thiểu: 3–4B chạy CPU; khuyến nghị: GPU 12–16 GB → 8–14B; cao: 24 GB → ~30B).
 
 ## 4. Biến môi trường liên quan
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `EVE_ENGINE_DEFAULT` | `anthropic` | Engine cho cuộc trò chuyện mới |
+| `EVE_MODELS_DEFAULT` | `anthropic` | Nhà cung cấp cho cuộc trò chuyện mới |
 | `EVE_ANTHROPIC_MODEL` | `claude-opus-5-5` | Model Anthropic API |
 | `EVE_CLAUDE_CODE_MODEL` | `claude-opus-5-5` | Model Claude Code |
 | `EVE_OPENAI_MODEL` | `gpt-5` | Model OpenAI (kiểm tra tên còn hiệu lực) |
 | `EVE_OPENROUTER_MODEL` | `openrouter/auto` | Model OpenRouter |
 | `EVE_GEMINI_MODEL` | `gemini-2.5-flash` | Model Gemini (kiểm tra tên còn hiệu lực) |
-| `EVE_ENGINE_TIMEOUT_SECONDS` | `300` | Thời gian tối đa một câu trả lời |
+| `EVE_MODELS_TIMEOUT_SECONDS` | `300` | Thời gian tối đa một câu trả lời |
 | `EVE_CHAT_CONTEXT_BUDGET_TOKENS` | `100000` | Trần token lịch sử gửi mỗi lượt (giới hạn chi phí) |
 | `EVE_CHAT_COMPACTION_RATIO` | `0.75` | Nén lịch sử khi vượt tỉ lệ này của ngân sách |
 | `EVE_CHAT_SENDS_PER_MINUTE` | `20` | Giới hạn tin gửi mỗi phút |

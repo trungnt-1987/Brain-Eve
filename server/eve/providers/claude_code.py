@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Claude Code engine (EVE-018) through ``claude-agent-sdk``.
+"""Claude Code provider (EVE-018) through ``claude-agent-sdk``.
 
 Security defaults for v0.0.0: every built-in tool (Bash, Read, Write, Edit, web...) is turned
 off, no settings or CLAUDE.md files are loaded from disk, one turn only, and the working folder
 is an empty sandbox under ``data/``. Tools come back in M3 through the MCP Hub, where risky
 calls wait for the owner's confirmation.
 
-Credentials: ``engine.claude_code.oauth_token`` (from ``claude setup-token``) or, if absent, the
+Credentials: ``models.claude_code.oauth_token`` (from ``claude setup-token``) or, if absent, the
 Anthropic API key. They are passed only in the child process environment, never on disk.
 """
 
@@ -17,23 +17,23 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     Usage,
     UsageEvent,
 )
-from eve.engines.effort import claude_effort
+from eve.providers.effort import claude_effort
 
 QueryFn = Callable[..., AsyncIterator[Any]]
 
 
-def render_transcript(request: EngineRequest) -> str:
+def render_transcript(request: ProviderRequest) -> str:
     """Claude Code takes one prompt, so earlier turns are rendered as a quoted transcript."""
     if not request.messages:
         return ""
@@ -50,7 +50,7 @@ def render_transcript(request: EngineRequest) -> str:
     return "\n".join(lines)
 
 
-class ClaudeCodeEngine(Engine):
+class ClaudeCodeProvider(Provider):
     """Claude via the Claude Code runtime."""
 
     id = "claude_code"
@@ -79,12 +79,12 @@ class ClaudeCodeEngine(Engine):
         try:
             from claude_agent_sdk import ClaudeAgentOptions, query
         except ImportError as exc:  # pragma: no cover - depends on the install
-            raise EngineError(
+            raise ProviderError(
                 "claude-agent-sdk is not installed (pip install 'brain-eve[claude-code]')"
             ) from exc
         return (self._query or query), ClaudeAgentOptions
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         query, options_cls = self._load()
         self._workspace.mkdir(parents=True, exist_ok=True)
         extra: dict[str, Any] = {}
@@ -125,7 +125,7 @@ class ClaudeCodeEngine(Engine):
                         fallback.append(str(getattr(block, "text", "")))
             elif kind == "ResultMessage":
                 if getattr(message, "is_error", False):
-                    raise EngineError("Claude Code returned an error", engine=self.id)
+                    raise ProviderError("Claude Code returned an error", provider=self.id)
                 raw = getattr(message, "usage", None) or {}
                 usage = Usage(
                     input_tokens=int(raw.get("input_tokens") or 0)

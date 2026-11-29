@@ -14,7 +14,6 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError
 from eve.core.notify import NotifyPrefs
-from eve.engines.registry import EngineRegistry
 from eve.jobs.inbox import InboxHub, InboxService, InboxView
 from eve.jobs.kanban import KanbanService
 from eve.jobs.push import PushMessage, PushService
@@ -22,6 +21,7 @@ from eve.jobs.schedule import InvalidScheduleError, zone
 from eve.jobs.service import JobsService
 from eve.jobs.tasks import CardTasks
 from eve.jobs.webhooks import WebhookService
+from eve.providers.registry import ProviderRegistry
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.web import RateLimiter
@@ -132,9 +132,9 @@ class JobsModule:
             ),
         )
 
-    def bind_engines(self, registry: EngineRegistry) -> None:
-        """Give scheduled prompts access to the chat engines."""
-        self.jobs.engines = registry
+    def bind_providers(self, registry: ProviderRegistry) -> None:
+        """Give scheduled prompts access to the chat providers."""
+        self.jobs.providers = registry
 
     async def start(self) -> None:
         """Called from the app lifespan on the server's event loop."""

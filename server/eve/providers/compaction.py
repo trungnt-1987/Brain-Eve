@@ -13,10 +13,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from eve.core.errors import EveError
-from eve.engines.base import Engine, EngineRequest, Message, Role
-from eve.engines.tokens import PER_MESSAGE_OVERHEAD, estimate_messages_tokens, estimate_tokens
+from eve.providers.base import Message, Provider, ProviderRequest, Role
+from eve.providers.tokens import PER_MESSAGE_OVERHEAD, estimate_messages_tokens, estimate_tokens
 
-logger = logging.getLogger("eve.engines.compaction")
+logger = logging.getLogger("eve.providers.compaction")
 
 SUMMARY_SYSTEM = (
     "You compress chat history for an assistant's memory. Write a factual summary in the same "
@@ -47,9 +47,9 @@ class Budget:
         return int(self.limit * self.ratio / 2)
 
 
-def make_budget(engine_context: int, max_output: int, budget_cap: int, ratio: float) -> Budget:
+def make_budget(provider_context: int, max_output: int, budget_cap: int, ratio: float) -> Budget:
     """Prompt budget = min(context window - output room, configured cap)."""
-    room = max(engine_context - max_output, engine_context // 2)
+    room = max(provider_context - max_output, provider_context // 2)
     return Budget(limit=max(1000, min(room, budget_cap)), ratio=ratio)
 
 
@@ -93,7 +93,7 @@ def _transcript(previous: str | None, messages: Sequence[Message]) -> str:
 
 
 def extractive_summary(previous: str | None, messages: Sequence[Message]) -> str:
-    """Fallback when the engine cannot summarise: the start of each turn, clipped."""
+    """Fallback when the provider cannot summarise: the start of each turn, clipped."""
     lines = [previous] if previous else []
     for m in messages:
         text = " ".join(m.content.split())
@@ -103,17 +103,17 @@ def extractive_summary(previous: str | None, messages: Sequence[Message]) -> str
     return "\n".join(lines)
 
 
-async def summarize(engine: Engine, previous: str | None, messages: Sequence[Message]) -> str:
-    """Ask the engine for a cumulative summary; fall back to an extract on any failure."""
-    request = EngineRequest(
+async def summarize(provider: Provider, previous: str | None, messages: Sequence[Message]) -> str:
+    """Ask the provider for a cumulative summary; fall back to an extract on any failure."""
+    request = ProviderRequest(
         messages=[Message(Role.USER, _transcript(previous, messages))],
         system=SUMMARY_SYSTEM,
         max_tokens=SUMMARY_MAX_TOKENS,
     )
     try:
-        result = await engine.complete(request)
+        result = await provider.complete(request)
     except EveError:
-        logger.warning("compaction fell back to extract", extra={"engine": engine.id})
+        logger.warning("compaction fell back to extract", extra={"provider": provider.id})
         return extractive_summary(previous, messages)
     text = result.text.strip()
     return text or extractive_summary(previous, messages)

@@ -85,6 +85,6 @@ def brain_paths(settings: Settings, brain_id: str, vault_dir: str | None = None)
         db_file=root / "brain.db",
         vault_dir=Path(vault_dir) if vault_dir else root / "vault",
         key_file=settings.brain_keys_dir / f"{brain_id}.key",
-        workspace=root / "engine-workspace",
+        workspace=root / "provider-workspace",
         logs=root / "logs",
     )

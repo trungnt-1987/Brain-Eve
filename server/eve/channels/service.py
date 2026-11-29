@@ -63,8 +63,8 @@ from eve.core.errors import (
     NotFoundError,
     RateLimitedError,
 )
-from eve.engines.base import CancelToken
 from eve.mcp.types import RANK, Mode
+from eve.providers.base import CancelToken
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.web import RateLimiter

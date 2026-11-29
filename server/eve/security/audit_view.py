@@ -147,7 +147,8 @@ _DELETE_ENDINGS = (".delete", ".deleted", "_delete", ".purge", ".trash")
 #: not to keep, a scheduled run or a connection test that failed.
 _ROUTINE_FAILURES: frozenset[str] = frozenset(
     {
-        "chat.engine_error",
+        "chat.provider_error",
+        "chat.engine_error",  # the same event before the Models rename (29/11/2026)
         "memory.refused",
         "memory.duplicate",
         "project.memory_refused",
