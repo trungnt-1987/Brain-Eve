@@ -74,6 +74,10 @@ class ProviderOut(BaseModel):
     effort: bool = False
     #: ``api``, ``plan``, ``local`` or ``gateway`` (EVE-100).
     kind: str = "api"
+    #: Effort set on the card on the Models page; None: the provider's own (round 14 C3).
+    card_effort: str | None = None
+    #: A local card a chat failed on that has not answered again yet (B2).
+    down: bool = False
 
     @classmethod
     def of(cls, info: ProviderInfo) -> ProviderOut:
@@ -109,6 +113,8 @@ class ConversationOut(BaseModel):
     archived: bool = False
     #: An answer came in that the owner has not had on screen yet.
     unread: bool = False
+    #: The local card (Ollama) this chat left after it failed there; offered back (B2).
+    left_local: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -387,7 +393,8 @@ class _Socket:
                 self.info.user_id,
                 str(frame.get("text", "")),
                 conversation_id=_opt_str(frame.get("conversation_id")),
-                provider=_opt_str(frame.get("provider")),
+                # "" unpins the chat: it follows the order of the Models page (D2)
+                provider=_opt_str(frame.get("provider"), allow_empty=True),
                 model=_opt_str(frame.get("model"), allow_empty=True),
                 cancel=cancel,
                 actor=self.info.username,

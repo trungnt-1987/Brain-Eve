@@ -36,11 +36,7 @@ DEFAULT_PROVIDER = "anthropic"
 
 def _default_card() -> str:
     """The card new chats were written with: the environment's default, else Anthropic."""
-    for name in ("EVE_MODELS_DEFAULT", "EVE_ENGINE_DEFAULT"):
-        value = os.environ.get(name, "").strip()
-        if value:
-            return value
-    return DEFAULT_PROVIDER
+    return os.environ.get("EVE_MODELS_DEFAULT", "").strip() or DEFAULT_PROVIDER
 
 
 def upgrade() -> None:

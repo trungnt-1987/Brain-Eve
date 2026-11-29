@@ -323,19 +323,38 @@ export interface ProviderInfo {
   models?: string[];
   /** Whether the provider takes a thinking level from the Effort slider (M9 PR4). */
   effort?: boolean;
+  /** ``api``, ``plan``, ``local`` or ``gateway``, as on the Models page (EVE-100). */
+  kind?: string;
+  /** Effort set on the card on the Models page; null: the provider's own (round 14 C3). */
+  card_effort?: string | null;
+  /** A local card that did not answer; Eve tries it again until it does (table (a) B2). */
+  down?: boolean;
 }
 
 export interface ProviderList {
+  /** MAIN: the first card of the order of use. */
   default: string;
   providers: ProviderInfo[];
+  /** Connected cards, MAIN first, then the fallbacks (EVE-100). */
+  order?: string[];
   /** Whether Eve may call tools in a chat at all (server switch, off since 26/11). */
   tools_enabled?: boolean;
+}
+
+/** Why another card answered (EVE-100): the chat's card is out of quota, resting, not
+ * connected, or its key failed. */
+export interface Reroute {
+  from: string;
+  to: string;
+  model: string | null;
+  reason: string;
 }
 
 export interface Conversation {
   id: string;
   title: string;
-  provider: string;
+  /** The chat's own card; null: the chat follows the order of the Models page. */
+  provider: string | null;
   model: string | null;
   has_summary: boolean;
   /** The project the chat belongs to (EVE-095), or null. */
@@ -346,6 +365,9 @@ export interface Conversation {
   archived?: boolean;
   /** An answer came in that the owner has not had on screen yet (M9 PR4). */
   unread?: boolean;
+  /** The local card the chat left after it failed: the way back is offered once it answers
+   * again (table (a) B2). */
+  left_local?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -379,6 +401,10 @@ export interface ChatMessage {
     context?: ContextNote[];
     /** Tools the answer used: names and outcomes only (M9 PR4). */
     tools?: { name: string; status: string }[];
+    /** Another card answered than the chat's first one, and why (EVE-100). */
+    reroute?: Reroute[];
+    /** Failed answers on a local card: that card, so the chat asks to go to the cloud (B2). */
+    local?: string;
   } | null;
   created_at: string;
 }
@@ -434,6 +460,7 @@ export function updateConversation(
   conversationId: string,
   patch: {
     title?: string;
+    /** '' unpins the chat: it follows the order of the Models page again. */
     provider?: string;
     model?: string;
     pinned?: boolean;

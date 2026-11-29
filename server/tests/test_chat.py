@@ -350,6 +350,15 @@ def test_ws_chat_flow(
         while ws.receive_json()["type"] not in {"done", "error"}:
             pass
         assert fake.requests[-1].effort == "ultra"
+        # An empty provider unpins the chat: it follows the order of use again (D2).
+        conv = next(e for e in events if e["type"] == "start")["conversation_id"]
+        ws.send_json(
+            {"type": "send", "text": "Theo thứ tự", "conversation_id": conv, "provider": ""}
+        )
+        start = ws.receive_json()
+        assert (start["type"], start["provider"]) == ("start", None)
+        while ws.receive_json()["type"] not in {"done", "error"}:
+            pass
         ws.send_json({"type": "send", "text": "x", "provider": "fake", "effort": "max"})
         assert ws.receive_json()["code"] == "bad_frame"
         ws.send_json({"type": "send", "text": "", "provider": "fake"})

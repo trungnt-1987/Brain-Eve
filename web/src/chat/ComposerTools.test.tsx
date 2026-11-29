@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -97,13 +97,15 @@ describe('ComposerTools', () => {
   it('lists the models of configured providers, searches them and picks one', async () => {
     const user = userEvent.setup();
     const { onPick } = setup();
-    const chip = screen.getByRole('button', { name: 'Model: Opus 5.5' });
+    // A chat with a card of its own carries the pin (EVE-100, D2).
+    const chip = screen.getByRole('button', { name: 'Model: Opus 5.5, ghim riêng cho cuộc trò chuyện này' });
     await user.click(chip);
     const pop = screen.getByRole('dialog', { name: 'Chọn model' });
     // Providers without a key are not listed; the current provider is unfolded with a tick on its model.
     expect(within(pop).queryByText(/Ollama/)).not.toBeInTheDocument();
-    expect(within(pop).getByRole('button', { name: /opus-5-5/ })).toHaveAttribute('aria-current', 'true');
-    expect(within(pop).getByLabelText('Model mặc định cho cuộc trò chuyện mới')).toBeInTheDocument();
+    expect(within(pop).getByRole('button', { name: 'opus-5-5' })).toHaveAttribute('aria-current', 'true');
+    expect(within(pop).getByText('MAIN')).toHaveAttribute('title', 'MAIN: trả lời trước theo Thứ tự dùng');
+    expect(within(pop).getByRole('button', { name: /Theo thứ tự Models/ })).not.toHaveAttribute('aria-current');
     expect(within(pop).queryByRole('button', { name: /5-mini/ })).not.toBeInTheDocument();
 
     await user.type(within(pop).getByRole('searchbox', { name: 'Tìm model...' }), 'mini');
@@ -123,8 +125,40 @@ describe('ComposerTools', () => {
     const user = userEvent.setup();
     const { onPick } = setup({ model: 'claude-haiku-5-5' });
     await user.click(screen.getByRole('button', { name: 'Model: Haiku 5.5, ghim riêng cho cuộc trò chuyện này' }));
-    await user.click(screen.getByRole('button', { name: /opus-5-5/ }));
+    await user.click(screen.getByRole('button', { name: 'opus-5-5' }));
     expect(onPick).toHaveBeenCalledWith('anthropic', '');
+  });
+
+  it('follows the order of the Models page until a model is picked for the chat', async () => {
+    const user = userEvent.setup();
+    const { onPick } = setup({ provider: '' });
+    // MAIN answers first: its model shows, without a pin.
+    const chip = screen.getByRole('button', { name: 'Model: Opus 5.5' });
+    await user.click(chip);
+    const order = screen.getByRole('button', { name: /Theo thứ tự Models/ });
+    expect(order).toHaveAttribute('aria-current', 'true');
+    expect(order).toHaveTextContent('MAIN: Anthropic API · opus-5-5');
+    expect(screen.getByRole('button', { name: 'opus-5-5' })).not.toHaveAttribute('aria-current');
+    await user.click(screen.getByRole('button', { name: 'opus-5-5' }));
+    expect(onPick).toHaveBeenLastCalledWith('anthropic', '');
+    await user.click(chip);
+    await user.click(screen.getByRole('button', { name: /Theo thứ tự Models/ }));
+    expect(onPick).toHaveBeenLastCalledWith('', '');
+  });
+
+  it("starts the Effort chip at the card's level and can go back to it", async () => {
+    const user = userEvent.setup();
+    const { onEffort } = setup({ provider: '', effort: null, providers: [{ ...anthropic, card_effort: 'high' }, openai] });
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: High' }));
+    expect(screen.getByText('Theo thẻ: High')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    // A level picked for this chat wins until "Dùng mức của thẻ".
+    cleanup();
+    const picked = setup({ provider: '', effort: 'low', providers: [{ ...anthropic, card_effort: 'high' }, openai] });
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Light' }));
+    await user.click(screen.getByRole('button', { name: 'Dùng mức của thẻ' }));
+    expect(picked.onEffort).toHaveBeenCalledWith(null);
+    expect(onEffort).not.toHaveBeenCalled();
   });
 
   it('sets the thinking level with the Effort slider', async () => {
@@ -155,7 +189,7 @@ describe('ComposerTools', () => {
   });
 
   it('cannot open while Eve is answering', () => {
-    setup({ disabled: true });
+    setup({ disabled: true, provider: '' });
     expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' })).toBeDisabled();
   });

@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$")
@@ -46,8 +46,6 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
-        # Fields with old environment names (LEGACY_ENV_NAMES) still take their field name.
-        populate_by_name=True,
     )
 
     env: Environment = Environment.DEV
@@ -172,17 +170,15 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = Field(default=10, ge=3)
 
     # Models (EVE-017..021, EVE-100). Each card is a provider; API keys live in the secret
-    # store, not here. The names before 29/11/2026 (EVE_ENGINE_*) are still read.
+    # store, not here. The names before 29/11/2026 (EVE_ENGINE_*) are no longer read.
     models_default: str = Field(
         default="anthropic",
         description="Provider used for new chats.",
-        validation_alias=AliasChoices("EVE_MODELS_DEFAULT", "EVE_ENGINE_DEFAULT"),
     )
     models_timeout_seconds: float = Field(
         default=300.0,
         ge=10,
         le=3600,
-        validation_alias=AliasChoices("EVE_MODELS_TIMEOUT_SECONDS", "EVE_ENGINE_TIMEOUT_SECONDS"),
     )
     anthropic_model: str = "claude-opus-5-5"
     anthropic_fallbacks: bool = Field(
@@ -350,7 +346,6 @@ class Settings(BaseSettings):
     )
     learning_provider: str | None = Field(
         default=None,
-        validation_alias=AliasChoices("EVE_LEARNING_PROVIDER", "EVE_LEARNING_ENGINE"),
         description="Provider for extraction. Unset = the conversation's own provider, so chat "
         "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
     )
@@ -523,8 +518,8 @@ class Settings(BaseSettings):
         return self.rclone_config or self.resolved_master_key_file.parent / "rclone.conf"
 
 
-#: Environment names from before "Engine" became "Models" (29/11/2026). They are still read;
-#: the server logs which ones to rename in ``.env``.
+#: Environment names from before "Engine" became "Models" (29/11/2026). They are not read any
+#: more (Trung, table (a) C2); the server only logs which ones to rename in ``.env``.
 LEGACY_ENV_NAMES: dict[str, str] = {
     "EVE_ENGINE_DEFAULT": "EVE_MODELS_DEFAULT",
     "EVE_ENGINE_TIMEOUT_SECONDS": "EVE_MODELS_TIMEOUT_SECONDS",

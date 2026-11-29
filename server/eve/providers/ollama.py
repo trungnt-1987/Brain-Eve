@@ -9,6 +9,8 @@ Eve's IP), never on the internet. See ``docs/models/huong-dan-models.md``.
 from __future__ import annotations
 
 import os
+import socket
+import struct
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
@@ -199,6 +201,40 @@ def _ram_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
     except (OSError, ValueError, IndexError):
         return None
     return None
+
+
+OLLAMA_PORT = 11434
+
+
+def docker_host(
+    dockerenv: Path = Path("/.dockerenv"), routes: Path = Path("/proc/net/route")
+) -> str | None:
+    """The IP of the machine that runs Docker, seen from inside Eve's container: the gateway
+    of the default route. A compose project gets its own bridge network, so the address is
+    read rather than assumed (172.17.0.1 is only the default bridge). None outside Docker or
+    when the table cannot be read."""
+    if not dockerenv.exists():
+        return None
+    try:
+        lines = routes.read_text(encoding="utf-8").splitlines()[1:]
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split()
+        # Destination 00000000 is the default route; the gateway is little-endian hex.
+        if len(fields) > 2 and fields[1] == "00000000" and fields[2] != "00000000":
+            try:
+                return socket.inet_ntoa(struct.pack("<L", int(fields[2], 16)))
+            except (ValueError, struct.error, OSError):
+                return None
+    return None
+
+
+def suggested_url(host: str | None = None) -> str:
+    """The address put in the Ollama box before anything is saved (round 14 A1, as in
+    ma_nguon-mau): the Docker host when Eve runs in a container, else this machine."""
+    host = host if host is not None else docker_host()
+    return f"http://{host or 'localhost'}:{OLLAMA_PORT}"
 
 
 def recommend_hardware(

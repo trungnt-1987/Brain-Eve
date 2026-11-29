@@ -52,7 +52,6 @@ from eve.providers.failover import RestBook, rest_seconds
 from eve.providers.http import check_base_url
 from eve.providers.models import ModelsSettingRecord
 from eve.providers.routing import (
-    MAX_ACCOUNTS,
     MAX_CUSTOM_MODELS,
     Account,
     AccountsOf,
@@ -82,6 +81,10 @@ AUTO_RETRY_S = 3600
 AUTO_MAX_MODELS = 60
 AUTO_FIRST_DELAY_S = 120
 AUTO_INTERVAL_S = 600
+#: A local card that failed is tried again this often, and is back after this many answers
+#: in a row ("ổn định", Trung's table (a) B2).
+LOCAL_WATCH_S = 60
+LOCAL_BACK_AFTER = 2
 MAX_KEY_LENGTH = 4096
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -93,8 +96,6 @@ _BLOCKED_IPS = frozenset(
     {ipaddress.ip_address("fd00:ec2::254"), ipaddress.ip_address("100.100.100.200")}
 )
 TEST_PROMPT = "Reply with the single word OK."
-#: More models than any real list has (OpenRouter lists a few hundred): the rest is dropped.
-MAX_LISTED = 2000
 
 
 class ModelsSettingError(EveError):
@@ -319,6 +320,10 @@ class ModelsService:
         self._lock = threading.RLock()
         self._memory: RoutingDoc | None = None
         self._lists: dict[str, ModelList] = {}
+        #: Answers in a row from each local card marked down.
+        self._answers: dict[str, int] = {}
+        #: Called with a local card once it answers again (each Brain tells its chats, B2).
+        self.on_local_back: Callable[[str], None] | None = None
 
     # -- the document ------------------------------------------------------------------------
 
@@ -586,7 +591,7 @@ class ModelsService:
             try:
                 built = await asyncio.to_thread(self.build, provider, awake[0])
                 listed = await built.list_models()  # type: ignore[attr-defined]
-                result = ModelList(listed[:MAX_LISTED], live=True, fetched_at=now)
+                result = ModelList(listed, live=True, fetched_at=now)
             except EveError as exc:
                 kind = getattr(exc, "kind", None) or exc.code
                 result = ModelList(result.models, live=False, error=kind, fetched_at=now)
@@ -614,23 +619,10 @@ class ModelsService:
         actor: str | None = None,
     ) -> list[dict[str, str]]:
         """Test a key, token or address without saving it; returns the model list when the
-        provider has one. Raises :class:`KeyTestFailedError` with the reason; a failed test
-        is in the audit log (never the value)."""
-        try:
-            return await self._check(
-                provider, credential=credential, endpoint=endpoint, model=model
-            )
-        except KeyTestFailedError as exc:
-            if self._audit is not None:
-                await asyncio.to_thread(
-                    self._audit.record,
-                    "models.test",
-                    "failure",
-                    actor=actor,
-                    target=provider,
-                    details={"kind": exc.details.get("kind", "other")},
-                )
-            raise
+        provider has one. Raises :class:`KeyTestFailedError` with the reason. A failed test is
+        not logged, as in ma_nguon-mau (Trung, table (a) A2)."""
+        del actor  # kept for the callers; nothing is recorded for a test
+        return await self._check(provider, credential=credential, endpoint=endpoint, model=model)
 
     async def _check(
         self,
@@ -655,7 +647,7 @@ class ModelsService:
         if spec.live_list:
             try:
                 listed = await built.list_models()  # type: ignore[attr-defined]
-                return list(listed[:MAX_LISTED])
+                return list(listed)
             except ProviderError as exc:
                 no_list = spec.kind == catalog.GATEWAY and exc.details.get("status") in {404, 405}
                 if not no_list:
@@ -724,12 +716,6 @@ class ModelsService:
             raise NoticeRequiredError("read and acknowledge the notice of this card first")
         if not spec.multi and existing:
             raise ModelsSettingError("this card holds one key: change that key instead")
-        if len(existing) >= MAX_ACCOUNTS:
-            raise ModelsSettingError(f"a card holds at most {MAX_ACCOUNTS} accounts")
-        for account in existing:
-            secret = spec.secret_for(account.id)
-            if secret in names and await asyncio.to_thread(self._secrets.get, secret) == value:
-                raise ModelsSettingError("this key is already on the card")
         if spec.endpoint and not self.endpoint(provider, doc):
             raise ModelsSettingError("set the address of this card first")
         await self.check(
@@ -756,8 +742,6 @@ class ModelsService:
             # Checked again under the lock: another request may have added one meanwhile.
             if not spec.multi and accounts:
                 raise ModelsSettingError("this card holds one key: change that key instead")
-            if len(accounts) >= MAX_ACCOUNTS:
-                raise ModelsSettingError(f"a card holds at most {MAX_ACCOUNTS} accounts")
             account_id = self._new_account_id(accounts, names, spec)
             self._secrets.set(spec.secret_for(account_id), value, actor=actor)
             accounts.append(
@@ -784,18 +768,27 @@ class ModelsService:
         value: str,
         *,
         expires_at: date | None = None,
+        ack: bool = False,
         actor: str | None = None,
     ) -> AccountView:
-        """Replace the key or token of one account after testing the new one."""
+        """Replace the key or token of one account after testing the new one. A card with a
+        notice that was never acknowledged (its key came from ``eve secret set``) needs ``ack``
+        here too, as when connecting it."""
         spec = self.spec(provider)
         value = _clean_key(value)
-        if not any(a.id == account for a in await asyncio.to_thread(self.accounts, provider)):
+        doc = await asyncio.to_thread(self.doc)
+        if not any(a.id == account for a in await asyncio.to_thread(self.accounts, provider, doc)):
             raise NotFoundError("unknown account")
+        if spec.notice and provider not in doc.acks and not ack:
+            raise NoticeRequiredError("read and acknowledge the notice of this card first")
         await self.check(provider, credential=value, endpoint=self.endpoint(provider), actor=actor)
 
         def replace(doc: RoutingDoc) -> None:
             accounts = self.accounts(provider, doc)
             self._secrets.set(spec.secret_for(account), value, actor=actor)
+            if ack and spec.notice and provider not in doc.acks:
+                doc.acks[provider] = utcnow()
+                self._record("models.notice_ack", actor, provider)
             doc.accounts[provider] = [
                 a.model_copy(update={"expires_at": expires_at})
                 if a.id == account and expires_at
@@ -859,6 +852,37 @@ class ModelsService:
         self.rest.wake(provider, account)
         self._lists.pop(provider, None)
         self._record("models.disconnect", actor, provider, account=account)
+
+    def disconnect(self, provider: str, *, actor: str | None = None) -> None:
+        """Disconnect a whole card ("Ngắt kết nối" in a card's menu, as in ma_nguon-mau): every
+        key or token goes, and the card leaves the order of use. Ollama and the gateways also
+        forget their address. A notice once acknowledged stays acknowledged."""
+        spec = self.spec(provider)
+        if spec.endpoint:
+            self.remove_endpoint(provider, actor=actor)
+            self.rest.wake(provider)
+            return
+
+        def apply(doc: RoutingDoc) -> None:
+            names = self._names()
+            for account in self.accounts(provider, doc, names):
+                secret = spec.secret_for(account.id)
+                if secret in names:
+                    self._secrets.delete(secret, actor=actor)
+            doc.accounts.pop(provider, None)
+            doc.order = [p for p in doc.order if p != provider]
+
+        self._change(apply, actor)
+        self.rest.wake(provider)
+        self._lists.pop(provider, None)
+        self._record("models.disconnect", actor, provider, account="all")
+
+    def wake(self, provider: str, *, actor: str | None = None) -> None:
+        """ "Dùng lại ngay": forget the rests of every key of a card, so the next question
+        tries it again (ma_nguon-mau's "retry now")."""
+        self.spec(provider)
+        self.rest.wake(provider)
+        self._record("models.wake", actor, provider)
 
     def order_accounts(
         self, provider: str, ids: Sequence[str], *, actor: str | None = None
@@ -978,6 +1002,9 @@ class ModelsService:
         self.rest.wake(provider)
         self._lists.pop(provider, None)
         self._record("models.endpoint", actor, provider, key_changed=bool(key))
+        # The owner fixed a local card that failed: it is back now (B2).
+        if provider in (await asyncio.to_thread(self.doc)).down:
+            await asyncio.to_thread(self._back, [provider])
         return listed
 
     def remove_endpoint(self, provider: str, *, actor: str | None = None) -> None:
@@ -990,6 +1017,7 @@ class ModelsService:
             doc.endpoints.pop(provider, None)
             doc.custom_models.pop(provider, None)
             doc.accounts.pop(provider, None)
+            doc.down.pop(provider, None)  # nothing left to wait for
             if spec.secret_main in self._names():
                 self._secrets.delete(spec.secret_main, actor=actor)
             doc.order = [p for p in doc.order if p != provider]
@@ -1109,6 +1137,80 @@ class ModelsService:
             doc.picks[provider] = picks
 
         self._change(apply, "eve:auto")
+
+    # -- a local card that failed (Trung, table (a) B2) ----------------------------------------
+
+    def mark_down(self, provider: str) -> None:
+        """A chat on a local card (Ollama) failed: try the card again until it answers."""
+        spec = catalog.card(provider)
+        if spec is None or spec.kind != catalog.LOCAL:
+            return
+        self._answers.pop(provider, None)
+        if provider in self.doc().down:
+            return
+
+        def apply(doc: RoutingDoc) -> None:
+            doc.down.setdefault(provider, utcnow())
+
+        self._change(apply, None)
+        logger.info("local model down, watching it", extra={"provider": provider})
+
+    def is_down(self, provider: str, doc: RoutingDoc | None = None) -> bool:
+        """Whether a local card failed and has not answered again yet."""
+        return provider in (doc if doc is not None else self.doc()).down
+
+    def _back(self, providers: Sequence[str]) -> None:
+        """These local cards answer again: forget that they failed and tell the Brains."""
+
+        def apply(doc: RoutingDoc) -> None:
+            for provider in providers:
+                doc.down.pop(provider, None)
+
+        self._change(apply, None)
+        for provider in providers:
+            self._answers.pop(provider, None)
+            self.rest.wake(provider)
+            self._record("models.local_back", None, provider)
+            if self.on_local_back is not None:
+                try:
+                    self.on_local_back(provider)
+                except Exception:  # a Brain's notice never stops the others
+                    logger.warning("local model back: notice failed", exc_info=True)
+
+    async def watch_local(self) -> list[str]:
+        """Try each local card that failed once; the ones that answered
+        :data:`LOCAL_BACK_AFTER` times in a row are back."""
+        doc = await asyncio.to_thread(self.doc)
+        back: list[str] = []
+        for provider in list(doc.down):
+            endpoint = self.endpoint(provider, doc)
+            if not endpoint:  # disconnected meanwhile: nothing to try
+                self._answers.pop(provider, None)
+                continue
+            try:
+                await self._check(provider, credential=None, endpoint=endpoint)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self._answers[provider] = 0
+                continue
+            self._answers[provider] = self._answers.get(provider, 0) + 1
+            if self._answers[provider] >= LOCAL_BACK_AFTER:
+                back.append(provider)
+        if back:
+            await asyncio.to_thread(self._back, back)
+        return back
+
+    async def local_loop(self, *, every: float = LOCAL_WATCH_S) -> None:
+        """Watch local cards that failed (cheap when none did)."""
+        while True:
+            await asyncio.sleep(every)
+            try:
+                await self.watch_local()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("watching local models failed", exc_info=True)
 
     async def auto_loop(self, *, first_delay: float = AUTO_FIRST_DELAY_S) -> None:
         """Keep the Automatic picks fresh (cheap when nothing is due)."""

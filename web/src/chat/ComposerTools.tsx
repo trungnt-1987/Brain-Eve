@@ -4,6 +4,10 @@
 // 26/11): the model button (green dot, model name, a pin when this chat has its own model)
 // opens a searchable list grouped by provider; the Effort button opens a Faster-Smarter slider;
 // the ring shows how full the chat's context is. Written for Eve, no code copied.
+//
+// EVE-100 (round 14 C3, D2): the first row "Theo thứ tự Models" makes the chat follow the order
+// of the Models page (MAIN answers, the fallbacks take over); picking a model pins it to this
+// chat only. The Effort chip starts at the card's own level and a change holds for this chat.
 import { Check, ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -81,16 +85,25 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
+/** The Effort of a card for the chip: its level on the Models page, if it has one. */
+export function cardEffort(provider: ProviderInfo | undefined): Effort | null {
+  return isEffort(provider?.card_effort) ? provider.card_effort : null;
+}
+
 interface Props {
   providers: ProviderInfo[];
-  /** Provider for new chats (marked with a tick in the list). */
+  /** MAIN, the first card of the order of use (marked in the list). */
   defaultProvider: string;
+  /** The chat's own card; '' when the chat follows the order of use. */
   provider: string;
   /** The chosen model; empty means the provider's default model. */
   model: string;
   onPick: (provider: string, model: string) => void;
-  effort: Effort;
-  onEffort: (level: Effort) => void;
+  /** The level picked for this chat; null: the card's own. */
+  effort: Effort | null;
+  /** The card's own level (a project's own Effort, else the Models page's). */
+  baseEffort?: Effort | null;
+  onEffort: (level: Effort | null) => void;
   used: number;
   disabled: boolean;
   locale: string;
@@ -103,6 +116,7 @@ export function ComposerTools({
   model,
   onPick,
   effort,
+  baseEffort,
   onEffort,
   used,
   disabled,
@@ -110,7 +124,9 @@ export function ComposerTools({
 }: Props) {
   const [open, setOpen] = useState<'model' | 'effort' | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
-  const current = providers.find((e) => e.id === provider);
+  // Following the order: MAIN answers first, so its model, Effort and context window show.
+  const current = providers.find((e) => e.id === (provider || defaultProvider));
+  const own = baseEffort !== undefined ? baseEffort : cardEffort(current);
 
   // A click anywhere else closes the open list; Escape closes it and goes back to its button.
   useEffect(() => {
@@ -137,6 +153,7 @@ export function ComposerTools({
         providers={providers}
         defaultProvider={defaultProvider}
         current={current}
+        following={!provider}
         model={model}
         open={open === 'model' && !disabled}
         onOpen={(next) => setOpen(next ? 'model' : null)}
@@ -148,6 +165,7 @@ export function ComposerTools({
       />
       <EffortMenu
         level={effort}
+        own={own}
         onLevel={onEffort}
         provider={current}
         open={open === 'effort' && !disabled}
@@ -163,6 +181,8 @@ interface PickerProps {
   providers: ProviderInfo[];
   defaultProvider: string;
   current: ProviderInfo | undefined;
+  /** The chat follows the order of use (no card of its own). */
+  following: boolean;
   model: string;
   open: boolean;
   onOpen: (open: boolean) => void;
@@ -170,7 +190,7 @@ interface PickerProps {
   disabled: boolean;
 }
 
-function ModelPicker({ providers, defaultProvider, current, model, open, onOpen, onPick, disabled }: PickerProps) {
+function ModelPicker({ providers, defaultProvider, current, following, model, open, onOpen, onPick, disabled }: PickerProps) {
   const { t } = useTranslation();
   const popId = useId();
   const chip = useRef<HTMLButtonElement | null>(null);
@@ -179,10 +199,14 @@ function ModelPicker({ providers, defaultProvider, current, model, open, onOpen,
   // The provider whose models are shown; '' when the reader folded every group.
   const [expanded, setExpanded] = useState<string>('');
 
-  const chosen = model || current?.default_model || '';
-  const pinned = Boolean(current && model && model !== current.default_model);
+  const chosen = following ? current?.default_model ?? '' : model || current?.default_model || '';
+  // A chat with a card of its own carries the pin; following the order it carries none.
+  const pinned = Boolean(current && !following);
   const name = chosen ? prettyModel(chosen) : (current?.label ?? t('chat.model.label'));
+  // Only connected providers are listed (D2, as in ma_nguon-mau).
   const ready = providers.filter((e) => e.configured);
+  const main = providers.find((e) => e.id === defaultProvider && e.configured);
+  const showOrder = !filter.trim() || t('chat.model.followOrder').toLowerCase().includes(filter.trim().toLowerCase());
 
   useEffect(() => {
     if (open && hasKeyboard()) search.current?.focus();
@@ -199,7 +223,7 @@ function ModelPicker({ providers, defaultProvider, current, model, open, onOpen,
     .filter((g) => !query || g.models.length > 0);
 
   const title = current
-    ? `${current.label} · ${chosen}\n${t(pinned ? 'chat.model.pinnedHint' : 'chat.model.defaultHint')}`
+    ? `${current.label} · ${chosen}\n${t(following ? 'chat.model.followOrderHint' : 'chat.model.pinnedHint')}`
     : undefined;
 
   return (
@@ -246,7 +270,23 @@ function ModelPicker({ providers, defaultProvider, current, model, open, onOpen,
             onChange={(e) => setFilter(e.target.value)}
           />
           {ready.length === 0 && <p className="cx-mempty">{t('chat.model.none')}</p>}
-          {ready.length > 0 && groups.length === 0 && <p className="cx-mempty">{t('chat.model.noMatch')}</p>}
+          {main && showOrder && (
+            <button
+              type="button"
+              className={`cx-mitem cx-morder${following ? ' is-current' : ''}`}
+              aria-current={following ? 'true' : undefined}
+              onClick={() => onPick('', '')}
+            >
+              <span className="cx-mtick" aria-hidden="true">
+                {following && <Check />}
+              </span>
+              <span>
+                {t('chat.model.followOrder')}
+                <small>{t('chat.model.mainIs', { name: main.label, model: rowName(main.default_model) })}</small>
+              </span>
+            </button>
+          )}
+          {ready.length > 0 && groups.length === 0 && !showOrder && <p className="cx-mempty">{t('chat.model.noMatch')}</p>}
           {groups.map((g) => (
             <div key={g.provider.id} className="cx-mgroup">
               <button
@@ -258,13 +298,15 @@ function ModelPicker({ providers, defaultProvider, current, model, open, onOpen,
                 <span>
                   {g.provider.label}
                   {g.provider.id === defaultProvider && (
-                    <Check className="cx-mdefault" aria-label={t('chat.model.defaultProvider')} />
+                    <span className="cx-mmain" title={t('chat.model.defaultProvider')}>
+                      MAIN
+                    </span>
                   )}
                 </span>
                 {g.open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
               </button>
               {g.models.map((m) => {
-                const selected = g.provider.id === current?.id && m === chosen;
+                const selected = !following && g.provider.id === current?.id && m === chosen;
                 return (
                   <button
                     key={m}
@@ -290,22 +332,27 @@ function ModelPicker({ providers, defaultProvider, current, model, open, onOpen,
 }
 
 interface EffortProps {
-  level: Effort;
-  onLevel: (level: Effort) => void;
+  /** Picked for this chat; null: the card's own level. */
+  level: Effort | null;
+  /** The card's own level; null: the provider's default. */
+  own: Effort | null;
+  onLevel: (level: Effort | null) => void;
   provider: ProviderInfo | undefined;
   open: boolean;
   onOpen: (open: boolean) => void;
   disabled: boolean;
 }
 
-function EffortMenu({ level, onLevel, provider, open, onOpen, disabled }: EffortProps) {
+function EffortMenu({ level: picked, own, onLevel, provider, open, onOpen, disabled }: EffortProps) {
   const { t } = useTranslation();
   const popId = useId();
   const chip = useRef<HTMLButtonElement | null>(null);
   const slider = useRef<HTMLInputElement | null>(null);
   const supported = Boolean(provider?.effort);
-  const index = EFFORT_LEVELS.indexOf(level);
-  const label = t(`chat.effort.levels.${level}`);
+  const level = picked ?? own;
+  // Neither this chat nor the card has a level: the provider runs its default.
+  const index = EFFORT_LEVELS.indexOf(level ?? DEFAULT_EFFORT);
+  const label = level ? t(`chat.effort.levels.${level}`) : t('chat.effort.providerDefault');
 
   useEffect(() => {
     if (open && hasKeyboard()) slider.current?.focus();
@@ -340,6 +387,18 @@ function EffortMenu({ level, onLevel, provider, open, onOpen, disabled }: Effort
             {supported && <span className="cx-evalue">{label}</span>}
             {supported && level === DEFAULT_EFFORT && <span className="cx-erec">{t('chat.effort.recommended')}</span>}
           </div>
+          {supported && (
+            <p className="cx-eown">
+              {picked === null
+                ? t('chat.effort.fromCard', { level: own ? t(`chat.effort.levels.${own}`) : t('chat.effort.providerDefault') })
+                : t('chat.effort.thisChat')}
+              {picked !== null && (
+                <button type="button" className="cx-ereset" onClick={() => onLevel(null)}>
+                  {t('chat.effort.useCard')}
+                </button>
+              )}
+            </p>
+          )}
           {supported ? (
             <>
               <div className="cx-eends" aria-hidden="true">

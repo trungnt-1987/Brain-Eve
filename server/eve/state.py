@@ -40,6 +40,7 @@ from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
+from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
 from eve.providers.service import ModelsService
 from eve.security.audit import AuditLog
@@ -73,6 +74,15 @@ class CoreState:
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
+        # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
+        self.models.on_local_back = self._local_back
+
+    def _local_back(self, provider: str) -> None:
+        for state in self.brains.all():
+            try:
+                state.local_back(provider)
+            except EveError:
+                logger.warning("local model back: a Brain could not be told", exc_info=True)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:
@@ -162,6 +172,23 @@ class AppState:
             "Eve có đề xuất mới chờ anh duyệt",
             proposal.title,
             source_ref=f"proposal:{proposal.id}",
+        )
+
+    def local_back(self, provider: str) -> None:
+        """A local card that failed answers again (Trung, table (a) B2): if chats of this
+        Brain moved to the cloud when it failed, one notice leads to the newest of them, where
+        a button takes it back."""
+        count, newest = self.chat.left_local(provider)
+        if not count or newest is None:
+            return
+        spec = catalog.card(provider)
+        label = (spec.label if spec else provider).split(" (")[0]
+        self.jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"{label} đã kết nối lại",
+            f"{count} cuộc trò chuyện đã chuyển sang Model trên đám mây khi {label} lỗi. "
+            f'Mở cuộc trò chuyện và bấm "Chuyển về {label}" để dùng lại {label}.',
+            source_ref=f"chat:{newest}",
         )
 
     def _learning_digest(self, title: str, body: str) -> None:

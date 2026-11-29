@@ -30,7 +30,6 @@ from pydantic import BaseModel, Field, field_validator
 from eve.providers.base import EFFORT_LEVELS
 
 ROUTING_VERSION = 1
-MAX_ACCOUNTS = 10
 MAX_CUSTOM_MODELS = 20
 #: Chat: the first card plus at most three switches (ma_nguon-mau).
 MAX_CHAT_HOPS = 3
@@ -115,6 +114,9 @@ class RoutingDoc(BaseModel):
     #: When the owner acknowledged a card's notice ("Tôi đã hiểu", DeepSeek).
     acks: dict[str, datetime] = Field(default_factory=dict)
     picks: dict[str, Picks] = Field(default_factory=dict)
+    #: A local card (Ollama) a chat failed on, and since when: Eve tries it again until it
+    #: answers, then tells the owner (Trung, table (a) B2).
+    down: dict[str, datetime] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)

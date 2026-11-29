@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.core import migrate
+from eve.jobs.module import notice_url
 from eve.providers import catalog
 from eve.providers.anthropic_api import AnthropicProvider
 from eve.providers.base import (
@@ -43,6 +44,7 @@ from eve.providers.failover import (
     retry_after_from,
 )
 from eve.providers.models import ModelsSettingRecord
+from eve.providers.ollama import docker_host, suggested_url
 from eve.providers.openai_compat import DeepSeekProvider, to_openai_messages
 from eve.providers.routing import (
     Background,
@@ -356,8 +358,12 @@ def test_connect_tests_first_and_saves_only_on_success(models: ModelsService) ->
     assert len(second.id) == 8
     assert [a.id for a in models.accounts("openai")] == ["main", second.id]
     assert models.order()[-1] == "openai"
-    with pytest.raises(ModelsSettingError, match="already"):
-        asyncio.run(models.connect("openai", "sk-good-key-2222", actor="trung"))
+    # The same key twice is taken, and there is no cap on keys (table (a) A3, as in the sample).
+    again = asyncio.run(models.connect("openai", "sk-good-key-2222", actor="trung"))
+    more = [asyncio.run(models.connect("openai", f"sk-more-key-{n:04d}")) for n in range(10)]
+    assert len(models.accounts("openai")) == 13
+    for extra in [again, *more]:
+        models.remove_account("openai", extra.id, actor="trung")
     models.order_accounts("openai", [second.id, "main"], actor="trung")
     assert [a for a, _ in models.usable("openai")] == [second.id, "main"]
     models.update_account("openai", second.id, enabled=False, actor="trung")
@@ -376,6 +382,27 @@ def test_deepseek_needs_the_notice_acknowledged(models: ModelsService, state: Ap
         actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
     assert "models.notice_ack" in actions
     assert "models.connect" in actions
+
+
+def test_a_deepseek_key_from_the_cli_needs_the_notice_before_a_new_key(
+    models: ModelsService, state: AppState
+) -> None:
+    # Set with ``eve secret set``: the card is connected but the notice was never shown.
+    state.secrets.set(catalog.card("deepseek").secret_for("main"), "sk-deepseek-cli-1234")
+    assert [a.id for a in models.accounts("deepseek")] == ["main"]
+    with pytest.raises(NoticeRequiredError):
+        asyncio.run(models.change_key("deepseek", "main", "sk-deepseek-new-5678", actor="trung"))
+    with pytest.raises(NoticeRequiredError):
+        asyncio.run(models.connect("deepseek", "sk-deepseek-two-9012", actor="trung"))
+    asyncio.run(
+        models.change_key("deepseek", "main", "sk-deepseek-new-5678", ack=True, actor="trung")
+    )
+    assert "deepseek" in models.doc().acks
+    with state.core.db.engine.connect() as conn:
+        actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
+    assert "models.notice_ack" in actions
+    # acknowledged once: the next key needs no tick
+    asyncio.run(models.connect("deepseek", "sk-deepseek-two-9012", actor="trung"))
 
 
 def test_single_key_cards_and_endpoints(models: ModelsService) -> None:
@@ -547,6 +574,26 @@ def test_new_chats_follow_the_order_and_an_empty_pick_unpins(
     assert (back.provider, back.model) == (None, None)
 
 
+def test_an_empty_pick_follows_the_order_even_in_a_project_with_its_own_card(
+    state: AppState, owner_id: int
+) -> None:
+    # D2: the chat box's "Theo thứ tự Models" is that chat's own choice; None keeps D1.
+    state.chat.registry.override("fake", FakeProvider)
+    state.chat.registry.override("other", lambda: FakeProvider(name="other"))
+    project = state.projects.create(owner_id, name="Mạng", actor="t")
+    state.projects.update(owner_id, project.id, {"provider": "other"}, actor="t")
+    assert state.chat.create(owner_id, project_id=project.id).provider == "other"
+    assert state.chat.create(owner_id, project_id=project.id, provider="").provider is None
+    events = _reply(state, owner_id, "Chào em", project_id=project.id, provider="")
+    conv = state.chat.get(owner_id, events[0]["conversation_id"])
+    assert conv.provider is None
+    pinned = _reply(state, owner_id, "Ghim", conversation_id=conv.id, provider="other")
+    assert pinned[0]["provider"] == "other"
+    events = _reply(state, owner_id, "Bỏ ghim", conversation_id=conv.id, provider="")
+    assert events[0]["provider"] is None
+    assert events[-1]["type"] == "done"
+
+
 def test_jobs_run_on_the_background_chain(state: AppState) -> None:
     state.chat.registry.override(
         "first", lambda: FakeProvider(chunks=[], fail=True, kind="down", name="first")
@@ -590,9 +637,79 @@ def test_models_page_api(api: TestClient, models: ModelsService) -> None:
     assert "sk-good" not in json.dumps(page)
     put = api.put("/api/models/openai/card", json={"model": "gpt-5-mini", "effort": "low"})
     assert put.status_code == 200
+    listed = {p["id"]: p for p in api.get("/api/models").json()["providers"]}
+    assert (listed["openai"]["default_model"], listed["openai"]["card_effort"]) == (
+        "gpt-5-mini",
+        "low",
+    )
+    assert listed["groq"]["card_effort"] is None
     assert api.put("/api/models/order", json={"ids": ["groq"]}).status_code == 400
     assert api.delete("/api/models/openai/accounts/main").status_code == 204
     assert api.get("/api/models").json()["order"] == []
+
+
+def test_a_card_menu_wakes_and_disconnects_a_whole_card(
+    api: TestClient, models: ModelsService, state: AppState
+) -> None:
+    # The card's ⋯ menu, as in ma_nguon-mau: "Dùng lại ngay" and "Ngắt kết nối".
+    assert api.post("/api/models/openai/accounts", json={"value": "sk-good-key-1111"}).is_success
+    second = api.post(
+        "/api/models/openai/accounts", json={"value": "sk-good-key-2222", "label": "Phụ"}
+    ).json()
+    models.rest.rest("openai", "main", "gpt-5", 300, "limit")
+    assert models.rest.resting("openai", "main") is not None
+    woke = api.post("/api/models/openai/wake")
+    assert woke.status_code == 200
+    assert models.rest.resting("openai", "main") is None
+    assert api.post("/api/models/nope/wake").status_code == 404
+
+    assert api.post("/api/models/openai/disconnect").status_code == 204
+    assert models.accounts("openai") == []
+    assert "openai" not in models.doc().order
+    names = set(state.secrets.names())
+    for account in ("main", second["id"]):
+        assert catalog.card("openai").secret_for(account) not in names
+    with state.core.db.engine.connect() as conn:
+        actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
+    assert "models.wake" in actions
+    assert "models.disconnect" in actions
+
+    # Ollama forgets its address.
+    asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
+    assert api.post("/api/models/ollama/disconnect").status_code == 204
+    assert models.endpoint("ollama") is None
+
+
+def test_the_ollama_address_is_filled_in_from_the_docker_host(
+    tmp_path: Path, api: TestClient, models: ModelsService
+) -> None:
+    # As in ma_nguon-mau: the gateway of the default route is the machine running Docker.
+    dockerenv = tmp_path / ".dockerenv"
+    routes = tmp_path / "route"
+    routes.write_text(
+        "Iface\tDestination\tGateway\tFlags\n"
+        "eth0\t000012AC\t00000000\t0001\n"
+        "eth0\t00000000\t010012AC\t0003\n",
+        encoding="utf-8",
+    )
+    assert docker_host(dockerenv, routes) is None  # not in Docker
+    dockerenv.write_text("", encoding="utf-8")
+    assert docker_host(dockerenv, routes) == "172.18.0.1"
+    routes.write_text("Iface\tDestination\tGateway\n", encoding="utf-8")
+    assert docker_host(dockerenv, routes) is None
+    assert suggested_url("172.18.0.1") == "http://172.18.0.1:11434"
+    assert suggested_url("") == "http://localhost:11434"
+    assert api.get("/api/models/page").json()["ollama_suggested"].endswith(":11434")
+    asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
+    assert api.get("/api/models/page").json()["ollama_suggested"] is None
+    # A chat failed on Ollama (B2): the chat box learns it is down; saving the address again
+    # after the owner fixed it brings it back.
+    models.mark_down("ollama")
+    listed = {p["id"]: p for p in api.get("/api/models").json()["providers"]}
+    assert listed["ollama"]["down"] is True
+    assert listed["openai"]["down"] is False
+    asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
+    assert not models.is_down("ollama")
 
 
 def test_models_api_needs_a_session(client: TestClient) -> None:
@@ -607,7 +724,6 @@ def test_chats_without_a_model_follow_the_order_after_0016(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("EVE_MODELS_DEFAULT", raising=False)
-    monkeypatch.delenv("EVE_ENGINE_DEFAULT", raising=False)
     db = tmp_path / "brain.db"
     url = f"sqlite:///{db.as_posix()}"
     migrate.upgrade(url, "0015_provider_names")
@@ -744,6 +860,73 @@ def test_a_chat_on_a_local_card_never_moves_to_a_cloud_one(state: AppState, owne
     assert [s.provider for s in state.chat.registry.route(pin="second")] == ["second", "ollama"]
 
 
+def test_a_failed_local_chat_asks_then_offers_the_way_back(
+    state: AppState, owner_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Trung, table (a) B2: Ollama fails -> the page asks; "Có" -> another Model; Eve tries
+    # Ollama again and, once it answers twice in a row, tells the owner to go back.
+    registry = state.chat.registry
+    registry.override(
+        "ollama", lambda: FakeProvider(chunks=[], fail=True, kind="down", name="ollama")
+    )
+    registry.override("second", lambda: FakeProvider(chunks=["Dạ"], name="second"))
+    models = state.core.models
+    conv = state.chat.create(owner_id, provider="ollama")
+    events = _reply(state, owner_id, "Tóm tắt tài liệu", conversation_id=conv.id)
+    assert events[-1]["type"] == "error"
+    assert events[-1]["local"] == "ollama"
+    question, failed = state.chat.messages(owner_id, conv.id)[-2:]
+    assert failed.meta
+    assert failed.meta["local"] == "ollama"
+    assert models.is_down("ollama")
+
+    # "Có", then a cloud Model: the question is asked again there, and the chat remembers.
+    events = _reply(
+        state,
+        owner_id,
+        "Tóm tắt tài liệu",
+        conversation_id=conv.id,
+        provider="second",
+        replace_from=question.id,
+    )
+    assert events[-1]["type"] == "done"
+    assert state.chat.get(owner_id, conv.id).left_local == "ollama"
+    assert state.chat.left_local("ollama") == (1, conv.id)
+
+    # Ollama answers again: after two answers in a row it is back, and the Brain is told.
+    async def answers(self: ModelsService, provider: str, **_: Any) -> list[dict[str, str]]:
+        return []
+
+    monkeypatch.setattr(ModelsService, "_check", answers)
+    models._change(lambda d: d.endpoints.__setitem__("ollama", "http://192.168.1.20:11434"), None)
+    seen: list[str] = []
+    models.on_local_back = lambda p: (seen.append(p), state.local_back(p))
+    assert asyncio.run(models.watch_local()) == []
+    assert asyncio.run(models.watch_local()) == ["ollama"]
+    assert seen == ["ollama"]
+    assert not models.is_down("ollama")
+    notice = state.jobs.inbox.items(limit=5)[0]
+    assert notice.title == "Ollama đã kết nối lại"
+    assert notice.source_ref == f"chat:{conv.id}"
+    assert notice_url(notice) == f"/chat?c={conv.id}"
+
+    # "Chuyển về Ollama": the chat is on Ollama again and nothing is offered any more.
+    assert state.chat.update(owner_id, conv.id, provider="ollama").left_local is None
+    assert state.chat.left_local("ollama") == (0, None)
+
+
+def test_leaving_a_local_card_that_works_offers_nothing(state: AppState, owner_id: int) -> None:
+    state.chat.registry.override("ollama", lambda: FakeProvider(chunks=["ok"], name="ollama"))
+    state.chat.registry.override("second", lambda: FakeProvider(name="second"))
+    conv = state.chat.create(owner_id, provider="ollama")
+    assert _reply(state, owner_id, "Chào", conversation_id=conv.id)[-1]["type"] == "done"
+    assert state.chat.update(owner_id, conv.id, provider="second").left_local is None
+    assert not state.core.models.is_down("ollama")
+    # A failure that is not on a local card does not mark anything down either.
+    state.core.models.mark_down("second")
+    assert not state.core.models.is_down("second")
+
+
 def test_a_missing_model_moves_background_work_on_and_rests_that_model_only(
     state: AppState,
 ) -> None:
@@ -791,7 +974,7 @@ def test_unreadable_settings_are_never_overwritten(models: ModelsService) -> Non
         assert row.data == '{"order": 5}'
 
 
-def test_failed_key_tests_are_audited_and_bodies_refuse_unknown_fields(
+def test_failed_key_tests_are_not_kept_and_bodies_refuse_unknown_fields(
     api: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def refuse(self: ModelsService, provider: str, **_: Any) -> list[dict[str, str]]:
@@ -800,10 +983,9 @@ def test_failed_key_tests_are_audited_and_bodies_refuse_unknown_fields(
     monkeypatch.setattr(ModelsService, "_check", refuse)
     refused = api.post("/api/models/openai/accounts", json={"value": "sk-bad-key-0000"})
     assert refused.status_code == 422
-    failed = [e for e in state.audit.recent(20) if e.action == "models.test"]
-    assert failed
-    assert failed[0].outcome == "failure"
-    assert "sk-bad" not in json.dumps(failed[0].details or {})
+    # As in ma_nguon-mau (table (a) A2): a failed test is not logged, and the key is not kept.
+    assert not [e for e in state.audit.recent(20) if e.action == "models.test"]
+    assert "sk-bad" not in json.dumps([e.details for e in state.audit.recent(20)])
     assert "sk-bad" not in json.dumps(refused.json())
     extra = api.put("/api/models/order", json={"ids": [], "sneaky": True})
     assert extra.status_code == 422

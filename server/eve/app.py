@@ -62,8 +62,10 @@ def create_fastapi(core: CoreState) -> FastAPI:
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
         # Automatic background model: MAIN picks a light and a middle model (EVE-100).
         picks = asyncio.create_task(core.models.auto_loop(), name="eve-models-auto")
+        # A local card (Ollama) a chat failed on is tried again until it answers (B2).
+        local = asyncio.create_task(core.models.local_loop(), name="eve-models-local")
         yield
-        for task in (sweeper, picks):
+        for task in (sweeper, picks, local):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -139,7 +141,9 @@ def build_app(
     """
     configure_logging(settings)
     for old, new in legacy_env_in_use(dict(os.environ)):
-        logger.warning("environment variable %s is now %s; please rename it in .env", old, new)
+        logger.warning(
+            "environment variable %s is no longer read: rename it to %s in .env", old, new
+        )
     core = build_core(settings, db, vault)
     app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
     return install_web_security(app, settings, core.api_limiter), core.brains.default()

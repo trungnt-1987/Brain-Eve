@@ -107,14 +107,15 @@ def test_old_secret_names_are_refused_with_the_new_one(state: AppState) -> None:
     assert is_core_secret("engine.gemini.api_key")  # a v0.0.x database still splits right
 
 
-def test_old_environment_names_still_work(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_old_environment_names_are_not_read_any_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Trung, table (a) C2: only the new names; the old ones are only named in a log line.
     monkeypatch.setenv("EVE_ENGINE_DEFAULT", "ollama")
     monkeypatch.setenv("EVE_ENGINE_TIMEOUT_SECONDS", "120")
     monkeypatch.setenv("EVE_LEARNING_ENGINE", "ollama")
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.models_default == "ollama"
-    assert settings.models_timeout_seconds == 120
-    assert settings.learning_provider == "ollama"
+    assert settings.models_default == "anthropic"
+    assert settings.models_timeout_seconds == 300
+    assert settings.learning_provider is None
     monkeypatch.setenv("EVE_MODELS_DEFAULT", "gemini")
     assert Settings(_env_file=None).models_default == "gemini"  # type: ignore[call-arg]
     assert Settings(_env_file=None, models_default="openai").models_default == "openai"  # type: ignore[call-arg]

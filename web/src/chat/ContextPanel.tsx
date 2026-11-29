@@ -143,7 +143,13 @@ export function ContextPanel({
           <dl className="cx-facts">
             <div>
               <dt>{t('chat.provider')}</dt>
-              <dd>{provider ? `${provider.label} · ${chat.model ?? provider.default_model}` : chat.provider}</dd>
+              <dd>
+                {chat.provider === null
+                  ? `${t('chat.model.followOrder')}${provider ? ` (MAIN: ${provider.label})` : ''}`
+                  : provider
+                    ? `${provider.label} · ${chat.model ?? provider.default_model}`
+                    : chat.provider}
+              </dd>
             </div>
             <div>
               <dt>{t('chat.side.messages')}</dt>

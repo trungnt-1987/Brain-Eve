@@ -156,6 +156,10 @@ class ProviderInfo:
     #: ``api`` (keys), ``plan`` (a subscription token), ``local`` (an address) or ``gateway``
     #: (an address and maybe a key), as on the Models page (EVE-100).
     kind: str = "api"
+    #: Effort the owner set on the card on the Models page; None: the provider's own.
+    card_effort: str | None = None
+    #: A local card a chat failed on that has not answered again yet (table (a) B2).
+    down: bool = False
 
 
 @dataclass(frozen=True)

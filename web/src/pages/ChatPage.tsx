@@ -24,6 +24,7 @@ import {
   currentCsrfToken,
   deleteConversation,
   type ProviderInfo,
+  type Reroute,
   getConversation,
   listConversations,
   listProviders,
@@ -34,8 +35,9 @@ import {
 } from '../api';
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
-import { ComposerTools, contextTokens, DEFAULT_EFFORT, type Effort, isEffort } from '../chat/ComposerTools';
+import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
+import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
@@ -53,6 +55,8 @@ interface Pending {
   compacting: boolean;
   tools: LiveTool[];
   context: ContextNote[];
+  /** Another card answers than the chat's first one, and why (EVE-100). */
+  reroute: Reroute[];
   startedAt: string;
 }
 
@@ -61,17 +65,6 @@ type Panel = 'list' | 'side' | null;
 
 
 const SCOPE_KEY = 'eve.chat.scope';
-const EFFORT_KEY = 'eve.chat.effort';
-
-/** The Effort slider's last level in this browser; Medium (Recommended) when nothing is stored. */
-function savedEffort(): Effort {
-  try {
-    const stored = localStorage.getItem(EFFORT_KEY);
-    return isEffort(stored) ? stored : DEFAULT_EFFORT;
-  } catch {
-    return DEFAULT_EFFORT;
-  }
-}
 
 /** The project menu's last choice in this browser; every chat when nothing is stored. */
 function savedScope(): ChatScope {
@@ -85,7 +78,7 @@ function savedScope(): ChatScope {
 const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
 
 function newPending(): Pending {
-  return { text: '', compacting: false, tools: [], context: [], startedAt: new Date().toISOString() };
+  return { text: '', compacting: false, tools: [], context: [], reroute: [], startedAt: new Date().toISOString() };
 }
 
 export function ChatPage() {
@@ -94,13 +87,22 @@ export function ChatPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [provider, setProvider] = useState('');
-  /** Provider for new chats, from the server (ticked in the model list). */
+  /** The card picked in the chat box; '' picks the order of the Models page (EVE-100, D2).
+   * null: nothing picked, so a new chat takes its project's card if it has one (D1). */
+  const [provider, setProvider] = useState<string | null>(null);
+  /** MAIN, the first card of the order of use, from the server. */
   const [defaultProvider, setDefaultProvider] = useState('');
+  /** Connected cards, MAIN first, then the fallbacks (the Models page's order of use). */
+  const [order, setOrder] = useState<string[]>([]);
+  /** The failed answer whose "move to the cloud?" question got "Không" (B2). */
+  const [askDismissed, setAskDismissed] = useState<number | null>(null);
+  /** Chats whose "back to the local Model" offer got "Để sau" on this visit (B2). */
+  const [backLater, setBackLater] = useState<string[]>([]);
   const [toolsEnabled, setToolsEnabled] = useState(false);
   /** Model picked in the model menu; '' means the provider's default model. */
   const [model, setModel] = useState('');
-  const [effort, setEffort] = useState<Effort>(savedEffort);
+  /** Effort picked for this chat; null: the card's own level (round 14 C3, as in 0.661.1). */
+  const [effort, setEffort] = useState<Effort | null>(null);
   const [chats, setChats] = useState<Conversation[]>([]);
   /** Archived chats of the chosen scope, listed in their own view. */
   const [archivedChats, setArchivedChats] = useState<Conversation[]>([]);
@@ -202,6 +204,19 @@ export function ChatPage() {
     }
   }, []);
 
+  /** The cards again: whether a local card is down or back (B2) shows on the next look. */
+  const refreshProviders = useCallback(async () => {
+    try {
+      const list = await listProviders();
+      setProviders(list.providers);
+      setDefaultProvider(list.default);
+      setOrder(list.order ?? []);
+      setToolsEnabled(list.tools_enabled ?? true);
+    } catch {
+      // keep the last list
+    }
+  }, []);
+
   /** An answer that finished in the chat on screen is read at once (its dot never shows). */
   const seen = useCallback(
     (conversationId: string) => {
@@ -236,7 +251,11 @@ export function ChatPage() {
     setRenaming(null);
     setPanel(null);
     setHeldUnread(null);
+    setEffort(null);
     if (!chat) {
+      // Nothing picked yet: the project's card (D1), else the order of use (D2).
+      setProvider(null);
+      setModel('');
       setMessages([]);
       composer.current?.focus();
       return;
@@ -246,10 +265,12 @@ export function ChatPage() {
       setChats((rows) => rows.map((c) => (c.id === chat.id ? { ...c, unread: false } : c)));
       void updateConversation(chat.id, { unread: false }).catch(() => undefined);
     }
-    setProvider(chat.provider);
+    setProvider(chat.provider ?? '');
     setModel(chat.model ?? '');
+    // A chat that left its local card: whether that card is back shows at once (B2).
+    if (chat.left_local) void refreshProviders();
     setMessages(await listMessages(chat.id));
-  }, []);
+  }, [refreshProviders]);
 
   const reload = useCallback((conversationId: string) => {
     void listMessages(conversationId).then((rows) => {
@@ -274,6 +295,11 @@ export function ChatPage() {
         case 'context':
           setPending((p) => (p ? { ...p, context: event.items } : p));
           break;
+        case 'reroute': {
+          const line: Reroute = { from: event.from, to: event.to, model: event.model, reason: event.reason };
+          setPending((p) => (p ? { ...p, reroute: [...p.reroute, line] } : p));
+          break;
+        }
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
           break;
@@ -319,6 +345,8 @@ export function ChatPage() {
           setPending(null);
           setConfirming(null);
           setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
+          // The local card is now marked down: the chat asks before going to the cloud (B2).
+          if (event.local) void refreshProviders();
           if (activeRef.current) {
             reload(activeRef.current);
             seen(activeRef.current);
@@ -328,7 +356,7 @@ export function ChatPage() {
           break;
       }
     },
-    [refreshChats, refreshProjects, reload, seen, t],
+    [refreshChats, refreshProjects, refreshProviders, reload, seen, t],
   );
 
   useEffect(() => {
@@ -338,8 +366,8 @@ export function ChatPage() {
         if (!active) return;
         setProviders(list.providers);
         setDefaultProvider(list.default);
+        setOrder(list.order ?? []);
         setToolsEnabled(list.tools_enabled ?? true);
-        setProvider((current) => current || list.default);
       })
       .catch(() => undefined);
     listConversations(scopeRef.current)
@@ -442,25 +470,47 @@ export function ChatPage() {
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = projects.find((p) => p.id === scope) ?? null;
 
-  /** Send a question; with ``replaceFrom`` it replaces that question and what came after. */
-  function sendText(raw: string, replaceFrom?: number): boolean {
+  /** The card and model the next question goes to: a pick in the chat box, else the chat's
+   * own card, else for a new chat its project's card (D1); '' is the order of use. */
+  function chosen(): { provider: string; model: string } {
+    if (provider !== null) return { provider, model };
+    if (activeId) {
+      const open = currentChat();
+      return { provider: open?.provider ?? '', model: open?.model ?? '' };
+    }
+    return { provider: scopeProject?.provider ?? '', model: scopeProject?.model ?? '' };
+  }
+
+  /** Send a question; with ``replaceFrom`` it replaces that question and what came after.
+   * ``pin`` sends it to that card and model instead of the one picked in the chat box. */
+  function sendText(raw: string, replaceFrom?: number, pin?: { provider: string; model: string }): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
-    const current = providers.find((e) => e.id === provider);
+    const picked = pin ? pin.provider : provider;
+    const pickedModel = pin ? pin.model : model;
+    const current = providers.find((e) => e.id === (picked || defaultProvider));
+    // Nothing picked: no provider goes out, so the server keeps the chat's card or, for a
+    // new chat, uses its project's card (D1). Only a pick sends one; '' is the order (D2).
     const shown = currentChat();
     const projectId = activeId ? shown?.project_id : scopeProject?.id;
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
       project_id: activeId ? undefined : (scopeProject?.id ?? undefined),
-      provider: provider || undefined,
+      provider: picked ?? undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
-      model: model && model !== current?.default_model ? model : shown?.model ? '' : undefined,
+      model: !picked
+        ? undefined
+        : pickedModel && pickedModel !== current?.default_model
+          ? pickedModel
+          : shown?.model
+            ? ''
+            : undefined,
       // In a project the project's tool setting applies on the server (EVE-096).
       tool_mode: projectId ? undefined : toolMode,
       replace_from: replaceFrom,
-      // Only providers that take a thinking level get one (Claude providers for now).
-      effort: current?.effort ? effort : undefined,
+      // A level picked for this chat; without one the card runs its own (round 14 C3).
+      effort: current?.effort && effort ? effort : undefined,
       note: !activeId && attached ? attached.path : undefined,
     });
     if (!ok) {
@@ -469,6 +519,11 @@ export function ChatPage() {
     }
     setError(null);
     if (!activeId) setAttached(null);
+    if (pin) {
+      // The chat box shows the card the question went to.
+      setProvider(pin.provider);
+      setModel(pin.model);
+    }
     const sentAt = new Date();
     setMessages((rows) => [
       ...(replaceFrom ? rows.filter((m) => m.id > 0 && m.id < replaceFrom) : rows),
@@ -519,14 +574,7 @@ export function ChatPage() {
     else setError(t('chat.actionFailed'));
   }
 
-  /** A project's own provider and model, when it has one, for the next new chat. */
-  function applyProjectProvider(project: Project | undefined) {
-    if (!project?.provider) return;
-    setProvider(project.provider);
-    setModel(project.model ?? '');
-  }
-
-  function chooseScope(next: ChatScope, known: Project[] = projects) {
+  function chooseScope(next: ChatScope) {
     scopeRef.current = next;
     setScope(next);
     try {
@@ -536,14 +584,18 @@ export function ChatPage() {
     }
     void refreshChats();
     void refreshArchived();
-    if (!activeId) applyProjectProvider(known.find((p) => p.id === next));
+    if (!activeId) {
+      // a new chat takes the new project's card, unless one is picked again (D1)
+      setProvider(null);
+      setModel('');
+    }
   }
 
   async function addProject(name: string): Promise<boolean> {
     try {
       const project = await createProject({ name });
-      const rows = (await refreshProjects()) ?? [...projects, project];
-      chooseScope(project.id, rows);
+      if (!(await refreshProjects())) setProjects((rows) => [...rows, project]);
+      chooseScope(project.id);
       return true;
     } catch {
       setError(t('chat.scope.createFailed'));
@@ -567,6 +619,19 @@ export function ChatPage() {
       const updated = await updateConversation(chat.id, patch);
       if (updated.id === activeId) setOpened(updated);
       await Promise.all([refreshChats(), refreshArchived()]);
+    } catch {
+      setError(t('chat.actionFailed'));
+    }
+  }
+
+  /** "Chuyển về Ollama" (B2): the chat goes back to the local card it left. */
+  async function backToLocal(target: Conversation, card: ProviderInfo) {
+    try {
+      const updated = await updateConversation(target.id, { provider: card.id });
+      if (updated.id === activeId) setOpened(updated);
+      setProvider(card.id);
+      setModel('');
+      await refreshChats();
     } catch {
       setError(t('chat.actionFailed'));
     }
@@ -725,13 +790,42 @@ export function ChatPage() {
   }
 
   const chat = currentChat();
+  const pick = chosen();
   // The chat on screen counts as read, unless the owner marked it unread.
   const readOnScreen = (rows: Conversation[]) =>
     rows.map((c) => (c.unread && c.id === activeId && c.id !== heldUnread ? { ...c, unread: false } : c));
   const chatProject = chat?.project_id ? projects.find((p) => p.id === chat.project_id) : undefined;
+  // A project's own Effort applies to its chats on the project's own card (round 14 D1).
+  const effortProject = chatProject ?? (activeId ? undefined : (scopeProject ?? undefined));
+  const projectEffort =
+    effortProject?.provider && effortProject.provider === pick.provider && isEffort(effortProject.effort)
+      ? effortProject.effort
+      : undefined;
   const context = pending ? pending.context : attached && !activeId ? [attached] : latestContext(messages);
   const tools = useMemo(() => toolsUsed(messages), [messages]);
+  const labels = useMemo(() => Object.fromEntries(providers.map((e) => [e.id, e.label])), [providers]);
   const busy = pending !== null;
+  // B2: the chat's local card did not answer its last question, so the chat asks before it
+  // goes to the cloud; the question is asked again on the card the owner picks.
+  const last = messages.at(-1);
+  const failedOn = !pending && last?.role === 'assistant' && last.status === 'error' ? last.meta?.local : undefined;
+  const failedLocal =
+    last && failedOn && chat?.provider === failedOn && askDismissed !== last.id
+      ? providers.find((e) => e.id === failedOn)
+      : undefined;
+  const failedQuestion = failedLocal ? [...messages].reverse().find((m) => m.role === 'user' && m.id > 0) : undefined;
+  // B2: the local card this chat left answers again: the way back is offered.
+  const leftLocal = chat?.left_local ?? null;
+  const leftCard = leftLocal ? providers.find((e) => e.id === leftLocal) : undefined;
+  const leftDown = Boolean(leftCard?.down);
+  const backCard =
+    chat && leftCard?.configured && !leftDown && !busy && !backLater.includes(chat.id) ? leftCard : undefined;
+  useEffect(() => {
+    if (!leftLocal || !leftDown) return undefined;
+    // Eve tries the card every minute on the server; the page looks as often.
+    const timer = window.setInterval(() => void refreshProviders(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [leftLocal, leftDown, refreshProviders]);
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
     columns.sideOpen ? ` 6px ${columns.side}px` : ''
   }`;
@@ -759,7 +853,6 @@ export function ChatPage() {
         }}
         onOpen={(c) => {
           void openChat(c);
-          if (!c) applyProjectProvider(scopeProject ?? undefined);
         }}
         onOpenHit={(hit) => void openHit(hit)}
         onAction={rowAction}
@@ -913,6 +1006,7 @@ export function ChatPage() {
               onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
               onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
               onCreateTask={createTask}
+              labels={labels}
             />
           ))}
           {pending && (
@@ -921,17 +1015,19 @@ export function ChatPage() {
                 id: 0,
                 role: 'assistant',
                 content: pending.text,
-                provider: provider || null,
+                provider: pick.provider || null,
                 model: null,
                 input_tokens: 0,
                 output_tokens: 0,
                 tokens_estimated: false,
                 status: 'complete',
                 created_at: pending.startedAt,
+                meta: { reroute: pending.reroute },
               }}
               live={{ tools: pending.tools, compacting: pending.compacting, context: pending.context }}
               locale={locale}
               busy
+              labels={labels}
             />
           )}
           {confirming && (
@@ -957,8 +1053,30 @@ export function ChatPage() {
               </div>
             </div>
           )}
+          {failedLocal && failedQuestion && (
+            <LocalAsk
+              key={last?.id}
+              card={failedLocal}
+              providers={providers}
+              order={order}
+              disabled={busy || connection !== 'open'}
+              onPick={(id, chosenModel) =>
+                void sendText(failedQuestion.content, failedQuestion.id, { provider: id, model: chosenModel })
+              }
+              onDismiss={() => setAskDismissed(last?.id ?? null)}
+            />
+          )}
           <div ref={bottom} />
         </div>
+
+        {backCard && chat && (
+          <LocalBack
+            card={backCard}
+            disabled={busy}
+            onBack={() => void backToLocal(chat, backCard)}
+            onLater={() => setBackLater((ids) => [...ids, chat.id])}
+          />
+        )}
 
         {error && (
           <p className="error cx-error" role="alert">
@@ -1021,21 +1139,15 @@ export function ChatPage() {
           <ComposerTools
             providers={providers}
             defaultProvider={defaultProvider}
-            provider={provider}
-            model={model}
+            provider={pick.provider}
+            model={pick.model}
             onPick={(id, chosen) => {
               setProvider(id);
               setModel(chosen);
             }}
             effort={effort}
-            onEffort={(level) => {
-              setEffort(level);
-              try {
-                localStorage.setItem(EFFORT_KEY, level);
-              } catch {
-                // the level then lasts until the page closes
-              }
-            }}
+            baseEffort={projectEffort}
+            onEffort={setEffort}
             used={contextTokens(messages)}
             disabled={busy}
             locale={locale}
@@ -1061,7 +1173,7 @@ export function ChatPage() {
         toolMode={toolMode}
         onToolMode={setToolMode}
         toolsEnabled={toolsEnabled}
-        provider={providers.find((e) => e.id === (chat?.provider ?? provider))}
+        provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
         messageCount={messages.filter((m) => m.id > 0).length}
         busy={busy}
         locale={locale}

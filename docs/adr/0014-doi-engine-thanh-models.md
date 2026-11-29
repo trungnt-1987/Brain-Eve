@@ -34,7 +34,8 @@ biến môi trường), không chỉ chữ trên giao diện.
 3. **Chuyển dữ liệu.** Hai migration chỉ đổi tên cột và tên khoá, không đụng dữ liệu. Giá trị
    khoá được mã hoá độc lập với tên nên vẫn dùng được. Khoá `models.*` đã có thì giữ, không ghi
    đè. Cả hai migration có bước hạ cấp đổi tên ngược lại.
-4. **Tương thích.** Tên biến cũ trong `.env` vẫn được đọc, máy chủ ghi cảnh báo để đổi tên. Lệnh
+4. **Tương thích.** Tên biến cũ trong `.env` không còn được đọc (anh Trung chọn ngày 29/11, bảng
+   tính năng phần (a) câu C2); máy chủ chỉ ghi cảnh báo nếu còn thấy tên cũ. Lệnh
    `eve secret set engine.*` bị từ chối và chỉ tên mới. Cơ sở dữ liệu từ trước khi tách Brain
    (ADR 0012) vẫn tách được: khoá `engine.*` được chuyển sang lõi với tên mới.
 5. **Không đổi.** Tài liệu lịch sử (ADR cũ, biên bản rà soát, nhật ký thay đổi của bản đã phát
@@ -43,7 +44,7 @@ biến môi trường), không chỉ chữ trên giao diện.
 ## Hệ quả
 
 - Ứng dụng web và máy chủ phải cập nhật cùng lúc (đường API và trường dữ liệu đổi tên).
-- Trên VM thử nghiệm: sao lưu trước khi cập nhật, sau đó đổi tên biến trong `deploy/.env` theo
-  bảng trên (không bắt buộc ngay, vì tên cũ vẫn đọc được).
+- Trên VM thử nghiệm: sao lưu, rồi đổi tên biến trong `deploy/.env` theo bảng trên **trước khi**
+  cập nhật, vì tên cũ không còn được đọc.
 - Rollback: `eve db downgrade 0014_learning_settings --brain <id>` cho từng Brain và
   `eve db downgrade c0003_notify_prefs --core`, rồi chạy ảnh cũ.

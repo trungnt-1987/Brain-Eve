@@ -189,11 +189,14 @@
       "dialog": "Chọn model",
       "search": "Tìm model...",
       "pinned": "ghim riêng cho cuộc trò chuyện này",
-      "pinnedHint": "Model ghim riêng cho cuộc trò chuyện này (đổi ở cuộc khác không ảnh hưởng).",
+      "pinnedHint": "Model riêng của cuộc trò chuyện này (không đổi MAIN, không ảnh hưởng cuộc khác).",
       "defaultHint": "Theo model mặc định của nhà cung cấp.",
-      "defaultProvider": "Model mặc định cho cuộc trò chuyện mới",
+      "defaultProvider": "MAIN: trả lời trước theo Thứ tự dùng",
       "noMatch": "Không có model khớp.",
-      "none": "Chưa có Model nào được kết nối. Thêm khoá API bằng lệnh eve secret set trên máy chủ."
+      "none": "Chưa có Model nào được kết nối. Kết nối ở trang Models.",
+      "followOrder": "Theo thứ tự Models",
+      "followOrderHint": "MAIN trả lời, hết lượt thì chuyển sang dự phòng. Đổi thứ tự ở trang Models.",
+      "mainIs": "MAIN: {{name}} · {{model}}"
     },
     "effort": {
       "label": "Mức suy nghĩ",
@@ -202,7 +205,7 @@
       "smarter": "Smarter",
       "recommended": "Recommended",
       "ultraHint": "max effort",
-      "locked": "{{provider}} chưa nhận mức suy nghĩ. Hiện chỉ Anthropic API và Claude Code dùng thanh này.",
+      "locked": "{{provider}} chưa nhận mức suy nghĩ.",
       "levels": {
         "off": "Off",
         "low": "Light",
@@ -210,7 +213,11 @@
         "high": "High",
         "xhigh": "Extra",
         "ultra": "Ultra"
-      }
+      },
+      "providerDefault": "Mặc định",
+      "fromCard": "Theo thẻ: {{level}}",
+      "thisChat": "Mức riêng của cuộc trò chuyện này.",
+      "useCard": "Dùng mức của thẻ"
     },
     "menu": {
       "more": "Thêm thao tác cho \"{{title}}\"",
@@ -246,6 +253,27 @@
       "attached": "Hỏi về ghi chú: {{title}}",
       "remove": "Bỏ ghi chú khỏi câu hỏi",
       "missing": "Không mở được ghi chú cần gắn (có thể đã bị xoá)."
+    },
+    "reroute": {
+      "limit": "Đang dùng {{to}} vì {{from}} hết lượt.",
+      "auth": "Đang dùng {{to}} vì {{from}} lỗi khoá.",
+      "not_connected": "Đang dùng {{to}} vì {{from}} chưa kết nối.",
+      "resting": "Đang dùng {{to}} vì {{from}} đang tạm nghỉ.",
+      "other": "Đang dùng {{to}} thay cho {{from}}."
+    },
+    "local": {
+      "ask": "{{name}} không trả lời. Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám mây?",
+      "askHint": "Chọn Không thì cuộc này vẫn dùng {{name}}. Eve sẽ thử lại {{name}} và báo anh khi nó trả lời được.",
+      "yes": "Có",
+      "no": "Không",
+      "pick": "Chọn Model trên đám mây để hỏi lại câu vừa rồi",
+      "fallback": "Dự phòng {{n}}",
+      "switch": "Chuyển và hỏi lại",
+      "noCloud": "Chưa có Model nào trên đám mây được kết nối.",
+      "openModels": "Mở trang Models",
+      "back": "{{name}} đã kết nối lại.",
+      "goBack": "Chuyển về {{name}}",
+      "later": "Để sau"
     }
   },
   "tools": {

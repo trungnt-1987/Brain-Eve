@@ -12,12 +12,13 @@
   switch off, rename, remove, reorder.
 * ``POST /api/models/{card}/test``: test the saved key again ("Kiểm tra lại").
 * ``PUT /api/models/order``, ``PUT /api/models/{card}/card``, ``PUT /api/models/background``.
+* ``POST /api/models/{card}/wake`` and ``/disconnect``: a card's ⋯ menu.
 * ``PUT``/``DELETE /api/models/{card}/endpoint``: address of Ollama or a gateway.
 * ``GET /api/models/ollama/recommendation`` and ``/ollama/models``.
 
 The owner's session is enough (round 14 B2: no TOTP, as in ma_nguon-mau). Every change is in
-the audit log; anything that calls a provider on demand (tests, reading a list again) is rate
-limited per address. Request bodies refuse unknown fields.
+the audit log. Tests and reading a list again are not rate limited, as in ma_nguon-mau (table (a)
+A2). Request bodies refuse unknown fields.
 """
 
 from __future__ import annotations
@@ -26,17 +27,16 @@ import asyncio
 from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import EveError, RateLimitedError
+from eve.core.errors import EveError
 from eve.providers import catalog
 from eve.providers.base import ProviderUnavailableError
-from eve.providers.ollama import recommend_hardware
+from eve.providers.ollama import recommend_hardware, suggested_url
 from eve.providers.routing import effective_order
 from eve.providers.service import AccountView, ModelsService, ModelsSettingError
-from eve.security.web import client_ip
 
 router = APIRouter(tags=["models"])
 
@@ -114,6 +114,8 @@ class PageOut(BaseModel):
     main: str | None
     cards: list[CardOut]
     background: BackgroundOut
+    #: Put in the Ollama address box while none is saved: the Docker host, else localhost.
+    ollama_suggested: str | None = None
 
 
 class ModelRow(BaseModel):
@@ -144,6 +146,8 @@ class AccountIn(_In):
 class KeyIn(_In):
     value: str = Field(min_length=1, max_length=4096)
     expires_at: date | None = None
+    #: As for AccountIn: a card added with ``eve secret set`` has no acknowledgement yet.
+    ack: bool = False
 
 
 class AccountPatch(_In):
@@ -152,7 +156,7 @@ class AccountPatch(_In):
 
 
 class IdsIn(_In):
-    ids: list[Annotated[str, Field(max_length=32)]] = Field(max_length=32)
+    ids: list[Annotated[str, Field(max_length=32)]] = Field(max_length=200)
 
 
 class CardIn(_In):
@@ -180,14 +184,6 @@ class TestOut(BaseModel):
 
 def _models(state: StateDep) -> ModelsService:
     return state.core.models
-
-
-def _limit(request: Request, state: StateDep) -> None:
-    """Tests call the provider: a few a minute per address, like the secrets API."""
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    wait = state.login_limiter.hit(f"models:{ip}")
-    if wait:
-        raise RateLimitedError("too many provider calls; wait a moment", retry_after=wait)
 
 
 def _page(state: StateDep) -> PageOut:
@@ -229,6 +225,7 @@ def _page(state: StateDep) -> PageOut:
         order=order,
         main=main,
         cards=cards,
+        ollama_suggested=None if service.endpoint("ollama", doc) else suggested_url(),
         background=BackgroundOut(
             auto=bg.auto,
             provider=bg.provider,
@@ -279,9 +276,8 @@ def ollama_recommendation(
 
 
 @router.get("/api/models/ollama/models")
-async def ollama_models(request: Request, state: StateDep, _: SessionDep) -> list[str]:
+async def ollama_models(state: StateDep, _: SessionDep) -> list[str]:
     """Models pulled on the Ollama host (names only)."""
-    _limit(request, state)
     service = _models(state)
     if not await asyncio.to_thread(service.usable, "ollama"):
         raise ProviderUnavailableError("Ollama has no address yet")
@@ -293,12 +289,10 @@ async def ollama_models(request: Request, state: StateDep, _: SessionDep) -> lis
 
 @router.get("/api/models/{card}/models")
 async def card_models(
-    card: CardId, request: Request, state: StateDep, _: SessionDep, refresh: bool = False
+    card: CardId, state: StateDep, _: SessionDep, refresh: bool = False
 ) -> ModelListOut:
-    """The card's models: live from the provider, or the built-in list. Reading again
-    (``refresh``) calls the provider, so it counts toward the per-address limit."""
-    if refresh:
-        _limit(request, state)
+    """The card's models: live from the provider, or the built-in list. ``refresh`` reads
+    them from the provider again instead of the 5-minute copy."""
     listing = await _models(state).models(card, refresh=refresh)
     return ModelListOut(
         models=[ModelRow(**m) for m in listing.models], live=listing.live, error=listing.error
@@ -307,10 +301,9 @@ async def card_models(
 
 @router.post("/api/models/{card}/accounts", status_code=201)
 async def add_account(
-    card: CardId, body: AccountIn, request: Request, state: StateDep, info: SessionDep
+    card: CardId, body: AccountIn, state: StateDep, info: SessionDep
 ) -> AccountOut:
     """Add a key or plan token; tested first, never saved when the test fails."""
-    _limit(request, state)
     view = await _models(state).connect(
         card,
         body.value,
@@ -333,14 +326,17 @@ async def change_key(
     card: CardId,
     account: AccountId,
     body: KeyIn,
-    request: Request,
     state: StateDep,
     info: SessionDep,
 ) -> AccountOut:
     """Replace one account's key or token, tested first."""
-    _limit(request, state)
     view = await _models(state).change_key(
-        card, account, body.value, expires_at=body.expires_at, actor=info.username
+        card,
+        account,
+        body.value,
+        expires_at=body.expires_at,
+        ack=body.ack,
+        actor=info.username,
     )
     return AccountOut.of(view)
 
@@ -360,10 +356,22 @@ def remove_account(card: CardId, account: AccountId, state: StateDep, info: Sess
     _models(state).remove_account(card, account, actor=info.username)
 
 
+@router.post("/api/models/{card}/disconnect", status_code=204)
+def disconnect_card(card: CardId, state: StateDep, info: SessionDep) -> None:
+    """Disconnect the whole card: its keys or tokens (and address) go."""
+    _models(state).disconnect(card, actor=info.username)
+
+
+@router.post("/api/models/{card}/wake")
+def wake_card(card: CardId, state: StateDep, info: SessionDep) -> PageOut:
+    """ "Dùng lại ngay": the card's keys are no longer resting."""
+    _models(state).wake(card, actor=info.username)
+    return _page(state)
+
+
 @router.post("/api/models/{card}/test")
-async def retest_card(card: CardId, request: Request, state: StateDep, info: SessionDep) -> TestOut:
+async def retest_card(card: CardId, state: StateDep, info: SessionDep) -> TestOut:
     """Test the card as saved, on its first usable account ("Kiểm tra lại")."""
-    _limit(request, state)
     service = _models(state)
     accounts = await asyncio.to_thread(service.usable, card)
     if not accounts:
@@ -405,10 +413,9 @@ def set_card(card: CardId, body: CardIn, state: StateDep, info: SessionDep) -> P
 
 @router.put("/api/models/{card}/endpoint")
 async def set_endpoint(
-    card: CardId, body: EndpointIn, request: Request, state: StateDep, info: SessionDep
+    card: CardId, body: EndpointIn, state: StateDep, info: SessionDep
 ) -> ModelListOut:
     """Address (and key) of Ollama or a gateway, tested first."""
-    _limit(request, state)
     listed = await _models(state).set_endpoint(
         card, body.url, key=body.key, models=body.models, actor=info.username
     )

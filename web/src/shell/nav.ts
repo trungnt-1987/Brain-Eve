@@ -64,7 +64,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: Send },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
-  { id: 'models', path: '/models', icon: Cpu, planned: true },
+  { id: 'models', path: '/models', icon: Cpu },
   { id: 'backup', path: '/backup', icon: Archive, planned: true },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'account', path: '/account', icon: UserRound },

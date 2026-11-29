@@ -55,6 +55,12 @@ _NOTES = {
 }
 
 
+def _card_effort(doc: RoutingDoc, provider_id: str) -> str | None:
+    """The Effort set on a card on the Models page, or None."""
+    mine = doc.profiles.get(provider_id)
+    return mine.effort if mine is not None else None
+
+
 class ProviderRegistry:
     """Look up cards, route a request over them and build providers."""
 
@@ -98,6 +104,8 @@ class ProviderRegistry:
                     models=self.models_of(spec.id, doc),
                     effort=spec.effort,
                     kind=spec.kind,
+                    card_effort=_card_effort(doc, spec.id),
+                    down=spec.id in doc.down,
                 )
             )
         out.extend(f().info() for k, f in self._overrides.items() if k not in catalog.BY_ID)

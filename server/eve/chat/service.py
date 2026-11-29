@@ -30,7 +30,7 @@ from eve.mcp.hub import McpHub
 from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
 from eve.projects.models import Project
 from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
-from eve.providers import compaction
+from eve.providers import catalog, compaction
 from eve.providers.base import (
     CancelToken,
     Done,
@@ -109,6 +109,8 @@ class ConversationView:
     pinned: bool = False
     archived: bool = False
     unread: bool = False
+    #: The local card this chat left after it failed there (B2), until it goes back.
+    left_local: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,7 +156,14 @@ def _conv_view(c: Conversation) -> ConversationView:
         pinned=bool(c.pinned),
         archived=bool(c.archived),
         unread=bool(c.unread),
+        left_local=c.left_local,
     )
+
+
+def _local(provider: str | None) -> bool:
+    """Whether ``provider`` is a card that runs on the owner's own machine (Ollama)."""
+    spec = catalog.card(provider) if provider else None
+    return spec is not None and spec.kind == catalog.LOCAL
 
 
 def _msg_view(m: ChatMessage) -> MessageView:
@@ -226,6 +235,44 @@ class ChatService:
         """Raise :class:`InvalidChatError` for a provider id Eve does not know."""
         self._check_provider(provider)
 
+    @staticmethod
+    def _failed_on_local(session: Session, conv: Conversation) -> bool:
+        """Whether the chat's last answer failed on its local card (B2)."""
+        last = session.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.conversation_id == conv.id, ChatMessage.role == "assistant")
+            .order_by(ChatMessage.id.desc())
+            .limit(1)
+        ).first()
+        return bool(
+            last is not None
+            and last.status == "error"
+            and conv.provider
+            and (last.meta or {}).get("local") == conv.provider
+        )
+
+    @staticmethod
+    def _switch(conv: Conversation, provider: str, failed_local: bool) -> None:
+        """Pin the chat to ``provider`` ("" follows the order). Leaving a local card right
+        after it failed is remembered, so Eve offers the way back once it answers (B2)."""
+        new = provider or None
+        if failed_local and _local(conv.provider) and not _local(new):
+            conv.left_local = conv.provider
+        elif _local(new):
+            conv.left_local = None
+        conv.provider = new
+        conv.model = None
+
+    def left_local(self, provider: str) -> tuple[int, str | None]:
+        """How many chats left the local card ``provider`` after it failed, and the newest."""
+        with self._db.session() as session:
+            ids = session.scalars(
+                select(Conversation.id)
+                .where(Conversation.left_local == provider, Conversation.archived.is_(False))
+                .order_by(Conversation.updated_at.desc())
+            ).all()
+        return len(ids), (ids[0] if ids else None)
+
     def _owned(self, session: Session, user_id: int, conversation_id: str) -> Conversation:
         conv = session.get(Conversation, conversation_id)
         if conv is None or conv.user_id != user_id:
@@ -255,11 +302,12 @@ class ChatService:
         project_id: str | None = None,
     ) -> ConversationView:
         """Start an empty conversation, optionally inside a project. Without a provider (and
-        without a project card) the chat follows the order of the Models page (EVE-100)."""
+        without a project card) the chat follows the order of the Models page (EVE-100). An
+        empty ``provider`` asks for the order even in a project with its own card (D2)."""
         with self._db.session() as session:
             if project_id:
                 project = self._project(session, user_id, project_id)
-                if not provider and project.provider:
+                if provider is None and project.provider:
                     provider, model = project.provider, model or project.model
             if provider:
                 self._check_provider(provider)
@@ -363,8 +411,7 @@ class ChatService:
             if title is not None:
                 conv.title = title.strip()[:200]
             if provider is not None and (provider or None) != conv.provider:
-                conv.provider = provider or None
-                conv.model = None
+                self._switch(conv, provider, self._failed_on_local(session, conv))
             if model is not None and conv.provider:
                 conv.model = model or None
             if pinned is not None:
@@ -500,18 +547,20 @@ class ChatService:
         with self._db.session() as session:
             if conversation_id:
                 conv = self._owned(session, user_id, conversation_id)
+                # Read before a retry deletes the failed answer (B2).
+                failed_local = self._failed_on_local(session, conv)
                 if replace_from is not None:
                     removed = self._truncate(session, conv, replace_from)
                 if provider is not None and (provider or None) != conv.provider:
                     self._check_provider(provider)
-                    conv.provider = provider or None
-                    conv.model = None
+                    self._switch(conv, provider, failed_local)
                 if model is not None and conv.provider:
                     conv.model = model or None
             else:
                 if project_id:
                     project = self._project(session, user_id, project_id)
-                    if not provider and project.provider:
+                    # None: the project's card; "" (picked in the chat box): the order (D2)
+                    if provider is None and project.provider:
                         provider, model = project.provider, model or project.model
                 if provider:
                     self._check_provider(provider)
@@ -1109,6 +1158,12 @@ class ChatService:
                 },
             }
         except EveError as exc:
+            # A chat on a local card never goes to the cloud by itself: the page asks the
+            # owner, and Eve tries the card again until it answers (Trung, table (a) B2).
+            local = conv.provider if _local(conv.provider) else None
+            if local:
+                meta["local"] = local
+                await asyncio.to_thread(self.registry.models.mark_down, local)
             failed = ChatMessage(
                 conversation_id=conv.id,
                 role="assistant",
@@ -1127,7 +1182,10 @@ class ChatService:
                 target=step.provider if step else conv.provider,
                 details={"code": exc.code, "conversation": conv.id},
             )
-            yield {"type": "error", "code": exc.code, "message": exc.message}
+            error: dict[str, Any] = {"type": "error", "code": exc.code, "message": exc.message}
+            if local:
+                error["local"] = local
+            yield error
 
 
 def _note_block(note: Note) -> str:

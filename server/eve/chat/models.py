@@ -24,6 +24,9 @@ class Conversation(Base):
     title: Mapped[str] = mapped_column(String(200), default="")
     #: The card this chat is pinned to; None follows the Models page order (EVE-100).
     provider: Mapped[str | None] = mapped_column(String(32), default=None)
+    #: The local card (Ollama) the chat moved away from after it failed there; Eve offers
+    #: the way back once that card answers again (Trung, table (a) B2).
+    left_local: Mapped[str | None] = mapped_column(String(32), default=None)
     model: Mapped[str | None] = mapped_column(String(128), default=None)
     summary: Mapped[str | None] = mapped_column(Text, default=None)
     summary_through_id: Mapped[int | None] = mapped_column(Integer, default=None)

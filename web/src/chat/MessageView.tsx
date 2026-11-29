@@ -20,7 +20,7 @@ import type { ChatMessage, ContextNote } from '../api';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
-import { MessageError, MessageFooter } from './MessageFooter';
+import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { formatTime } from '../ui/datetime';
 
 export interface LiveTool {
@@ -41,6 +41,8 @@ interface Props {
   onSaveNote?: (message: ChatMessage) => Promise<string | null>;
   /** "Tạo việc" (round 10, G2): a card on Nhiệm vụ with a link back to this chat; gives its id. */
   onCreateTask?: (message: ChatMessage) => Promise<string | null>;
+  /** Card names for the line saying another card answered (EVE-100). */
+  labels?: Record<string, string>;
 }
 
 /**
@@ -59,7 +61,7 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             {time}
           </time>
         </header>
+        <MessageReroute message={message} labels={labels} />
         {live && <RunningTools tools={live.tools} />}
         {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
 

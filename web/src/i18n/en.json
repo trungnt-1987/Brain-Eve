@@ -189,11 +189,14 @@
       "dialog": "Choose a model",
       "search": "Search models...",
       "pinned": "pinned to this chat",
-      "pinnedHint": "Model pinned to this chat (changing it in another chat does not affect this one).",
+      "pinnedHint": "This chat's own model (MAIN and other chats stay as they are).",
       "defaultHint": "Follows the provider's default model.",
-      "defaultProvider": "Default model for new chats",
+      "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
-      "none": "No model is connected yet. Add an API key with eve secret set on the server."
+      "none": "No Model is connected yet. Connect one on the Models page.",
+      "followOrder": "Follow the Models order",
+      "followOrderHint": "MAIN answers; when it runs out a fallback takes over. Change the order on the Models page.",
+      "mainIs": "MAIN: {{name}} · {{model}}"
     },
     "effort": {
       "label": "Thinking level",
@@ -202,7 +205,7 @@
       "smarter": "Smarter",
       "recommended": "Recommended",
       "ultraHint": "max effort",
-      "locked": "{{provider}} does not take a thinking level yet. Only Anthropic API and Claude Code use this slider for now.",
+      "locked": "{{provider}} does not take a thinking level.",
       "levels": {
         "off": "Off",
         "low": "Light",
@@ -210,7 +213,11 @@
         "high": "High",
         "xhigh": "Extra",
         "ultra": "Ultra"
-      }
+      },
+      "providerDefault": "Default",
+      "fromCard": "From the card: {{level}}",
+      "thisChat": "This chat's own level.",
+      "useCard": "Use the card's level"
     },
     "menu": {
       "more": "More actions for \"{{title}}\"",
@@ -246,6 +253,27 @@
       "attached": "Asking about the note: {{title}}",
       "remove": "Remove the note from the question",
       "missing": "Could not open the note to attach (it may have been deleted)."
+    },
+    "reroute": {
+      "limit": "Using {{to}} because {{from}} ran out of quota.",
+      "auth": "Using {{to}} because the key of {{from}} failed.",
+      "not_connected": "Using {{to}} because {{from}} is not connected.",
+      "resting": "Using {{to}} because {{from}} is resting.",
+      "other": "Using {{to}} instead of {{from}}."
+    },
+    "local": {
+      "ask": "{{name}} did not answer. Move this chat to the MAIN card or a fallback in the cloud?",
+      "askHint": "Choose No and this chat stays on {{name}}. Eve keeps trying {{name}} and tells you once it answers.",
+      "yes": "Yes",
+      "no": "No",
+      "pick": "Pick a cloud Model to ask the last question again",
+      "fallback": "Fallback {{n}}",
+      "switch": "Switch and ask again",
+      "noCloud": "No cloud Model is connected yet.",
+      "openModels": "Open the Models page",
+      "back": "{{name}} is connected again.",
+      "goBack": "Back to {{name}}",
+      "later": "Later"
     }
   },
   "tools": {

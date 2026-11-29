@@ -5,7 +5,8 @@ trong thư mục `deploy/` trên máy chủ Eve.
 
 Từ 29/11/2026 "Engine" đổi thành "Models" (ADR 0014): khoá `engine.*` thành `models.*`, biến
 `EVE_ENGINE_*` thành `EVE_MODELS_*`, đường API `/api/engines` thành `/api/models`. Khoá đã lưu được
-đổi tên tự động khi nâng cấp; tên biến cũ trong `.env` vẫn đọc được, máy chủ ghi cảnh báo để đổi.
+đổi tên tự động khi nâng cấp. Tên biến cũ trong `.env` **không còn được đọc** (anh Trung chọn ngày
+29/11): đổi tên trong `.env` trước khi cập nhật; máy chủ chỉ ghi cảnh báo nếu còn thấy tên cũ.
 
 Từ EVE-100 trang **Models** (mục Hệ thống) là nơi chính để thêm khoá, xếp thứ tự dùng (MAIN và
 dự phòng) và chọn model nền. `.env` chỉ cho giá trị mặc định ban đầu; `eve secret set` bên dưới vẫn
@@ -75,6 +76,16 @@ VMware Workstation không chuyển GPU vào VM, nên khuyến nghị chạy Olla
 
 Gợi ý cấu hình: `GET /api/models/ollama/recommendation?gpu_vram_gb=12` trả mức phần cứng và
 model phù hợp (tối thiểu: 3–4B chạy CPU; khuyến nghị: GPU 12–16 GB → 8–14B; cao: 24 GB → ~30B).
+
+Trên tab **Ollama** của trang Models, ô địa chỉ được điền sẵn địa chỉ Eve dò được (trong Docker là
+cổng mặc định của mạng Docker, ngoài Docker là `localhost`), cổng 11434; anh chỉ cần bấm Kết nối
+hoặc sửa nếu Ollama chạy ở máy khác.
+
+Cuộc trò chuyện đã chọn Ollama không tự chuyển ra đám mây (bảng (a) câu B2, 29/11). Khi Ollama
+không trả lời, ô chat hỏi "Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám
+mây?". Chọn **Không** thì cuộc đó vẫn ở Ollama; chọn **Có** thì chọn một thẻ đám mây (MAIN hoặc dự
+phòng) và câu hỏi vừa lỗi được hỏi lại ở thẻ đó. Eve thử lại Ollama mỗi phút; khi Ollama trả lời
+được 2 lần liền, Eve báo trong chuông và trong cuộc chat, kèm nút **Chuyển về Ollama**.
 
 ## 4. Biến môi trường liên quan
 

@@ -22,6 +22,28 @@ export function MessageError({ message }: { message: ChatMessage }) {
   );
 }
 
+/** "Đang dùng X vì Y hết lượt" (EVE-100, C1/D1): one quiet line per card change, above the
+ * answer, as in ma_nguon-mau. ``labels`` names the cards; an unknown id shows as it is. */
+export function MessageReroute({ message, labels = {} }: { message: ChatMessage; labels?: Record<string, string> }) {
+  const { t } = useTranslation();
+  const lines = message.meta?.reroute ?? [];
+  if (message.role !== 'assistant' || lines.length === 0) return null;
+  const name = (id: string) => labels[id] ?? id;
+  return (
+    <>
+      {lines.map((line, index) => (
+        <p key={`${line.from}-${line.to}-${index}`} className="msg-reroute" role="note">
+          {t(`chat.reroute.${line.reason}`, {
+            to: name(line.to),
+            from: name(line.from),
+            defaultValue: t('chat.reroute.other', { to: name(line.to), from: name(line.from) }),
+          })}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** The status of an answer that did not finish; nothing for a complete one. */
 export function MessageFooter({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();

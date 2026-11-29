@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
-import { brainPath, type ContextNote, notifyAuth } from '../api';
+import { brainPath, type ContextNote, notifyAuth, type Reroute } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_provider: string }
@@ -12,9 +12,13 @@ export type ServerEvent =
       conversation_id: string;
       title: string;
       user_message_id: number;
-      provider: string;
+      /** The chat's own card; null: it follows the order of use. */
+      provider: string | null;
       model: string | null;
+      /** The card that answers first (EVE-100). */
+      answering?: string | null;
     }
+  | ({ type: 'reroute' } & Reroute)
   | { type: 'compacting' }
   | { type: 'delta'; text: string }
   | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
@@ -53,10 +57,13 @@ export type ServerEvent =
       message_id: number;
       status: 'complete' | 'cancelled';
       stop_reason: string;
+      /** The card that answered. */
+      provider?: string;
       model: string;
       usage: { input_tokens: number; output_tokens: number; estimated: boolean };
     }
-  | { type: 'error'; code: string; message: string };
+  /** ``local``: the chat's local card did not answer; it is never left by itself (B2). */
+  | { type: 'error'; code: string; message: string; local?: string };
 
 export type ToolLevel = 'readonly' | 'safe' | 'full';
 export type ToolMode = 'off' | ToolLevel;
@@ -66,6 +73,7 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 export interface SendFrame {
   text: string;
   conversation_id?: string;
+  /** The chat's own card; '' makes the chat follow the order of the Models page (EVE-100). */
   provider?: string;
   /** Model chosen under the chat box; an empty string goes back to the provider's default. */
   model?: string;

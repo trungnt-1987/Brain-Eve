@@ -21,6 +21,8 @@ export interface Project {
   purge_at: string | null;
   provider: string | null;
   model: string | null;
+  /** Effort of the project's own card; null: the card's own level (EVE-100, D1). */
+  effort?: string | null;
   tool_mode: ToolModeSetting | null;
   memory_only: boolean;
   source_kind: SourceKind;
@@ -53,6 +55,7 @@ export interface ProjectPatch {
   archived?: boolean;
   provider?: string | null;
   model?: string | null;
+  effort?: string | null;
   tool_mode?: ToolModeSetting | null;
   memory_only?: boolean;
   source_kind?: SourceKind;

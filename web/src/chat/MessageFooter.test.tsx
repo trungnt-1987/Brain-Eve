@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import '../i18n';
 import type { ChatMessage } from '../api';
 import i18n from '../i18n';
-import { MessageError, MessageFooter } from './MessageFooter';
+import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 
 const BASE: ChatMessage = {
   id: 1,
@@ -58,5 +58,27 @@ describe('MessageFooter and MessageError', () => {
     });
     expect(screen.queryByRole('note')).toBeNull();
     expect(container.querySelector('footer')).toBeNull();
+  });
+
+  it('says which card answered instead and why (EVE-100)', () => {
+    render(
+      <MessageReroute
+        message={{
+          ...BASE,
+          status: 'complete',
+          meta: {
+            reroute: [
+              { from: 'claude_code', to: 'anthropic', model: null, reason: 'limit' },
+              { from: 'anthropic', to: 'deepseek', model: 'deepseek-flash', reason: 'strange' },
+            ],
+          },
+        }}
+        labels={{ claude_code: 'Claude Code', anthropic: 'Anthropic API' }}
+      />,
+    );
+    const lines = screen.getAllByRole('note');
+    expect(lines[0]).toHaveTextContent('Đang dùng Anthropic API vì Claude Code hết lượt.');
+    // an unknown reason and an unknown card still read as a sentence
+    expect(lines[1]).toHaveTextContent('Đang dùng deepseek thay cho Anthropic API.');
   });
 });
