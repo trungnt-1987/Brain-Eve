@@ -92,12 +92,14 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   if (kind === 'learning' && ident === 'memories') return '/learning?tab=memories';
   // A chat that can go back to a local card (EVE-100, table (a) B2).
   if (kind === 'chat' && ident) return `/chat?c=${encodeURIComponent(ident)}`;
+  // A Claude plan token about to run out (EVE-100 part (c)).
+  if (kind === 'models' && ident) return '/models';
   return `/notifications?item=${item.id}`;
 }
 
 /** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
-  return /^(card|job|proposal|chat):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
+  return /^(card|job|proposal|chat|models):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
 }
 
 /** A page path in a push link, inside this site and this Brain's frame, or ``null``. */

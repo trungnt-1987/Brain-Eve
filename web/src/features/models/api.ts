@@ -161,6 +161,36 @@ export function setEndpoint(
   return request<ModelList>('PUT', `${card(id)}/endpoint`, body);
 }
 
+/** "Kết nối Claude" (part (c)): where the running ``claude setup-token`` is. */
+export interface SignInState {
+  /** ``idle``, ``waiting`` (the link is open) or ``ended``. */
+  state: 'idle' | 'waiting' | 'ended';
+  link: string;
+  account: string | null;
+  /** Whether the server can run ``claude setup-token`` (else the owner pastes a token). */
+  available: boolean;
+  /** The sign-in's id: the box sends it back, so it only ever acts on its own sign-in. */
+  run: string;
+}
+
+/** Run ``claude setup-token`` on the server; with ``account`` its token replaces that one's. */
+export function startSignin(id: string, body: { account?: string; label?: string }): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/signin`, body);
+}
+
+/** The code claude.ai showed: the token is tested and saved, never sent back. */
+export function sendSigninCode(id: string, code: string, run: string): Promise<ModelsAccount> {
+  return request<ModelsAccount>('POST', `${card(id)}/signin/code`, { code, run });
+}
+
+export function signinState(id: string, run: string): Promise<SignInState> {
+  return request<SignInState>('GET', `${card(id)}/signin?run=${encodeURIComponent(run)}`);
+}
+
+export function stopSignin(id: string, run: string): Promise<undefined> {
+  return request<undefined>('DELETE', `${card(id)}/signin?run=${encodeURIComponent(run)}`);
+}
+
 /** "Ngắt kết nối" in a card's menu: every key or token (and address) of the card goes. */
 export function disconnectCard(id: string): Promise<void> {
   return request<undefined>('POST', `${card(id)}/disconnect`);

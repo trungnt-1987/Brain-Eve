@@ -37,6 +37,7 @@ from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate
 from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
+from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
 from eve.providers.routing import Step
@@ -100,6 +101,12 @@ def _status_of(written: list[str], proposed: list[str], error: str | None) -> st
     if error:
         return "partial"
     return "ok" if (written or proposed) else "empty"
+
+
+def _local(provider: str | None) -> bool:
+    """Whether ``provider`` is a card that runs on the owner's own machine (Ollama)."""
+    spec = catalog.card(provider) if provider else None
+    return spec is not None and spec.kind == catalog.LOCAL
 
 
 class LearningDisabledError(EveError):
@@ -852,6 +859,8 @@ class LearningService:
         sources = {m.id: m.content for m in kept if m.role == "user"}
         through = max(m.id for m in kept)
         provider_id = self._settings.learning_provider or conv.provider
+        if conv.provider and _local(conv.provider) and not _local(provider_id):
+            provider_id = conv.provider  # kept on the owner's machine (see _learning_steps)
         run_id = await asyncio.to_thread(self._start_run, conversation_id, through, provider_id)
         if run_id is None:
             return RunResult(conversation_id, "busy")
@@ -873,12 +882,17 @@ class LearningService:
         answered the chat last (its pin, else MAIN). Only that card's accounts are tried: the
         transcript never goes to another provider (risk R52). On Automatic it runs the light
         pick of that card."""
-        provider_id = self._settings.learning_provider or conv.provider or self._last_card(conv)
+        own = conv.provider or self._last_card(conv)
+        provider_id = self._settings.learning_provider or own
+        if own and provider_id != own and _local(own) and not _local(provider_id):
+            # A chat kept on the owner's machine is learned there too: EVE_LEARNING_PROVIDER
+            # never sends it to the cloud (Trung, table (a) B2; risk R52).
+            provider_id = own
         provider_id = provider_id or self.registry.main()
         if not provider_id:
             return []
         model = conv.model if provider_id == conv.provider else None
-        if model is None and not self._settings.learning_provider:
+        if model is None and provider_id != self._settings.learning_provider:
             doc = self.registry.models.doc()
             picks = doc.picks.get(provider_id)
             if doc.background.auto and picks is not None and picks.light:

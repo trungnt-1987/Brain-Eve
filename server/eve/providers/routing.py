@@ -117,6 +117,8 @@ class RoutingDoc(BaseModel):
     #: A local card (Ollama) a chat failed on, and since when: Eve tries it again until it
     #: answers, then tells the owner (Trung, table (a) B2).
     down: dict[str, datetime] = Field(default_factory=dict)
+    #: The day each plan token ("card:account") was last reminded about (part (c)).
+    reminded: dict[str, date] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)

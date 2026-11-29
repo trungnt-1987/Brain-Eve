@@ -25,6 +25,7 @@ import {
   wakeCard,
 } from './api';
 import { formatTime } from '../../ui/datetime';
+import { ClaudeSignIn } from './ClaudeSignIn';
 import { accountName, accountStates, expiryLine, inOneYear, moved, restLine, roleName } from './common';
 import { EffortSelect, ModelChip } from './ModelChip';
 
@@ -158,6 +159,12 @@ export function CardPanel({
         </div>
       )}
 
+      {adding && plan && (
+        <div className="md-signin-add">
+          <ClaudeSignIn card={card} run={run} askLabel onDone={() => setAdding(false)} />
+          <p className="md-sub">{t('models.signin.orPaste')}</p>
+        </div>
+      )}
       {adding && (
         <KeyForm
           card={card}
@@ -306,7 +313,7 @@ interface RowProps extends CardActions {
 function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
-  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | null>(null);
+  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | null>(null);
   const [label, setLabel] = useState(account.label);
   const plan = card.kind === 'plan';
   const name = accountName(account, t, plan);
@@ -370,6 +377,11 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           <button type="button" className="btn-soft" onClick={() => pickMode('rename')}>
             {t('models.account.rename')}
           </button>
+          {plan && (
+            <button type="button" className="btn-soft" onClick={() => pickMode('signin')}>
+              {t('models.signin.renew')}
+            </button>
+          )}
           <button type="button" className="btn-soft" onClick={() => pickMode('key')}>
             {plan ? t('models.account.changeToken') : t('models.account.changeKey')}
           </button>
@@ -388,6 +400,9 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
             {t('models.cancel')}
           </button>
         </form>
+      )}
+      {mode === 'signin' && (
+        <ClaudeSignIn card={card} run={run} account={account} autoStart onDone={() => setMode(null)} onCancel={() => setMode(null)} />
       )}
       {mode === 'key' && (
         <KeyForm

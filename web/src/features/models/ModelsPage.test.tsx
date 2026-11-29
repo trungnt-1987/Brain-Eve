@@ -133,6 +133,9 @@ describe('Models page helpers', () => {
     expect(expiryLine({ ...KEY, expires_at: '2026-12-05' }, t, now)?.level).toBe('soon');
     expect(expiryLine({ ...KEY, expires_at: '2026-11-01' }, t, now)?.level).toBe('expired');
     expect(expiryLine({ ...KEY, expires_at: '2027-11-01' }, t, now)?.level).toBe('ok');
+    // A token made today for a year: 365 days, not 366, whatever the hour.
+    const noon = new Date(2026, 10, 29, 15, 30).getTime();
+    expect(expiryLine({ ...KEY, expires_at: '2027-11-29' }, t, noon)?.text).toBe('hết hạn 29/11/2027, còn 365 ngày');
   });
 });
 
@@ -293,11 +296,93 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
     const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
     expect(within(form).getByText(/Chỉ dùng cho cá nhân chủ máy/)).toBeInTheDocument();
-    expect(within(form).getByRole('button', { name: 'Kết nối Claude' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Kết nối Claude' })).toBeEnabled();
     expect(within(form).getByLabelText('Token')).toHaveAttribute('type', 'password');
     // A token lasts a year: the expiry starts a year from today.
     const expiry = within(form).getByLabelText('Ngày hết hạn') as HTMLInputElement;
     expect(expiry.value).toBe(`${new Date().getFullYear() + 1}${new Date().toISOString().slice(4, 10)}`);
+  });
+
+  it('connects Claude: the claude.ai link, then the code it gives, never the token', async () => {
+    const link = 'https://claude.ai/oauth/authorize?code=true&state=s1';
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link, account: null, available: true, run: 'run-0123456789ab' }));
+    api.queue('POST /api/models/claude_code/signin/code', jsonResponse(201, { ...KEY, id: 'main', hint: null, expires_at: '2027-11-29' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
+    await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
+    const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
+    await user.click(within(form).getByRole('button', { name: 'Kết nối Claude' }));
+    const open = await within(form).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' });
+    expect(open).toHaveAttribute('href', link);
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(body('POST /api/models/claude_code/signin')).toEqual({ label: '' });
+    await user.type(within(form).getByLabelText('Dán mã trang claude.ai đưa'), 'GoodCode1234#s1');
+    await user.click(within(form).getByRole('button', { name: 'Lấy token' }));
+    expect(body('POST /api/models/claude_code/signin/code')).toEqual({ code: 'GoodCode1234#s1', run: 'run-0123456789ab' });
+    expect(await screen.findByText('Đã kết nối Claude Code. Token dùng tới 29/11/2027.')).toBeInTheDocument();
+  });
+
+  it('says why a code was refused and offers a new link', async () => {
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: null, available: true, run: 'run-0123456789ab' }));
+    api.queue(
+      'POST /api/models/claude_code/signin/code',
+      jsonResponse(422, { error: { code: 'models_signin_failed', message: 'x', details: { reason: 'refused', said: "OAuth error: That code wasn't accepted" } } }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
+    await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
+    const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
+    await user.click(within(form).getByRole('button', { name: 'Kết nối Claude' }));
+    await user.type(await within(form).findByLabelText('Dán mã trang claude.ai đưa'), 'WrongCode99');
+    await user.click(within(form).getByRole('button', { name: 'Lấy token' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/Claude không nhận mã này.*wasn't accepted/);
+    expect(within(form).queryByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).not.toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Kết nối Claude' })).toBeInTheDocument();
+  });
+
+  it('gets a new token for one Claude Code account from its menu', async () => {
+    const plan = card({ ...CLAUDE, connected: true, position: 2, accounts: [{ ...KEY, id: 'main', label: 'Gói Max', expires_at: '2026-12-03' }] });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: 'main', available: true, run: 'run-0123456789ab' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn của Gói Max' }));
+    await user.click(screen.getByRole('button', { name: 'Lấy token mới' }));
+    expect(await screen.findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
+    expect(body('POST /api/models/claude_code/signin')).toEqual({ account: 'main' });
+  });
+
+  it('stops its own sign-in on the server when the page is left with a link open', async () => {
+    const plan = card({ ...CLAUDE, connected: true, position: 2, accounts: [{ ...KEY, id: 'main', label: 'Gói Max', expires_at: '2026-12-03' }] });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: 'main', available: true, run: 'run-0123456789ab' }));
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn của Gói Max' }));
+    await user.click(screen.getByRole('button', { name: 'Lấy token mới' }));
+    expect(await screen.findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
+    expect(calls('DELETE /api/models/claude_code/signin')).toHaveLength(0);
+    unmount();
+    const stops = calls('DELETE /api/models/claude_code/signin');
+    expect(stops).toHaveLength(1);
+    expect(String(stops[0]?.[0])).toContain('run=run-0123456789ab');
+  });
+
+  it('names a second Claude Code account before signing it in', async () => {
+    const plan = card({ ...CLAUDE, connected: true, position: 2, accounts: [{ ...KEY, id: 'main', label: 'Gói Max', expires_at: '2026-12-03' }] });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: null, available: true, run: 'run-0123456789ab' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Thêm tài khoản' }));
+    const area = screen.getByRole('button', { name: 'Kết nối Claude' }).closest('.md-signin') as HTMLElement;
+    await user.type(within(area).getByLabelText('Tên (không bắt buộc)'), '  Gói công ty ');
+    await user.click(within(area).getByRole('button', { name: 'Kết nối Claude' }));
+    expect(await within(area).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
+    expect(body('POST /api/models/claude_code/signin')).toEqual({ label: 'Gói công ty' });
+    expect(within(area).queryByLabelText('Tên (không bắt buộc)')).toBeNull();
   });
 
   it('switches the background model to a fixed card', async () => {

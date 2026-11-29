@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass, field
+from datetime import date
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
@@ -31,7 +32,7 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
-from eve.jobs.inbox import InboxKind
+from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
 from eve.learning.evidence import EvidenceStore
@@ -76,6 +77,22 @@ class CoreState:
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
         self.models.on_local_back = self._local_back
+        # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
+        self.models.on_token_soon = self._token_soon
+
+    def _token_soon(self, provider: str, account: str, ends: date) -> None:
+        spec = catalog.card(provider)
+        label = spec.label if spec else provider
+        day = ends.strftime("%d/%m/%Y")
+        self.brains.default().jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"Token {label} sắp hết hạn",
+            f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
+            f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
+            f"{label} không bị dừng.",
+            level=Level.WARNING,
+            source_ref=f"models:{provider}",
+        )
 
     def _local_back(self, provider: str) -> None:
         for state in self.brains.all():

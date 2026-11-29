@@ -26,7 +26,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
@@ -48,6 +48,7 @@ from eve.providers.base import (
     Role,
 )
 from eve.providers.build import build_provider
+from eve.providers.claude_signin import ClaudeSignIn, SignInState
 from eve.providers.failover import RestBook, rest_seconds
 from eve.providers.http import check_base_url
 from eve.providers.models import ModelsSettingRecord
@@ -85,6 +86,12 @@ AUTO_INTERVAL_S = 600
 #: in a row ("ổn định", Trung's table (a) B2).
 LOCAL_WATCH_S = 60
 LOCAL_BACK_AFTER = 2
+#: A token from ``claude setup-token`` lives a year; Eve cannot read the date from it, so it
+#: counts from the day the token was saved (as ma_nguon-mau does).
+TOKEN_DAYS = 365
+#: From this many days before a plan token runs out, the bell reminds once a day (round 14 B1).
+TOKEN_REMIND_DAYS = 7
+REMIND_EVERY_S = 3600
 MAX_KEY_LENGTH = 4096
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -308,6 +315,7 @@ class ModelsService:
         audit: AuditLog | None = None,
         workspace: Path | None = None,
         clock: Callable[[], float] = time.time,
+        signin: ClaudeSignIn | None = None,
     ) -> None:
         self._settings = settings
         self._secrets = secrets
@@ -324,6 +332,11 @@ class ModelsService:
         self._answers: dict[str, int] = {}
         #: Called with a local card once it answers again (each Brain tells its chats, B2).
         self.on_local_back: Callable[[str], None] | None = None
+        #: "Kết nối Claude": ``claude setup-token`` run for the Claude Code card (part (c)).
+        self.signin = signin or ClaudeSignIn()
+        #: Called with the card, the account's name and the day a plan token runs out, once a
+        #: day from :data:`TOKEN_REMIND_DAYS` before (the default Brain's bell).
+        self.on_token_soon: Callable[[str, str, date], None] | None = None
 
     # -- the document ------------------------------------------------------------------------
 
@@ -884,6 +897,106 @@ class ModelsService:
         self.rest.wake(provider)
         self._record("models.wake", actor, provider)
 
+    # -- Kết nối Claude (part (c), round 14 B1) ---------------------------------------------
+
+    def _plan_card(self, provider: str) -> catalog.CardSpec:
+        spec = self.spec(provider)
+        if spec.kind != "plan":
+            raise ModelsSettingError("only the Claude Code card signs in to Claude")
+        return spec
+
+    async def signin_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> tuple[str, str]:
+        """Run ``claude setup-token`` and return the sign-in's id and its claude.ai link. With
+        ``account`` the token it gives replaces that account's ("Lấy token mới"); without, it
+        adds one."""
+        self._plan_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        run, link = await asyncio.to_thread(self.signin.start, account=account, label=label)
+        self._record("models.signin_start", actor, provider, account=account or "new")
+        return run, link
+
+    async def signin_code(
+        self, provider: str, code: str, run: str, *, actor: str | None = None
+    ) -> AccountView:
+        """Type the code claude.ai showed into the command; the token it prints is tested and
+        saved like a pasted one, good for :data:`TOKEN_DAYS` days."""
+        self._plan_card(provider)
+        token, account, label = await asyncio.to_thread(self.signin.send_code, code, run)
+        expires = utcnow().date() + timedelta(days=TOKEN_DAYS)
+        if account is None:
+            return await self.connect(provider, token, label=label, expires_at=expires, actor=actor)
+        return await self.change_key(provider, account, token, expires_at=expires, actor=actor)
+
+    def signin_state(self, provider: str, run: str | None = None) -> SignInState:
+        self._plan_card(provider)
+        return self.signin.state(run)
+
+    def signin_stop(self, provider: str, run: str | None = None) -> None:
+        self._plan_card(provider)
+        self.signin.stop(run)
+
+    def remind_tokens(self, today: date | None = None) -> list[tuple[str, str]]:
+        """Remind about plan tokens that run out within :data:`TOKEN_REMIND_DAYS` days, once a
+        day each. Returns the (card, account) pairs reminded about."""
+        today = today or utcnow().date()
+        due: list[tuple[str, str, str, date]] = []
+        doc = self.doc()
+        for spec in catalog.CARDS:
+            if spec.kind != "plan":
+                continue
+            for index, account in enumerate(self.accounts(spec.id, doc), start=1):
+                ends = account.expires_at
+                if ends is None or ends <= today:
+                    continue
+                key = f"{spec.id}:{account.id}"
+                if (ends - today).days > TOKEN_REMIND_DAYS or doc.reminded.get(key) == today:
+                    continue
+                due.append((spec.id, account.id, account.label or f"tài khoản {index}", ends))
+        if not due or self.on_token_soon is None:
+            return []
+        sent: list[tuple[str, str]] = []
+        for provider, account_id, name, ends in due:
+            try:
+                self.on_token_soon(provider, name, ends)
+            except Exception:
+                # Not marked: the next hourly look tries again the same day.
+                logger.warning("a token reminder could not be sent", exc_info=True)
+                continue
+            sent.append((provider, account_id))
+
+        def mark(doc: RoutingDoc) -> None:
+            for card, account_id in sent:
+                doc.reminded[f"{card}:{account_id}"] = today
+            live = {f"{p}:{a.id}" for p, accounts in doc.accounts.items() for a in accounts}
+            doc.reminded = {k: v for k, v in doc.reminded.items() if k in live}
+
+        if sent:
+            self._change(mark, None)
+        return sent
+
+    async def remind_loop(self, *, every: float = REMIND_EVERY_S) -> None:
+        """Check plan tokens now and then (one reminder a day at most per account)."""
+        while True:
+            try:
+                await asyncio.to_thread(self.remind_tokens)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("checking plan tokens failed", exc_info=True)
+            await asyncio.sleep(every)
+
     def order_accounts(
         self, provider: str, ids: Sequence[str], *, actor: str | None = None
     ) -> None:
@@ -1187,8 +1300,14 @@ class ModelsService:
             if not endpoint:  # disconnected meanwhile: nothing to try
                 self._answers.pop(provider, None)
                 continue
+            accounts = doc.accounts.get(provider, [])
+            credential = (
+                await asyncio.to_thread(self.credential, provider, accounts[0].id)
+                if accounts
+                else None
+            )
             try:
-                await self._check(provider, credential=None, endpoint=endpoint)
+                await self._check(provider, credential=credential, endpoint=endpoint)
             except asyncio.CancelledError:
                 raise
             except Exception:

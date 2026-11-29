@@ -5,12 +5,13 @@
 // where the data goes and needs "Tôi đã hiểu"; gateways take an address, a key and model names;
 // Claude Code takes a pasted token ("Kết nối Claude" in the container comes in part c).
 // Written for Eve.
-import { ChevronDown, ChevronRight, Plug } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
+import { ClaudeSignIn } from './ClaudeSignIn';
 
 interface Props {
   cards: ModelsCard[];
@@ -77,14 +78,10 @@ function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardA
       {card.kind === 'plan' && (
         <>
           <p className="md-tos small">{t('models.claudeCode.tos')}</p>
-          <div className="md-row-actions">
-            <button type="button" className="btn-soft" disabled title={t('models.claudeCode.soon')}>
-              <Plug aria-hidden="true" />
-              {t('models.claudeCode.connect')}
-            </button>
-            <span className="md-soon">{t('models.claudeCode.soon')}</span>
-          </div>
-          <p className="md-sub">{t('models.claudeCode.paste')}</p>
+          <p className="md-sub">{t('models.signin.title')}</p>
+          <p className="muted small">{t('models.signin.help')}</p>
+          <ClaudeSignIn card={card} run={run} onDone={onDone} />
+          <p className="md-sub">{t('models.signin.orPaste')}</p>
         </>
       )}
       <KeyForm

@@ -36,6 +36,7 @@ from eve.providers.base import (
     Done,
     Message,
     Provider,
+    ProviderError,
     ProviderRequest,
     ProviderUnavailableError,
     ReasoningEvent,
@@ -1160,7 +1161,9 @@ class ChatService:
         except EveError as exc:
             # A chat on a local card never goes to the cloud by itself: the page asks the
             # owner, and Eve tries the card again until it answers (Trung, table (a) B2).
-            local = conv.provider if _local(conv.provider) else None
+            # Only when the card itself failed: a tool or Eve's own error says nothing about it.
+            failed_card = isinstance(exc, ProviderError | ProviderUnavailableError)
+            local = conv.provider if failed_card and _local(conv.provider) else None
             if local:
                 meta["local"] = local
                 await asyncio.to_thread(self.registry.models.mark_down, local)

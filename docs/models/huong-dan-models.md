@@ -49,12 +49,41 @@ echo 'EVE_EXTRAS=claude-code' >> .env
 docker compose build eve-server && docker compose up -d
 ```
 
-Đăng nhập bằng tài khoản Claude (Pro/Max): trên máy có Claude Code, chạy `claude setup-token`,
-đăng nhập trên trình duyệt, rồi đặt token in ra vào Eve (dán vào lệnh, không hiện ra màn hình):
+### Kết nối Claude trên trang Models (EVE-100 phần (c), như mẫu)
+
+Cách chính, không cần terminal:
+
+1. Trang **Models** → thẻ **Claude Code** → **Kết nối Claude**. Thêm tài khoản thứ hai: **Thêm
+   tài khoản**. Thay token của một tài khoản: menu **⋯** của tài khoản đó → **Lấy token mới**.
+2. Eve chạy `claude setup-token` trên máy chủ và hiện nút **Mở trang đăng nhập claude.ai**. Đăng
+   nhập tài khoản Claude (Pro/Max) rồi bấm **Authorize**; trang hiện một mã.
+3. Chép mã đó vào ô **Dán mã trang claude.ai đưa**, bấm **Lấy token**. Token được lưu mã hoá
+   (tên bí mật như bảng mục 1), dùng 1 năm; trang không bao giờ hiện token.
+
+Link dùng được 15 phút. Claude không nhận mã (mã sai hoặc đã hết hạn) thì phiên dừng: bấm
+**Kết nối Claude** để lấy link mới. Mỗi lúc chỉ một phiên đăng nhập: bấm Kết nối Claude ở chỗ
+khác thì phiên cũ dừng và hộp cũ báo "Phiên đăng nhập đã kết thúc". Rời trang khi link còn mở
+thì phiên cũng dừng.
+
+Nhắc hạn: từ 7 ngày trước khi token hết hạn, chuông của Brain mặc định báo mỗi ngày một lần cho
+từng tài khoản (ghi tên tài khoản và ngày hết hạn); bấm vào thông báo thì mở trang Models.
+
+Điều kiện: ảnh có Claude Code (`EVE_EXTRAS=claude-code` ở trên), máy chủ Linux (Docker), và máy
+chủ ra được Internet tới claude.ai. Lệnh chạy với thư mục cấu hình Claude tạm (xoá khi xong) và
+không nhận biến `EVE_*` hay khoá nào của Eve (rủi ro R95). Máy chủ chưa có Claude Code thì nút
+báo "chưa cài Claude Code"; khi đó dùng cách dưới.
+
+### Dán token làm ở máy khác (cứu hộ)
+
+Trên máy có Claude Code, chạy `claude setup-token`, đăng nhập trên trình duyệt, rồi dán token in
+ra vào **Hoặc dán token làm ở máy khác** trên thẻ Claude Code, hoặc đặt bằng lệnh (dán vào lệnh,
+không hiện ra màn hình):
 
 ```bash
 docker compose exec eve-server eve secret set models.claude_code.oauth_token
 ```
+
+Không dán token vào khung chat.
 
 Ở M2, Claude Code chỉ trò chuyện: mọi công cụ (Bash, đọc/ghi tệp, web) bị tắt. Công cụ sẽ bật
 qua MCP Hub ở M3, có bước xác nhận.

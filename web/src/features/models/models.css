@@ -112,7 +112,6 @@
 .md-pick-btn.on { border-color: var(--brand); background: var(--brand-soft); }
 .md-pick-name { font-weight: 600; }
 .md-connect-form { display: grid; gap: 10px; padding-top: 6px; }
-.md-soon { font-size: 0.78rem; color: var(--muted); }
 
 /* Background model and Ollama. */
 .md-bg, .md-ollama { display: grid; gap: 10px; }
@@ -129,3 +128,14 @@
   .md-form-actions { justify-content: stretch; }
   .md-form-actions button { flex: 1; }
 }
+
+/* "Kết nối Claude" (part (c)): the link, then the code claude.ai shows. */
+.md-signin { display: grid; gap: 8px; min-width: 0; }
+.md-signin-steps { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
+.md-signin-steps ol { display: grid; gap: 10px; margin: 0; padding-left: 20px; }
+.md-signin-steps li { min-width: 0; padding-left: 2px; }
+.md-signin-steps li::marker { color: var(--muted); font-weight: 600; }
+.md-signin-step { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.md-signin-steps a.btn-soft { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.md-signin-steps a.btn-soft svg { width: 16px; height: 16px; }
+.md-signin-add { display: grid; gap: 8px; }

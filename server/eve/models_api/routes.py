@@ -13,6 +13,9 @@
 * ``POST /api/models/{card}/test``: test the saved key again ("Kiểm tra lại").
 * ``PUT /api/models/order``, ``PUT /api/models/{card}/card``, ``PUT /api/models/background``.
 * ``POST /api/models/{card}/wake`` and ``/disconnect``: a card's ⋯ menu.
+* ``POST /api/models/{card}/signin`` ``{account?, label?}``, ``POST .../signin/code`` ``{code}``,
+  ``GET`` and ``DELETE .../signin``: "Kết nối Claude" (part (c)): Eve runs ``claude setup-token``,
+  the page shows its claude.ai link and sends back the code; the token is saved, never shown.
 * ``PUT``/``DELETE /api/models/{card}/endpoint``: address of Ollama or a gateway.
 * ``GET /api/models/ollama/recommendation`` and ``/ollama/models``.
 
@@ -148,6 +151,32 @@ class KeyIn(_In):
     expires_at: date | None = None
     #: As for AccountIn: a card added with ``eve secret set`` has no acknowledgement yet.
     ack: bool = False
+
+
+class SignInIn(_In):
+    #: The account whose token the sign-in replaces ("Lấy token mới"); none adds an account.
+    account: str | None = Field(default=None, pattern=r"^(main|[a-z0-9]{8})$")
+    label: str = Field(default="", max_length=40)
+
+
+#: The id of one sign-in, as its start gave it: a box only acts on the sign-in it started.
+_RUN = r"^[A-Za-z0-9_-]{8,64}$"
+
+
+class CodeIn(_In):
+    code: str = Field(min_length=1, max_length=2048)
+    run: str = Field(pattern=_RUN)
+
+
+class SignInOut(BaseModel):
+    #: ``idle``, ``waiting`` (the link is open) or ``ended``.
+    state: str
+    link: str = ""
+    account: str | None = None
+    #: Whether this server can run ``claude setup-token`` (else the owner pastes a token).
+    available: bool = True
+    #: The sign-in's id, to send back with the code, the look and the cancel.
+    run: str = ""
 
 
 class AccountPatch(_In):
@@ -367,6 +396,56 @@ def wake_card(card: CardId, state: StateDep, info: SessionDep) -> PageOut:
     """ "Dùng lại ngay": the card's keys are no longer resting."""
     _models(state).wake(card, actor=info.username)
     return _page(state)
+
+
+@router.post("/api/models/{card}/signin")
+async def signin_start(
+    card: CardId, body: SignInIn, state: StateDep, info: SessionDep
+) -> SignInOut:
+    """Start "Kết nối Claude": the claude.ai sign-in link of ``claude setup-token``."""
+    run, link = await _models(state).signin_start(
+        card, account=body.account, label=body.label, actor=info.username
+    )
+    return SignInOut(state="waiting", link=link, account=body.account, run=run)
+
+
+@router.post("/api/models/{card}/signin/code", status_code=201)
+async def signin_code(card: CardId, body: CodeIn, state: StateDep, info: SessionDep) -> AccountOut:
+    """The code claude.ai showed: the token it gives is tested and saved for one year."""
+    view = await _models(state).signin_code(card, body.code, body.run, actor=info.username)
+    return AccountOut.of(view)
+
+
+@router.get("/api/models/{card}/signin")
+def signin_state(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> SignInOut:
+    """Whether a sign-in (``run``: that one) is waiting for its code; it ends by itself after
+    15 minutes."""
+    service = _models(state)
+    now = service.signin_state(card, run)
+    return SignInOut(
+        state=now.state,
+        link=now.link,
+        account=now.account,
+        available=service.signin.available(),
+        run=now.run if run else "",
+    )
+
+
+@router.delete("/api/models/{card}/signin", status_code=204)
+def signin_stop(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> None:
+    """Cancel the sign-in (``run``: only that one); the command stops and its output is
+    forgotten."""
+    _models(state).signin_stop(card, run)
 
 
 @router.post("/api/models/{card}/test")

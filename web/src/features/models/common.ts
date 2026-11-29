@@ -27,6 +27,13 @@ export function modelsError(err: unknown, t: TFunction): string {
     return t('models.error.setting', { message: err.message });
   }
   if (err.code === 'provider_unavailable') return t('models.error.unavailable', { message: err.message });
+  // "Kết nối Claude" (part (c)).
+  if (err.code === 'models_signin_unavailable') return t('models.signin.unavailable');
+  if (err.code === 'models_signin_failed') {
+    const reason = typeof err.details.reason === 'string' ? err.details.reason : 'ended';
+    const said = typeof err.details.said === 'string' && err.details.said ? ` (${err.details.said})` : '';
+    return t(`models.signin.failed.${reason}`, { defaultValue: t('models.signin.failed.ended') }) + said;
+  }
   return t('models.error.failed');
 }
 
@@ -71,8 +78,11 @@ export function expiryLine(account: ModelsAccount, t: TFunction, now = Date.now(
   if (!account.expires_at) return null;
   const at = Date.parse(`${account.expires_at}T23:59:59`);
   const date = formatDate(account.expires_at);
-  // The date and the days left, as in ma_nguon-mau.
-  const days = Math.max(0, Math.ceil((at - now) / 86_400_000));
+  // The date and the days left, as in ma_nguon-mau: whole days from today to that date, so a
+  // token made today for one year shows 365.
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.max(0, Math.round((Date.parse(`${account.expires_at}T00:00:00`) - today.getTime()) / 86_400_000));
   if (at < now) return { text: t('models.account.expired', { date }), level: 'expired' };
   if (at - now < SOON_MS) return { text: t('models.account.expiresSoon', { date, count: days }), level: 'soon' };
   return { text: t('models.account.expires', { date, count: days }), level: 'ok' };

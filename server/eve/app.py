@@ -64,11 +64,15 @@ def create_fastapi(core: CoreState) -> FastAPI:
         picks = asyncio.create_task(core.models.auto_loop(), name="eve-models-auto")
         # A local card (Ollama) a chat failed on is tried again until it answers (B2).
         local = asyncio.create_task(core.models.local_loop(), name="eve-models-local")
+        # Claude plan tokens that run out within a week are reminded about (part (c)).
+        tokens = asyncio.create_task(core.models.remind_loop(), name="eve-models-tokens")
         yield
-        for task in (sweeper, picks, local):
+        for task in (sweeper, picks, local, tokens):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # A "Kết nối Claude" left open stops with the server.
+        core.models.signin.stop()
         await core.brains.shutdown()
         core.db.dispose()
 

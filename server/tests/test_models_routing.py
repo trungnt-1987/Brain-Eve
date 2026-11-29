@@ -15,7 +15,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.core import migrate
+from eve.core.errors import ConflictError
 from eve.jobs.module import notice_url
+from eve.learning.service import LearningService
 from eve.providers import catalog
 from eve.providers.anthropic_api import AnthropicProvider
 from eve.providers.base import (
@@ -925,6 +927,62 @@ def test_leaving_a_local_card_that_works_offers_nothing(state: AppState, owner_i
     # A failure that is not on a local card does not mark anything down either.
     state.core.models.mark_down("second")
     assert not state.core.models.is_down("second")
+
+
+class _ToolTrouble(FakeProvider):
+    """Ollama answers, then Eve itself fails (a tool, a lock): not the card's fault."""
+
+    async def _stream(self, request: ProviderRequest):  # type: ignore[no-untyped-def,override]
+        yield TextDelta("Dạ")
+        raise ConflictError("a tool could not run")
+
+
+def test_an_error_that_is_not_ollamas_does_not_mark_it_down(state: AppState, owner_id: int) -> None:
+    # Security review of part (c): only a failure of the card itself asks the owner and
+    # marks the card down; otherwise a healthy Ollama would later be "back" for nothing.
+    state.chat.registry.override("ollama", lambda: _ToolTrouble(name="ollama"))
+    conv = state.chat.create(owner_id, provider="ollama")
+    events = _reply(state, owner_id, "Dữ liệu nội bộ", conversation_id=conv.id)
+    assert events[-1]["type"] == "error"
+    assert "local" not in events[-1]
+    assert not state.core.models.is_down("ollama")
+
+
+def test_a_local_chat_is_learned_on_the_local_card_whatever_the_setting(
+    state: AppState, owner_id: int, models: ModelsService
+) -> None:
+    # EVE_LEARNING_PROVIDER names a cloud card: a chat kept on Ollama is still learned on
+    # Ollama, never sent to the cloud (table (a) B2, risk R52). Other chats use the setting.
+    asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
+    asyncio.run(models.connect("openai", "sk-good-key-1111", actor="trung"))
+    settings = state.settings.model_copy(update={"learning_provider": "openai"})
+    learning = LearningService(
+        state.db, state.brain, state.chat.registry, state.learning.evidence, state.audit, settings
+    )
+    local = state.chat.create(owner_id, provider="ollama")
+    cloud = state.chat.create(owner_id, provider="anthropic")
+    steps = learning._learning_steps(learning._load(local.id)[0])
+    assert [s.provider for s in steps] == ["ollama"]
+    steps = learning._learning_steps(learning._load(cloud.id)[0])
+    assert [s.provider for s in steps] == ["openai"]
+
+
+def test_a_local_card_behind_a_key_is_checked_with_its_key(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asyncio.run(
+        models.set_endpoint("ollama", "https://ollama.lan:11434", key="olk-secret-1234", actor="t")
+    )
+    models.mark_down("ollama")
+    seen: list[str | None] = []
+
+    async def answers(self: ModelsService, provider: str, **kw: Any) -> list[dict[str, str]]:
+        seen.append(kw.get("credential"))
+        return []
+
+    monkeypatch.setattr(ModelsService, "_check", answers)
+    asyncio.run(models.watch_local())
+    assert seen == ["olk-secret-1234"]
 
 
 def test_a_missing_model_moves_background_work_on_and_rests_that_model_only(
