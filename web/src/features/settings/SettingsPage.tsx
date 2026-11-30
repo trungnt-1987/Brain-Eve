@@ -96,17 +96,22 @@ function SectionLink({ section, current }: { section: Section; current: SectionI
         to={`/settings/${id}`}
         className={planned ? 'set-soon' : undefined}
         aria-current={current === id ? 'page' : undefined}
-        aria-label={planned ? `${name} (${t('shell.soon')})` : undefined}
       >
         <Icon aria-hidden="true" />
         <span className="set-nav-name">
           <span>{name}</span>
-          {planned && <small aria-hidden="true">{t(`settings.soonLine.${id}`)}</small>}
+          {planned && (
+            <>
+              {' '}
+              <small>{t(`settings.soonLine.${id}`)}</small>
+            </>
+          )}
         </span>
         {planned && (
-          <span className="nav-soon" aria-hidden="true">
-            {t('shell.soon')}
-          </span>
+          <>
+            {' '}
+            <span className="nav-soon">{t('shell.soon')}</span>
+          </>
         )}
       </NavLink>
     </li>

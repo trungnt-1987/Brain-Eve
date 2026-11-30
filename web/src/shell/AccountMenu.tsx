@@ -32,23 +32,24 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock
   const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
   const initial = session.username.slice(0, 1).toLocaleUpperCase() || '?';
 
-  // A click outside or Escape closes the menu; Escape gives the focus back to the button.
+  // Opening moves the focus to the first choice. A click outside, the focus leaving the menu or
+  // Escape (while the focus is in it) closes it; Escape gives the focus back to the button.
   useEffect(() => {
     if (!open) return;
+    box.current?.querySelector<HTMLElement>('.am-panel a, .am-panel button')?.focus();
     const onDown = (event: PointerEvent) => {
       if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
+      if (event.key !== 'Escape' || !box.current?.contains(document.activeElement)) return;
       setOpen(false);
       button.current?.focus();
     };
     document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
@@ -59,7 +60,32 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock
   };
 
   return (
-    <div className="am" ref={box}>
+    <div
+      className="am"
+      ref={box}
+      onBlur={(event) => {
+        if (open && !box.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        className="am-btn"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        title={session.username}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="am-avatar" aria-hidden="true">
+          {initial}
+        </span>
+        {/* The name is the text on screen, then what the button does (WCAG 2.5.3). */}
+        <span className="am-who">
+          <span className="am-name">{session.username}</span> <small>{role}</small>
+        </span>
+        <span className="visually-hidden">, {t('shell.account')}</span>
+        <ChevronUp className="am-chev" aria-hidden="true" />
+      </button>
       {open && (
         <div className="am-panel" id={panelId} role="group" aria-label={t('shell.accountMenu')}>
           <Link
@@ -97,25 +123,6 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock
           </button>
         </div>
       )}
-      <button
-        type="button"
-        ref={button}
-        className="am-btn"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={t('shell.account', { name: session.username, role })}
-        title={session.username}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className="am-avatar" aria-hidden="true">
-          {initial}
-        </span>
-        <span className="am-who" aria-hidden="true">
-          <span className="am-name">{session.username}</span>
-          <small>{role}</small>
-        </span>
-        <ChevronUp className="am-chev" aria-hidden="true" />
-      </button>
     </div>
   );
 }

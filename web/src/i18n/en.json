@@ -411,7 +411,7 @@
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
-    "account": "Account {{name}}, {{role}}",
+    "account": "open the account menu",
     "accountMenu": "Account menu"
   },
   "overview": {
@@ -1111,6 +1111,7 @@
       "mcp": "MCP",
       "channels": "Messaging channels",
       "webhooks": "Webhooks"
-    }
+    },
+    "attention": "needs a look"
   }
 }

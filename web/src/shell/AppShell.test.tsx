@@ -11,6 +11,7 @@ import { type BrainInfo } from '../brains/api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
 import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
+import { channel } from '../overview/fixtures';
 import { setTheme } from '../ui/theme';
 import { AppShell } from './AppShell';
 
@@ -141,7 +142,7 @@ function nav(name: string | RegExp) {
 
 /** Open the account menu at the foot of the sidebar (M9.2 UI review G1). */
 async function accountMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' }));
+  await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
   return within(screen.getByRole('group', { name: 'Menu tài khoản' }));
 }
 
@@ -179,7 +180,7 @@ describe('AppShell', () => {
   it('closes the account menu on Escape with the focus back on its button, and on a click outside', async () => {
     const user = userEvent.setup();
     renderShell();
-    const button = screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' });
+    const button = screen.getByRole('button', { name: /mở menu tài khoản$/ });
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
@@ -257,6 +258,18 @@ describe('AppShell', () => {
     expect(tabs.getByRole('link', { name: 'Webhook' })).not.toHaveAttribute('aria-current');
   });
 
+  it('puts a red dot on a "Kết nối" tab whose connections need a look', async () => {
+    api.queue('GET /api/channels', jsonResponse(200, [channel('telegram', 'Telegram', { poll_failures: 5 })]));
+    api.queue('GET /api/mcp/servers', jsonResponse(200, []));
+    renderShell('/connections/webhooks');
+    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
+    expect(await tabs.findByRole('link', { name: 'Kênh nhắn tin (cần xem)' })).toHaveAttribute('href', '/connections/channels');
+    expect(tabs.getByRole('link', { name: 'MCP' })).toBeInTheDocument();
+    // Read in the background: the server does not count it as the owner's activity.
+    const call = api.fn.mock.calls.find((c) => withoutBrainPrefix(String(c[0])) === '/api/channels');
+    expect((call?.[1]?.headers as Record<string, string>)['X-Eve-Background']).toBe('1');
+  });
+
   it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
     renderShell('/backup');
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
@@ -271,7 +284,7 @@ describe('AppShell', () => {
       '/settings/backup',
     ]);
     // Not built yet: greyed, named "Sắp có" for screen readers too.
-    expect(system.getByRole('link', { name: 'Models (Sắp có)' })).toHaveClass('set-soon');
+    expect(system.getByRole('link', { name: /^Models .*Sắp có$/ })).toHaveClass('set-soon');
     expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
   });
 
@@ -353,7 +366,7 @@ describe('AppShell', () => {
     await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('link', { name: 'Settings' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Account menu' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Account trung, Owner' }));
+    await user.click(screen.getByRole('button', { name: /open the account menu$/ }));
     await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
   });

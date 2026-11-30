@@ -83,13 +83,13 @@ describe('Settings frame', () => {
       'Phím tắt',
       'Giới thiệu',
       'Bộ não',
-      'ModelsModel chính và dự phòngSắp có',
+      'Models Model chính và dự phòng Sắp có',
       'Công cụ',
-      'Sao lưuLên Google Drive, OneDriveSắp có',
+      'Sao lưu Lên Google Drive, OneDrive Sắp có',
     ]);
     expect(within(list).getByRole('link', { name: 'Hiển thị' })).toHaveAttribute('aria-current', 'page');
     // M9.2 UI review G3/G5: the admin screens are sections; one not built yet says so.
-    expect(within(list).getByRole('link', { name: 'Models (Sắp có)' })).toHaveAttribute('href', '/settings/models');
+    expect(within(list).getByRole('link', { name: /^Models .*Sắp có$/ })).toHaveAttribute('href', '/settings/models');
     expect(within(list).getByRole('link', { name: 'Bộ não' })).toHaveAttribute('href', '/settings/brains');
     expect(screen.queryByRole('link', { name: 'Cài đặt' })).toBeNull(); // no way back needed
   });

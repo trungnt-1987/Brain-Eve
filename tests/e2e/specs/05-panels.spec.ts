@@ -50,7 +50,7 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
   done();
 });
 
-test('tools, MCP connections and channels have their own screens', async ({ page }) => {
+test('tools in Settings, MCP connections and channels as tabs of Connections', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await goTo(page, 'Chat');
@@ -84,7 +84,6 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
   await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
   await goToConnections(page, 'Messaging channels');
-  await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
   // One tab per channel (layout like ma_nguon-mau, 26/11).
   await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
   const telegram = page.getByRole('tabpanel');

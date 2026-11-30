@@ -411,7 +411,7 @@
     "more": "Thêm",
     "moreLabel": "Thêm, mở toàn bộ menu",
     "bottomNav": "Điều hướng nhanh",
-    "account": "Tài khoản {{name}}, {{role}}",
+    "account": "mở menu tài khoản",
     "accountMenu": "Menu tài khoản"
   },
   "overview": {
@@ -1111,6 +1111,7 @@
       "mcp": "MCP",
       "channels": "Kênh nhắn tin",
       "webhooks": "Webhook"
-    }
+    },
+    "attention": "cần xem"
   }
 }

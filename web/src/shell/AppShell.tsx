@@ -138,6 +138,18 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       if (away) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
     }
+    // Dialogs and menus that draw outside the app frame (a picker in Chat, a row menu...) are
+    // out of reach behind the veil too; only those this effect made inert are given back.
+    for (const el of Array.from(document.body.children)) {
+      if (el.contains(app)) continue;
+      if (veiled && !el.hasAttribute('inert')) {
+        el.setAttribute('inert', '');
+        el.setAttribute('data-veiled', '');
+      } else if (!veiled && el.hasAttribute('data-veiled')) {
+        el.removeAttribute('inert');
+        el.removeAttribute('data-veiled');
+      }
+    }
     if (veiled) showRef.current?.focus();
   }, [veiled, narrow, drawer]);
 
@@ -196,10 +208,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     document.title = screen ? `${title} · ${t('app.name')}` : t('app.name');
   }, [screen, title, t]);
 
-  // Ctrl+Shift+H hides the content at once, from anywhere (G4); "Hiện nội dung" brings it back.
+  // Ctrl+Shift+H (⌘+Shift+H on a Mac) hides the content at once, from anywhere (G4); "Hiện nội
+  // dung" brings it back.
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.code === 'KeyH') {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'h') {
         event.preventDefault();
         setVeiled(true);
       }

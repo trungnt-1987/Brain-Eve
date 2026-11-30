@@ -80,7 +80,7 @@ describe('App', () => {
     });
 
     // Sign out from the account menu at the foot of the sidebar (M9.2 UI review G1).
-    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' }));
+    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
     await user.click(within(screen.getByRole('group', { name: 'Menu tài khoản' })).getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
@@ -116,7 +116,7 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' }));
+    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');

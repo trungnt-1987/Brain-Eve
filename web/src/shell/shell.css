@@ -201,7 +201,8 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .nav-label,
   .collapsed .nav-soon,
   .collapsed .nav-grp-btn,
-  .collapsed .am-who,
+  /* On the rail the name stays for screen readers only. */
+  .collapsed .am-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
   .collapsed .am-btn { justify-content: center; padding-inline: 0; }

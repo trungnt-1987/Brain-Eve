@@ -59,7 +59,7 @@ async function openDrawer(page: Page): Promise<void> {
 export async function openAccountMenu(page: Page): Promise<Locator> {
   await openDrawer(page);
   const menu = page.getByRole('group', { name: /^(Account menu|Menu tài khoản)$/ });
-  if (!(await menu.isVisible())) await page.getByRole('button', { name: /^(Account|Tài khoản) / }).click();
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: /(open the account menu|mở menu tài khoản)$/ }).click();
   await expect(menu).toBeVisible();
   return menu;
 }
