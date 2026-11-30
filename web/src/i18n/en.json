@@ -412,6 +412,8 @@
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
     "account": "open the account menu",
+    "generalSettings": "General settings",
+    "systemSettings": "System settings",
     "accountMenu": "Account menu"
   },
   "overview": {

@@ -118,7 +118,7 @@
   font-weight: 500;
 }
 
-/* ---- sidebar foot: install, account button, collapse, version ---- */
+/* ---- sidebar foot: install, system settings button, collapse + version, who is signed in ---- */
 .side-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* Account button and its menu (M9.2 UI review G1/G4): the menu opens upwards over the sidebar. */
@@ -138,6 +138,9 @@
 .am-btn:hover,
 .am-btn[aria-expanded='true'] { background: var(--surface-2); }
 .am-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.am-icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
+/* Who is signed in, under the version line: information, not a button. */
+.am-me { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; }
 .am-avatar {
   display: inline-grid;
   place-items: center;
@@ -205,7 +208,8 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .am-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
-  .collapsed .am-btn { justify-content: center; padding-inline: 0; }
+  .collapsed .am-btn,
+  .collapsed .am-me { justify-content: center; padding-inline: 0; }
   .collapsed .nav-grp-items { padding-left: 0; }
   .collapsed .nav-group + .nav-group { border-top: 1px solid var(--line); padding-top: 4px; }
   .collapsed .nav-link { justify-content: center; }

@@ -38,7 +38,7 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { AccountMenu } from './AccountMenu';
+import { AccountMenu, SignedInAs } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
@@ -353,7 +353,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
           <AccountMenu
-            session={session}
             dark={dark}
             inSettings={screen?.id === 'settings'}
             onTheme={() => changeTheme(dark ? 'light' : 'dark')}
@@ -376,6 +375,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               {t('app.name')} v{version}
             </span>
           </div>
+          <SignedInAs session={session} />
         </div>
       </aside>
       <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />

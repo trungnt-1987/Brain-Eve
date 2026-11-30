@@ -59,7 +59,8 @@ async function openDrawer(page: Page): Promise<void> {
 export async function openAccountMenu(page: Page): Promise<Locator> {
   await openDrawer(page);
   const menu = page.getByRole('group', { name: /^(Account menu|Menu tài khoản)$/ });
-  if (!(await menu.isVisible())) await page.getByRole('button', { name: /(open the account menu|mở menu tài khoản)$/ }).click();
+  if (!(await menu.isVisible()))
+    await page.getByRole('button', { name: /(open the account menu|mở menu tài khoản)$/ }).click();
   await expect(menu).toBeVisible();
   return menu;
 }
@@ -86,7 +87,10 @@ export function watchErrors(page: Page): () => void {
 export async function goTo(page: Page, name: string): Promise<void> {
   if (name === 'Settings' || name === 'Cài đặt') {
     const menu = await openAccountMenu(page);
-    await menu.getByRole('link', { name, exact: true }).click();
+    // The menu item says "General settings" / "Cài đặt chung" (Trung 30/11); the page is "Settings".
+    await menu
+      .getByRole('link', { name: name === 'Settings' ? 'General settings' : 'Cài đặt chung', exact: true })
+      .click();
   } else {
     await openDrawer(page);
     await page
@@ -108,7 +112,10 @@ export async function goToConnections(page: Page, tab: string): Promise<void> {
 /** Open one section of Settings (M9 PR9): on a phone the section list comes first. */
 export async function goToSettings(page: Page, section: string): Promise<void> {
   await goTo(page, 'Settings');
-  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: section, exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: section, exact: true })
+    .click();
   await expect(page.getByRole('heading', { level: 2, name: section, exact: true }).first()).toBeAttached();
 }
 
@@ -158,8 +165,7 @@ export async function expectAccessibleBasics(page: Page): Promise<void> {
       const h = el as HTMLElement;
       if (h.getAttribute('aria-label')?.trim()) return true;
       const by = h.getAttribute('aria-labelledby');
-      if (by && by.split(/\s+/).some((id) => document.getElementById(id)?.textContent?.trim()))
-        return true;
+      if (by && by.split(/\s+/).some((id) => document.getElementById(id)?.textContent?.trim())) return true;
       if ('labels' in h && (h as HTMLInputElement).labels?.length) {
         const labels = Array.from((h as HTMLInputElement).labels ?? []);
         if (labels.some((l) => l.textContent?.trim())) return true;

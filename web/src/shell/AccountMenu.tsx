@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The account button at the foot of the sidebar (M9.2 UI review G1/G4, owner 30/11, as round 3
-// decided): who is signed in, and a small menu with what used to crowd the top bar and the
-// sidebar foot: Settings, light/dark, hide the content, language, lock and sign out. Lock stays
-// in the top bar too, so leaving the computer is still one press.
+// The "Cài đặt hệ thống" button at the foot of the sidebar (M9.2 UI review G1/G4, owner 30/11,
+// as round 3 decided): a small menu with what used to crowd the top bar and the sidebar foot:
+// Settings, light/dark, hide the content, language, lock and sign out. Lock stays in the top bar
+// too, so leaving the computer is still one press. Who is signed in shows under the version line
+// (Trung 30/11 07:24Z), see SignedInAs.
 import { ChevronUp, EyeOff, Languages, Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,6 @@ import type { SessionInfo } from '../api';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 
 interface Props {
-  session: SessionInfo;
   dark: boolean;
   /** Settings is the screen on show. */
   inSettings: boolean;
@@ -23,14 +23,29 @@ interface Props {
   onSignOut: () => void;
 }
 
-export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock, onSignOut }: Props) {
+/** Avatar letter, name and role of the signed-in account, at the very foot of the sidebar. */
+export function SignedInAs({ session }: { session: SessionInfo }) {
+  const { t } = useTranslation();
+  const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
+  const initial = session.username.slice(0, 1).toLocaleUpperCase() || '?';
+  return (
+    <div className="am-me" title={`${session.username} · ${role}`}>
+      <span className="am-avatar" aria-hidden="true">
+        {initial}
+      </span>
+      <span className="am-who">
+        <span className="am-name">{session.username}</span> <small>{role}</small>
+      </span>
+    </div>
+  );
+}
+
+export function AccountMenu({ dark, inSettings, onTheme, onHide, onLock, onSignOut }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
-  const initial = session.username.slice(0, 1).toLocaleUpperCase() || '?';
 
   // Opening moves the focus to the first choice. A click outside, the focus leaving the menu or
   // Escape (while the focus is in it) closes it; Escape gives the focus back to the button.
@@ -73,15 +88,13 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock
         className="am-btn"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        title={session.username}
+        title={t('shell.systemSettings')}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="am-avatar" aria-hidden="true">
-          {initial}
-        </span>
-        {/* The name is the text on screen, then what the button does (WCAG 2.5.3). */}
+        <Settings className="am-icon" aria-hidden="true" />
+        {/* The text on screen, then what the button does (WCAG 2.5.3). */}
         <span className="am-who">
-          <span className="am-name">{session.username}</span> <small>{role}</small>
+          <span className="am-name">{t('shell.systemSettings')}</span>
         </span>
         <span className="visually-hidden">, {t('shell.account')}</span>
         <ChevronUp className="am-chev" aria-hidden="true" />
@@ -95,7 +108,7 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onLock
             onClick={() => setOpen(false)}
           >
             <Settings aria-hidden="true" />
-            <span>{t('nav.settings')}</span>
+            <span>{t('shell.generalSettings')}</span>
           </Link>
           <button type="button" className="am-item" onClick={pick(onTheme)}>
             {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
