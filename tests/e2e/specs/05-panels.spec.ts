@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, goToConnections, goToSettings, openEnglish, watchErrors } from './helpers';
 
 test('learning page: three tabs, a proposal tested, approved in the dialog and undone (round 11)', async ({ page }) => {
   const done = watchErrors(page);
@@ -60,14 +60,16 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await expect(
     page.getByRole('complementary', { name: 'About this chat' }).getByRole('link', { name: 'Manage tools' }),
   ).toHaveCount(0);
-  await goTo(page, 'Tools');
+  // The admin screens are sections of Settings (M9.2 UI review G3).
+  await goToSettings(page, 'Tools');
   await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('switch', { name: 'Enable web_fetch' })).toBeVisible();
   await expectAccessibleBasics(page);
   await page.getByRole('tab', { name: /Plugins/ }).click();
   await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();
   await expectAccessibleBasics(page);
-  await goTo(page, 'MCP connections');
+  // MCP, channels and webhooks are the tabs of "Connections" (M9.2 UI review G2).
+  await goTo(page, 'Connections');
   await expect(page.getByRole('heading', { name: 'Official server catalog' })).toBeVisible();
   // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
   // until "Connect" is pressed.
@@ -81,7 +83,7 @@ test('tools, MCP connections and channels have their own screens', async ({ page
   await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();
   await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
   await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
-  await goTo(page, 'Messaging channels');
+  await goToConnections(page, 'Messaging channels');
   await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
   // One tab per channel (layout like ma_nguon-mau, 26/11).
   await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');

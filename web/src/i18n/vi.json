@@ -368,23 +368,16 @@
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
-    "backup": "Sao lưu",
     "settings": "Cài đặt",
     "notifications": "Thông báo",
     "projects": "Dự án",
     "tools": "Công cụ",
-    "connections": "Kết nối MCP",
+    "connections": "Kết nối",
     "channels": "Kênh nhắn tin",
     "webhooks": "Webhook",
-    "engine": "Engine AI",
-    "account": "Tài khoản",
     "group": {
-      "brain": "Bộ não",
-      "skills": "Năng lực",
-      "connect": "Kết nối",
-      "system": "Hệ thống"
-    },
-    "brains": "Quản lý bộ não"
+      "learn": "Học và kết nối"
+    }
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -417,7 +410,9 @@
     "show": "Hiện nội dung",
     "more": "Thêm",
     "moreLabel": "Thêm, mở toàn bộ menu",
-    "bottomNav": "Điều hướng nhanh"
+    "bottomNav": "Điều hướng nhanh",
+    "account": "Tài khoản {{name}}, {{role}}",
+    "accountMenu": "Menu tài khoản"
   },
   "overview": {
     "greet": {
@@ -533,7 +528,7 @@
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
     "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
-    "engine": "Chọn mô hình AI chính và nhà cung cấp trên giao diện đang được xây dựng."
+    "models": "Trang Models (Model chính, Model dự phòng, Ollama trên máy riêng) đang được xây dựng."
   },
   "settings": {
     "display": "Hiển thị",
@@ -614,17 +609,10 @@
     "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
-    "tools": "Công cụ Eve được dùng, mức quyền và plugin trên máy chủ",
     "tasks": "Việc của anh, lời nhắc và việc Eve làm",
-    "connections": "Máy chủ MCP: nguồn dữ liệu và công cụ",
-    "channels": "Telegram, Zalo, Messenger",
-    "webhooks": "Webhook vào từ Grafana, GitHub và dịch vụ khác",
-    "engine": "Mô hình AI chính và nhà cung cấp",
-    "backup": "Trạng thái, lịch sử, nơi lưu bản sao lưu",
-    "settings": "Hiển thị, ngôn ngữ và tuỳ chọn khác",
-    "account": "Đăng nhập, bảo mật",
-    "notifications": "Cập nhật và tin từ Eve",
-    "brains": "Tạo, xoá, xuất, nhập bộ não; đổi tên, sắp xếp, mặc định, tạm dừng"
+    "connections": "MCP, kênh nhắn tin và webhook: nối Eve với hệ thống bên ngoài",
+    "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
+    "notifications": "Cập nhật và tin từ Eve"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
@@ -1115,6 +1103,14 @@
       "gone": "Ghi chú này không còn (đã xoá hoặc đổi tên).",
       "delete": "Không xoá được ghi chú.",
       "search": "Không tìm được trong nội dung."
+    }
+  },
+  "connect": {
+    "tabs": "Các loại kết nối",
+    "tab": {
+      "mcp": "MCP",
+      "channels": "Kênh nhắn tin",
+      "webhooks": "Webhook"
     }
   }
 }

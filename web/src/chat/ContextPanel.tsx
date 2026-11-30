@@ -127,7 +127,7 @@ export function ContextPanel({
           ) : (
             <p className="muted">{t('chat.side.noTools')}</p>
           )}
-          <Link to="/tools" className="cx-side-link">
+          <Link to="/settings/tools" className="cx-side-link">
             <Settings2 aria-hidden="true" />
             {t('tools.manage')}
           </Link>

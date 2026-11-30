@@ -95,7 +95,7 @@ export function todoItems(data: OverviewData, now: Date): TodoItem[] {
         label: channel.label,
         problem: health.problem,
         failures: health.failures,
-        to: '/channels',
+        to: '/connections/channels',
       });
   }
   if (data.unread) items.push({ kind: 'inbox', count: data.unread, to: '/notifications' });

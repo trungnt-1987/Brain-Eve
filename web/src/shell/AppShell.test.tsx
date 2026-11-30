@@ -139,6 +139,12 @@ function nav(name: string | RegExp) {
   return within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name });
 }
 
+/** Open the account menu at the foot of the sidebar (M9.2 UI review G1). */
+async function accountMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' }));
+  return within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+}
+
 describe('AppShell', () => {
   it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
     renderShell('/');
@@ -152,13 +158,38 @@ describe('AppShell', () => {
     expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
   });
 
-  it('toggles light and dark from the top bar', async () => {
+  it('toggles light and dark from the account menu, which closes after a choice (G4)', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(screen.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
+    const banner = within(screen.getByRole('banner'));
+    // The top bar keeps the Brain picker, the bell and Lock only.
+    expect(banner.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Bộ não đang dùng: Brain chính. Mở danh sách',
+      expect.stringMatching(/^Thông báo/),
+      'Khoá',
+    ]);
+    expect(banner.queryByRole('link')).toBeNull();
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    await user.click(screen.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
+    expect(screen.queryByRole('button', { name: 'Chuyển sang chế độ Sáng' })).toBeNull();
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
     expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('closes the account menu on Escape with the focus back on its button, and on a click outside', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const button = screen.getByRole('button', { name: 'Tài khoản trung, Chủ sở hữu' });
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.getByRole('link', { name: 'Cài đặt' })).toHaveAttribute('href', '/settings');
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('keeps old inbox links working', () => {
@@ -170,10 +201,9 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell('/no-such-screen');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
-    await user.click(nav('Sao lưu'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
-    expect(nav('Sao lưu')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByText(/Sao lưu tự động trên máy chủ vẫn chạy/)).toBeInTheDocument();
+    await user.click(nav('Tự học'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Tự học' })).toBeInTheDocument();
+    expect(nav('Tự học')).toHaveAttribute('aria-current', 'page');
   });
 
   it('collapses the sidebar to icons and remembers it', async () => {
@@ -185,42 +215,64 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('groups the sidebar like ma_nguon-mau and remembers a folded group', async () => {
+  it('has the daily screens on top and one group "Học và kết nối", and remembers it folded (G1)', async () => {
     const user = userEvent.setup();
     renderShell();
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(navEl).getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Tổng quan',
       'Trò chuyện',
       'Dự án',
       'Nhiệm vụ',
-      'Tổng quan',
       'Second Brain',
       'Tự học',
-      'Kết nối MCP',
-      'Kênh nhắn tin',
-      'Webhook',
-      'Quản lý bộ não',
-      'Engine AI',
-      'Sao lưu',
-      'Công cụ',
-      'Cài đặt',
-    ].map((name) => expect.stringContaining(name)));
-    const connect = within(navEl).getByRole('button', { name: 'Kết nối' });
-    expect(connect).toHaveAttribute('aria-expanded', 'true');
-    await user.click(connect);
-    expect(connect).toHaveAttribute('aria-expanded', 'false');
-    expect(window.localStorage.getItem('eve.nav.closed')).toBe('["connect"]');
-    expect(within(navEl).queryByRole('link', { name: 'Webhook' })).toBeNull();
-    await user.click(connect);
-    expect(nav('Webhook')).toBeInTheDocument();
+      'Kết nối',
+    ]);
+    // Nothing that is not built yet is in the menu (G5).
+    expect(within(navEl).queryByText('Sắp có')).toBeNull();
+    const group = within(navEl).getByRole('button', { name: 'Học và kết nối' });
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    await user.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('eve.nav.closed')).toBe('["learn"]');
+    expect(within(navEl).queryByRole('link', { name: 'Kết nối' })).toBeNull();
+    await user.click(group);
+    expect(nav('Kết nối')).toBeInTheDocument();
   });
 
-  it('shows a planned screen with its subtitle', async () => {
+  it('shows MCP, channels and webhooks as three tabs of "Kết nối", old addresses included (G2)', async () => {
     const user = userEvent.setup();
-    renderShell();
-    await user.click(nav('Sao lưu'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Sao lưu' })).toBeInTheDocument();
-    expect(screen.getByText(/Màn hình Sao lưu \(trạng thái/)).toBeInTheDocument();
+    renderShell('/webhooks');
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
+    expect(nav('Kết nối')).toHaveAttribute('aria-current', 'page');
+    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
+    expect(tabs.getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['MCP', '/connections'],
+      ['Kênh nhắn tin', '/connections/channels'],
+      ['Webhook', '/connections/webhooks'],
+    ]);
+    expect(tabs.getByRole('link', { name: 'Webhook' })).toHaveAttribute('aria-current', 'page');
+    await user.click(tabs.getByRole('link', { name: 'MCP' }));
+    expect(tabs.getByRole('link', { name: 'MCP' })).toHaveAttribute('aria-current', 'page');
+    expect(tabs.getByRole('link', { name: 'Webhook' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
+    renderShell('/backup');
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Sao lưu' })).toBeInTheDocument();
+    expect(screen.getByText(/Sao lưu tự động trên máy chủ vẫn chạy/)).toBeInTheDocument();
+    const sections = within(screen.getByRole('navigation', { name: 'Các mục cài đặt' }));
+    const system = within(sections.getByRole('list', { name: 'Hệ thống' }));
+    expect(system.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+      '/settings/brains',
+      '/settings/models',
+      '/settings/tools',
+      '/settings/backup',
+    ]);
+    // Not built yet: greyed, named "Sắp có" for screen readers too.
+    expect(system.getByRole('link', { name: 'Models (Sắp có)' })).toHaveClass('set-soon');
+    expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
   });
 
   it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {
@@ -293,16 +345,16 @@ describe('AppShell', () => {
     expect(urls.some((u) => u === '/api/kanban')).toBe(false);
   });
 
-  it('switches language from the sidebar foot and signs out from Settings', async () => {
+  it('switches language and signs out from the account menu, and opens Settings from it', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
+    await user.selectOptions((await accountMenu(user)).getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    // Account is a section of Settings since PR9 (round 12 S2).
-    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Settings' }));
-    await user.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('link', { name: /Account and security/ }));
-    expect(screen.getByText('trung')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('link', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Account menu' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Account trung, Owner' }));
+    await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
@@ -310,13 +362,13 @@ describe('AppShell', () => {
     renderShell('/account');
     expect(await screen.findByRole('heading', { level: 2, name: 'Tài khoản và bảo mật' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
-    expect(screen.getByText('trung')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByText('trung')).toBeInTheDocument();
   });
 
-  it('opens Settings from the top bar and switches the colour mode there', async () => {
+  it('opens Settings from the account menu and switches the colour mode there', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Cài đặt' }));
+    await user.click((await accountMenu(user)).getByRole('link', { name: 'Cài đặt' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     // A narrow screen (as in this test browser) lists the sections first.
     await user.click(within(screen.getByRole('navigation', { name: 'Các mục cài đặt' })).getByRole('link', { name: /Hiển thị/ }));
@@ -413,11 +465,12 @@ describe('AppShell', () => {
     });
   });
 
-  it('makes a webhook on its own screen and shows the secret once', async () => {
+  it('makes a webhook on the Webhook tab and shows the secret once', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Webhook'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    await user.click(nav('Kết nối'));
+    await user.click(within(screen.getByRole('navigation', { name: 'Các loại kết nối' })).getByRole('link', { name: 'Webhook' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
     await user.type(await screen.findByLabelText('Tên'), 'Grafana');
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
@@ -474,7 +527,7 @@ describe('AppShell', () => {
   it('hides the content until asked, and locks from the top bar', async () => {
     const user = userEvent.setup();
     const { container } = renderShell();
-    await user.click(screen.getByRole('button', { name: 'Ẩn nội dung' }));
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Ẩn nội dung' }));
     const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
     expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
     expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
@@ -483,8 +536,18 @@ describe('AppShell', () => {
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
-    await user.click(screen.getByRole('button', { name: 'Khoá' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá' }));
     expect(lock).toHaveBeenCalledTimes(1);
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Khoá' }));
+    expect(lock).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides the content with Ctrl+Shift+H from anywhere (G4)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.keyboard('{Control>}{Shift>}H{/Shift}{/Control}');
+    const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
+    expect(within(veil).getByRole('button', { name: 'Hiện nội dung' })).toHaveFocus();
   });
 
   describe('phone bottom bar (PR10, P4)', () => {

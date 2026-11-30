@@ -4,7 +4,7 @@
 // that Brain to the trash with a TOTP code and restore it, open a server folder as a Brain.
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, goTo, openEnglish, owner, totp, watchErrors } from './helpers';
+import { expectAccessibleBasics, goToSettings, openEnglish, owner, totp, watchErrors } from './helpers';
 
 /** A code of a 30-second step no earlier confirmation used: wait for the next step to begin. */
 async function freshCode(wait: (ms: number) => Promise<void>): Promise<string> {
@@ -17,7 +17,7 @@ test('brain files: export, import, trash and restore, open a folder', async ({ p
   test.setTimeout(120_000);
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Brains');
+  await goToSettings(page, 'Brains');
 
   // Export "Knowledge only" of the default Brain and download it.
   const main = page.locator('.brains-row', { hasText: 'Brain chính' }).first();

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* App frame, laid out like the ma_nguon-mau dashboard (owner, 25/11): sidebar with folding groups
-   | top bar + page head + content. Below 720px the sidebar becomes a drawer. */
+/* App frame: sidebar (daily screens, one folding group, account button at the foot) | top bar +
+   page head + content (M9.2 UI review, 30/11). Below 720px the sidebar becomes a drawer. */
 
 .app {
   min-height: 100vh;
@@ -57,7 +57,6 @@
 .side-nav { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .nav-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; overflow: hidden auto; min-height: 0; flex: 1; }
-.nav-foot { border-top: 1px solid var(--line); padding-top: 6px; }
 .nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .nav-grp-btn {
   display: flex;
@@ -119,9 +118,81 @@
   font-weight: 500;
 }
 
-/* ---- sidebar foot: language, collapse, version ---- */
+/* ---- sidebar foot: install, account button, collapse, version ---- */
 .side-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.side-lang select { width: 100%; }
+
+/* Account button and its menu (M9.2 UI review G1/G4): the menu opens upwards over the sidebar. */
+.am { position: relative; }
+.am-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.am-btn:hover,
+.am-btn[aria-expanded='true'] { background: var(--surface-2); }
+.am-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.am-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.am-who { display: grid; min-width: 0; line-height: 1.2; }
+.am-name { font-weight: 600; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-who small { color: var(--muted); font-size: 0.74rem; }
+.am-chev { margin-left: auto; width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 0.15s ease; }
+.am-btn[aria-expanded='true'] .am-chev { transform: rotate(180deg); }
+.am-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  display: grid;
+  gap: 2px;
+  width: max(100%, 248px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.am-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  text-decoration: none;
+}
+.am-item > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
+button.am-item:hover,
+a.am-item:hover,
+a.am-item[aria-current='page'] { background: var(--surface-2); }
+.am-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.am-kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: inherit; font-size: 0.72rem; white-space: nowrap; }
+.am-lang .lang { flex: 1; min-width: 0; }
+.am-lang select { width: 100%; }
+.am-sep { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .side-meta { display: flex; align-items: center; gap: 8px; }
 .side-ver { color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -130,8 +201,10 @@
   .collapsed .nav-label,
   .collapsed .nav-soon,
   .collapsed .nav-grp-btn,
-  .collapsed .side-lang,
+  .collapsed .am-who,
+  .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
+  .collapsed .am-btn { justify-content: center; padding-inline: 0; }
   .collapsed .nav-grp-items { padding-left: 0; }
   .collapsed .nav-group + .nav-group { border-top: 1px solid var(--line); padding-top: 4px; }
   .collapsed .nav-link { justify-content: center; }
@@ -338,7 +411,7 @@
 
 @media (max-width: 720px) {
   .nav-group.closed .nav-grp-items { display: none; }
-  /* In the drawer the whole list scrolls, so System is not pinned over the groups. */
+  /* In the drawer the whole list scrolls. */
   .side-nav { overflow: hidden auto; }
   .nav-groups { flex: none; overflow: visible; }
   .app,
@@ -363,6 +436,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .side { transition: none; }
+  .am-chev { transition: none; }
 }
 
 /* A screen that failed to draw (ScreenBoundary) */

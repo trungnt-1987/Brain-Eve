@@ -368,23 +368,16 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
-    "backup": "Backup",
     "settings": "Settings",
     "notifications": "Notifications",
     "projects": "Projects",
     "tools": "Tools",
-    "connections": "MCP connections",
+    "connections": "Connections",
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
-    "engine": "AI engine",
-    "account": "Account",
     "group": {
-      "brain": "Brain",
-      "skills": "Skills",
-      "connect": "Connect",
-      "system": "System"
-    },
-    "brains": "Brains"
+      "learn": "Learning and connections"
+    }
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -417,7 +410,9 @@
     "show": "Show content",
     "more": "More",
     "moreLabel": "More, open the full menu",
-    "bottomNav": "Quick navigation"
+    "bottomNav": "Quick navigation",
+    "account": "Account {{name}}, {{role}}",
+    "accountMenu": "Account menu"
   },
   "overview": {
     "greet": {
@@ -533,7 +528,7 @@
   "planned": {
     "generic": "This screen is being built.",
     "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
-    "engine": "Choosing the main AI model and provider from the web is being built."
+    "models": "The Models page (main Model, fallbacks, Ollama on your own machine) is being built."
   },
   "settings": {
     "display": "Display",
@@ -614,17 +609,10 @@
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
-    "tools": "Tools Eve may use, their levels and the server plugins",
     "tasks": "Your tasks, reminders and the work Eve does",
-    "connections": "MCP servers: data sources and tools",
-    "channels": "Telegram, Zalo, Messenger",
-    "webhooks": "Incoming webhooks from Grafana, GitHub and other services",
-    "engine": "Main AI model and providers",
-    "backup": "Status, history and where backups go",
-    "settings": "Display, language and other options",
-    "account": "Sign-in and security",
-    "notifications": "Updates and messages from Eve",
-    "brains": "Create, delete, export and import brains; rename, sort, default, pause"
+    "connections": "MCP, messaging channels and webhooks: link Eve with outside systems",
+    "settings": "Display, account, Brains, tools and other options",
+    "notifications": "Updates and messages from Eve"
   },
   "account": {
     "later": "Password change and device management come in a later step.",
@@ -1115,6 +1103,14 @@
       "gone": "This note is gone (deleted or renamed).",
       "delete": "Could not delete the note.",
       "search": "Could not search the content."
+    }
+  },
+  "connect": {
+    "tabs": "Kinds of connection",
+    "tab": {
+      "mcp": "MCP",
+      "channels": "Messaging channels",
+      "webhooks": "Webhooks"
     }
   }
 }

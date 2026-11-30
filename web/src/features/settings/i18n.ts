@@ -13,10 +13,23 @@ const vi = {
       account: 'Tài khoản và bảo mật',
       shortcuts: 'Phím tắt',
       about: 'Giới thiệu',
-      other: 'Màn khác',
-      engine: 'Engine AI',
+      system: 'Hệ thống',
+      brains: 'Bộ não',
+      models: 'Models',
+      tools: 'Công cụ',
       backup: 'Sao lưu',
       back: 'Cài đặt',
+    },
+    // One line under a section that is not built yet (G5).
+    soonLine: {
+      models: 'Model chính và dự phòng',
+      backup: 'Lên Google Drive, OneDrive',
+    },
+    sectionLead: {
+      brains: 'Tạo, đổi tên, sắp xếp, tạm dừng, xuất và nhập bộ não.',
+      models: 'Model chính, Model dự phòng và nơi Eve chạy AI.',
+      tools: 'Công cụ Eve được dùng, mức quyền và plugin trên máy chủ.',
+      backup: 'Trạng thái, lịch sử và nơi lưu bản sao lưu.',
     },
     password: {
       title: 'Mật khẩu',
@@ -188,6 +201,7 @@ const vi = {
       items: {
         help: 'Mở danh sách phím tắt',
         escape: 'Đóng hộp thoại, menu hay gợi ý đang mở',
+        hide: 'Ẩn nội dung ngay (bấm "Hiện nội dung" để xem lại)',
         tab: 'Chuyển giữa các nút và ô nhập',
         newChat: 'Bắt đầu cuộc trò chuyện mới',
         send: 'Gửi tin nhắn',
@@ -248,10 +262,22 @@ const en: typeof vi = {
       account: 'Account and security',
       shortcuts: 'Keyboard shortcuts',
       about: 'About',
-      other: 'Other screens',
-      engine: 'AI engine',
+      system: 'System',
+      brains: 'Brains',
+      models: 'Models',
+      tools: 'Tools',
       backup: 'Backup',
       back: 'Settings',
+    },
+    soonLine: {
+      models: 'Main Model and fallbacks',
+      backup: 'To Google Drive, OneDrive',
+    },
+    sectionLead: {
+      brains: 'Create, rename, order, pause, export and import Brains.',
+      models: 'The main Model, the fallbacks and where Eve runs AI.',
+      tools: 'The tools Eve may use, their permission level and server plugins.',
+      backup: 'Status, history and where backups are kept.',
     },
     password: {
       title: 'Password',
@@ -423,6 +449,7 @@ const en: typeof vi = {
       items: {
         help: 'Open the list of shortcuts',
         escape: 'Close the open dialog, menu or suggestions',
+        hide: 'Hide the content at once (press "Show content" to see it again)',
         tab: 'Move between buttons and fields',
         newChat: 'Start a new chat',
         send: 'Send the message',

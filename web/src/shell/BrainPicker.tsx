@@ -154,7 +154,7 @@ export function BrainPicker() {
                 {t('brain.picker.create')}
               </button>
             )}
-            <Link to="/brains" className="btn-soft" onClick={close}>
+            <Link to="/settings/brains" className="btn-soft" onClick={close}>
               <Settings2 aria-hidden="true" />
               {t('brain.picker.manage')}
             </Link>

@@ -4,12 +4,29 @@
 // the right, each at its own address (/settings/notify ...) so other screens can link straight
 // to it. On a phone, /settings is the list and a section opens on its own with a way back.
 // The old Account page is the "Tài khoản và bảo mật" section now (S2); /account sends here.
-import { Archive, ArrowUpRight, Bell, ChevronLeft, Cpu, Info, Keyboard, type LucideIcon, Palette, ShieldCheck } from 'lucide-react';
+// M9.2 UI review (owner, 30/11, G3/G5): the admin screens are sections too, under "Hệ thống":
+// Brains, Models, Tools and Backup open inside this frame (their old addresses send here), and a
+// section that is not built yet is greyed with "Sắp có" and one line on what it will do.
+import {
+  Archive,
+  Bell,
+  Brain,
+  ChevronLeft,
+  Cpu,
+  Info,
+  Keyboard,
+  type LucideIcon,
+  Palette,
+  ShieldCheck,
+  Toolbox,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, useParams } from 'react-router';
 
 import type { SessionInfo } from '../../api';
+import { BrainsPage } from '../../brains/BrainsPage';
+import { ToolsPage } from '../tools/ToolsPage';
 import { NotifySettings } from '../notify/NotifySettings';
 import { AboutSection } from './AboutSection';
 import { AccountSection } from './AccountSection';
@@ -18,9 +35,17 @@ import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
 
-export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | 'about';
+export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | 'about' | SystemId;
+export type SystemId = 'brains' | 'models' | 'tools' | 'backup';
 
-export const SECTIONS: readonly { id: SectionId; icon: LucideIcon }[] = [
+interface Section {
+  id: SectionId;
+  icon: LucideIcon;
+  /** Not built yet: greyed in the list with "Sắp có" (G5). */
+  planned?: boolean;
+}
+
+export const SECTIONS: readonly Section[] = [
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
   { id: 'account', icon: ShieldCheck },
@@ -28,11 +53,16 @@ export const SECTIONS: readonly { id: SectionId; icon: LucideIcon }[] = [
   { id: 'about', icon: Info },
 ];
 
-/** Screens of their own that Settings points to (built by other threads). */
-const ELSEWHERE: readonly { id: 'engine' | 'backup'; path: string; icon: LucideIcon }[] = [
-  { id: 'engine', path: '/engine', icon: Cpu },
-  { id: 'backup', path: '/backup', icon: Archive },
+/** The admin screens, under "Hệ thống" (G3). Models is the Engine AI screen (owner's wording
+ * rule, 29/11: "Models" for several AIs, "Model" for one); thread M10 builds it. */
+export const SYSTEM: readonly Section[] = [
+  { id: 'brains', icon: Brain },
+  { id: 'models', icon: Cpu, planned: true },
+  { id: 'tools', icon: Toolbox },
+  { id: 'backup', icon: Archive, planned: true },
 ];
+
+const ALL = [...SECTIONS, ...SYSTEM];
 
 const WIDE = '(min-width: 760px)';
 
@@ -56,33 +86,75 @@ interface Props {
   onSessionChange: (session: SessionInfo) => void;
 }
 
+function SectionLink({ section, current }: { section: Section; current: SectionId | null }) {
+  const { t } = useTranslation();
+  const { id, icon: Icon, planned } = section;
+  const name = t(`settings.sections.${id}`);
+  return (
+    <li>
+      <NavLink
+        to={`/settings/${id}`}
+        className={planned ? 'set-soon' : undefined}
+        aria-current={current === id ? 'page' : undefined}
+        aria-label={planned ? `${name} (${t('shell.soon')})` : undefined}
+      >
+        <Icon aria-hidden="true" />
+        <span className="set-nav-name">
+          <span>{name}</span>
+          {planned && <small aria-hidden="true">{t(`settings.soonLine.${id}`)}</small>}
+        </span>
+        {planned && (
+          <span className="nav-soon" aria-hidden="true">
+            {t('shell.soon')}
+          </span>
+        )}
+      </NavLink>
+    </li>
+  );
+}
+
 function SectionNav({ current }: { current: SectionId | null }) {
   const { t } = useTranslation();
   return (
     <nav className="set-nav" aria-label={t('settings.sections.label')}>
       <ul>
-        {SECTIONS.map(({ id, icon: Icon }) => (
-          <li key={id}>
-            <NavLink to={`/settings/${id}`} aria-current={current === id ? 'page' : undefined}>
-              <Icon aria-hidden="true" />
-              <span>{t(`settings.sections.${id}`)}</span>
-            </NavLink>
-          </li>
+        {SECTIONS.map((section) => (
+          <SectionLink key={section.id} section={section} current={current} />
         ))}
       </ul>
-      <p className="set-nav-head">{t('settings.sections.other')}</p>
-      <ul>
-        {ELSEWHERE.map(({ id, path, icon: Icon }) => (
-          <li key={id}>
-            <Link to={path}>
-              <Icon aria-hidden="true" />
-              <span>{t(`settings.sections.${id}`)}</span>
-              <ArrowUpRight className="set-nav-out" aria-hidden="true" />
-            </Link>
-          </li>
+      <p className="set-nav-head" id="set-nav-system">
+        {t('settings.sections.system')}
+      </p>
+      <ul aria-labelledby="set-nav-system">
+        {SYSTEM.map((section) => (
+          <SectionLink key={section.id} section={section} current={current} />
         ))}
       </ul>
     </nav>
+  );
+}
+
+/** An admin screen inside the frame: its name as the section title, then the screen itself. */
+function SystemSection({ id }: { id: SystemId }) {
+  const { t } = useTranslation();
+  const planned = SYSTEM.find((s) => s.id === id)?.planned === true;
+  return (
+    <section className="set-section set-embed" aria-labelledby={`set-${id}`}>
+      <div className="set-embed-head">
+        <h2 className="page-title" id={`set-${id}`}>
+          {t(`settings.sections.${id}`)}
+        </h2>
+        <p className="muted">{t(`settings.sectionLead.${id}`)}</p>
+      </div>
+      {id === 'brains' && <BrainsPage />}
+      {id === 'tools' && <ToolsPage />}
+      {planned && (
+        <div className="panel set-planned">
+          <span className="nav-soon">{t('shell.soon')}</span>
+          <p className="muted">{t(`planned.${id}`)}</p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -90,7 +162,7 @@ export function SettingsPage(props: Props) {
   const { t } = useTranslation();
   const wide = useWide();
   const { section } = useParams();
-  const known = SECTIONS.find((s) => s.id === section)?.id ?? null;
+  const known = ALL.find((s) => s.id === section)?.id ?? null;
 
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
@@ -112,6 +184,7 @@ export function SettingsPage(props: Props) {
           {known === 'account' && <AccountSection {...props} />}
           {known === 'shortcuts' && <ShortcutsSection />}
           {known === 'about' && <AboutSection />}
+          {SYSTEM.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
         </div>
       )}
     </div>

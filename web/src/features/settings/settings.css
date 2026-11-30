@@ -121,7 +121,7 @@
 
 /* ---- Settings frame (M9 PR9, round 12 S1): sections on the left, the chosen one on the
  * right. Below 760 px the list and a section take turns (the frame class "open" says which). */
-.set-frame { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
+.set-frame { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
 .set-body { display: grid; gap: 16px; min-width: 0; }
 .set-nav {
   position: sticky;
@@ -149,7 +149,18 @@
 .set-nav a[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 .set-nav a:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .set-nav svg { width: 18px; height: 18px; flex: none; }
-.set-nav-out { margin-left: auto; color: var(--muted); width: 14px !important; height: 14px !important; }
+.set-nav-name { display: grid; min-width: 0; line-height: 1.25; }
+.set-nav-name small { color: var(--muted); font-size: 0.74rem; font-weight: 400; }
+.set-nav .nav-soon { margin-left: auto; }
+/* Not built yet (G5): greyed, still opens a short note on what is coming. */
+.set-nav a.set-soon { color: var(--muted); }
+.set-nav a.set-soon svg { opacity: 0.7; }
+.set-embed { gap: 12px; }
+.set-embed-head { display: grid; gap: 2px; }
+.set-embed-head .muted { margin: 0; }
+.set-embed > .page { max-width: none; }
+.set-planned { display: grid; gap: 8px; justify-items: start; }
+.set-planned p { margin: 0; }
 .set-nav-head { margin: 10px 10px 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .set-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
 .set-back svg { width: 18px; height: 18px; }
