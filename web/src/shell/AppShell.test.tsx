@@ -167,7 +167,7 @@ describe('AppShell', () => {
     expect(banner.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
       'Bộ não đang dùng: Brain chính. Mở danh sách',
       expect.stringMatching(/^Thông báo/),
-      'Khoá',
+      'Khoá màn hình',
     ]);
     expect(banner.queryByRole('link')).toBeNull();
     await user.click((await accountMenu(user)).getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
@@ -185,10 +185,10 @@ describe('AppShell', () => {
     const foot = container.querySelector('.side-foot');
     // Lock sits right after the menu, above the version line.
     expect(foot?.querySelector('.am + .side-lock + .side-meta')).not.toBeNull();
-    expect(within(foot as HTMLElement).getByRole('button', { name: 'Khoá' })).toBeInTheDocument();
+    expect(within(foot as HTMLElement).getByRole('button', { name: 'Khoá màn hình' })).toBeInTheDocument();
     expect(foot?.querySelector('.am-me')).toBeNull();
     const menu = await accountMenu(user);
-    expect(menu.queryByRole('button', { name: 'Khoá' })).toBeNull();
+    expect(menu.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
     const panel = container.querySelector('.am-panel');
     const me = panel?.querySelector('.am-me');
     expect(me).toHaveTextContent('trung Chủ sở hữu');
@@ -569,9 +569,9 @@ describe('AppShell', () => {
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá' }));
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá màn hình' }));
     expect(lock).toHaveBeenCalledTimes(1);
-    await user.click(within(container.querySelector('.side-foot') as HTMLElement).getByRole('button', { name: 'Khoá' }));
+    await user.click(within(container.querySelector('.side-foot') as HTMLElement).getByRole('button', { name: 'Khoá màn hình' }));
     expect(lock).toHaveBeenCalledTimes(2);
   });
 
