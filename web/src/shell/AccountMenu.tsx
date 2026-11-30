@@ -2,10 +2,10 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The "Cài đặt hệ thống" button at the foot of the sidebar (M9.2 UI review G1/G4, owner 30/11,
 // as round 3 decided): a small menu with what used to crowd the top bar and the sidebar foot:
-// Settings, light/dark, hide the content, language, lock and sign out. Lock stays in the top bar
-// too, so leaving the computer is still one press. Who is signed in shows under the version line
-// (Trung 30/11 07:24Z), see SignedInAs.
-import { ChevronUp, EyeOff, Languages, Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
+// general Settings, light/dark, hide the content, language, who is signed in, and sign out.
+// Lock has its own button under this one in the sidebar foot and stays in the top bar (Trung
+// 30/11 07:45Z), so leaving the computer is one press.
+import { ChevronUp, EyeOff, Languages, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,16 +14,17 @@ import type { SessionInfo } from '../api';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 
 interface Props {
+  session: SessionInfo;
   dark: boolean;
   /** Settings is the screen on show. */
   inSettings: boolean;
   onTheme: () => void;
   onHide: () => void;
-  onLock: () => void;
   onSignOut: () => void;
 }
 
-/** Avatar letter, name and role of the signed-in account, at the very foot of the sidebar. */
+/** Avatar letter, name and role of the signed-in account: information inside the menu, under
+ * the language (Trung 30/11 07:45Z), not a choice. */
 export function SignedInAs({ session }: { session: SessionInfo }) {
   const { t } = useTranslation();
   const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
@@ -40,7 +41,7 @@ export function SignedInAs({ session }: { session: SessionInfo }) {
   );
 }
 
-export function AccountMenu({ dark, inSettings, onTheme, onHide, onLock, onSignOut }: Props) {
+export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onSignOut }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -125,11 +126,8 @@ export function AccountMenu({ dark, inSettings, onTheme, onHide, onLock, onSignO
             <Languages aria-hidden="true" />
             <LanguageSwitch account />
           </div>
+          <SignedInAs session={session} />
           <hr className="am-sep" />
-          <button type="button" className="am-item" onClick={pick(onLock)}>
-            <Lock aria-hidden="true" />
-            <span>{t('shell.lock')}</span>
-          </button>
           <button type="button" className="am-item" onClick={pick(onSignOut)}>
             <LogOut aria-hidden="true" />
             <span>{t('home.logout')}</span>

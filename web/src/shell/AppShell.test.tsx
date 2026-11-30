@@ -177,16 +177,24 @@ describe('AppShell', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
-  it('names the foot button "Cài đặt hệ thống" and shows who is signed in under the version (30/11)', () => {
+  it('names the foot button "Cài đặt hệ thống", Lock under it, who is signed in inside its menu (30/11)', async () => {
+    const user = userEvent.setup();
     const { container } = renderShell('/overview');
     const button = screen.getByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' });
     expect(button).toHaveTextContent(/^Cài đặt hệ thống/);
     const foot = container.querySelector('.side-foot');
-    const me = foot?.querySelector('.am-me');
+    // Lock sits right after the menu, above the version line.
+    expect(foot?.querySelector('.am + .side-lock + .side-meta')).not.toBeNull();
+    expect(within(foot as HTMLElement).getByRole('button', { name: 'Khoá' })).toBeInTheDocument();
+    expect(foot?.querySelector('.am-me')).toBeNull();
+    const menu = await accountMenu(user);
+    expect(menu.queryByRole('button', { name: 'Khoá' })).toBeNull();
+    const panel = container.querySelector('.am-panel');
+    const me = panel?.querySelector('.am-me');
     expect(me).toHaveTextContent('trung Chủ sở hữu');
-    // Version line first, then the account: the account is the last thing in the foot.
-    expect(foot?.lastElementChild).toBe(me);
-    expect(button).not.toHaveTextContent('trung');
+    // Under the language row, before the line and "Đăng xuất".
+    expect(me?.previousElementSibling).toHaveClass('am-lang');
+    expect(me?.nextElementSibling).toHaveClass('am-sep');
   });
 
   it('closes the account menu on Escape with the focus back on its button, and on a click outside', async () => {
@@ -563,7 +571,7 @@ describe('AppShell', () => {
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá' }));
     expect(lock).toHaveBeenCalledTimes(1);
-    await user.click((await accountMenu(user)).getByRole('button', { name: 'Khoá' }));
+    await user.click(within(container.querySelector('.side-foot') as HTMLElement).getByRole('button', { name: 'Khoá' }));
     expect(lock).toHaveBeenCalledTimes(2);
   });
 

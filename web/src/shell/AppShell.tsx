@@ -38,7 +38,7 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { AccountMenu, SignedInAs } from './AccountMenu';
+import { AccountMenu } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
@@ -353,13 +353,20 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
           <AccountMenu
+            session={session}
             dark={dark}
             inSettings={screen?.id === 'settings'}
             onTheme={() => changeTheme(dark ? 'light' : 'dark')}
             onHide={() => setVeiled(true)}
-            onLock={onLock}
             onSignOut={onSignOut}
           />
+          {/* Lock on its own, above the version line (Trung 30/11 07:45Z). */}
+          <button type="button" className="am-btn side-lock" title={t('shell.lock')} onClick={onLock}>
+            <Lock className="am-icon" aria-hidden="true" />
+            <span className="am-who">
+              <span className="am-name">{t('shell.lock')}</span>
+            </span>
+          </button>
           <div className="side-meta">
             <button
               type="button"
@@ -375,7 +382,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               {t('app.name')} v{version}
             </span>
           </div>
-          <SignedInAs session={session} />
         </div>
       </aside>
       <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />

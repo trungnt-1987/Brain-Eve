@@ -174,7 +174,7 @@ describe('App lock', () => {
     });
     render(<App />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Khoá' }));
+    await user.click(within(await screen.findByRole('banner')).getByRole('button', { name: 'Khoá' }));
     expect(await screen.findByRole('heading', { name: 'Eve đang khoá' })).toBeInTheDocument();
     // No PIN yet: password and code, and a hint to set a PIN.
     expect(screen.getByLabelText('Mật khẩu')).toBeInTheDocument();
