@@ -273,22 +273,6 @@ def test_a_command_without_a_link_fails_and_a_sign_in_ends_after_its_time(tmp_pa
     assert signin.state(run).state == "ended"
 
 
-def test_a_sign_in_left_open_stops_by_itself(tmp_path: Path) -> None:
-    # Security review: the owner closes the page; the command must not run on until the
-    # next sign-in. Nobody asks after it here.
-    now = [100.0]
-    cli, _ = _fake(tmp_path, mode="silent")
-    signin = ClaudeSignIn(cli=lambda: cli, clock=lambda: now[0], start_wait=5, session=60)
-    signin.start()
-    run = signin._run
-    assert run is not None
-    home = run.home.name
-    now[0] += 61
-    assert run.done.wait(10)
-    assert run.proc.poll() is not None
-    assert not Path(home).exists()
-
-
 def test_ending_twice_never_touches_another_file(tmp_path: Path) -> None:
     # Security review: Cancel while a code is being checked ended the sign-in twice and the
     # second close could hit a file the server had opened meanwhile under the same number.

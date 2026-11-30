@@ -304,12 +304,13 @@ class ClaudeSignIn:
         return run
 
     def _read(self, run: _Run) -> None:
-        """Collect what the command prints, and stop it once the sign-in is over or has run
-        out of time, even when no page asks any more. Owns the terminal and the folder."""
+        """Collect what the command prints, and stop it once the sign-in is over. Owns the
+        terminal and the folder. As in ma_nguon-mau, a sign-in past its time ends when the
+        page next asks or the next one starts (Trung, table (c) V2)."""
         stopping: float | None = None
         try:
             while True:
-                if stopping is None and (run.ended or self._expired(run)):
+                if stopping is None and run.ended:
                     _signal(run, signal.SIGTERM)
                     stopping = time.monotonic()
                 if stopping is not None and time.monotonic() - stopping > STOP_WAIT_S:

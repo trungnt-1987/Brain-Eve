@@ -822,8 +822,8 @@ export function ChatPage() {
     chat && leftCard?.configured && !leftDown && !busy && !backLater.includes(chat.id) ? leftCard : undefined;
   useEffect(() => {
     if (!leftLocal || !leftDown) return undefined;
-    // Eve tries the card every minute on the server; the page looks as often.
-    const timer = window.setInterval(() => void refreshProviders(), 60_000);
+    // Eve tries the card every 2 minutes on the server (table (b) K2); the page looks as often.
+    const timer = window.setInterval(() => void refreshProviders(), 120_000);
     return () => window.clearInterval(timer);
   }, [leftLocal, leftDown, refreshProviders]);
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${

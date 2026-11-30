@@ -62,8 +62,8 @@ Cách chính, không cần terminal:
 
 Link dùng được 15 phút. Claude không nhận mã (mã sai hoặc đã hết hạn) thì phiên dừng: bấm
 **Kết nối Claude** để lấy link mới. Mỗi lúc chỉ một phiên đăng nhập: bấm Kết nối Claude ở chỗ
-khác thì phiên cũ dừng và hộp cũ báo "Phiên đăng nhập đã kết thúc". Rời trang khi link còn mở
-thì phiên cũng dừng.
+khác thì phiên cũ dừng và hộp cũ báo "Phiên đăng nhập đã kết thúc". Như mẫu, rời trang khi
+link còn mở thì lệnh vẫn chờ tới lần Kết nối Claude sau hoặc tới khi Eve khởi động lại.
 
 Nhắc hạn: từ 7 ngày trước khi token hết hạn, chuông của Brain mặc định báo mỗi ngày một lần cho
 từng tài khoản (ghi tên tài khoản và ngày hết hạn); bấm vào thông báo thì mở trang Models.
@@ -113,8 +113,8 @@ hoặc sửa nếu Ollama chạy ở máy khác.
 Cuộc trò chuyện đã chọn Ollama không tự chuyển ra đám mây (bảng (a) câu B2, 29/11). Khi Ollama
 không trả lời, ô chat hỏi "Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám
 mây?". Chọn **Không** thì cuộc đó vẫn ở Ollama; chọn **Có** thì chọn một thẻ đám mây (MAIN hoặc dự
-phòng) và câu hỏi vừa lỗi được hỏi lại ở thẻ đó. Eve thử lại Ollama mỗi phút; khi Ollama trả lời
-được 2 lần liền, Eve báo trong chuông và trong cuộc chat, kèm nút **Chuyển về Ollama**.
+phòng) và câu hỏi vừa lỗi được hỏi lại ở thẻ đó. Eve thử lại Ollama mỗi 2 phút; khi Ollama trả lời
+được 5 lần liền, Eve báo trong chuông và trong cuộc chat, kèm nút **Chuyển về Ollama**.
 
 ## 4. Biến môi trường liên quan
 

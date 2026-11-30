@@ -39,7 +39,6 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
   // The id of this box's sign-in: every look, code and cancel names it, so another tab or
   // account row never acts on it (security review of part (c)).
   const [session, setSession] = useState('');
-  const finished = useRef(new Set<string>());
   const [code, setCode] = useState('');
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,7 +74,6 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
       void signinState(card.id, session)
         .then((now) => {
           if (now.state !== 'waiting') {
-            finished.current.add(session);
             setLink('');
             setSession('');
             setError(t('models.signin.failed.ended'));
@@ -86,15 +84,6 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
     return () => window.clearInterval(timer);
   }, [card.id, link, session, t]);
 
-  // Leaving the page (or closing the box) with a link open stops the command on the server.
-  useEffect(() => {
-    if (!session) return undefined;
-    const ended = finished.current;
-    return () => {
-      if (!ended.has(session)) void stopSignin(card.id, session).catch(() => undefined);
-    };
-  }, [card.id, session]);
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!code.trim()) return;
@@ -102,7 +91,6 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
     setError('');
     try {
       const saved = await sendSigninCode(card.id, code, session);
-      finished.current.add(session);
       setLink('');
       setSession('');
       setCode('');
@@ -113,7 +101,6 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
     } catch (err) {
       setError(modelsError(err, t));
       if (err instanceof ApiError && OVER.has(String(err.details.reason))) {
-        finished.current.add(session);
         setLink('');
         setSession('');
       }
@@ -123,10 +110,7 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
   }
 
   function cancel() {
-    if (session) {
-      finished.current.add(session);
-      void stopSignin(card.id, session).catch(() => undefined);
-    }
+    if (session) void stopSignin(card.id, session).catch(() => undefined);
     setSession('');
     setLink('');
     setCode('');

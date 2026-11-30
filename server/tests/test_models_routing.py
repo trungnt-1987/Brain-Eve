@@ -58,6 +58,8 @@ from eve.providers.routing import (
     effective_order,
 )
 from eve.providers.service import (
+    LOCAL_BACK_AFTER,
+    LOCAL_WATCH_S,
     ROUTING,
     KeyTestFailedError,
     ModelsService,
@@ -895,7 +897,8 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
     assert state.chat.get(owner_id, conv.id).left_local == "ollama"
     assert state.chat.left_local("ollama") == (1, conv.id)
 
-    # Ollama answers again: after two answers in a row it is back, and the Brain is told.
+    # Ollama answers again: after five answers in a row (table (b) K2) it is back, and the
+    # Brain is told.
     async def answers(self: ModelsService, provider: str, **_: Any) -> list[dict[str, str]]:
         return []
 
@@ -903,7 +906,9 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
     models._change(lambda d: d.endpoints.__setitem__("ollama", "http://192.168.1.20:11434"), None)
     seen: list[str] = []
     models.on_local_back = lambda p: (seen.append(p), state.local_back(p))
-    assert asyncio.run(models.watch_local()) == []
+    assert LOCAL_WATCH_S == 120
+    for _ in range(LOCAL_BACK_AFTER - 1):
+        assert asyncio.run(models.watch_local()) == []
     assert asyncio.run(models.watch_local()) == ["ollama"]
     assert seen == ["ollama"]
     assert not models.is_down("ollama")

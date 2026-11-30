@@ -83,9 +83,9 @@ AUTO_MAX_MODELS = 60
 AUTO_FIRST_DELAY_S = 120
 AUTO_INTERVAL_S = 600
 #: A local card that failed is tried again this often, and is back after this many answers
-#: in a row ("ổn định", Trung's table (a) B2).
-LOCAL_WATCH_S = 60
-LOCAL_BACK_AFTER = 2
+#: in a row ("ổn định", Trung's table (a) B2; every 2 minutes, 5 in a row: table (b) K2).
+LOCAL_WATCH_S = 120
+LOCAL_BACK_AFTER = 5
 #: A token from ``claude setup-token`` lives a year; Eve cannot read the date from it, so it
 #: counts from the day the token was saved (as ma_nguon-mau does).
 TOKEN_DAYS = 365

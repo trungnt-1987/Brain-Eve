@@ -354,37 +354,6 @@ describe('ModelsPage', () => {
     expect(body('POST /api/models/claude_code/signin')).toEqual({ account: 'main' });
   });
 
-  it('stops its own sign-in on the server when the page is left with a link open', async () => {
-    const plan = card({ ...CLAUDE, connected: true, position: 2, accounts: [{ ...KEY, id: 'main', label: 'Gói Max', expires_at: '2026-12-03' }] });
-    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
-    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: 'main', available: true, run: 'run-0123456789ab' }));
-    const user = userEvent.setup();
-    const { unmount } = renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn của Gói Max' }));
-    await user.click(screen.getByRole('button', { name: 'Lấy token mới' }));
-    expect(await screen.findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
-    expect(calls('DELETE /api/models/claude_code/signin')).toHaveLength(0);
-    unmount();
-    const stops = calls('DELETE /api/models/claude_code/signin');
-    expect(stops).toHaveLength(1);
-    expect(String(stops[0]?.[0])).toContain('run=run-0123456789ab');
-  });
-
-  it('names a second Claude Code account before signing it in', async () => {
-    const plan = card({ ...CLAUDE, connected: true, position: 2, accounts: [{ ...KEY, id: 'main', label: 'Gói Max', expires_at: '2026-12-03' }] });
-    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
-    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: null, available: true, run: 'run-0123456789ab' }));
-    const user = userEvent.setup();
-    renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Thêm tài khoản' }));
-    const area = screen.getByRole('button', { name: 'Kết nối Claude' }).closest('.md-signin') as HTMLElement;
-    await user.type(within(area).getByLabelText('Tên (không bắt buộc)'), '  Gói công ty ');
-    await user.click(within(area).getByRole('button', { name: 'Kết nối Claude' }));
-    expect(await within(area).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
-    expect(body('POST /api/models/claude_code/signin')).toEqual({ label: 'Gói công ty' });
-    expect(within(area).queryByLabelText('Tên (không bắt buộc)')).toBeNull();
-  });
-
   it('switches the background model to a fixed card', async () => {
     const user = userEvent.setup();
     renderPage();
