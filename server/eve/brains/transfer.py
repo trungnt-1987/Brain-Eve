@@ -677,18 +677,22 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
     "paused": (
         "Việc nền của bộ não (bộ não đang tạm dừng, bấm Chạy lại)",
         "Quản lý bộ não",
-        "/brains",
+        "/settings/brains",
     ),
-    "plugins": ("Plugin", "Công cụ", "/tools"),
+    "plugins": ("Plugin", "Công cụ", "/settings/tools"),
     "mcp_servers": (
         "Máy chủ MCP qua HTTP (nhập lại header); máy chủ chạy lệnh trên máy không được nhập",
         "Kết nối MCP",
         "/connections",
     ),
     "reminders": ("Nhắc hẹn và việc định kỳ", "Nhiệm vụ, thẻ Eve làm", "/tasks?tab=eve"),
-    "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Webhook", "/webhooks"),
-    "channels": ("Kênh nhắn tin (nhập token, ghép đôi lại)", "Kênh nhắn tin", "/channels"),
-    "tool_settings": ("Cài đặt riêng của công cụ (về mặc định)", "Công cụ", "/tools"),
+    "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Webhook", "/connections/webhooks"),
+    "channels": (
+        "Kênh nhắn tin (nhập token, ghép đôi lại)",
+        "Kênh nhắn tin",
+        "/connections/channels",
+    ),
+    "tool_settings": ("Cài đặt riêng của công cụ (về mặc định)", "Công cụ", "/settings/tools"),
 }
 
 

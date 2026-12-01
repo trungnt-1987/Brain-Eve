@@ -401,6 +401,7 @@
 
 ### Sửa lỗi
 
+- **Rà soát sau khi gộp #64, #70, #71, #72** (01/12): tab của trang Models có lại tên đọc cho trình đọc màn hình (trước đó đọc ra mã `nav.models` vì khoá dịch bị bỏ khi gộp menu). Thông báo chuông về token Claude và bản mới mở thẳng `/settings/models`, `/settings/update`; danh sách "đã tắt sau khi nhập bộ não" trỏ thẳng tới `/settings/brains`, `/settings/tools`, `/connections/webhooks`, `/connections/channels` (trước đây đi qua địa chỉ cũ rồi chuyển hướng). Tài liệu vận hành ghi đường mới **Cài đặt > Hệ thống > …**.
 - Nút chuông trên máy tính và nút Thông báo ở thanh dưới điện thoại: chữ hiện trên nút và tên đọc cho trình đọc màn hình khớp nhau khi có tin chưa đọc ("Thông báo 3" và "Thông báo, 3 chưa đọc", WCAG 2.5.3). Khi bật "Ẩn nội dung", số tin chưa đọc không còn hiện hay được đọc ở chuông và thanh dưới, kể cả với trình đọc màn hình không theo `inert`. Hai lỗi lộ ra khi E2E có thông báo bản mới: trước đó các bài kiểm không có tin chưa đọc nào.
 
 - `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên

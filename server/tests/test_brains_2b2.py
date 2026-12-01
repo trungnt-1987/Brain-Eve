@@ -338,7 +338,7 @@ def test_full_export_is_sealed_and_imports_switched_off(
     new_id = done["brain_id"]
     keys = {d["key"]: d for d in done["disabled"]}
     assert set(keys) >= {"paused", "plugins", "reminders", "tool_settings"}
-    assert keys["paused"]["path"] == f"/b/{new_id}/brains"
+    assert keys["paused"]["path"] == f"/b/{new_id}/settings/brains"
     # A whole Brain from a file arrives paused: nothing of it runs by itself (review H1).
     assert state.core.brains.info(new_id).paused is True
     assert keys["reminders"]["path"] == f"/b/{new_id}/tasks?tab=eve"
@@ -356,7 +356,7 @@ def test_full_export_is_sealed_and_imports_switched_off(
         assert all(i.untrusted for i in items if i.title == "Tin thật")
         notice = [i for i in items if i.title == "Các mục đã tắt sau khi nhập Brain"]
         assert notice
-        assert f"/b/{new_id}/tools" in notice[0].body
+        assert f"/b/{new_id}/settings/tools" in notice[0].body
         assert not notice[0].untrusted
     assert [c["title"] for c in api.get(f"/api/b/{new_id}/chat/conversations").json()] == [
         "cuộc trò chuyện"

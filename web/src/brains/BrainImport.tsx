@@ -31,7 +31,7 @@ export interface BrainImportProps {
 
 /** Links of the import result stay inside Eve: a screen of the new Brain, maybe with its tab
  * (the reminders are on /tasks?tab=eve since round 10). */
-const SCREEN_PATH = /^\/b\/[a-z0-9]{8}\/[a-z]+(\?tab=[a-z]+)?$/;
+const SCREEN_PATH = /^\/b\/[a-z0-9]{8}(\/[a-z]+){1,2}(\?tab=[a-z]+)?$/;
 
 type Step = 'pick' | 'sending' | 'password' | 'working' | 'done' | 'failed';
 

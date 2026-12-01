@@ -203,7 +203,7 @@ describe('import', () => {
       label: 'Bản sao',
       skipped: 2,
       disabled: [
-        { key: 'plugins', label: 'Plugin', count: 2, screen: 'Công cụ', path: '/b/new00004/tools' },
+        { key: 'plugins', label: 'Plugin', count: 2, screen: 'Công cụ', path: '/b/new00004/settings/tools' },
         { key: 'channels', label: 'Kênh', count: 1, screen: 'Kênh', path: 'javascript:alert(1)' },
       ],
     });
@@ -221,7 +221,7 @@ describe('import', () => {
     expect(bodies('POST /api/brains/imports')).toEqual([{ size: 10, name: 'brain.zip' }]);
     expect(bodies(`POST /api/brains/imports/${id}/finish`)).toEqual([{ label: 'Bản sao', password: '' }]);
     const off = screen.getByText('Các mục đã tắt sau khi nhập.').closest('div') as HTMLElement;
-    expect(within(off).getByRole('link', { name: 'bật lại ở Công cụ' })).toHaveAttribute('href', '/b/new00004/tools');
+    expect(within(off).getByRole('link', { name: 'bật lại ở Công cụ' })).toHaveAttribute('href', '/b/new00004/settings/tools');
     // A link the server should never send is not made a link.
     expect(within(off).getAllByRole('link')).toHaveLength(1);
     expect(within(off).getByText(/Kênh nhắn tin \(nhập token, ghép đôi lại\): 1/)).toBeInTheDocument();
