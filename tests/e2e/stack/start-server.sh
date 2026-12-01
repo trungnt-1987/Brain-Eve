@@ -22,4 +22,11 @@ rm -rf "$here/.e2e"
 mkdir -p "$here/.e2e/open/vault-ngoai"
 printf '# Ghi chú ngoài\n\nViết bằng Obsidian.\n' > "$here/.e2e/open/vault-ngoai/ghi-chu-ngoai.md"
 export EVE_BRAIN_OPEN_ROOTS="$here/.e2e/open"
+# Hệ thống > Cập nhật (M9 PR11a): what the host updater would have written a moment ago, with
+# one newer release, and an empty request folder (no updater runs here; 13-update plays it).
+mkdir -p "$here/.e2e/updater/state" "$here/.e2e/updater/requests"
+"$py" -c 'import json, sys, datetime as d; s = json.load(open(sys.argv[1], encoding="utf-8")); s["checked_at"] = d.datetime.now(d.UTC).isoformat(timespec="seconds"); json.dump(s, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)' \
+  "$here/stack/updater-status.json" "$here/.e2e/updater/state/status.json"
+export EVE_UPDATER_STATE_DIR="$here/.e2e/updater/state"
+export EVE_UPDATER_REQUESTS_DIR="$here/.e2e/updater/requests"
 exec "$py" -m eve serve --host 127.0.0.1 --port 8000

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# "Kiểm tra lại" in Hệ thống > Cập nhật: Eve drops check-<id>.json into the request folder and
+# this starts the check at once. The check removes every entry this pattern matches (a folder
+# is renamed aside), so it does not start again for the same entries. While a check runs (it
+# waits until 30 s passed since the last fetch), this unit does not start another.
+[Unit]
+Description=Eve updater: check when Eve asks
+
+[Path]
+PathExistsGlob=/opt/brain-eve/deploy/volumes/updater/requests/check-*.json
+Unit=eve-updater-check.service
+TriggerLimitIntervalSec=1min
+TriggerLimitBurst=10
+
+[Install]
+WantedBy=paths.target

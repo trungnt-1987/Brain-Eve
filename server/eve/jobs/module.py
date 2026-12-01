@@ -274,7 +274,8 @@ def channel_text(item: InboxView, show_body: bool = False) -> str:
 
 def notice_url(item: InboxView) -> str:
     """Where a click on the notice opens (round 11, T2): the card, the job of the Eve tab, a
-    learning proposal or the learned memories (H8), or the notification page."""
+    learning proposal or the learned memories (H8), the Update page (M9 PR11a), or the
+    notification page."""
     ref = item.source_ref or ""
     kind, _, ident = ref.partition(":")
     if kind == "card" and ident:
@@ -285,4 +286,6 @@ def notice_url(item: InboxView) -> str:
         return f"/learning?proposal={quote(ident, safe='')}"
     if kind == "learning" and ident == "memories":
         return "/learning?tab=memories"
+    if kind == "update" and ident:
+        return "/update"
     return f"/notifications?item={item.id}"

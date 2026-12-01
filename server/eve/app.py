@@ -58,10 +58,14 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.start_all()
         # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
+        # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
+        announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
         yield
-        sweeper.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await sweeper
+        for task in (sweeper, announcer):
+            task.cancel()
+        for task in (sweeper, announcer):
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await core.brains.shutdown()
         core.db.dispose()
 

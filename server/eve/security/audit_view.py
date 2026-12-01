@@ -54,6 +54,7 @@ _HEADS: dict[str, Category] = {
     "mcp": "settings",
     "channel": "settings",
     "webhook": "settings",
+    "system": "settings",
 }
 DEFAULT_CATEGORY: Category = "data"
 
