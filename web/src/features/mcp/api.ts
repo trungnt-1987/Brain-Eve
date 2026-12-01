@@ -76,25 +76,71 @@ export interface ServerInfo {
 
 export const listTools = () => request<ToolInfo[]>('GET', '/api/mcp/tools');
 
-export const patchTool = (name: string, patch: { level?: ToolLevel | null; enabled?: boolean }) =>
+/** ``level: null`` goes back to the tool's default. ``code`` (TOTP) is needed to leave a tool on at
+ * full when it was not before (round 6, B2). */
+export interface ToolPatch {
+  level?: ToolLevel | null;
+  enabled?: boolean;
+  code?: string;
+}
+
+export const patchTool = (name: string, patch: ToolPatch) =>
   request<ToolInfo[]>('PATCH', `/api/mcp/tools/${encodeURIComponent(name)}`, patch);
 
 export const listPlugins = () => request<PluginInfo[]>('GET', '/api/plugins');
 export const rescanPlugins = () => request<PluginInfo[]>('POST', '/api/plugins/rescan');
-export const enablePlugin = (id: string) =>
+export const enablePlugin = (id: string, code: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/enable`, {
     acknowledge_code: true,
+    code,
   });
 export const disablePlugin = (id: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/disable`);
 
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  url: string;
+  auth: 'none' | 'token' | 'oauth';
+  default_level: ToolLevel;
+  trust_annotations: boolean;
+  docs: string;
+  setup_url: string | null;
+  category: string;
+  fields: { key: string; header: string }[];
+  needs_totp: boolean;
+}
+
+export interface FromCatalog {
+  catalog_id: string;
+  id?: string;
+  values?: Record<string, string>;
+  code?: string;
+}
+
+export const listCatalog = () => request<CatalogEntry[]>('GET', '/api/mcp/catalog');
+export const createFromCatalog = (body: FromCatalog) =>
+  request<ServerInfo>('POST', '/api/mcp/servers/from-catalog', body);
+
 export const listServers = () => request<ServerInfo[]>('GET', '/api/mcp/servers');
-export const createServer = (body: ServerInput) =>
-  request<ServerInfo>('POST', '/api/mcp/servers', body);
+/** ``code`` (TOTP) is needed for stdio servers and for widening a server's levels (round 6, C3). */
+export const createServer = (body: ServerInput, code?: string) =>
+  request<ServerInfo>('POST', '/api/mcp/servers', { ...body, code });
+/** Blank env/header values keep the stored ones while the server stays at the same place. */
+export const updateServer = (body: ServerInput, code?: string) =>
+  request<ServerInfo>('PUT', `/api/mcp/servers/${encodeURIComponent(body.id)}`, { ...body, code });
+export const serverConfig = (id: string) =>
+  request<ServerConfig>('GET', `/api/mcp/servers/${encodeURIComponent(id)}/config`);
 export const deleteServer = (id: string) =>
   request<null>('DELETE', `/api/mcp/servers/${encodeURIComponent(id)}`);
 export const refreshServer = (id: string) =>
   request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/refresh`);
+/** Switch off, close the connection and drop the OAuth sign-in; stored tokens stay. */
+export const disconnectServer = (id: string) =>
+  request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/disconnect`);
+/** Switch back on and read tools. ``code`` (TOTP) when the server is stdio, full or trusting. */
+export const connectServer = (id: string, code?: string) =>
+  request<ServerInfo>('POST', `/api/mcp/servers/${encodeURIComponent(id)}/connect`, { code });
 export const startOAuth = (id: string) =>
   request<{ authorization_url: string }>(
     'POST',

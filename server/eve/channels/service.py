@@ -28,7 +28,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -53,11 +53,18 @@ from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.service import ChatService
+from eve.core import secrets_registry
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
-from eve.core.errors import AuthenticationError, EveError, NotFoundError
-from eve.engines.base import CancelToken
+from eve.core.errors import (
+    AuthenticationError,
+    BrainPausedError,
+    EveError,
+    NotFoundError,
+    RateLimitedError,
+)
 from eve.mcp.types import RANK, Mode
+from eve.providers.base import CancelToken
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.web import RateLimiter
@@ -72,14 +79,40 @@ CHANNELS: tuple[type[ChannelAdapter], ...] = (
     ZaloPersonalAdapter,
 )
 
+
+def _register_secrets() -> None:
+    """Let the owner set every channel token from the Channels screen (round 6, D1).
+
+    Changing a bot token also forgets the webhook secret Eve generated for the old bot, so the
+    old bot's deliveries stop being accepted until the webhook is registered again.
+    """
+    for cls in CHANNELS:
+        for key in cls.required_secrets:
+            clears = (cls.secret_name("webhook_secret"),) if cls.auto_webhook else ()
+            secrets_registry.register(
+                cls.secret_name(key),
+                cls.secret_labels.get(key, key),
+                f"channel_{cls.id}",
+                clears=clears if key == "bot_token" else (),
+            )
+
+
+_register_secrets()
+
 PAIR_TTL = timedelta(minutes=10)
 PAIR_MAX_ATTEMPTS = 5  # wrong codes per sender; then that sender is ignored
 PAIR_MAX_SENDERS = 1_000
 MAX_PENDING = 20  # queued messages per channel; more are dropped (stranger floods)
+POLL_IDLE_SECONDS = 5.0  # how often a switched-off polling channel looks again
+POLL_MAX_BACKOFF = 60.0  # longest wait after the platform keeps failing
+POLL_MIN_SECONDS = 1.0  # shortest gap between two empty polls
+POLL_RESTART_AFTER = 3  # failures in a row before the webhook is removed again
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 _PAIR = re.compile(r"^/?(?:pair|ghep|ghép)\s+([A-Za-z0-9]{4,32})\s*$", re.IGNORECASE)
 GENERIC_ERROR = "invalid channel request"
+#: Seconds a platform is asked to wait when the Brain is paused (Retry-After).
+PAUSE_RETRY = 300
 
 HELP_TEXT = (
     "Eve One đang nghe. Gửi tin nhắn để hỏi Eve One.\n"
@@ -87,6 +120,8 @@ HELP_TEXT = (
 )
 UNSUPPORTED_TEXT = "Eve One hiện chỉ đọc tin nhắn chữ trên kênh này."
 SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve One tạm dừng {wait} giây rồi nhận tiếp."
+TEST_TEXT = "Eve One: tin thử từ màn Kênh nhắn tin. Kênh này gửi và nhận tin được."
+
 PAIRED_TEXT = (
     "Đã ghép tài khoản này với Eve One. Từ giờ Eve One chỉ trả lời tài khoản này trên kênh."
 )
@@ -99,6 +134,12 @@ NO_OWNER_TEXT = "Eve One chưa có tài khoản chủ."
 
 def _hash_code(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode()).hexdigest()
+
+
+class RiskNotAcceptedError(ChannelError):
+    """Zalo personal is switched on only after "I understand the risk" (round 6, D3)."""
+
+    code = "risk_not_accepted"
 
 
 class Decision(StrEnum):
@@ -120,7 +161,13 @@ class ChannelView:
     unavailable_reason: str
     enabled: bool
     auto_webhook: bool
+    #: Eve fetches messages itself (no public address): no webhook to register or paste.
+    polling: bool
+    can_check: bool
+    needs_risk_ack: bool
+    secrets: list[str]
     missing_secrets: list[str]
+    webhook_set: bool | None
     owner_bound: bool
     owner_label: str | None
     pairing_active: bool
@@ -129,6 +176,18 @@ class ChannelView:
     received_count: int
     rejected_count: int
     last_received_at: datetime | None
+    #: Long polls that failed in a row (0 when polling works or is not used), M9 PR3.
+    poll_failures: int = 0
+
+
+@dataclass
+class PollState:
+    """Per-channel polling state: which token the webhook was removed for, failure streak."""
+
+    mark: str | None = None
+    #: Mark before an outage reset it: the same token coming back is not a fresh start.
+    resume: str | None = None
+    failures: int = 0
 
 
 @dataclass(frozen=True)
@@ -152,8 +211,12 @@ class ChannelService:
         settings: Settings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        accounts: Database | None = None,
     ) -> None:
         self._db = db
+        # The owner's account lives in the core database (ADR 0012); ``db`` is the Brain's.
+        self._accounts = accounts or db
+        self._secrets = secrets_store
         self._audit = audit
         self._chat = chat
         self._settings = settings
@@ -164,10 +227,19 @@ class ChannelService:
         self._owner_limiter = RateLimiter(settings.channel_owner_rate_per_minute)
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
+        self._check_limiter = RateLimiter(6)
+        self._test_limiter = RateLimiter(6)
         self._locks: dict[str, asyncio.Lock] = {}
         self._pending: dict[str, int] = {}
         self._pair_fails: dict[str, dict[str, int]] = {name: {} for name in self.adapters}
         self._dummy_token = secrets.token_urlsafe(24)
+        self._tasks: set[asyncio.Task[None]] = set()
+        #: Live polling state per channel, so the Overview can show a channel that keeps failing.
+        self._poll_states: dict[str, PollState] = {}
+        #: ``/b/<Brain id>`` in the webhook URLs shown (set by :class:`eve.state.AppState`).
+        self.path_prefix = ""
+        #: (label, channel service) of every other open Brain, set by :class:`eve.state.AppState`.
+        self.peers: Callable[[], list[tuple[str, ChannelService]]] | None = None
 
     # -- management ---------------------------------------------------------------------------
 
@@ -178,10 +250,9 @@ class ChannelService:
             raise NotFoundError("channel not found")
         return found
 
-    @staticmethod
-    def webhook_path(channel_id: str, token: str) -> str:
-        """URL path of a channel's webhook."""
-        return f"/webhooks/ch/{channel_id}/{token}"
+    def webhook_path(self, channel_id: str, token: str) -> str:
+        """URL path of a channel's webhook (with the Brain id, ADR 0012 section 4)."""
+        return f"/webhooks{self.path_prefix}/ch/{channel_id}/{token}"
 
     def _row(self, session: Session, channel_id: str) -> ChannelState:
         self.adapter(channel_id)
@@ -210,7 +281,16 @@ class ChannelService:
             unavailable_reason=adapter.unavailable_reason,
             enabled=row.enabled,
             auto_webhook=adapter.auto_webhook,
+            polling=self.polling_mode(adapter),
+            can_check=adapter.can_check,
+            needs_risk_ack=adapter.needs_risk_ack and not self._settings.zalo_personal_accept_risk,
+            secrets=[adapter.secret_name(k) for k in adapter.required_secrets],
             missing_secrets=adapter.missing_secrets() if adapter.available else [],
+            webhook_set=(
+                adapter.secret_name("webhook_secret") in self._secrets.names()
+                if adapter.auto_webhook
+                else None
+            ),
             owner_bound=row.owner_ref is not None,
             owner_label=row.owner_label,
             pairing_active=bool(
@@ -221,6 +301,7 @@ class ChannelService:
             received_count=row.received_count,
             rejected_count=row.rejected_count,
             last_received_at=row.last_received_at,
+            poll_failures=state.failures if (state := self._poll_states.get(row.id)) else 0,
         )
 
     def all(self) -> list[ChannelView]:
@@ -233,17 +314,27 @@ class ChannelService:
         with self._db.session() as session:
             return self._view(self._row(session, channel_id))
 
-    def set_enabled(self, channel_id: str, enabled: bool, *, actor: str | None) -> ChannelView:
-        """Switch a channel on or off. On needs every required secret."""
+    def set_enabled(
+        self, channel_id: str, enabled: bool, *, actor: str | None, accept_risk: bool = False
+    ) -> ChannelView:
+        """Switch a channel on or off. On needs every required secret.
+
+        Zalo personal also needs ``accept_risk`` (the owner ticked "I understand the risk"),
+        unless ``EVE_ZALO_PERSONAL_ACCEPT_RISK`` already says so.
+        """
         adapter = self.adapter(channel_id)
+        risk = adapter.needs_risk_ack and enabled
         if enabled:
             if not adapter.available:
                 raise ChannelError(adapter.unavailable_reason)
             missing = adapter.missing_secrets()
             if missing:
-                raise ChannelError(
-                    "set these secrets first with 'eve secret set': " + ", ".join(missing)
+                raise ChannelError("set these secrets first: " + ", ".join(missing))
+            if risk and not accept_risk and not self._settings.zalo_personal_accept_risk:
+                raise RiskNotAcceptedError(
+                    f"{adapter.label}: confirm that you understand the account-lock risk"
                 )
+            self._check_peers(adapter, self._identity(adapter))
         with self._db.session() as session:
             row = self._row(session, channel_id)
             row.enabled = enabled
@@ -253,8 +344,41 @@ class ChannelService:
             "success",
             actor=actor,
             target=channel_id,
+            details={"accept_risk": "tick" if accept_risk else "config"} if risk else None,
         )
         return view
+
+    @staticmethod
+    def _identity(adapter: ChannelAdapter) -> str | None:
+        return adapter.secret(adapter.identity_key) if adapter.identity_key else None
+
+    def _check_peers(self, adapter: ChannelAdapter, identity: str | None) -> None:
+        """Refuse a second Brain on the same bot or app, or a second Zalo personal (ADR 0012).
+
+        The message names the other Brain but never the token.
+        """
+        if self.peers is None:
+            return
+        for label, other in self.peers():
+            if not other.get(adapter.id).enabled:
+                continue
+            if adapter.one_brain_only:
+                raise ChannelError(
+                    f"{adapter.label} is already on in Brain {label}; switch it off there first"
+                )
+            theirs = self._identity(other.adapter(adapter.id))
+            if identity and theirs and hmac.compare_digest(identity, theirs):
+                raise ChannelError(
+                    f"Brain {label} already uses this {adapter.label} bot; "
+                    "one bot or app serves one Brain"
+                )
+
+    def check_secret(self, name: str, value: str) -> None:
+        """Before a channel's bot token (or app id) changes while the channel is on."""
+        for adapter in self.adapters.values():
+            key = adapter.identity_key
+            if key and name == adapter.secret_name(key) and self.get(adapter.id).enabled:
+                self._check_peers(adapter, value)
 
     def start_pairing(self, channel_id: str, *, actor: str | None) -> PairingCode:
         """New one-time pairing code (replaces any earlier one)."""
@@ -341,6 +465,67 @@ class ChannelService:
         await self._record("channel.webhook", "success", actor=actor, target=channel_id)
         return view
 
+    async def check(self, channel_id: str, *, actor: str | None) -> str:
+        """Ask the platform which account the stored token belongs to (Telegram, Zalo Bot)."""
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        if not adapter.can_check:
+            raise ChannelError(f"{adapter.label}: the token cannot be checked from Eve One")
+        wait = self._check_limiter.hit(channel_id)
+        if wait:
+            raise RateLimitedError("too many token checks", retry_after=wait)
+        try:
+            account = await adapter.check()
+        except EveError:
+            await self._record("channel.check", "failure", actor=actor, target=channel_id)
+            raise
+        await self._record("channel.check", "success", actor=actor, target=channel_id)
+        return account
+
+    async def send_test(self, channel_id: str, *, actor: str | None) -> None:
+        """Send a short test message to the paired owner ("Gửi test").
+
+        Only to the account bound by pairing, never to a chat ID typed in the UI, so the button
+        cannot be used to message anyone else.
+        """
+        adapter = self.adapter(channel_id)
+        if not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        with self._db.session() as session:
+            row = self._row(session, channel_id)
+            enabled, owner = row.enabled, row.owner_ref
+        if not enabled:
+            raise ChannelError(f"{adapter.label}: switch the channel on first")
+        if owner is None:
+            raise ChannelError(f"{adapter.label}: pair your account first")
+        wait = self._test_limiter.hit(channel_id)
+        if wait:
+            raise RateLimitedError("too many test messages", retry_after=wait)
+        if not await self.deliver(adapter, owner, TEST_TEXT):
+            await self._record("channel.test", "failure", actor=actor, target=channel_id)
+            raise ChannelError(f"{adapter.label}: the test message could not be sent")
+        await self._record("channel.test", "success", actor=actor, target=channel_id)
+
+    async def notify_owner(self, text: str) -> int:
+        """Send a notice to the owner on every channel that is on and paired (M9 PR6 C5; every
+        category the owner routes to channels since PR8, round 11 T4). Like "Gửi test", only
+        to the account bound by pairing. Returns how many channels took it; a channel that
+        fails is logged and audited by :meth:`deliver`."""
+        with self._db.session() as session:
+            rows = [
+                (row.id, row.owner_ref)
+                for row in session.scalars(select(ChannelState).where(ChannelState.enabled))
+            ]
+        sent = 0
+        for channel_id, owner in rows:
+            adapter = self.adapters.get(channel_id)
+            if owner is None or adapter is None or not adapter.available:
+                continue
+            if await self.deliver(adapter, owner, text):
+                sent += 1
+        return sent
+
     # -- inbound ------------------------------------------------------------------------------
 
     def _reject(self, channel_id: str, ip: str | None, reason: str) -> None:
@@ -388,10 +573,17 @@ class ChannelService:
         *,
         ip: str | None = None,
         now: float | None = None,
+        hold: bool = False,
     ) -> list[Inbound]:
-        """Verify one webhook call and return the new messages in it."""
+        """Verify one webhook call and return the new messages in it.
+
+        ``hold`` (the Brain is paused): a genuine call gets 503 before its messages are marked
+        as seen, so the platform's retry after the Brain runs again is handled.
+        """
         wall = time.time() if now is None else now
         adapter, ok = self._check_path(channel_id, token)
+        if adapter is not None and self.polling_mode(adapter):
+            ok = False  # the platform no longer posts here: close the old webhook (review L1)
         try:
             verified = adapter is not None and adapter.verify(body, headers, wall)
         except Exception:  # a malformed request must get the same 401, never a 500
@@ -404,10 +596,16 @@ class ChannelService:
                         row.rejected_count += 1
             self._reject(channel_id, ip, "signature")
             raise AuthenticationError(GENERIC_ERROR)
+        if hold:
+            raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
         try:
             messages = adapter.parse(body)
         except ValueError:
             messages = []
+        return self._accept(channel_id, messages)
+
+    def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
+        """Drop repeats (by message id) and count what is new."""
         fresh = [
             m
             for m in messages
@@ -419,6 +617,97 @@ class ChannelService:
                 row.received_count += len(fresh)
                 row.last_received_at = utcnow()
         return fresh
+
+    # -- long polling (no public address) ------------------------------------------------------
+
+    def polling_mode(self, adapter: ChannelAdapter) -> bool:
+        """Whether the channel fetches its messages itself instead of using a webhook."""
+        return (
+            adapter.can_poll
+            and adapter.available
+            and self._settings.channel_polling
+            and not self._settings.public_url
+        )
+
+    def pollable(self) -> list[str]:
+        """Channels that poll while they are switched on."""
+        return [cid for cid, adapter in self.adapters.items() if self.polling_mode(adapter)]
+
+    def _poll_token(self, channel_id: str) -> str | None:
+        """The bot token when the channel should poll right now (on, set up), else None."""
+        adapter = self.adapter(channel_id)
+        if not self.polling_mode(adapter) or adapter.missing_secrets():
+            return None
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            if row is None or not row.enabled:
+                return None
+        return adapter.secret("bot_token")
+
+    async def poll_once(self, channel_id: str, state: PollState) -> float:
+        """One long poll. Returns how long to wait before the next one, in seconds."""
+        adapter = self.adapter(channel_id)
+        try:
+            token = await asyncio.to_thread(self._poll_token, channel_id)
+            if token is None:
+                state.mark = state.resume = None
+                state.failures = 0
+                return POLL_IDLE_SECONDS
+            mark = hashlib.sha256(token.encode()).hexdigest()
+            if state.mark != mark:
+                # First poll since the channel came on or the token changed.
+                # After an outage with the same token, keep what the owner sent meanwhile.
+                await adapter.start_polling(fresh=state.resume != mark)
+                state.mark, state.resume = mark, None
+                await self._record("channel.poll_start", "success", target=channel_id)
+            started = time.monotonic()
+            messages = await adapter.poll()
+        except (ChannelError, ChannelSendError) as exc:
+            state.failures += 1
+            if state.failures == 1:
+                logger.warning("channel poll failed", extra={"channel": channel_id})
+                await self._record(
+                    "channel.poll", "failure", target=channel_id, details={"code": exc.code}
+                )
+            if state.failures >= POLL_RESTART_AFTER:
+                # Still failing: remove the webhook again (someone may have set one), keeping
+                # the messages the owner sent meanwhile (independent review, 26/11).
+                if state.mark is not None:
+                    state.resume = state.mark
+                state.mark = None
+            return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
+        state.failures = 0
+        if not messages and time.monotonic() - started < POLL_MIN_SECONDS:
+            # The platform answered at once instead of holding the call: do not spin (review L3).
+            return POLL_MIN_SECONDS
+        if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
+            # Checked again: the owner may have switched the channel off during the wait.
+            for message in await asyncio.to_thread(self._accept, channel_id, messages):
+                if self.reserve(channel_id):
+                    task = asyncio.create_task(self.handle(channel_id, message))
+                    self._tasks.add(task)
+                    task.add_done_callback(self._tasks.discard)
+        return 0.0
+
+    def cancel_pending(self) -> None:
+        """Stop messages still being answered (shutdown)."""
+        for task in list(self._tasks):
+            task.cancel()
+
+    async def poll_loop(self, channel_id: str) -> None:
+        """Poll one channel until cancelled (started by the app for each pollable channel)."""
+        state = PollState()
+        self._poll_states[channel_id] = state
+        while True:
+            try:
+                wait = await self.poll_once(channel_id, state)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # never let one bad answer stop the channel for good
+                logger.exception("channel poll loop error", extra={"channel": channel_id})
+                wait = POLL_MAX_BACKOFF
+            if wait:
+                await asyncio.sleep(wait)
 
     def _decide(self, channel_id: str, message: Inbound) -> tuple[Decision, str | None]:
         """Owner, pairing attempt or stranger. Returns the decision and the conversation id."""
@@ -470,7 +759,7 @@ class ChannelService:
             self._row(session, channel_id).conversation_id = conversation_id
 
     def _owner_user_id(self) -> int | None:
-        with self._db.session() as session:
+        with self._accounts.session() as session:
             return session.scalar(
                 select(User.id)
                 .where(User.role == "owner", User.is_active.is_(True))

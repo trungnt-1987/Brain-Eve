@@ -1,0 +1,512 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// "Eve làm" on the Nhiệm vụ page (round 10): Lời nhắc, Việc định kỳ, the system's own
+// background work (view only) and the runs that failed in the last 7 days (E1); each job has
+// Chạy ngay, Tạm dừng / Bật lại, Bỏ qua lần tới, Sửa, Nhân bản, Xoá with "Hoàn tác", and Dừng
+// while it runs (E3); Danh sách or Lịch (E5).
+import { MoreHorizontal, Plus } from 'lucide-react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+
+import { getStatus, type LearningStatus } from '../../learningApi';
+import { currentOptions, formatDateTime } from '../../ui/datetime';
+import { useDisplay } from '../../ui/display';
+import { type BackupStatus, getBackup } from '../backup/api';
+import { type ChannelInfo, listChannels } from '../channels/api';
+import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
+import {
+  type Card,
+  deleteJob,
+  duplicateJob,
+  failedRuns,
+  getBoard,
+  type Job,
+  type JobRun,
+  type JobsMeta,
+  jobsMeta,
+  listJobs,
+  patchJob,
+  runJob,
+  skipJob,
+  stopJob,
+  unskipJob,
+} from './api';
+import { CardFace } from './CardFace';
+import { clockText, zoneOrDevice } from './dates';
+import { jobErrorMessage } from './errors';
+import { JobDrawer } from './JobDrawer';
+import { describeJob } from './schedule';
+import { TasksCalendar } from './TasksCalendar';
+import type { Undo } from './UndoToasts';
+
+const VIEW_KEY = 'eve.tasks.eveView';
+const POLL_MS = 10_000;
+
+function readView(): 'list' | 'calendar' {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+interface Props {
+  projectId?: string;
+  undo: Undo;
+  /** Open a card on the "Của tôi" tab. */
+  onOpenCard: (id: string) => void;
+}
+
+type Editing = { job: Job | null } | null;
+
+export function EveTab({ projectId, undo, onOpenCard }: Props) {
+  const { t } = useTranslation();
+  useDisplay();
+  const timeZone = zoneOrDevice(currentOptions().timeZone);
+  const projects = useProjectNames(!projectId);
+  const [filter, setFilter] = useState('');
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [meta, setMeta] = useState<JobsMeta | null>(null);
+  const [failed, setFailed] = useState<JobRun[]>([]);
+  const [learning, setLearning] = useState<LearningStatus | null>(null);
+  const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'calendar'>(readView);
+  const [version, reload] = useReducer((n: number) => n + 1, 0);
+  const now = useMemo(() => new Date(), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A notice about a job opens its drawer and run history: /tasks?tab=eve&job=<id> (PR8, T2).
+  const [params, setParams] = useSearchParams();
+  const askedJob = params.get('job');
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // Set while a reload comes from the poll below, so those reads do not keep the session awake.
+  const polled = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const quiet = polled.current;
+    Promise.all([jobsMeta(quiet), listJobs(projectId, quiet), failedRuns(7, quiet).catch(() => [])])
+      .then(([m, list, runs]) => {
+        if (!active) return;
+        setMeta(m);
+        setJobs(list);
+        const ids = new Set(list.map((j) => j.id));
+        setFailed(projectId ? runs.filter((r) => ids.has(r.job_id)) : runs);
+        setError(null);
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [version, projectId]);
+
+  // The job a notice points to opens once the list has it; a job that is gone shows nothing.
+  const linkedJob = askedJob ? jobs.find((j) => j.id === askedJob) : undefined;
+  const drawer: Editing = editing ?? (linkedJob ? { job: linkedJob } : null);
+
+  function closeEditing() {
+    setEditing(null);
+    if (params.has('job')) {
+      const next = new URLSearchParams(params);
+      next.delete('job');
+      setParams(next, { replace: true });
+    }
+  }
+
+  // Titles of the cards that own jobs, and the board for the calendar.
+  useEffect(() => {
+    let active = true;
+    getBoard(projectId, polled.current)
+      .then((board) => {
+        if (active) setCards(Object.values(board).flat());
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [version, projectId]);
+
+  // The system's background work, on the page of all tasks only.
+  useEffect(() => {
+    // A poll while a job runs does not need these again.
+    if (projectId || polled.current) return undefined;
+    let active = true;
+    getStatus()
+      .then((s) => active && setLearning(s))
+      .catch(() => undefined);
+    listChannels()
+      .then((c) => active && setChannels(c))
+      .catch(() => active && setChannels([]));
+    getBackup(true)
+      .then((b) => active && setBackup(b))
+      .catch(() => active && setBackup('error'));
+    return () => {
+      active = false;
+    };
+  }, [projectId, version]);
+
+  // A job that runs is looked at again until it ends.
+  const anyRunning = jobs.some((j) => j.running);
+  useEffect(() => {
+    if (!anyRunning) return undefined;
+    const id = window.setInterval(() => {
+      polled.current = true;
+      reload();
+    }, POLL_MS);
+    return () => window.clearInterval(id);
+  }, [anyRunning]);
+  // After the reads of a reload have started (effects run in order), the next one is the owner's.
+  useEffect(() => {
+    polled.current = false;
+  }, [version]);
+
+  // The "..." menu closes on a click elsewhere or Escape.
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(null);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [menu]);
+
+  async function run(fn: () => Promise<unknown>) {
+    setMenu(null);
+    try {
+      await fn();
+      setError(null);
+    } catch (err) {
+      setError(jobErrorMessage(err, t));
+    }
+    reload();
+  }
+
+  const cardTitle = useMemo(() => new Map(cards.map((c) => [c.id, c.title])), [cards]);
+  const time = (iso: string, zone?: string) => formatDateTime(iso, { ...currentOptions(), timeZone: zone ?? timeZone });
+  const tr = (key: string, options?: Record<string, unknown>) => t(key, options ?? {});
+
+  const visible = jobs.filter((j) => !hidden.has(j.id) && matchesProject(j.project_id, filter));
+  const reminders = visible.filter((j) => j.action === 'remind');
+  const recurring = visible.filter((j) => j.action === 'prompt');
+
+  const openCard = onOpenCard;
+
+  function remove(job: Job) {
+    setMenu(null);
+    setHidden((h) => new Set(h).add(job.id));
+    undo.push({
+      text: t('tasks.undo.jobDeleted', { name: job.name }),
+      undo: () =>
+        setHidden((h) => {
+          const next = new Set(h);
+          next.delete(job.id);
+          return next;
+        }),
+      commit: async () => {
+        await deleteJob(job.id);
+        reload();
+      },
+    });
+  }
+
+  const row = (job: Job) => {
+    const owner = job.card_id ? cardTitle.get(job.card_id) : undefined;
+    return (
+      <li key={job.id} className={job.enabled ? 'tk-job' : 'tk-job disabled'}>
+        <div className="tk-job-main">
+          <strong>{job.name}</strong>
+          <span className="tk-readback-line">
+            {describeJob(job, tr, clockText, (iso) => time(iso, job.timezone))}
+          </span>
+          <span className="tk-hint">
+            {job.running
+              ? t('tasks.eveTab.running')
+              : job.next_run_at
+                ? t('tasks.eveTab.next', { when: time(job.next_run_at, job.timezone) })
+                : job.enabled
+                  ? t('tasks.eveTab.next', { when: t('tasks.eveTab.never') })
+                  : t('tasks.eveTab.paused')}
+            {job.skip_until && ` · ${t('tasks.eveTab.skipped', { when: time(job.skip_until, job.timezone) })}`}
+            {job.last_run_at && ` · ${t('tasks.eveTab.last', { when: time(job.last_run_at, job.timezone) })}`}
+            {job.last_status && (
+              <span className={`tk-status tk-status-${job.last_status}`}>
+                {' '}
+                {t(`tasks.eveTab.run.status.${job.last_status}`, { defaultValue: job.last_status })}
+              </span>
+            )}
+          </span>
+          {job.card_id && <span className="tk-hint">{t('tasks.eveTab.fromCard', { title: owner ?? '…' })}</span>}
+          {!projectId && !filter && job.project_id && <ProjectLabel project={projects.get(job.project_id)} />}
+        </div>
+        <div className="tk-job-actions">
+          {job.running ? (
+            <button type="button" className="tk-chip" onClick={() => void run(() => stopJob(job.id))}>
+              {t('tasks.eveTab.actions.stop')}
+            </button>
+          ) : job.card_id ? null : (
+            <button type="button" className="tk-chip" onClick={() => void run(() => runJob(job.id))}>
+              {t('tasks.eveTab.actions.run')}
+            </button>
+          )}
+          {job.card_id ? (
+            <button type="button" className="tk-chip" onClick={() => openCard(job.card_id as string)}>
+              {t('tasks.eveTab.openCard')}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="tk-chip" onClick={() => void run(() => patchJob(job.id, { enabled: !job.enabled }))}>
+                {job.enabled ? t('tasks.eveTab.actions.pause') : t('tasks.eveTab.actions.resume')}
+              </button>
+              <div className="tk-menu-wrap" ref={menu === job.id ? menuRef : undefined}>
+                <button
+                  type="button"
+                  className="tk-icon"
+                  aria-haspopup="menu"
+                  aria-expanded={menu === job.id}
+                  aria-label={t('tasks.eveTab.more', { name: job.name })}
+                  onClick={() => setMenu(menu === job.id ? null : job.id)}
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </button>
+                {menu === job.id && (
+                  <div className="tk-menu" role="menu">
+                    {job.schedule_kind !== 'once' && job.enabled && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void run(() => (job.skip_until ? unskipJob(job.id) : skipJob(job.id)))}
+                      >
+                        {job.skip_until ? t('tasks.eveTab.actions.unskip') : t('tasks.eveTab.actions.skip')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(null);
+                        setEditing({ job });
+                      }}
+                    >
+                      {t('tasks.eveTab.actions.edit')}
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => void run(() => duplicateJob(job.id))}>
+                      {t('tasks.eveTab.actions.duplicate')}
+                    </button>
+                    <button type="button" role="menuitem" className="danger" onClick={() => remove(job)}>
+                      {t('tasks.eveTab.actions.delete')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const pollingTrouble = (channels ?? []).filter((c) => c.enabled && (c.poll_failures ?? 0) >= 3);
+  const onChannels = (channels ?? []).filter((c) => c.enabled);
+
+  return (
+    <div className={editing ? 'tk-mine tk-with-drawer' : 'tk-mine'}>
+      <div className="tk-main">
+        <div className="tk-toolbar">
+          <button type="button" className="tk-btn" onClick={() => setEditing({ job: null })}>
+            <Plus aria-hidden="true" />
+            {t('tasks.eveTab.new')}
+          </button>
+          {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
+          {meta && !meta.scheduler_running && <span className="error">{t('tasks.jobs.schedulerOff')}</span>}
+          <span className="spacer" />
+          <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
+            {(['list', 'calendar'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => {
+                  setView(v);
+                  try {
+                    window.localStorage.setItem(VIEW_KEY, v);
+                  } catch {
+                    /* storage can be off */
+                  }
+                }}
+              >
+                {t(`tasks.page.views.${v}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {error && <p className="error">{t('tasks.error', { message: error })}</p>}
+
+        {view === 'calendar' ? (
+          <TasksCalendar
+            cards={cards.filter((c) => c.column !== 'done')}
+            jobs={visible}
+            now={now}
+            timeZone={timeZone}
+            onOpenCard={openCard}
+            onOpenJob={(job) => setEditing({ job })}
+            renderCard={(card) => <CardFace card={card} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+          />
+        ) : (
+          <>
+            <section className="tk-section" aria-labelledby="tk-sec-rem">
+              <h3 id="tk-sec-rem">
+                {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
+              </h3>
+              {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
+            </section>
+            <section className="tk-section" aria-labelledby="tk-sec-rec">
+              <h3 id="tk-sec-rec">
+                {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
+              </h3>
+              {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
+            </section>
+            {!projectId && (
+              <section className="tk-section" aria-labelledby="tk-sec-sys">
+                <h3 id="tk-sec-sys">{t('tasks.eveTab.sections.system')}</h3>
+                <p className="tk-hint">{t('tasks.eveTab.system.note')}</p>
+                <ul className="tk-jobs">
+                  <li className="tk-job">
+                    <div className="tk-job-main">
+                      <strong>{t('tasks.eveTab.system.learning')}</strong>
+                      <span className="tk-hint">
+                        {learning === null
+                          ? t('common.loading')
+                          : learning.enabled
+                            ? t('tasks.eveTab.system.learningOn', { level: learning.level, runs: learning.runs })
+                            : t('tasks.eveTab.system.off')}
+                      </span>
+                    </div>
+                    <div className="tk-job-actions">
+                      <Link className="tk-chip" to="/learning">
+                        {t('tasks.eveTab.system.open')}
+                      </Link>
+                    </div>
+                  </li>
+                  <li className="tk-job">
+                    <div className="tk-job-main">
+                      <strong>{t('tasks.eveTab.system.channels')}</strong>
+                      {channels === null ? (
+                        <span className="tk-hint">{t('common.loading')}</span>
+                      ) : onChannels.length === 0 ? (
+                        <span className="tk-hint">{t('tasks.eveTab.system.channelsNone')}</span>
+                      ) : (
+                        onChannels.map((c) => (
+                          <span key={c.id} className={pollingTrouble.includes(c) ? 'tk-hint error' : 'tk-hint'}>
+                            {pollingTrouble.includes(c)
+                              ? t('tasks.eveTab.system.channelPolling', { label: c.label, count: c.poll_failures })
+                              : t('tasks.eveTab.system.channelOk', { label: c.label, count: c.received_count })}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                    <div className="tk-job-actions">
+                      <Link className="tk-chip" to="/connections/channels">
+                        {t('tasks.eveTab.system.open')}
+                      </Link>
+                    </div>
+                  </li>
+                  <li className="tk-job">
+                    <div className="tk-job-main">
+                      <strong>{t('tasks.eveTab.system.backup')}</strong>
+                      {backup === null ? (
+                        <span className="tk-hint">{t('common.loading')}</span>
+                      ) : backup === 'error' ? (
+                        <span className="tk-hint">{t('tasks.eveTab.system.backupUnknown')}</span>
+                      ) : (
+                        <>
+                          <span className={backup.last_backup && !backup.last_backup.ok ? 'tk-hint error' : 'tk-hint'}>
+                            {backup.last_backup
+                              ? t('tasks.eveTab.system.backupLast', {
+                                  at: formatDateTime(backup.last_backup.at),
+                                  result: t(backup.last_backup.ok ? 'tasks.eveTab.system.backupOk' : 'tasks.eveTab.system.backupBad'),
+                                  next: formatDateTime(backup.next_run),
+                                })
+                              : t('tasks.eveTab.system.backupNever', { next: formatDateTime(backup.next_run) })}
+                          </span>
+                          {backup.stale && backup.last_backup && (
+                            <span className="tk-hint error">{t('tasks.eveTab.system.backupStale')}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <div className="tk-job-actions">
+                      <Link className="tk-chip" to="/settings/backup">
+                        {t('tasks.eveTab.system.open')}
+                      </Link>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            )}
+            <section className="tk-section" aria-labelledby="tk-sec-err">
+              <h3 id="tk-sec-err">
+                {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
+              </h3>
+              {failed.length === 0 ? (
+                <p className="tk-hint">{t('tasks.eveTab.empty.failed')}</p>
+              ) : (
+                <ul className="tk-jobs">
+                  {failed.map((r) => {
+                    const job = jobs.find((j) => j.id === r.job_id);
+                    return (
+                      <li key={r.id} className="tk-job">
+                        <div className="tk-job-main">
+                          <strong>{r.job_name}</strong>
+                          <span className="tk-hint">
+                            {time(r.started_at)} · {t(`tasks.eveTab.run.trigger.${r.trigger}`)}
+                          </span>
+                          {r.error && <span className="error">{r.error}</span>}
+                        </div>
+                        <div className="tk-job-actions">
+                          {r.card_id ? (
+                            <button type="button" className="tk-chip" onClick={() => openCard(r.card_id as string)}>
+                              {t('tasks.eveTab.openCard')}
+                            </button>
+                          ) : (
+                            job && (
+                              <button type="button" className="tk-chip" onClick={() => setEditing({ job })}>
+                                {t('tasks.eveTab.run.title')}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+      {drawer && (
+        <JobDrawer
+          key={drawer.job?.id ?? 'new'}
+          job={drawer.job}
+          projectId={projectId}
+          onSaved={() => {
+            closeEditing();
+            reload();
+          }}
+          onClose={closeEditing}
+        />
+      )}
+    </div>
+  );
+}

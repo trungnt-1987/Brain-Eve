@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { jsonResponse, routedFetch } from '../../test-utils';
+import type { ToolInfo } from '../mcp/api';
+import { needsTotp, ToolsPage } from './ToolsPage';
+
+const TOOLS: ToolInfo[] = [
+  { name: 'web_fetch', description: 'Read a page', source: 'builtin', default_level: 'readonly', level: 'readonly', enabled: true },
+  { name: 'gh__create_issue', description: 'Open an issue', source: 'mcp:gh', default_level: 'full', level: 'full', enabled: false },
+  { name: 'hello__greet', description: 'Say hi', source: 'plugin:hello', default_level: 'safe', level: 'safe', enabled: true },
+];
+
+const PLUGIN = {
+  id: 'hello',
+  status: 'off',
+  enabled: false,
+  name: 'Hello',
+  version: '0.1.0',
+  description: 'Say hi',
+  author: 'Trung',
+  license: 'MIT',
+  sha256: 'abcdef0123456789',
+  error: null,
+  tools: [{ name: 'greet', description: 'hi', level: 'readonly' }],
+};
+
+let api: ReturnType<typeof routedFetch>;
+
+beforeEach(async () => {
+  api = routedFetch({
+    'GET /api/mcp/tools': () => jsonResponse(200, TOOLS),
+    'PATCH /api/mcp/tools/web_fetch': () => jsonResponse(200, TOOLS),
+    'PATCH /api/mcp/tools/gh__create_issue': () => jsonResponse(200, TOOLS),
+    'GET /api/plugins': () => jsonResponse(200, [PLUGIN]),
+    'POST /api/plugins/rescan': () => jsonResponse(200, [PLUGIN]),
+    'POST /api/plugins/hello/enable': () => jsonResponse(200, { ...PLUGIN, status: 'on', enabled: true }),
+  });
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('tok');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+function calls(key: string) {
+  return api.fn.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${String(url).split('?')[0]}` === key);
+}
+
+function body(key: string, index = 0): unknown {
+  return JSON.parse(String(calls(key)[index]?.[1]?.body));
+}
+
+function renderPage(path = '/tools') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <ToolsPage />
+    </MemoryRouter>,
+  );
+}
+
+describe('needsTotp', () => {
+  const safe = TOOLS[2] as ToolInfo;
+  const fullOff = TOOLS[1] as ToolInfo;
+  it('asks only when the tool ends up on at full and was not', () => {
+    expect(needsTotp(safe, { level: 'full' })).toBe(true);
+    expect(needsTotp(safe, { level: 'readonly' })).toBe(false);
+    expect(needsTotp(safe, { enabled: false })).toBe(false);
+    expect(needsTotp(fullOff, { enabled: true })).toBe(true);
+    expect(needsTotp(fullOff, { level: 'safe' })).toBe(false);
+    expect(needsTotp({ ...fullOff, enabled: true, level: 'safe' }, { level: null })).toBe(true);
+    expect(needsTotp({ ...fullOff, enabled: true }, { level: 'full' })).toBe(false);
+  });
+});
+
+describe('ToolsPage', () => {
+  it('lists tools with their source and a summary, and filters them', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('web_fetch')).toBeInTheDocument();
+    expect(screen.getByText('3 công cụ · 2 đang bật · 0 ở mức Toàn quyền')).toBeInTheDocument();
+    expect(screen.getByText('MCP · gh')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Nguồn'), 'plugin');
+    expect(screen.queryByText('web_fetch')).toBeNull();
+    expect(screen.getByText('hello__greet')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Nguồn'), 'all');
+    await user.type(screen.getByRole('searchbox'), 'issue');
+    expect(screen.getByText('gh__create_issue')).toBeInTheDocument();
+    expect(screen.queryByText('hello__greet')).toBeNull();
+  });
+
+  it('lowers a level and switches a tool off without a code', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByLabelText('Bật web_fetch'));
+    await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(1));
+    expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
+    expect(screen.queryByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeNull();
+  });
+
+  it('asks for a TOTP code before raising a tool to full', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText('Mức quyền của web_fetch'), 'full');
+    expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(0);
+    const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
+    expect(within(form).getByText(/Cho phép "web_fetch" chạy ở mức Toàn quyền/)).toBeInTheDocument();
+    const confirm = within(form).getByRole('button', { name: 'Xác nhận' });
+    expect(confirm).toBeDisabled();
+    api.queue(
+      'PATCH /api/mcp/tools/web_fetch',
+      jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
+    );
+    await user.type(within(form).getByLabelText(/Mã TOTP/), '12a3456');
+    await user.click(confirm);
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Mã TOTP không đúng');
+    await user.click(within(form).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));
+    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'full', code: '123456' });
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeNull());
+  });
+
+  it('opens the prompt when the server says a code is needed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    api.queue(
+      'PATCH /api/mcp/tools/gh__create_issue',
+      jsonResponse(400, { error: { code: 'totp_required', message: 'needs code' } }),
+    );
+    // Locally this looks harmless (lowering), but the server is the authority.
+    await user.selectOptions(await screen.findByLabelText('Mức quyền của gh__create_issue'), 'safe');
+    expect(await screen.findByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeInTheDocument();
+  });
+
+  it('enables a plugin only with the acknowledgement and a code', async () => {
+    const user = userEvent.setup();
+    renderPage('/tools?tab=plugins');
+    expect(await screen.findByText('Hello')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Plugin/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/SHA-256 abcdef012345/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bật' }));
+    const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
+    expect(within(form).getByText(/chạy mã Python/)).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/Mã TOTP/), '654321');
+    const confirm = within(form).getByRole('button', { name: 'Bật' });
+    expect(confirm).toBeDisabled();
+    expect(within(form).getByText(/đánh dấu ô xác nhận/)).toBeInTheDocument();
+    // The whole sentence is the label, so clicking the text ticks the box.
+    await user.click(within(form).getByText(/Tôi đã đọc mã plugin này/));
+    expect(within(form).getByRole('checkbox')).toBeChecked();
+    expect(within(form).queryByText(/đánh dấu ô xác nhận/)).toBeNull();
+    await user.click(confirm);
+    await waitFor(() => expect(calls('POST /api/plugins/hello/enable')).toHaveLength(1));
+    expect(body('POST /api/plugins/hello/enable')).toEqual({ acknowledge_code: true, code: '654321' });
+  });
+
+  it('rescans the plugin folder', async () => {
+    const user = userEvent.setup();
+    renderPage('/tools?tab=plugins');
+    await user.click(await screen.findByRole('button', { name: 'Quét lại' }));
+    await waitFor(() => expect(calls('POST /api/plugins/rescan')).toHaveLength(1));
+  });
+});

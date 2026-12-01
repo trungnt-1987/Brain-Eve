@@ -35,6 +35,8 @@ logger = logging.getLogger("eve.channels")
 
 USER_AGENT = "Eve-One (self-hosted assistant)"
 HTTP_TIMEOUT = 20.0
+#: Long-polling wait the platform may hold a getUpdates call open for, in seconds.
+POLL_SECONDS = 25
 
 
 class ChannelError(EveError):
@@ -149,8 +151,21 @@ class ChannelAdapter(ABC):
     max_text: ClassVar[int] = 2000
     #: Secret keys (after ``channel.<id>.``) the owner must set before enabling.
     required_secrets: ClassVar[tuple[str, ...]] = ()
+    #: Display names of the required secrets (shown in the web UI, round 6 D1).
+    secret_labels: ClassVar[dict[str, str]] = {}
     #: Whether Eve can register its webhook URL with the platform by API.
     auto_webhook: ClassVar[bool] = False
+    #: Whether :meth:`check` can ask the platform which account the token belongs to.
+    can_check: ClassVar[bool] = False
+    #: Whether Eve can fetch messages itself (long polling) when it has no public address.
+    can_poll: ClassVar[bool] = False
+    #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
+    needs_risk_ack: ClassVar[bool] = False
+    #: The secret that names the bot or app on the platform. Two Brains may not switch on the
+    #: same one: the platform delivers to one webhook and lets one client poll (ADR 0012).
+    identity_key: ClassVar[str | None] = None
+    #: Only one Brain may have this channel on at all (Zalo personal: one sidecar, one account).
+    one_brain_only: ClassVar[bool] = False
     #: False when the channel is switched off by configuration (Zalo personal by default).
     available: bool = True
     #: Why the channel is unavailable, shown to the owner.
@@ -191,9 +206,7 @@ class ChannelAdapter(ABC):
         """A secret that must exist for the current operation."""
         value = self.secret(key)
         if not value:
-            raise ChannelError(
-                f"{self.secret_name(key)} is not set; run: eve secret set {self.secret_name(key)}"
-            )
+            raise ChannelError(f"{self.secret_name(key)} is not set; set it on the Channels screen")
         return value
 
     # -- platform behaviour ---------------------------------------------------------------
@@ -234,12 +247,28 @@ class ChannelAdapter(ABC):
         """Tell the platform where to send updates (only if ``auto_webhook``)."""
         raise ChannelError(f"{self.label}: set the webhook URL in the platform's console")
 
+    async def check(self) -> str:
+        """Ask the platform which account the stored token belongs to (only if ``can_check``)."""
+        raise ChannelError(f"{self.label}: the token cannot be checked from Eve One")
+
+    async def start_polling(self, *, fresh: bool = True) -> None:
+        """Remove the platform webhook so long polling works (only if ``can_poll``).
+
+        ``fresh``: the channel just came on or got a new token, so messages sent before are
+        skipped. ``False`` after a network outage: messages sent meanwhile are still answered.
+        """
+        raise ChannelError(f"{self.label}: polling is not supported")
+
+    async def poll(self) -> list[Inbound]:
+        """Wait up to :data:`POLL_SECONDS` for new private messages (only if ``can_poll``)."""
+        raise ChannelError(f"{self.label}: polling is not supported")
+
     # -- HTTP -----------------------------------------------------------------------------
 
-    def client(self) -> httpx.AsyncClient:
+    def client(self, read_timeout: float = HTTP_TIMEOUT) -> httpx.AsyncClient:
         """HTTP client: fixed timeouts, no redirects (a redirect could leak the token)."""
         return httpx.AsyncClient(
-            timeout=httpx.Timeout(HTTP_TIMEOUT, connect=10.0),
+            timeout=httpx.Timeout(read_timeout, connect=10.0),
             headers={"User-Agent": USER_AGENT},
             transport=self._transport,
             follow_redirects=False,
@@ -255,20 +284,29 @@ class ChannelAdapter(ABC):
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         action: str = "request",
+        read_timeout: float = HTTP_TIMEOUT,
+        empty_on: frozenset[int] = frozenset(),
     ) -> dict[str, Any]:
-        """Call the platform and return its JSON object. Errors never include the URL."""
+        """Call the platform and return its JSON object. Errors never include the URL.
+
+        ``empty_on``: HTTP statuses that mean "nothing new" (a long poll that timed out) and
+        give ``{}`` instead of an error.
+        """
         try:
-            async with self.client() as client:
+            async with self.client(read_timeout) as client:
                 response = await client.request(
                     method, url, json=json_body, content=content, data=data, headers=headers
                 )
-        except (httpx.HTTPError, httpx.InvalidURL) as exc:
-            # InvalidURL is not an HTTPError (e.g. a token pasted with a newline).
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            # InvalidURL is not an HTTPError (e.g. a token pasted with a newline); a non-ASCII
+            # value in a header raises UnicodeEncodeError.
             logger.warning(
                 "channel http failure",
                 extra={"channel": self.id, "action": action, "error": type(exc).__name__},
             )
             raise ChannelSendError(f"{self.label}: cannot reach the platform") from None
+        if response.status_code in empty_on:
+            return {}
         try:
             payload = response.json()
         except ValueError:

@@ -16,15 +16,23 @@
       "rate_limited": "Too many attempts. Please wait a moment.",
       "csrf_origin": "This page was opened from an address that is not allowed.",
       "generic": "Could not sign in. Please try again."
-    }
+    },
+    "greeting": "Hello, I'm Eve",
+    "lead": "Sign in to continue.",
+    "ended": "Your session has ended. Please sign in again."
   },
   "home": {
     "welcome": "Hello, {{username}}",
     "logout": "Sign out"
   },
   "common": {
+    "screenError": {
+      "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
+      "reload": "Reload the page"
+    },
     "loading": "Loading…",
-    "language": "Language"
+    "language": "Language",
+    "cancel": "Cancel"
   },
   "chat": {
     "title": "Chat",
@@ -34,16 +42,13 @@
     "noResults": "Nothing found.",
     "history": "Chat history",
     "untitled": "(untitled)",
-    "delete": "Delete chat",
-    "confirmDelete": "Permanently delete \"{{title}}\" and all its messages?",
-    "engine": "Engine",
+    "provider": "Model",
     "notConfigured": "not configured",
     "empty": "Send Eve One your first question.",
     "input": "Type a message (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
-    "estimated": "estimated",
     "status": {
       "cancelled": "stopped",
       "error": "error"
@@ -55,8 +60,8 @@
     },
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
-      "engine_unavailable": "This engine has no API key or address configured.",
-      "engine_error": "The engine reported an error. Try again or pick another engine.",
+      "provider_unavailable": "This model is not connected yet: it has no API key or address.",
+      "provider_error": "The model reported an error. Try again or pick another model.",
       "rate_limited": "Sending too fast. Please wait a moment.",
       "busy": "Eve One is still answering. Press Stop first.",
       "unauthenticated": "Your session ended. Please sign in again.",
@@ -83,6 +88,192 @@
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",
       "deny": "Deny"
+    },
+    "newShortcut": "Alt+N",
+    "noChats": "No chats yet.",
+    "clearSearch": "Clear search",
+    "groups": {
+      "pinned": "Pinned",
+      "unread": "Unread",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "older": "Older"
+    },
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "rename": "Rename",
+    "renameLabel": "Chat name",
+    "renameSave": "Save name",
+    "toggleList": "Show or hide the chat list",
+    "toggleSide": "Show or hide the info panel",
+    "resizeList": "Drag to resize the chat list",
+    "resizeSide": "Drag to resize the info panel",
+    "closePanel": "Close panel",
+    "you": "You",
+    "writing": "Eve is writing…",
+    "toolsRunning_one": "Running {{count}} tool…",
+    "toolsRunning_other": "Running {{count}} tools…",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyMessage": "Copy message",
+    "code": "Code",
+    "copyCode": "Copy code",
+    "image": "Image",
+    "imageBlocked": "Eve One does not load outside images, to protect your privacy.",
+    "edit": "Edit",
+    "editLabel": "Edit question",
+    "editNote": "Sending again removes the answer and every message after this question.",
+    "resend": "Send again",
+    "saveNote": "Save as note",
+    "savedNote": "Saved",
+    "savedAs": "Saved to",
+    "makeTask": "Make a task",
+    "taskMade": "Task made",
+    "taskMadeLong": "A task was made on Tasks.",
+    "openTask": "Open the card",
+    "makeTaskFailed": "Could not make a task from this message.",
+    "linkGone": "This chat could not be opened (it may have been deleted).",
+    "saveNoteFailed": "Could not save the note. Please try again.",
+    "actionFailed": "That did not work. Please try again.",
+    "side": {
+      "title": "About this chat",
+      "memory": "Memory in use",
+      "noMemory": "The latest answer used no notes.",
+      "learned": "learned",
+      "skills": "Skills in use",
+      "tools": "Tools",
+      "modeHelp": {
+        "off": "Eve One only answers and runs no tools.",
+        "readonly": "Only tools that read data, never change anything.",
+        "safe": "Safe tools only; high-risk tools ask you first.",
+        "full": "Every enabled tool; high-risk tools still ask you each time."
+      },
+      "usedHere": "Used in this chat",
+      "times_one": "{{count}} time",
+      "times_other": "{{count}} times",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "noTools": "No tools used yet.",
+      "about": "About this chat",
+      "messages": "Messages",
+      "started": "Started",
+      "summarized": "The early part was summarised to save context.",
+      "note": "Attached note"
+    },
+    "tokenRing": "Context used: {{used}} / {{total}} tokens ({{percent}}%)",
+    "tokenRingEmpty": "No token count yet: send a first question to see how much context is used",
+    "scope": {
+      "label": "Show chats by project",
+      "all": "All chats",
+      "none": "Not in a project",
+      "projects": "Projects",
+      "count": "{{name}} ({{count}})",
+      "new": "+ New project…",
+      "create": "Create a project",
+      "nameLabel": "Project name",
+      "namePlaceholder": "New project name",
+      "createSave": "Create project",
+      "createFailed": "The project could not be created. Please try again.",
+      "open": "Open the {{name}} project page (instructions, documents, settings)"
+    },
+    "move": {
+      "none": "Not in a project"
+    },
+    "noChatsHere": "No chats here yet.",
+    "inProject": "The new chat will belong to the {{name}} project: Eve uses its instructions, documents and memory.",
+    "projectOf": "In the {{name}} project. Select to open the project page.",
+    "model": {
+      "label": "Model",
+      "dialog": "Choose a model",
+      "search": "Search models...",
+      "pinned": "pinned to this chat",
+      "pinnedHint": "This chat's own model (MAIN and other chats stay as they are).",
+      "defaultHint": "Follows the provider's default model.",
+      "defaultProvider": "MAIN: answers first in the order of use",
+      "noMatch": "No matching model.",
+      "none": "No Model is connected yet. Connect one on the Models page.",
+      "followOrder": "Follow the Models order",
+      "followOrderHint": "MAIN answers; when it runs out a fallback takes over. Change the order on the Models page.",
+      "mainIs": "MAIN: {{name}} · {{model}}"
+    },
+    "effort": {
+      "label": "Thinking level",
+      "head": "Effort",
+      "faster": "Faster",
+      "smarter": "Smarter",
+      "recommended": "Recommended",
+      "ultraHint": "max effort",
+      "locked": "{{provider}} does not take a thinking level.",
+      "levels": {
+        "off": "Off",
+        "low": "Light",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra",
+        "ultra": "Ultra"
+      },
+      "providerDefault": "Default",
+      "fromCard": "From the card: {{level}}",
+      "thisChat": "This chat's own level.",
+      "useCard": "Use the card's level"
+    },
+    "menu": {
+      "more": "More actions for \"{{title}}\"",
+      "moreShort": "More actions",
+      "label": "Actions for \"{{title}}\"",
+      "pin": "Pin to top",
+      "unpin": "Unpin",
+      "move": "Move to project",
+      "newProject": "New project",
+      "renameLabel": "New name for \"{{title}}\"",
+      "save": "Save",
+      "export": "Export as .md",
+      "exportedAt": "Exported from Eve One on {{when}}",
+      "exportEmpty": "This chat has no messages to export yet.",
+      "exportFailed": "Could not export the chat. Please try again.",
+      "unread": "Mark as unread",
+      "read": "Mark as read",
+      "unreadDot": "Unread:",
+      "archive": "Archive",
+      "restore": "Move back to the list",
+      "delete": "Delete",
+      "deleteForever": "Delete for good",
+      "deleteAsk": "Delete \"{{title}}\" for good? It cannot be undone. To keep it out of the way instead, choose Archive."
+    },
+    "archived": {
+      "row": "Archived",
+      "viewing": "Viewing archived chats",
+      "back": "Back to chats",
+      "empty": "No archived chats yet.",
+      "chip": "Archived"
+    },
+    "note": {
+      "attached": "Asking about the note: {{title}}",
+      "remove": "Remove the note from the question",
+      "missing": "Could not open the note to attach (it may have been deleted)."
+    },
+    "reroute": {
+      "limit": "Using {{to}} because {{from}} ran out of quota.",
+      "auth": "Using {{to}} because the key of {{from}} failed.",
+      "not_connected": "Using {{to}} because {{from}} is not connected.",
+      "resting": "Using {{to}} because {{from}} is resting.",
+      "other": "Using {{to}} instead of {{from}}."
+    },
+    "local": {
+      "ask": "{{name}} did not answer. Move this chat to the MAIN card or a fallback in the cloud?",
+      "askHint": "Choose No and this chat stays on {{name}}. Eve keeps trying {{name}} and tells you once it answers.",
+      "yes": "Yes",
+      "no": "No",
+      "pick": "Pick a cloud Model to ask the last question again",
+      "fallback": "Fallback {{n}}",
+      "switch": "Switch and ask again",
+      "noCloud": "No cloud Model is connected yet.",
+      "openModels": "Open the Models page",
+      "back": "{{name}} is connected again.",
+      "goBack": "Back to {{name}}",
+      "later": "Later"
     }
   },
   "tools": {
@@ -103,93 +294,70 @@
     },
     "plugins": {
       "title": "Plugins",
-      "rescan": "Rescan plugin folder",
+      "rescan": "Rescan",
       "none": "No plugins in the plugins folder.",
       "enable": "Enable",
       "approve": "Approve again and enable",
       "disable": "Disable",
-      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed. Continue?",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed.",
       "status": {
         "off": "off",
         "on": "on",
         "changed": "code changed, needs approval",
         "invalid": "invalid"
-      }
+      },
+      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs your TOTP code.",
+      "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
+      "ackHint": "Tick the box above to enable the button.",
+      "totpEnable": "Enable plugin \"{{name}}\"",
+      "totpApprove": "Approve the new code of plugin \"{{name}}\"",
+      "toolsOf": "Tools of {{name}}"
     },
-    "servers": {
-      "title": "External MCP servers",
-      "toolCount": "{{count}} tools",
-      "oauthOk": "OAuth connected",
-      "oauthNeeded": "OAuth sign-in needed",
-      "refresh": "Connect and list tools",
-      "connect": "Sign in with OAuth",
-      "delete": "Delete",
-      "confirmDelete": "Delete MCP server \"{{id}}\" and its OAuth tokens?",
-      "add": "Add MCP server",
-      "id": "Id (lowercase, digits, _)",
-      "name": "Display name",
-      "transport": "Transport",
-      "command": "Command",
-      "args": "Arguments (one per line)",
-      "env": "Environment (KEY=value, one per line)",
-      "headers": "Headers (Name: value, one per line)",
-      "defaultLevel": "Default tool level",
-      "trust": "Trust the server's readOnly/destructive hints",
-      "warning": "stdio commands run on the Eve One server. Environment values and headers are stored encrypted and never shown again.",
-      "save": "Save"
+    "tabs": {
+      "tools": "Tools",
+      "plugins": "Plugins"
+    },
+    "manage": "Manage tools",
+    "search": "Search by name or description",
+    "all": "All",
+    "offOnly": "Switched off",
+    "default": "default",
+    "noMatch": "No tool matches the filters.",
+    "saveFailed": "Could not save the change.",
+    "summary": "{{total}} tools · {{on}} on · {{full}} at Full",
+    "kinds": {
+      "builtin": "Built in",
+      "mcp": "MCP",
+      "plugin": "Plugin"
+    },
+    "totp": {
+      "title": "Allow \"{{name}}\" to run at Full",
+      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your TOTP code to confirm.",
+      "confirm": "Confirm"
     }
   },
   "brain": {
-    "title": "Second Brain",
-    "open": "Open Second Brain",
-    "back": "Back to home",
-    "tab": {
-      "notes": "Notes",
-      "graph": "Graph"
-    },
-    "search": "Search notes",
-    "empty": "No notes yet.",
-    "newPath": "New note, e.g. memory/preferences.md",
-    "create": "Create",
-    "body": "Markdown content",
-    "save": "Save",
-    "delete": "Delete",
-    "backlinks": "Linked from",
-    "pick": "Pick a note on the left.",
-    "saved": "Saved (new git commit).",
-    "unchanged": "No changes.",
-    "deleted": "Deleted (recoverable from git history).",
-    "error": {
-      "load": "Could not load the vault.",
-      "save": "Could not save the note.",
-      "conflict": "The note was changed elsewhere (e.g. Obsidian). Reopen it to see the new version."
-    },
-    "confirmDelete": "Delete note \"{{path}}\"? It can be restored from git history."
+    "picker": {
+      "title": "Choose a brain",
+      "default": "Main brain",
+      "current": "Brain in use: {{name}}. Open the list",
+      "inUse": "In use",
+      "isDefault": "Default",
+      "paused": "Paused",
+      "count": "{{count}}/{{max}}",
+      "create": "New brain",
+      "name": "Name of the new brain",
+      "createSubmit": "Create and open",
+      "cancel": "Cancel",
+      "manage": "Manage",
+      "limit": "{{max}} brains already (EVE_MAX_BRAINS).",
+      "upload": "Upload a brain (.zip)",
+      "later": "Comes in a later update (2b-2)"
+    }
   },
   "learning": {
     "title": "Self-learning",
     "open": "Learning and improvement",
-    "tab": {
-      "memories": "Learned memories",
-      "proposals": "Improvement proposals",
-      "status": "Status"
-    },
-    "memoriesHelp": "Eve One extracted these memories from conversations (Level 1). Each one is a git commit in the vault: edit, delete or undo it.",
-    "noMemories": "Nothing learned yet.",
-    "noProposals": "No proposals yet.",
-    "missing": "(file no longer in the vault)",
-    "body": "Memory text",
-    "confidence": "confidence {{value}}%",
-    "edit": "Edit",
-    "save": "Save",
-    "undo": "Undo",
-    "delete": "Delete",
-    "confirmDelete": "Delete memory \"{{title}}\"? Git history keeps the old version.",
-    "confirmApprove": "Apply this change to the real vault? Rollback can undo it.",
-    "saved": "Memory saved.",
-    "undone": "Undone (revert commit).",
-    "deleted": "Memory deleted.",
-    "created": "Proposal created. Press Test to check it in the sandbox.",
     "category": {
       "preference": "Preference",
       "profile": "Profile",
@@ -197,30 +365,9 @@
       "fact": "Fact",
       "instruction": "Instruction"
     },
-    "memoryStatus": {
-      "active": "new",
-      "edited": "edited",
-      "deleted": "deleted",
-      "reverted": "undone",
-      "missing": "file missing"
-    },
-    "proposalStatus": {
-      "draft": "Draft",
-      "passed": "Passed test",
-      "failed": "Failed",
-      "applied": "Applied",
-      "rejected": "Rejected",
-      "rolled_back": "Rolled back"
-    },
     "action": {
       "write": "Write or edit note",
       "delete": "Delete note"
-    },
-    "do": {
-      "test": "Test (sandbox)",
-      "approve": "Approve and apply",
-      "reject": "Reject",
-      "rollback": "Roll back"
     },
     "check": {
       "base_unchanged": "Original note unchanged",
@@ -228,9 +375,6 @@
       "no_secrets": "No secrets",
       "no_injection": "No injected instructions",
       "no_regression": "No evaluation regressions"
-    },
-    "report": {
-      "cases": "Evaluation cases passing: before {{before}}, after {{after}} / {{total}}"
     },
     "form": {
       "title": "Proposal title",
@@ -240,24 +384,768 @@
       "rationale": "Reason",
       "submit": "Create proposal"
     },
-    "status": {
-      "enabled": "Learning enabled",
-      "level": "Level",
-      "vault": "Vault is git",
-      "noGit": "No: Eve One will not write memories",
-      "engine": "Extraction engine",
-      "sameEngine": "the conversation's own engine",
-      "idle": "Wait for idle conversation (minutes)",
-      "counts": "Counters",
-      "countsValue": "{{memories}} memories, {{runs}} runs"
-    },
-    "yes": "Yes",
-    "no": "No",
     "error": {
-      "load": "Could not load learning data.",
       "conflict": "State changed (note edited elsewhere or proposal no longer passes). Reload to see it.",
       "invalid": "Invalid proposal (path, contains a secret, or changes nothing).",
       "generic": "The action failed."
     }
+  },
+  "nav": {
+    "overview": "Overview",
+    "chat": "Chat",
+    "brain": "Second Brain",
+    "tasks": "Tasks",
+    "learning": "Self-learning",
+    "settings": "Settings",
+    "notifications": "Notifications",
+    "projects": "Projects",
+    "tools": "Tools",
+    "connections": "Connections",
+    "channels": "Messaging channels",
+    "webhooks": "Webhooks",
+    "group": {
+      "learn": "Learning and connections"
+    },
+    "update": "Updates"
+  },
+  "shell": {
+    "sidebar": "Sidebar",
+    "mainNav": "Main navigation",
+    "skip": "Skip to main content",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "closeMenu": "Close menu",
+    "theme": "Appearance",
+    "themes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System",
+      "schedule": "By time"
+    },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "role": {
+      "owner": "Owner",
+      "other": "User"
+    },
+    "toggleTheme": "Switch to {{mode}} mode",
+    "bellUnread": "Notifications, {{count}} unread",
+    "soon": "Soon",
+    "lock": "Lock screen",
+    "hide": "Hide content",
+    "veiled": "Content is hidden",
+    "show": "Show content",
+    "more": "More",
+    "moreLabel": "More, open the full menu",
+    "bottomNav": "Quick navigation",
+    "account": "open the account menu",
+    "generalSettings": "General settings",
+    "systemSettings": "System settings",
+    "accountMenu": "Account menu",
+    "versionTitle": "Running version: v{{version}}",
+    "versionCommit": "Commit: {{commit}}",
+    "versionBuilt": "Built: {{when}}"
+  },
+  "overview": {
+    "greet": {
+      "morning": "Good morning, {{name}}",
+      "afternoon": "Good afternoon, {{name}}",
+      "evening": "Good evening, {{name}}"
+    },
+    "ask": {
+      "label": "Quick question for Eve",
+      "placeholder": "Ask Eve… (Enter opens Chat)",
+      "send": "Ask"
+    },
+    "strip": {
+      "count_one": "Eve has {{count}} background job switched on",
+      "count_other": "Eve has {{count}} background jobs switched on",
+      "next": "next run: {{name}} at {{time}}"
+    },
+    "card": {
+      "todo": "For you to handle",
+      "reminders": "Today's reminders",
+      "bots": "Chatbot connections",
+      "system": "System status",
+      "notes": "Recent notes"
+    },
+    "more": {
+      "reminders": "See all",
+      "bots": "Manage channels",
+      "system": "Settings",
+      "notes": "Open Second Brain"
+    },
+    "open": "Open",
+    "loadError": "Could not load.",
+    "retry": "Try again",
+    "todo": {
+      "none": "Nothing needs your attention.",
+      "channel": "Channel {{name}} needs attention",
+      "inbox_one": "{{count}} unread notification",
+      "inbox_other": "{{count}} unread notifications",
+      "learning_one": "{{count}} learning proposal to review",
+      "learning_other": "{{count}} learning proposals to review",
+      "overdue_one": "{{count}} overdue task",
+      "overdue_other": "{{count}} overdue tasks",
+      "jobError_one": "{{count}} reminder failed on its last run",
+      "jobError_other": "{{count}} reminders failed on their last run"
+    },
+    "problem": {
+      "token": "The channel's token is missing",
+      "owner": "No owner account paired yet, so Eve does not know you on this channel",
+      "webhook": "No webhook registered, so no messages arrive",
+      "polling": "Cannot fetch messages, {{count}} failures in a row"
+    },
+    "reminders": {
+      "none": "No more reminders today.",
+      "create": "Create a reminder",
+      "failed": "failed",
+      "done": "done"
+    },
+    "bots": {
+      "attention_one": "{{count}} needs attention",
+      "attention_other": "{{count}} need attention",
+      "allGood": "All good",
+      "noneOn": "No channel switched on",
+      "off": "Switched off",
+      "polling": "Eve fetches messages",
+      "webhook": "via webhook",
+      "lastMessage": "Working · {{how}} · last message {{when}}",
+      "noMessage": "Working · {{how}} · no message yet",
+      "state": {
+        "ok": "working",
+        "attention": "needs attention",
+        "off": "switched off"
+      }
+    },
+    "system": {
+      "provider": "Default model",
+      "providerMissing": "No key or not set up yet, so Eve cannot answer",
+      "scheduler": "Reminder scheduler",
+      "running": "Running",
+      "stopped": "Stopped",
+      "timezone": "Time zone {{tz}}",
+      "version": "Version"
+    },
+    "notes": {
+      "none": "No notes yet."
+    },
+    "edit": {
+      "start": "Customise layout",
+      "done": "Done",
+      "reset": "Restore default",
+      "help": "Drag a card to move it (or use the arrow buttons). Drag a card's bottom-right corner to resize it: cards snap to a grid of square cells, 24 columns wide, and only the card you drag changes. The orange line is the bottom of the screen. The layout is saved on the server for every computer; phones show one column.",
+      "shown": "Card {{card}} shown",
+      "hiddenOne": "Card {{card}} hidden",
+      "moved": "Card {{card}} moved",
+      "sized": "Card {{card}}: {{span}}/24 columns wide, {{rows}} cells tall",
+      "earlier": "Move card {{card}} earlier",
+      "later": "Move card {{card}} later",
+      "hide": "Hide card {{card}}",
+      "saveError": "The layout could not be saved on the server. Your changes stay on this page; saving is tried again on your next change.",
+      "show": "Shown on the page",
+      "sizeFixed": "{{span}}/24 columns × {{rows}} cells · {{w}} × {{h}} px",
+      "sizeAuto": "{{span}}/24 columns · {{w}} × {{h}} px · automatic height",
+      "screenEnd": "Bottom of the screen",
+      "resizeHint": "Drag to resize",
+      "showButton": "Show",
+      "autoHeight": "Make card {{card}} just tall enough for its content",
+      "loadError": "The saved layout could not be loaded, so layout changes are not saved for now."
+    },
+    "part": {
+      "greeting": "Greeting",
+      "ask": "Quick question box"
+    }
+  },
+  "planned": {
+    "generic": "This screen is being built.",
+    "models": "The Models page (main Model, fallbacks, Ollama on your own machine) is being built."
+  },
+  "settings": {
+    "display": "Display",
+    "groups": {
+      "look": "Appearance",
+      "region": "Language and region"
+    },
+    "where": {
+      "browser": "This browser",
+      "server": "All devices"
+    },
+    "saved": "Saved",
+    "saveFailed": "Not saved; the previous choice is back. Please try again later.",
+    "theme": {
+      "label": "Colour mode",
+      "hint": {
+        "light": "Always light.",
+        "dark": "Always dark.",
+        "system": "Follows this device's light/dark setting.",
+        "schedule": "Light by day, dark by night, at the times you set."
+      },
+      "lightFrom": "Light from",
+      "darkFrom": "Dark from"
+    },
+    "palette": {
+      "label": "Palette",
+      "hint": "Used on every screen, in light and dark mode. The logo and status colours stay the same.",
+      "names": {
+        "eve": "Eve Blue",
+        "forest": "Forest",
+        "amber": "Amber",
+        "violet": "Night Violet",
+        "ocean": "Deep Sea",
+        "dusk": "Dusk"
+      }
+    },
+    "font": {
+      "label": "Text size",
+      "hint": "Used across the whole interface.",
+      "sizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      }
+    },
+    "language": {
+      "label": "Language",
+      "hint": "Interface language on every device."
+    },
+    "date": {
+      "label": "Date format",
+      "example": "Example: {{when}}",
+      "formats": {
+        "dmy": "day/month/year",
+        "ymd": "year-month-day",
+        "mdy": "month/day/year",
+        "dmy_dot": "day.month.year"
+      }
+    },
+    "clock": {
+      "label": "Time format",
+      "h24": "24-hour",
+      "h12": "12-hour"
+    },
+    "zone": {
+      "label": "Time zone",
+      "now": "Time there now: {{when}}",
+      "hint": "Used to show dates and times and for new reminders. Existing reminders keep their own zone.",
+      "server": "Server: {{zone}}",
+      "serverUnknown": "Server default",
+      "common": "Common",
+      "all": "All time zones"
+    }
+  },
+  "sub": {
+    "chat": "Talk with Eve, conversation history",
+    "projects": "Instructions, documents and chats per project",
+    "overview": "Today's reminders, items to handle, system status",
+    "brain": "The brain's knowledge graph and notes",
+    "learning": "Self-learning proposals: memory, skills (safe, undoable)",
+    "tasks": "Your tasks, reminders and the work Eve does",
+    "connections": "MCP, messaging channels and webhooks: link Eve with outside systems",
+    "settings": "Display, account, Brains, tools and other options",
+    "notifications": "Updates and messages from Eve"
+  },
+  "account": {
+    "later": "Password change and device management come in a later step.",
+    "lockNow": "Lock now",
+    "lockTitle": "Auto-lock",
+    "lockLead": "Eve locks itself when you have not used it for this long. While locked, the server refuses every request of the session until it is opened again. Applies to every device.",
+    "lockAfter": "Lock after",
+    "minutes": "{{count}} min",
+    "saved": "Saved.",
+    "pinTitle": "Quick-unlock PIN",
+    "pinOn": "A PIN is set.",
+    "pinOff": "No PIN set.",
+    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, password and code are needed. Too many wrong PINs end the session. Setting, changing or removing the PIN needs a fresh two-factor code.",
+    "pinServerOff": "PIN unlock is switched off on the server (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
+    "setPin": "Set PIN",
+    "changePin": "Change PIN",
+    "removePin": "Remove PIN",
+    "savePin": "Save PIN",
+    "cancel": "Cancel",
+    "newPin": "New PIN (6 digits)",
+    "confirmPin": "Repeat PIN",
+    "totp": "Two-factor code (6 digits)",
+    "pinSaved": "PIN saved.",
+    "pinRemoved": "PIN removed.",
+    "error": {
+      "mismatch": "The two PINs do not match.",
+      "weak_pin": "The PIN must be 6 digits and not easy to guess (like 111111, 123456, 121212).",
+      "wrong_code": "The code is wrong or already used. Wait for a new code and try again.",
+      "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
+      "rate_limited": "Too many attempts. Please wait a moment.",
+      "generic": "Could not save. Please try again."
+    }
+  },
+  "lock": {
+    "title": "Eve is locked",
+    "hello": "Hello, {{name}}",
+    "leadPin": "Enter your PIN to open it again.",
+    "leadPassword": "Enter your password and code to open it again.",
+    "pin": "6-digit PIN",
+    "delete": "Delete last digit",
+    "unlock": "Unlock",
+    "unlocking": "Unlocking…",
+    "usePassword": "Use password and code",
+    "usePin": "Use PIN",
+    "noPin": "No PIN set. Set one under Account to unlock faster next time.",
+    "error": {
+      "wrong_pin": "Wrong PIN. Tries left: {{count}}.",
+      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password and code.",
+      "ended": "Too many wrong PINs, so the session has ended. Please sign in again.",
+      "generic": "Could not unlock. Please try again."
+    }
+  },
+  "totp": {
+    "title": "Confirm with a TOTP code",
+    "label": "TOTP code (6 digits from your authenticator app)",
+    "cancel": "Cancel",
+    "wrong": "The TOTP code is wrong or already used. Wait for a new code and try again.",
+    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes."
+  },
+  "connections": {
+    "help": "MCP servers give Eve more tools and data sources. Add one from the official catalog, or add your own. Tokens and secret variables are write-only and never shown again.",
+    "addCustom": "Add a server",
+    "mine": "Your connections",
+    "none": "No connections yet. Pick a server from the catalog below.",
+    "catalogTitle": "Official server catalog",
+    "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
+    "loadFailed": "Could not load the connections.",
+    "failed": "Could not save. Please try again.",
+    "idTaken": "This connection id is taken. Choose another one.",
+    "reenter": "The address or command changed, so the stored secret is not kept: enter {{key}} again.",
+    "required": "Paste the token before adding.",
+    "status": {
+      "ok": "ready",
+      "idle": "not connected",
+      "off": "off",
+      "error": "connection error",
+      "signin": "sign-in needed"
+    },
+    "level": "Default: {{level}}",
+    "trusted": "Read-only",
+    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you.",
+    "secrets": "Stored secret values",
+    "isSet": "set",
+    "oauthNeeded": "Not signed in with OAuth yet.",
+    "refresh": "Connect",
+    "signIn": "Sign in",
+    "edit": "Edit",
+    "editOf": "Edit {{name}}",
+    "delete": "Delete",
+    "deleteOf": "Delete {{name}}",
+    "deleteTitle": "Confirm deleting {{name}}",
+    "deleteAsk": "Delete the connection \"{{name}}\"? Eve also deletes its stored token, OAuth sign-in and the tool levels you set for it.",
+    "added": "added",
+    "add": "Add",
+    "addOf": "Add {{name}}",
+    "docs": "Documentation",
+    "needsTotp": "needs a TOTP code",
+    "auth": {
+      "none": "No sign-in",
+      "token": "Paste a token",
+      "oauth": "OAuth sign-in"
+    },
+    "categories": {
+      "docs": "Documentation",
+      "dev": "Development",
+      "infra": "Infrastructure",
+      "office": "Office"
+    },
+    "id": "Connection id (lowercase, digits, _)",
+    "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
+    "name": "Display name",
+    "transport": "Transport",
+    "command": "Command",
+    "args": "Arguments (one per line)",
+    "env": "Environment (KEY=value, one per line)",
+    "headers": "Headers (Name: value, one per line)",
+    "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
+    "useOauth": "Sign in with OAuth 2.1",
+    "defaultLevel": "Default level for its tools",
+    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs a TOTP code.",
+    "trust": "Trust the server's readOnly/destructive hints",
+    "enabled": "On",
+    "save": "Save",
+    "editTitle": "Edit connection {{name}}",
+    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs a TOTP code.",
+    "totpStdio": "The stdio command runs on the Eve One server. Enter a TOTP code to confirm.",
+    "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter a TOTP code to confirm.",
+    "totpAdd": "Add the connection \"{{name}}\"",
+    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter a TOTP code to confirm.",
+    "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
+    "catalog": {
+      "mslearn": {
+        "desc": "Search Microsoft's official documentation: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Read-only, no account needed."
+      },
+      "github": {
+        "desc": "Read and manage repositories, issues and pull requests with your token. What it can do follows the token's permissions.",
+        "steps": [
+          "Open GitHub's fine-grained token page.",
+          "Pick the repositories Eve may use and grant the least it needs (for example Contents, Issues, Pull requests: Read). Set an expiry.",
+          "Copy the token and paste it below."
+        ],
+        "setup": "Open GitHub's token page",
+        "token": "Personal access token"
+      },
+      "cloudflare": {
+        "desc": "Manage DNS, Tunnels, Workers and other Cloudflare services through the official API. What it can do follows the token's permissions.",
+        "steps": [
+          "Open Cloudflare's API Tokens page, press Create Token, then Create Custom Token.",
+          "Grant only what you need (for example Zone: DNS: Read). Add Account: Account Resources: Read for an account token.",
+          "Do not turn on Client IP Address Filtering: Cloudflare's MCP server does not support it yet.",
+          "Copy the token and paste it below."
+        ],
+        "setup": "Open Cloudflare's API Tokens page",
+        "token": "API token"
+      },
+      "notion": {
+        "desc": "Search, read and update Notion pages and databases with your Notion account (OAuth sign-in).",
+        "steps": [
+          "Press Add, then Sign in on the Notion card.",
+          "Choose the workspace and pages Eve may access, then allow."
+        ]
+      }
+    },
+    "secretSet": "Token set",
+    "secretsSet": "{{count}} secrets set",
+    "relogin": "Sign in again",
+    "disconnect": "Disconnect",
+    "reconnect": "Connect again",
+    "reconnectOf": "Connect {{name}} again",
+    "disconnectTitle": "Confirm disconnecting {{name}}",
+    "disconnectAsk": "Disconnect \"{{name}}\"? Eve stops using this server's tools until you press Connect again. Its OAuth sign-in (if any) is removed; tokens and settings stay.",
+    "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs a TOTP code.",
+    "rekeyTitle": "Sign in to {{name}} again",
+    "rekeyHelp": "Paste the new token. A blank field keeps the stored value.",
+    "rekeyEmpty": "Enter at least one new value.",
+    "changedMeanwhile": "The server was changed while connecting. Check it and press Connect again."
+  },
+  "brains": {
+    "loadFailed": "Could not load the list of brains.",
+    "retry": "Try again",
+    "listTitle": "Brains",
+    "lead": "Each brain has its own notes, chats, projects, tasks, messaging channels and encryption key; brains never see each other's data. The account, PIN, Models and display settings are shared.",
+    "current": "In this tab",
+    "isDefault": "Default",
+    "paused": "Paused",
+    "name": "Brain name",
+    "rename": "Rename",
+    "save": "Save",
+    "cancel": "Cancel",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down",
+    "makeDefault": "Make default",
+    "pause": "Pause",
+    "resume": "Resume",
+    "open": "Open",
+    "pauseHelp": "Paused: still open and readable, but no reminders, self-learning, project trash cleanup, channel polling or MCP connections run, and webhooks are asked to retry later. The default brain opens first.",
+    "saved": "Saved.",
+    "created": "Brain \"{{name}}\" created.",
+    "defaultDone": "\"{{name}}\" is the default brain.",
+    "pausedDone": "\"{{name}}\" paused.",
+    "resumed": "\"{{name}}\" runs its background work again.",
+    "createTitle": "New brain",
+    "createLead": "A new brain starts empty, with its own folder, database and key. {{count}}/{{max}} in use.",
+    "create": "Create",
+    "export": "Export",
+    "delete": "Delete",
+    "close": "Close",
+    "del": {
+      "title": "Delete brain \"{{name}}\"?",
+      "loading": "Checking what will stop…",
+      "stops": "The brain goes to the Trash for 30 days. These stop right away:",
+      "nothing": "The brain goes to the Trash for 30 days. No background work is running.",
+      "reminders": "Reminders and schedules: {{count}}",
+      "webhooks": "Incoming webhooks stop: {{count}}",
+      "channels": "Messaging channels stop replying: {{names}}",
+      "mcp": "MCP servers disconnect: {{count}}",
+      "plugins": "Plugins switched on: {{count}}",
+      "learning": "Self-learning stops",
+      "keeps": "Notes, {{projects}} projects and {{chats}} chats stay in the Trash with the brain and can be restored for 30 days.",
+      "folder": "The notes folder on the server is kept, even after deleting for good.",
+      "confirm": "Move to Trash",
+      "isDefault": "\"{{name}}\" is the default brain and cannot be deleted. Make another brain the default first.",
+      "done": "\"{{name}}\" moved to the Trash."
+    },
+    "exp": {
+      "title": "Export \"{{name}}\" to a file",
+      "knowledge": "Knowledge only (.zip)",
+      "knowledgeHelp": "Notes (Markdown, images, documents), what Eve learned and Projects. Opens in Obsidian or any unzip tool. No database, no secrets.",
+      "full": "Everything (.eve-brain, encrypted)",
+      "fullHelp": "Adds chats, tasks, reminders and settings. Always encrypted with a password you choose; only Eve opens it again. No secrets, bot tokens or MCP secret values.",
+      "fullTitle": "A full export needs a file password and a TOTP code",
+      "fullWarn": "If this password is lost, nobody can open the file, not even Eve. Eve does not keep the password.",
+      "password": "File password",
+      "again": "Repeat the password",
+      "short": "The password needs at least {{min}} characters.",
+      "differs": "The two passwords do not match.",
+      "make": "Make file",
+      "working": "Packing \"{{name}}\"…",
+      "ready": "The file is ready.",
+      "download": "Download {{name}} ({{size}})",
+      "keepKnowledge": "The file is deleted from the server after 30 minutes.",
+      "keepFull": "The file is deleted from the server after 30 minutes. Keep the file and its password in two different places."
+    },
+    "imp": {
+      "title": "Import a brain",
+      "lead": "Make a new brain from a file Eve exported (.zip or .eve-brain) or a .zip of Markdown notes (an Obsidian vault, for example). Hidden files (.obsidian, .git), programs and scripts are skipped.",
+      "file": "File",
+      "isSealed": "Encrypted \"Everything\" file: needs its password",
+      "isZip": ".zip file",
+      "label": "Name of the new brain",
+      "labelHint": "Empty: use the name in the file",
+      "password": "File password",
+      "go": "Import",
+      "sending": "Uploading {{sent}} / {{total}}…",
+      "progress": "Upload progress",
+      "resume": "Resume upload",
+      "working": "Checking the file and building the new brain…",
+      "passwordTitle": "Type the password of the \"Everything\" file",
+      "triesLeft": "{{count}} tries left; after that the file must be uploaded again.",
+      "done": "Brain \"{{name}}\" created.",
+      "skipped": "Skipped {{count}} files that are not allowed (hidden files, programs, unknown types).",
+      "offTitle": "Switched off by the import.",
+      "offLead": "Review them, then turn them back on in each screen:",
+      "offInbox": "This list is also in the new brain's Inbox.",
+      "turnOn": "turn on in {{screen}}",
+      "off": {
+        "plugins": "Plugins",
+        "mcp_servers": "HTTP MCP servers (type header values again); command MCP servers are not imported",
+        "reminders": "Reminders and schedules",
+        "webhooks": "Incoming webhooks (make new secret keys)",
+        "channels": "Messaging channels (enter tokens, pair again)",
+        "tool_settings": "Per-tool settings (back to defaults)",
+        "paused": "Background work of the brain (the brain is paused, press Resume)"
+      },
+      "offScreen": {
+        "plugins": "Tools",
+        "mcp_servers": "MCP connections",
+        "reminders": "Tasks, Eve does tab",
+        "webhooks": "Webhooks",
+        "channels": "Messaging channels",
+        "tool_settings": "Tools",
+        "paused": "Manage brains"
+      },
+      "another": "Import another file",
+      "open": "Open \"{{name}}\"",
+      "retry": "Choose the file again"
+    },
+    "fold": {
+      "title": "Open a folder on the server",
+      "lead": "Use an existing notes folder (an Obsidian vault synced with Syncthing, for example) as the notes of a new brain. Eve uses the folder in place, without copying; deleting the brain keeps the folder.",
+      "off": "Not switched on. The server admin sets EVE_BRAIN_OPEN_ROOTS (operations handbook, section 4.4).",
+      "root": "Root folder",
+      "where": "Looking at",
+      "none": "No subfolders.",
+      "notes": "{{count}}{{more}} notes",
+      "chosen": "Chosen {{path}} ({{count}}{{more}} notes)",
+      "inPlace": "Eve keeps the change history (git) in the brain's own folder on the server; it never makes or uses a .git in this folder.",
+      "open": "Open as a new brain"
+    },
+    "trash": {
+      "title": "Trash",
+      "lead": "Deleted brains stay here for {{days}} days, then are deleted for good. Restoring needs no TOTP code; the brain comes back paused.",
+      "empty": "The Trash is empty.",
+      "loadFailed": "Could not load the Trash: {{error}}",
+      "when": "Deleted {{deleted}}, deleted for good on {{purge}}.",
+      "folderKept": "The notes folder on the server is kept.",
+      "restore": "Restore",
+      "purge": "Delete for good now",
+      "purgeTitle": "Delete \"{{name}}\" for good?",
+      "purgeHelp": "The brain's notes, chats, projects and encryption key are deleted and cannot be restored (except from a backup).",
+      "purgeHelpFolder": "The brain's database and key are deleted. The notes folder on the server is kept.",
+      "purgeConfirm": "Delete for good",
+      "restored": "\"{{name}}\" restored (paused).",
+      "purged": "\"{{name}}\" deleted for good.",
+      "full": "There are already {{max}} brains, so nothing can be restored. Delete one or raise EVE_MAX_BRAINS first."
+    },
+    "error": {
+      "conflict": "Another brain already has this name.",
+      "brain_limit": "{{max}} brains already. Raise EVE_MAX_BRAINS for more.",
+      "disk_full": "The disk is nearly full; no new brain for now.",
+      "invalid_brain": "A name has 1 to {{chars}} characters and no control characters.",
+      "validation_error": "A name has 1 to {{chars}} characters and no control characters.",
+      "brain_not_found": "This brain is gone. Reload the page.",
+      "brain_is_default": "The default brain cannot be deleted. Make another brain the default first.",
+      "totp_required": "A TOTP code is needed.",
+      "wrong_code": "Wrong or already used TOTP code. Wait for a new code and try again.",
+      "rate_limited": "Too many wrong tries. Wait a moment and try again.",
+      "weak_password": "The file password needs at least {{min}} characters.",
+      "wrong_password": "Wrong file password, or the file is damaged.",
+      "password_required": "This file is encrypted: type its password.",
+      "bad_file": "The file cannot be read or breaks a safety rule (odd paths, links, unusual compression, no Markdown note).",
+      "file_too_large": "The file is larger than the server allows (EVE_BRAIN_IMPORT_MAX_MB).",
+      "upload_offset": "The file is not fully uploaded. Press Resume upload.",
+      "backup_busy": "A backup is running and this Brain is in it. Wait until it ends (a few minutes) and delete again.",
+      "transfer_busy": "Another export or import is running. Wait for it and try again.",
+      "transfer_not_found": "This export or import has expired. Start again.",
+      "open_folder_off": "Opening a folder is off on the server (EVE_BRAIN_OPEN_ROOTS).",
+      "folder_refused": "This folder cannot be used (hidden, a link, Eve's own data, or Eve cannot write to it).",
+      "folder_taken": "This folder (or one inside or around it) already holds another brain's notes.",
+      "not_found": "Not found. Reload the page.",
+      "generic": "Not saved. Try again later."
+    }
+  },
+  "sb": {
+    "title": "Second Brain",
+    "empty": "The Second Brain has no notes yet.",
+    "view": {
+      "label": "View",
+      "graph": "Graph",
+      "list": "List"
+    },
+    "panel": {
+      "open": "Open note panel",
+      "close": "Close note panel",
+      "pick": "Pick a note on the graph, in the list or in the search box.",
+      "resize": "Drag to resize the note panel",
+      "backGraph": "Back to graph",
+      "backList": "Back to list"
+    },
+    "graph": {
+      "label": "Second Brain graph: {{notes}} notes, {{links}} links. Use the search box or the List view to open notes with the keyboard.",
+      "stats": "{{notes}} notes · {{links}} links",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to view",
+      "mode": "Graph style",
+      "mode3d": "3D sphere",
+      "mode2d": "Flat 2D",
+      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown"
+    },
+    "groups": {
+      "label": "Filter by group",
+      "notes": "Notes",
+      "memory": "Eve learned",
+      "skills": "Skills",
+      "agents": "Agents",
+      "workflows": "Workflows",
+      "projects": "Projects",
+      "other": "Other",
+      "missing": "Not written"
+    },
+    "search": {
+      "label": "Search the Second Brain",
+      "placeholder": "Find notes by name, folder, #tag…",
+      "results": "Search results",
+      "inContent": "Search \"{{query}}\" in content",
+      "noneByName": "No note name matches. Try searching the content.",
+      "noneInContent": "No note contains this text."
+    },
+    "list": {
+      "caption_one": "{{count}} note",
+      "caption_other": "{{count}} notes",
+      "count_one": "{{count}} note",
+      "count_other": "{{count}} notes",
+      "empty": "No notes in the chosen groups.",
+      "title": "Name",
+      "group": "Group",
+      "tags": "Tags",
+      "modified": "Modified",
+      "links": "Links"
+    },
+    "note": {
+      "label": "Note: {{title}}",
+      "root": "Vault root",
+      "modified": "Modified {{date}}",
+      "links_one": "{{count}} link",
+      "links_other": "{{count}} links",
+      "mode": "Note mode",
+      "view": "View",
+      "edit": "Edit",
+      "ask": "Ask Eve about this note",
+      "delete": "Delete note",
+      "close": "Close note panel",
+      "body": "Markdown content",
+      "emptyBody": "This note is empty. Press Edit to write.",
+      "backlinks": "Linked from",
+      "noBacklinks": "No note links here yet.",
+      "confirmDelete": "Delete note \"{{title}}\"? It can still be restored from git history.",
+      "deleted": "Note deleted (recoverable from git history)."
+    },
+    "tags": {
+      "label": "Tags",
+      "add": "Add tag",
+      "remove": "Remove tag {{tag}}"
+    },
+    "save": {
+      "saved": "Saved",
+      "dirty": "Waiting to save…",
+      "saving": "Saving…",
+      "error": "Not saved yet. What you typed is kept in this browser.",
+      "retry": "Save again",
+      "conflict": "The note was just changed elsewhere (Eve, another device or Obsidian).",
+      "takeTheirs": "Use the server copy",
+      "keepMine": "Keep what I typed",
+      "restoredDraft": "Restored an unsaved draft from this browser."
+    },
+    "history": {
+      "open": "Note history",
+      "title": "History",
+      "empty": "No changes in git yet.",
+      "byEve": "Eve",
+      "versionOf": "Version of {{date}}",
+      "restore": "Restore this version",
+      "back": "Back to the list",
+      "restored": "Restored (saved as a new change).",
+      "loadFailed": "Could not load the history.",
+      "versionFailed": "Could not open this version.",
+      "restoreFailed": "Could not restore this version.",
+      "kind": {
+        "save": "Created",
+        "update": "Edited",
+        "edit": "Editing session",
+        "restore": "Restored an old version",
+        "delete": "Deleted",
+        "other": "Other change"
+      }
+    },
+    "edit": {
+      "toolbar": "Formatting",
+      "bold": "Bold (Ctrl+B)",
+      "italic": "Italic (Ctrl+I)",
+      "heading": "Heading",
+      "list": "Bulleted list",
+      "task": "Task",
+      "link": "Note link [[ ]] (Ctrl+K)",
+      "table": "Table",
+      "code": "Code block",
+      "sample": "text",
+      "suggest": "Note suggestions"
+    },
+    "create": {
+      "title": "New note",
+      "fromLink": "Create the note for this link",
+      "first": "Create the first note",
+      "name": "Note name",
+      "folder": "Folder",
+      "file": "File: {{path}}",
+      "daily": "Today's journal",
+      "submit": "Create",
+      "needName": "Type a note name.",
+      "badFolder": "This folder name is not allowed.",
+      "failed": "Could not create the note.",
+      "taken": "A note with this name was just made elsewhere. The file name is updated; press Create again."
+    },
+    "error": {
+      "load": "Could not load the Second Brain.",
+      "retry": "Try again",
+      "open": "Could not open the note.",
+      "gone": "This note is gone (deleted or renamed).",
+      "delete": "Could not delete the note.",
+      "search": "Could not search the content."
+    }
+  },
+  "connect": {
+    "tabs": "Kinds of connection",
+    "tab": {
+      "mcp": "MCP",
+      "channels": "Messaging channels",
+      "webhooks": "Webhooks"
+    },
+    "attention": "needs a look"
   }
 }

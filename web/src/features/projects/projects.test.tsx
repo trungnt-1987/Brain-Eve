@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
+import { TasksPage } from '../tasks/TasksPage';
+import { ProjectPage } from './ProjectPage';
+import { ProjectsPage } from './ProjectsPage';
+
+const PID = 'a'.repeat(32);
+const CID = 'c'.repeat(32);
+
+const PROJECT = {
+  id: PID,
+  name: 'Mạng văn phòng',
+  description: 'FortiGate và VLAN chi nhánh',
+  icon: 'network',
+  color: 'teal',
+  folder: 'mang-van-phong-aaaaaa',
+  pinned: true,
+  archived: false,
+  deleted_at: null,
+  purge_at: null,
+  provider: null,
+  model: null,
+  tool_mode: null,
+  memory_only: false,
+  source_kind: 'server',
+  source_access: 'read',
+  source_remote: null,
+  chats: 1,
+  documents: 2,
+  created_at: '2026-11-25T01:00:00Z',
+  updated_at: '2026-11-25T02:00:00Z',
+};
+
+const META = {
+  icons: ['folder', 'network', 'server'],
+  colors: ['blue', 'teal'],
+  tool_modes: ['off', 'readonly', 'safe', 'full'],
+  source_kinds: ['server', 'gdrive', 'onedrive'],
+  source_access: ['read', 'readwrite', 'full'],
+  drive_available: false,
+  file_types: ['pdf', 'docx', 'xlsx', 'txt', 'md', 'csv'],
+  max_file_bytes: 20 * 1024 * 1024,
+  trash_days: 30,
+};
+
+const CHAT = {
+  id: CID,
+  title: 'Cấu hình VLAN',
+  provider: 'anthropic',
+  model: null,
+  has_summary: false,
+  project_id: PID,
+  created_at: '2026-11-25T01:00:00Z',
+  updated_at: '2026-11-25T01:00:00Z',
+};
+
+let fetchApi: ReturnType<typeof routedFetch>;
+
+function body(call: number): unknown {
+  const init = fetchApi.fn.mock.calls[call]?.[1];
+  return init?.body ? JSON.parse(String(init.body)) : undefined;
+}
+
+function callsTo(method: string, path: string) {
+  return fetchApi.fn.mock.calls
+    .map((c, i) => ({ url: String(c[0]), init: c[1], i }))
+    .filter((c) => (c.init?.method ?? 'GET') === method && c.url.split('?')[0] === path);
+}
+
+function firstCall(method: string, path: string) {
+  const found = callsTo(method, path)[0];
+  if (!found) throw new Error(`no ${method} ${path}`);
+  return found;
+}
+
+beforeEach(async () => {
+  FakeWebSocket.instances = [];
+  fetchApi = routedFetch({
+    ...CHAT_DEFAULTS,
+    'GET /api/projects/meta': () => jsonResponse(200, META),
+    'GET /api/projects': () => jsonResponse(200, [PROJECT]),
+    [`GET /api/projects/${PID}`]: () => jsonResponse(200, PROJECT),
+    [`GET /api/projects/${PID}/instructions`]: () => jsonResponse(200, { body: 'Trả lời ngắn', content_hash: '1'.repeat(64) }),
+    [`GET /api/projects/${PID}/documents`]: () => jsonResponse(200, []),
+    [`GET /api/projects/${PID}/memories`]: () => jsonResponse(200, []),
+    'GET /api/brain/notes': () => jsonResponse(200, []),
+    'GET /api/chat/conversations': () => jsonResponse(200, [CHAT]),
+    [`GET /api/chat/conversations/${CID}/messages`]: () => jsonResponse(200, []),
+  });
+  vi.stubGlobal('fetch', fetchApi.fn);
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+  setCsrfToken('tok');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:projectId" element={<ProjectPage />} />
+        <Route path="/tasks" element={<TasksPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('ProjectsPage', () => {
+  it('lists project cards and creates a project', async () => {
+    const user = userEvent.setup();
+    fetchApi.queue('POST /api/projects', jsonResponse(201, { ...PROJECT, id: 'b'.repeat(32), name: 'Mới' }));
+    renderAt('/projects');
+    const card = await screen.findByRole('link', { name: 'Mở dự án Mạng văn phòng' });
+    expect(card).toHaveAttribute('href', `/projects/${PID}`);
+    expect(within(card).getByText('1 hội thoại · 2 tài liệu', { exact: false })).toBeInTheDocument();
+    expect(within(card).getByLabelText('Đã ghim')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Dự án mới' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tạo dự án' });
+    await user.type(within(dialog).getByLabelText('Tên dự án'), 'Mới');
+    await user.click(within(dialog).getByRole('button', { name: 'Máy chủ' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Xanh ngọc' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo dự án' }));
+    const post = firstCall('POST', '/api/projects');
+    expect(JSON.parse(String(post.init?.body))).toEqual({ name: 'Mới', description: '', icon: 'server', color: 'teal' });
+    expect((post.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
+  });
+
+  it('restores a project from the trash', async () => {
+    const user = userEvent.setup();
+    renderAt('/projects');
+    await screen.findByRole('link', { name: /Mạng văn phòng/ });
+    fetchApi.queue(
+      'GET /api/projects',
+      jsonResponse(200, [{ ...PROJECT, deleted_at: '2026-11-25T03:00:00Z', purge_at: '2026-12-25T03:00:00Z' }]),
+    );
+    await user.click(screen.getByRole('tab', { name: 'Thùng rác' }));
+    expect(await screen.findByText(/Xoá hẳn vào/)).toBeInTheDocument();
+    expect(String(fetchApi.fn.mock.calls.at(-1)?.[0])).toContain('view=trash');
+    fetchApi.queue(`POST /api/projects/${PID}/restore`, jsonResponse(200, PROJECT));
+    await user.click(screen.getByRole('button', { name: 'Khôi phục' }));
+    await waitFor(() => expect(callsTo('POST', `/api/projects/${PID}/restore`)).toHaveLength(1));
+  });
+});
+
+describe('ProjectPage', () => {
+  async function openProject(path = `/projects/${PID}`) {
+    renderAt(path);
+    expect(await screen.findByRole('heading', { name: 'Mạng văn phòng' })).toBeInTheDocument();
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    return ws;
+  }
+
+  it('starts a chat inside the project and shows sources and the saved memory', async () => {
+    const user = userEvent.setup();
+    const ws = await openProject();
+    expect(await screen.findByRole('button', { name: /Cấu hình VLAN/ })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'VLAN camera là gì?{Enter}');
+    expect(ws.sent[1]).toEqual({ type: 'send', text: 'VLAN camera là gì?', project_id: PID });
+
+    act(() => {
+      ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, provider: 'anthropic', model: null });
+      ws.emit({ type: 'sources', sources: [{ document_id: 'd1', name: 'so-do-mang.pdf', kind: 'file', parts: [2, 5] }] });
+      ws.emit({ type: 'delta', text: 'VLAN 20.' });
+      ws.emit({ type: 'memory_saved', status: 'saved', id: 'm1', text: 'VLAN 20 dành cho camera', project_id: PID });
+    });
+    expect(screen.getByText('VLAN camera là gì?')).toBeInTheDocument();
+    expect(screen.getByText(/so-do-mang\.pdf/)).toHaveTextContent('so-do-mang.pdf (đoạn 2, 5)');
+    expect(screen.getByText('Eve đã ghi nhớ: VLAN 20 dành cho camera')).toBeInTheDocument();
+
+    fetchApi.queue(`DELETE /api/projects/${PID}/memories/m1`, jsonResponse(204, null));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect(await screen.findByText('Đã bỏ ghi nhớ này.')).toBeInTheDocument();
+    expect(callsTo('DELETE', `/api/projects/${PID}/memories/m1`)).toHaveLength(1);
+  });
+
+  it('continues an open chat without sending the project again', async () => {
+    const user = userEvent.setup();
+    fetchApi.queue(
+      `GET /api/chat/conversations/${CID}/messages`,
+      jsonResponse(200, [
+        {
+          id: 1,
+          role: 'assistant',
+          content: 'Theo tài liệu…',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          input_tokens: 1,
+          output_tokens: 1,
+          tokens_estimated: false,
+          status: 'complete',
+          meta: { sources: [{ document_id: 'd2', name: 'Ghi chú VLAN', kind: 'note', parts: [] }], memories: [] },
+          created_at: '2026-11-25T01:00:00Z',
+        },
+      ]),
+    );
+    const ws = await openProject(`/projects/${PID}?c=${CID}`);
+    expect(await screen.findByText('Theo tài liệu…')).toBeInTheDocument();
+    expect(screen.getByText('Ghi chú VLAN')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Hỏi Eve trong dự án này…'), 'tiếp{Enter}');
+    expect(ws.sent[1]).toEqual({ type: 'send', text: 'tiếp', conversation_id: CID });
+  });
+
+  it('saves instructions with the hash it read', async () => {
+    const user = userEvent.setup();
+    await openProject();
+    const box = await screen.findByDisplayValue('Trả lời ngắn');
+    await user.type(box, ', dùng bảng.');
+    fetchApi.queue(
+      `PUT /api/projects/${PID}/instructions`,
+      jsonResponse(200, { body: 'Trả lời ngắn, dùng bảng.', content_hash: '2'.repeat(64) }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Lưu hướng dẫn' }));
+    expect(await screen.findByText('Đã lưu.')).toBeInTheDocument();
+    const put = firstCall('PUT', `/api/projects/${PID}/instructions`);
+    expect(body(put.i)).toEqual({ body: 'Trả lời ngắn, dùng bảng.', content_hash: '1'.repeat(64) });
+  });
+
+  it('uploads a file as the raw body and shows a refusal reason', async () => {
+    const user = userEvent.setup();
+    await openProject(`/projects/${PID}?tab=documents`);
+    expect(await screen.findByText('Chưa có tài liệu nào.')).toBeInTheDocument();
+    fetchApi.queue(
+      `POST /api/projects/${PID}/documents`,
+      jsonResponse(400, { error: { code: 'invalid_document', message: 'file refused', details: { reason: 'macro_not_allowed' } } }),
+    );
+    const file = new File(['PK'], 'bao-cao.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    await user.upload(screen.getByLabelText('Tải tệp lên'), file);
+    expect(await screen.findByText('bao-cao.docx: Tệp có macro (VBA) nên bị từ chối.')).toBeInTheDocument();
+    const post = firstCall('POST', `/api/projects/${PID}/documents`);
+    expect(post.url).toContain('name=bao-cao.docx');
+    const headers = post.init?.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/octet-stream');
+    expect(headers['X-CSRF-Token']).toBe('tok');
+    expect(post.init?.body).toBe(file);
+  });
+
+  it('adds and deletes project memory', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const memory = {
+      id: 'm2',
+      text: 'Chi nhánh dùng 10.20.0.0/16',
+      source: 'owner',
+      conversation_id: null,
+      created_at: '2026-11-25T01:00:00Z',
+      content_hash: '3'.repeat(64),
+    };
+    await openProject(`/projects/${PID}?tab=memory`);
+    fetchApi.queue(`POST /api/projects/${PID}/memories`, jsonResponse(201, memory));
+    fetchApi.queue(`GET /api/projects/${PID}/memories`, jsonResponse(200, [memory]));
+    await user.type(await screen.findByLabelText('Thêm ghi nhớ'), memory.text);
+    await user.click(screen.getByRole('button', { name: 'Thêm ghi nhớ' }));
+    expect(await screen.findByText(memory.text)).toBeInTheDocument();
+    expect(screen.getByText('Anh ghi')).toBeInTheDocument();
+    fetchApi.queue(`DELETE /api/projects/${PID}/memories/m2`, jsonResponse(204, null));
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(callsTo('DELETE', `/api/projects/${PID}/memories/m2`)).toHaveLength(1));
+  });
+
+  it('keeps Drive off for now and needs a TOTP code to delete', async () => {
+    const user = userEvent.setup();
+    await openProject(`/projects/${PID}?tab=settings`);
+    expect(await screen.findByRole('radio', { name: /Google Drive/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /OneDrive/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Máy chủ Eve' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Toàn quyền/ })).toBeDisabled();
+
+    fetchApi.queue(`PATCH /api/projects/${PID}`, jsonResponse(200, { ...PROJECT, memory_only: true }));
+    await user.click(screen.getByRole('checkbox', { name: 'Chỉ dùng ghi nhớ của dự án' }));
+    const patch = firstCall('PATCH', `/api/projects/${PID}`);
+    expect(body(patch.i)).toEqual({ memory_only: true });
+
+    await user.click(screen.getByRole('button', { name: 'Chuyển vào Thùng rác' }));
+    const confirm = screen.getByRole('button', { name: 'Xác nhận xoá' });
+    expect(confirm).toBeDisabled();
+    fetchApi.queue(
+      `POST /api/projects/${PID}/trash`,
+      jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
+    );
+    await user.type(screen.getByLabelText('Mã TOTP 6 số trong ứng dụng xác thực'), '12a3456');
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    expect(await screen.findByText(/Mã TOTP không đúng/)).toBeInTheDocument();
+    const trash = firstCall('POST', `/api/projects/${PID}/trash`);
+    expect(body(trash.i)).toEqual({ code: '123456' });
+  });
+});
+
+describe('global Tasks page', () => {
+  it('labels cards with their project and filters by project', async () => {
+    const user = userEvent.setup();
+    const card = (id: string, title: string, project: string | null) => ({
+      id,
+      title,
+      description: '',
+      column: 'todo',
+      position: 0,
+      priority: 'normal',
+      labels: [],
+      due_at: null,
+      source: 'owner',
+      version: 1,
+      completed_at: null,
+      project_id: project,
+      created_at: '2026-11-25T01:00:00Z',
+      updated_at: '2026-11-25T01:00:00Z',
+    });
+    fetchApi.queue(
+      'GET /api/kanban',
+      jsonResponse(200, { backlog: [], todo: [card('k1', 'Đổi VLAN', PID), card('k2', 'Mua chuột', null)], doing: [], done: [] }),
+    );
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [PROJECT]));
+    fetchApi.queue('GET /api/projects', jsonResponse(200, []));
+    renderAt('/tasks');
+    expect(await screen.findByText('Đổi VLAN')).toBeInTheDocument();
+    const label = await screen.findByRole('link', { name: 'Mạng văn phòng' });
+    expect(label).toHaveAttribute('href', `/projects/${PID}`);
+    await user.selectOptions(screen.getByLabelText('Dự án'), 'none');
+    expect(screen.queryByText('Đổi VLAN')).toBeNull();
+    expect(screen.getByText('Mua chuột')).toBeInTheDocument();
+  });
+});

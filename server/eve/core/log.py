@@ -15,6 +15,9 @@ from typing import Any
 from eve.core.config import LogFormat, Settings
 
 request_id_var: ContextVar[str | None] = ContextVar("eve_request_id", default=None)
+#: Client address of the HTTP request being served (after the trusted-proxy check), so every
+#: audit event made while serving it records who did it (ISO 27001 A.8.15).
+client_ip_var: ContextVar[str | None] = ContextVar("eve_client_ip", default=None)
 
 REDACTED = "[REDACTED]"
 
@@ -32,6 +35,8 @@ _SENSITIVE_VALUE = [
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b"),  # Telegram bot token shape
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bgsk_[A-Za-z0-9]{20,}"),  # Groq key shape
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),  # Google (Gemini) key shape
     re.compile(r"(?i)\b(password|passwd|secret|token|api_key)=([^\s&]+)"),
 ]
 _RESERVED = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__.keys()) | {

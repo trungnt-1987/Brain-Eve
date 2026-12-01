@@ -6,6 +6,7 @@
 * ``learning_runs``: one row per extraction attempt; the watermark per conversation.
 * ``learned_memories``: memories Eve wrote to the vault, so the owner can review them.
 * ``improvement_proposals``: changes tested in the sandbox and waiting for approval.
+* ``learning_settings``: the owner's choices for this Brain (M9 PR8b, H6): one row.
 
 Raw chat text is never copied here; rows point to conversations, messages and vault paths.
 """
@@ -15,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Float, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -44,7 +45,7 @@ class LearningRun(Base):
     conversation_id: Mapped[str] = mapped_column(String(32), index=True)
     through_message_id: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
-    engine: Mapped[str | None] = mapped_column(String(32), default=None)
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     candidates: Mapped[int] = mapped_column(Integer, default=0)
     written: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(String(64), default=None)
@@ -91,3 +92,23 @@ class Proposal(Base):
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
     applied_commit: Mapped[str | None] = mapped_column(String(40), default=None)
     rollback_commit: Mapped[str | None] = mapped_column(String(40), default=None)
+
+
+class LearningSettings(Base):
+    """The owner's learning choices for this Brain (round 11, H6). One row, ``id`` 1.
+
+    An empty number means "the server default" (``EVE_LEARNING_*``), so changing the
+    environment still moves every Brain that never chose its own value.
+    """
+
+    __tablename__ = "learning_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    idle_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
+    min_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    max_per_run: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: The local day (``YYYY-MM-DD``) the last "Eve đã nhớ N điều hôm nay" went out (H8).
+    digest_on: Mapped[str | None] = mapped_column(String(10), default=None)
+    updated_at: Mapped[datetime | None] = mapped_column(default=None)
+    updated_by: Mapped[str | None] = mapped_column(String(64), default=None)

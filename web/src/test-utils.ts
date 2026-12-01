@@ -3,6 +3,9 @@
 // Shared test doubles: URL-routed fetch and a scriptable WebSocket.
 import { vi } from 'vitest';
 
+import type { SessionInfo } from './api';
+import type { BrainInfo, BrainList } from './brains/api';
+
 export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(status === 204 ? null : JSON.stringify(body), {
     status,
@@ -12,16 +15,90 @@ export function jsonResponse(status: number, body: unknown, headers: Record<stri
 
 type Handler = (init?: RequestInit) => Response;
 
-/** fetch mock answering by "METHOD path" (query string ignored); queued answers first. */
+/** The route of a request: a key with a query (``GET /path?a=1``) wins when the request has
+ * those query values; otherwise the method and path. */
+function routeOf(method: string, url: string, known: Iterable<string>): string {
+  const [path = '', query = ''] = url.split('?');
+  const params = new URLSearchParams(query);
+  for (const key of known) {
+    const [m, target = ''] = key.split(' ');
+    const [kPath, kQuery] = target.split('?');
+    if (m !== method || kQuery === undefined || kPath !== path) continue;
+    if ([...new URLSearchParams(kQuery)].every(([k, v]) => params.get(k) === v)) return key;
+  }
+  return `${method} ${path}`;
+}
+
+/** The one Brain the tests run in. */
+export const BRAIN: BrainInfo = {
+  id: 'main0001',
+  label: 'Brain chính',
+  position: 0,
+  is_default: true,
+  paused: false,
+  created_at: '2026-11-18T00:00:00Z',
+};
+
+export const BRAINS: BrainList = { brains: [BRAIN], max_brains: 10 };
+
+/** ``GET /api/auth/display`` with nothing chosen yet. */
+export const DISPLAY_DEFAULTS = {
+  version: 1,
+  language: null,
+  date_format: null,
+  hour12: null,
+  timezone: null,
+  palette: null,
+  server_timezone: 'Asia/Ho_Chi_Minh',
+};
+
+/** The browser in use, as GET /api/auth/sessions lists it. */
+export const THIS_DEVICE = {
+  ref: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+  current: true,
+  device: { browser: 'Chrome', os: 'Windows', kind: 'desktop' },
+  ip: '192.168.116.1',
+  created_at: '2026-11-28T01:00:00Z',
+  authenticated_at: '2026-11-28T01:00:00Z',
+  last_seen_at: '2026-11-28T08:00:00Z',
+  expires_at: '2026-12-12T01:00:00Z',
+  locked: false,
+  needs_code: false,
+};
+
+/** ``/api/b/<id>/x`` and ``/ws/b/<id>/x`` as ``/api/x`` and ``/ws/x``, so routes stay short. */
+export function withoutBrainPrefix(url: string): string {
+  return url.replace(/^\/(api|ws)\/b\/[a-z0-9]{8}(?=\/|\?|$)/, '/$1');
+}
+
+/** fetch mock answering by "METHOD path" (or "METHOD path?query", see routeOf); queued answers
+ * first, then the defaults. */
 export function routedFetch(defaults: Record<string, Handler> = {}) {
   const queues = new Map<string, Response[]>();
+  // The display choices this fake server keeps; a PATCH changes only the fields it names.
+  let displaySaved: object = DISPLAY_DEFAULTS;
   const fn = vi.fn<typeof fetch>((input, init) => {
-    const url = String(input);
-    const key = `${init?.method ?? 'GET'} ${url.split('?')[0]}`;
-    const queued = queues.get(key);
-    if (queued && queued.length > 0) return Promise.resolve(queued.shift() as Response);
-    const handler = defaults[key];
-    if (handler) return Promise.resolve(handler(init));
+    const url = withoutBrainPrefix(String(input));
+    const method = init?.method ?? 'GET';
+    const keys = [routeOf(method, url, [...queues.keys(), ...Object.keys(defaults)]), `${method} ${url.split('?')[0]}`];
+    for (const key of keys) {
+      const queued = queues.get(key);
+      if (queued && queued.length > 0) return Promise.resolve(queued.shift() as Response);
+      const handler = defaults[key];
+      if (handler) return Promise.resolve(handler(init));
+    }
+    if (keys[1] === 'GET /api/brains') return Promise.resolve(jsonResponse(200, BRAINS));
+    // Display choices (M9.2): nothing saved yet, and a save is taken as sent.
+    if (keys[1] === 'GET /api/auth/display') return Promise.resolve(jsonResponse(200, displaySaved));
+    if (keys[1] === 'PATCH /api/auth/display') {
+      const sent = JSON.parse(String(init?.body ?? '{}')) as object;
+      displaySaved = { ...displaySaved, ...sent };
+      return Promise.resolve(jsonResponse(200, displaySaved));
+    }
+    // Cài đặt > Tài khoản và bảo mật (M9 PR9): only this device, and an empty log.
+    if (keys[1] === 'GET /api/auth/sessions') return Promise.resolve(jsonResponse(200, { limit: 5, sessions: [THIS_DEVICE] }));
+    if (keys[1] === 'GET /api/auth/security-log') return Promise.resolve(jsonResponse(200, { entries: [], next_before: null }));
+    const key = keys[1];
     return Promise.resolve(jsonResponse(404, { error: { code: 'not_found', message: key } }));
   });
   return {
@@ -35,10 +112,12 @@ export function routedFetch(defaults: Record<string, Handler> = {}) {
 }
 
 export const CHAT_DEFAULTS: Record<string, Handler> = {
-  'GET /api/engines': () =>
+  'GET /api/chat/conversations?archived=true': () => jsonResponse(200, []),
+  'GET /api/models': () =>
     jsonResponse(200, {
       default: 'anthropic',
-      engines: [
+      tools_enabled: true,
+      providers: [
         {
           id: 'anthropic',
           label: 'Anthropic API',
@@ -48,6 +127,8 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
           offline: false,
           configured: true,
           note: null,
+          models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+          effort: true,
         },
         {
           id: 'ollama',
@@ -62,6 +143,7 @@ export const CHAT_DEFAULTS: Record<string, Handler> = {
       ],
     }),
   'GET /api/chat/conversations': () => jsonResponse(200, []),
+  'GET /api/projects': () => jsonResponse(200, []),
 };
 
 export class FakeWebSocket {
@@ -114,3 +196,15 @@ export class FakeWebSocket {
     return ws;
   }
 }
+
+/** A signed-in, unlocked owner session as /api/auth/session returns it. */
+export const SESSION: SessionInfo = {
+  username: 'trung',
+  role: 'owner',
+  csrf_token: 'tok',
+  locked: false,
+  pin_set: false,
+  pin_unlock: false,
+  lock_minutes: 15,
+  quick_unlock_days: 7,
+};

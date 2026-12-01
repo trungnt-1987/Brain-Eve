@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* ---- MCP connections screen (M11, EVE-104): my servers, catalog, add/edit form ------------- */
+.connections-page { display: grid; gap: 18px; }
+.connections-page > section { display: grid; gap: 10px; }
+.conn-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.conn-head p { margin: 0; flex: 1 1 320px; font-size: 0.9rem; }
+.conn-title { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+.conn-sub { margin: 0; font-size: 0.85rem; }
+
+.conn-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.conn-card {
+  display: grid; gap: 8px; align-content: start; min-width: 0; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow);
+}
+.conn-card p { margin: 0; }
+.conn-cat.is-open { grid-column: 1 / -1; border-color: var(--brand); }
+.conn-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.conn-top code { font-size: 0.8rem; }
+.conn-icon { width: 18px; height: 18px; color: var(--brand); flex: none; }
+.conn-where { display: flex; gap: 8px; align-items: baseline; font-size: 0.82rem; min-width: 0; }
+.conn-where code { overflow-wrap: anywhere; color: var(--muted); }
+.conn-kind { flex: none; font-size: 0.72rem; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 6px; color: var(--muted); }
+.conn-desc { font-size: 0.9rem; }
+.conn-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.82rem; color: var(--muted); }
+.conn-chip { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); white-space: nowrap; }
+.conn-key { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); }
+.conn-key svg { width: 14px; height: 14px; }
+.conn-chip-warn { border-color: var(--warn); color: var(--warn); }
+
+.conn-badge { margin-left: auto; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.conn-id { font-size: 0.75rem; color: var(--muted); }
+.conn-rekey { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.conn-rekey label { display: grid; gap: 4px; font-size: 0.85rem; }
+.conn-status { font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.conn-ok { color: var(--ok); }
+.conn-idle, .conn-off { color: var(--muted); }
+.conn-signin { color: var(--warn); }
+.conn-error { color: var(--err); }
+p.conn-error { font-size: 0.82rem; overflow-wrap: anywhere; }
+
+.conn-secrets { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; }
+.conn-secrets li { border: 1px dashed var(--line); border-radius: var(--r-sm); padding: 1px 8px; }
+.conn-set { color: var(--ok); }
+
+.conn-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.conn-actions .btn-primary, .conn-actions .btn-danger { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 0.85rem; }
+.conn-actions svg, .conn-link svg { width: 16px; height: 16px; flex: none; }
+.conn-actions .btn-danger { background: var(--err); color: #fff; }
+.btn-icon {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink);
+}
+.btn-icon:hover:not(:disabled) { border-color: var(--brand); }
+.btn-icon-danger { color: var(--err); }
+.btn-icon-danger:hover:not(:disabled) { border-color: var(--err); background: var(--err-soft); }
+/* Card actions: the main buttons may wrap, the edit/delete icons stay together at the right. */
+.conn-card-actions .btn-soft { min-width: 0; }
+.conn-more { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: -4px; }
+.conn-more-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
+.conn-more-btn:hover:not(:disabled) { color: var(--brand-strong); text-decoration: underline; }
+.conn-more-btn:disabled { opacity: 0.5; cursor: default; }
+.conn-more-btn svg { width: 14px; height: 14px; }
+.conn-icons { display: inline-flex; gap: 8px; margin-left: auto; flex: none; }
+.btn-icon:disabled { opacity: 0.55; cursor: not-allowed; }
+.conn-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--brand-strong); }
+.conn-confirm { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--err); border-radius: var(--r-sm); background: var(--err-soft); }
+.conn-confirm p { font-size: 0.88rem; color: var(--ink); }
+
+.conn-panel { padding: 16px; background: var(--surface); border: 1px solid var(--brand); border-radius: var(--r); box-shadow: var(--shadow); }
+.conn-form { display: grid; gap: 12px; }
+.conn-form textarea, .conn-form input:not([type='checkbox']) { font-family: var(--f-mono); font-size: 0.85rem; }
+.conn-form input.conn-plain { font-family: inherit; font-size: inherit; }
+.conn-form label small { font-size: 0.78rem; }
+.conn-row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.conn-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink); }
+.conn-warn { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--warn); background: var(--warn-soft); font-size: 0.85rem; color: var(--ink); }
+:root[data-theme='dark'] .conn-actions .btn-danger { color: #1a0705; }
+
+/* Touch targets (PR10, P5) */
+@media (pointer: coarse) {
+  .conn-link { min-height: 44px; margin-block: -12px; }
+}

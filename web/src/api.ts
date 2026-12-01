@@ -2,11 +2,54 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
+import { reportFailure, reportResponse } from './pwa/connection';
 
 export interface SessionInfo {
   username: string;
   role: string;
   csrf_token: string;
+  /** The server locked this session; only unlock, lock and sign-out work until it opens. */
+  locked: boolean;
+  /** A PIN is set for this account (one PIN for every device). */
+  pin_set: boolean;
+  /** The PIN can open this session now (set, and quick unlock is on). */
+  pin_unlock: boolean;
+  /** Minutes without use before the session locks. */
+  lock_minutes: number;
+  /** Days after a full sign-in during which the PIN works; 0 = PIN unlock is off. */
+  quick_unlock_days: number;
+}
+
+/** What the server said about the session on some request: it locked, or it is gone. */
+export type AuthEvent = 'locked' | 'ended';
+type AuthListener = (event: AuthEvent) => void;
+const authListeners = new Set<AuthListener>();
+
+/** Hear when any API call finds the session locked (423) or ended (401). */
+export function onAuthEvent(listener: AuthListener): () => void {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function notifyAuth(event: AuthEvent): void {
+  for (const listener of authListeners) listener(event);
+}
+
+// Answers from these paths are about the form being filled in, not about the session.
+const AUTH_FORM_PATHS = ['/api/auth/login', '/api/auth/unlock', '/api/auth/session'];
+
+let lastActivitySent = 0;
+
+/** When a request the owner caused last reached the server (it counts as activity). */
+export function lastActivity(): number {
+  return lastActivitySent;
+}
+
+export interface RequestOptions {
+  /** Not caused by the owner (polls, reconnects): does not keep the session from locking. */
+  background?: boolean;
+  /** The page is closing: let the browser finish the request after it (no body over 64 KB). */
+  keepalive?: boolean;
 }
 
 export class ApiError extends Error {
@@ -33,38 +76,115 @@ export class ApiError extends Error {
 
 let csrfToken: string | null = null;
 
+// -- which Brain (EVE-092, ADR 0012) ---------------------------------------------------------
+// Every Brain has its own data; the server takes the Brain from the URL: /api/b/<id>/...,
+// /ws/b/<id>/... The page sets the Brain once at start (it comes from the page URL), and
+// request() adds it, so callers keep writing "/api/chat/...".
+
+/** API groups that belong to the whole server, never to one Brain (same list as the server). */
+const CORE_API = ['/api/auth', '/api/brains', '/api/models', '/api/push', '/api/health', '/api/system', '/api/backup'];
+const BRAIN_ID = /^[a-z0-9]{8}$/;
+let brainId: string | null = null;
+
+export function setBrain(id: string | null): void {
+  if (id !== null && !BRAIN_ID.test(id)) throw new Error('invalid Brain id');
+  brainId = id;
+}
+
+export function currentBrain(): string | null {
+  return brainId;
+}
+
+function underPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`);
+}
+
+/** ``path`` with the current Brain in it, for API, WebSocket and event-stream URLs. */
+export function brainPath(path: string): string {
+  if (brainId === null) return path;
+  for (const root of ['/api', '/ws']) {
+    if (!underPrefix(path, root)) continue;
+    if (root === '/api' && CORE_API.some((p) => underPrefix(path, p))) return path;
+    const rest = path.slice(root.length);
+    if (rest.startsWith('/b/')) return path;
+    return `${root}/b/${brainId}${rest}`;
+  }
+  return path;
+}
+
 export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** The ApiError for a refused answer; tells the shell when the session locked or ended. */
+async function toApiError(response: Response, path: string): Promise<ApiError> {
+  let code = 'http_error';
+  let message = response.statusText;
+  let details: Record<string, unknown> = {};
+  try {
+    const data = (await response.json()) as {
+      error?: { code?: string; message?: string; details?: Record<string, unknown> };
+    };
+    code = data.error?.code ?? code;
+    message = data.error?.message ?? message;
+    details = data.error?.details ?? details;
+  } catch {
+    // body was not JSON (for example a proxy refusing a large body); keep the defaults
+  }
+  const retry = response.headers.get('Retry-After');
+  const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
+  if (response.status === 423) notifyAuth('locked');
+  else if (response.status === 401 && code === 'unauthenticated' && !formPath) notifyAuth('ended');
+  return new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
+}
+
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
-  const response = await fetch(path, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let code = 'http_error';
-    let message = response.statusText;
-    let details: Record<string, unknown> = {};
-    try {
-      const data = (await response.json()) as {
-        error?: { code?: string; message?: string; details?: Record<string, unknown> };
-      };
-      code = data.error?.code ?? code;
-      message = data.error?.message ?? message;
-      details = data.error?.details ?? details;
-    } catch {
-      // body was not JSON; keep the defaults
-    }
-    const retry = response.headers.get('Retry-After');
-    throw new ApiError(response.status, code, message, retry ? Number(retry) : null, details);
+  if (options.background) headers['X-Eve-Background'] = '1';
+  else lastActivitySent = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(options.keepalive ? { keepalive: true } : {}),
+    });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
   }
+  reportResponse(response);
+  if (!response.ok) throw await toApiError(response, path);
   if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** Send raw bytes (a piece of a file) as the request body; the answer is JSON. */
+export async function requestBytes<T>(method: string, path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/octet-stream',
+  };
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  lastActivitySent = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), { method, headers, credentials: 'same-origin', body, signal });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
+  }
+  reportResponse(response);
+  if (!response.ok) throw await toApiError(response, path);
   return (await response.json()) as T;
 }
 
@@ -85,6 +205,101 @@ export async function login(username: string, password: string, totp: string): P
   return info;
 }
 
+function keep(info: SessionInfo): SessionInfo {
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** Lock this session now (the Khoá button, or the idle timer). */
+export function lockSession(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/lock');
+}
+
+export async function unlockWithPin(pin: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { pin }));
+}
+
+export async function unlockWithPassword(password: string, totp: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password, totp }));
+}
+
+/** Tell the server the owner is using the page, when no other request did lately. */
+export function reportActivity(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/activity');
+}
+
+export function setPin(pin: string, totp: string): Promise<void> {
+  return request<undefined>('PUT', '/api/auth/pin', { pin, totp });
+}
+
+export function removePin(totp: string): Promise<void> {
+  return request<undefined>('POST', '/api/auth/pin/remove', { totp });
+}
+
+export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
+}
+
+// -- screen layout (M9 PR3), one for every device -----------------------------------------
+
+export interface SavedCard {
+  id: string;
+  span: number;
+  hidden: boolean;
+  /** Height in square cells (version 2); missing or null: as tall as the content (M9.2). */
+  rows?: number | null;
+}
+
+/** Parts above the Overview cards the owner can switch off (M9.2). */
+export interface SavedParts {
+  greeting: boolean;
+  ask: boolean;
+}
+
+export interface UiLayout {
+  /** 1: spans in twelfths; 2: spans in 24ths on square cells (M9.2). */
+  version: 1 | 2;
+  overview: SavedCard[] | null;
+  overview_parts?: SavedParts | null;
+}
+
+export function getLayout(): Promise<UiLayout> {
+  return request<UiLayout>('GET', '/api/auth/layout');
+}
+
+export function saveLayout(overview: SavedCard[], parts?: SavedParts): Promise<UiLayout> {
+  return request<UiLayout>('PUT', '/api/auth/layout', { version: 2, overview, overview_parts: parts ?? null });
+}
+
+// -- display choices (M9.2), one for every device ---------------------------------------------
+
+export type DateFormat = 'dmy' | 'ymd' | 'mdy' | 'dmy_dot';
+export type Palette = 'eve' | 'forest' | 'amber' | 'violet' | 'ocean' | 'dusk';
+
+/** What the server keeps; ``null`` means "the default". */
+export interface DisplayPrefs {
+  version: 1;
+  language: 'vi' | 'en' | null;
+  date_format: DateFormat | null;
+  hour12: boolean | null;
+  timezone: string | null;
+  palette: Palette | null;
+}
+
+export interface DisplayResponse extends DisplayPrefs {
+  /** EVE_TIMEZONE, used while no time zone is chosen. */
+  server_timezone: string;
+}
+
+export function getDisplay(): Promise<DisplayResponse> {
+  return request<DisplayResponse>('GET', '/api/auth/display', undefined, { background: true });
+}
+
+/** Change only the fields named; the server keeps the rest (null resets one field). */
+export function saveDisplay(change: Partial<Omit<DisplayPrefs, 'version'>>): Promise<DisplayResponse> {
+  return request<DisplayResponse>('PATCH', '/api/auth/display', change);
+}
+
 export async function logout(): Promise<void> {
   try {
     await request<undefined>('POST', '/api/auth/logout');
@@ -93,9 +308,9 @@ export async function logout(): Promise<void> {
   }
 }
 
-// ---- Engines and chat (M2) ------------------------------------------------------------
+// ---- Providers and chat (M2) ------------------------------------------------------------
 
-export interface EngineInfo {
+export interface ProviderInfo {
   id: string;
   label: string;
   default_model: string;
@@ -104,33 +319,93 @@ export interface EngineInfo {
   offline: boolean;
   configured: boolean;
   note: string | null;
+  /** Models for the model menu, fastest first (M9 PR4); always holds the default. */
+  models?: string[];
+  /** Whether the provider takes a thinking level from the Effort slider (M9 PR4). */
+  effort?: boolean;
+  /** ``api``, ``plan``, ``local`` or ``gateway``, as on the Models page (EVE-100). */
+  kind?: string;
+  /** Effort set on the card on the Models page; null: the provider's own (round 14 C3). */
+  card_effort?: string | null;
+  /** A local card that did not answer; Eve tries it again until it does (table (a) B2). */
+  down?: boolean;
 }
 
-export interface EngineList {
+export interface ProviderList {
+  /** MAIN: the first card of the order of use. */
   default: string;
-  engines: EngineInfo[];
+  providers: ProviderInfo[];
+  /** Connected cards, MAIN first, then the fallbacks (EVE-100). */
+  order?: string[];
+  /** Whether Eve may call tools in a chat at all (server switch, off since 26/11). */
+  tools_enabled?: boolean;
+}
+
+/** Why another card answered (EVE-100): the chat's card is out of quota, resting, not
+ * connected, or its key failed. */
+export interface Reroute {
+  from: string;
+  to: string;
+  model: string | null;
+  reason: string;
 }
 
 export interface Conversation {
   id: string;
   title: string;
-  engine: string;
+  /** The chat's own card; null: the chat follows the order of the Models page. */
+  provider: string | null;
   model: string | null;
   has_summary: boolean;
+  /** The project the chat belongs to (EVE-095), or null. */
+  project_id?: string | null;
+  /** Pinned chats stay at the top of the list (M9 PR4). */
+  pinned?: boolean;
+  /** Archived chats leave the list but keep their messages (M9 PR4). */
+  archived?: boolean;
+  /** An answer came in that the owner has not had on screen yet (M9 PR4). */
+  unread?: boolean;
+  /** The local card the chat left after it failed: the way back is offered once it answers
+   * again (table (a) B2). */
+  left_local?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** A Second Brain note the answer was given (memory or skill); never the note's text. */
+export interface ContextNote {
+  /** ``note``: the note the owner attached to the question ("Hỏi Eve về ghi chú này"). */
+  kind: 'note' | 'memory' | 'skill';
+  path: string;
+  title: string;
+  learned?: boolean;
 }
 
 export interface ChatMessage {
   id: number;
   role: 'user' | 'assistant';
   content: string;
-  engine: string | null;
+  provider: string | null;
   model: string | null;
   input_tokens: number;
   output_tokens: number;
   tokens_estimated: boolean;
   status: 'complete' | 'cancelled' | 'error';
+  /** Project chats: the documents used and memories saved; failed answers: the error code. */
+  meta?: {
+    sources?: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
+    memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
+    /** Failed answers: the error code, e.g. "provider_unavailable". */
+    error?: string;
+    /** Second Brain notes the answer was given (M9 PR4). */
+    context?: ContextNote[];
+    /** Tools the answer used: names and outcomes only (M9 PR4). */
+    tools?: { name: string; status: string }[];
+    /** Another card answered than the chat's first one, and why (EVE-100). */
+    reroute?: Reroute[];
+    /** Failed answers on a local card: that card, so the chat asks to go to the cloud (B2). */
+    local?: string;
+  } | null;
   created_at: string;
 }
 
@@ -141,26 +416,57 @@ export interface SearchHit {
   role: string;
   snippet: { text: string; match: boolean }[];
   created_at: string;
+  project_id?: string | null;
 }
 
-export function listEngines(): Promise<EngineList> {
-  return request<EngineList>('GET', '/api/engines');
+export function listProviders(): Promise<ProviderList> {
+  return request<ProviderList>('GET', '/api/models');
 }
 
-export function listConversations(): Promise<Conversation[]> {
-  return request<Conversation[]>('GET', '/api/chat/conversations');
+/**
+ * The owner's chats: ``all``, ``none`` (outside every project) or one project's (its id).
+ * The chat screen picks one in its project menu (feedback 26/11).
+ */
+/** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
+export function listConversations(scope = 'none', archived = false): Promise<Conversation[]> {
+  const query =
+    scope === 'all'
+      ? '?limit=100'
+      : scope === 'none'
+        ? '?limit=100&outside_projects=true'
+        : `?limit=100&project_id=${encodeURIComponent(scope)}`;
+  return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
 }
 
-export function listMessages(conversationId: string): Promise<ChatMessage[]> {
+export function getConversation(conversationId: string): Promise<Conversation> {
+  return request<Conversation>('GET', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
+}
+
+/** Messages in time order; ``page`` reads up to ``limit`` messages before ``beforeId``. */
+export function listMessages(
+  conversationId: string,
+  page?: { limit: number; beforeId?: number },
+): Promise<ChatMessage[]> {
+  const query = page
+    ? `?limit=${page.limit}${page.beforeId !== undefined ? `&before_id=${page.beforeId}` : ''}`
+    : '';
   return request<ChatMessage[]>(
     'GET',
-    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages${query}`,
   );
 }
 
 export function updateConversation(
   conversationId: string,
-  patch: { title?: string; engine?: string; model?: string },
+  patch: {
+    title?: string;
+    /** '' unpins the chat: it follows the order of the Models page again. */
+    provider?: string;
+    model?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    unread?: boolean;
+  },
 ): Promise<Conversation> {
   return request<Conversation>(
     'PATCH',

@@ -20,7 +20,7 @@ from eve.channels.zalo_personal import ZaloPersonalAdapter, sign_eve
 from eve.core.config import Settings, get_settings
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 SECRET = "s" * 64
 QR = "data:image/png;base64," + "iVBORw0KGgo" * 3
@@ -60,7 +60,13 @@ def enabled(state: AppState) -> tuple[AppState, Sidecar]:
     )
     sidecar = Sidecar()
     state.channels = ChannelService(
-        state.db, state.secrets, state.audit, state.chat, settings, transport=sidecar.transport
+        state.db,
+        state.secrets,
+        state.audit,
+        state.chat,
+        settings,
+        transport=sidecar.transport,
+        accounts=state.core.db,
     )
     state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET)
     return state, sidecar
@@ -88,13 +94,11 @@ def message(msg_id: str, text: str | None, sender: str = "u1") -> dict[str, Any]
     }
 
 
-def test_off_by_default_needs_both_flags(state: AppState) -> None:
+def test_off_by_default_until_the_sidecar_is_enabled(state: AppState) -> None:
     adapter = state.channels.adapter("zalo_personal")
     assert not adapter.available
-    half = state.settings.model_copy(update={"zalo_personal_enabled": True})
-    assert not ZaloPersonalAdapter(state.secrets, half).available
-    both = half.model_copy(update={"zalo_personal_accept_risk": True})
-    assert ZaloPersonalAdapter(state.secrets, both).available
+    on = state.settings.model_copy(update={"zalo_personal_enabled": True})
+    assert ZaloPersonalAdapter(state.secrets, on).available
     with pytest.raises(ValueError, match="zalo_personal_url"):
         Settings(zalo_personal_url="http://user@evil/x")
 
@@ -172,8 +176,8 @@ def test_owner_round_trip_through_sidecar(
     enabled: tuple[AppState, Sidecar], client: TestClient
 ) -> None:
     state, sidecar = enabled
-    engine = FakeEngine(["Dạ ", "anh"])
-    state.chat.registry.override(state.settings.engine_default, lambda: engine)
+    provider = FakeProvider(["Dạ ", "anh"])
+    state.chat.registry.override(state.settings.models_default, lambda: provider)
     state.auth.create_owner("trung", "correct horse battery staple")
     path = state.channels.set_enabled("zalo_personal", True, actor="t").webhook_path
     code = state.channels.start_pairing("zalo_personal", actor="t").code
@@ -222,9 +226,9 @@ def test_cli_login_and_enable_warning(
     sidecar = Sidecar()
     original = ZaloPersonalAdapter.client
 
-    def patched(self: ZaloPersonalAdapter) -> httpx.AsyncClient:
+    def patched(self: ZaloPersonalAdapter, read_timeout: float = 20.0) -> httpx.AsyncClient:
         self._transport = sidecar.transport
-        return original(self)
+        return original(self, read_timeout)
 
     monkeypatch.setattr(ZaloPersonalAdapter, "client", patched)
     assert cli.main(["channel", "login", "zalo_personal"]) == 0

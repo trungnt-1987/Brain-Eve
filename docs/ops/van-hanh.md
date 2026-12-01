@@ -15,7 +15,9 @@
 | Khoá chủ và sao lưu khoá | [security/khoa-chu-va-sao-luu.md](../security/khoa-chu-va-sao-luu.md) |
 | Sao lưu, đẩy ngoài site, khôi phục | [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) |
 | Tự học, đề xuất cải tiến | [tu-hoc.md](tu-hoc.md) |
-| Engines (Claude, OpenAI, Gemini, Ollama) | [engines/huong-dan-engines.md](../engines/huong-dan-engines.md) |
+| Trình cập nhật trên máy chủ, trang Cài đặt > Hệ thống > Cập nhật | [trinh-cap-nhat.md](trinh-cap-nhat.md) |
+| Ký tag phát hành bằng khoá SSH (để dùng nút "Cập nhật ngay") | [ky-tag-phat-hanh.md](ky-tag-phat-hanh.md) |
+| Models (Claude, OpenAI, Gemini, Ollama) | [models/huong-dan-models.md](../models/huong-dan-models.md) |
 | Công cụ, plugin, máy chủ MCP | [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
 | Nhắc hẹn, Kanban, Hộp thư, webhook | [jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) |
 | Kênh Telegram, Zalo, Messenger | [channels/huong-dan-kenh.md](../channels/huong-dan-kenh.md), [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md) |
@@ -28,7 +30,7 @@
 | Hằng ngày (tự động) | Sao lưu | `eve-backup.timer` | `journalctl -u eve-backup --since -1d` không có lỗi |
 | Hằng tuần | Trạng thái container | `docker compose ps` | `eve-server`, `eve-web` đều `healthy` |
 | Hằng tuần | Lỗi trong log | `docker compose logs --since 168h eve-server \| grep '"level": "ERROR"'` | Không có, hoặc đã hiểu nguyên nhân |
-| Hằng tuần | Đăng nhập lạ | `docker compose logs --since 168h eve-server \| grep auth.login` | Chỉ có lần đăng nhập của anh |
+| Hằng tuần | Đăng nhập lạ | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật, Loại "Đăng nhập", 7 ngày, để bật "Chỉ sự kiện quan trọng"; chú ý dòng "Đăng nhập trên thiết bị lạ" (hoặc `docker compose logs --since 168h eve-server \| grep auth.login`); xem cả danh sách Thiết bị đang đăng nhập | Chỉ có lần đăng nhập của anh, không có thiết bị lạ |
 | Hằng tuần | Bản cập nhật phụ thuộc | PR của Dependabot trên GitHub | Đã merge hoặc có lý do hoãn |
 | Hằng tháng (tự động) | Kiểm tra khôi phục | `eve-restore-test.timer` | `OK`; ghi bằng chứng theo [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) mục 6 |
 | Hằng tháng | Cập nhật Ubuntu trên VM | `sudo apt update && sudo apt upgrade` | Khởi động lại nếu có kernel mới |
@@ -41,7 +43,7 @@
 
 | Tín hiệu | Cách lấy | Ghi chú |
 |---|---|---|
-| Sống/chết | `curl -s http://127.0.0.1:8080/api/health` | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
+| Sống/chết | `curl -s http://127.0.0.1:8080/api/health` (nếu `.env` đặt `EVE_WEB_BIND`, thay `127.0.0.1` bằng địa chỉ đó, ví dụ `192.168.116.15`) | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
@@ -52,6 +54,9 @@
 
 | Việc | Lệnh |
 |---|---|
+| Đổi mật khẩu khi còn nhớ mật khẩu cũ | Web: Cài đặt > Tài khoản và bảo mật > Mật khẩu > Đổi mật khẩu (cần mật khẩu hiện tại và mã 2 lớp; mọi thiết bị khác bị đăng xuất) |
+| Xem và đăng xuất thiết bị | Web: Cài đặt > Tài khoản và bảo mật > Thiết bị đang đăng nhập > Đăng xuất > xác nhận (thiết bị đăng nhập sau máy đang dùng cần thêm mã 2 lớp). Mất ứng dụng xác thực: `eve owner reset-totp`. Tối đa 5 thiết bị cùng lúc (`EVE_SESSION_MAX_PER_USER` trong `.env`); đăng nhập máy thứ 6 thì máy đăng nhập lâu nhất tự bị đăng xuất |
+| Xem, tải nhật ký bảo mật (90 ngày) | Web: Cài đặt > Tài khoản và bảo mật > Nhật ký bảo mật (trang hiện tối đa 30 sự kiện mới nhất) > Tải CSV để có đủ. Cũ hơn 90 ngày: bảng `audit_events` trong bản sao lưu |
 | Mở khoá tài khoản | `docker compose run --rm eve-server eve owner unlock <user>` |
 | Đổi mật khẩu (đăng xuất mọi phiên) | `docker compose run --rm eve-server eve owner reset-password <user>` |
 | Cấp lại TOTP (mất điện thoại) | `docker compose run --rm eve-server eve owner reset-totp <user>` |
@@ -63,19 +68,69 @@
 > lưu mới.
 
 ```bash
-docker compose run --rm eve-server eve keys rotate
+docker compose run --rm eve-server eve keys rotate                # khoá chính (lõi: tài khoản, khoá Models)
+docker compose run --rm eve-server eve keys rotate --brain <ID>   # khoá của một Brain; --all: mọi khoá
 docker compose run --rm eve-server eve secret list          # chỉ in tên, không in giá trị
-docker compose run --rm eve-server eve secret set engine.anthropic.api_key   # nhập ẩn
+docker compose run --rm eve-server eve secret set models.anthropic.api_key   # nhập ẩn
 ```
 
 ### 4.3. Kênh nhắn tin
 
 ```bash
-docker compose run --rm eve-server eve channel list
+docker compose run --rm eve-server eve channel list                  # kênh của Brain mặc định
+docker compose run --rm eve-server eve channel list --brain <ID>     # kênh của một Brain khác
 docker compose run --rm eve-server eve channel unpair telegram   # gỡ ngay tài khoản đã ghép
 ```
 
+### 4.4. Bộ não: xoá, xuất, nhập, mở thư mục (M9 PR 2b-2)
+
+Mọi việc dưới đây làm ở **Cài đặt > Hệ thống > Bộ não** (`/settings/brains`).
+
+| Việc | Cách làm | Ghi chú |
+|---|---|---|
+| Xoá một Brain | Nút **Xoá** trên dòng Brain, đọc danh sách những gì sẽ dừng, nhập mã TOTP | Không xoá được Brain mặc định (đặt Brain khác làm mặc định trước). Brain vào **Thùng rác** 30 ngày, không tính vào `EVE_MAX_BRAINS` |
+| Khôi phục | **Thùng rác** > **Khôi phục** (không cần TOTP) | Brain trở lại ở trạng thái **tạm dừng**; từ chối khi đã đủ `EVE_MAX_BRAINS` |
+| Xoá vĩnh viễn ngay | **Thùng rác** > **Xoá vĩnh viễn ngay** + mã TOTP | Xoá `brains/<ID>/` và `keys/brains/<ID>.key`. Máy chủ tự xoá Brain quá 30 ngày (kiểm tra mỗi 6 giờ) |
+| Xuất "Chỉ tri thức" | **Xuất** > **Chỉ tri thức** | Tệp `.zip`: ghi chú (Markdown, ảnh, tài liệu), Eve đã học, Dự án. Không có CSDL, không có secret |
+| Xuất "Toàn bộ" | **Xuất** > **Toàn bộ** + mã TOTP + mật khẩu tệp (ít nhất 12 ký tự) | Tệp `.eve-brain` mã hoá AES-256-GCM, khoá dẫn từ mật khẩu bằng scrypt. Không có secret, token bot, giá trị header MCP. Máy chủ MCP chạy lệnh (stdio) không được xuất. **Quên mật khẩu thì không mở lại được** |
+| Nhập Brain | **Nhập Brain**, chọn tệp `.zip` (của Eve hoặc thư mục Markdown như Obsidian) hoặc `.eve-brain` | Luôn tạo Brain **mới**. Tối đa `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048), tải theo phần 32 MB; mất mạng thì Eve tự gửi lại phần đó, vẫn lỗi thì bấm **Tải tiếp**. Tệp "Toàn bộ" cho nhập lại mật khẩu 5 lần, sau đó phải tải tệp lên lại; CSDL trong tệp phải đúng cấu trúc Eve tạo ra (không trigger, view, bảng hay cột lạ), không thì bị từ chối. Bỏ qua tệp ẩn (`.obsidian`, `.git`), chương trình, script |
+| Mở thư mục | **Mở thư mục**, chọn thư mục con của `EVE_BRAIN_OPEN_ROOTS` | Ghi chú dùng tại chỗ (sửa trong Eve hay Obsidian/Syncthing đều thấy nhau). Xoá Brain này **giữ nguyên** thư mục |
+
+Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, webhook vào
+và kênh nhắn tin; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
+xem xong). Máy chủ MCP chạy lệnh (stdio) không bao giờ được nhập từ tệp. Eve gửi một thông báo vào Hộp thư của Brain đó, liệt kê từng mục kèm liên kết tới
+màn hình để bật lại. Anh xem lại từng mục rồi mới bật.
+
+**Bật "Mở thư mục" trên Docker** (mặc định tắt):
+
+1. Trên VM tạo thư mục và cấp quyền cho người dùng của container (uid 10001):
+   `sudo mkdir -p /srv/ghi-chu && sudo chown -R 10001:10001 /srv/ghi-chu`
+2. Trong `deploy/docker-compose.yml`, bỏ dấu `#` ở dòng `- /srv/ghi-chu:/srv/ghi-chu` của
+   `eve-server`; trong `deploy/.env` thêm `EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu`.
+3. `docker compose up -d eve-server`, rồi kiểm tra: `docker compose exec eve-server ls /srv/ghi-chu`.
+
+> **Lưu ý:** Lịch sử thay đổi (git) của thư mục mở tại chỗ nằm ở `data/brains/<ID>/vault.git/`,
+> không nằm trong thư mục: Eve không tạo, không đọc `.git` có sẵn trong đó (cấu hình git lạ có thể
+> chạy lệnh). Bản sao lưu của Eve có cả ghi chú trong thư mục đó và `vault.git`. Nếu thư mục bị
+> thay bằng liên kết (symlink) hoặc bị chuyển đi, lần khởi động sau Eve đưa Brain đó vào **Thùng
+> rác** (nhật ký `brain.folder_refused`); khôi phục chỉ được khi thư mục về lại đúng chỗ. Brain đang ở Thùng rác không có trong bản sao lưu
+> mới (dữ liệu vẫn nằm trên đĩa tới khi bị xoá vĩnh viễn).
+
+Tệp xuất nằm tạm trong `data/.brain-io/exports/` và tự xoá sau 30 phút; phần tải lên dở dang tự
+xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `brain.purge`,
+`brain.export`, `brain.export_download`, `brain.import_upload`, `brain.import`,
+`brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
+
 ## 5. Cập nhật phiên bản và rollback
+
+Từ M9 PR11a, trang **Cài đặt > Hệ thống > Cập nhật** cho biết đang chạy bản nào, có bản mới không, bản mới
+mang gì và cần lưu ý gì. Trang lấy thông tin từ trình cập nhật chạy trên máy chủ
+([trinh-cap-nhat.md](trinh-cap-nhat.md), ADR 0013).
+
+Từ M9 PR11b, đã cài bước cập nhật (trinh-cap-nhat.md mục 7) thì lên bản bằng nút **Cập nhật ngay**:
+trình cập nhật tự sao lưu, cập nhật, kiểm tra sức khoẻ 3 phút và tự quay lại khi lỗi; nút **Quay lại
+bản trước** dùng được 7 ngày. Cách làm bằng tay ở 5.1 đến 5.3 vẫn dùng được khi chưa cài, và là
+đường lui ở 5.6 khi trình cập nhật không tự quay lại được.
 
 ### 5.1. Trước khi cập nhật
 
@@ -97,11 +152,14 @@ docker compose down                                                     # 1. d�
 sudo tar -C /opt/brain-eve/deploy -czf ~/eve-truoc-cap-nhat-$(date +%F).tgz volumes/data volumes/keys   # 2. sao lưu
 sudo chmod 600 ~/eve-truoc-cap-nhat-*.tgz
 git -C /opt/brain-eve fetch --tags && git -C /opt/brain-eve checkout eve-v0.0.0   # 3. lấy bản mới (tag)
-docker compose build                                                    # 4. build
+EVE_COMMIT=$(git -C /opt/brain-eve rev-parse --short HEAD) docker compose build   # 4. build (mã commit hiện ở Cài đặt > Giới thiệu)
 docker compose up -d                                                    # 5. chạy, tự "eve db upgrade"
-docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra
+docker compose ps && curl -s http://127.0.0.1:8080/api/health           # 6. kiểm tra (chờ eve-web "healthy"; .env có EVE_WEB_BIND thì dùng địa chỉ đó)
 bash /opt/brain-eve/tests/security/eve062-vm-check.sh                   # 7. kiểm thử hồi quy
 ```
+
+Bỏ `EVE_COMMIT=...` ở bước 4 thì Eve vẫn chạy bình thường, chỉ có Cài đặt > Giới thiệu ghi "Không
+rõ" ở dòng mã commit. Ngày build luôn được ghi khi build lại máy chủ.
 
 ### 5.3. Rollback
 
@@ -132,20 +190,191 @@ git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker com
 
 > **Cảnh báo:** hạ migration có thể xoá cột/bảng mà bản mới thêm vào, cùng dữ liệu trong đó.
 > Luôn làm bước sao lưu 5.2.2 trước. Nếu không chắc, dùng cách A.
+>
+> Từ bản sửa migration sau PR4 (26/11/2026), `eve db upgrade`/`downgrade` chạy với khoá ngoại tắt
+> trên SQLite, nên việc dựng lại bảng không còn xoá dây chuyền dữ liệu bảng con. Sau mỗi revision,
+> lệnh kiểm tra `PRAGMA foreign_key_check`. Nếu có dòng trỏ sai mới phát sinh, lệnh báo lỗi và
+> revision đó không được ghi nhận, nên lần khởi động sau lại lỗi đúng chỗ đó (xử lý như đoạn dưới).
+> Image cũ hơn bản này **không** có bảo vệ đó: đừng dùng cách B với image cũ.
+>
+> SQLite không hoàn tác được DDL nếu migration dừng giữa chừng. Nếu máy chủ khởi động lại liên tục
+> sau khi cập nhật, chạy `docker compose stop` ngay, gửi `docker compose logs eve-server`, rồi dùng
+> cách A.
 
 Sau rollback: chạy lại `eve062-vm-check.sh`, ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
 nguyên nhân, cách xử lý).
+
+### 5.4. Lên bản nhiều bộ não: tách dữ liệu một lần (ADR 0012)
+
+Từ bản có M9 PR 2b-1, dữ liệu chia thành `core.db` (tài khoản, phiên, nhật ký, danh sách Brain) và
+một thư mục cho mỗi Brain (`brains/<ID>/brain.db`, ghi chú, khoá riêng `keys/brains/<ID>.key`).
+Lần đầu bản mới khởi động trên dữ liệu cũ (còn `eve.db`), máy chủ **tự tách**: sao lưu `eve.db` và
+thư mục ghi chú (định dạng 1, có kiểm tra bản sao lưu), tạo `core.db` và "Brain chính", rồi mới
+chạy. Việc này nằm trong `eve db upgrade` mà container gọi trước `eve serve` (và trong `eve serve`
+nếu đặt `EVE_AUTO_MIGRATE=false`). Những lần khởi động sau không tách lại.
+
+> **Cảnh báo:** Eve ngừng phục vụ trong lúc tách (vài phút với dữ liệu nhỏ). Máy chủ ghi khoá mới
+> `keys/brains/<ID>.key`; mất khoá này thì không mở được token bot, cấu hình MCP và kết quả công cụ
+> của "Brain chính". Sau khi chép, máy chủ không tự so số dòng hay kiểm tra toàn vẹn (anh chọn bỏ
+> ngày 27/11), nên bước 9 là bước anh tự kiểm tra. Chụp snapshot VM trước khi bắt đầu.
+
+| # | Việc | Lệnh | Kết quả mong đợi |
+|---|---|---|---|
+| 1 | Snapshot VM (VMware: VM > Snapshot > Take Snapshot) | | Snapshot có tên, ví dụ `truoc-tach-brain` |
+| 2 | Dừng máy chủ, giữ nguyên dữ liệu | `docker compose stop eve-server` | `eve-server` ở trạng thái Exited |
+| 3 | Sao lưu thủ công như 5.2 bước 2 | `sudo tar -C /opt/brain-eve/deploy -czf ~/eve-truoc-tach-$(date +%F).tgz volumes/data volumes/keys` | Tệp `.tgz` có trong `~` |
+| 4 | Lấy bản mới và build | `git -C /opt/brain-eve pull` rồi `docker compose build eve-server eve-web` | Build xong, không lỗi |
+| 5 | Chạy bản mới (máy chủ tự tách) | `docker compose up -d` | Sau vài phút `docker compose ps` báo `eve-server` là `Up (healthy)` |
+| 6 | Đọc nhật ký tách | `docker compose logs eve-server \| grep -A30 "eve.db of Eve One"` | Có `split of eve.db: split`, dòng `NEW KEY .../keys/brains/<ID>.key` và `OK` |
+| 7 | Sao lưu khoá mới ra nơi ngoại tuyến cùng `master.key` | `sudo ls -l volumes/keys volumes/keys/brains` | Có `master.key` và `brains/<ID>.key`, quyền `-rw-------` |
+| 8 | Kiểm tra phiên bản và nginx | `docker compose run --rm eve-server eve db current` rồi `docker compose exec eve-web nginx -t` | `core: c0001_core` (hoặc mới hơn), `<ID> Brain chính: 0012_split_core` (hoặc mới hơn); `syntax is ok` |
+| 9 | Đăng nhập web | Mở trang Eve | Địa chỉ có dạng `/b/<ID>/...`, ô "Chọn bộ não" hiện "Brain chính", ghi chú, trò chuyện, dự án và việc nền cũ còn đủ |
+
+Tách lỗi thì `eve-server` thoát mã 78 rồi tự khởi động lại, mỗi lần thử lại từ đầu; `eve.db` và
+thư mục ghi chú vẫn nguyên, bản sao lưu của lần lỗi được xoá. Khi đó chạy
+`docker compose stop eve-server`, đọc dòng `error:` trong `docker compose logs eve-server` (thiếu
+chỗ trống; `eve.db is open in another process`: bản cũ còn chạy ở đâu đó, dừng nó; phiên bản CSDL
+quá cũ: chạy bản cũ một lần để nâng tới `0011_chat_list`), sửa nguyên nhân rồi
+`docker compose up -d`. Nếu nhật ký báo `core.db is in place` thì việc tách đã qua điểm
+chốt; lần khởi động sau chỉ làm nốt phần đổi tên.
+
+`eve.db` cũ được giữ thành `volumes/data/eve.db.truoc-tach`. Máy chủ cũng tạo một bản sao lưu
+định dạng 1 trong thư mục sao lưu (tên in ở dòng `backup` của bước 6). Ba bản này (cùng tệp `.tgz`
+ở bước 3) còn token bot mã hoá bằng khoá chính và không được `eve keys rotate --brain` xoay theo.
+Sau khi dùng ổn vài ngày, anh tự xoá cả ba để không còn bản dữ liệu nằm ngoài quản lý.
+
+Webhook và kênh nhắn tin: URL cũ (`/webhooks/in/...`, `/webhooks/ch/...`) vẫn về "Brain chính", kể
+cả khi anh đổi Brain mặc định. Màn hình hiện URL mới có mã Brain; khi tiện thì cập nhật bên gửi sang
+URL mới. Một bot (cùng token) chỉ được gắn vào một Brain; Zalo cá nhân chỉ bật ở một Brain.
+
+**Rollback** (theo thứ tự ưu tiên):
+
+1. Quay về snapshot VM ở bước 1.
+2. Hoặc khôi phục tệp `.tgz` ở bước 3 như 5.3 cách A, rồi `git checkout` bản cũ và build lại.
+3. Hoặc làm tay: `docker compose down`; trong `volumes/data` xoá `core.db` (và `core.db-wal`,
+   `core.db-shm` nếu có), chuyển `brains/<ID>/vault` về `brain`, xoá `brains/`; xoá
+   `volumes/keys/brains/`; đổi `eve.db.truoc-tach` về `eve.db`; `git checkout` bản cũ, build, chạy.
+   Mọi thay đổi làm sau khi tách sẽ mất. Lưu ý: chưa `git checkout` bản cũ mà đã chạy lại thì máy
+   chủ thấy `eve.db` và tách lại lần nữa.
+
+### 5.5. Eve trên điện thoại: bản mới, khung trang và cách gỡ service worker (M9 PR10)
+
+Từ PR10a, trình duyệt giữ khung trang của Eve (chỉ `index.html` và `/assets/`, không có dữ liệu
+cá nhân) qua service worker `/sw.js`. Việc này chỉ có khi mở Eve bằng HTTPS hoặc localhost. Mở
+qua `http://<IP VM>` thì không có service worker, như trước.
+
+Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
+
+| # | Kiểm tra | Lệnh hoặc cách xem | Kết quả đúng |
+|---|---|---|---|
+| 1 | Mã bản mới | `curl -s http://127.0.0.1:8080/version.json` | `{"build":"<16 ký tự hex>"}`, khác lần trước nếu giao diện đổi |
+| 2 | Manifest đúng loại | `curl -sI http://127.0.0.1:8080/manifest.webmanifest` | `Content-Type: application/manifest+json`, `Cache-Control: no-cache` |
+| 3 | `sw.js` không lưu đệm | `curl -sI http://127.0.0.1:8080/sw.js` | `Cache-Control: no-cache` |
+| 4 | Trang đang mở | Mở lại Eve (F5) hoặc chờ tới 3h sáng | Dải "Eve có bản cập nhật mới · Tải lại". Trang đang mở trong lúc cập nhật thì hiện ngay khi Eve kết nối lại máy chủ |
+
+**Tắt khung trang trên mọi máy** (chỉ khi khung trang gây lỗi không sửa kịp):
+
+1. Thay nội dung `web/public/sw.js` bằng bản chuyển thẳng dưới đây. Bản này giữ thông báo đẩy (đăng ký nhận thông báo của các máy không mất), xoá bộ đệm `eve-` và không xử lý `fetch` nữa, nên mọi trang đi thẳng tới máy chủ. Không dùng `self.registration.unregister()`: lệnh đó xoá luôn đăng ký thông báo đẩy của mọi máy, và trang sẽ đăng ký lại service worker ở lần mở sau.
+
+   ```js
+   // SPDX-License-Identifier: MIT
+   // Copyright 2026 Ngô Thành Trung and Eve One contributors
+   // Eve One service worker, frame switched off: notifications only.
+   self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+   self.addEventListener('activate', (event) => {
+     event.waitUntil((async () => {
+       for (const key of await caches.keys()) if (key.startsWith('eve-')) await caches.delete(key);
+       await self.clients.claim();
+     })());
+   });
+   // Chép nguyên hai phần self.addEventListener('push', …) và ('notificationclick', …) của sw.js hiện tại vào đây.
+   ```
+
+2. Build và chạy lại theo mục 5.2. Mỗi máy nhận bản này ở lần mở Eve kế tiếp (`sw.js` không lưu đệm). Kiểm tra trên một máy: Chrome > F12 > Application > Cache storage không còn `eve-shell-v1`. Trên một máy đơn lẻ có thể xoá tay: Chrome > Cài đặt trang web > Xoá dữ liệu.
+3. Sửa xong lỗi thì phát hành lại `sw.js` đầy đủ.
+
+**Rollback:** revert PR10a. Không có migration, không đổi dữ liệu máy chủ. Máy đã giữ khung trang tự bỏ khung cũ ở lần mở sau, vì trang luôn hỏi máy chủ trước.
+
+### 5.6. Khôi phục sau cập nhật: "Cần xử lý" hoặc "Bị dừng giữa chừng" (M9 PR11b)
+
+Trang ghi **Cần xử lý** (`revert_failed`) khi bản mới lỗi và trình cập nhật cũng không chạy lại được
+bản cũ; **Bị dừng giữa chừng** (`interrupted`) khi máy tắt hay khởi động lại lúc đang cập nhật.
+Trình cập nhật không tự làm gì thêm, và từ chối mọi lần cập nhật hay quay lại mới (`needs_attention`)
+cho tới bước 7 dưới đây. Eve có thể đang không chạy.
+
+> **Cảnh báo:** làm từng bước, gửi kết quả từng bước. Không xoá thư mục nào trong
+> `/var/backups/eve-updater` hay `volumes/.eve-old-*` cho tới khi Eve chạy ổn lại.
+
+**Bước 1. Xem lần chạy đó làm tới đâu** (lịch sử của root có đủ thông tin, trang không hiện đường dẫn):
+
+```bash
+sudo python3 -c "import json; e=next(x for x in json.load(open('/var/lib/eve-updater/history.json')) if x.get('result') in ('revert_failed','interrupted')); print(json.dumps({k: e.get(k) for k in ('id','action','result','error','from','from_ref','to','backup','stopped','touched','data_restored','steps')}, indent=1, ensure_ascii=False))"
+sudo cat /var/lib/eve-updater/needs-attention
+sudo ls -la /opt/brain-eve/deploy/volumes/ /var/backups/eve-updater/
+journalctl -u eve-updater-apply --since "-3h" --no-pager | tail -60
+```
+
+Ghi lại: `from.commit` (bản cũ), `from_ref` (nhánh cũ, có thể trống), `backup` (tên thư mục sao lưu
+của lần chạy), `touched` (bản mới đã chạy trên dữ liệu chưa) và các bước `done`. Trình cập nhật ghi
+những mục này sau từng bước. Nếu `from.commit` hay `backup` trống (máy tắt ngay ở bước đầu), tìm trong
+nhật ký (`journalctl` ở trên, dòng `update <id>: ...`) và thư mục sao lưu mới nhất trong
+`/var/backups/eve-updater`.
+
+**Bước 2. Dừng Eve:** `cd /opt/brain-eve/deploy && sudo docker compose stop eve-server`.
+
+**Bước 3. Đưa mã về bản cũ** (bằng tài khoản của anh, không `sudo`):
+
+```bash
+git -C /opt/brain-eve status --short
+git -C /opt/brain-eve checkout <from.commit>      # hoặc tên nhánh trong from_ref, ví dụ eve
+git -C /opt/brain-eve rev-parse HEAD
+```
+
+**Bước 4. Image của bản cũ.** Nếu còn tag `eve-run-before` thì gắn lại, không phải build:
+
+```bash
+sudo docker image ls | grep -E 'eve-(server|web).*(eve-run-before|eve-rollback)'
+grep -E '^EVE_IMAGE_TAG=' /opt/brain-eve/deploy/.env || echo "EVE_IMAGE_TAG mặc định: local"
+sudo docker image tag eve-server:eve-run-before eve-server:local
+sudo docker image tag eve-web:eve-run-before eve-web:local
+```
+
+Nếu `.env` đặt `EVE_IMAGE_TAG` thì thay `local` ở hai lệnh cuối bằng giá trị đó.
+
+Không còn tag đó thì build lại: `sudo env EVE_COMMIT=$(git -C /opt/brain-eve rev-parse --short HEAD) docker compose build`.
+
+**Bước 5. Dữ liệu.** Chỉ cần nếu `touched` là `true`, hoặc bước `start` của lần chạy đã `done` hoặc
+`failed` (bản mới có thể đã ghi vào dữ liệu). Thư mục hiện tại được **đổi tên giữ lại**, không xoá:
+
+```bash
+cd /opt/brain-eve/deploy
+B=/var/backups/eve-updater/<backup>
+sudo test -f "$B/data.tar.gz" && sudo test -f "$B/keys.tar.gz" && echo "co du ban sao luu"
+for n in data keys; do sudo mv volumes/$n volumes/$n.hong-$(date +%F-%H%M); sudo install -d -m 700 volumes/$n; sudo tar -C volumes/$n --numeric-owner --same-owner -xpzf "$B/$n.tar.gz"; done
+sudo ls -la volumes/data volumes/keys
+```
+
+**Bước 6. Chạy và kiểm tra:** `sudo docker compose up -d --no-build`, rồi `sudo docker compose ps` và
+`curl -s http://<EVE_WEB_BIND>/api/health` (version phải là bản cũ). Đăng nhập thử, xem một cuộc trò
+chuyện cũ.
+
+**Bước 7. Mở lại cập nhật, dọn và ghi lại.** Khi Eve đã chạy ổn bản cũ:
+`sudo rm /var/lib/eve-updater/needs-attention && sudo systemctl start eve-updater-apply.service`
+(trang Cập nhật bật lại nút sau vài giây). Sau vài ngày chạy ổn mới xoá `volumes/*.hong-*`,
+`volumes/.eve-old-*`, `volumes/.eve-restore-*`. Ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
+kết quả của trình cập nhật, cách khôi phục). Lần cập nhật kế tiếp chỉ bấm được sau 5 phút.
 
 ## 6. Xử lý sự cố bảo mật
 
 | Tình huống | Làm ngay | Sau đó |
 |---|---|---|
-| Nghi lộ mật khẩu hoặc TOTP | `eve owner reset-password`, `eve owner reset-totp` (đăng xuất mọi phiên) | Xem log `auth.login` tìm IP lạ; đổi mật khẩu nơi khác nếu dùng chung |
+| Nghi lộ mật khẩu hoặc TOTP | Còn đăng nhập được: Cài đặt > Tài khoản và bảo mật > Đổi mật khẩu (đăng xuất mọi thiết bị khác). Không thì `eve owner reset-password`; lộ TOTP thì `eve owner reset-totp` (đăng xuất mọi phiên) | Nhật ký bảo mật (Loại "Đăng nhập", Kết quả "Bị từ chối") hoặc log `auth.login` tìm IP lạ; tải CSV làm bằng chứng; đổi mật khẩu nơi khác nếu dùng chung |
 | Nghi lộ khoá API / token bot | Thu hồi khoá ở trang nhà cung cấp (Anthropic, BotFather, Zalo, Meta), rồi `eve secret set` khoá mới | Xem audit; ghi sự cố |
 | Người lạ điều khiển Eve qua kênh | `eve channel unpair <kênh>`; tắt kênh trên web | Đổi đường dẫn webhook (nút "Đổi đường dẫn"), ghép lại |
 | Nghi lộ token Cloudflare Tunnel | Xoay token trong Cloudflare Zero Trust, sửa `deploy/cloudflared.env` | `docker compose --profile tunnel up -d` |
 | Nghi lộ `master.key` | Xoay khoá chủ (mục 4.2) **và** thay mọi khoá API/token trong kho (kẻ gian có thể đã giải mã) | Kiểm tra bản sao lưu nào chứa khoá cũ |
-| Tự học ghi ký ức sai/độc | Web: Tự học và cải tiến > Hoàn tác; hoặc `eve brain history` rồi revert | Tắt tạm `EVE_LEARNING_ENABLED=false` nếu lặp lại |
+| Tự học ghi ký ức sai/độc | Web: Tự học > Eve đã nhớ > bấm thẻ > Hoàn tác (hoặc Xoá), hoặc Second Brain > mở ghi chú > Lịch sử > Khôi phục bản này; hoặc `eve brain history` rồi revert | Tự học > Hoạt động > Tạm dừng tự học cho Bộ não đó; tắt hẳn `EVE_LEARNING_ENABLED=false` nếu lặp lại. Hạ migration Brain `0014` làm mất công tắc Tạm dừng: bật lại sau khi nâng |
+| Lỡ dán mật khẩu hay khoá vào ghi chú | Xoá đoạn đó khỏi ghi chú. Xoá ngay trong cùng phiên soạn (10 phút) thì bản có mật khẩu không mở được qua Lịch sử, nhưng vẫn còn trong thư mục git trên máy chủ tới khi git dọn; qua phiên khác thì bản cũ nằm hẳn trong lịch sử git và bản sao lưu | Coi như đã lộ: đổi mật khẩu hay khoá đó. Lịch sử git không bị viết lại để giữ dấu vết kiểm toán |
 | Eve không khởi động | `docker compose logs eve-server`; xem bảng xử lý sự cố trong hướng dẫn triển khai mục 11 | Rollback mục 5.3 nếu do bản mới |
 
 Mọi sự cố bảo mật: ghi lại thời gian, dấu hiệu, việc đã làm vào một tệp mới trong

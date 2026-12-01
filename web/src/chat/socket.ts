@@ -2,18 +2,23 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
+import { brainPath, type ContextNote, notifyAuth, type Reroute } from '../api';
 
 export type ServerEvent =
-  | { type: 'ready'; default_engine: string }
+  | { type: 'ready'; default_provider: string }
   | { type: 'pong' }
   | {
       type: 'start';
       conversation_id: string;
       title: string;
       user_message_id: number;
-      engine: string;
+      /** The chat's own card; null: it follows the order of use. */
+      provider: string | null;
       model: string | null;
+      /** The card that answers first (EVE-100). */
+      answering?: string | null;
     }
+  | ({ type: 'reroute' } & Reroute)
   | { type: 'compacting' }
   | { type: 'delta'; text: string }
   | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
@@ -34,16 +39,31 @@ export type ServerEvent =
       status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled';
       preview: string;
     }
+  | { type: 'context'; items: ContextNote[] }
+  | {
+      type: 'sources';
+      sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
+    }
+  | {
+      type: 'memory_saved';
+      status: 'saved' | 'proposed';
+      id: string;
+      text: string;
+      project_id: string;
+    }
   | {
       type: 'done';
       conversation_id: string;
       message_id: number;
       status: 'complete' | 'cancelled';
       stop_reason: string;
+      /** The card that answered. */
+      provider?: string;
       model: string;
       usage: { input_tokens: number; output_tokens: number; estimated: boolean };
     }
-  | { type: 'error'; code: string; message: string };
+  /** ``local``: the chat's local card did not answer; it is never left by itself (B2). */
+  | { type: 'error'; code: string; message: string; local?: string };
 
 export type ToolLevel = 'readonly' | 'safe' | 'full';
 export type ToolMode = 'off' | ToolLevel;
@@ -53,13 +73,24 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 export interface SendFrame {
   text: string;
   conversation_id?: string;
-  engine?: string;
+  /** The chat's own card; '' makes the chat follow the order of the Models page (EVE-100). */
+  provider?: string;
+  /** Model chosen under the chat box; an empty string goes back to the provider's default. */
+  model?: string;
+  /** Thinking level of the Effort slider; only sent for providers that take one. */
+  effort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'ultra';
   tool_mode?: ToolMode;
+  /** Start the new chat inside this project (ignored when conversation_id is set). */
+  project_id?: string;
+  /** Delete this question of the chat and everything after it first (edit a question). */
+  replace_from?: number;
+  /** Vault path of a Second Brain note attached to this question (M9 PR5, N7). */
+  note?: string;
 }
 
 export function socketUrl(location: Location = window.location): string {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${scheme}//${location.host}/ws/chat`;
+  return `${scheme}//${location.host}${brainPath('/ws/chat')}`;
 }
 
 /** Keeps one connection open and reconnects with backoff (1 s .. 30 s). */
@@ -100,8 +131,11 @@ export class ChatSocket {
     ws.onclose = (close: CloseEvent) => {
       this.ws = null;
       this.onState('closed', close.code);
-      // 1008 = refused (bad origin / CSRF), 4401 = session ended: do not hammer the server.
-      if (this.stopped || close.code === 1008 || close.code === 4401) return;
+      // 1008 = refused (bad origin / CSRF), 4401 = session ended, 4423 = session locked:
+      // do not hammer the server.
+      if (close.code === 4423) notifyAuth('locked');
+      if (close.code === 4401) notifyAuth('ended');
+      if (this.stopped || close.code === 1008 || close.code === 4401 || close.code === 4423) return;
       const delay = Math.min(30_000, 1000 * 2 ** this.retry);
       this.retry += 1;
       this.timer = setTimeout(() => this.connect(), delay);

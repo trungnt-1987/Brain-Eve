@@ -30,6 +30,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
@@ -39,7 +40,7 @@ from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.mcp.models import McpServer
+from eve.mcp.models import McpServer, ToolSetting
 from eve.mcp.types import Level, Tool, ToolContext, ToolError, safe_name
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
@@ -47,7 +48,9 @@ from eve.security.vault import Vault
 
 logger = logging.getLogger("eve.mcp.external")
 
-SERVER_ID = r"^[a-z][a-z0-9_]{0,23}$"
+# Lowercase words joined by single "_" (no "__", no trailing "_"), so the tool-name prefix
+# ``m__<id>__`` of one server is never the start of another server's (review EVE-104).
+SERVER_ID = r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"  # plus max_length=24 where used
 OAUTH_WAIT_SECONDS = 600.0
 CONNECT_TIMEOUT = 60.0
 
@@ -56,6 +59,13 @@ class McpServerError(EveError):
     """External MCP server problem (shown to the owner)."""
 
     code = "mcp_server_error"
+
+
+class ServerDisabledError(McpServerError):
+    """The server was disconnected; Eve does not open it until the owner connects it again."""
+
+    status_code = 409
+    code = "server_disabled"
 
 
 class McpAuthRequiredError(McpServerError):
@@ -91,7 +101,7 @@ class ServerInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=SERVER_ID)
+    id: str = Field(pattern=SERVER_ID, max_length=24)
     name: str = Field(min_length=1, max_length=100)
     transport: Literal["stdio", "http"]
     enabled: bool = True
@@ -348,6 +358,8 @@ class ExternalServers:
         with self._db.session() as session:
             if session.get(McpServer, data.id) is not None:
                 raise ConflictError(f"MCP server {data.id!r} already exists")
+            # Settings left by an older server with this id must not apply to this one.
+            self._forget_tool_settings(session, data.id)
             session.add(
                 McpServer(
                     id=data.id,
@@ -369,8 +381,14 @@ class ExternalServers:
         self._load()
         return self.view(data.id)
 
-    async def update(self, data: ServerInput, *, actor: str | None = None) -> ServerView:
-        """Replace a server definition and reconnect on next use."""
+    async def update(
+        self, data: ServerInput, *, actor: str | None = None, moved: bool = False
+    ) -> ServerView:
+        """Replace a server definition and reconnect on next use.
+
+        ``moved``: the server now lives somewhere else (new URL origin or command). Its OAuth
+        sign-in and the owner's per-tool settings belonged to the old one and are dropped.
+        """
         self._validate(data)
         with self._db.session() as session:
             row = session.get(McpServer, data.id)
@@ -383,10 +401,74 @@ class ExternalServers:
             row.default_level = data.default_level.value
             row.trust_annotations = data.trust_annotations
             row.updated_at = utcnow()
+            if moved:
+                self._forget_tool_settings(session, data.id)
         await self._drop(data.id)
-        self._audit.record("mcp.server_update", "success", actor=actor, target=data.id)
+        if moved:
+            self._tools.pop(data.id, None)
+            await asyncio.to_thread(SecretTokenStorage(self._secrets, data.id).clear)
+        self._audit.record(
+            "mcp.server_update", "success", actor=actor, target=data.id, details={"moved": moved}
+        )
         self._load()
         return self.view(data.id)
+
+    async def disconnect(self, server_id: str, *, actor: str | None = None) -> ServerView:
+        """Stop using a server without forgetting it (M11, "Ngắt kết nối").
+
+        The server is switched off, its live connection closed and its OAuth sign-in dropped, so
+        nothing keeps a session open on the remote side. Header and env values stay: connecting
+        again does not need them typed in once more.
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            row.enabled = False
+            row.updated_at = utcnow()
+        await self._drop(server_id)
+        self._tools.pop(server_id, None)
+        self._errors.pop(server_id, None)
+        await asyncio.to_thread(SecretTokenStorage(self._secrets, server_id).clear)
+        self._audit.record("mcp.server_disconnect", "success", actor=actor, target=server_id)
+        self._load()
+        return self.view(server_id)
+
+    def snapshot(self, server_id: str) -> tuple[ServerView, datetime]:
+        """The server as stored now, with the time of its last change.
+
+        ``connect`` only switches the server on if nothing changed since, so the TOTP decision
+        made from this snapshot cannot be raced by an edit in between (review F1).
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            stamp = row.updated_at
+        return self.view(server_id), stamp
+
+    async def connect(
+        self, server_id: str, *, seen: datetime, actor: str | None = None
+    ) -> ServerView:
+        """Switch a disconnected server back on and read its tools (best effort).
+
+        ``seen`` is the ``updated_at`` the caller decided on; if the server changed since, the
+        request is refused (409) and the owner decides again. A failure to reach the server is
+        shown on the card (``last_error``); the server stays switched on.
+        """
+        with self._db.session() as session:
+            row = session.get(McpServer, server_id)
+            if row is None:
+                raise NotFoundError(f"MCP server {server_id!r} not found")
+            if row.updated_at != seen:
+                raise ConflictError("the server changed meanwhile; try again")
+            row.enabled = True
+            row.updated_at = utcnow()
+        self._audit.record("mcp.server_connect", "success", actor=actor, target=server_id)
+        self._load()
+        with contextlib.suppress(McpServerError):
+            await self.refresh(server_id, actor=actor)
+        return self.view(server_id)
 
     async def delete(self, server_id: str, *, actor: str | None = None) -> None:
         """Remove a server, its connection and its OAuth tokens."""
@@ -395,12 +477,25 @@ class ExternalServers:
             if row is None:
                 raise NotFoundError(f"MCP server {server_id!r} not found")
             session.delete(row)
+            self._forget_tool_settings(session, server_id)
         await self._drop(server_id)
         self._tools.pop(server_id, None)
         self._errors.pop(server_id, None)
         await asyncio.to_thread(SecretTokenStorage(self._secrets, server_id).clear)
         self._audit.record("mcp.server_delete", "success", actor=actor, target=server_id)
         self._load()
+
+    @staticmethod
+    def _forget_tool_settings(session: Any, server_id: str) -> None:
+        """Drop per-tool levels set for this server's tools (review EVE-103, F3).
+
+        Settings are keyed by tool name. Without this, a later server reusing the id (or this one
+        after it moved) would inherit levels the owner chose for different tools.
+        """
+        prefix = safe_name("m", server_id) + "__"
+        for setting in session.scalars(select(ToolSetting)):
+            if setting.name.startswith(prefix):
+                session.delete(setting)
 
     def stored_config(self, server_id: str) -> ServerConfig:
         """Full decrypted config (server side only, never returned by the API)."""
@@ -505,6 +600,9 @@ class ExternalServers:
     ) -> Any:
         conn = self._connections.get(server_id)
         if conn is None or not conn.alive:
+            entry = self._rows.get(server_id)
+            if entry is None or not entry[1]:
+                raise ServerDisabledError("the server is disconnected")
             conn = self._open(server_id)
             self._connections[server_id] = conn
         try:
@@ -517,8 +615,10 @@ class ExternalServers:
         return result
 
     async def refresh(self, server_id: str, *, actor: str | None = None) -> ServerView:
-        """Connect and read the tool list."""
-        self._config(server_id)
+        """Connect and read the tool list. A disconnected server stays closed (review F2)."""
+        row, _ = self._config(server_id)
+        if not row.enabled:
+            raise ServerDisabledError("the server is disconnected; connect it again first")
         try:
             listing = await self._request(server_id, _list_all_tools, self.timeout)
         except McpAuthRequiredError:
@@ -589,6 +689,11 @@ class ExternalServers:
                 self._errors.get(server_id) or "server did not ask for authorization"
             )
         raise McpServerError("authorization server did not answer in time")
+
+    def waiting_for(self, state: str) -> bool:
+        """Whether a sign-in started here waits for this ``state`` (the callback URL is shared
+        by every Brain, so the route asks each Brain in turn; ADR 0012)."""
+        return bool(state) and not state.startswith("start:") and state in self._pending
 
     def complete_oauth(self, state: str, code: str, iss: str | None) -> str:
         """Deliver the callback to the waiting flow. Returns the server id."""

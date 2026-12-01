@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from eve.chat.service import ContextUsed
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
@@ -74,17 +75,96 @@ def test_note_lifecycle(client: TestClient, owner_secret: str, state: AppState) 
         client.put("/api/brain/notes/x.txt", json={"body": "x"}, headers=headers).status_code == 400
     )
 
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         actions = {e.action for e in session.query(AuditEvent).all()}
     assert {"brain.note.write", "brain.note.delete", "brain.revert"} <= actions
+
+
+def test_editor_session_history_and_restore(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    """Round 9 N1 and N4: autosaves become one history entry; an old version can be read
+    and restored as a new save."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    url = "/api/brain/notes/notes/s.md"
+    first = client.put(url, json={"body": "bản 1", "frontmatter": {"tags": ["a"]}}, headers=headers)
+    old_sha = first.json()["commit"]
+    base = first.json()["note"]["content_hash"]
+    writes = []
+    for text in ("bản 2", "bản 3"):
+        saved = client.put(
+            url, json={"body": text, "base_hash": base, "session": True}, headers=headers
+        ).json()
+        base = saved["note"]["content_hash"]
+        writes.append(saved["merged"])
+    assert writes == [False, True]
+    history = client.get("/api/brain/history", params={"path": "notes/s.md"}).json()
+    assert [h["message"] for h in history] == [
+        "eve: edit notes/s.md (trung)",
+        "eve: save notes/s.md (trung)",
+    ]
+
+    old = client.get("/api/brain/history/version", params={"path": "notes/s.md", "sha": old_sha})
+    assert old.status_code == 200
+    assert old.json()["body"].strip() == "bản 1"
+    assert old.json()["frontmatter"] == {"tags": ["a"]}
+    for bad in ({"path": "notes/s.md", "sha": "--help"}, {"path": "../x.md", "sha": old_sha}):
+        assert client.get("/api/brain/history/version", params=bad).status_code in {400, 422}
+    missing = client.get(
+        "/api/brain/history/version", params={"path": "notes/x.md", "sha": old_sha}
+    )
+    assert missing.status_code == 404
+
+    restored = client.put(
+        url,
+        json={"body": old.json()["body"], "frontmatter": old.json()["frontmatter"],
+              "base_hash": base, "session": True, "restored_from": old_sha},
+        headers=headers,
+    )  # fmt: skip
+    assert restored.status_code == 200
+    assert restored.json()["merged"] is False
+    history = client.get("/api/brain/history", params={"path": "notes/s.md"}).json()
+    assert history[0]["message"] == f"eve: restore notes/s.md from {old_sha[:7]} (trung)"
+    with state.core.db.session() as session:
+        rows = session.query(AuditEvent).filter(AuditEvent.action == "brain.note.write").all()
+        mine = [r for r in rows if r.target == "notes/s.md"]
+        # Every write is audited, the one folded into the session's commit too.
+        assert len(mine) == 4
+        assert [bool((r.details or {}).get("merged")) for r in mine].count(True) == 1
+
+    # A restore names a version of this note that is in its history.
+    fake_sha = "0" * 40
+    bad_restore = client.put(
+        url,
+        json={"body": "x", "base_hash": restored.json()["note"]["content_hash"],
+              "restored_from": fake_sha},
+        headers=headers,
+    )  # fmt: skip
+    assert bad_restore.status_code == 404
+
+    # "Ghi chú mới" never replaces a note that exists already.
+    taken = client.put(url, json={"body": "", "create": True}, headers=headers)
+    assert taken.status_code == 409
+    fresh = client.put("/api/brain/notes/notes/moi.md", json={"body": "", "create": True},
+                       headers=headers)  # fmt: skip
+    assert fresh.status_code == 200
 
 
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None
-    assert hook("anything") == ""
+    empty = hook("anything")
+    assert isinstance(empty, ContextUsed)
+    assert empty.text == ""
+    assert empty.items == []
     state.brain.init()
     state.brain.write("memory/me.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
-    block = hook("xin chào")
-    assert block.startswith("\n\n## Ký ức (memory)")
-    assert "Gọi chủ là anh." in block
+    used = hook("xin chào")
+    assert isinstance(used, ContextUsed)
+    assert used.text.startswith("\n\n## Ký ức (memory)")
+    assert "Gọi chủ là anh." in used.text
+    # The chat learns which notes were used, never their text.
+    assert [(i["kind"], i["path"], i["learned"]) for i in used.items] == [
+        ("memory", "memory/me.md", False)
+    ]
+    assert set(used.items[0]) == {"kind", "path", "title", "learned"}

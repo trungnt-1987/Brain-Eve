@@ -19,10 +19,10 @@ from eve.jobs.service import (
     JobNameRequiredError,
     JobTextLengthError,
     TooManyJobsError,
-    UnknownEngineError,
+    UnknownProviderError,
 )
 from eve.state import AppState
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 TZ = "Asia/Ho_Chi_Minh"
 
@@ -50,8 +50,8 @@ def test_validation(state: AppState) -> None:
     assert exc_info.value.details == {"max": MAX_PAYLOAD}
     with pytest.raises(JobTextLengthError):
         jobs.create("a", cron(), JobAction.REMIND, "   ")
-    with pytest.raises(UnknownEngineError):
-        jobs.create("a", cron(), JobAction.PROMPT, "x", engine="nope")
+    with pytest.raises(UnknownProviderError):
+        jobs.create("a", cron(), JobAction.PROMPT, "x", provider="nope")
     with pytest.raises(NotFoundError):
         jobs.get("missing")
 
@@ -62,7 +62,7 @@ def test_validation(state: AppState) -> None:
         (JobNameRequiredError, "job_name_required"),
         (JobTextLengthError, "job_text_length"),
         (TooManyJobsError, "too_many_jobs"),
-        (UnknownEngineError, "unknown_engine"),
+        (UnknownProviderError, "unknown_provider"),
     ],
 )
 def test_reasons_have_stable_codes(error: type[InvalidJobError], code: str) -> None:
@@ -93,23 +93,23 @@ def test_reminder_lands_in_inbox_and_notifies(state: AppState) -> None:
     assert seen[0].id == item.id
 
 
-def test_prompt_uses_engine_without_tools(state: AppState) -> None:
-    engine = FakeEngine(chunks=("Tóm ", "tắt"))
-    state.chat.registry.override("fake", lambda: engine)
+def test_prompt_uses_provider_without_tools(state: AppState) -> None:
+    provider = FakeProvider(chunks=("Tóm ", "tắt"))
+    state.chat.registry.override("fake", lambda: provider)
     view = state.jobs.jobs.create(
-        "Bản tin", cron(), JobAction.PROMPT, "Tóm tắt việc hôm nay", engine="fake"
+        "Bản tin", cron(), JobAction.PROMPT, "Tóm tắt việc hôm nay", provider="fake"
     )
     asyncio.run(state.jobs.jobs.run_job(view.id))
     [item] = state.jobs.inbox.items()
     assert (item.kind, item.body) == ("job", "Tóm tắt")
-    [request] = engine.requests
+    [request] = provider.requests
     assert request.tools == ()
     assert request.messages[0].content == "Tóm tắt việc hôm nay"
 
 
 def test_failed_prompt_records_error(state: AppState) -> None:
-    state.chat.registry.override("fake", lambda: FakeEngine(fail=True))
-    view = state.jobs.jobs.create("Lỗi", cron(), JobAction.PROMPT, "x", engine="fake")
+    state.chat.registry.override("fake", lambda: FakeProvider(fail=True))
+    view = state.jobs.jobs.create("Lỗi", cron(), JobAction.PROMPT, "x", provider="fake")
     after = asyncio.run(state.jobs.jobs.run_job(view.id))
     assert after.last_status == "error"
     assert after.last_error
@@ -176,9 +176,12 @@ def test_scheduler_fires_due_job(state: AppState) -> None:
 
     async def scenario() -> None:
         await state.jobs.start()
-        for _ in range(50):
+        # The reminder reaches the inbox before the run is closed and the one-off job is
+        # switched off. Wait for both: shutting down in between cancels the run, which a
+        # slow CI runner hit (eve-dev run 133).
+        for _ in range(100):
             await asyncio.sleep(0.05)
-            if state.jobs.inbox.unread_count():
+            if state.jobs.inbox.unread_count() and not jobs.get(view.id).enabled:
                 break
         state.jobs.shutdown()
 

@@ -28,6 +28,16 @@ class User(Base):
     lockouts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(default=None)
     last_login_at: Mapped[datetime | None] = mapped_column(default=None)
+    pin_hash: Mapped[str | None] = mapped_column(Text, default=None)
+    pin_failed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lock_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: Screen layout as JSON (M9 PR3), checked by ``eve.auth.layout`` on the way in.
+    ui_layout: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Display choices as JSON (M9.2), checked by ``eve.auth.display`` on the way in.
+    ui_prefs: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Where each kind of notice goes and how long old ones stay, as JSON (M9 PR8), checked
+    #: by ``eve.core.notify`` on the way in.
+    notify_prefs: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -47,6 +57,10 @@ class AuthSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
     revoked_at: Mapped[datetime | None] = mapped_column(default=None)
+    locked_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: Last sign-in with password and TOTP; the PIN window counts from here.
+    authenticated_at: Mapped[datetime | None] = mapped_column(default=None)
+    pin_failed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     csrf_token: Mapped[str] = mapped_column(String(64))
     ip: Mapped[str | None] = mapped_column(String(64), default=None)
     user_agent: Mapped[str | None] = mapped_column(String(256), default=None)

@@ -1,0 +1,674 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../i18n';
+import { setBrain, setCsrfToken } from '../api';
+import { type BrainInfo } from '../brains/api';
+import { BrainsValueProvider } from '../brains/BrainsContext';
+import i18n from '../i18n';
+import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
+import { channel } from '../overview/fixtures';
+import { setTheme } from '../ui/theme';
+import { AppShell } from './AppShell';
+
+const CARD = {
+  id: 'k1',
+  title: 'Cấu hình VLAN',
+  description: '',
+  column: 'backlog',
+  position: 0,
+  priority: 'high',
+  labels: ['mạng'],
+  due_at: null,
+  source: 'web',
+  version: 1,
+  completed_at: null,
+  created_at: '2026-11-18T00:00:00Z',
+  updated_at: '2026-11-18T00:00:00Z',
+};
+
+const ITEM = {
+  id: 7,
+  kind: 'webhook',
+  level: 'info',
+  category: 'webhook',
+  title: '[Grafana] CPU cao',
+  body: '{"value": 97}',
+  source_ref: 'webhook:abc',
+  untrusted: true,
+  read: false,
+  archived: false,
+  created_at: '2026-11-18T01:00:00Z',
+};
+
+const JOB = {
+  id: 'j1',
+  name: 'Kiểm tra backup',
+  schedule_kind: 'cron',
+  cron: '0 8 * * 1',
+  run_at: null,
+  interval_minutes: null,
+  timezone: 'Asia/Ho_Chi_Minh',
+  action: 'remind',
+  payload: 'Xem Active Backup',
+  provider: null,
+  enabled: true,
+  next_run_at: '2026-11-23T01:00:00Z',
+  last_run_at: null,
+  last_status: null,
+  last_error: null,
+  run_count: 0,
+  created_at: '2026-11-18T00:00:00Z',
+};
+
+let api: ReturnType<typeof routedFetch>;
+
+function bodyOf(call: number): unknown {
+  const init = api.fn.mock.calls[call]?.[1];
+  return init?.body ? JSON.parse(String(init.body)) : undefined;
+}
+
+function callsTo(key: string): number[] {
+  return api.fn.mock.calls
+    .map((c, i) => [`${c[1]?.method ?? 'GET'} ${withoutBrainPrefix(String(c[0])).split('?')[0]}`, i] as const)
+    .filter(([k]) => k === key)
+    .map(([, i]) => i);
+}
+
+beforeEach(async () => {
+  api = routedFetch({
+    'GET /api/inbox/unread-count': () => jsonResponse(200, { count: 1 }),
+    'GET /api/inbox': () => jsonResponse(200, [ITEM]),
+    'GET /api/kanban': () => jsonResponse(200, { backlog: [CARD], todo: [], doing: [], done: [] }),
+    'POST /api/kanban/cards': () => jsonResponse(201, { ...CARD, id: 'k2', title: 'Mới' }),
+    'POST /api/kanban/cards/k1/move': () => jsonResponse(200, { ...CARD, column: 'todo', version: 2 }),
+    'GET /api/jobs/meta': () =>
+      jsonResponse(200, { timezone: 'Asia/Ho_Chi_Minh', now: '2026-11-18T08:00:00+07:00', scheduler_running: true }),
+    'GET /api/jobs': () => jsonResponse(200, [JOB]),
+    'POST /api/jobs': () => jsonResponse(201, JOB),
+    'GET /api/webhooks': () => jsonResponse(200, []),
+    'POST /api/webhooks': () =>
+      jsonResponse(201, {
+        endpoint: {
+          id: 'w1',
+          name: 'Grafana',
+          scheme: 'eve',
+          action: 'inbox',
+          enabled: true,
+          received_count: 0,
+          last_received_at: null,
+          created_at: '2026-11-18T00:00:00Z',
+          path: '/webhooks/in/w1',
+        },
+        secret: 's3cr3t-value',
+      }),
+  });
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('tok');
+  window.localStorage.clear();
+  setTheme('system');
+  signOut.mockReset();
+  lock.mockReset();
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setBrain(null);
+});
+
+const signOut = vi.fn();
+const lock = vi.fn();
+const reload = vi.fn(() => Promise.resolve());
+
+function renderShell(path = '/overview', brains: BrainInfo[] = [BRAIN], maxBrains = 10) {
+  setBrain(BRAIN.id);
+  return render(
+    <BrainsValueProvider value={{ current: BRAIN, brains, maxBrains, reload }}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppShell session={SESSION} onSignOut={signOut} onLock={lock} onSessionChange={vi.fn()} />
+      </MemoryRouter>
+    </BrainsValueProvider>,
+  );
+}
+
+function nav(name: string | RegExp) {
+  return within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name });
+}
+
+/** Open the account menu at the foot of the sidebar (M9.2 UI review G1). */
+async function accountMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
+  return within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+}
+
+describe('AppShell', () => {
+  it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
+    renderShell('/');
+    expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
+    expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Eve' })).toBeInTheDocument();
+    expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Tổng quan · Eve One');
+    const bell = await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' });
+    expect(within(bell).getByText('1')).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
+  });
+
+  it('toggles light and dark from the account menu, which closes after a choice (G4)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const banner = within(screen.getByRole('banner'));
+    // The top bar keeps the Brain picker, the bell and Lock only.
+    expect(banner.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Bộ não đang dùng: Brain chính. Mở danh sách',
+      expect.stringMatching(/^Thông báo/),
+      'Khoá màn hình',
+    ]);
+    expect(banner.queryByRole('link')).toBeNull();
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.queryByRole('button', { name: 'Chuyển sang chế độ Sáng' })).toBeNull();
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('names the foot button "Cài đặt hệ thống", Lock under it, who is signed in inside its menu (30/11)', async () => {
+    const user = userEvent.setup();
+    const { container } = renderShell('/overview');
+    const button = screen.getByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' });
+    expect(button).toHaveTextContent(/^Cài đặt hệ thống/);
+    const foot = container.querySelector('.side-foot');
+    // Lock sits right after the menu, above the version line.
+    expect(foot?.querySelector('.am + .side-lock + .side-meta')).not.toBeNull();
+    expect(within(foot as HTMLElement).getByRole('button', { name: 'Khoá màn hình' })).toBeInTheDocument();
+    expect(foot?.querySelector('.am-me')).toBeNull();
+    const menu = await accountMenu(user);
+    expect(menu.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
+    const panel = container.querySelector('.am-panel');
+    const me = panel?.querySelector('.am-me');
+    expect(me).toHaveTextContent('trung Chủ sở hữu');
+    // Under the language row, before the line and "Đăng xuất".
+    expect(me?.previousElementSibling).toHaveClass('am-lang');
+    expect(me?.nextElementSibling).toHaveClass('am-sep');
+  });
+
+  it('closes the account menu on Escape with the focus back on its button, and on a click outside', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const button = screen.getByRole('button', { name: /mở menu tài khoản$/ });
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.getByRole('link', { name: 'Cài đặt chung' })).toHaveAttribute('href', '/settings');
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps old inbox links working', () => {
+    renderShell('/inbox');
+    expect(screen.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
+  });
+
+  it('gives each screen its own URL and sends unknown paths to Overview', async () => {
+    const user = userEvent.setup();
+    renderShell('/no-such-screen');
+    expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
+    await user.click(nav('Tự học'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Tự học' })).toBeInTheDocument();
+    expect(nav('Tự học')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('collapses the sidebar to icons and remembers it', async () => {
+    const user = userEvent.setup();
+    const { container } = renderShell();
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh bên' }));
+    expect(container.querySelector('.app')).toHaveClass('collapsed');
+    expect(window.localStorage.getItem('eve.sidebar.collapsed')).toBe('1');
+    expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('has the daily screens on top and one group "Học và kết nối", and remembers it folded (G1)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
+    expect(within(navEl).getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Tổng quan',
+      'Trò chuyện',
+      'Dự án',
+      'Nhiệm vụ',
+      'Second Brain',
+      'Tự học',
+      'Kết nối',
+    ]);
+    // Nothing that is not built yet is in the menu (G5).
+    expect(within(navEl).queryByText('Sắp có')).toBeNull();
+    const group = within(navEl).getByRole('button', { name: 'Học và kết nối' });
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    await user.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('eve.nav.closed')).toBe('["learn"]');
+    expect(within(navEl).queryByRole('link', { name: 'Kết nối' })).toBeNull();
+    await user.click(group);
+    expect(nav('Kết nối')).toBeInTheDocument();
+  });
+
+  it('shows MCP, channels and webhooks as three tabs of "Kết nối", old addresses included (G2)', async () => {
+    const user = userEvent.setup();
+    renderShell('/webhooks');
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
+    expect(nav('Kết nối')).toHaveAttribute('aria-current', 'page');
+    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
+    expect(tabs.getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['MCP', '/connections'],
+      ['Kênh nhắn tin', '/connections/channels'],
+      ['Webhook', '/connections/webhooks'],
+    ]);
+    expect(tabs.getByRole('link', { name: 'Webhook' })).toHaveAttribute('aria-current', 'page');
+    await user.click(tabs.getByRole('link', { name: 'MCP' }));
+    expect(tabs.getByRole('link', { name: 'MCP' })).toHaveAttribute('aria-current', 'page');
+    expect(tabs.getByRole('link', { name: 'Webhook' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('puts a red dot on a "Kết nối" tab whose connections need a look', async () => {
+    api.queue('GET /api/channels', jsonResponse(200, [channel('telegram', 'Telegram', { poll_failures: 5 })]));
+    api.queue('GET /api/mcp/servers', jsonResponse(200, []));
+    renderShell('/connections/webhooks');
+    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
+    expect(await tabs.findByRole('link', { name: 'Kênh nhắn tin (cần xem)' })).toHaveAttribute('href', '/connections/channels');
+    expect(tabs.getByRole('link', { name: 'MCP' })).toBeInTheDocument();
+    // Read in the background: the server does not count it as the owner's activity.
+    const call = api.fn.mock.calls.find((c) => withoutBrainPrefix(String(c[0])) === '/api/channels');
+    expect((call?.[1]?.headers as Record<string, string>)['X-Eve-Background']).toBe('1');
+  });
+
+  it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
+    renderShell('/backup');
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Sao lưu' })).toBeInTheDocument();
+    expect(screen.getByText('Trạng thái, lịch sử và nơi lưu bản sao lưu.')).toBeInTheDocument();
+    const sections = within(screen.getByRole('navigation', { name: 'Các mục cài đặt' }));
+    const system = within(sections.getByRole('list', { name: 'Hệ thống' }));
+    expect(system.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+      '/settings/brains',
+      '/settings/models',
+      '/settings/backup',
+      '/settings/tools',
+      '/settings/update',
+    ]);
+    // Models (M10) is built now: no "Sắp có" left in the list.
+    expect(system.getByRole('link', { name: 'Models' })).not.toHaveClass('set-soon');
+    expect(system.queryByText('Sắp có')).toBeNull();
+    expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
+    expect(system.getByRole('link', { name: 'Sao lưu' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const button = screen.getByRole('button', { name: 'Bộ não đang dùng: Brain chính. Mở danh sách' });
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Chọn bộ não' });
+    expect(within(dialog).getByRole('button', { name: /Brain chính/ })).toHaveFocus();
+    expect(within(dialog).getByText('1/10')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Tạo bộ não' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Tải lên bộ não (.zip)' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('brain picker opens another Brain on the same screen with a full page load', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const other = { ...BRAIN, id: 'work0002', label: 'Công ty', position: 1, is_default: false, paused: true };
+    const user = userEvent.setup();
+    renderShell('/tasks', [BRAIN, other]);
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Chọn bộ não' });
+    expect(within(dialog).getByRole('button', { name: /Brain chính/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(dialog).getByText('Tạm dừng')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Công ty/ }));
+    expect(assign).toHaveBeenCalledWith('/b/work0002/tasks');
+  });
+
+  it('brain picker creates a Brain and opens it, and shows the server error', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    api.queue('POST /api/brains', jsonResponse(409, { error: { code: 'conflict', message: 'x' } }));
+    api.queue('POST /api/brains', jsonResponse(201, { ...BRAIN, id: 'new00003', label: 'Gia đình', is_default: false }));
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    await user.click(screen.getByRole('button', { name: 'Tạo bộ não' }));
+    const name = screen.getByLabelText('Tên bộ não mới');
+    expect(name).toHaveFocus();
+    await user.type(name, 'Gia đình');
+    await user.click(screen.getByRole('button', { name: 'Tạo và mở' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đã có bộ não trùng tên.');
+    expect(assign).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Tạo và mở' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/b/new00003/overview'));
+    // The Brains list is shared by all Brains, so it is not under /api/b/<id>.
+    expect(api.fn.mock.calls.filter((c) => String(c[0]) === '/api/brains')).toHaveLength(2);
+    expect(bodyOf(callsTo('POST /api/brains')[0] ?? -1)).toEqual({ label: 'Gia đình' });
+  });
+
+  it('brain picker turns create off at the limit', async () => {
+    const user = userEvent.setup();
+    renderShell('/overview', [BRAIN], 1);
+    await user.click(screen.getByRole('button', { name: /Bộ não đang dùng/ }));
+    expect(screen.getByRole('button', { name: 'Tạo bộ não' })).toBeDisabled();
+    expect(screen.getByText(/Đã đủ 1 bộ não/)).toBeInTheDocument();
+  });
+
+  it('sends screen requests under the Brain of the page', async () => {
+    renderShell('/tasks');
+    expect(await screen.findByText('Cấu hình VLAN')).toBeInTheDocument();
+    const urls = api.fn.mock.calls.map((c) => String(c[0]));
+    expect(urls).toContain('/api/b/main0001/kanban');
+    expect(urls.some((u) => u === '/api/kanban')).toBe(false);
+  });
+
+  it('switches language and signs out from the account menu, and opens Settings from it', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.selectOptions((await accountMenu(user)).getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('link', { name: 'General settings' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Account menu' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /open the account menu$/ }));
+    await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('button', { name: 'Sign out' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the old Account address to its Settings section', async () => {
+    renderShell('/account');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tài khoản và bảo mật' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByText('trung')).toBeInTheDocument();
+  });
+
+  it('opens Settings from the account menu and switches the colour mode there', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click((await accountMenu(user)).getByRole('link', { name: 'Cài đặt chung' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    // A narrow screen (as in this test browser) lists the sections first.
+    await user.click(within(screen.getByRole('navigation', { name: 'Các mục cài đặt' })).getByRole('link', { name: /Hiển thị/ }));
+    await user.click(screen.getByRole('radio', { name: 'Sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    await user.click(screen.getByRole('radio', { name: 'Hệ thống' }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('lists inbox items and flags external data', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    // The bell opens its box (round 11, T1); the full page is one link away.
+    await user.click(await within(screen.getByRole('banner')).findByRole('button', { name: /^Thông báo/ }));
+    const box = await screen.findByRole('dialog', { name: 'Thông báo' });
+    expect(await within(box).findByText('[Grafana] CPU cao')).toBeInTheDocument();
+    await user.click(within(box).getByRole('link', { name: 'Mở trang Thông báo' }));
+    expect(screen.queryByRole('dialog', { name: 'Thông báo' })).toBeNull();
+    expect(await screen.findByRole('button', { name: '[Grafana] CPU cao' })).toBeInTheDocument();
+    expect(screen.getByText('Dữ liệu bên ngoài, chưa kiểm chứng')).toBeInTheDocument();
+    api.queue('PATCH /api/inbox/7', jsonResponse(200, { ...ITEM, read: true }));
+    await user.click(screen.getByRole('button', { name: 'Đã đọc: [Grafana] CPU cao' }));
+    await waitFor(() => expect(callsTo('PATCH /api/inbox/7')).toHaveLength(1));
+    expect(bodyOf(callsTo('PATCH /api/inbox/7')[0] as number)).toEqual({ read: true });
+    const init = api.fn.mock.calls[callsTo('PATCH /api/inbox/7')[0] as number]?.[1];
+    expect((init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
+  });
+
+  it('adds a task and moves it with the keyboard, with "Hoàn tác" (round 10)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(nav('Nhiệm vụ'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
+    const backlog = await screen.findByTestId('col-backlog');
+    const open = await within(backlog).findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    expect(within(backlog).getByText('Ưu tiên cao')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Tất cả/ })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.type(screen.getByLabelText('Thêm việc…'), 'Mới');
+    await user.click(screen.getByRole('button', { name: 'Thêm' }));
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/kanban/cards')[0] as number)).toEqual({ title: 'Mới' });
+
+    open.focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[0] as number)).toEqual({
+      version: 1,
+      column: 'todo',
+      index: 10000,
+    });
+    expect(await screen.findByText('Đã chuyển "Cấu hình VLAN" sang Cần làm.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(2));
+    expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[1] as number)).toEqual({
+      version: 2,
+      column: 'backlog',
+      index: 0,
+    });
+  });
+
+  it('reloads the board after a version conflict', async () => {
+    const user = userEvent.setup();
+    api.queue('POST /api/kanban/cards/k1/move', jsonResponse(409, { error: { code: 'conflict', message: 'x' } }));
+    renderShell('/tasks');
+    const backlog = await screen.findByTestId('col-backlog');
+    const open = await within(backlog).findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    open.focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(await screen.findByText('Thẻ vừa đổi ở nơi khác; đã tải lại.')).toBeInTheDocument();
+    await waitFor(() => expect(callsTo('GET /api/kanban').length).toBeGreaterThan(1));
+  });
+
+  it('creates a weekly reminder from the friendly schedule on "Eve làm" (round 10, E4)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(nav('Nhiệm vụ'));
+    await user.click(screen.getByRole('tab', { name: 'Eve làm' }));
+    expect(await screen.findByText('Kiểm tra backup')).toBeInTheDocument();
+    expect(screen.getByText('Thứ Hai, lúc 08:00')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
+    expect(screen.getByText('Múi giờ: Asia/Ho_Chi_Minh')).toBeInTheDocument();
+    expect(screen.getByText('Thứ Hai đến Thứ Bảy, lúc 08:00')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Tên'), 'Họp tuần');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị báo cáo');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await waitFor(() => expect(callsTo('POST /api/jobs')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toEqual({
+      name: 'Họp tuần',
+      payload: 'Chuẩn bị báo cáo',
+      action: 'remind',
+      schedule: { kind: 'cron', cron: '0 8 * * 1-6' },
+    });
+  });
+
+  it('makes a webhook on the Webhook tab and shows the secret once', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(nav('Kết nối'));
+    await user.click(within(screen.getByRole('navigation', { name: 'Các loại kết nối' })).getByRole('link', { name: 'Webhook' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Tên'), 'Grafana');
+    await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
+    expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
+    expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();
+  });
+
+  it('sends old reminder links to "Eve làm" and uses the zone of Settings › Display (M9.2)', async () => {
+    api.queue('GET /api/auth/display', jsonResponse(200, { ...DISPLAY_DEFAULTS, timezone: 'Europe/Berlin' }));
+    const user = userEvent.setup();
+    renderShell('/reminders');
+    expect(await screen.findByText('Kiểm tra backup')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Eve làm' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
+    expect(await screen.findByText('Múi giờ: Europe/Berlin')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Tên'), 'Họp tuần');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+    await waitFor(() => expect(callsTo('POST /api/jobs')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toMatchObject({
+      schedule: { kind: 'cron', cron: '0 8 * * 1-6', timezone: 'Europe/Berlin' },
+    });
+  });
+
+  it('paints the account palette in the shell and drops it on sign-out', async () => {
+    api.queue('GET /api/auth/display', jsonResponse(200, { ...DISPLAY_DEFAULTS, palette: 'violet' }));
+    const view = renderShell();
+    await waitFor(() => expect(document.documentElement.dataset.palette).toBe('violet'));
+    view.unmount();
+    expect(document.documentElement.dataset.palette).toBeUndefined();
+  });
+
+  it('shows a Vietnamese message when a reminder time is in the past (N-2)', async () => {
+    const user = userEvent.setup();
+    api.queue(
+      'POST /api/jobs',
+      jsonResponse(400, { error: { code: 'run_at_in_past', message: 'run_at must be in the future' } }),
+    );
+    renderShell('/tasks?tab=eve');
+    await screen.findByText('Kiểm tra backup');
+    await user.click(screen.getByRole('button', { name: 'Việc mới cho Eve' }));
+    await user.type(screen.getByLabelText('Tên'), 'Họp');
+    await user.click(screen.getByRole('radio', { name: 'Một lần' }));
+    await user.type(screen.getByLabelText('Ngày giờ'), '2020-01-01T08:00');
+    await user.type(screen.getByLabelText('Nội dung nhắc'), 'Chuẩn bị');
+    await user.click(screen.getByRole('button', { name: 'Tạo' }));
+
+    expect(await screen.findByText('Thời điểm nhắc phải ở tương lai.')).toBeInTheDocument();
+    expect(screen.queryByText(/must be in the future/)).not.toBeInTheDocument();
+    expect(bodyOf(callsTo('POST /api/jobs')[0] as number)).toMatchObject({
+      schedule: { kind: 'once', run_at: '2020-01-01T08:00' },
+    });
+  });
+
+  it('hides the content until asked, and locks from the top bar', async () => {
+    const user = userEvent.setup();
+    const { container } = renderShell();
+    await user.click((await accountMenu(user)).getByRole('button', { name: 'Ẩn nội dung' }));
+    const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
+    expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
+    expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
+    // Everything but the veil, the skip link included (security review PR10b, N1).
+    expect(container.querySelector('.app > .skip-link')).toHaveAttribute('inert');
+    // The unread number is not shown or spoken behind the veil, inert or not.
+    expect(container.querySelector('.bell-count, .bb-count')).toBeNull();
+    expect(container.querySelector('[aria-label*="chưa đọc"]')).toBeNull();
+    await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
+    expect(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
+    expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá màn hình' }));
+    expect(lock).toHaveBeenCalledTimes(1);
+    await user.click(within(container.querySelector('.side-foot') as HTMLElement).getByRole('button', { name: 'Khoá màn hình' }));
+    expect(lock).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides the content with Ctrl+Shift+H from anywhere (G4)', async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.keyboard('{Control>}{Shift>}H{/Shift}{/Control}');
+    const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
+    expect(within(veil).getByRole('button', { name: 'Hiện nội dung' })).toHaveFocus();
+  });
+
+  describe('phone bottom bar (PR10, P4)', () => {
+    function bar() {
+      return within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' }));
+    }
+
+    it('has Overview, Chat, Tasks, Notifications with the unread number, and More', async () => {
+      renderShell('/tasks');
+      expect(bar().getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/overview');
+      expect(bar().getByRole('link', { name: 'Trò chuyện' })).toHaveAttribute('href', '/chat');
+      expect(bar().getByRole('link', { name: 'Nhiệm vụ' })).toHaveAttribute('aria-current', 'page');
+      const notices = await bar().findByRole('link', { name: 'Thông báo, 1 chưa đọc' });
+      expect(notices).toHaveAttribute('href', '/notifications');
+      expect(within(notices).getByText('1')).toBeInTheDocument();
+      expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveAttribute('aria-expanded', 'false');
+      // The ☰ button of the top bar is gone: "Thêm" is the one way to the whole menu.
+      expect(screen.queryByRole('button', { name: 'Mở menu' })).toBeNull();
+    });
+
+    it('shows 99+ for a large unread number', async () => {
+      for (let i = 0; i < 3; i += 1) api.queue('GET /api/inbox/unread-count', jsonResponse(200, { count: 250 }));
+      renderShell();
+      const notices = await bar().findByRole('link', { name: 'Thông báo, 250 chưa đọc' });
+      expect(within(notices).getByText('99+')).toBeInTheDocument();
+    });
+
+    it('"Thêm" opens the drawer with the focus inside, Escape gives it back to "Thêm"', async () => {
+      const user = userEvent.setup();
+      const { container } = renderShell();
+      const more = bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' });
+      await user.click(more);
+      expect(container.querySelector('.app')).toHaveClass('drawer-open');
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
+      expect(more).toHaveFocus();
+    });
+
+    it('on a phone the drawer is a dialog: closed it is out of reach, open the screen behind it is', async () => {
+      // jsdom has no layout: pretend to be narrower than 720 px (security review PR10b, L2).
+      const matchMedia = vi.fn((query: string) => ({
+        matches: query === '(max-width: 720px)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      vi.stubGlobal('matchMedia', matchMedia);
+      try {
+        const user = userEvent.setup();
+        const { container } = renderShell();
+        const part = (name: string) => container.querySelector(`.app > ${name}`);
+        expect(part('.side')).toHaveAttribute('inert');
+        expect(part('.main')).not.toHaveAttribute('inert');
+        expect(part('.bottombar')).not.toHaveAttribute('inert');
+        await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
+        expect(part('.side')).not.toHaveAttribute('inert');
+        expect(part('.main')).toHaveAttribute('inert');
+        expect(part('.bottombar')).toHaveAttribute('inert');
+        expect(part('.skip-link')).toHaveAttribute('inert');
+        // The scrim stays live: a tap on it closes the drawer.
+        expect(part('.scrim')).not.toHaveAttribute('inert');
+        expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(part('.side')).toHaveAttribute('inert');
+        expect(part('.main')).not.toHaveAttribute('inert');
+        expect(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' })).toHaveFocus();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('following a link in the drawer closes it and moves the focus to the new screen', async () => {
+      const user = userEvent.setup();
+      const { container } = renderShell();
+      await user.click(bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' }));
+      await user.click(nav('Nhiệm vụ'));
+      expect(container.querySelector('.app')).not.toHaveClass('drawer-open');
+      expect(screen.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
+  });
+});

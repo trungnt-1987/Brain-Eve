@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -13,7 +15,7 @@ from eve.auth.routes import SessionDep, StateDep
 from eve.brain.graph import build_graph
 from eve.brain.notes import Note
 from eve.brain.search import search
-from eve.brain.store import BrainStore
+from eve.brain.store import BrainStore, normalize_path
 from eve.security.web import client_ip
 from eve.state import AppState, get_state
 
@@ -35,6 +37,8 @@ class NoteSummary(BaseModel):
     title: str
     folder: str
     tags: list[str]
+    #: When the file last changed on disk; only the list fills it ("recent notes", M9 PR3).
+    modified_at: datetime | None = None
 
 
 class NoteOut(NoteSummary):
@@ -53,6 +57,12 @@ class NoteIn(BaseModel):
     body: str = Field(max_length=1_000_000)
     frontmatter: dict[str, Any] = Field(default_factory=dict)
     base_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$|^$")
+    #: A save from the note editor: folded into the editing session's commit (round 9 N1).
+    session: bool = False
+    #: "Khôi phục bản này" in the history (round 9 N4): the commit the old text came from.
+    restored_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,40}$")
+    #: "Ghi chú mới": refuse (409) instead of replacing a note that already exists.
+    create: bool = False
 
 
 class SavedNote(BaseModel):
@@ -60,6 +70,8 @@ class SavedNote(BaseModel):
 
     note: NoteOut
     commit: str | None
+    #: Folded into the editing session's commit (no new entry in the history).
+    merged: bool = False
 
 
 class CommitOut(BaseModel):
@@ -99,7 +111,10 @@ def list_notes(
     """Every note, optionally in one top-level folder."""
     if folder is not None and (folder.startswith(".") or "/" in folder or ".." in folder):
         folder = None
-    return [_summary(n) for n in store.notes(folder)]
+    return [
+        _summary(n).model_copy(update={"modified_at": store.modified_at(n.path)})
+        for n in store.notes(folder)
+    ]
 
 
 @router.get("/notes/{path:path}")
@@ -115,18 +130,34 @@ def write_note(
     path: str, body: NoteIn, request: Request, store: StoreDep, state: StateDep, info: SessionDep
 ) -> SavedNote:
     """Create or replace a note; each save is a git commit."""
+    if body.restored_from:
+        store.read_at(path, body.restored_from)  # 404 unless that version of the note exists
     result = store.write(
-        path, body.body, body.frontmatter, actor=info.username, base_hash=body.base_hash or None
+        path,
+        body.body,
+        body.frontmatter,
+        actor=info.username,
+        base_hash=body.base_hash or None,
+        session=body.session and not body.restored_from,
+        # Only the login session that started an editing commit may add to it.
+        session_key=hashlib.sha256(info.session_id.encode()).hexdigest(),
+        create_only=body.create,
+        message=(
+            f"eve: restore {normalize_path(path)} from {body.restored_from[:7]} ({info.username})"
+            if body.restored_from
+            else None
+        ),
     )
+    # Every write is audited, autosaves folded into the session's commit too (merged).
     state.audit.record(
         "brain.note.write",
         "success",
         actor=info.username,
         target=result.note.path,
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
-        details={"commit": result.commit},
+        details={"commit": result.commit, "session": body.session, "merged": result.merged},
     )
-    return SavedNote(note=_out(result.note), commit=result.commit)
+    return SavedNote(note=_out(result.note), commit=result.commit, merged=result.merged)
 
 
 @router.delete("/notes/{path:path}", status_code=204)
@@ -175,6 +206,17 @@ def history(
 ) -> list[CommitOut]:
     """Git history of the vault or of one note."""
     return [CommitOut(**c.__dict__) for c in store.history(path, limit)]
+
+
+@router.get("/history/version")
+def note_version(
+    store: StoreDep,
+    _: SessionDep,
+    path: Annotated[str, Query(min_length=1, max_length=400)],
+    sha: Annotated[str, Query(pattern=r"^[0-9a-f]{7,40}$")],
+) -> NoteOut:
+    """A note as it was in one commit of its history (to look at or restore it)."""
+    return _out(store.read_at(path, sha))
 
 
 @router.post("/revert")

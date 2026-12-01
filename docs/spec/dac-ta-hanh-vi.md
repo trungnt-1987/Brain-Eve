@@ -21,7 +21,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
-| CHAT-01 | Trình duyệt mở WebSocket tới máy chủ; mỗi lượt gồm tin người dùng, phiên chat, engine được chọn | P | BC |
+| CHAT-01 | Trình duyệt mở WebSocket tới máy chủ; mỗi lượt gồm tin người dùng, phiên chat, nhà cung cấp được chọn | P | BC |
 | CHAT-02 | Máy chủ dựng system prompt theo thứ tự: hướng dẫn hệ thống → ký ức (memory) → skill liên quan → khối ngữ cảnh kênh → khối ngôn ngữ trả lời | P | BC |
 | CHAT-03 | Trả lời truyền theo luồng (stream) từng đoạn; người dùng huỷ được lượt đang chạy | P | BC, KH |
 | CHAT-04 | Mỗi lượt lưu vào SQLite, đánh chỉ mục FTS5 để tìm kiếm toàn văn | P | BC |
@@ -30,37 +30,37 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | CHAT-07 | Khi lịch sử gần giới hạn ngữ cảnh của model, nén phần cũ thành tóm tắt (compaction) | S | BC |
 | CHAT-08 | Thứ tự khối system prompt: (1) hướng dẫn hệ thống của vault, (2) hồ sơ người dùng, tối đa 4.000 ký tự, nếu mâu thuẫn thì ký ức thắng, (3) chỉ mục ký ức `MEMORY.md`, khi quá ngân sách thì rút gọn mô tả trước rồi mới bỏ dòng, (4) ghi chú khi tắt tự học, (5) khối dự án, (6) khối phiên, (7) khối lõi, (8) đường dẫn agent/workflow/skill, (9) tóm tắt năng lực, (10) danh sách skill để chọn, (11) đồng hồ và ngôn ngữ trả lời, (12) mức dùng token. Khối ngữ cảnh kênh ghép sau cùng | P | XM |
 | CHAT-09 | Chế độ prompt ổn định (stable): phần system prompt không chứa dữ liệu đổi theo lượt (đồng hồ, mức dùng, lần chạy workflow gần nhất) để tận dụng prompt cache; các dữ liệu đó đi vào một header riêng của từng lượt | S | XM |
-| CHAT-10 | Compaction: tóm tắt phần lịch sử cũ thay vì cắt bỏ, cho engine API; ngưỡng do Eve tự đặt theo cửa sổ ngữ cảnh của model (ADR 0005), không theo số của bản mẫu | S | XM, KH |
+| CHAT-10 | Compaction: tóm tắt phần lịch sử cũ thay vì cắt bỏ, cho nhà cung cấp dạng API; ngưỡng do Eve tự đặt theo cửa sổ ngữ cảnh của model (ADR 0005), không theo số của bản mẫu | S | XM, KH |
 
-## 2. Engines (bộ não)
+## 2. Models (nhà cung cấp AI)
 
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
-| ENG-01 | Một giao diện Engine chung: gửi lượt, nhận stream, gọi tool, huỷ, báo số token | P | KH |
-| ENG-02 | Engine Claude Code chạy CLI `claude` thật qua `claude-agent-sdk`; Eve **không đọc hay lưu token đăng nhập** của người dùng | P | BC |
-| ENG-03 | Engine Anthropic API, Ollama (offline, gọi qua LAN) | P | KH |
-| ENG-04 | Engine OpenRouter, OpenAI, Gemini qua API | S | BC, KH |
-| ENG-05 | Engine phụ giá rẻ cho việc nền (tóm tắt, rút ký ức) cấu hình riêng | S | BC |
+| ENG-01 | Một giao diện Provider chung: gửi lượt, nhận stream, gọi tool, huỷ, báo số token | P | KH |
+| ENG-02 | Claude Code chạy CLI `claude` thật qua `claude-agent-sdk`; Eve **không đọc hay lưu token đăng nhập** của người dùng | P | BC |
+| ENG-03 | Anthropic API, Ollama (offline, gọi qua LAN) | P | KH |
+| ENG-04 | OpenRouter, OpenAI, Gemini qua API | S | BC, KH |
+| ENG-05 | Model phụ giá rẻ cho việc nền (tóm tắt, rút ký ức) cấu hình riêng | S | BC |
 | ENG-06 | Học giới hạn quota, tự chạy lại khi quota mở | L | BC |
 | ENG-07 | Không có ở v0.0.0: Codex/ChatGPT OAuth, Grok, Antigravity, Groq | L | KH |
-| ENG-08 | Mọi engine phát ra **một bộ sự kiện chung**: `meta` (model thực dùng), `text`/`delta` (nội dung), `tool_call` (tên tool đang gọi), `usage` (token vào/ra), `limit_exceeded` (nhà cung cấp báo vượt hạn mức, kèm loại và giá trị), `error` (thông báo song ngữ). Sự kiện nội bộ của engine không lộ ra lớp chat. Eve đặt tên và lược đồ riêng trong `docs/spec/chat-websocket.md` | P | XM |
+| ENG-08 | Mọi nhà cung cấp phát ra **một bộ sự kiện chung**: `meta` (model thực dùng), `text`/`delta` (nội dung), `tool_call` (tên tool đang gọi), `usage` (token vào/ra), `limit_exceeded` (nhà cung cấp báo vượt hạn mức, kèm loại và giá trị), `error` (thông báo song ngữ). Sự kiện nội bộ của nhà cung cấp không lộ ra lớp chat. Eve đặt tên và lược đồ riêng trong `docs/spec/chat-websocket.md` | P | XM |
 
 ## 3. MCP Hub và công cụ
 
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
-| MCP-01 | Mọi tool đi qua **một cổng duy nhất** (MCP Hub); engine không gọi tool trực tiếp | P | BC |
+| MCP-01 | Mọi tool đi qua **một cổng duy nhất** (MCP Hub); Model không gọi tool trực tiếp | P | BC |
 | MCP-02 | Mỗi tool có mức quyền `readonly`, `safe` hoặc `full`; kiểm tra trong mã của Hub, không dựa vào prompt | P | BC |
 | MCP-03 | Mức mặc định của phiên là `safe`; tool `full` phải được người dùng xác nhận từng lần (hoặc theo phạm vi thời gian ngắn) | P | KH |
 | MCP-04 | Ghi audit log mọi lần gọi tool: thời điểm, phiên, tool, mức quyền, kết quả (không ghi bí mật) | P | KH |
 | MCP-05 | Kết nối MCP ngoài qua stdio và HTTP; cấu hình kết nối lưu mã hoá; hỗ trợ OAuth 2.1 cho MCP HTTP | P | BC |
 | MCP-06 | Kết quả tool lớn được thu gọn trước khi đưa vào ngữ cảnh; bản đầy đủ lưu mã hoá 24 giờ và truy vấn lại được bằng một tool riêng | S | BC |
 | MCP-07 | Công cụ web: tìm kiếm, đọc trang; chặn địa chỉ nội bộ và metadata đám mây (SSRF) | P | BC, KH |
-| MCP-08 | Secret guard: engine không đọc được tệp bí mật (`.env`, khoá, kho bí mật của Eve) dù có tool đọc tệp | P | BC |
+| MCP-08 | Secret guard: Model không đọc được tệp bí mật (`.env`, khoá, kho bí mật của Eve) dù có tool đọc tệp | P | BC |
 | MCP-09 | Mỗi tool mang một mức tác động `read`, `write` hoặc `danger`, tương ứng mức phiên tối thiểu `readonly`, `safe`, `full`. Khi liệt kê, phiên `readonly` không thấy tool `write`/`danger`, phiên `safe` không thấy tool `danger`; khi gọi, Hub kiểm tra lại theo tham số thực tế | P | XM |
 | MCP-10 | Tool đa hành động (một tham số chọn lệnh) được liệt kê theo mức nhẹ nhất có thể nhưng bị chặn lúc gọi theo lệnh cụ thể. **Khác bản mẫu:** tool không khai báo mức tác động và không khớp luật nào bị coi là `danger` (chặn mặc định) | P | XM, KH |
-| MCP-11 | Engine dạng CLI (Claude Code) gọi Hub qua HTTP nội bộ có bearer token riêng và header khai báo mức phiên; engine API gọi Hub trong tiến trình. Token của Hub nằm trong kho bí mật, không nằm trong vault | P | XM, KH |
-| MCP-12 | Secret guard chặn tối thiểu: khoá chủ và kho bí mật của Eve, tệp phiên đăng nhập, token API và token của Hub, log bảo mật, tệp đăng nhập của CLI engine (ví dụ `~/.claude/.credentials.json`, `~/.codex/auth.json`), `authorized_keys`, `.env`, khoá riêng (`*.pem`, `id_*`). Áp dụng ở cả tool đọc tệp, shell và hook PreToolUse của Claude Code. Mọi lần chặn ghi audit. **Khác bản mẫu:** khi guard lỗi nội bộ thì chặn (fail-closed), không cho qua | P | XM, KH |
+| MCP-11 | Nhà cung cấp dạng CLI (Claude Code) gọi Hub qua HTTP nội bộ có bearer token riêng và header khai báo mức phiên; nhà cung cấp dạng API gọi Hub trong tiến trình. Token của Hub nằm trong kho bí mật, không nằm trong vault | P | XM, KH |
+| MCP-12 | Secret guard chặn tối thiểu: khoá chủ và kho bí mật của Eve, tệp phiên đăng nhập, token API và token của Hub, log bảo mật, tệp đăng nhập của CLI (ví dụ `~/.claude/.credentials.json`, `~/.codex/auth.json`), `authorized_keys`, `.env`, khoá riêng (`*.pem`, `id_*`). Áp dụng ở cả tool đọc tệp, shell và hook PreToolUse của Claude Code. Mọi lần chặn ghi audit. **Khác bản mẫu:** khi guard lỗi nội bộ thì chặn (fail-closed), không cho qua | P | XM, KH |
 
 ## 4. Plugin
 
@@ -98,7 +98,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
 | LRN-01 | Mức 1: sau hội thoại, rút ký ức đáng nhớ, ghi vào vault **chỉ khi vault là git** | P | BC |
-| LRN-02 | Người dùng xem, sửa, xoá, hoàn tác ký ức đã rút | P | KH |
+| LRN-02 | Người dùng xem, sửa, xoá, hoàn tác ký ức đã rút; điều đã xoá hoặc hoàn tác không được học lại; tạm dừng và chỉnh thông số tự học riêng từng Bộ não (M9 PR8b); "Học thêm" hiện danh sách gợi ý để tích chọn, mục không tích không được học (PR8c) | P | KH |
 | LRN-03 | Evidence store + context runtime lõi, viết lại phòng sạch | P | KH |
 | LRN-04 | Cải tiến chạy trong sandbox; chỉ áp dụng khi người dùng duyệt | P | KH |
 | LRN-05 | harness2 lấy nguyên văn từ upstream `github.com/google-research/harness2`, commit `1cfe254e8d25b15f37048c3730134686abe60335`, đặt trong `third_party/harness2/` kèm LICENSE (Apache-2.0) và tệp provenance ghi SHA-256 (EVE-041) | P | XM, KH |
@@ -132,7 +132,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | Mã | Yêu cầu | Mức | Nhãn |
 |---|---|---|---|
 | UI-01 | Giao diện React song ngữ Việt/Anh; ngôn ngữ trả lời của AI theo cài đặt người dùng | P | BC, KH |
-| UI-02 | Trang: chat, lịch sử + tìm kiếm, cài đặt engine, MCP/plugin, vault, nhắc việc/Kanban/Inbox, ký ức/cải tiến, kênh | P | KH |
+| UI-02 | Trang: chat, lịch sử + tìm kiếm, trang Models, MCP/plugin, vault, nhắc việc/Kanban/Inbox, ký ức/cải tiến, kênh | P | KH |
 | UI-03 | Chỉ hiện thương hiệu "Eve" | P | KH |
 
 ## 11. Hành vi bản mẫu Eve **không** làm
@@ -150,7 +150,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 | Hạng mục | Đã đối chiếu trên mã 0.593.0 | Ghi chú |
 |---|---|---|
 | Prompt, compaction (CHAT-02, 07–10) | Có | Thứ tự CHAT-02 là bản tóm tắt; thứ tự chi tiết ở CHAT-08 |
-| Engines (ENG-08) | Có | Danh sách loại sự kiện stream |
+| Models (ENG-08) | Có | Danh sách loại sự kiện stream |
 | MCP Hub, secret guard (MCP-01, 02, 08–12) | Có | Phân loại tool chi tiết của từng connector không chép sang Eve |
 | Plugin (PLG-01, 03, 05) | Có | |
 | Vault, skill (BRN-03, 06) | Có | |

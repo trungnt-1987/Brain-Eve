@@ -41,7 +41,7 @@ from eve.mcp.types import Mode
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -76,7 +76,7 @@ def recorder(state: AppState) -> Recorder:
 
 
 def audit_count(state: AppState) -> int:
-    with state.db.session() as session:
+    with state.core.db.session() as session:
         return session.query(AuditEvent).count()
 
 
@@ -105,10 +105,10 @@ def telegram(state: AppState, recorder: Recorder) -> str:
 
 
 @pytest.fixture
-def fake(state: AppState) -> FakeEngine:
-    engine = FakeEngine(["Chào ", "anh"])
-    state.chat.registry.override(state.settings.engine_default, lambda: engine)
-    return engine
+def fake(state: AppState) -> FakeProvider:
+    provider = FakeProvider(["Chào ", "anh"])
+    state.chat.registry.override(state.settings.models_default, lambda: provider)
+    return provider
 
 
 def post_tg(client: TestClient, path: str, body: bytes, secret: str = "s3cret-value") -> int:  # noqa: S107
@@ -197,7 +197,7 @@ def test_telegram_register_webhook(state: AppState, recorder: Recorder) -> None:
 
 def test_telegram_send_errors(state: AppState, recorder: Recorder) -> None:
     adapter = state.channels.adapter("telegram")
-    with pytest.raises(ChannelError, match=r"eve secret set channel\.telegram\.bot_token"):
+    with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token is not set"):
         asyncio.run(adapter.send("1", "hi"))
     set_secrets(state, "telegram", bot_token="123:abc")
     recorder.handler = lambda _: httpx.Response(200, json={"ok": False})
@@ -408,13 +408,13 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     with pytest.raises(ChannelError, match=r"channel\.telegram\.bot_token"):
         state.channels.set_enabled("telegram", True, actor="t")
     assert "EVE_ZALO_PERSONAL_ENABLED" in views["zalo_personal"].unavailable_reason
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
-        state.channels.set_enabled("zalo_personal", True, actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
+        state.channels.set_enabled("zalo_personal", True, actor="t", accept_risk=True)
+    with pytest.raises(ChannelError, match="sidecar"):
         state.channels.start_pairing("zalo_personal", actor="t")
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.register_webhook("zalo_personal", actor="t"))
-    with pytest.raises(ChannelError, match="ACCEPT_RISK"):
+    with pytest.raises(ChannelError, match="sidecar"):
         asyncio.run(state.channels.login("zalo_personal", actor="t"))
     with pytest.raises(ChannelError, match="no login session"):
         asyncio.run(state.channels.session("telegram"))
@@ -432,7 +432,9 @@ def test_register_webhook_needs_public_url(state: AppState, recorder: Recorder) 
     state.settings.public_url = "https://eve.example.com"
     view = asyncio.run(state.channels.register_webhook("telegram", actor="t"))
     assert view.webhook_url is not None
-    assert view.webhook_url.startswith("https://eve.example.com/webhooks/ch/telegram/")
+    assert view.webhook_url.startswith(
+        f"https://eve.example.com/webhooks/b/{state.brain_id}/ch/telegram/"
+    )
     assert json.loads(recorder.requests[0].content)["url"] == view.webhook_url
     with pytest.raises(ChannelError, match="console"):
         asyncio.run(state.channels.register_webhook("messenger", actor="t"))
@@ -463,7 +465,7 @@ def test_webhook_rejects_bad_requests(state: AppState, client: TestClient, teleg
 
 
 def test_stranger_is_ignored_and_pairing(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     assert post_tg(client, telegram, tg_update(1, "hello")) == 200
@@ -504,7 +506,7 @@ def test_pairing_attempts_are_counted_per_sender(
 
 
 def test_owner_round_trip(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     pair(state, client, telegram)
@@ -533,7 +535,7 @@ def test_owner_round_trip(
     # Conversation deleted in the web UI: the next message starts a new one.
     post_tg(client, telegram, tg_update(7, "lại"))
     conv = state.channels.conversation_of("telegram")
-    owner = int(state.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
+    owner = int(state.core.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
     assert conv is not None
     state.chat.delete(owner, conv, actor="t")
     post_tg(client, telegram, tg_update(8, "lần nữa"))
@@ -542,7 +544,7 @@ def test_owner_round_trip(
 
 
 def test_owner_rate_limit_and_errors(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     pair(state, client, telegram)
@@ -562,7 +564,7 @@ def test_owner_rate_limit_and_errors(
     assert "channel.send" in actions
 
 
-def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEngine) -> None:
+def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeProvider) -> None:
     answer = asyncio.run(state.channels.ask("telegram", "hi", None))
     assert answer == "Eve One chưa có tài khoản chủ."
     state.auth.create_owner("trung", "correct horse battery staple")
@@ -572,7 +574,7 @@ def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEn
     )
     assert "quá lâu" in asyncio.run(state.channels.ask("telegram", "hi", None))
     state.chat.registry.override(
-        state.settings.engine_default, lambda: (_ for _ in ()).throw(ChannelError("x"))
+        state.settings.models_default, lambda: (_ for _ in ()).throw(ChannelError("x"))
     )
     assert "Eve" in asyncio.run(state.channels.ask("telegram", "hi", None))
 
@@ -641,7 +643,7 @@ def test_cli_channel_commands(
     assert cli.main(["channel", "pair", "telegram"]) == 0
     assert "/pair " in capsys.readouterr().out
     assert cli.main(["channel", "url", "telegram"]) == 0
-    assert "/webhooks/ch/telegram/" in capsys.readouterr().out
+    assert "/ch/telegram/" in capsys.readouterr().out
     assert cli.main(["channel", "rotate-path", "telegram"]) == 0
     assert cli.main(["channel", "unpair", "telegram"]) == 0
     assert cli.main(["channel", "webhook", "telegram"]) == 1  # no EVE_PUBLIC_URL

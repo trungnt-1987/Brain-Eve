@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The screens of Eve One and how the sidebar groups them. Paths are language-neutral so a link
+// keeps working when the owner switches between Vietnamese and English.
+//
+// M9.2 UI review (owner, 30/11, G1-G5): the sidebar has the daily screens on top and one group
+// "Học và kết nối"; MCP, channels and webhooks are the three tabs of one "Kết nối" screen; the
+// admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
+// account button at the foot. Screens that are not built yet are not in the menu.
+import {
+  Bell,
+  BookOpenCheck,
+  FolderKanban,
+  LayoutDashboard,
+  type LucideIcon,
+  MessageCircle,
+  Network,
+  Plug,
+  Settings,
+  Sparkles,
+  SquareKanban,
+} from 'lucide-react';
+
+export type ScreenId =
+  | 'chat'
+  | 'projects'
+  | 'overview'
+  | 'brain'
+  | 'learning'
+  | 'tasks'
+  | 'connections'
+  | 'settings'
+  | 'notifications';
+
+export interface Screen {
+  id: ScreenId;
+  path: string;
+  icon: LucideIcon;
+}
+
+export const SCREENS: readonly Screen[] = [
+  { id: 'overview', path: '/overview', icon: LayoutDashboard },
+  { id: 'chat', path: '/chat', icon: MessageCircle },
+  { id: 'projects', path: '/projects', icon: FolderKanban },
+  { id: 'tasks', path: '/tasks', icon: SquareKanban },
+  { id: 'brain', path: '/brain', icon: Network },
+  { id: 'learning', path: '/learning', icon: Sparkles },
+  { id: 'connections', path: '/connections', icon: Plug },
+  { id: 'settings', path: '/settings', icon: Settings },
+  { id: 'notifications', path: '/notifications', icon: Bell },
+];
+
+const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
+
+export type GroupId = 'learn';
+
+export interface NavGroup {
+  id: GroupId;
+  icon: LucideIcon;
+  items: readonly Screen[];
+}
+
+/** Rows that stand alone at the top of the sidebar: what the owner uses every day (G1). */
+export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.projects, BY_ID.tasks, BY_ID.brain];
+
+/** Notifications sit behind the bell, Settings behind the account button, so neither is in a
+ * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'learn', icon: BookOpenCheck, items: [BY_ID.learning, BY_ID.connections] },
+];
+
+/** Addresses from before the regrouping, and where they go now (G2, G3): saved links, bell
+ * notices and other screens keep working. */
+export const MOVED: readonly { from: string; to: string }[] = [
+  { from: '/channels', to: '/connections/channels' },
+  { from: '/webhooks', to: '/connections/webhooks' },
+  { from: '/brains', to: '/settings/brains' },
+  { from: '/tools', to: '/settings/tools' },
+  { from: '/models', to: '/settings/models' },
+  { from: '/engine', to: '/settings/models' },
+  { from: '/backup', to: '/settings/backup' },
+  { from: '/update', to: '/settings/update' },
+  { from: '/account', to: '/settings/account' },
+];
+
+export const HOME_PATH = '/overview';
+
+export function screenForPath(pathname: string): Screen | undefined {
+  return SCREENS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`));
+}

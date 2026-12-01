@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 //
 // End-to-end tests for Eve v0.0.0 (EVE-054). Starts three local processes, all bound to
-// 127.0.0.1: a fake Ollama (deterministic chat engine), a throw-away Eve server and the
+// 127.0.0.1: a fake Ollama (deterministic chat model), a throw-away Eve server and the
 // built web app served by `vite preview` (which proxies /api and /ws like nginx does).
 import { defineConfig, devices } from '@playwright/test';
 
@@ -33,6 +33,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
+    // The service worker keeps the app frame (M9 PR10); only 10-pwa.spec.ts turns it on, so
+    // every other test talks to the server directly and page.route() sees every request.
+    serviceWorkers: 'block',
     launchOptions: chromium ? { executablePath: chromium } : {},
   },
   projects: [
@@ -45,7 +48,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: /mobile(-a11y|-screens)?\.spec\.ts/,
       dependencies: ['app'],
       use: { ...devices['Pixel 7'], storageState: '.e2e/owner-state.json' },
     },
@@ -70,6 +73,8 @@ export default defineConfig({
         EVE_PYTHON: python,
         EVE_E2E_PASSWORD: 'E2e-only-Passw0rd-not-real',
         EVE_ALLOWED_ORIGINS: new URL(baseURL).origin,
+        // Never reach a real bot API from a test run.
+        EVE_CHANNEL_POLLING: 'false',
       },
       reuseExistingServer: false,
       timeout: 60_000,

@@ -43,7 +43,16 @@ def test_login_session_logout(client: TestClient, owner_secret: str, clock: Cloc
     cookie = client.cookies.get("eve_session")
     assert cookie
     response = client.get("/api/auth/session")
-    assert response.json() == {"username": "trung", "role": "owner", "csrf_token": csrf}
+    assert response.json() == {
+        "username": "trung",
+        "role": "owner",
+        "csrf_token": csrf,
+        "locked": False,
+        "pin_set": False,
+        "pin_unlock": False,
+        "lock_minutes": 15,
+        "quick_unlock_days": 7,
+    }
     assert client.post("/api/auth/logout").status_code == 403  # no CSRF token
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 204
@@ -102,19 +111,22 @@ def test_lockout_and_unlock(
     assert _bad_login(client, owner_secret) == 200
 
 
-def test_idle_and_absolute_expiry(
+def test_idle_lock_and_absolute_expiry(
     client: TestClient, owner_secret: str, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     login(client, owner_secret)
     start = utcnow()
-    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=30))
-    assert client.get("/api/auth/session").status_code == 200  # touches last_seen
-    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=80))
-    assert client.get("/api/auth/session").status_code == 200
-    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=200))
-    assert client.get("/api/auth/session").status_code == 401  # idle > 60 min
-    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(hours=13))
-    assert client.get("/api/auth/session").status_code == 401
+    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=10))
+    assert client.get("/api/inbox").status_code == 200  # touches last_seen
+    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=24))
+    assert client.get("/api/inbox").status_code == 200
+    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(minutes=40))
+    response = client.get("/api/inbox")
+    assert response.status_code == 423  # idle > 15 min: locked, not ended
+    assert response.json()["error"]["code"] == "session_locked"
+    assert client.get("/api/auth/session").json()["locked"] is True
+    monkeypatch.setattr(auth_service, "utcnow", lambda: start + timedelta(days=7, minutes=1))
+    assert client.get("/api/auth/session").status_code == 401  # quick-unlock window over
 
 
 def test_purge_expired(

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Look for a new Eve release once a day at 03:00, the server's local time (round 13 U3; see
+# timedatectl). A run missed while the server was off happens at the next start.
+[Unit]
+Description=Eve updater: daily check at 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+Unit=eve-updater-check.service
+
+[Install]
+WantedBy=timers.target

@@ -17,7 +17,8 @@ export class EveClient {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
       throw new Error('EVE_URL must be http(s) without credentials');
     }
-    if (!url.pathname.startsWith('/webhooks/ch/zalo_personal/')) {
+    // Without a Brain id for the Brain made from v0.0.x data, else /webhooks/b/<id>/ch/... (ADR 0012).
+    if (!/^\/webhooks\/(b\/[a-z0-9]{8}\/)?ch\/zalo_personal\//.test(url.pathname)) {
       throw new Error('EVE_WEBHOOK_PATH must be the path printed by: eve channel url zalo_personal');
     }
     this.url = url;

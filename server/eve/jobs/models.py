@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Tables for scheduled jobs, Kanban cards, the inbox, push subscriptions and webhooks
-(EVE-037..040). Eve has a single owner, so rows carry no user id.
+(EVE-037..040), plus card links and job run history (M9 PR6, round 10). Eve has a single
+owner, so rows carry no user id.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Integer, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -28,13 +29,23 @@ class ScheduledJob(Base):
     timezone: Mapped[str] = mapped_column(String(64))
     action: Mapped[str] = mapped_column(String(16))
     payload: Mapped[str] = mapped_column(Text)
-    engine: Mapped[str | None] = mapped_column(String(32), default=None)
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     next_run_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(default=None)
     last_status: Mapped[str | None] = mapped_column(String(16), default=None)
     last_error: Mapped[str | None] = mapped_column(String(500), default=None)
     run_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Project label (EVE-095, round 5 Y2); None when the row belongs to no project.
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
+    )
+    # The card this job belongs to (PR6): its "remind me" reminder or Eve working on it.
+    # No foreign key (SQLite cannot add one to an existing table without a rebuild); the
+    # card service deletes these jobs together with the card.
+    card_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
+    # "Skip the next run" (PR6, E3): runs due up to this moment are skipped once.
+    skip_until: Mapped[datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -55,8 +66,57 @@ class KanbanCard(Base):
     source: Mapped[str] = mapped_column(String(16), default="web")
     version: Mapped[int] = mapped_column(Integer, default=1)
     completed_at: Mapped[datetime | None] = mapped_column(default=None)
+    # Project label (EVE-095, round 5 Y2); None when the row belongs to no project.
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
+    )
+    # PR6 (round 10): a checklist ([{"id", "text", "done"}], C3), a due date without a time
+    # (C5), "remind me" minutes before the due time (C5), and who works on it (G1).
+    subtasks: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    due_all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    remind_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
+    assignee: Mapped[str] = mapped_column(String(8), default="me")
+    eve_state: Mapped[str | None] = mapped_column(String(12), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class CardLink(Base):
+    """A note or a conversation of the same Brain attached to a card (PR6, C4)."""
+
+    __tablename__ = "card_links"
+    __table_args__ = (
+        UniqueConstraint("card_id", "kind", "target", name="uq_card_links_target"),
+        Index("ix_card_links_kind_target", "kind", "target"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[str] = mapped_column(
+        ForeignKey("kanban_cards.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    target: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class JobRun(Base):
+    """One run of a scheduled job (PR6, E2): kept 30 days, at most 200 per job."""
+
+    __tablename__ = "job_runs"
+    __table_args__ = (
+        Index("ix_job_runs_job_started", "job_id", "started_at"),
+        Index("ix_job_runs_status_started", "status", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("scheduled_jobs.id", ondelete="CASCADE"))
+    card_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    trigger: Mapped[str] = mapped_column(String(12))
+    status: Mapped[str] = mapped_column(String(12))
+    started_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    error: Mapped[str | None] = mapped_column(String(500), default=None)
+    output: Mapped[str] = mapped_column(Text, default="")
 
 
 class InboxItem(Base):

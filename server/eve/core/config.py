@@ -14,6 +14,8 @@ from typing import Annotated
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$")
+
 
 class Environment(StrEnum):
     """Where Eve runs. Production enables the strictest defaults."""
@@ -36,6 +38,12 @@ def _split_csv(value: object) -> object:
     return value
 
 
+def _check_remote(remote: str) -> None:
+    valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
+    if not valid or ".." in remote:
+        raise ValueError(f"backup remote must look like 'name:path': {remote}")
+
+
 class Settings(BaseSettings):
     """All runtime configuration. Secrets never live here; see ``eve.security.vault``."""
 
@@ -50,7 +58,31 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     database_url: str | None = Field(
         default=None,
-        description="SQLAlchemy URL. Defaults to SQLite in data_dir.",
+        description="SQLAlchemy URL of the shared core database. Defaults to data_dir/core.db.",
+    )
+    max_brains: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="How many Brains the owner may create (round 7 B7).",
+    )
+    brain_min_free_mb: int = Field(
+        default=1024,
+        ge=0,
+        description="Free space the data disk must keep when a Brain is made (round 7 B5).",
+    )
+    brain_import_max_mb: int = Field(
+        default=2048,
+        ge=1,
+        le=100 * 1024,
+        description="Largest Brain file (.zip or .eve-brain) the owner may upload (round 7 B5).",
+    )
+    brain_open_roots: Annotated[list[Path], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Server folders whose subfolders may be opened as a Brain's notes (round 8 M2). "
+            'Empty turns "Mở thư mục" off.'
+        ),
     )
     master_key_file: Path | None = Field(
         default=None,
@@ -86,8 +118,48 @@ class Settings(BaseSettings):
     cookie_secure: bool | None = Field(
         default=None, description="Secure cookies. Defaults to true in prod."
     )
-    session_idle_minutes: int = Field(default=60, ge=5, le=24 * 60)
-    session_absolute_hours: int = Field(default=12, ge=1, le=24 * 30)
+    session_idle_minutes: int = Field(
+        default=60,
+        ge=5,
+        le=24 * 60,
+        description="Longest idle time before a session locks, whatever the owner picks.",
+    )
+    session_absolute_hours: int = Field(
+        default=12,
+        ge=1,
+        le=24 * 30,
+        description="Session lifetime when quick unlock is off (session_quick_unlock_days=0).",
+    )
+    session_lock_minutes_default: int = Field(
+        default=15, ge=1, le=24 * 60, description="Idle minutes before a session locks."
+    )
+    session_quick_unlock_days: int = Field(
+        default=7,
+        ge=0,
+        le=30,
+        description=(
+            "Days after a full sign-in during which a locked session opens with the PIN."
+            " 0 turns PIN unlock off and limits sessions to session_absolute_hours."
+        ),
+    )
+    session_max_per_user: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        description=(
+            "Devices signed in at the same time. Signing in on one more ends the session"
+            " that was signed in longest ago (locked sessions count too)."
+        ),
+    )
+    pin_max_failures: int = Field(
+        default=5, ge=3, le=10, description="Wrong PINs before the session ends."
+    )
+    pin_account_max_failures: int = Field(
+        default=10,
+        ge=5,
+        le=50,
+        description="Wrong PINs across all sessions before the PIN is switched off.",
+    )
 
     login_max_failures: int = Field(
         default=5, ge=3, le=20, description="Failures before a client IP is locked out."
@@ -103,9 +175,17 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=120, ge=10)
     login_rate_limit_per_minute: int = Field(default=10, ge=3)
 
-    # Engines (EVE-017..021). API keys live in the secret store, not here.
-    engine_default: str = Field(default="anthropic", description="Engine used for new chats.")
-    engine_timeout_seconds: float = Field(default=300.0, ge=10, le=3600)
+    # Models (EVE-017..021, EVE-100). Each card is a provider; API keys live in the secret
+    # store, not here. The names before 29/11/2026 (EVE_ENGINE_*) are no longer read.
+    models_default: str = Field(
+        default="anthropic",
+        description="Provider used for new chats.",
+    )
+    models_timeout_seconds: float = Field(
+        default=300.0,
+        ge=10,
+        le=3600,
+    )
     anthropic_model: str = "claude-opus-5-5"
     anthropic_fallbacks: bool = Field(
         default=True, description="Server-side refusal fallback for models that support it."
@@ -119,6 +199,22 @@ class Settings(BaseSettings):
     )
     ollama_model: str = "qwen3:4b"
     ollama_context_tokens: int = Field(default=8192, ge=2048, le=262144)
+    # Models offered by the level menu under the chat box (M9 PR4), fastest first. The
+    # provider's default model is added when missing. Comma-separated in the environment.
+    anthropic_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    )
+    claude_code_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    )
+    openai_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["gpt-5-mini", "gpt-5"]
+    )
+    openrouter_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    gemini_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["gemini-2.5-flash", "gemini-2.5-pro"]
+    )
+    ollama_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     # Chat (EVE-022..024)
     chat_max_message_chars: int = Field(default=32000, ge=1000, le=200000)
@@ -140,6 +236,14 @@ class Settings(BaseSettings):
     )
 
     # MCP Hub, plugins and tools (EVE-025..030)
+    chat_tools_enabled: bool = Field(
+        default=False,
+        description=(
+            "Let the model call tools during a chat (MCP, plugins, web, files, project memory). "
+            "Off by default since 26/11/2026 (owner's call): answers use the Second Brain "
+            "context only. The Tools screen still manages tools for later."
+        ),
+    )
     tools_default_mode: str = Field(
         default="safe",
         pattern="^(off|readonly|safe|full)$",
@@ -176,6 +280,13 @@ class Settings(BaseSettings):
         default=None,
         description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
     )
+    channel_polling: bool = Field(
+        default=True,
+        description=(
+            "Without public_url, Telegram and Zalo Bot ask the platform for new messages "
+            "(long polling, outbound only) instead of waiting for a webhook."
+        ),
+    )
     channel_tool_mode: str = Field(
         default="readonly",
         pattern="^(off|readonly|safe)$",
@@ -191,7 +302,7 @@ class Settings(BaseSettings):
     )
     zalo_personal_accept_risk: bool = Field(
         default=False,
-        description="Owner confirms the account-lock risk (R02); required with enabled.",
+        description="Owner accepts the account-lock risk (R02) once, instead of each time.",
     )
     zalo_personal_url: str = Field(
         default="http://zalo-personal:3000",
@@ -210,18 +321,38 @@ class Settings(BaseSettings):
             raise ValueError("EVE_PUBLIC_URL must be https://host without path or credentials")
         return value
 
-    @field_validator("tools_file_roots", "web_fetch_ports", mode="before")
+    @field_validator("tools_file_roots", "web_fetch_ports", "brain_open_roots", mode="before")
     @classmethod
     def _csv_lists(cls, value: object) -> object:
         return _split_csv(value)
+
+    @field_validator(
+        "anthropic_models",
+        "claude_code_models",
+        "openai_models",
+        "openrouter_models",
+        "gemini_models",
+        "ollama_models",
+        mode="before",
+    )
+    @classmethod
+    def _model_lists(cls, value: object) -> object:
+        items = _split_csv(value)
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, str) or not _MODEL_ID.fullmatch(item):
+                    raise ValueError(f"invalid model id {item!r}")
+            if len(items) > 8:
+                raise ValueError("at most 8 models per provider")
+        return items
 
     # Self-learning and improvement (M6, EVE-042..045)
     learning_enabled: bool = Field(
         default=True, description="Level 1: extract memories from idle conversations."
     )
-    learning_engine: str | None = Field(
+    learning_provider: str | None = Field(
         default=None,
-        description="Engine for extraction. Unset = the conversation's own engine, so chat "
+        description="Provider for extraction. Unset = the conversation's own provider, so chat "
         "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
     )
     learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
@@ -256,6 +387,11 @@ class Settings(BaseSettings):
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
 
+    # -- projects (EVE-095) --
+    project_max_file_mb: int = Field(
+        default=20, ge=1, le=100, description="Largest file the owner may add to a project."
+    )
+
     # Second Brain and backup (M4)
     brain_dir: Path | None = Field(
         default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
@@ -269,11 +405,37 @@ class Settings(BaseSettings):
         default_factory=list,
         description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",
     )
+    backup_primary_remote: str | None = Field(
+        default=None,
+        description="Main rclone crypt remote, e.g. 'gdrive-crypt:eve' (Google Drive or OneDrive).",
+    )
+    backup_standby_remote: str | None = Field(
+        default=None,
+        description="Standby crypt remote on the other cloud; needs a primary and must differ.",
+    )
     backup_remote_keep_days: int = Field(default=90, ge=7, le=3650)
+    backup_schedule: str = Field(
+        default="02:30",
+        pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
+        description="Time of the daily eve-backup.timer (HH:MM), shown on the Backup screen.",
+    )
     rclone_config: Path | None = Field(
         default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
     )
     rclone_bin: str = "rclone"
+
+    # Hệ thống > Cập nhật (M9 PR11a, ADR 0013): folders shared with the updater on the host.
+    updater_state_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder (mounted read-only) where the host updater writes status.json. Empty: the "
+            "Update page says the updater is not installed."
+        ),
+    )
+    updater_requests_dir: Path | None = Field(
+        default=None,
+        description='Folder where Eve leaves "check again" requests for the host updater.',
+    )
 
     @field_validator(
         "allowed_hosts",
@@ -291,10 +453,26 @@ class Settings(BaseSettings):
     @classmethod
     def _remotes(cls, value: list[str]) -> list[str]:
         for remote in value:
-            valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
-            if not valid or ".." in remote:
-                raise ValueError(f"backup remote must look like 'name:path': {remote}")
+            _check_remote(remote)
         return value
+
+    @field_validator("backup_primary_remote", "backup_standby_remote", mode="before")
+    @classmethod
+    def _one_remote(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip() or None
+            if value is not None:
+                _check_remote(value)
+        return value
+
+    @model_validator(mode="after")
+    def _standby_needs_primary(self) -> Settings:
+        standby = self.backup_standby_remote
+        if standby and not self.backup_primary_remote:
+            raise ValueError("EVE_BACKUP_STANDBY_REMOTE needs EVE_BACKUP_PRIMARY_REMOTE")
+        if standby and standby == self.backup_primary_remote:
+            raise ValueError("the standby backup remote must differ from the primary one")
+        return self
 
     @field_validator("trusted_proxy_cidrs")
     @classmethod
@@ -340,10 +518,25 @@ class Settings(BaseSettings):
 
     @property
     def resolved_database_url(self) -> str:
-        """Database URL, defaulting to ``<data_dir>/eve.db``."""
+        """Core database URL (accounts, sessions, audit, Brain list): ``<data_dir>/core.db``."""
         if self.database_url:
             return self.database_url
-        return f"sqlite:///{(self.data_dir / 'eve.db').as_posix()}"
+        return f"sqlite:///{(self.data_dir / 'core.db').as_posix()}"
+
+    @property
+    def legacy_database_path(self) -> Path:
+        """The single database of v0.0.x, read once by the split on first start (ADR 0012)."""
+        return self.data_dir / "eve.db"
+
+    @property
+    def brains_dir(self) -> Path:
+        """Parent folder of every Brain: ``<data_dir>/brains/<id>/``."""
+        return self.data_dir / "brains"
+
+    @property
+    def brain_keys_dir(self) -> Path:
+        """One Fernet key per Brain, next to the master key and outside the data folder."""
+        return self.resolved_master_key_file.parent / "brains"
 
     @property
     def resolved_plugins_dir(self) -> Path:
@@ -359,7 +552,7 @@ class Settings(BaseSettings):
 
     @property
     def resolved_brain_dir(self) -> Path:
-        """Vault folder, defaulting to ``<data_dir>/brain``."""
+        """Vault folder of v0.0.x, defaulting to ``<data_dir>/brain``; moved by the split."""
         return self.brain_dir or self.data_dir / "brain"
 
     @property
@@ -368,9 +561,39 @@ class Settings(BaseSettings):
         return self.backup_dir or self.data_dir.parent / "backups"
 
     @property
+    def backup_targets(self) -> list[tuple[str, str]]:
+        """``(role, remote)`` in push order: primary, standby, then legacy EVE_BACKUP_REMOTES."""
+        targets: list[tuple[str, str]] = []
+        if self.backup_primary_remote:
+            targets.append(("primary", self.backup_primary_remote))
+        if self.backup_standby_remote:
+            targets.append(("standby", self.backup_standby_remote))
+        seen = {remote for _, remote in targets}
+        for remote in self.backup_remotes:
+            if remote not in seen:
+                targets.append(("extra", remote))
+                seen.add(remote)
+        return targets
+
+    @property
     def resolved_rclone_config(self) -> Path:
         """rclone config next to the master key: secret, never inside a backup."""
         return self.rclone_config or self.resolved_master_key_file.parent / "rclone.conf"
+
+
+#: Environment names from before "Engine" became "Models" (29/11/2026). They are not read any
+#: more (Trung, table (a) C2); the server only logs which ones to rename in ``.env``.
+LEGACY_ENV_NAMES: dict[str, str] = {
+    "EVE_ENGINE_DEFAULT": "EVE_MODELS_DEFAULT",
+    "EVE_ENGINE_TIMEOUT_SECONDS": "EVE_MODELS_TIMEOUT_SECONDS",
+    "EVE_LEARNING_ENGINE": "EVE_LEARNING_PROVIDER",
+}
+
+
+def legacy_env_in_use(environ: dict[str, str]) -> list[tuple[str, str]]:
+    """(old, new) for each old environment name that is set, so the owner can rename it."""
+    upper = {k.upper() for k in environ}
+    return [(old, new) for old, new in LEGACY_ENV_NAMES.items() if old in upper]
 
 
 @lru_cache(maxsize=1)

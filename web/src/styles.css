@@ -1,42 +1,27 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-:root {
-  --bg: #f6f7fb;
-  --fg: #1c1f2a;
-  --muted: #5c6378;
-  --card: #ffffff;
-  --border: #d9dce6;
-  --accent: #3b5bdb;
-  --accent-fg: #ffffff;
-  --error: #c92a2a;
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12141b;
-    --fg: #e7e9f0;
-    --muted: #9aa1b5;
-    --card: #1b1e28;
-    --border: #2d3140;
-    --accent: #7b93f0;
-    --accent-fg: #0e1018;
-    --error: #ff8787;
-  }
-}
-
 * { box-sizing: border-box; }
+
+/* A control that takes the focus, or that a screen scrolls to, is never left under the sticky top
+ * bar (56 px) or the phone bottom bar (WCAG 2.2, 2.4.11; security review PR10b, L1). */
+html { scroll-padding-top: 64px; scroll-padding-bottom: calc(var(--bottom-bar, 0px) + 8px); }
+
+/* Scroll bars take the theme's colours instead of the system's (feedback 26/11: a black bar on the
+ * light theme looked out of place). */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--bg) linear-gradient(180deg, var(--bg), var(--bg2)) fixed;
+  color: var(--ink);
+  font-family: var(--f-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 .shell { max-width: 960px; margin: 0 auto; padding: 16px; }
 
-header {
+.shell-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -45,7 +30,7 @@ header {
   margin-bottom: 32px;
 }
 
-header .tagline { color: var(--muted); flex: 1; font-size: 0.9rem; }
+.shell-head .tagline { color: var(--muted); flex: 1; font-size: 0.9rem; }
 
 .card {
   max-width: 400px;
@@ -68,6 +53,18 @@ label:has(> input[type='radio']) {
   align-items: center;
   gap: 8px;
   color: var(--fg);
+}
+/* Checkboxes and radios keep their native size: the text-field padding below would squash them
+   into a dot (M11 preview feedback). :where() keeps this at zero specificity so custom controls
+   such as .switch still win. */
+:where(input[type='checkbox'], input[type='radio']) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 /* Visible keyboard focus everywhere (WCAG 2.1 SC 2.4.7). */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -161,6 +158,7 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
 .msg-user { align-self: flex-end; background: var(--bg); }
 .msg-assistant { align-self: flex-start; }
 .msg-error { border-color: var(--error); }
+.msg-reason { margin: 0; color: var(--error); }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg footer { margin-top: 6px; }
 
@@ -269,35 +267,11 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
   align-items: center;
 }
 
-/* Second Brain (M4) */
-.brain button.link { flex: none; color: var(--accent); padding: 0; }
+/* Tabs and action rows (M4, still used by other screens) */
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-
-.brain-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-.brain-tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-.brain-grid { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 16px; }
-.brain-grid aside, .brain-grid article {
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0;
-}
-.note-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
-.note-list small { display: block; color: var(--muted); overflow-wrap: anywhere; }
-.brain textarea {
-  width: 100%; font: 0.95rem/1.5 ui-monospace, monospace; padding: 10px; margin-top: 8px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg);
-}
-.graph { width: 100%; height: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
-.graph .edge { stroke: var(--border); stroke-width: 1.2; }
-.graph .node { cursor: pointer; }
-.graph .node circle { fill: var(--accent); }
-.graph .node.folder-memory circle { fill: #e8590c; }
-.graph .node.folder-skills circle { fill: #2f9e44; }
-.graph .node.missing circle { fill: var(--muted); }
-.graph .node.missing { cursor: default; }
-.graph text { fill: var(--fg); font-size: 11px; }
-@media (max-width: 640px) { .brain-grid { grid-template-columns: 1fr; } }
 
 /* Self-learning (M6) */
 .learn-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
@@ -327,3 +301,50 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .learn-status dt { color: var(--muted); }
 .learn-status dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .learn-status { grid-template-columns: 1fr; } }
+
+/* Small link from the chat bar to this screen (round 6, F1). */
+.chat-tools-link { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--muted); }
+.chat-tools-link:hover { color: var(--brand); background: var(--surface-2); }
+.chat-tools-link svg { width: 18px; height: 18px; }
+
+/* Reduced motion (M9 PR10, P5): when the device asks for less motion, every animation, transition
+ * and smooth scroll ends at once on every screen, including ones added later. The graph views
+ * (notes/graphStyle.ts) also read this setting and stop spinning. Nothing in Eve waits for an
+ * animation to end, so ending them early changes no behaviour. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch targets (M9 PR10, P5): where the main pointer is a finger, every button, field and tab is
+ * at least 44 by 44 px, so it is hit the first time. A mouse keeps the compact sizes. The floor is
+ * !important because screens size their own controls with more specific rules (".log-filters
+ * select"), and a floor only ever makes a control larger. Screens add their own rule for controls
+ * drawn differently (links that stand alone, switches); tests/e2e/specs/mobile-a11y.spec.ts
+ * measures every screen on a phone. */
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
+  [role='button'],
+  [role='tab'],
+  a.btn-soft,
+  a.btn-primary,
+  .icon-btn,
+  .skip-link {
+    min-height: 44px !important;
+  }
+  button,
+  [role='button'],
+  [role='tab'],
+  .icon-btn {
+    min-width: 44px !important;
+  }
+  /* A "Show more" line opens with a full-height row. */
+  summary { padding-block: 12px; }
+}

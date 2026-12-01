@@ -2,35 +2,102 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, goToConnections, goToSettings, openEnglish, watchErrors } from './helpers';
 
-test('learning page: memories, proposals and status tabs', async ({ page }) => {
+test('learning page: three tabs, a proposal tested, approved in the dialog and undone (round 11)', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await page.getByRole('button', { name: 'Learning and improvement' }).click();
-  await expect(page.getByRole('heading', { name: 'Self-learning' })).toBeVisible();
-  await expect(page.getByText('Nothing learned yet.')).toBeVisible();
+  await goTo(page, 'Self-learning');
+  // Nothing waits, so "Eve remembers" opens first (H1).
+  await expect(page.getByRole('tab', { name: /Eve remembers/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Eve does not remember anything yet.')).toBeVisible();
   await expectAccessibleBasics(page);
-  await page.getByRole('button', { name: 'Improvement proposals' }).click();
-  await expect(page.getByText('No proposals yet.')).toBeVisible();
-  await page.getByRole('button', { name: 'Status' }).click();
+
+  await page.getByRole('tab', { name: /Waiting for you/ }).click();
+  await expect(page.getByText('No proposal is waiting for you.')).toBeVisible();
+  await page.getByText('Write a proposal yourself').click();
+  await page.getByLabel('Proposal title').fill('E2E check list');
+  await page.getByLabel('Target note').fill('skills/e2e-check.md');
+  await page.getByLabel('New content (Markdown)').fill('1. Back up\n2. Check the backup');
+  await page.getByRole('button', { name: 'Create proposal' }).click();
+  const card = page.getByRole('article', { name: 'E2E check list' });
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(page.getByRole('tab', { name: /Waiting for you/ })).toContainText('1');
   await expectAccessibleBasics(page);
-  await page.getByRole('button', { name: 'Back to home' }).click();
+
+  // H4: test first; Approve opens the Eve One dialog naming the file (H5).
+  await card.getByRole('button', { name: 'Test' }).click();
+  await expect(card.getByText('Test passed', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Approve "E2E check list"?' });
+  await expect(dialog.getByText('skills/e2e-check.md')).toBeVisible();
+  await expectAccessibleBasics(page);
+  await dialog.getByRole('button', { name: 'Approve and apply' }).click();
+  await expect(page.getByText('Proposal applied.')).toBeVisible();
+  await page.getByText('Handled (1)').click();
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Proposal undone.')).toBeVisible();
+
+  // H6: pause, then back on, so the rest of the suite learns as before.
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const pause = page.getByRole('switch', { name: 'Pause learning' });
+  await pause.check();
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  await expectAccessibleBasics(page);
+  await pause.uncheck();
+  await expect(page.getByText('On', { exact: true })).toBeVisible();
+  await goTo(page, 'Overview');
   done();
 });
 
-test('tools and channels panels open from the chat toolbar', async ({ page }) => {
+test('tools in Settings, MCP connections and channels as tabs of Connections', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
+  await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
-  await chat.getByRole('button', { name: 'Tools', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Tools/ }).first()).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
+  // Tool calls in chat are off on the server, so the chat panel has no Tools section.
+  await expect(
+    page.getByRole('complementary', { name: 'About this chat' }).getByRole('link', { name: 'Manage tools' }),
+  ).toHaveCount(0);
+  // The admin screens are sections of Settings (M9.2 UI review G3).
+  await goToSettings(page, 'Tools');
+  await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('switch', { name: 'Enable web_fetch' })).toBeVisible();
   await expectAccessibleBasics(page);
-  await chat.getByRole('button', { name: 'Channels', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Messaging channels' }).first()).toBeVisible();
-  for (const label of ['Telegram', 'Messenger']) {
-    await expect(page.getByText(label).first()).toBeVisible();
-  }
+  await page.getByRole('tab', { name: /Plugins/ }).click();
+  await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();
   await expectAccessibleBasics(page);
+  // MCP, channels and webhooks are the tabs of "Connections" (M9.2 UI review G2).
+  await goTo(page, 'Connections');
+  await expect(page.getByRole('heading', { name: 'Official server catalog' })).toBeVisible();
+  // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
+  // until "Connect" is pressed.
+  const learn = page.getByRole('listitem').filter({ hasText: 'Microsoft Learn' }).last();
+  await learn.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('form', { name: 'Add Microsoft Learn' }).getByRole('button', { name: 'Add' }).click();
+  const mine = page.getByRole('region', { name: /Your connections/ });
+  await expect(mine.getByText('Microsoft Learn')).toBeVisible();
+  await expect(mine.getByText('Default: Read only')).toBeVisible();
+  await expectAccessibleBasics(page);
+  await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();
+  await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
+  await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
+  await goToConnections(page, 'Messaging channels');
+  // One tab per channel (layout like ma_nguon-mau, 26/11).
+  await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
+  const telegram = page.getByRole('tabpanel');
+  await expect(telegram.getByText('not set up')).toBeVisible();
+  await expect(telegram.getByRole('switch', { name: 'Turn Telegram on or off' })).toBeDisabled();
+  // A token is write-only and needs a TOTP code: the form never sends it without one.
+  await telegram.getByLabel('Bot token').fill('123:fake-token');
+  await telegram.getByRole('button', { name: 'Save and turn on' }).click();
+  await expect(telegram.getByRole('form', { name: 'Confirm with a TOTP code' })).toBeVisible();
+  await expectAccessibleBasics(page);
+  await telegram.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('tab', { name: 'Messenger' }).click();
+  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Messenger' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Zalo cá nhân' }).click();
+  await expect(page.getByRole('tabpanel').getByText('not deployed', { exact: true })).toBeVisible();
   done();
 });

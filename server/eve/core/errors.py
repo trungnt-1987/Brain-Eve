@@ -64,6 +64,13 @@ class RateLimitedError(EveError):
     code = "rate_limited"
 
 
+class BrainPausedError(EveError):
+    """A webhook reached a paused Brain (round 7 B6). The sender should retry later."""
+
+    status_code = 503
+    code = "brain_paused"
+
+
 class ConfigurationError(EveError):
     """Eve is misconfigured (for example, a missing master key)."""
 

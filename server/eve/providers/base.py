@@ -1,0 +1,374 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Common provider interface (EVE-017): streaming, tool calls, cancellation and token counts.
+
+Every provider implements :meth:`Provider._stream`. Callers use :meth:`Provider.run`, which adds
+cancellation, an overall timeout and token estimation when the provider reports no usage.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import Any
+
+import httpx
+
+from eve.core.errors import EveError
+from eve.providers.tokens import estimate_messages_tokens, estimate_tokens
+
+
+class Role(StrEnum):
+    """Who wrote a message."""
+
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """A tool the model may call. ``parameters`` is a JSON Schema object."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any] = field(default_factory=lambda: {"type": "object"})
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """A tool call requested by the model. Eve never runs it here: the MCP Hub (M3) does."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Message:
+    """One turn in provider-neutral form."""
+
+    role: Role
+    content: str
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: str | None = None
+    name: str | None = None
+    #: The model's own reasoning for this turn, sent back only where the API asks for it
+    #: (DeepSeek in thinking mode wants it on assistant messages that called tools).
+    reasoning: str | None = None
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Token counts for one call. ``estimated`` is true when Eve had to guess."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated: bool = False
+
+
+#: Thinking levels offered under the chat box (M9 PR4), from fastest to most thorough. The
+#: names follow ma_nguon-mau's Effort slider; each provider maps them onto what its API takes.
+EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
+
+
+@dataclass(frozen=True)
+class ProviderRequest:
+    """Everything a provider needs for one completion."""
+
+    messages: Sequence[Message]
+    system: str | None = None
+    model: str | None = None
+    tools: Sequence[ToolSpec] = ()
+    max_tokens: int = 8192
+    #: Thinking level chosen under the chat box (one of :data:`EFFORT_LEVELS`), or None for
+    #: the provider's own default. Providers that cannot set it ignore it.
+    effort: str | None = None
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    """A piece of the answer."""
+
+    text: str
+    type: str = "text"
+
+
+@dataclass(frozen=True)
+class ToolCallEvent:
+    """The model asked for a tool."""
+
+    call: ToolCall
+    type: str = "tool_call"
+
+
+@dataclass(frozen=True)
+class ReasoningEvent:
+    """The model's reasoning for this round, once, before :class:`Done`. Never shown or stored:
+    the chat only hands it back to the same provider inside the same turn."""
+
+    text: str
+    type: str = "reasoning"
+
+
+@dataclass(frozen=True)
+class UsageEvent:
+    """Provider-reported usage (may arrive more than once; the last one wins)."""
+
+    usage: Usage
+    type: str = "usage"
+
+
+@dataclass(frozen=True)
+class Done:
+    """Always the last event of :meth:`Provider.run`."""
+
+    stop_reason: str
+    usage: Usage
+    model: str
+    type: str = "done"
+
+
+ProviderEvent = TextDelta | ToolCallEvent | ReasoningEvent | UsageEvent | Done
+
+
+@dataclass(frozen=True)
+class ProviderInfo:
+    """What the UI shows in the provider picker."""
+
+    id: str
+    label: str
+    default_model: str
+    context_window: int
+    supports_tools: bool
+    offline: bool
+    configured: bool
+    note: str | None = None
+    #: Models for the model menu, fastest first (M9 PR4); empty means the default only.
+    models: tuple[str, ...] = ()
+    #: Whether the provider takes a thinking level (the Effort slider under the chat box).
+    effort: bool = False
+    #: ``api`` (keys), ``plan`` (a subscription token), ``local`` (an address) or ``gateway``
+    #: (an address and maybe a key), as on the Models page (EVE-100).
+    kind: str = "api"
+    #: Effort the owner set on the card on the Models page; None: the provider's own.
+    card_effort: str | None = None
+    #: A local card a chat failed on that has not answered again yet (table (a) B2).
+    down: bool = False
+
+
+@dataclass(frozen=True)
+class Completion:
+    """Result of :meth:`Provider.complete`."""
+
+    text: str
+    tool_calls: tuple[ToolCall, ...]
+    stop_reason: str
+    usage: Usage
+    model: str
+
+
+#: What went wrong with a provider, for switching to the next card (EVE-100):
+#: ``limit`` (quota or rate limit), ``auth`` (key or token refused, no access to the model),
+#: ``down`` (the provider did not answer or is overloaded), ``request`` (the request itself
+#: was refused) and ``other``. Only the first three say anything about the card itself.
+ERROR_KINDS = ("limit", "auth", "down", "model", "request", "other")
+
+
+class ProviderError(EveError):
+    """The provider failed. The message is safe to show; details stay in the log.
+
+    ``kind`` is one of :data:`ERROR_KINDS`; ``retry_after`` is the wait in seconds when the
+    provider said how long (``Retry-After``, "try again in 20s").
+    """
+
+    status_code = 502
+    code = "provider_error"
+    #: The start of the provider's error body, for code that must read it. Never shown.
+    body: str = ""
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        kind: str = "other",
+        retry_after: float | None = None,
+        **details: Any,
+    ) -> None:
+        super().__init__(message, **details)
+        self.kind = kind if kind in ERROR_KINDS else "other"
+        self.retry_after = retry_after
+
+
+class ProviderUnavailableError(EveError):
+    """The provider is unknown or not configured (missing key, URL or package)."""
+
+    status_code = 503
+    code = "provider_unavailable"
+
+
+class CancelToken:
+    """Cooperative cancellation shared between the chat socket and a running provider."""
+
+    def __init__(self) -> None:
+        self._event = asyncio.Event()
+
+    def cancel(self) -> None:
+        """Ask the running generation to stop."""
+        self._event.set()
+
+    @property
+    def cancelled(self) -> bool:
+        """Whether :meth:`cancel` was called."""
+        return self._event.is_set()
+
+    async def wait(self) -> None:
+        """Block until cancelled."""
+        await self._event.wait()
+
+
+def parse_arguments(raw: str | dict[str, Any] | None) -> dict[str, Any]:
+    """Tool arguments arrive as JSON text from most providers. Bad JSON becomes ``_raw``."""
+    if raw is None or raw == "":
+        return {}
+    if isinstance(raw, dict):
+        return raw
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"_raw": raw}
+    return value if isinstance(value, dict) else {"_value": value}
+
+
+class Provider(ABC):
+    """Base class for every AI provider."""
+
+    #: Stable id used in settings, the API and the database.
+    id: str = ""
+    label: str = ""
+    supports_tools: bool = True
+    offline: bool = False
+    #: Whether :attr:`ProviderRequest.effort` changes anything for this provider.
+    supports_effort: bool = False
+
+    def __init__(self, *, default_model: str, context_window: int, timeout: float) -> None:
+        self.default_model = default_model
+        self.context_window = context_window
+        self.timeout = timeout
+
+    def info(self, *, configured: bool = True, note: str | None = None) -> ProviderInfo:
+        """Describe this provider for the UI."""
+        return ProviderInfo(
+            id=self.id,
+            label=self.label,
+            default_model=self.default_model,
+            context_window=self.context_window,
+            supports_tools=self.supports_tools,
+            offline=self.offline,
+            configured=configured,
+            note=note,
+            effort=self.supports_effort,
+        )
+
+    @abstractmethod
+    def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        """Provider-specific streaming. ``request.model`` is always set here."""
+
+    async def run(
+        self, request: ProviderRequest, cancel: CancelToken | None = None
+    ) -> AsyncIterator[ProviderEvent]:
+        """Stream events, ending with exactly one :class:`Done`.
+
+        Cancellation closes the provider stream (and its HTTP connection) right away. Errors
+        become :class:`ProviderError`; the original exception is chained for the log.
+        """
+        model = request.model or self.default_model
+        request = replace(request, model=model)
+        cancel = cancel or CancelToken()
+        usage: Usage | None = None
+        output: list[str] = []
+        stop_reason = "end_turn"
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.timeout
+        stream = self._stream(request)
+        cancel_task = asyncio.ensure_future(cancel.wait())
+        try:
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise ProviderError("the provider took too long to answer", kind="down")
+                next_task = asyncio.ensure_future(anext(stream))
+                done, _ = await asyncio.wait(
+                    {next_task, cancel_task},
+                    timeout=remaining,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if next_task not in done:
+                    next_task.cancel()
+                    with contextlib.suppress(BaseException):
+                        await next_task
+                    if cancel_task in done:
+                        stop_reason = "cancelled"
+                        break
+                    raise ProviderError("the provider took too long to answer", kind="down")
+                try:
+                    event = next_task.result()
+                except StopAsyncIteration:
+                    break
+                if isinstance(event, Done):
+                    stop_reason = event.stop_reason
+                    usage = event.usage if event.usage != Usage() else usage
+                    continue
+                if isinstance(event, UsageEvent):
+                    usage = event.usage
+                    continue
+                if isinstance(event, TextDelta):
+                    if not event.text:
+                        continue
+                    output.append(event.text)
+                yield event
+        except EveError:
+            raise
+        except (httpx.TransportError, OSError, TimeoutError) as exc:
+            raise ProviderError(
+                f"could not reach {self.label}", provider=self.id, kind="down"
+            ) from exc
+        except Exception as exc:
+            raise ProviderError(f"{self.label} request failed", provider=self.id) from exc
+        finally:
+            cancel_task.cancel()
+            with contextlib.suppress(BaseException):
+                await stream.aclose()
+        if usage is None:
+            usage = Usage(
+                input_tokens=estimate_messages_tokens(request.messages, request.system),
+                output_tokens=estimate_tokens("".join(output)),
+                estimated=True,
+            )
+        yield Done(stop_reason=stop_reason, usage=usage, model=model)
+
+    async def complete(
+        self, request: ProviderRequest, cancel: CancelToken | None = None
+    ) -> Completion:
+        """Run to the end and return the whole answer (used by compaction and jobs)."""
+        parts: list[str] = []
+        calls: list[ToolCall] = []
+        async for event in self.run(request, cancel):
+            if isinstance(event, TextDelta):
+                parts.append(event.text)
+            elif isinstance(event, ToolCallEvent):
+                calls.append(event.call)
+            elif isinstance(event, Done):
+                return Completion(
+                    text="".join(parts),
+                    tool_calls=tuple(calls),
+                    stop_reason=event.stop_reason,
+                    usage=event.usage,
+                    model=event.model,
+                )
+        raise ProviderError("provider stream ended without a result")  # pragma: no cover

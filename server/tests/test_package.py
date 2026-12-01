@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import importlib
+import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +18,7 @@ MODULES = [
     "core",
     "auth",
     "security",
-    "engines",
+    "providers",
     "mcp",
     "plugins",
     "brain",
@@ -28,6 +30,15 @@ MODULES = [
 
 def test_version_is_semver() -> None:
     assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", eve.__version__)
+
+
+def test_web_version_matches_server() -> None:
+    """The sidebar falls back to web/package.json; both must carry the same number, so a
+    release bumps them together (Hỏi đáp 01/12)."""
+    web = Path(__file__).resolve().parents[2] / "web" / "package.json"
+    if not web.is_file():  # the server image has no web folder
+        pytest.skip("web/package.json is not next to the server")
+    assert json.loads(web.read_text(encoding="utf-8"))["version"] == eve.__version__
 
 
 @pytest.mark.parametrize("name", MODULES)

@@ -7,7 +7,7 @@ the first release (ADR 0011). No Apache-2.0 version of Eve One was released.
 
 All source code of Eve One is original work, written from scratch for this
 project (ADR 0003). The table below lists the third-party works that Eve One
-includes (entry 2), and the one work it studied for reference only (entry 1),
+includes (entries 2 to 4), and the one work it studied for reference only (entry 1),
 which is kept as an acknowledgement. Each work keeps its own copyright notice
 and license. The full license texts are in the `licenses/` folder. Per-file
 details of any reused code are recorded in `REUSED-CODE.md`.
@@ -16,6 +16,8 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 |---|------|---------|-----------|-------------------|--------|
 | 1 | Reference project whose behaviour was studied (v0.593.0, commit `fe6c74c5`) | MIT | `licenses/javis-os-MIT.txt` | **Nothing.** Reference only: no source code, text, strings or assets are copied, adapted or reused | Acknowledgement only. Eve One is a complete rewrite (ADR 0003, decision N11). Kept by owner decision D1 on 2026-11-20 (`docs/isms/danh-gia/2026-11-19-ra-soat-license-v0.0.0.md`) |
 | 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
+| 3 | Be Vietnam Pro font (The Be Vietnam Pro Project Authors), via `@fontsource/be-vietnam-pro` 5.3.0 | OFL-1.1 | `licenses/be-vietnam-pro-OFL-1.1.txt` | Font files bundled into the built web assets (weights 400–700); the license is also shipped at `/licenses/be-vietnam-pro-OFL-1.1.txt` | Added in M9 PR1 (2026-11-25), unmodified |
+| 4 | highlight.js 11.11.1 (Ivan Sagalaev and contributors) | BSD-3-Clause | `licenses/highlight.js-BSD-3-Clause.txt` | Code colouring in Eve's chat answers: the core and 17 language files are bundled into the built web assets through `rehype-highlight`; the license is also shipped at `/licenses/highlight.js-BSD-3-Clause.txt` | Added in M9 PR4 (2026-11-26), unmodified |
 
 ## Notes
 
@@ -44,3 +46,26 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
+- Project documents (EVE-095, M10): `pypdf` (BSD-3-Clause) reads PDF text and
+  `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are
+  runtime dependencies installed from PyPI, used unmodified, and run only in
+  the separate, resource-limited extraction process. No code is copied.
+- OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
+  license text travels with the built web assets. The reserved font name is
+  not used for any modified version.
+- BSD-3-Clause (#4): binary redistribution must reproduce the copyright
+  notice, the conditions and the disclaimer, so the full text ships with the
+  built web assets. The highlight.js name is not used to endorse Eve One.
+- Web dependencies installed from npm and bundled into the web assets (MIT
+  or ISC, e.g. React, react-router, i18next, lucide-react, and for chat
+  Markdown react-markdown, remark-gfm, rehype-highlight and their unified
+  dependencies) are listed with their licenses in `web/package-lock.json`.
+  The Second Brain graph (M9 PR5, owner approval 2026-11-27) uses `d3-force`
+  3.0.1 and its dependencies `d3-dispatch`, `d3-quadtree` and `d3-timer`
+  (ISC, Mike Bostock) unmodified, only to compute node positions; drawing and
+  interaction are Eve's own code.
+- Accessibility tests (M9 PR10b): `axe-core` 4.14.0 and `@axe-core/playwright`
+  4.14.0 (MPL-2.0, Deque Systems) are dev dependencies of the end-to-end tests
+  in `tests/e2e/` only. They are installed from npm, used unmodified, never
+  bundled into the web assets or any image, and no code is copied. MPL-2.0
+  applies per file, so Eve One's own test files stay MIT.

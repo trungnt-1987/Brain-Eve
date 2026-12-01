@@ -1,36 +1,64 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Per-application service container stored on ``app.state.eve``."""
+"""Service containers (ADR 0012).
+
+* :class:`CoreState`: one per process, on ``app.state.eve``. Accounts, sessions, audit trail,
+  server-wide secrets, Web Push devices and the Brain list.
+* :class:`AppState`: one per open Brain. Everything that reads or writes a Brain's data. A
+  route gets the one for the Brain in its URL from :func:`get_state`; ``state.db`` there is
+  always that Brain's own database.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+import contextlib
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from eve.auth.service import AuthService
+from eve.backup.screen import BackupScreen
+from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
-from eve.brain.store import BrainStore
+from eve.brain.store import BrainStore, InvalidPathError
+from eve.brains.layout import BrainPaths
+from eve.brains.manager import BrainManager
+from eve.brains.registry import BrainRegistry
+from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
-from eve.engines.registry import EngineRegistry
+from eve.core.errors import EveError, NotFoundError
+from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
+from eve.jobs.push import PushService
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
-from eve.learning.sandbox import ImprovementService
+from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
+from eve.projects.service import ProjectService
+from eve.providers import catalog
+from eve.providers.registry import ProviderRegistry
+from eve.providers.service import ModelsService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
 from eve.security.web import RateLimiter
+from eve.system import updates as updates_mod
+from eve.system.updates import UpdateService
+
+logger = logging.getLogger("eve.brains")
 
 
 @dataclass
-class AppState:
-    """Everything a request handler may need. Built once in ``create_app``."""
+class CoreState:
+    """Shared by every Brain. Built once in ``build_app``."""
 
     settings: Settings
     db: Database
@@ -40,37 +68,142 @@ class AppState:
     auth: AuthService
     api_limiter: RateLimiter
     login_limiter: RateLimiter
-    brain: BrainStore
-    brain_context: BrainContext
-    chat: ChatService
     chat_limiter: RateLimiter
-    tooling: Tooling
-    context_runtime: ContextRuntime
-    learning: LearningService
-    improvements: ImprovementService
-    jobs: JobsModule
-    channels: ChannelService
+    push: PushService
+    registry: BrainRegistry
+    #: The Models page (EVE-100): cards, accounts, order of use. Shared by every Brain.
+    models: ModelsService
+    brains: BrainManager = field(init=False)
+    transfers: TransferService = field(init=False)
+    #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
+    backup: BackupScreen = field(init=False)
+    updates: UpdateService = field(init=False)
 
     def __post_init__(self) -> None:
-        self.jobs.bind_engines(self.chat.registry)
-        self.learning.proposer = self.improvements.propose_learned
+        self.brains = BrainManager(self, AppState.build)
+        self.transfers = TransferService(self)
+        # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
+        self.models.on_local_back = self._local_back
+        # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
+        self.models.on_token_soon = self._token_soon
+        self.backup = BackupScreen(
+            self.settings,
+            self.audit,
+            BackupService(self.settings, self.audit, core_db=self.db),
+        )
+        self.updates = UpdateService(
+            self.settings.updater_state_dir, self.settings.updater_requests_dir
+        )
+
+    def _token_soon(self, provider: str, account: str, ends: date) -> None:
+        spec = catalog.card(provider)
+        label = spec.label if spec else provider
+        day = ends.strftime("%d/%m/%Y")
+        self.brains.default().jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"Token {label} sắp hết hạn",
+            f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
+            f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
+            f"{label} không bị dừng.",
+            level=Level.WARNING,
+            source_ref=f"models:{provider}",
+        )
+
+    def _local_back(self, provider: str) -> None:
+        for state in self.brains.all():
+            try:
+                state.local_back(provider)
+            except EveError:
+                logger.warning("local model back: a Brain could not be told", exc_info=True)
+
+    def announce_update(self) -> bool:
+        """Tell the owner once about each new release: a notice on the bell of the default
+        Brain (round 13 U3, U8; the red dot in the menu shows on every Brain). The audit trail
+        records that it was sent, so a restart does not ring again. Every newer release not
+        told yet counts, not only the newest: one that was told already never hides a later
+        one (security review PR11a, M1). The record is written once the notice is stored, so
+        a notice that could not be stored is tried again next round (N7)."""
+        view = self.updates.view()
+        fresh = [r for r in view.newer if not updates_mod.announced(self.db, r.tag)]
+        if not fresh:
+            return False
+        newest = fresh[0]
+        title, body = updates_mod.notice_text(newest, len(view.newer))
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update:{newest.tag}"
+            )
+        except EveError:
+            logger.warning("update notice could not be stored")
+            return False
+        for release in fresh:
+            self.audit.record(
+                "system.update_available",
+                "success",
+                actor="updater",
+                target=release.tag,
+                details={"running": view.running.version, "newer": len(view.newer)},
+            )
+        return True
+
+    def announce_apply(self) -> bool:
+        """Tell the owner once how the last "Cập nhật ngay" or "Quay lại bản trước" ended: an
+        audit record ``system.update_result`` and a bell notice with Eve's own fixed words
+        (M9 PR11b). Only the newest entry, and only within a day: after a rollback brought
+        back older data, an earlier run is not told again."""
+        history = self.updates.view().apply.history
+        if not history:
+            return False
+        entry = history[0]
+        if entry.finished_at is None or datetime.now(UTC) - entry.finished_at > timedelta(days=1):
+            return False
+        if updates_mod.result_announced(self.db, entry.id):
+            return False
+        title, body = updates_mod.result_text(entry)
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update-run:{entry.id}"
+            )
+        except EveError:
+            logger.warning("update result notice could not be stored")
+            return False
+        self.audit.record(
+            "system.update_result",
+            "success" if entry.result == "success" else "failure",
+            actor="updater",
+            target=entry.id,
+            details={
+                "action": entry.action,
+                "result": entry.result,
+                "error": entry.error,
+                "to": entry.target.version,
+            },
+        )
+        return True
+
+    def update_busy(self) -> bool:
+        """A run is in progress or a request waits: the page and the bell follow it closely."""
+        apply = self.updates.view().apply
+        return apply.pending or (apply.run is not None and apply.run.state == "running")
+
+    async def update_loop(self, every: float = 300.0, busy_every: float = 15.0) -> None:
+        """Background task of the server: look at the updater's state files now and then, every
+        15 s while an update runs."""
+        while True:
+            busy = False
+            try:
+                await asyncio.to_thread(self.announce_update)
+                await asyncio.to_thread(self.announce_apply)
+                busy = await asyncio.to_thread(self.update_busy)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("update announcement failed")
+            await asyncio.sleep(busy_every if busy else every)
 
     @classmethod
-    def build(cls, settings: Settings, db: Database, vault: Vault) -> AppState:
-        """Wire services together."""
+    def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:
+        """Wire the shared services. Brains are opened afterwards by ``brains.open_all()``."""
         audit = AuditLog(db)
-        brain = BrainStore(settings.resolved_brain_dir)
         secrets = SecretStore(db, vault, audit)
-        tooling = build_tooling(settings, db, vault, audit, secrets)
-        brain_context = BrainContext(brain)
-        evidence = EvidenceStore(db)
-        # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
-        # learning evidence (EVE-043).
-        runtime = ContextRuntime(brain_context, evidence)
-        registry = EngineRegistry(settings, secrets)
-        chat = ChatService(
-            db, registry, settings, audit, context_hook=runtime.hook, hub=tooling.hub
-        )
         return cls(
             settings=settings,
             db=db,
@@ -80,20 +213,259 @@ class AppState:
             auth=AuthService(db, vault, audit, settings),
             api_limiter=RateLimiter(settings.rate_limit_per_minute),
             login_limiter=RateLimiter(settings.login_rate_limit_per_minute),
+            chat_limiter=RateLimiter(settings.chat_sends_per_minute),
+            push=PushService(
+                db,
+                secrets,
+                subject=settings.push_subject,
+                allowed_hosts=settings.push_allowed_hosts,
+            ),
+            registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
+            models=ModelsService(settings, secrets, db=db, audit=audit),
+        )
+
+
+@dataclass
+class AppState:
+    """Everything a request handler may need inside one Brain."""
+
+    core: CoreState
+    brain_id: str
+    paths: BrainPaths
+    db: Database
+    vault: Vault
+    audit: AuditLog
+    secrets: SecretStore
+    brain: BrainStore
+    brain_context: BrainContext
+    chat: ChatService
+    tooling: Tooling
+    context_runtime: ContextRuntime
+    learning: LearningService
+    improvements: ImprovementService
+    jobs: JobsModule
+    channels: ChannelService
+    projects: ProjectService
+    _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
+
+    def __post_init__(self) -> None:
+        self.jobs.bind_providers(self.chat.registry)
+        self.learning.proposer = self.improvements.propose_learned
+        # Projects (EVE-095): chats load project context; facts about the owner become
+        # proposals (round 5 W2); purged projects drop their scheduler triggers.
+        self.chat.projects = self.projects
+        # "Hỏi Eve về ghi chú này" (M9 PR5, N7): a question can carry one note of this Brain.
+        self.chat.notes = self.brain.read
+        # Task cards link notes and chats of this Brain (M9 PR6, C4).
+        self.jobs.tasks.note_title = self._note_title
+        self.jobs.tasks.chat_title = self.chat.title_of
+        self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
+        # Each notice reaches the bell, the phone and this Brain's paired channels as the
+        # owner chose in Settings > Thông báo (M9 PR8, round 11 T4).
+        self.jobs.notify_owner = self.channels.notify_owner
+        self.jobs.prefs = self.core.auth.owner_notify
+        self.jobs.url_prefix = f"/b/{self.brain_id}"
+        # Self-learning tells the owner through the same inbox (M9 PR8b, round 11 H8): a
+        # learned instruction waiting for approval, and once a day what Eve remembered.
+        self.improvements.on_proposed = self._proposal_notice
+        self.learning.notify_digest = self._learning_digest
+        self.learning.zone = lambda: self.jobs.tasks.tz
+        self.projects.proposer = self.improvements.propose_learned
+        self.projects.provider_check = self.chat.check_provider
+        self.projects.on_jobs_removed = self.jobs.jobs.forget
+        self.channels.peers = self._channel_peers
+        # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
+        # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
+        self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    def _proposal_notice(self, proposal: ProposalView) -> None:
+        """A learned instruction waits for the owner (H8). Its title, written from a chat,
+        stays on the notification page: lock screens and channels get only the fixed title
+        (``INBOX_ONLY_BODY``), so a web page read in a chat cannot speak there as Eve."""
+        self.jobs.inbox.add(
+            InboxKind.LEARNING,
+            "Eve có đề xuất mới chờ anh duyệt",
+            proposal.title,
+            source_ref=f"proposal:{proposal.id}",
+        )
+
+    def local_back(self, provider: str) -> None:
+        """A local card that failed answers again (Trung, table (a) B2): if chats of this
+        Brain moved to the cloud when it failed, one notice leads to the newest of them, where
+        a button takes it back."""
+        count, newest = self.chat.left_local(provider)
+        if not count or newest is None:
+            return
+        spec = catalog.card(provider)
+        label = (spec.label if spec else provider).split(" (")[0]
+        self.jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"{label} đã kết nối lại",
+            f"{count} cuộc trò chuyện đã chuyển sang Model trên đám mây khi {label} lỗi. "
+            f'Mở cuộc trò chuyện và bấm "Chuyển về {label}" để dùng lại {label}.',
+            source_ref=f"chat:{newest}",
+        )
+
+    def _learning_digest(self, title: str, body: str) -> None:
+        self.jobs.inbox.add(InboxKind.LEARNING_DIGEST, title, body, source_ref="learning:memories")
+
+    def _note_title(self, path: str) -> str | None:
+        try:
+            return self.brain.read(path).title
+        except (NotFoundError, InvalidPathError):
+            return None
+
+    def _channel_peers(self) -> list[tuple[str, ChannelService]]:
+        """Channels of every other open Brain: one bot serves one Brain (ADR 0012)."""
+        return [
+            (info.label, self.core.brains.get(info.id).channels)
+            for info in self.core.brains.infos()
+            if info.id != self.brain_id
+        ]
+
+    # ------------------------------------------------------------------ shared services
+    @property
+    def settings(self) -> Settings:
+        """Server settings (shared)."""
+        return self.core.settings
+
+    @settings.setter
+    def settings(self, value: Settings) -> None:
+        self.core.settings = value
+
+    @property
+    def auth(self) -> AuthService:
+        """Accounts and sessions (shared: one login for every Brain)."""
+        return self.core.auth
+
+    @property
+    def api_limiter(self) -> RateLimiter:
+        return self.core.api_limiter
+
+    @property
+    def login_limiter(self) -> RateLimiter:
+        return self.core.login_limiter
+
+    @property
+    def chat_limiter(self) -> RateLimiter:
+        return self.core.chat_limiter
+
+    # ------------------------------------------------------------------------ building
+    @classmethod
+    def build(cls, core: CoreState, paths: BrainPaths, db: Database, vault: Vault) -> AppState:
+        """Wire one Brain's services. ``db`` is migrated and ``vault`` holds the Brain's key."""
+        settings = core.settings
+        audit = core.audit.for_brain(paths.id)
+        brain = BrainStore(paths.vault_dir, git_dir=paths.outside_git)
+        secrets = SecretStore(db, vault, audit, core=core.secrets)
+        tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
+        brain_context = BrainContext(brain)
+        evidence = EvidenceStore(db)
+        # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
+        # learning evidence (EVE-043).
+        runtime = ContextRuntime(brain_context, evidence)
+        registry = ProviderRegistry(
+            settings, secrets, workspace=paths.workspace, models=core.models
+        )
+        chat = ChatService(
+            db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
+        )
+        return cls(
+            core=core,
+            brain_id=paths.id,
+            paths=paths,
+            db=db,
+            vault=vault,
+            audit=audit,
+            secrets=secrets,
             brain=brain,
             brain_context=brain_context,
             chat=chat,
-            chat_limiter=RateLimiter(settings.chat_sends_per_minute),
             tooling=tooling,
             context_runtime=runtime,
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
-            jobs=JobsModule.build(settings, db, secrets, audit),
-            channels=ChannelService(db, secrets, audit, chat, settings),
+            jobs=JobsModule.build(settings, db, secrets, audit, push=core.push),
+            channels=ChannelService(db, secrets, audit, chat, settings, accounts=core.db),
+            projects=ProjectService(
+                db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
+            ),
         )
+
+    # ------------------------------------------------------------------- background work
+    def init_vault(self) -> None:
+        """Create the notes folder and its git repository when missing."""
+        try:
+            if self.brain.init():
+                logger.info("vault initialised", extra={"brain": self.brain_id})
+        except EveError as exc:
+            logger.warning("vault not ready: %s", exc.message, extra={"brain": self.brain_id})
+
+    async def start(self) -> None:
+        """Start the Brain's background work (not for a paused Brain, round 7 B6)."""
+        if self._tasks:
+            return
+        settings = self.settings
+        name = self.brain_id
+        self._tasks.append(
+            asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
+        )
+        if settings.learning_enabled:
+            self._tasks.append(
+                asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")
+            )
+        await self.jobs.start()
+        self._tasks.append(
+            asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
+        )
+        # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
+        for cid in self.channels.pollable():
+            self._tasks.append(
+                asyncio.create_task(self.channels.poll_loop(cid), name=f"eve-poll-{name}-{cid}")
+            )
+
+    @property
+    def paused(self) -> bool:
+        """Whether the owner paused this Brain: no background work, webhooks wait (B6)."""
+        try:
+            return self.core.brains.info(self.brain_id).paused
+        except EveError:
+            return False
+
+    @property
+    def running(self) -> bool:
+        """Whether background work is on."""
+        return bool(self._tasks)
+
+    async def stop(self) -> None:
+        """Stop background work and close MCP connections. The Brain stays open for requests."""
+        tasks, self._tasks = self._tasks, []
+        for task in tasks:
+            task.cancel()
+        self.channels.cancel_pending()
+        self.jobs.shutdown()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+        await self.tooling.servers.close()
+
+    def close(self) -> None:
+        """Release the database (after :meth:`stop`)."""
+        self.db.dispose()
+
+
+def brain_state(connection: HTTPConnection) -> AppState:
+    """The Brain for this request or WebSocket: the id in its URL, else the default Brain."""
+    core: CoreState = connection.app.state.eve
+    return core.brains.for_scope(connection.scope)
 
 
 def get_state(request: Request) -> AppState:
-    """FastAPI dependency returning the service container."""
-    state: AppState = request.app.state.eve
-    return state
+    """FastAPI dependency returning the open Brain's service container."""
+    return brain_state(request)
+
+
+def get_core(request: Request) -> CoreState:
+    """FastAPI dependency for routes that are not about one Brain (``/api/brains``)."""
+    core: CoreState = request.app.state.eve
+    return core

@@ -1,0 +1,424 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Design tokens for Eve One, from the brand identity kit V1.3 (palette approved 22/11/2026).
+ * Theme: <html data-theme="light|dark">; without the attribute the OS setting decides.
+ * Light ok/warn/teal darkened slightly on 27/11/2026 (M9.2 E5) so they reach 4.5:1 as text. */
+:root {
+  --bg: #f8fbff;
+  --bg2: #edf4ff;
+  --surface: #ffffff;
+  --surface-2: #f3f7fd;
+  --ink: #172941;
+  --muted: #52647b;
+  --line: #d8e2ef;
+  --brand: #2567cb;
+  --brand-ink: #ffffff;
+  --brand-soft: #e4eefc;
+  --brand-strong: #1b4f9e;
+  --teal: #077480;
+  --teal-soft: #e0f3f4;
+  --btn: #1c5fc5;
+  --btn-ink: #ffffff;
+  --btn-hover: #164c9f;
+  --ok: #17784a;
+  --ok-soft: #e5f4ec;
+  --warn: #8f5600;
+  --warn-soft: #fdf1dc;
+  --err: #c2362c;
+  --err-soft: #fbe7e5;
+  --shadow: 0 1px 2px rgb(23 41 65 / 6%), 0 2px 8px rgb(23 41 65 / 5%);
+  --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
+  --scrim: rgb(2 8 23 / 45%);
+  --scroll: #b7c6da;
+  --r: 8px;
+  --r-sm: 6px;
+  --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --side: 256px;
+  --side-rail: 64px;
+  color-scheme: light;
+
+  /* Older names still used by feature styles; they follow the tokens above. */
+  --fg: var(--ink);
+  --card: var(--surface);
+  --border: var(--line);
+  --accent: var(--btn);
+  --accent-fg: var(--btn-ink);
+  --error: var(--err);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #020817;
+    --bg2: #0f172a;
+    --surface: #0d1626;
+    --surface-2: #111d31;
+    --ink: #edf3ff;
+    --muted: #a5b2c8;
+    --line: #243148;
+    --brand: #79afff;
+    --brand-ink: #071324;
+    --brand-soft: #15284a;
+    --brand-strong: #a9cbff;
+    --teal: #6ee5e7;
+    --teal-soft: #0e3036;
+    --btn: #c3dcff;
+    --btn-ink: #071324;
+    --btn-hover: #dcebff;
+    --ok: #4cc38a;
+    --ok-soft: #163327;
+    --warn: #e8a948;
+    --warn-soft: #3a2c12;
+    --err: #ff8a7d;
+    --err-soft: #3d1d1a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
+    --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+    --scroll: #34445f;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #020817;
+  --bg2: #0f172a;
+  --surface: #0d1626;
+  --surface-2: #111d31;
+  --ink: #edf3ff;
+  --muted: #a5b2c8;
+  --line: #243148;
+  --brand: #79afff;
+  --brand-ink: #071324;
+  --brand-soft: #15284a;
+  --brand-strong: #a9cbff;
+  --teal: #6ee5e7;
+  --teal-soft: #0e3036;
+  --btn: #c3dcff;
+  --btn-ink: #071324;
+  --btn-hover: #dcebff;
+  --ok: #4cc38a;
+  --ok-soft: #163327;
+  --warn: #e8a948;
+  --warn-soft: #3a2c12;
+  --err: #ff8a7d;
+  --err-soft: #3d1d1a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+  --scroll: #34445f;
+  color-scheme: dark;
+}
+
+/* Themed palettes (M9.2, chosen 27/11/2026). <html data-palette="forest|amber|violet|ocean|dusk">;
+ * no attribute = Eve blue above. Each palette has light and dark values, every text pair
+ * meets WCAG 2.1 AA (body text 7:1 or more). Status colours (ok, warn, err) and the logo
+ * stay the same in every palette, so a colour always means the same thing.
+ * Specificity: a palette's light block (0,2,0) beats the base dark block only where the
+ * palette's dark blocks (0,3,0) do not apply, so light and dark both resolve correctly. */
+
+/* Rừng (forest) */
+:root[data-palette='forest'] {
+  --bg: #f6faf7;
+  --bg2: #eaf3ee;
+  --surface: #ffffff;
+  --surface-2: #f1f7f3;
+  --ink: #14281f;
+  --muted: #4d6358;
+  --line: #d3e3da;
+  --brand: #1f7a52;
+  --brand-ink: #ffffff;
+  --brand-soft: #e1f2e8;
+  --brand-strong: #15583b;
+  --teal: #0b6f86;
+  --teal-soft: #e0f0f4;
+  --btn: #1b6e49;
+  --btn-ink: #ffffff;
+  --btn-hover: #145538;
+  --scroll: #b3cbbd;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='forest']:not([data-theme='light']) {
+    --bg: #04110b;
+    --bg2: #0c1c15;
+    --surface: #0d1a14;
+    --surface-2: #12231b;
+    --ink: #e8f5ee;
+    --muted: #a2b9ad;
+    --line: #23392e;
+    --brand: #6fd3a2;
+    --brand-ink: #04140c;
+    --brand-soft: #133325;
+    --brand-strong: #a3e8c4;
+    --teal: #7fd4e6;
+    --teal-soft: #0f2f36;
+    --btn: #b9ecd2;
+    --btn-ink: #04140c;
+    --btn-hover: #d4f5e4;
+    --scroll: #2f4a3c;
+  }
+}
+:root[data-palette='forest'][data-theme='dark'] {
+  --bg: #04110b;
+  --bg2: #0c1c15;
+  --surface: #0d1a14;
+  --surface-2: #12231b;
+  --ink: #e8f5ee;
+  --muted: #a2b9ad;
+  --line: #23392e;
+  --brand: #6fd3a2;
+  --brand-ink: #04140c;
+  --brand-soft: #133325;
+  --brand-strong: #a3e8c4;
+  --teal: #7fd4e6;
+  --teal-soft: #0f2f36;
+  --btn: #b9ecd2;
+  --btn-ink: #04140c;
+  --btn-hover: #d4f5e4;
+  --scroll: #2f4a3c;
+}
+
+/* Hổ phách (amber) */
+:root[data-palette='amber'] {
+  --bg: #fffaf5;
+  --bg2: #fbefe3;
+  --surface: #ffffff;
+  --surface-2: #fdf5ec;
+  --ink: #2e1d12;
+  --muted: #6b5747;
+  --line: #ecdccd;
+  --brand: #a64a17;
+  --brand-ink: #ffffff;
+  --brand-soft: #fbe8da;
+  --brand-strong: #8a3c12;
+  --teal: #0b7070;
+  --teal-soft: #e0f2f1;
+  --btn: #a8481a;
+  --btn-ink: #ffffff;
+  --btn-hover: #873913;
+  --scroll: #dcc4b0;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='amber']:not([data-theme='light']) {
+    --bg: #140a04;
+    --bg2: #1f130b;
+    --surface: #1c120b;
+    --surface-2: #251810;
+    --ink: #fbeee3;
+    --muted: #c8b3a2;
+    --line: #3d2b1e;
+    --brand: #ffab76;
+    --brand-ink: #2a1206;
+    --brand-soft: #3d2212;
+    --brand-strong: #ffcaa5;
+    --teal: #6fd8d0;
+    --teal-soft: #0f3230;
+    --btn: #ffd2b3;
+    --btn-ink: #2a1206;
+    --btn-hover: #ffe2cd;
+    --scroll: #4d3727;
+  }
+}
+:root[data-palette='amber'][data-theme='dark'] {
+  --bg: #140a04;
+  --bg2: #1f130b;
+  --surface: #1c120b;
+  --surface-2: #251810;
+  --ink: #fbeee3;
+  --muted: #c8b3a2;
+  --line: #3d2b1e;
+  --brand: #ffab76;
+  --brand-ink: #2a1206;
+  --brand-soft: #3d2212;
+  --brand-strong: #ffcaa5;
+  --teal: #6fd8d0;
+  --teal-soft: #0f3230;
+  --btn: #ffd2b3;
+  --btn-ink: #2a1206;
+  --btn-hover: #ffe2cd;
+  --scroll: #4d3727;
+}
+
+/* Tím đêm (violet) */
+:root[data-palette='violet'] {
+  --bg: #faf9ff;
+  --bg2: #f0edfc;
+  --surface: #ffffff;
+  --surface-2: #f5f3fd;
+  --ink: #221b3a;
+  --muted: #5d5776;
+  --line: #e0dcf0;
+  --brand: #6941c6;
+  --brand-ink: #ffffff;
+  --brand-soft: #eee8fc;
+  --brand-strong: #4f2f9c;
+  --teal: #b0306a;
+  --teal-soft: #fbe6ef;
+  --btn: #5f3bb8;
+  --btn-ink: #ffffff;
+  --btn-hover: #4a2d92;
+  --scroll: #c7c0e3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='violet']:not([data-theme='light']) {
+    --bg: #0b0816;
+    --bg2: #151028;
+    --surface: #141026;
+    --surface-2: #1b1631;
+    --ink: #f0ecff;
+    --muted: #b3abcc;
+    --line: #2e2747;
+    --brand: #b9a2ff;
+    --brand-ink: #160d33;
+    --brand-soft: #2a2050;
+    --brand-strong: #d6c9ff;
+    --teal: #f48fc0;
+    --teal-soft: #3a1a2c;
+    --btn: #d9ccff;
+    --btn-ink: #160d33;
+    --btn-hover: #e8e0ff;
+    --scroll: #3b3359;
+  }
+}
+:root[data-palette='violet'][data-theme='dark'] {
+  --bg: #0b0816;
+  --bg2: #151028;
+  --surface: #141026;
+  --surface-2: #1b1631;
+  --ink: #f0ecff;
+  --muted: #b3abcc;
+  --line: #2e2747;
+  --brand: #b9a2ff;
+  --brand-ink: #160d33;
+  --brand-soft: #2a2050;
+  --brand-strong: #d6c9ff;
+  --teal: #f48fc0;
+  --teal-soft: #3a1a2c;
+  --btn: #d9ccff;
+  --btn-ink: #160d33;
+  --btn-hover: #e8e0ff;
+  --scroll: #3b3359;
+}
+
+/* Biển sâu (ocean): Trung's reference palette, 27/11/2026 */
+:root[data-palette='ocean'] {
+  --bg: #f4fafa;
+  --bg2: #e5f2f3;
+  --surface: #ffffff;
+  --surface-2: #eef7f8;
+  --ink: #062b30;
+  --muted: #45605f;
+  --line: #cde2e4;
+  --brand: #024950;
+  --brand-ink: #ffffff;
+  --brand-soft: #dcf0f3;
+  --brand-strong: #003135;
+  --teal: #964734;
+  --teal-soft: #f7e8e3;
+  --btn: #024950;
+  --btn-ink: #ffffff;
+  --btn-hover: #003135;
+  --scroll: #a9c9cc;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='ocean']:not([data-theme='light']) {
+    --bg: #00181b;
+    --bg2: #002428;
+    --surface: #00262a;
+    --surface-2: #023036;
+    --ink: #e6f6f7;
+    --muted: #9ec2c5;
+    --line: #0e434a;
+    --brand: #26b8c3;
+    --brand-ink: #00181b;
+    --brand-soft: #043a40;
+    --brand-strong: #afdde5;
+    --teal: #eaa08a;
+    --teal-soft: #3a2119;
+    --btn: #afdde5;
+    --btn-ink: #00181b;
+    --btn-hover: #cdebf0;
+    --scroll: #1b4f55;
+  }
+}
+:root[data-palette='ocean'][data-theme='dark'] {
+  --bg: #00181b;
+  --bg2: #002428;
+  --surface: #00262a;
+  --surface-2: #023036;
+  --ink: #e6f6f7;
+  --muted: #9ec2c5;
+  --line: #0e434a;
+  --brand: #26b8c3;
+  --brand-ink: #00181b;
+  --brand-soft: #043a40;
+  --brand-strong: #afdde5;
+  --teal: #eaa08a;
+  --teal-soft: #3a2119;
+  --btn: #afdde5;
+  --btn-ink: #00181b;
+  --btn-hover: #cdebf0;
+  --scroll: #1b4f55;
+}
+
+/* Hoàng hôn (dusk): Trung's reference palette, 27/11/2026 */
+:root[data-palette='dusk'] {
+  --bg: #fdf8f6;
+  --bg2: #f6ebe6;
+  --surface: #ffffff;
+  --surface-2: #fbf3f0;
+  --ink: #13243d;
+  --muted: #5b5662;
+  --line: #ead9d2;
+  --brand: #ac3b61;
+  --brand-ink: #ffffff;
+  --brand-soft: #f9e5ec;
+  --brand-strong: #862c4b;
+  --teal: #123c69;
+  --teal-soft: #e3ebf4;
+  --btn: #a3365b;
+  --btn-ink: #ffffff;
+  --btn-hover: #832b49;
+  --scroll: #d9bfc6;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='dusk']:not([data-theme='light']) {
+    --bg: #08111f;
+    --bg2: #0f1a2d;
+    --surface: #0f1b2e;
+    --surface-2: #152339;
+    --ink: #f7eef0;
+    --muted: #bab2b5;
+    --line: #26354f;
+    --brand: #f28db0;
+    --brand-ink: #2a0a17;
+    --brand-soft: #3d1a2b;
+    --brand-strong: #f8bdd0;
+    --teal: #edc7b7;
+    --teal-soft: #3a2a24;
+    --btn: #edc7b7;
+    --btn-ink: #2a0a17;
+    --btn-hover: #f5dacd;
+    --scroll: #33415c;
+  }
+}
+:root[data-palette='dusk'][data-theme='dark'] {
+  --bg: #08111f;
+  --bg2: #0f1a2d;
+  --surface: #0f1b2e;
+  --surface-2: #152339;
+  --ink: #f7eef0;
+  --muted: #bab2b5;
+  --line: #26354f;
+  --brand: #f28db0;
+  --brand-ink: #2a0a17;
+  --brand-soft: #3d1a2b;
+  --brand-strong: #f8bdd0;
+  --teal: #edc7b7;
+  --teal-soft: #3a2a24;
+  --btn: #edc7b7;
+  --btn-ink: #2a0a17;
+  --btn-hover: #f5dacd;
+  --scroll: #33415c;
+}
+
+/* Font size (M9.2): most sizes are rem, so the root size scales the text. */
+:root[data-font-size='small'] { font-size: 93.75%; }
+:root[data-font-size='large'] { font-size: 112.5%; }

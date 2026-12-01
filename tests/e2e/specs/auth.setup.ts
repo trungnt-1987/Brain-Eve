@@ -25,7 +25,7 @@ setup('login: wrong code is refused, then owner signs in with password + TOTP', 
   await page.getByLabel('Mật khẩu').fill(PASSWORD);
   await page.getByLabel(/Mã xác thực/).fill(totp(totp_secret));
   await submit.click();
-  await expect(page.getByRole('heading', { name: `Xin chào, ${username}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), anh /i })).toBeVisible();
 
   const cookies = await page.context().cookies();
   const session = cookies.find((c) => c.httpOnly);

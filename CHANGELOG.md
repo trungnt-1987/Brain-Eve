@@ -3,7 +3,523 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo
 [Semantic Versioning](https://semver.org/lang/vi/). Bản 0.x: giao diện và API còn có thể đổi.
 
-## [0.0.0] - chưa phát hành (bản ứng viên, M8)
+## [Unreleased]
+
+## [0.0.1] - 2026-12-01
+
+Bản phát hành thứ hai: gom các PR đã merge vào `eve-dev` từ 20/11 đến 01/12/2026 (giao diện
+Eve One mới, nhiều Bộ não, Dự án, Models, Kênh, Sao lưu Google Drive/OneDrive, trang Cập nhật).
+Ghi chú phát hành: [docs/release/v0.0.1.md](docs/release/v0.0.1.md).
+
+### Thay đổi
+
+- **"Engine" đổi thành "Models"** (EVE-100, ADR 0014). Trên giao diện, chỗ nói về nhiều AI ghi "Models", chỗ nói về một AI ghi "Model"; mục menu "Engine AI" thành "Models" (`/models`).
+  - Tên kỹ thuật đổi theo: `/api/engines` thành `/api/models`; cột `engine` thành `provider` (migration Brain `0015_provider_names`); khoá `engine.*` thành `models.*` (migration lõi `c0004_models_names`, khoá đã lưu tự đổi tên); `EVE_ENGINE_DEFAULT`, `EVE_ENGINE_TIMEOUT_SECONDS`, `EVE_LEARNING_ENGINE` thành `EVE_MODELS_DEFAULT`, `EVE_MODELS_TIMEOUT_SECONDS`, `EVE_LEARNING_PROVIDER`.
+  - Tên biến cũ trong `.env` **không còn được đọc** (bảng (a) câu C2, 29/11): đổi tên trong `.env` trước khi cập nhật; máy chủ chỉ ghi cảnh báo nếu còn thấy tên cũ. `eve secret set engine.*` bị từ chối và chỉ tên mới.
+- **Claude Code không còn mượn khoá Anthropic API** (EVE-100, như mã nguồn mẫu). Thẻ Claude Code chỉ dùng token gói Claude (`claude setup-token`); khoá Anthropic API là thẻ riêng.
+- **Cuộc trò chuyện chưa chọn model đi theo thứ tự của trang Models** (EVE-100, câu D2 vòng 14). Migration Brain `0016_models_routing` cho `conversations.provider` để trống: chat cũ đang ở thẻ mặc định (`EVE_MODELS_DEFAULT`, thường là Anthropic) mà chưa từng chọn model, và không nằm trong dự án có thẻ riêng, chuyển sang "theo Models"; chat ở thẻ khác (Ollama...) hoặc đã chọn model giữ nguyên. Rollback (`downgrade`) trả các chat này về thẻ mặc định.
+
+### Tính năng
+
+- **Dòng phiên bản cuối thanh bên ghi kèm mã commit** (Hỏi đáp 01/12): "Eve One v0.0.1 · 1a2b3c4",
+  rê chuột thấy giờ build, nên biết chính xác máy chủ đang chạy bản build nào giữa hai lần phát
+  hành. Lấy từ `GET /api/system/update/brief` (chỉ owner, có thêm trường `running`); máy chủ build
+  không có `EVE_COMMIT` thì chỉ hiện số phiên bản.
+- **Trang Models, phần máy chủ** (EVE-100 phần (a), câu hỏi vòng 14, theo trang Models của mã nguồn mẫu):
+  - **10 thẻ:** Claude Code (token gói), Anthropic API, OpenAI, OpenRouter, Google Gemini, Groq, DeepSeek, Ollama (offline), OpenAI Compatible, Anthropic Compatible.
+  - **Nhiều khoá trên một thẻ** (không giới hạn số khoá, như mẫu; thẻ gateway và Ollama một khoá như mẫu). Dùng lần lượt: khoá 1 tới khi hết lượt rồi sang khoá 2. Khoá đặt bằng `eve secret set models.<thẻ>.api_key` hiện thành tài khoản đầu tiên.
+  - **Kiểm tra trước khi lưu** (câu B3): Eve đọc danh sách model của khoá (không tốn lượt); thẻ không có danh sách thì gửi một câu rất ngắn. Lỗi thì không lưu và báo lý do (`auth`, `limit`, `down`, `model`, `request`); như mẫu, lần thử lỗi không ghi nhật ký (bảng (a) câu A2). Có nút "Kiểm tra lại".
+  - **Thứ tự dùng:** thẻ đầu là MAIN, các thẻ sau là dự phòng. Chat tự chuyển sang khoá hoặc thẻ kế tiếp khi gặp hết lượt hoặc khoá bị từ chối (như mẫu), chỉ khi câu trả lời chưa bắt đầu, tối đa 3 lần (sự kiện `reroute`; sự kiện `done` ghi thẻ đã trả lời). Việc nền chuyển thêm khi nhà cung cấp không trả lời hoặc thiếu model. Chat hay dự án gắn với một thẻ chưa kết nối (hoặc đang nghỉ) thì lùi về thứ tự dùng và hiện một dòng báo (câu D1); gắn với Ollama thì không bao giờ tự chuyển sang thẻ đám mây, Ollama chưa kết nối thì báo lỗi. Mỗi model trên mỗi khoá nghỉ riêng: hết lượt 5 phút, không trả lời 30 phút, bị từ chối hoặc không có model 6 giờ, hoặc đúng thời gian nhà cung cấp báo (`Retry-After`).
+  - **Model và Effort riêng của từng thẻ.** Chip Effort trong chat áp cho thẻ trả lời đầu tiên; thẻ dự phòng chạy Effort của nó. Effort dịch đúng cho từng nhà: OpenAI chỉ model suy luận, Groq, OpenRouter, DeepSeek (Off là tắt hẳn), Gemini (ngân sách suy nghĩ), Ollama (`think`).
+  - **DeepSeek:** model mặc định `deepseek-flash`, chọn được `deepseek-v4-pro`, danh sách đọc trực tiếp. Lần đầu thêm khoá phải tích "Tôi đã hiểu" dưới lời nhắc dữ liệu xử lý tại Trung Quốc; lần xác nhận ghi vào nhật ký bảo mật.
+  - **Model việc nền:** Tự động (MAIN tự chọn một model nhẹ và một model vừa từ danh sách của chính nhà cung cấp, xem lại mỗi ngày) hoặc cố định. Việc nền chạy model nền, rồi MAIN, rồi các thẻ dự phòng. Thẻ gói (Claude Code) chỉ thử một lần.
+  - **Dự án có Effort riêng** (cột `projects.effort`). Tự học vẫn ở lại đúng thẻ đã trả lời cuộc trò chuyện, không gửi sang nhà khác (rủi ro R52).
+  - **Địa chỉ Ollama và gateway** được kiểm tra: chỉ http(s), không chứa mật khẩu, không trỏ vào địa chỉ link-local hay dịch vụ metadata của đám mây, không theo chuyển hướng. Đổi địa chỉ sang máy chủ khác thì phải nhập lại khoá.
+  - **API mới** `/api/models/page`, `/api/models/{thẻ}/models`, `/accounts`, `/endpoint`, `/card`, `/test`, `/wake`, `/disconnect`, `/api/models/order`, `/api/models/background`. Cài đặt lưu ở bảng mới `models_settings` (migration lõi `c0005_models_settings`), dùng chung cho mọi Brain. Mọi thay đổi ghi nhật ký bảo mật. Không cần mã TOTP (câu B2). Như mẫu, không giới hạn số lần thử khoá hay đọc lại danh sách model (bảng (a) câu A2); nội dung gửi lên có trường lạ thì bị từ chối.
+  - **Ollama lỗi trong chat** (bảng (a) câu B2): ô chat hỏi "Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám mây?". Có thì chọn một thẻ đám mây và câu hỏi vừa lỗi được hỏi lại ở đó; Không thì cuộc đó vẫn ở Ollama. Eve thử lại Ollama mỗi 2 phút, trả lời được 5 lần liền thì báo trong chuông và trong cuộc chat, kèm nút "Chuyển về Ollama" (bảng (b) câu K2). Migration Brain `0017_chat_left_local` thêm cột `conversations.left_local`.
+  - **Địa chỉ Ollama điền sẵn** như mẫu (bảng (a) câu A1): trong Docker là cổng mặc định của mạng Docker, ngoài Docker là `localhost`, cổng 11434.
+- **Trang Models, phần giao diện** (EVE-100 phần (b)): hai tab Nhà cung cấp và Ollama; Thứ tự dùng kéo thả hoặc ▲▼; mỗi thẻ có chip Model và Effort, danh sách key (thêm, đổi, đổi tên, tắt, gỡ), menu ⋯ (Đặt làm MAIN, Dùng lại ngay, Dùng cho việc nền, Ngắt kết nối); khối Model việc nền; tab Model của dự án; ô chat có dòng "Theo thứ tự Models" và Effort theo thẻ.
+- **Kết nối Claude** (EVE-100 phần (c), câu B1 vòng 14, như mẫu): nút "Kết nối Claude" trên thẻ Claude Code chạy `claude setup-token` ngay trong container Eve, hiện link đăng nhập claude.ai, anh dán mã trang đó đưa, Eve lưu token (mã hoá, hạn 1 năm). Thêm tài khoản thứ hai cũng đi đường này; mỗi tài khoản có "Lấy token mới". Vẫn dán được token làm ở máy khác.
+  - Link dùng 15 phút (như mẫu, phiên quá hạn dừng khi trang hỏi lại hoặc khi bắt đầu phiên mới; rời trang không dừng phiên, bảng (c) câu V2), mỗi lúc một phiên; Claude không nhận mã thì phiên dừng và anh lấy link mới. Lệnh chạy với thư mục cấu hình tạm (xoá khi xong), không nhận biến `EVE_*` hay khoá nào; chỉ hiện link claude.ai, claude.com, anthropic.com; mã có ký tự điều khiển bị từ chối (rủi ro R95).
+  - Nhắc hạn: từ 7 ngày trước khi token hết hạn, chuông của Brain mặc định báo mỗi ngày một lần cho từng tài khoản, bấm vào mở trang Models.
+  - API mới `POST/GET/DELETE /api/models/{thẻ}/signin` và `POST /api/models/{thẻ}/signin/code`; mỗi phiên có mã riêng (`run`) mà trang gửi kèm khi dán mã, hỏi trạng thái hay huỷ. Nhật ký bảo mật ghi `models.signin_start`, không bao giờ ghi token hay mã.
+  - Sau rà soát bảo mật độc lập: một luồng duy nhất giữ terminal và thư mục tạm, đóng đúng một lần (trước đây bấm Huỷ lúc đang kiểm mã có thể đóng nhầm một tệp khác của máy chủ); hai lần bắt đầu cùng lúc không còn để lại lệnh chạy ngầm; câu lỗi không hiện tên/mật khẩu proxy; lệnh chạy với tắt tự cập nhật và lưu lượng phụ. Khi thêm tài khoản có ô Tên như mẫu.
+- **Ollama lỗi trong chat, chỉnh thêm** (rà soát bảo mật phần (c)): chỉ lỗi của chính Ollama mới hỏi chuyển sang đám mây và đánh dấu Ollama lỗi (lỗi công cụ hay lỗi của Eve thì không); Ollama đặt sau proxy có khoá được thử lại bằng khoá đã lưu; cuộc chat ở Ollama luôn tự học bằng Ollama, kể cả khi `EVE_LEARNING_PROVIDER` chỉ một thẻ đám mây (rủi ro R52). Số ngày còn lại của token đếm theo ngày lịch (token mới hiện "còn 365 ngày").
+- **Trang Cập nhật** (M9 PR11a, câu hỏi vòng 13 U1–U10, ADR 0013): mục mới **Hệ thống > Cập nhật**, chỉ chủ xem được.
+  - **Bản đang chạy**: phiên bản, mã commit, ngày build, kèm "Đang là bản mới nhất" hoặc "Có bản mới".
+  - **Bản mới**: ngày phát hành và ô "Trước khi cập nhật" (số thay đổi cơ sở dữ liệu, thời gian ngừng ước tính, các mục "Lưu ý khi cập nhật"). Các chức năng sẽ cập nhật được nhóm theo Tính năng, Sửa lỗi, Bảo mật. Nút "Cập nhật ngay" đã có nhưng còn tắt cho tới PR11b.
+  - **Kiểm tra bản mới**: lần kiểm tra gần nhất, lỗi ghi bằng lời, cảnh báo khi quá hai ngày chưa kiểm tra, nút "Kiểm tra lại".
+  - **Các bản trước**: ghi chú của các bản đã phát hành, mới nhất ở trên. Trang giữ 10 bản gần nhất; máy chủ chậm hơn cả 10 bản đó thì ô "Trước khi cập nhật" nhắc đọc `CHANGELOG.md` cho lưu ý của các bản cũ hơn.
+  - **Chấm đỏ** ở mục "Cập nhật" (và ở nhóm "Hệ thống" khi nhóm đang gập) khi có bản mới. Mỗi bản mới có đúng một thông báo chuông ở Brain mặc định, bấm vào thì mở trang Cập nhật.
+  - **Trình cập nhật trên máy chủ** (`deploy/updater/eve_updater.py`, unit `eve-updater-check.service`, `.timer`, `.path`): dịch vụ systemd, không chạy trong container và không dùng `docker.sock`. Nó `git fetch` nhánh `eve` cùng các tag, đọc `CHANGELOG.md` của từng tag `eve-vX.Y.Z` nằm trên nhánh `eve`, rồi ghi `status.json` cho Eve đọc (chỉ đọc). Kiểm tra mỗi ngày lúc 03:00 và khi chủ bấm "Kiểm tra lại": Eve chỉ để lại một tệp yêu cầu, không tự hỏi Internet. Cách cài: `docs/ops/trinh-cap-nhat.md`.
+  - API `GET /api/system/update`, `GET /api/system/update/brief`, `POST /api/system/update/check` (202; 409 `updater_not_installed`; 429 khi vừa hỏi trong 30 giây). Kiểm toán `system.update_check` và `system.update_available`.
+
+- **Cập nhật ngay và Quay lại bản trước** (M9 PR11b, vòng 13 U4, U5, U9; ADR 0013 mục 9):
+  - **Cập nhật ngay** ở trang Hệ thống > Cập nhật: chỉ chủ, bấm xác nhận (không hỏi mã TOTP, theo yêu cầu của chủ dự án), chỉ lên bản mới nhất có **tag ký bằng khoá SSH của chủ** (khoá công khai ghim trên máy chủ). Hộp xác nhận ghi rõ sao lưu, thời gian ngừng, số migration và việc tự quay lại. Nút tắt thì ghi lý do bằng lời.
+  - **Trình cập nhật làm**: kiểm lại bản phát hành từ kho, build bản mới trong lúc Eve vẫn chạy, dừng Eve, sao lưu dữ liệu và khoá (giữ 3 bản, quyền `600`, chỉ root đọc), chạy bản mới, kiểm tra sức khoẻ 3 phút (kể cả số phiên bản). Lỗi thì tự quay lại mã, image và dữ liệu.
+  - **Tiến trình** từng bước trên trang, tự nối lại khi Eve khởi động lại; xong thì có nút "Tải lại trang". Mỗi lần chạy xong có một thông báo chuông.
+  - **Quay lại bản trước** trong 7 ngày: không có migration thì chỉ đổi mã, có migration thì dữ liệu hiện tại được sao lưu riêng rồi mới trả dữ liệu lúc trước khi cập nhật.
+  - **Lịch sử cập nhật**: kết quả, người bấm, lỗi bằng lời; lời từ chối lặp lại được đếm.
+  - Bước cập nhật là dịch vụ riêng chạy bằng root (`eve-updater-apply.service`, `.path`), chạy bản sao của root ở `/usr/local/lib/eve-updater`, không chạy bản trong kho mã; lệnh git trong đó vẫn chạy bằng tài khoản sở hữu kho. Eve vẫn không có quyền gì trên máy chủ.
+  - API `POST /api/system/update/apply` và `POST /api/system/update/rollback` (202; 409 `update_blocked` kèm lý do; quay lại cần mã TOTP). Kiểm toán `system.update` và `system.update_result`.
+
+- **Gom menu** (M9.2, rà soát giao diện G1–G5 và F11, chủ dự án duyệt 30/11):
+  - **Cột trái gọn còn 7 dòng**: Tổng quan, Trò chuyện, Dự án, Nhiệm vụ, Second Brain và nhóm "Học và kết nối" (Tự học, Kết nối).
+  - **Nút "Cài đặt hệ thống"** ở chân cột trái mở menu: Cài đặt chung, Chuyển sang chế độ Sáng/Tối, Ẩn nội dung (Ctrl+Shift+H), Ngôn ngữ, tên và vai trò tài khoản, Đăng xuất. Ngay dưới là nút **Khoá màn hình**, rồi dòng phiên bản.
+  - **Thanh trên cùng** chỉ còn chọn Brain, Thông báo và Khoá màn hình. Ctrl+Shift+H (hoặc Cmd+Shift+H) ẩn nội dung từ mọi màn; có trong Cài đặt › Phím tắt.
+  - **Kết nối** là một trang với 3 thẻ MCP, Kênh nhắn tin, Webhook (`/connections`, `/connections/channels`, `/connections/webhooks`); thẻ nào có kết nối cần xem thì có chấm đỏ, kiểm lại mỗi phút. `/channels` và `/webhooks` tự chuyển sang.
+  - **Cài đặt › Hệ thống**: Bộ não, Models, Sao lưu, Công cụ, Cập nhật thành mục của Cài đặt (`/settings/brains`, `/settings/models`, `/settings/backup`, `/settings/tools`, `/settings/update`), mỗi mục có một dòng mô tả. Màn nào chưa xong thì hiện mờ trong Cài đặt với nhãn "Sắp có" thay vì nằm trong menu (hiện không còn màn nào). Khi có bản mới, chấm đỏ hiện ở nút "Cài đặt hệ thống", ở mục "Cập nhật" thêm vào menu của nút đó, và ở mục Cập nhật trong Cài đặt. `/brains`, `/tools`, `/models`, `/engine`, `/backup`, `/update`, `/account` tự chuyển sang, giữ phần sau `?` và `#`. Đổi Brain giữ đúng mục Cài đặt hoặc thẻ Kết nối đang mở.
+  - **Định dạng ngày** trong Cài đặt › Hiển thị: mỗi lựa chọn hiện 2 dòng (ngày mẫu, kiểu định dạng), dùng được bằng bàn phím.
+  - **Rà soát bảo mật độc lập**: màn Ẩn nội dung giờ che cả các hộp nổi ngoài khung chính (thông báo nổi, hộp thoại) và chặn bàn phím tới chúng; menu Cài đặt hệ thống đưa con trỏ vào lựa chọn đầu, đóng khi con trỏ rời đi, Esc chỉ tác dụng khi con trỏ ở trong menu.
+
+- **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
+  - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
+    - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
+    - Trên iPhone/iPad có thẻ hướng dẫn Chia sẻ > Thêm vào MH chính, tối đa mỗi tuần một lần, kèm nút "Đừng nhắc nữa".
+    - Chỉ cài được qua HTTPS hoặc localhost.
+  - **Khi mất kết nối.** Service worker giờ chạy ở mọi lần mở qua HTTPS (trước chỉ khi bật thông báo đẩy). Nó chỉ giữ khung trang (`index.html` và `/assets/`), không giữ dữ liệu cá nhân, và không bao giờ đụng `/api`, `/ws`, `/webhooks`.
+    - Trang luôn hỏi máy chủ trước. Máy chủ không trả lời hoặc quá 5 giây thì Eve mở khung đã lưu.
+    - Dải "Mất kết nối với máy chủ Eve. Đang thử lại…" hiện khi gọi máy chủ thất bại hoặc nginx trả 502/504. Eve tự hỏi lại `/api/health` sau 3, 5, 10 rồi mỗi 30 giây, và có nút "Thử lại ngay".
+    - Mở Eve lúc máy chủ chưa chạy thì hiện lời chờ thay cho trang đăng nhập.
+  - **Báo bản mới.** Bản build ghi mã của nó vào `<meta name="eve-build">` và `/version.json`. Trang hỏi lúc mở, lúc kết nối lại máy chủ sau khi mất kết nối và lúc 3h sáng mỗi ngày (theo giờ của máy; tab bị ẩn lúc đó thì hỏi bù khi mở lại), rồi hiện "Eve có bản cập nhật mới · Tải lại". Eve không tự tải lại trang.
+  - **nginx.** Trả manifest đúng loại `application/manifest+json`, `version.json` không lưu đệm.
+
+- **Eve trên điện thoại, phần 2 và trợ năng** (M9 PR10b, câu hỏi vòng 12 P4–P5):
+  - **Thanh dưới trên điện thoại** (màn hình hẹp hơn 720 px): Tổng quan, Trò chuyện, Nhiệm vụ, Thông báo và "Thêm". "Thêm" mở toàn bộ menu và thay nút ☰ cũ. Thanh có chỗ riêng ở cuối màn hình, nên ô gõ của Trò chuyện, ghi chú và thông báo nổi không bị che.
+  - **Kiểm tra trợ năng tự động.** axe-core kiểm WCAG 2.0/2.1 mức A và AA trên 19 màn hình, nền sáng và tối, trên máy tính và điện thoại, mỗi lần chạy CI. Trên điện thoại còn đo mọi nút, liên kết và ô nhập phải từ 44 × 44 px; trên màn hình cảm ứng mọi nút, ô nhập, thẻ lọc và công tắc đạt cỡ này (máy tính dùng chuột giữ cỡ cũ). Để tên Brain không bị cắt, lối tắt Cài đặt ở thanh trên ẩn khi màn hình hẹp hơn 720 px (vẫn ở Thêm > Hệ thống > Cài đặt).
+  - **Sửa độ tương phản**: chữ mờ (Telegram đang tắt ở Tổng quan, engine đang tắt trong Trò chuyện, ngày ngoài tháng ở lịch Nhiệm vụ, công cụ đang tắt) dùng màu chữ phụ thay cho độ trong suốt, đủ tương phản mức AA.
+  - **Giảm chuyển động**: khi máy bật chế độ này, mọi hiệu ứng chuyển động trên mọi màn hình kết thúc ngay.
+  - **Bàn phím trên điện thoại** (rà soát bảo mật PR10b): menu mở từ "Thêm" giữ con trỏ bên trong, màn phía sau không với tới được; menu đóng không nhận con trỏ; nút đang chọn không bao giờ nằm dưới thanh trên cùng hay thanh dưới. Màn Ẩn nội dung chặn mọi phần phía sau, kể cả liên kết "Bỏ qua".
+  - **Bảng kiểm làm tay** cho bàn phím, giảm chuyển động và điện thoại: `docs/release/bang-kiem-tro-nang.md`.
+  - Dependabot cập nhật cả các gói kiểm thử E2E (Playwright, axe).
+
+- **Kiểm thử trên điện thoại** (M9 PR10c, câu hỏi vòng 12 P6–P7):
+  - **Ảnh chụp tự động mọi màn hình** bằng tiếng Việt, nền sáng và tối, trên máy tính và điện thoại (thêm trang đăng nhập, menu "Thêm" và hộp Thông báo trên điện thoại), chỉ với dữ liệu thử. Mỗi lần chạy E2E đều chụp và báo lỗi nếu màn nào có lỗi JavaScript; ảnh nằm ở `tests/e2e/screenshots/`. Trên GitHub chỉ lần chạy CI bằng tay mới giữ ảnh (artifact `screenshots`, 7 ngày), để không tốn dung lượng Actions.
+  - **Bảng kiểm trên điện thoại** Android, Chrome: 38 mục theo từng màn, cách mở Eve trên điện thoại khi chưa có HTTPS (cáp USB và chuyển cổng của Chrome, kèm cảnh báo, cách quay lại và những gì còn lại trên máy chủ), bảng ghi kết quả: `docs/release/bang-kiem-dien-thoai.md`.
+
+- **Cài đặt** (M9 PR9, câu hỏi vòng 12 S1–S7): trang Cài đặt có cột mục bên trái, mỗi mục một địa
+  chỉ riêng (`/settings/display`, `/settings/notify`, `/settings/account`, `/settings/shortcuts`,
+  `/settings/about`) để màn khác dẫn thẳng tới; trên điện thoại `/settings` là danh sách mục, bấm
+  vào mở riêng mục đó kèm nút quay lại. Cuối cột có lối sang Engine AI và Sao lưu. **Tài khoản và
+  bảo mật** thay trang Tài khoản cũ (`/account` tự chuyển sang, mục Tài khoản rời khỏi thanh bên).
+  **Đổi mật khẩu** trên web: cần mật khẩu hiện tại và mã xác thực 2 lớp mới, mật khẩu mới từ 12 ký
+  tự, có thanh độ mạnh; máy chủ từ chối mật khẩu quá phổ biến (danh sách từ tiếng Anh, tiếng Việt
+  như `matkhau`, `anhyeuem`, tên sản phẩm, dãy phím, dãy số), mật khẩu chứa tên đăng nhập hoặc trùng
+  mật khẩu cũ. Đổi xong, mọi thiết bị khác bị đăng xuất, thiết bị này nhận cookie và mã CSRF mới
+  (các tab khác cùng trình duyệt tự lấy mã mới); nhập sai tính như đăng nhập sai (cùng bộ đếm khoá
+  tài khoản); ghi kiểm toán `account.password`. Danh sách mật khẩu phổ biến nhận cả dạng thay chữ
+  (`P@ssw0rd`, `Qw3rty`), bỏ dấu (`mậtkhẩu`) và chuỗi lặp từ (`adminadminadmin1`). **Thiết bị đang
+  đăng nhập**: mỗi trình duyệt một dòng với tên trình duyệt và hệ điều hành, loại máy, IP, lúc đăng
+  nhập, lần dùng gần nhất, nhãn "Thiết bị này" và "Đang khoá"; đăng xuất từng thiết bị hoặc "Đăng
+  xuất mọi thiết bị khác" có hộp xác nhận; thiết bị đăng nhập sau máy đang dùng (lần cuối nhập mật
+  khẩu và mã) cần thêm mã 2 lớp mới (Trung chốt 28/11: người cầm một phiên cũ không đăng xuất được
+  lần đăng nhập mới của chủ; mã sai tính như đăng nhập sai); "Đăng nhập lúc" là lần cuối nhập mật
+  khẩu và mã; ghi kiểm toán `account.session_end`, `account.sessions_end_others`, kể cả lần bị
+  từ chối vì thiếu mã; giờ đăng nhập mới luôn sau mọi phiên đang sống, kể cả khi đồng hồ máy chủ
+  lùi. **Tối đa 5 thiết bị** đăng nhập cùng lúc (Trung 28/11, kể cả thiết bị đang khoá, đổi bằng
+  `EVE_SESSION_MAX_PER_USER`): đăng nhập thêm một thiết bị thì thiết bị có giờ "Đăng nhập lúc" xa
+  nhất tự bị đăng xuất, ghi kiểm toán `account.session_limit` kèm IP và giờ đăng nhập của máy đó;
+  đăng nhập lại trên cùng trình duyệt thì phiên cũ của nó kết thúc luôn. **Nhật ký bảo mật**: 90 ngày gần nhất
+  trên mọi Bộ não, lọc theo thời gian (7, 30, 90 ngày), loại (Đăng nhập, Bảo mật tài khoản, Dữ liệu,
+  Cài đặt và kết nối) và kết quả (Thành công, Bị từ chối) và ô "Chỉ sự kiện quan trọng" (bật sẵn,
+  Trung 28/11: đăng nhập, mọi lần bị từ chối, thay đổi tài khoản và khoá, dữ liệu bị xoá hoặc sửa,
+  dữ liệu mang ra hoặc nhập vào, kết nối mới như kênh, webhook, MCP, mức công cụ; tham số
+  `important=true`), đăng nhập từ trình duyệt và hệ điều hành chưa gặp trong 90 ngày hiện là "Đăng
+  nhập trên thiết bị lạ" (chi tiết `auth.login` giờ ghi `browser`, `os`, `kind`, `new_device`), mỗi
+  sự kiện gọn 2 dòng, hiện 10 sự kiện mới nhất, "Xem thêm" mở tới 30, cũ hơn thì tải CSV (Trung
+  28/11), chỉ xem; **Tải CSV** đúng các dòng đang lọc (UTF-8 có BOM để Excel đọc đúng tiếng Việt, ô
+  bắt đầu bằng `=`, `+`, `-`, `@` được thêm dấu `'` để Excel không chạy công thức, tối đa 50.000
+  dòng), mỗi lần tải ghi kiểm toán `audit.export`, có giới hạn số lần tải mỗi phút. Tên đăng nhập
+  không tồn tại chỉ hiện chữ đầu và độ dài (`s…(16)`), phòng khi gõ nhầm mật khẩu vào ô tên. **Phím
+  tắt**: danh sách phím có sẵn theo màn hình; bấm `?` ở bất kỳ đâu (khi không gõ chữ) mở hộp Phím
+  tắt; chưa cho đổi phím. **Giới thiệu**: phiên bản, mã commit, ngày build, giấy phép MIT và dòng
+  ghi nhận "tham khảo ý tưởng từ JAVIS OS, không sao chép mã" (quyết định D1=A), thông tin máy chủ
+  chỉ đọc (múi giờ, số Bộ não, phiên bản CSDL chung và từng Bộ não, Python, chỉ chủ xem được), thư
+  viện bên thứ ba kèm giấy phép (đi kèm, giao diện web, máy chủ kèm phiên bản). Không tự hỏi
+  Internet xem có bản mới. Mã commit và ngày build lấy từ lúc build ảnh Docker: `EVE_COMMIT=$(git
+  rev-parse --short HEAD) docker compose build` (sổ tay vận hành mục 5.2); không truyền thì hiện
+  "Không rõ". API mới: `POST /api/auth/password`, `GET /api/auth/sessions` (trả `{limit,
+  sessions}`), `POST /api/auth/sessions/{ref}/end`, `POST /api/auth/sessions/end-others` (hai đường
+  này nhận `{"totp": "123456"}` khi cần mã, mỗi thiết bị trong danh sách có `needs_code`), `GET
+  /api/auth/security-log`, `GET /api/auth/security-log.csv`, `GET /api/system/about`. Không có
+  migration.
+- **Học thêm có danh sách chọn** (M9 PR8c, ghi chú C1 của bảng giữ/bỏ PR8b): nút "Học ngay từ cuộc
+  này" đổi tên thành **Học thêm** (nút màu vàng cam cùng hàng tiêu đề "Eve đã nhớ" ở cột phải Trò
+  chuyện). Bấm vào, Eve mở hộp **Eve gợi ý ghi nhớ** với ô tích cho từng gợi ý (tin cậy Cao/Vừa tích
+  sẵn, Thấp để trống; gợi ý dài hiện 2 dòng, bấm "Xem đủ" để mở) và chưa ghi gì; "Ghi nhớ N mục" chỉ
+  ghi mục đã tích, mục không tích không được học và cuộc trò chuyện được đánh dấu đã đọc; "Đóng" để
+  nguyên cuộc trò chuyện. Danh sách giữ 15 phút, trong lúc đó tự học nền không đọc cuộc này. Ghi lỗi
+  thì lượt chạy là "Chưa ghi được" và tự học nền không tự thử lại. API mới `POST
+  /api/learning/extract/{id}/preview`, `POST/DELETE /api/learning/previews/{preview_id}`, kiểm toán
+  `learning.preview`, `learning.preview.close`. Rà soát bảo mật độc lập: 1 trung bình, 6 thấp, 7 ghi
+  chú, đã sửa hoặc ghi nhận (`docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr8c-hoc-them.md`).
+- **Tự học** (M9 PR8b, câu hỏi vòng 11 H1–H8): trang làm lại với dòng tóm tắt (Đang bật, Đang
+  tạm dừng hoặc Đã tắt trên máy chủ, lần học gần nhất, số điều đang nhớ) và 3 tab. **Chờ anh
+  duyệt** (có số, mở trước khi có đề xuất đang chờ): mỗi thẻ có Vì sao, **Thay đổi gì** (dòng thêm
+  tô xanh, dòng bớt tô đỏ, "Xem toàn văn trước/sau") và **Kết quả chạy thử** (ca đạt trước/sau,
+  từng bước ✓/✗); nút Chạy thử, **Duyệt chỉ bấm được khi chạy thử đạt** và mở hộp xác nhận của Eve
+  One nêu tệp thay đổi và số dòng thêm/bớt (không hỏi mã 2 lớp), Từ chối; đề xuất đã áp dụng có
+  Hoàn tác; đề xuất đã xử lý gom ở "Đã xử lý (N)"; "Tạo đề xuất thủ công" vẫn giữ, gấp gọn cuối tab.
+  **Eve đã nhớ**: thẻ chia theo loại có số đếm, ô tìm không phân biệt dấu, mỗi thẻ có độ tin cậy
+  bằng chữ (Cao, Vừa, Thấp), "Học từ: <tên cuộc trò chuyện>" mở đúng tin nhắn được trích
+  (`/chat?c=<id>&m=<id tin>`, tin đó được tô viền vài giây) và ngày học; bấm thẻ mở ngăn bên phải
+  để sửa (tự lưu sau 2 giây như ghi chú), Hoàn tác hoặc **Xoá có Hoàn tác 8 giây**. **Eve không học
+  lại đúng điều anh đã xoá hoặc hoàn tác** (so với 200 ký ức đã bỏ gần nhất). **Hoạt động**: công
+  tắc **Tạm dừng tự học** và 3 thông số riêng cho từng Bộ não (thời gian chờ, độ tin cậy tối thiểu,
+  số điều tối đa mỗi lần; "Mặc định" dùng biến môi trường), các lần học gần đây kèm tên cuộc trò
+  chuyện, thông tin kỹ thuật. Tạm dừng chỉ dừng việc Eve tự đọc; nút **Học thêm từ cuộc này** vẫn
+  chạy. Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ** liệt kê điều học từ cuộc đang mở, mỗi
+  điều có Hoàn tác, kèm nút Học thêm và lối sang Tự học. **Thông báo**: có đề xuất mới thì Eve gửi
+  tin Tự học mở đúng đề xuất (`/learning?proposal=<id>`); mỗi ngày từ 20:00 theo múi giờ của anh,
+  nếu hôm đó có nhớ thêm, Eve gửi một tin **Tóm tắt Tự học** "Eve đã nhớ N điều hôm nay" (loại tin
+  mới thứ 7 trong Cài đặt > Thông báo, mặc định chỉ Chuông). API mới: `GET/PATCH
+  /api/learning/settings` (PATCH chỉ đổi trường được nêu, `null` về mặc định; ghi kiểm toán
+  `learning.settings` kèm giá trị trước/sau), tham số `conversation_id` của
+  `GET /api/learning/memories`, trường `conversation_title` của ký ức và lượt chạy, các trường
+  `paused`, `max_per_run`, `memories_kept`, `last_run_at` của `GET /api/learning/status`. Migration
+  Brain `0014_learning_settings` (bảng `learning_settings`, có downgrade). Theo rà soát bảo mật độc
+  lập: tiêu đề đề xuất và tên điều đã nhớ chỉ hiện trên trang Thông báo của Eve, điện thoại và
+  Telegram/Zalo chỉ nhận tiêu đề chung (kể cả khi bật `EVE_PUSH_SHOW_BODY`); nhập Brain từ tệp
+  đưa 3 thông số Tự học về mặc định và giữ công tắc Tạm dừng; số lưu sai phạm vi được coi như
+  "Mặc định" để trang vẫn mở được; lệnh xoá đang chờ 8 giây được gửi ngay khi ẩn hoặc đóng tab;
+  `GET /api/learning/memories?conversation_id=` chỉ trả cuộc trò chuyện của người gọi.
+- **Thông báo** (M9 PR8a, câu hỏi vòng 11): bấm **chuông** mở khung thả xuống ngay dưới chuông
+  với 20 tin mới nhất của Bộ não đang mở, nút "Đọc hết", bánh răng tới Cài đặt và "Mở trang Thông
+  báo" (trên điện thoại khung phủ toàn màn hình). Số trên chuông **đếm mọi Bộ não**; dưới danh sách
+  có dòng "Brain test: 3 tin mới" bấm để chuyển Bộ não, chỉ số đếm đi qua các Bộ não, không có nội
+  dung (`GET /api/brains/unread`). **Bấm một thông báo mở đúng nguồn** và đánh dấu đã đọc: thẻ thì
+  mở khung chi tiết thẻ, việc của Eve thì mở việc cùng lịch sử chạy ở tab Eve làm
+  (`/tasks?tab=eve&job=<id>`), tin không có nguồn thì mở rộng tại chỗ. Thông báo đẩy lên điện
+  thoại cũng mở đúng nguồn và đúng Bộ não (`/b/<id>/...`). Đang mở web thì Nhắc hẹn, Việc lỗi và
+  tin cảnh báo hiện **toast** góc dưới phải 8 giây (rê chuột hoặc focus thì giữ lại), tin thường
+  chỉ tăng số trên chuông; tin từ webhook chỉ hiện câu báo chung, không hiện nội dung. **Trang
+  Thông báo** làm lại: Chưa đọc (mặc định) · Tất cả · Đã lưu trữ có số đếm, lọc theo loại (Nhắc
+  hẹn, Kết quả việc, Việc lỗi, Webhook, Hệ thống, Tự học), **tìm theo chữ không phân biệt hoa
+  thường và dấu** ("hop" tìm được "Họp", như ô tìm của Trò chuyện), chia nhóm Hôm nay, Hôm qua,
+  Trước đó theo múi giờ đã chọn, tải thêm khi cuộn (kèm nút "Tải thêm"), nội dung 3 dòng có "Xem
+  thêm", Bỏ lưu trữ được, **Xoá có Hoàn tác 8 giây**. **Cài đặt > Thông báo**: bảng 6 loại tin × 3
+  công tắc Chuông · Điện thoại · Kênh nhắn tin, lưu ngay từng công tắc trên máy chủ cho tài khoản
+  (mọi Bộ não, mọi thiết bị), mặc định Nhắc hẹn và Việc lỗi bật cả 3, Kết quả việc chỉ Chuông,
+  Webhook, Hệ thống, Tự học thì Chuông và Điện thoại. Tắt chuông thì tin vẫn lưu ở "Tất cả" nhưng
+  không đếm (tính là đã đọc). Kênh nhắn tin nhận mọi loại tin được bật (trước đây chỉ lời nhắc của
+  thẻ); như điện thoại, kênh chỉ nhận tiêu đề, trừ khi máy chủ bật `EVE_PUSH_SHOW_BODY` thì Kết quả
+  việc và Việc lỗi kèm tối đa 500 ký tự nội dung; tin webhook chỉ nhận câu báo chung; kênh lỗi
+  không làm hỏng thông báo. Nút bật thông báo trình
+  duyệt và "Gửi thử" chuyển từ trang Thông báo sang đây. **Thời gian giữ tin**: tự xoá tin đã đọc
+  sau 90 ngày và tin đã lưu trữ sau 30 ngày (đổi được, hoặc "Không tự xoá"); tin chưa đọc không
+  bao giờ tự xoá, kể cả khi đã lưu trữ; máy chủ dọn 6 giờ một lần, mỗi lần có xoá thì ghi kiểm
+  toán `inbox.prune` kèm số tin. API mới: `GET/PATCH /api/auth/notify` (PATCH chỉ đổi công tắc
+  được nêu; ghi kiểm toán `account.notify` kèm từng công tắc và số ngày trước/sau),
+  `GET /api/inbox/counts`, tham số `view`, `category`, `q` của
+  `GET /api/inbox`, trường `category` của mỗi tin. Migration lõi `c0003_notify_prefs` (cột
+  `users.notify_prefs`, có downgrade).
+- **Nhiệm vụ** (M9 PR6, câu hỏi vòng 10): gộp Công việc và Nhắc hẹn thành một trang ở hàng trên
+  của menu, cạnh Trò chuyện và Dự án; nhóm "Việc" bỏ đi, **Webhook** thành màn hình riêng trong
+  nhóm Kết nối; `/reminders` chuyển sang `/tasks?tab=eve`. Tab **Của tôi**: nút lọc Tất cả, Hôm
+  nay, Sắp tới (7 ngày), Quá hạn, Chưa có hạn, Đã xong kèm số đếm, lọc theo dự án và nhãn, "Dời tất
+  cả sang hôm nay"; dạng **Bảng** (mặc định trên máy tính, 4 cột Để sau, Cần làm, Đang làm, Xong,
+  kéo thả hoặc Alt+mũi tên), **Danh sách** (mặc định trên điện thoại, tick để xong) và **Lịch**
+  tháng; lựa chọn nhớ trong trình duyệt. Thẻ gọn: tiêu đề, hạn (đỏ khi quá hạn), việc con n/m,
+  ưu tiên cao, liên kết, Eve. **Khung chi tiết** bên phải như Second Brain (toàn màn hình trên điện
+  thoại): mô tả Markdown với thanh công cụ, tự lưu sau 2 giây; tối đa 50 **việc con** đổi thứ tự
+  bằng kéo hoặc Alt+mũi tên; **hạn** với Hôm nay, Ngày mai, Thứ Hai tới, lịch tháng bắt đầu từ thứ
+  Hai, giờ theo bước 30 phút hoặc cả ngày; **nhắc trước** Không, Đúng giờ, 15 phút, 1 giờ, 1 ngày
+  vào Thông báo và kênh nhắn tin đã ghép đôi; tối đa 10 **liên kết** tới ghi chú hoặc cuộc trò
+  chuyện (mục đã xoá hiện "đã xoá"). Cột Xong hiện 14 ngày gần nhất. **Giao cho Eve** làm ngay hoặc
+  đúng hạn: thẻ hiện "Eve đang làm", kết quả vào thẻ và Thông báo, làm được thì sang Xong; Eve chỉ
+  đọc thẻ như dữ liệu và không dùng công cụ; chưa có Engine AI thì báo rõ. **Hoàn tác** 8 giây cho
+  xoá, chuyển cột và tick; mọi lần xoá thẻ được ghi nhật ký kiểm toán. Tab **Eve làm**: Lời nhắc,
+  Việc định kỳ, Việc nền của hệ thống (chỉ xem: Tự học, Nhận tin kênh, Sao lưu "Đang phát triển"),
+  Chạy lỗi 7 ngày; Chạy ngay, Dừng, Tạm dừng/Bật lại, và trong menu "...": Bỏ qua lần tới, Sửa,
+  Nhân bản, Xoá (có Hoàn tác); **lịch sử chạy** từng việc (giữ 30 ngày, tối đa 200 lần, 2.000 ký tự
+  đầu); **bộ sửa lịch dễ đọc** "Mỗi [n] [phút, giờ, ngày, tuần, tháng]" với các thứ và giờ, đọc lại
+  thành chữ ("Thứ Hai đến Thứ Bảy, lúc 08:00"; nút "Ngày làm việc" là T2 đến T7), "Nâng cao: cron"
+  cho lịch khác. Lịch tháng của hai tab hiện việc tới hạn và các lần Eve sẽ chạy. Trong Trò chuyện
+  nút **Tạo việc** dưới mỗi tin nhắn tạo thẻ có liên kết về cuộc trò chuyện (`/chat?c=<id>` mở
+  thẳng cuộc trò chuyện); ghi chú trong Second Brain có mục **Công việc liên quan**. Trang dự án
+  gộp hai tab thành một tab Nhiệm vụ. Tổng quan đếm quá hạn như trang Nhiệm vụ. API mới:
+  `/api/jobs/upcoming`, `/api/jobs/runs/failed`, `/api/jobs/{id}/stop|skip|duplicate|runs`,
+  `/api/kanban/done|linked|reschedule-overdue|restore-due`, `/api/kanban/cards/{id}`,
+  `.../delegate|undelegate|runs|links`. Migration Brain `0013_tasks` (bảng `card_links`,
+  `job_runs`; cột mới của thẻ và việc; có downgrade).
+- Màn hình Second Brain làm lại (M9 PR5, câu hỏi vòng 9): **đồ thị lớn** vẽ bằng canvas, bố cục
+  tính bằng `d3-force` (ISC), chỉ chạy cho nút mới và có giới hạn thời gian nên Second Brain lớn
+  không làm đứng trang. Đồ thị có **hai kiểu, nút chuyển 3D/2D** (27/11, theo hiệu ứng quả cầu +
+  logo lưới điểm Eve One v2.0.0 của chủ dự án, bản B được chọn): 3D là quả cầu WebGL, ghi chú là
+  chấm sáng nhấp nháy như sao trên mặt cầu bụi điểm, logo E-Core mờ ở lõi, liên kết là cung tròn
+  mờ theo mặt cầu; kéo để xoay, mở ghi chú thì quay ghi chú ra trước, ghi chú đang mở sáng đều,
+  chấm sáng chạy dọc liên kết; 2D phẳng cùng phong cách, liên kết là đường thẳng mảnh. Máy không có WebGL (hoặc WebGL
+  dừng) tự dùng 2D; bật "Giảm chuyển động" thì không có gì tự chuyển động; mỗi nút tô theo thư mục cha gần nhất
+  (9 màu cố định, đủ tương phản ở mọi bảng màu sáng và tối); liên kết `[[...]]` tới ghi chú chưa
+  có hiện nút rỗng nét đứt, bấm vào thì hỏi tạo ghi chú tên đó; vị trí các nút nhớ trong trình
+  duyệt; nút lọc theo nhóm (mặc định chỉ Ghi chú và Eve đã học, lựa chọn được nhớ). **Ô tìm** lọc
+  ngay theo tên, thư mục, `#thẻ` (không cần dấu), dòng cuối tìm trong nội dung trên máy chủ; phím
+  `/` để vào ô tìm. Chế độ **Danh sách** (bảng sắp xếp được: tên, nhóm, thẻ, sửa lần cuối, số liên
+  kết), mặc định trên điện thoại. **Khung ghi chú** kéo đổi độ rộng, mở/đóng được: Xem (Markdown,
+  liên kết `[[...]]` bấm được), Soạn (thanh công cụ, Ctrl+B/I/K/S, gợi ý tên ghi chú sau `[[`),
+  **tự lưu** sau 2 giây ngừng gõ và giữ bản nháp trong trình duyệt khi chưa lưu được; máy chủ gộp
+  các lần tự lưu liên tiếp của cùng ghi chú trong 10 phút thành một commit. Thẻ hiện dạng nhãn,
+  thêm/bỏ ngay trên nhãn. **Lịch sử** từng ghi chú, xem bản cũ và "Khôi phục bản này" (lưu thành
+  một lần sửa mới, `GET /api/brain/history/version`). **Ghi chú mới** (tên có dấu, tệp không dấu,
+  chọn thư mục) và **Nhật ký hôm nay** (`notes/nhat-ky/yyyy-mm-dd.md` theo múi giờ đã chọn). Nút
+  **Hỏi Eve về ghi chú này** mở hội thoại mới, ghi chú được gắn vào câu hỏi đầu (trường `note` của
+  WebSocket, đưa vào prompt như dữ liệu trong khối `<ghi_chu>`, tối đa 12.000 ký tự) và hiện ở cột
+  phải. Trên điện thoại khung ghi chú phủ toàn màn hình. Sau rà soát bảo mật 27/11: chỉ lần đăng
+  nhập đã mở phiên soạn mới được gộp vào commit của phiên, mọi lần lưu đều có dòng nhật ký kiểm
+  toán; bản trung gian bị thay trong phiên soạn không mở lại được qua lịch sử; "Khôi phục bản này"
+  chỉ nhận bản có trong lịch sử ghi chú; ghi chú mới không ghi đè ghi chú đã có (trường `create`,
+  409); Đăng xuất xoá bản nháp và vị trí nút đồ thị khỏi trình duyệt; một màn hình lỗi khi hiển thị
+  không còn làm trắng cả ứng dụng. Ghi chú mới tạo không còn dòng trống thừa.
+- Bộ não, phần 2 (M9 PR 2b-2, EVE-092): **Xoá** Brain vào Thùng rác 30 ngày (cần mã TOTP, xem
+  trước những gì sẽ dừng; không xoá được Brain mặc định), **Khôi phục** (Brain trở lại ở trạng
+  thái tạm dừng) hoặc **Xoá vĩnh viễn ngay** (cần TOTP); máy chủ tự xoá Brain quá hạn. **Xuất**
+  "Chỉ tri thức" (`.zip`: ghi chú, Eve đã học, Dự án) hoặc "Toàn bộ" (`.eve-brain` mã hoá bằng mật
+  khẩu, cần TOTP, không chứa secret). **Nhập Brain** từ tệp của Eve hoặc zip Markdown bất kỳ
+  (Obsidian), tải theo phần và tải tiếp được; Brain mới tắt sẵn plugin, MCP, việc định kỳ, nhắc hẹn,
+  webhook, kênh và báo vào Hộp thư kèm liên kết bật lại. **Mở thư mục** có sẵn trên máy chủ làm
+  ghi chú của Brain mới, dùng tại chỗ (lịch sử git nằm ở `brains/<ID>/vault.git`, không trong
+  thư mục). Tệp nhập được kiểm tra cấu trúc CSDL và đường dẫn; máy chủ MCP chạy lệnh không được
+  xuất hay nhập; Brain nhập "Toàn bộ" ở trạng thái tạm dừng (rà soát bảo mật 27/11). Biến mới
+  `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048) và `EVE_BRAIN_OPEN_ROOTS` (trống = tắt). Xem `docs/ops/van-hanh.md` mục 4.4.
+- Cài đặt › Hiển thị làm lại (M9.2): mỗi mục một hàng, chia nhóm "Giao diện" và "Ngôn ngữ và khu
+  vực", đổi là áp dụng ngay và hiện "Đã lưu" (lỗi thì giữ lựa chọn cũ). Chế độ màu thêm "Theo giờ"
+  (sáng từ 06:00, tối từ 18:00, tự đặt được). Năm bảng màu mới Rừng, Hổ phách, Tím đêm, Biển sâu, Hoàng hôn bên cạnh Eve
+  Xanh, mỗi bảng có cả sáng và tối, mọi cặp chữ/nền đạt WCAG 2.1 AA; logo và màu trạng thái giữ
+  nguyên. Cỡ chữ Nhỏ/Vừa/Lớn. Định dạng ngày (4 kiểu), 12/24 giờ và múi giờ dùng chung cho mọi
+  màn hình; nhắc hẹn tạo mới lấy múi giờ đã chọn. Ngôn ngữ, ngày giờ, múi giờ và bảng màu lưu trên
+  máy chủ cho mọi thiết bị (`GET/PATCH /api/auth/display`, chỉ nhận giá trị đã biết, mỗi lần đổi chỉ gửi mục vừa đổi); sáng/tối, giờ
+  đổi chế độ và cỡ chữ lưu theo trình duyệt. Màn hình đăng nhập luôn dùng Eve Xanh. Migration lõi
+  `c0002_ui_prefs` (thêm cột `users.ui_prefs`, có downgrade).
+- Bảng màu Eve Xanh ở chế độ sáng: làm đậm nhẹ màu "ổn" (#17784a), "cảnh báo" (#8f5600) và xanh
+  mòng két (#077480) để chữ đạt độ tương phản 4.5:1.
+- Dự án (M10, EVE-093..098): mỗi dự án có hướng dẫn riêng, ghi nhớ riêng và tài liệu tri thức
+  (PDF, Word, Excel, TXT, MD, CSV tới 20 MB, hoặc ghi chú Second Brain luôn bản mới nhất). Eve chỉ
+  đưa các đoạn liên quan vào câu trả lời và ghi nguồn bên dưới; khi Eve tự ghi nhớ trong hội
+  thoại, câu trả lời hiện "Eve đã ghi nhớ: …" kèm nút Hoàn tác. Hướng dẫn và ghi nhớ là tệp
+  Markdown trong `projects/<dự án>/` của Second Brain (có trong git); tệp tải lên ở
+  `projects/<dự án>/files/`, không đưa vào git. Mỗi dự án chọn được engine, mức công cụ và
+  "chỉ dùng ghi nhớ của dự án"; ghim, lưu trữ, xoá vào Thùng rác 30 ngày (cần mã TOTP). Thẻ
+  Kanban và nhắc hẹn gắn được vào dự án, có nhãn và bộ lọc ở trang chung. Nguồn Google Drive và
+  OneDrive đã có trên giao diện nhưng chưa bật (chờ EVE-099).
+- Migration `0008_projects`.
+- Khoá phiên và PIN (M9 PR2): sau thời gian không dùng (anh chọn 5–60 phút trong Tài khoản), phiên
+  bị khoá ngay trên máy chủ; mọi yêu cầu khác bị từ chối (423) cho tới khi mở bằng PIN 6 số (trong
+  7 ngày kể từ lần đăng nhập đầy đủ) hoặc mật khẩu + mã TOTP. Sai PIN 5 lần thì phiên kết thúc, 10
+  lần trên các thiết bị thì PIN tự tắt; đặt, đổi, tắt PIN cần mã TOTP mới. Mở khoá cấp cookie và
+  CSRF token mới. Thanh trên có nút Khoá và Ẩn nội dung; trang đăng nhập mới có logo và lời chào.
+  Migration `0009_session_lock`; biến mới `EVE_SESSION_LOCK_MINUTES_DEFAULT`,
+  `EVE_SESSION_QUICK_UNLOCK_DAYS`, `EVE_PIN_MAX_FAILURES`, `EVE_PIN_ACCOUNT_MAX_FAILURES`.
+- Tổng quan (M9 PR3, EVE-089): lời chào theo buổi, ô "Hỏi nhanh Eve" (Enter mở Trò chuyện với câu
+  hỏi đã điền sẵn), dải việc nền đang bật và các thẻ Việc cần anh xử lý, Nhắc hẹn hôm nay, Kết nối
+  chatbot (viền đỏ khi có kênh cần xử lý), Tình trạng hệ thống, Ghi chú gần đây. "Tuỳ chỉnh bố cục"
+  cho kéo thả, đổi cỡ, ẩn/hiện thẻ; bố cục lưu trên máy chủ (`GET/PUT /api/auth/layout`, chỉ nhận
+  mã thẻ và cỡ đã biết), điện thoại xếp một cột. Trang tự làm mới mỗi phút bằng yêu cầu nền nên
+  không cản khoá phiên. Danh sách ghi chú có thêm `modified_at`; kênh có thêm `poll_failures` (số
+  lần lấy tin lỗi liên tiếp). Migration `0010_ui_layout`.
+- Trò chuyện (M9 PR4, EVE-088): ba cột kéo đổi độ rộng và ẩn từng cột (nhớ trên trình duyệt),
+  danh sách nhóm theo Đã ghim, Chưa đọc, Hôm nay, Hôm qua, 7 ngày, 30 ngày, Cũ hơn. Mỗi dòng có menu
+  "..." (cả chuột phải, nhấn giữ trên điện thoại; điện thoại hiện dạng tấm dưới đáy): Ghim lên đầu,
+  Chuyển vào dự án, Đổi tên ngay trên dòng, Xuất ra file .md (tạo trên trình duyệt), Đánh dấu chưa
+  đọc/đã đọc, Lưu trữ, Xoá (hỏi ngay trong menu, gợi ý Lưu trữ thay vì xoá hẳn). Hội thoại lưu trữ
+  rời danh sách, xem lại ở mục "Đã lưu trữ" cuối danh sách. Câu trả lời xong ở hội thoại không mở
+  trên màn hình thì có chấm Chưa đọc. `PATCH …` nhận `pinned`, `archived`, `unread`;
+  `GET /api/chat/conversations?archived=true` liệt kê hội thoại lưu trữ (migration `0011_chat_list`).
+  Nút "Brain chính" trên thanh trên rộng bằng nút "Cuộc trò chuyện mới". Câu trả lời
+  hiển thị Markdown an toàn (bảng, danh sách, code tô màu có nút chép; không hiện HTML thô, không
+  tải ảnh, link mở tab mới không gửi nguồn). Mỗi tin có Chép, Sửa câu hỏi (gửi lại, xoá các tin
+  sau), Lưu thành ghi chú (vào `tro-chuyen/` của Second Brain). Khung bên phải cho biết Eve đang
+  dùng ghi chú, kỹ năng nào (sự kiện `context` mới); mục Công cụ (quyền công cụ, công cụ đã dùng)
+  chỉ hiện khi máy chủ bật công cụ trong trò chuyện. Tên model hiện khi rê chuột lên giờ của câu
+  trả lời; dưới câu trả lời chỉ ghi trạng thái khi bị dừng hoặc lỗi. Chấm kết nối chỉ hiện khi mất
+  kết nối. Alt+N mở hội thoại mới. Giao thức `/ws/chat` có thêm `replace_from`. Trò chuyện
+  trong Dự án cũng hiển thị Markdown. Thêm thư viện react-markdown, remark-gfm, rehype-highlight
+  (MIT) và highlight.js (BSD-3-Clause, xem THIRD_PARTY_NOTICES.md).
+  Dưới ô nhập, góc phải, bố cục như mã nguồn mẫu: nút model (chấm xanh, tên model, ghim khi cuộc
+  trò chuyện có model riêng) mở danh sách có ô tìm, nhóm theo engine đã cấu hình (danh sách theo
+  `EVE_<ENGINE>_MODELS`, `GET /api/engines` có thêm `models`); nút Effort mở thanh trượt
+  Faster/Smarter 6 mức (Off, Light, Medium, High, Extra, Ultra; nhớ trên trình duyệt), gửi qua
+  `/ws/chat` trường `effort` và chỉ engine Claude (Anthropic API, Claude Code) dùng
+  (`GET /api/engines` có thêm `effort`); vòng token cho biết ngữ cảnh hội thoại đã dùng bao nhiêu. Dòng "Dùng ghi chú" và "Đã dùng công
+  cụ" không còn nằm trong hội thoại, chỉ hiện ở khung bên phải. Thanh cuộn mảnh, theo màu giao
+  diện sáng/tối.
+  Menu dự án trên danh sách trò chuyện: xem tất cả, chỉ cuộc trò chuyện chưa thuộc dự án, hoặc của
+  một dự án; nút tạo dự án ngay tại chỗ; mỗi dòng có menu chuyển vào dự án. Cuộc trò chuyện mới
+  tạo khi đang chọn một dự án sẽ thuộc dự án đó; trò chuyện của dự án mở được ngay ở trang Trò
+  chuyện (kể cả từ kết quả tìm kiếm).
+- Công tắc `EVE_CHAT_TOOLS_ENABLED`, mặc định tắt: Eve không gọi công cụ khi trò chuyện (web, kênh,
+  dự án) cho tới khi bật lại; khi tắt, khung bên phải ẩn mục Công cụ. `GET /api/engines` có thêm
+  `tools_enabled`.
+- Màn hình Công cụ (M11, EVE-103), trong nhóm Hệ thống dưới Sao lưu: tab Công cụ có tìm kiếm, lọc
+  theo nguồn và mức quyền, đổi mức Chỉ đọc/An toàn/Toàn quyền và bật/tắt từng công cụ; tab Plugin
+  có bật/tắt, duyệt lại khi mã plugin đổi và Quét lại. Kết nối MCP và Kênh nhắn tin có trang
+  riêng; thanh Trò chuyện bỏ hai nút Công cụ/Kênh, thay bằng biểu tượng mở màn hình Công cụ.
+- Màn hình Kết nối MCP (M11, EVE-104): thẻ cho từng kết nối (trạng thái, mã kết nối, mức quyền,
+  biểu tượng chìa khoá "Token đã đặt" với tên header khi rê chuột, không hiện giá trị), sửa, xoá có
+  xác nhận ngay trên thẻ, đăng nhập OAuth. Thẻ có thêm "Ngắt kết nối" (tắt máy chủ, đóng kết nối,
+  bỏ đăng nhập OAuth, giữ token), "Kết nối lại" và "Đăng nhập lại" (OAuth: đăng nhập mới; máy chủ
+  dùng token: dán token mới, ô trống giữ giá trị cũ). Danh mục máy chủ chính thức thêm một bước: Microsoft Learn (chỉ đọc, không cần tài
+  khoản), GitHub và Cloudflare (dán token), Notion (OAuth). Địa chỉ, header và mức quyền lấy từ
+  danh mục trên máy chủ, không lấy từ yêu cầu. Danh mục chỉ có máy chủ HTTP vì image chưa có Node.js
+  hay uv cho `npx`/`uvx`.
+- Màn hình Kênh nhắn tin (M11, EVE-105): mỗi kênh một thẻ có trạng thái (chưa cấu hình, đang tắt,
+  chờ ghép chủ, đang hoạt động), số tin nhận/từ chối, tin cuối, bật/tắt, lấy mã ghép, gỡ ghép,
+  địa chỉ webhook có nút chép, đăng ký webhook, đổi đường dẫn (xác nhận ngay trên thẻ) và hướng
+  dẫn thiết lập từng bước. Token đặt ngay trên thẻ (trước đây chỉ bằng `eve secret set`); Telegram
+  và Zalo Bot có nút Kiểm tra token (hỏi nền tảng `getMe`, hiện tên bot). Messenger có nút tạo
+  verify token ngẫu nhiên. API dùng chung cho mọi màn hình nhập bí mật (Engine AI dùng lại):
+  `GET /api/secrets`, `PUT`/`DELETE /api/secrets/{name}`, danh sách tên do
+  `eve.core.secrets_registry` quản lý. Lệnh mới `POST /api/channels/{id}/check`.
+
+- Telegram và Zalo Bot nhận tin khi chưa có địa chỉ công khai (anh Trung chọn 26/11): không đặt
+  `EVE_PUBLIC_URL` thì Eve tự hỏi nền tảng tin mới (long polling, chỉ gọi ra ngoài), gỡ webhook cũ
+  trước khi bắt đầu, chống trùng theo mã tin, chờ lâu dần khi nền tảng lỗi (tối đa 60 giây). Tắt
+  bằng `EVE_CHANNEL_POLLING=false`. Màn Kênh nhắn tin chỉ cảnh báo thiếu địa chỉ công khai ở
+  Zalo OA và Messenger.
+- Nhiều bộ não (M9 PR 2b-1, EVE-092, ADR 0012): mỗi Brain có ghi chú, trò chuyện, ghi nhớ tự học,
+  công việc, nhắc hẹn, dự án, webhook, kênh nhắn tin, MCP và plugin riêng, trong thư mục
+  `brains/<mã>/` với `brain.db` và khoá mã hoá riêng (`keys/brains/<mã>.key`); không Brain nào
+  thấy dữ liệu của Brain khác. Tài khoản, phiên, PIN, nhật ký kiểm toán (thêm cột `brain_id`),
+  khoá engine AI và đăng ký thông báo đẩy nằm trong `core.db` dùng chung. Địa chỉ trang mang mã
+  Brain (`/b/<mã>/chat`), nên mỗi tab mở được một Brain; API thuộc Brain là `/api/b/<mã>/...`,
+  `/ws/b/<mã>/chat`, webhook `/webhooks/b/<mã>/in|ch/...`. Ô "Chọn bộ não" trên thanh trên liệt kê
+  các Brain, tạo nhanh và mở Brain khác trên cùng màn hình; màn "Quản lý bộ não" (nhóm Hệ thống)
+  đổi tên, sắp xếp, đặt mặc định, tạm dừng việc nền. Tối đa `EVE_MAX_BRAINS` (mặc định 10), tạo
+  Brain cần còn trống `EVE_BRAIN_MIN_FREE_MB` (mặc định 1024). Một bot chỉ phục vụ một Brain;
+  Zalo cá nhân chỉ bật ở một Brain. API mới `GET/POST /api/brains`, `PATCH /api/brains/{id}`,
+  `PUT /api/brains/order`, `POST /api/brains/{id}/default`. Lần đầu khởi động trên
+  dữ liệu cũ, máy chủ tự chuyển dữ liệu một Brain cũ sang "Brain chính" (sao lưu bắt buộc trước,
+  làm trong thư mục tạm rồi mới đổi tên vào chỗ; giữ `eve.db.truoc-tach`; lỗi thì dữ liệu cũ còn
+  nguyên và lần khởi động sau làm lại, xem `docs/ops/van-hanh.md` mục 5.4). `eve db upgrade` nâng
+  `core.db` rồi mọi Brain; `eve keys rotate` có `--brain` và `--all`; các lệnh `channel`, `secret`,
+  `brain`, `learn` có `--brain`. Bản sao lưu nâng lên định dạng 2 (`core/` và `brains/<mã>/`), vẫn
+  đọc được định dạng 1. URL webhook cũ không mã vẫn về "Brain chính". Brain tạm dừng trả 503
+  (`Retry-After: 300`) cho webhook hợp lệ để bên gửi thử lại sau. Đăng nhập OAuth của máy chủ MCP
+  dùng chung một địa chỉ trả về cho mọi Brain. Migration `0012_split_core`
+  (cây Brain) và `c0001_core` (cây lõi mới). Xoá Brain, xuất/nhập .zip và mở thư mục có sẵn có ở
+  2b-2.
+
+- Màn hình Sao lưu (M11, EVE-106): lần sao lưu gần nhất, lần chạy tiếp theo, kiểm tra khôi phục
+  gần nhất; nút Sao lưu ngay và Kiểm tra khôi phục (mỗi lúc một việc, mỗi nút 1 lần trong 10 phút,
+  dùng chung khoá với CLI và lịch); đích đám mây Chính / Dự phòng với nhận biết Google Drive hay
+  OneDrive; danh sách bản sao lưu và tải về cần mã TOTP (liên kết một lần, 60 giây). Synology hiện
+  "Đang phát triển". Biến mới `EVE_BACKUP_PRIMARY_REMOTE`, `EVE_BACKUP_STANDBY_REMOTE` (đích chính
+  lỗi thì đích dự phòng vẫn nhận), `EVE_BACKUP_SCHEDULE`; `eve-backup.timer` ghi rõ múi giờ
+  Asia/Ho_Chi_Minh. API `/api/backup` là nhóm API chung của máy chủ (không theo Brain, chỉ chủ
+  dùng được); mỗi bản sao lưu gồm cơ sở dữ liệu chung và mọi Brain, kể cả Brain trong thùng
+  rác (xoá hẳn một Brain chờ khi đang có việc sao lưu). Dòng "Sao lưu" ở Nhiệm vụ >
+  Eve làm hiện lần gần nhất, lần tới và mở màn hình Sao lưu.
+
+### Sửa lỗi
+
+- **Rà soát sau khi gộp #64, #70, #71, #72** (01/12): tab của trang Models có lại tên đọc cho trình đọc màn hình (trước đó đọc ra mã `nav.models` vì khoá dịch bị bỏ khi gộp menu). Thông báo chuông về token Claude và bản mới mở thẳng `/settings/models`, `/settings/update`; danh sách "đã tắt sau khi nhập bộ não" trỏ thẳng tới `/settings/brains`, `/settings/tools`, `/connections/webhooks`, `/connections/channels` (trước đây đi qua địa chỉ cũ rồi chuyển hướng). Tài liệu vận hành ghi đường mới **Cài đặt > Hệ thống > …**.
+- Nút chuông trên máy tính và nút Thông báo ở thanh dưới điện thoại: chữ hiện trên nút và tên đọc cho trình đọc màn hình khớp nhau khi có tin chưa đọc ("Thông báo 3" và "Thông báo, 3 chưa đọc", WCAG 2.5.3). Khi bật "Ẩn nội dung", số tin chưa đọc không còn hiện hay được đọc ở chuông và thanh dưới, kể cả với trình đọc màn hình không theo `inert`. Hai lỗi lộ ra khi E2E có thông báo bản mới: trước đó các bài kiểm không có tin chưa đọc nào.
+
+- `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên
+  sau khi xoay khoá những dữ liệu đó không mở được). Danh sách cột mã hoá dùng chung cho xoay khoá
+  và tách Brain, có kiểm thử bắt cột mới bị quên.
+
+- Migration không còn làm mất dữ liệu trò chuyện (sửa gấp sau PR4). `0011_chat_list` thêm cột
+  bằng `ALTER TABLE ADD COLUMN` thay vì dựng lại bảng `conversations`. Bản đầu dựng lại bảng: khi
+  xoá bảng cũ với khoá ngoại bật, SQLite xoá theo dây chuyền toàn bộ `chat_messages`. Trên VM thử
+  nghiệm, lần chạy đầu dừng ở lỗi `database table is locked` và để lại bảng tạm rỗng, nên máy chủ
+  khởi động lại liên tục. Migration mới tự xoá bảng tạm đó khi bảng `conversations` còn nguyên.
+  `eve db upgrade` và `eve db downgrade` giờ chạy với khoá ngoại tắt trên SQLite. Sau mỗi
+  revision, lệnh kiểm tra `PRAGMA foreign_key_check`; có dòng trỏ sai mới phát sinh thì lệnh báo
+  lỗi và revision đó không được ghi nhận, nên máy chủ không khởi động trên CSDL hỏng. Dòng trỏ sai
+  có từ trước chỉ được cảnh báo. Lỗi này cũng có ở các bước hạ 0007–0011 (dựng lại `conversations` hoặc
+  `users`, xoá theo dây chuyền hội thoại, dự án, phiên), nên cách B ở mục rollback trước đây không
+  an toàn.
+- Kênh nhắn tin (kiểm thử lại độc lập 26/11): mất mạng ngắn không còn làm bỏ tin anh gửi trong
+  lúc đó (Telegram giữ tin chờ, Zalo Bot giữ mốc thời gian); lưu token khi đang polling không còn
+  báo nhầm "chưa đăng ký được webhook"; khung TOTP đóng ngay khi token đã lưu; một update Telegram
+  sai kiểu không còn làm mất cả lượt tin; ngày giờ Zalo theo giây cũng được nhận.
+- Second Brain: kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách sau khi anh đã xoá ô
+  tìm kiếm hoặc tìm từ khoá khác; lỗi khi tìm hiện thông báo thay vì im lặng. Đây là nguyên nhân
+  kịch bản E2E Second Brain thỉnh thoảng thất bại.
+
+### Bảo mật
+
+- **Rà soát bảo mật độc lập Cập nhật ngay và Quay lại bản trước** (M9 PR11b, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11b-cap-nhat.md`): không có mức cao; đã sửa 3 mức trung bình, 5 mức thấp và 5 ghi chú (một phần nhỏ của một ghi chú được ghi nhận).
+  - **Chỉ chữ ký SSH bằng khoá đã ghim được nhận.** Tag ký bằng GPG hay X.509 bị từ chối, vì git sẽ kiểm chúng bằng keyring và cấu hình của tài khoản trên máy chủ.
+  - **Mất điện hay systemd dừng giữa chừng**: trình cập nhật ghi lại tiến trình sau từng bước, bắt tín hiệu dừng để đặt lại bản cũ, và sau một lần chạy hỏng thì khoá việc cập nhật (`needs_attention`) tới khi xử lý xong theo sổ tay vận hành 5.6.
+  - Lời từ chối lặp lại không đẩy được các lần chạy thật ra khỏi lịch sử. Bản mới đổi chỗ để dữ liệu thì không được nhận. Dữ liệu nằm ngoài kho mã phải được unit cho ghi, nếu không trình cập nhật từ chối trước khi dừng Eve.
+  - Unit: tự tạo thư mục sao lưu trước lần chạy đầu, không dừng lần chạy khi Docker khởi động lại, bỏ `RestrictSUIDSGID` (làm hỏng việc đặt lại dữ liệu).
+- **Rà soát bảo mật độc lập trang Cập nhật và trình cập nhật** (M9 PR11a, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11a-cap-nhat.md`): không có mức cao; đã sửa 2 mức trung bình, 5 mức thấp và 9 ghi chú.
+  - **Tag phát hành lạ không được đưa ra.** Tag `eve-vX.Y.Z` phải nối tiếp bản phát hành trước và có mục `## [X.Y.Z]` trong `CHANGELOG.md` của chính nó; tag số lớn gắn vào commit cũ bị bỏ và trang báo "Có tag phát hành bị bỏ qua". Trình cập nhật chỉ lấy nhánh `eve` và tag `eve-v*`, xoá tag đã xoá trên GitHub, không theo tag bị dời và báo việc đó. Mọi bản mới chưa báo đều có thông báo, nên một tag lạ không chặn thông báo của bản vá sau.
+  - **Máy chủ tự giới hạn số lần kiểm tra**: tối đa mỗi 30 giây một lần `git fetch`, dù Eve hỏi bao nhiêu. Mọi tệp khớp mẫu yêu cầu đều bị lấy đi, nên một tên lạ không kích dịch vụ chạy mãi; một mục lỗi không dừng lần chạy. Unit systemd thêm giới hạn CPU, bộ nhớ, số tiến trình, số lần chạy và lọc lời gọi hệ thống.
+  - **Ghi chú phát hành**: dòng dài bị cắt trước khi đọc (một dòng 1 MB đọc dưới 1 giây), một tag hỏng không làm trống cả danh sách, tệp trạng thái giữ dưới 800 KB, Eve bỏ riêng bản sai thay vì bỏ cả tệp. Ký tự vô hình bị bỏ theo nhóm Unicode.
+  - **Thông báo chuông** chỉ có nhãn cố định của Eve và số mục, không chép chữ từ kho mã (thông báo có thể đi tiếp qua thông báo đẩy, Telegram, Zalo). Thông báo không thêm được thì lần sau báo lại.
+  - Trang hỏi trạng thái ở chế độ nền (không tính là anh đang dùng Eve). Thư mục yêu cầu đầy thì báo đúng lỗi `updater_busy`.
+  - **Còn lại cho PR11b** (ADR 0013 mục 8): tag phát hành phải có chữ ký hoặc ruleset GitHub cho `eve-v*`, và trình cập nhật cài ra ngoài kho mã, chủ `root`.
+- Rà soát bảo mật độc lập của trang **Nhiệm vụ** (M9 PR6): không có lỗi High; đã sửa 2 Medium
+  và 8 Low. Thẻ do webhook tạo giữ dấu "nội dung từ bên ngoài": lời nhắc và kết quả Eve làm vào
+  Thông báo có dải cảnh báo, thông báo đẩy chỉ ghi tiêu đề chung, kênh nhắn tin chỉ nhận một câu
+  báo chung thay vì tiêu đề thẻ (M1). Đổi thẻ không còn để lại lời nhắc thiếu (M2): việc của thẻ
+  không tính vào giới hạn 200 việc hẹn giờ (mỗi thẻ tối đa một lời nhắc và một việc của Eve), thẻ
+  trong dự án ở thùng rác vẫn giữ lời nhắc (ẩn tới khi khôi phục), hạn ngoài năm 1970 đến 9000 bị
+  từ chối, "Dời tất cả sang hôm nay" bỏ qua thẻ của dự án trong thùng rác. Việc của một thẻ không
+  còn lại quản lý được (L1); xoá hẳn dự án xoá cả liên kết, việc và lịch sử chạy của thẻ. Lịch các
+  lần chạy sắp tới chia một ngân sách cố định cho mọi việc (200 việc chạy mỗi phút: từ 16 giây
+  còn 0,35 giây) và không tính quá 20 năm tới (L2). Việc con lưu sai dạng không làm hỏng bảng (L3).
+  Các lần tự hỏi lại khi Eve đang làm không giữ phiên thức (L4). "Chuyển cho tôi" lúc Eve vừa bắt
+  đầu vẫn dừng được (L5). Liên kết dạng `//trang.khac` hiện tên trang (L6). Nhập Brain từ tệp: lịch
+  sử chạy cắt còn 2.000 ký tự (L7), lời nhắc của thẻ được bỏ cùng "Nhắc tôi trước" để thẻ không
+  báo sai (L8), việc trỏ tới thẻ không có bị xoá, liên kết loại lạ bị bỏ. Khối rào dữ liệu gửi cho
+  AI đổi thêm các dấu ngoặc nhọn giống `<` `>`.
+- Nhật ký kiểm toán ghi địa chỉ IP của người thao tác cho mọi sự kiện phát sinh khi máy chủ
+  xử lý một yêu cầu (tạo, đổi tên, xoá, xuất, nhập Brain...), không chỉ đăng nhập (ISO 27001
+  A.8.15). IP lấy sau bước kiểm tra proxy tin cậy, nên header `X-Real-IP` giả từ máy khác không
+  lọt vào. Tải tệp xuất ghi một sự kiện `brain.export_download` cho mỗi phiên: trình quản lý tải
+  (ví dụ IDM) hỏi tệp nhiều lần theo từng phần, trước đây sinh hàng chục dòng.
+- `tests/security/eve062-vm-check.sh` kiểm tra quyền tệp theo cấu trúc mới từ 2b-1: `core.db`,
+  mỗi `brains/<ID>/` (700), `brain.db` (600) và `keys/brains/<ID>.key` (600), thay cho `eve.db`.
+- Token kênh chỉ ghi (vòng 6, D1): API không bao giờ trả giá trị, chỉ "đã đặt" và 4 ký tự cuối
+  khi giá trị dài từ 16 ký tự; đặt hoặc xoá cần mã TOTP mới. Chỉ ghi được các tên đã đăng ký,
+  nên giao diện không đụng được bí mật nội bộ (ví dụ webhook secret Eve tự sinh). Giá trị có ký
+  tự xuống dòng hoặc ký tự điều khiển bị từ chối, tối đa 4096 ký tự. Đổi bot token thì Eve bỏ
+  webhook secret của bot cũ, nên bot cũ không gửi tin vào được nữa cho tới khi đăng ký lại.
+- Lấy mã ghép chủ trên giao diện không cần TOTP (anh Trung chọn 26/11): phiên đăng nhập và CSRF
+  bảo vệ, mã dùng một lần trong 10 phút, mỗi lần lấy mã và ghép đều ghi nhật ký. Lệnh CLI
+  `eve channel pair` không đổi. Nút Kiểm tra token tối đa 6 lần mỗi phút cho mỗi kênh.
+- Màn Kênh nhắn tin chỉ hiện những gì cần thao tác. Telegram và Zalo Bot tự đăng ký webhook khi
+  lưu token mới hoặc bật kênh nên không có mục webhook; chỉ hiện dòng "chưa đăng ký webhook" khi
+  việc này chưa xong (đổi đường dẫn của hai kênh này dùng `eve channel rotate-path`). Zalo OA, Messenger
+  và Zalo cá nhân để địa chỉ webhook và nút Đổi đường dẫn trong mục "Webhook (nâng cao)" thu gọn.
+- Zalo cá nhân (vòng 6, D3): kênh có thể dùng khi máy chủ có sidecar và
+  `EVE_ZALO_PERSONAL_ENABLED=true`; mỗi lần bật kênh anh phải đánh dấu "Tôi hiểu rủi ro" trên
+  giao diện (hoặc `eve channel enable zalo_personal --accept-risk`), không cần TOTP. Nhật ký ghi
+  `channel.enable` kèm `accept_risk`. `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` vẫn dùng được để chấp
+  nhận một lần trong cấu hình.
+- Máy chủ MCP: thêm hoặc sửa máy chủ stdio, đặt mức mặc định Toàn quyền, hoặc bật "Chỉ đọc" (tin
+  nhãn chỉ đọc do máy chủ tự khai) đều cần mã TOTP mới (vòng 6, C3). Kết nối lại một máy chủ stdio,
+  Toàn quyền hoặc tin nhãn của máy chủ cũng cần mã. Khi sửa, giá trị header/biến bí mật đã lưu chỉ được
+  giữ nếu máy chủ vẫn ở cùng origin URL hoặc cùng lệnh; đổi chỗ thì phải nhập lại, và Eve bỏ đăng
+  nhập OAuth cùng mức quyền đã chỉnh cho công cụ của chỗ cũ, nên một lần sửa không thể gửi token
+  đã lưu tới máy khác. Xoá máy chủ cũng xoá mức quyền đã chỉnh cho công cụ của nó, để máy chủ mới
+  trùng mã không thừa hưởng (rà soát EVE-103, F2 và F3).
+- Để công cụ ở trạng thái bật với mức Toàn quyền (khi trước đó chưa phải), bật plugin hoặc duyệt
+  lại plugin đã đổi mã đều cần mã TOTP mới, kiểm tra trên máy chủ (thiếu mã: 400
+  `totp_required`, không tính vào lần khoá; sai mã: `wrong_code`, có tính).
+- Tệp tải lên được đọc trong một tiến trình Python riêng (`python -I`) có giới hạn bộ nhớ, CPU và
+  thời gian; kiểm tra nội dung khớp đuôi tệp, từ chối macro VBA, giới hạn số mục và dung lượng
+  giải nén của tệp Office, chặn thực thể XML (`defusedxml`). Nội dung tài liệu được rào lại và
+  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần anh xác nhận.
+- Thông tin Eve tự rút ra về anh trong hội thoại dự án không ghi thẳng vào bộ nhớ: thành đề xuất
+  chờ duyệt ở trang Tự học.
+- Rà soát bảo mật độc lập M10 (`docs/isms/danh-gia/2026-11-25-ra-soat-m10.md`): hội thoại bị
+  đánh dấu chưa tin cậy ngay khi dự án có tệp tải lên; rào tài liệu chống ký tự giả và ký tự vô
+  hình; kiểm tra loại tệp và giới hạn trước khi ghi ra đĩa, tối đa 4 tệp tải cùng lúc; hội thoại
+  của dự án trong Thùng rác bị ẩn cho tới khi khôi phục.
+- `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
+  màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
+
+### Lưu ý khi cập nhật
+
+- **Từ v0.0.0 lên: tách dữ liệu nhiều Brain.** Lần đầu bản mới chạy trên dữ liệu cũ, máy chủ tự tách `eve.db` thành `core.db` và "Brain chính", kèm khoá mới `keys/brains/<mã>.key`. Chụp snapshot VM khi đã tắt máy và sao lưu trước, rồi làm theo `docs/ops/van-hanh.md` mục 5.4.
+- **Trang Cập nhật cần trình cập nhật trên máy chủ.** Cài một lần bằng `sudo` theo `docs/ops/trinh-cap-nhat.md`. Không cài thì Eve vẫn chạy, trang chỉ ghi "Trình cập nhật chưa được cài".
+- **Nút Cập nhật ngay cần bước cập nhật trên máy chủ và khoá ký tag.** Tạo khoá ký trên máy của anh (`docs/ops/ky-tag-phat-hanh.md`), ghim khoá công khai và cài unit `eve-updater-apply.*` theo `docs/ops/trinh-cap-nhat.md` mục 7. Từ bản này cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`: chép lại unit `eve-updater-check.service` (mục 3.2, 7.3). Mỗi bản phát hành phải có `__version__` trong `server/eve/__init__.py` đúng số của tag.
+
+## [0.0.0] - 2026-11-20
 
 Bản đầu tiên của Eve One (trước đây gọi là Eve / Brain Eve), viết mới hoàn toàn (ADR 0003). Một
 người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0011).

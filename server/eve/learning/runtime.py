@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from eve.brain.context import BrainContext, SectionKind
 from eve.brain.notes import Note
+from eve.chat.service import ContextUsed
 from eve.learning.evidence import EvidenceStore
 
 logger = logging.getLogger("eve.learning.runtime")
@@ -97,13 +98,14 @@ class ContextRuntime:
         self.max_chars = max_chars
         self.learned_item_chars = learned_item_chars
 
-    def build(self, query: str) -> ContextPack:
-        """Pick context for ``query`` without side effects."""
+    def build(self, query: str, *, include_memory: bool = True) -> ContextPack:
+        """Pick context for ``query`` without side effects. ``include_memory=False`` keeps
+        only skills (a project set to "only project memory", round 5 W1)."""
         if not self.brain.store.root.is_dir():
             return ContextPack(items=[])
-        candidates: list[tuple[SectionKind, Note]] = [
-            ("memory", n) for n in self.brain.memories(query)
-        ]
+        candidates: list[tuple[SectionKind, Note]] = (
+            [("memory", n) for n in self.brain.memories(query)] if include_memory else []
+        )
         candidates += [("skill", n) for n in self.brain.skills(query)]
         signals: dict[str, float] = {}
         if self.evidence:
@@ -138,13 +140,24 @@ class ContextRuntime:
             items.append(ContextItem(kind, note.path, note.title, text, learned))
         return ContextPack(items=items, skipped=skipped)
 
-    def hook(self, query: str) -> str:
-        """``ChatService.context_hook``: build, record evidence, return prompt text."""
-        pack = self.build(query)
+    def hook(self, query: str, *, include_memory: bool = True) -> str:
+        """Prompt text only (see :meth:`hook_detailed`)."""
+        return self.hook_detailed(query, include_memory=include_memory).text
+
+    def hook_detailed(self, query: str, *, include_memory: bool = True) -> ContextUsed:
+        """``ChatService.context_hook``: build, record evidence, return the prompt text and
+        which notes it came from (the chat shows them as "what Eve is using")."""
+        pack = self.build(query, include_memory=include_memory)
         if self.evidence and pack.items:
             try:
                 self.evidence.record_many("context.used", pack.paths, source="chat")
             except Exception:  # evidence must never break a chat turn
                 logger.warning("could not record context evidence", exc_info=True)
         text = pack.render()
-        return f"\n\n{text}" if text else ""
+        return ContextUsed(
+            text=f"\n\n{text}" if text else "",
+            items=[
+                {"kind": i.kind, "path": i.path, "title": i.title, "learned": i.learned}
+                for i in pack.items
+            ],
+        )

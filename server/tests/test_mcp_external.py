@@ -20,7 +20,6 @@ from mcp.types import ToolAnnotations
 from sqlalchemy import select
 
 from eve.core.errors import ConflictError, NotFoundError
-from eve.engines.base import ToolCall
 from eve.mcp.external import (
     ExternalServers,
     McpServerError,
@@ -34,6 +33,7 @@ from eve.mcp.external import (
 )
 from eve.mcp.models import McpServer
 from eve.mcp.types import Level, Mode, ToolContext
+from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import login
 
@@ -279,10 +279,19 @@ def test_oauth_callback_delivers_code(servers: ExternalServers) -> None:
     assert asyncio.run(scenario()) == ("gh", ("the-code", "https://issuer"))
 
 
-def test_api(client: TestClient, owner_secret: str, servers: ExternalServers) -> None:
+def test_api(
+    client: TestClient,
+    owner_secret: str,
+    servers: ExternalServers,
+    state: AppState,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     csrf = login(client, owner_secret)
     headers = {"X-CSRF-Token": csrf}
-    body = STDIO.model_dump(mode="json")
+    # stdio servers need TOTP (round 6, C3); the code check itself is covered in
+    # test_mcp_servers_totp.py, here every code is accepted.
+    monkeypatch.setattr(state.auth, "confirm_totp", lambda *a, **k: None)
+    body = {**STDIO.model_dump(mode="json"), "code": "123456"}
     assert client.post("/api/mcp/servers", json=body).status_code == 403  # CSRF
     created = client.post("/api/mcp/servers", json=body, headers=headers)
     assert created.status_code == 201, created.text
@@ -374,6 +383,6 @@ def test_real_stdio_server(state: AppState, tmp_path: Path) -> None:
         return out.text
 
     assert asyncio.run(scenario()) == "echo hi"
-    log = state.settings.data_dir / "logs" / "mcp-real.log"
+    log = state.paths.root / "logs" / "mcp-real.log"  # each Brain keeps its own MCP logs
     assert log.exists()
     assert oct(log.stat().st_mode & 0o777) == "0o600"

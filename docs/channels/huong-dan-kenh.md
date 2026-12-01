@@ -3,6 +3,11 @@
 Eve trả lời **chỉ anh** qua Telegram, Zalo Bot, Zalo OA và Messenger. Mỗi kênh gắn với đúng một
 tài khoản của anh bằng mã ghép. Người khác nhắn bot sẽ không nhận được trả lời.
 
+**Cách nhanh nhất (từ M11, EVE-105):** màn hình **Kết nối > Kênh nhắn tin** có một thẻ cho
+mỗi kênh với hướng dẫn từng bước, ô đặt token (chỉ ghi, cần mã TOTP, chỉ hiện 4 ký tự cuối), nút
+Kiểm tra token (Telegram, Zalo Bot), Đăng ký webhook, Lấy mã ghép và bật/tắt. Các lệnh CLI bên
+dưới vẫn dùng được, ví dụ khi chưa vào được giao diện.
+
 Lệnh dưới đây chạy trên VM, trong thư mục `deploy`. Viết tắt:
 
 ```bash
@@ -10,6 +15,13 @@ alias eve='docker compose exec eve-server eve'
 ```
 
 ## 0. Điều kiện chung
+
+**Chưa có tên miền và Cloudflare Tunnel?** Telegram và Zalo Bot vẫn dùng được: khi chưa đặt
+`EVE_PUBLIC_URL`, Eve tự hỏi nền tảng xem có tin mới không (long polling `getUpdates`, chỉ gọi ra
+ngoài, không mở cổng vào), nên không cần đăng ký webhook; bước `eve channel webhook` bên dưới bỏ
+qua. Eve gỡ webhook cũ của bot khi bắt đầu, và bỏ các tin gửi tới lúc kênh đang tắt. Tắt hẳn chế
+độ này bằng `EVE_CHANNEL_POLLING=false`. Zalo OA và Messenger chỉ gửi tin qua webhook nên vẫn cần
+địa chỉ HTTPS công khai.
 
 | Hạng mục | Kiểm tra | Kết quả mong đợi |
 |---|---|---|
@@ -96,7 +108,8 @@ EVE-067.
 ## 5. Zalo cá nhân (EVE-051, việc của anh: EVE-070)
 
 Dùng API không chính thức, mặc định tắt. Làm theo [zalo-ca-nhan.md](zalo-ca-nhan.md): cần tài
-khoản Zalo phụ, 2 cờ cấu hình, container sidecar và đăng nhập bằng mã QR trên giao diện web.
+khoản Zalo phụ, cờ `EVE_ZALO_PERSONAL_ENABLED`, container sidecar, đánh dấu "Tôi hiểu rủi ro" khi
+bật và đăng nhập bằng mã QR trên giao diện web.
 
 ## Vận hành và an toàn
 
@@ -116,6 +129,9 @@ khoản Zalo phụ, 2 cờ cấu hình, container sidecar và đăng nhập bằ
 
 ## API cho giao diện web
 
-`GET /api/channels`, `PUT /api/channels/{id}/enabled`, `POST /api/channels/{id}/pairing`,
-`DELETE /api/channels/{id}/owner`, `POST /api/channels/{id}/rotate-path`,
-`POST /api/channels/{id}/webhook`. Cần đăng nhập và header `X-CSRF-Token`.
+`GET /api/channels`, `PUT /api/channels/{id}/enabled` (`{enabled, accept_risk}`),
+`POST /api/channels/{id}/pairing`, `DELETE /api/channels/{id}/owner`,
+`POST /api/channels/{id}/rotate-path`, `POST /api/channels/{id}/webhook`,
+`POST /api/channels/{id}/check`. Token: `GET /api/secrets`, `PUT /api/secrets/{name}`
+(`{value, code}`), `DELETE /api/secrets/{name}` (`{code}`). Cần đăng nhập và header
+`X-CSRF-Token`.

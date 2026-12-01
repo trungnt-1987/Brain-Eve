@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// "Model việc nền" (round 14 C4): Automatic (MAIN's provider, a light and a mid model picked
+// and moved up or down by how the runs went) or a fixed card and model, with its own Effort.
+// When it runs out, MAIN takes over, then the fallbacks. Written for Eve.
+import { useTranslation } from 'react-i18next';
+
+import type { ModelsCard, ModelsPageData } from './api';
+import { setBackground } from './api';
+import type { CardActions } from './CardPanel';
+import { EffortSelect, ModelChip } from './ModelChip';
+
+interface Props {
+  page: ModelsPageData;
+  connected: ModelsCard[];
+  run: CardActions['run'];
+  setPage: CardActions['setPage'];
+  busy: boolean;
+}
+
+export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) {
+  const { t } = useTranslation();
+  const bg = page.background;
+  const fixedCard = connected.find((c) => c.id === bg.provider) ?? null;
+  const label = (id: string | null) => connected.find((c) => c.id === id)?.label ?? id ?? '';
+
+  function save(next: { auto: boolean; provider: string | null; model: string | null; effort: string | null }) {
+    void run(async () => setPage(await setBackground(next)), t('models.saved'));
+  }
+
+  return (
+    <section className="md-section" aria-labelledby="md-bg-title">
+      <h2 id="md-bg-title">{t('models.background.title')}</h2>
+      <p className="muted">{t('models.background.help')}</p>
+      {connected.length === 0 ? (
+        <p className="muted">{t('models.background.needOne')}</p>
+      ) : (
+        <div className="md-bg">
+          <fieldset className="md-radios">
+            <legend className="visually-hidden">{t('models.background.title')}</legend>
+            <label className="md-check">
+              <input
+                type="radio"
+                name="md-bg-mode"
+                checked={bg.auto}
+                disabled={busy}
+                onChange={() => save({ auto: true, provider: null, model: null, effort: bg.effort })}
+              />
+              <span>{t('models.background.auto')}</span>
+            </label>
+            <label className="md-check">
+              <input
+                type="radio"
+                name="md-bg-mode"
+                checked={!bg.auto}
+                disabled={busy}
+                onChange={() =>
+                  save({ auto: false, provider: bg.provider ?? page.main ?? connected[0]?.id ?? null, model: null, effort: bg.effort })
+                }
+              />
+              <span>{t('models.background.fixed')}</span>
+            </label>
+          </fieldset>
+          {bg.auto ? (
+            <>
+              <p className="muted small">{t('models.background.autoHelp')}</p>
+              <p className="small">
+                {bg.picks
+                  ? t('models.background.picks', { light: bg.picks.light, mid: bg.picks.mid })
+                  : t('models.background.picksNone')}
+              </p>
+            </>
+          ) : (
+            <div className="md-chips">
+              <label className="md-effort">
+                <span>{t('models.background.card')}</span>
+                <select
+                  aria-label={t('models.background.pickCard')}
+                  value={bg.provider ?? ''}
+                  disabled={busy}
+                  onChange={(e) => save({ auto: false, provider: e.target.value || null, model: null, effort: bg.effort })}
+                >
+                  {!fixedCard && <option value="">{t('models.background.pickCard')}</option>}
+                  {connected.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {fixedCard && (
+                <ModelChip
+                  cardId={fixedCard.id}
+                  cardLabel={fixedCard.label}
+                  value={bg.model}
+                  defaultModel={fixedCard.default_model}
+                  names={fixedCard.kind === 'gateway' ? fixedCard.custom_models : undefined}
+                  disabled={busy}
+                  onPick={(model) => save({ auto: false, provider: fixedCard.id, model, effort: bg.effort })}
+                />
+              )}
+            </div>
+          )}
+          <div className="md-chips">
+            <EffortSelect
+              cardLabel={t('models.background.title')}
+              value={bg.effort}
+              disabled={busy}
+              onPick={(effort) => save({ auto: bg.auto, provider: bg.auto ? null : bg.provider, model: bg.auto ? null : bg.model, effort })}
+            />
+          </div>
+          {bg.running_provider && (
+            <p className="md-running small">
+              {t('models.background.running', { name: label(bg.running_provider), model: bg.running_model ?? '' })}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

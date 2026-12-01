@@ -34,10 +34,13 @@ dependencies = [
   "pyyaml>=6.0.2,<7",
   "apscheduler>=3.11,<4",
   "tzdata>=2024.1",
+  # Project documents (EVE-095): PDF text and safe XML parsing for .docx/.xlsx.
+  "pypdf>=6.1,<7",
+  "defusedxml>=0.7.1,<1",
 ]
 
 [project.optional-dependencies]
-# Claude Code engine (EVE-018). Needs the Claude Code runtime that ships with the SDK.
+# Claude Code provider (EVE-018). Needs the Claude Code runtime that ships with the SDK.
 claude-code = ["claude-agent-sdk>=0.2.184,<0.3"]
 dev = [
   "claude-agent-sdk>=0.2.184,<0.3",
@@ -48,6 +51,7 @@ dev = [
   "bandit[toml]>=1.8",
   "pip-licenses>=5.0",
   "types-PyYAML>=6.0",
+  "types-defusedxml>=0.7",
 ]
 
 [project.scripts]

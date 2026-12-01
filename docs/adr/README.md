@@ -17,3 +17,6 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0010](0010-mcp-hub-plugin-cong-cu.md) | MCP Hub, plugin và công cụ | Chấp nhận |
 | [0009](0009-kenh-nhan-tin-va-cloudflare-tunnel.md) | Kênh nhắn tin và Cloudflare Tunnel | Chấp nhận |
 | [0011](0011-giay-phep-mit-va-ten-eve-one.md) | Giấy phép MIT và tên hiển thị "Eve One" | Chấp nhận |
+| [0012](0012-nhieu-brain-tach-biet.md) | Nhiều Brain tách biệt: lưu trữ, khoá, định tuyến | Đề xuất |
+| [0013](0013-trinh-cap-nhat-tren-may-chu.md) | Trình cập nhật chạy trên máy chủ, tách khỏi Eve | Chấp nhận |
+| [0014](0014-doi-engine-thanh-models.md) | Đổi "Engine" thành "Models" | Chấp nhận |

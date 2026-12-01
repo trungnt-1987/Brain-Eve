@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The middle of a project page: the project's chats, and one chat with sources under each
+// answer and "Eve đã ghi nhớ: …" with Undo when Eve saves a project memory (round 5, Y3).
+import { ArrowLeft, FileText, FolderInput, LogOut, MessageSquarePlus, NotebookText, Undo2 } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+
+import { type ChatMessage, type Conversation, currentCsrfToken, listMessages } from '../../api';
+import { Markdown } from '../../chat/Markdown';
+import { MessageError, MessageFooter } from '../../chat/MessageFooter';
+import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
+import {
+  chatsOutsideProjects,
+  deleteMemory,
+  moveChat,
+  type Project,
+  projectChats,
+  type SavedMemory,
+  type SourceRef,
+} from './api';
+import { formatWhen, projectError } from './common';
+
+interface ToolActivity {
+  id: string;
+  name: string;
+  status: string | null;
+  preview: string;
+}
+
+interface Pending {
+  text: string;
+  compacting: boolean;
+  tools: ToolActivity[];
+  sources: SourceRef[];
+  memories: SavedMemory[];
+}
+
+type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
+
+const EMPTY_PENDING: Pending = { text: '', compacting: false, tools: [], sources: [], memories: [] };
+
+export function ProjectChat({
+  project,
+  activeId,
+  onOpen,
+  onChanged,
+}: {
+  project: Project;
+  activeId: string | null;
+  onOpen: (conversationId: string | null) => void;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [chats, setChats] = useState<Conversation[]>([]);
+  // Messages are kept with the chat they belong to, so switching chats never shows old rows.
+  const [loaded, setLoaded] = useState<{ id: string | null; rows: ChatMessage[] }>({ id: null, rows: [] });
+  const messages = loaded.id === activeId ? loaded.rows : [];
+  const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmEvent | null>(null);
+  const [undone, setUndone] = useState<Set<string>>(new Set());
+  const [picking, setPicking] = useState<Conversation[] | null>(null);
+  const socket = useRef<ChatSocket | null>(null);
+  const activeRef = useRef<string | null>(activeId);
+  const onOpenRef = useRef(onOpen);
+  const bottom = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    activeRef.current = activeId;
+    onOpenRef.current = onOpen;
+  }, [activeId, onOpen]);
+
+  const [chatsVersion, refreshChats] = useReducer((n: number) => n + 1, 0);
+
+  useEffect(() => {
+    let active = true;
+    projectChats(project.id)
+      .then((rows) => {
+        if (active) setChats(rows);
+      })
+      .catch(() => undefined); // keep the old list
+    return () => {
+      active = false;
+    };
+  }, [project.id, chatsVersion]);
+
+  const showMessages = useCallback((id: string) => {
+    void listMessages(id).then((rows) => {
+      if (activeRef.current === id) setLoaded({ id, rows });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!activeId) return undefined;
+    let active = true;
+    listMessages(activeId)
+      .then((rows) => {
+        if (active) setLoaded({ id: activeId, rows });
+      })
+      .catch((err: unknown) => {
+        if (active) setError(projectError(err, t));
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeId, t]);
+
+  const handleEvent = useCallback(
+    (event: ServerEvent) => {
+      switch (event.type) {
+        case 'start':
+          if (activeRef.current !== event.conversation_id) {
+            activeRef.current = event.conversation_id;
+            // keep the question just sent on screen while the new chat opens
+            setLoaded((l) => (l.id === null ? { id: event.conversation_id, rows: l.rows } : l));
+            onOpenRef.current(event.conversation_id);
+          }
+          setPending({ ...EMPTY_PENDING });
+          break;
+        case 'compacting':
+          setPending((p) => (p ? { ...p, compacting: true } : p));
+          break;
+        case 'sources':
+          setPending((p) => (p ? { ...p, sources: event.sources } : p));
+          break;
+        case 'memory_saved':
+          setPending((p) =>
+            p ? { ...p, memories: [...p.memories, { status: event.status, id: event.id, text: event.text }] } : p,
+          );
+          break;
+        case 'delta':
+          setPending((p) => (p ? { ...p, compacting: false, text: p.text + event.text } : p));
+          break;
+        case 'tool_call':
+          setPending((p) =>
+            p
+              ? {
+                  ...p,
+                  tools: [...p.tools, { id: event.id ?? String(p.tools.length), name: event.name, status: null, preview: '' }],
+                }
+              : p,
+          );
+          break;
+        case 'tool_confirm':
+          setConfirming(event);
+          break;
+        case 'tool_result':
+          setConfirming((c) => (c && c.tool === event.name ? null : c));
+          setPending((p) =>
+            p
+              ? {
+                  ...p,
+                  tools: p.tools.map((tool) =>
+                    tool.id === event.id ? { ...tool, status: event.status, preview: event.preview } : tool,
+                  ),
+                }
+              : p,
+          );
+          break;
+        case 'done':
+          setPending(null);
+          setConfirming(null);
+          showMessages(event.conversation_id);
+          refreshChats();
+          onChanged();
+          break;
+        case 'error':
+          setPending(null);
+          setConfirming(null);
+          setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
+          if (activeRef.current) showMessages(activeRef.current);
+          refreshChats();
+          break;
+        default:
+          break;
+      }
+    },
+    [showMessages, onChanged, t],
+  );
+
+  useEffect(() => {
+    let active = true;
+    const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
+      if (active) setConnection(state);
+    });
+    socket.current = client;
+    client.connect();
+    return () => {
+      active = false;
+      client.close();
+    };
+  }, [handleEvent]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: 'end' });
+  }, [loaded, pending]);
+
+  function send(event?: FormEvent) {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (!text || pending) return;
+    // The project's provider and tool mode apply on the server when they are not sent.
+    const ok = socket.current?.send(
+      activeId ? { text, conversation_id: activeId } : { text, project_id: project.id },
+    );
+    if (!ok) {
+      setError(t('chat.error.offline'));
+      return;
+    }
+    setError(null);
+    setDraft('');
+    setLoaded({
+      id: activeId,
+      rows: [
+        ...messages,
+        {
+        id: -Date.now(),
+        role: 'user',
+        content: text,
+        provider: null,
+        model: null,
+        input_tokens: 0,
+        output_tokens: 0,
+        tokens_estimated: false,
+        status: 'complete',
+        created_at: new Date().toISOString(),
+      },
+      ],
+    });
+    setPending({ ...EMPTY_PENDING });
+  }
+
+  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send();
+  }
+
+  function answer(approve: boolean, minutes = 0) {
+    if (!confirming) return;
+    socket.current?.confirm(confirming.id, approve, minutes);
+    setConfirming(null);
+  }
+
+  async function undo(memory: SavedMemory) {
+    try {
+      await deleteMemory(project.id, memory.id);
+      setUndone((set) => new Set(set).add(memory.id));
+      onChanged();
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+  }
+
+  async function openPicker() {
+    try {
+      setPicking(await chatsOutsideProjects());
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+  }
+
+  async function moveIn(conversation: Conversation) {
+    try {
+      await moveChat(conversation.id, project.id);
+      setPicking(null);
+      refreshChats();
+      onChanged();
+      onOpen(conversation.id);
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+  }
+
+  async function moveOut(conversation: Conversation) {
+    const title = conversation.title || t('chat.untitled');
+    if (!window.confirm(t('projects.chat.confirmMoveOut', { title }))) return;
+    try {
+      await moveChat(conversation.id, null);
+      onOpen(null);
+      refreshChats();
+      onChanged();
+    } catch (err) {
+      setError(projectError(err, t));
+    }
+  }
+
+  const current = chats.find((c) => c.id === activeId) ?? null;
+
+  function renderSources(sources: SourceRef[] | undefined) {
+    if (!sources || sources.length === 0) return null;
+    return (
+      <p className="proj-sources">
+        <span>{t('projects.chat.sources')}</span>
+        {sources.map((s) => (
+          <span key={s.document_id} className="proj-source">
+            {s.kind === 'note' ? <NotebookText aria-hidden="true" /> : <FileText aria-hidden="true" />}
+            {s.name}
+            {s.parts.length > 0 && ` (${t('projects.chat.part', { parts: s.parts.join(', ') })})`}
+          </span>
+        ))}
+      </p>
+    );
+  }
+
+  function renderMemories(memories: SavedMemory[] | undefined) {
+    if (!memories || memories.length === 0) return null;
+    return memories.map((m) =>
+      m.status === 'proposed' ? (
+        <p key={m.id || m.text} className="proj-remembered proposed">
+          {t('projects.chat.proposed', { text: m.text })} <Link to="/learning">{t('nav.learning')}</Link>
+        </p>
+      ) : undone.has(m.id) ? (
+        <p key={m.id} className="proj-remembered undone">
+          {t('projects.chat.undone')}
+        </p>
+      ) : (
+        <p key={m.id} className="proj-remembered">
+          <span>{t('projects.chat.remembered', { text: m.text })}</span>
+          <button type="button" className="btn-link" onClick={() => void undo(m)}>
+            <Undo2 aria-hidden="true" />
+            {t('projects.chat.undo')}
+          </button>
+        </p>
+      ),
+    );
+  }
+
+  return (
+    <section className="proj-chat panel" aria-label={t('projects.chat.title')}>
+      <div className="proj-chat-head">
+        {activeId ? (
+          <>
+            <button type="button" className="btn-soft" onClick={() => onOpen(null)}>
+              <ArrowLeft aria-hidden="true" />
+              {t('projects.chat.allChats')}
+            </button>
+            <strong className="proj-chat-title">{current?.title || t('chat.untitled')}</strong>
+            {current && (
+              <button
+                type="button"
+                className="icon-btn"
+                title={t('projects.chat.moveOut')}
+                aria-label={t('projects.chat.moveOut')}
+                onClick={() => void moveOut(current)}
+              >
+                <LogOut aria-hidden="true" />
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <h2>{t('projects.chat.title')}</h2>
+            <span className="spacer" />
+            <button type="button" className="btn-soft" onClick={() => void openPicker()}>
+              <FolderInput aria-hidden="true" />
+              {t('projects.chat.addExisting')}
+            </button>
+          </>
+        )}
+        <span className={`status status-${connection}`} role="status">
+          {t(`chat.connection.${connection}`)}
+        </span>
+      </div>
+
+      {picking && (
+        <div className="proj-picker" role="dialog" aria-label={t('projects.chat.pickChat')}>
+          <p className="muted">{t('projects.chat.pickChat')}</p>
+          {picking.length === 0 && <p className="muted">{t('projects.chat.noOutside')}</p>}
+          <ul>
+            {picking.slice(0, 30).map((c) => (
+              <li key={c.id}>
+                <span>{c.title || t('chat.untitled')}</span>
+                <span className="muted">{formatWhen(c.updated_at)}</span>
+                <button type="button" className="btn-soft" onClick={() => void moveIn(c)}>
+                  {t('projects.chat.move')}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn-link" onClick={() => setPicking(null)}>
+            {t('projects.create.cancel')}
+          </button>
+        </div>
+      )}
+
+      {!activeId && !pending ? (
+        <div className="proj-chat-list">
+          {chats.length === 0 && <p className="muted">{t('projects.chat.noChats')}</p>}
+          <ul>
+            {chats.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="proj-chat-row" onClick={() => onOpen(c.id)}>
+                  <MessageSquarePlus aria-hidden="true" />
+                  <span className="proj-chat-row-title">{c.title || t('chat.untitled')}</span>
+                  <span className="muted">{formatWhen(c.updated_at)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="messages proj-messages" aria-live="polite">
+          {messages.map((m) => (
+            <article key={m.id} className={`msg msg-${m.role} msg-${m.status}`}>
+              {m.content &&
+                (m.role === 'assistant' ? <Markdown text={m.content} /> : <div className="msg-text">{m.content}</div>)}
+              {m.role === 'assistant' && (
+                <>
+                  <MessageError message={m} />
+                  {renderSources(m.meta?.sources)}
+                  {renderMemories(m.meta?.memories)}
+                  <MessageFooter message={m} />
+                </>
+              )}
+            </article>
+          ))}
+          {pending && (
+            <article className="msg msg-assistant msg-pending">
+              {pending.compacting && <p className="muted">{t('chat.compacting')}</p>}
+              {pending.tools.map((tool) => (
+                <details key={tool.id} className={`tool tool-${tool.status ?? 'running'}`}>
+                  <summary>
+                    {t('chat.toolUsed', { name: tool.name })} · {t(`chat.toolStatus.${tool.status ?? 'running'}`)}
+                  </summary>
+                  {tool.preview && <pre>{tool.preview}</pre>}
+                </details>
+              ))}
+              {pending.text ? <Markdown text={pending.text} /> : <div className="msg-text">…</div>}
+              {renderSources(pending.sources)}
+              {renderMemories(pending.memories)}
+            </article>
+          )}
+          <div ref={bottom} />
+        </div>
+      )}
+
+      {confirming && (
+        <div className="confirm" role="alertdialog" aria-labelledby="proj-confirm-title">
+          <h3 id="proj-confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
+          <p>{confirming.description}</p>
+          <p className="muted">
+            {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+          </p>
+          <pre>{confirming.arguments}</pre>
+          <div className="confirm-actions">
+            <button type="button" onClick={() => answer(true)}>
+              {t('chat.confirm.once')}
+            </button>
+            {confirming.max_minutes > 0 && (
+              <button type="button" onClick={() => answer(true, confirming.max_minutes)}>
+                {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+              </button>
+            )}
+            <button type="button" onClick={() => answer(false)}>
+              {t('chat.confirm.deny')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <form className="composer" onSubmit={send}>
+        <label className="visually-hidden" htmlFor="proj-chat-input">
+          {t('projects.chat.placeholder')}
+        </label>
+        <textarea
+          id="proj-chat-input"
+          rows={3}
+          value={draft}
+          maxLength={32000}
+          placeholder={t('projects.chat.placeholder')}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKey}
+        />
+        {pending ? (
+          <button type="button" onClick={() => socket.current?.cancel()}>
+            {t('chat.stop')}
+          </button>
+        ) : (
+          <button type="submit" disabled={!draft.trim() || connection !== 'open'}>
+            {t('chat.send')}
+          </button>
+        )}
+      </form>
+    </section>
+  );
+}

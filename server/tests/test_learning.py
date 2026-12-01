@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ from eve.learning.sandbox import ImprovementService, ProposalError
 from eve.learning.service import LearningDisabledError, LearningService
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 # -- helpers ---------------------------------------------------------------------------------
 
@@ -35,7 +36,7 @@ from tests.fakes import FakeEngine
 @pytest.fixture
 def owner_id(state: AppState) -> int:
     state.auth.create_owner("trung", "correct horse battery staple")
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         return int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
 
 
@@ -50,7 +51,7 @@ def _answer(*items: Any) -> str:
 
 
 def _chat(state: AppState, owner_id: int, *texts: str) -> str:
-    state.chat.registry.override("fake", lambda: FakeEngine(chunks=["Dạ, em ghi nhận."]))
+    state.chat.registry.override("fake", lambda: FakeProvider(chunks=["Dạ, em ghi nhận."]))
     cid: str | None = None
     for text in texts:
         events = asyncio.run(_collect(state, owner_id, text, cid))
@@ -62,7 +63,7 @@ def _chat(state: AppState, owner_id: int, *texts: str) -> str:
 async def _collect(
     state: AppState, owner_id: int, text: str, cid: str | None
 ) -> list[dict[str, Any]]:
-    return [e async for e in state.chat.reply(owner_id, text, conversation_id=cid, engine="fake")]
+    return [e async for e in state.chat.reply(owner_id, text, conversation_id=cid, provider="fake")]
 
 
 def _user_ids(state: AppState, owner_id: int, cid: str) -> list[int]:
@@ -70,8 +71,8 @@ def _user_ids(state: AppState, owner_id: int, cid: str) -> list[int]:
 
 
 def _learner(state: AppState, answer: str, **overrides: Any) -> LearningService:
-    state.chat.registry.override("learner", lambda: FakeEngine(chunks=[answer]))
-    settings = state.settings.model_copy(update={"learning_engine": "learner", **overrides})
+    state.chat.registry.override("learner", lambda: FakeProvider(chunks=[answer]))
+    settings = state.settings.model_copy(update={"learning_provider": "learner", **overrides})
     return LearningService(
         state.db, state.brain, state.chat.registry, state.learning.evidence, state.audit, settings
     )
@@ -265,10 +266,10 @@ def test_runtime_marks_learned_and_skips_rejected(state: AppState, brain: BrainS
 
 def test_chat_uses_runtime(state: AppState, owner_id: int, brain: BrainStore) -> None:
     brain.write("memory/pin.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
-    engine = FakeEngine()
-    state.chat.registry.override("fake", lambda: engine)
+    provider = FakeProvider()
+    state.chat.registry.override("fake", lambda: provider)
     asyncio.run(_collect(state, owner_id, "xin chào", None))
-    assert "Gọi chủ là anh." in str(engine.requests[0].system)
+    assert "Gọi chủ là anh." in str(provider.requests[0].system)
 
 
 # -- learning service ------------------------------------------------------------------------
@@ -341,8 +342,9 @@ def test_extract_writes_memories_and_is_idempotent(
 def test_extract_requires_git_vault_and_enabled(state: AppState, owner_id: int) -> None:
     cid = _chat(state, owner_id, "Một câu")
     learner = _learner(state, _answer())
+    shutil.rmtree(state.brain.root / ".git")  # a Brain opens with a git vault; take it away
     with pytest.raises(LearningDisabledError):
-        asyncio.run(learner.extract(cid))  # vault never initialised
+        asyncio.run(learner.extract(cid))
     state.brain.init()
     off = _learner(state, _answer(), learning_enabled=False)
     with pytest.raises(LearningDisabledError):
@@ -352,18 +354,18 @@ def test_extract_requires_git_vault_and_enabled(state: AppState, owner_id: int) 
         asyncio.run(learner.extract("0" * 32))
 
 
-def test_extract_engine_error_is_recorded(
+def test_extract_provider_error_is_recorded(
     state: AppState, owner_id: int, brain: BrainStore
 ) -> None:
     cid = _chat(state, owner_id, "Một câu", "Câu hai")
-    state.chat.registry.override("learner", lambda: FakeEngine(chunks=[], fail=True))
-    settings = state.settings.model_copy(update={"learning_engine": "learner"})
+    state.chat.registry.override("learner", lambda: FakeProvider(chunks=[], fail=True))
+    settings = state.settings.model_copy(update={"learning_provider": "learner"})
     learner = LearningService(
         state.db, brain, state.chat.registry, state.learning.evidence, state.audit, settings
     )
     result = asyncio.run(learner.extract(cid))
     assert result.status == "error"
-    assert result.error == "engine_error"
+    assert result.error == "provider_error"
     assert learner.runs()[0].status == "error"
     # An error does not move the watermark; the sweep retries after a pause.
     assert cid not in learner.pending(now=utcnow() + timedelta(minutes=15))
@@ -610,13 +612,13 @@ def test_api_flow(client: TestClient, owner_secret: str, state: AppState) -> Non
     assert status["vault_is_git"] is True
     assert "path" not in status["harness2"]
 
-    with state.db.engine.connect() as conn:
+    with state.core.db.engine.connect() as conn:
         owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
     cid = _chat(state, owner, "Anh dùng Proxmox 9 cho lab.")
     first = _user_ids(state, owner, cid)[0]
     state.chat.registry.override(
         "fake",
-        lambda: FakeEngine(
+        lambda: FakeProvider(
             chunks=[
                 _answer(
                     {
@@ -774,7 +776,7 @@ def test_pending_is_not_starved_by_finished_conversations(
     with state.db.session() as session:
         for n in range(205):
             cid = f"{n:032x}"
-            session.add(Conversation(id=cid, user_id=owner_id, engine="fake", updated_at=old))
+            session.add(Conversation(id=cid, user_id=owner_id, provider="fake", updated_at=old))
             session.flush()
             for text in ("một", "hai"):
                 session.add(ChatMessage(conversation_id=cid, role="user", content=text))
@@ -800,6 +802,7 @@ def test_sweep_survives_failures_and_missing_git(
     cid = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
     later = utcnow() + timedelta(minutes=11)
+    shutil.rmtree(state.brain.root / ".git")
     assert asyncio.run(learner.sweep(now=later)) == []  # no git vault: quiet no-op
     state.brain.init()
     monkeypatch.setattr(learner, "pending", lambda now=None: ["0" * 32, cid])
@@ -890,8 +893,17 @@ def test_new_memory_never_reuses_a_removed_path(
     asyncio.run(_collect(state, owner_id, "Anh vẫn thích trà sen.", cid))
     asyncio.run(_collect(state, owner_id, "Ghi nhớ trà sen nhé.", cid))
     newest = _user_ids(state, owner_id, cid)[-1]
-    again = _learner(state, _answer(_memory("Trà", "Anh thích uống trà sen.", [newest])))
-    second = asyncio.run(again.extract(cid)).written[0]
+    # What the owner deleted is not learned again (round 11, H3).
+    same = _learner(state, _answer(_memory("Trà", "Anh thích uống trà sen.", [newest])))
+    refused = asyncio.run(same.extract(cid))
+    assert refused.written == []
+    assert refused.rejected == {"forgotten": 1}
+
+    asyncio.run(_collect(state, owner_id, "Buổi chiều anh uống cà phê sữa đá.", cid))
+    asyncio.run(_collect(state, owner_id, "Nhớ giúp anh nhé.", cid))
+    newest = _user_ids(state, owner_id, cid)[-2]
+    other = _memory("Trà", "Buổi chiều anh uống cà phê sữa đá.", [newest])
+    second = asyncio.run(_learner(state, _answer(other)).extract(cid)).written[0]
     assert second != first
     assert second.endswith("-tra-2.md")
 

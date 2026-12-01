@@ -13,7 +13,9 @@ from eve.core.config import Environment, Settings
 def test_defaults_are_local_only(settings: Settings) -> None:
     assert settings.host == "127.0.0.1"
     assert settings.secure_cookies is False
-    assert settings.resolved_database_url.endswith("/data/eve.db")
+    assert settings.resolved_database_url.endswith("/data/core.db")
+    assert settings.legacy_database_path.name == "eve.db"
+    assert settings.brain_keys_dir == settings.resolved_master_key_file.parent / "brains"
     assert settings.resolved_master_key_file.parent.name == "keys"
 
 

@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* ---- Tools screen (M11, EVE-103): tab bar, filters, tool table, plugin cards ------------- */
+.tools-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.seg-count {
+  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+  font-size: 0.75rem; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted);
+}
+.seg button.seg-on .seg-count { background: var(--surface); color: var(--brand-strong); }
+
+.tools-tab, .plugins-tab { display: grid; gap: 12px; }
+.tools-help, .tools-summary { margin: 0; font-size: 0.9rem; }
+.tools-summary { font-variant-numeric: tabular-nums; }
+
+.tools-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.tools-search { position: relative; flex: 1 1 240px; min-width: 0; }
+.tools-search svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); }
+.tools-search input { width: 100%; padding-left: 34px; box-sizing: border-box; }
+.tools-filter { display: grid; gap: 4px; }
+.tools-filter > span { font-size: 0.78rem; color: var(--muted); }
+
+.tools-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.tools-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 560px; }
+.tools-table th, .tools-table td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.tools-table tbody tr:last-child td { border-bottom: 0; }
+.tools-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+/* A tool that is off: muted text (AA contrast), not faded (PR10b). */
+.tools-table tr.is-off .tool-name { color: var(--muted); }
+.tool-name { font-family: var(--f-mono); font-size: 0.85rem; }
+.tool-desc { display: block; margin-top: 2px; color: var(--muted); font-size: 0.82rem; max-width: 60ch; }
+.tool-src { display: inline-block; font-size: 0.78rem; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; color: var(--muted); }
+.tool-src-mcp { border-color: var(--teal); color: var(--teal); }
+.tool-src-plugin { border-color: var(--brand); color: var(--brand-strong); }
+.tools-table select.level-full { border-color: var(--warn); }
+
+/* On/off switch built on a real checkbox so keyboard and screen readers work unchanged. */
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background 0.15s; pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); transition: transform 0.15s; }
+.switch input:checked + span { background: var(--brand); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+.switch input:disabled + span { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .switch span, .switch span::after { transition: none; } }
+
+.plugins-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.plugins-head p { margin: 0; flex: 1 1 320px; font-size: 0.9rem; }
+.plugin-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.plugin-card { display: grid; gap: 8px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
+.plugin-card p { margin: 0; }
+.plugin-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.plugin-status { margin-left: auto; font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.status-on { color: var(--ok); }
+.status-off { color: var(--muted); }
+.status-changed { color: var(--warn); }
+.status-invalid { color: var(--err); }
+.plugin-changed { border-color: var(--warn); }
+.plugin-meta, .plugin-hash { font-size: 0.8rem; overflow-wrap: anywhere; }
+.plugin-desc { font-size: 0.9rem; }
+.plugin-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.82rem; }
+.plugin-tools li { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px 8px; }
+.lvl { color: var(--muted); }
+.lvl-full { color: var(--warn); }
+.plugin-actions { display: flex; gap: 8px; }

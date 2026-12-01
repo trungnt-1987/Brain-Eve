@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -25,6 +28,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 #: Folders Eve creates and understands. Users may add any other folder.
 FOLDERS = ("memory", "skills", "agents", "workflows", "notes")
 MAX_NOTE_BYTES = 1_000_000
+#: Autosaves of one note within this many seconds of the first become one commit (round 9 N1).
+EDIT_SESSION_SECONDS = 600
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
 
 _README = """# Eve One vault
@@ -39,7 +44,9 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 | `workflows/` | Quy trình nhiều bước. |
 | `notes/` | Ghi chú tự do. |
 """
-_GITIGNORE = ".obsidian/workspace*.json\n.trash/\n*.tmp\n"
+#: Files uploaded to a project stay out of git (round 5, W5): they are large binaries.
+PROJECT_FILES_IGNORE = "projects/*/files/"
+_GITIGNORE = f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n"
 
 
 class InvalidPathError(EveError):
@@ -54,6 +61,8 @@ class WriteResult:
 
     note: Note
     commit: str | None
+    #: The save was folded into the editing session's commit (no new history entry).
+    merged: bool = False
 
 
 def normalize_path(path: str) -> str:
@@ -74,17 +83,21 @@ def normalize_path(path: str) -> str:
 class BrainStore:
     """Read, write, list and version notes in one vault folder."""
 
-    def __init__(self, root: Path, git_bin: str | None = None) -> None:
+    def __init__(self, root: Path, git_bin: str | None = None, git_dir: Path | None = None) -> None:
         self.root = root
         self._git_bin = git_bin
+        #: Repository kept outside ``root`` (a server folder opened in place, PR 2b-2).
+        self.git_dir = git_dir
         self._lock = threading.Lock()
+        # Note path -> the login session whose editing commit is HEAD (see ``write``).
+        self._editing: dict[str, str | None] = {}
         self._repo: GitRepo | None = None
 
     @property
     def repo(self) -> GitRepo:
         """The git repository (created lazily so a missing git only fails on use)."""
         if self._repo is None:
-            self._repo = GitRepo(self.root, self._git_bin)
+            self._repo = GitRepo(self.root, self._git_bin, self.git_dir)
         return self._repo
 
     # ----------------------------------------------------------------- setup
@@ -104,6 +117,14 @@ class BrainStore:
                 if not (self.root / name).exists():
                     (self.root / name).write_text(text, encoding="utf-8")
                     created.append(name)
+            ignore = self.root / ".gitignore"
+            lines = ignore.read_text(encoding="utf-8").splitlines()
+            if PROJECT_FILES_IGNORE not in lines:  # vaults made before projects existed
+                with ignore.open("a", encoding="utf-8", newline="\n") as handle:
+                    prefix = "" if not lines or lines[-1] == "" else "\n"
+                    handle.write(f"{prefix}{PROJECT_FILES_IGNORE}\n")
+                if ".gitignore" not in created:
+                    created.append(".gitignore")
             new_repo = not self.repo.is_repo()
             if new_repo:
                 self.repo.init()
@@ -148,6 +169,9 @@ class BrainStore:
         found: list[str] = []
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            rel_dir = Path(dirpath).relative_to(self.root).parts
+            if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
+                dirnames.remove("files")  # uploaded project files are not notes
             for name in filenames:
                 if name.lower().endswith(".md") and not name.startswith("."):
                     full = Path(dirpath) / name
@@ -163,6 +187,14 @@ class BrainStore:
             result.append(parse_note(rel, text))
         return result
 
+    def modified_at(self, rel: str) -> datetime | None:
+        """When a note file last changed on disk (for "recent notes"), or None if unreadable."""
+        try:
+            stamp = (self.root / rel).stat().st_mtime
+        except OSError:
+            return None
+        return datetime.fromtimestamp(stamp, tz=UTC)
+
     # ---------------------------------------------------------------- writes
     def write(
         self,
@@ -173,17 +205,31 @@ class BrainStore:
         actor: str,
         base_hash: str | None = None,
         message: str | None = None,
+        session: bool = False,
+        session_key: str | None = None,
+        create_only: bool = False,
     ) -> WriteResult:
         """Create or replace a note and commit it.
 
         ``base_hash`` is the ``content_hash`` the caller last read; if the file changed
         since (for example edited in Obsidian), the write is refused with 409.
+
+        ``session`` marks a save from the note editor (autosave, round 9 N1): saves of the
+        same note by the same person that follow each other within :data:`EDIT_SESSION_SECONDS`
+        of the first one are folded into one commit, so the history stays readable. Only the
+        login session (``session_key``) that started the commit may add to it, and only while
+        this process runs; anything else starts a new commit.
+
+        ``create_only`` refuses (409) when the note already exists: "Ghi chú mới" never
+        replaces a note that another device created a moment ago.
         """
         rel, full = self._file(path)
         text = render_note(frontmatter or {}, body)
         if len(text.encode("utf-8")) > MAX_NOTE_BYTES:
             raise EveError("note is larger than 1 MB")
         with self._lock:
+            if create_only and full.exists():
+                raise ConflictError("a note with this name already exists", path=rel)
             if base_hash is not None:
                 current = self.read(rel).content_hash if full.is_file() else ""
                 if current != base_hash:
@@ -197,6 +243,19 @@ class BrainStore:
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise
+            if session and base_hash:
+                label = f"eve: edit {rel} ({actor})"
+                if self._editing.get(rel) == session_key and self.repo.can_extend(
+                    rel, label, EDIT_SESSION_SECONDS, time.time()
+                ):
+                    commit = self.repo.extend_head(rel)
+                    if commit is None:
+                        self._editing.pop(rel, None)
+                    return WriteResult(parse_note(rel, text), commit, merged=True)
+                commit = self.repo.commit_paths([rel], label)
+                self._editing[rel] = session_key
+                return WriteResult(parse_note(rel, text), commit)
+            self._editing.pop(rel, None)
             verb = "update" if base_hash else "save"
             commit = self.repo.commit_paths([rel], message or f"eve: {verb} {rel} ({actor})")
         return WriteResult(parse_note(rel, text), commit)
@@ -210,10 +269,47 @@ class BrainStore:
             full.unlink()
             return self.repo.commit_paths([rel], f"eve: delete {rel} ({actor})")
 
+    def remove_folder(self, folder: str, *, actor: str) -> str | None:
+        """Delete a whole folder (notes and ignored files) and commit the note deletions."""
+        raw = folder.replace("\\", "/").strip().strip("/")
+        parts = PurePosixPath(raw).parts
+        if not parts or any(
+            p in {"", ".", ".."} or p.startswith(".") or not _SEGMENT.match(p) for p in parts
+        ):
+            raise InvalidPathError("folder has a forbidden segment")
+        rel = "/".join(parts)
+        full = self.root / rel
+        for parent in [full, *full.parents]:
+            if parent == self.root:
+                break
+            if parent.is_symlink():
+                raise InvalidPathError("symlinks are not allowed in the vault")
+        if not full.resolve().is_relative_to(self.root.resolve()):
+            raise InvalidPathError("path escapes the vault")
+        with self._lock:
+            if not full.is_dir():
+                return None
+            shutil.rmtree(full)
+            return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
+
     def history(self, path: str | None = None, limit: int = 20) -> list[Commit]:
         """Commits for the vault or one note, newest first."""
         rel = normalize_path(path) if path else None
         return self.repo.log(rel, limit=max(1, min(limit, 200)))
+
+    def read_at(self, path: str, sha: str) -> Note:
+        """One note as it was in an earlier commit (the history view, round 9 N4)."""
+        rel = normalize_path(path)
+        # Only the history the owner sees: text typed and removed again inside one editing
+        # session (its first commit was replaced by the amend) is not served by its old id.
+        text = (
+            self.repo.show_file(sha, rel, max_bytes=2 * MAX_NOTE_BYTES)
+            if self.repo.in_history(sha)
+            else None
+        )
+        if text is None:
+            raise NotFoundError("this version of the note is not in the history", path=rel)
+        return parse_note(rel, text)
 
     def revert(self, sha: str) -> str:
         """Undo one commit with a new commit (LRN-02: undo an extracted memory)."""

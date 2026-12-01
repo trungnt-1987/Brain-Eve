@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "updater": "1",
+ "checked_at": "2026-11-28T20:00:00+00:00",
+ "check": {"ok": true, "error": null},
+ "host_commit": "1588eb3b6e843d0853729f214730f346e1b682c2",
+ "releases": [
+  {
+   "tag": "eve-v{{NEXT}}",
+   "version": "{{NEXT}}",
+   "commit": "0123456789abcdef0123456789abcdef01234567",
+   "date": "2026-12-05",
+   "migrations": 1,
+   "sections": [
+    {"kind": "features", "title": "Tính năng", "items": [
+     {"title": "Trang Cập nhật", "summary": "Mục Cập nhật trong nhóm Hệ thống: bản đang chạy, bản mới và những gì bản mới mang theo."},
+     {"title": "Eve trên điện thoại", "summary": "Cài Eve lên máy như một ứng dụng, thanh dưới 5 nút."}
+    ]},
+    {"kind": "fixes", "title": "Sửa lỗi", "items": [
+     {"title": "Second Brain", "summary": "Kết quả tìm kiếm cũ trả về chậm không còn ghi đè danh sách mới."}
+    ]},
+    {"kind": "security", "title": "Bảo mật", "items": [
+     {"title": "Rà soát độc lập M9", "summary": "Không có lỗi mức cao; các điểm trung bình và thấp đã sửa."}
+    ]},
+    {"kind": "notes", "title": "Lưu ý khi cập nhật", "items": [
+     {"title": "Cài trình cập nhật", "summary": "Làm một lần theo docs/ops/trinh-cap-nhat.md."}
+    ]}
+   ]
+  },
+  {
+   "tag": "eve-v{{RUNNING}}",
+   "version": "{{RUNNING}}",
+   "commit": "5feee48dfa64687dc372a8454eab852661b13ef7",
+   "date": "2026-11-20",
+   "migrations": null,
+   "sections": [
+    {"kind": "features", "title": "Tính năng", "items": [
+     {"title": "Nền tảng", "summary": "FastAPI modular monolith, SQLite + Alembic, log JSON, cấu hình EVE_*"},
+     {"title": "Đăng nhập", "summary": "Một tài khoản chủ tạo bằng CLI; Argon2id; TOTP bắt buộc."}
+    ]}
+   ]
+  }
+ ]
+}

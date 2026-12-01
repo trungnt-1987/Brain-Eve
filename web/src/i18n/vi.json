@@ -16,15 +16,23 @@
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "csrf_origin": "Trang được mở từ địa chỉ không được phép.",
       "generic": "Không đăng nhập được. Vui lòng thử lại."
-    }
+    },
+    "greeting": "Xin chào, em là Eve",
+    "lead": "Đăng nhập để tiếp tục.",
+    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại."
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
     "logout": "Đăng xuất"
   },
   "common": {
+    "screenError": {
+      "body": "Màn hình này gặp lỗi khi hiển thị. Anh mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
+      "reload": "Tải lại trang"
+    },
     "loading": "Đang tải…",
-    "language": "Ngôn ngữ"
+    "language": "Ngôn ngữ",
+    "cancel": "Huỷ"
   },
   "chat": {
     "title": "Trò chuyện",
@@ -34,16 +42,13 @@
     "noResults": "Không tìm thấy.",
     "history": "Lịch sử trò chuyện",
     "untitled": "(chưa đặt tên)",
-    "delete": "Xoá cuộc trò chuyện",
-    "confirmDelete": "Xoá vĩnh viễn \"{{title}}\" và toàn bộ tin nhắn?",
-    "engine": "Engine",
+    "provider": "Model",
     "notConfigured": "chưa cấu hình",
     "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
     "input": "Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)",
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
-    "estimated": "ước lượng",
     "status": {
       "cancelled": "đã dừng",
       "error": "lỗi"
@@ -55,8 +60,8 @@
     },
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
-      "engine_unavailable": "Engine này chưa được cấu hình khoá API hoặc địa chỉ.",
-      "engine_error": "Engine báo lỗi. Thử lại hoặc chọn engine khác.",
+      "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
+      "provider_error": "Model báo lỗi. Thử lại hoặc chọn Model khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
       "busy": "Eve One đang trả lời. Bấm Dừng trước khi gửi tiếp.",
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
@@ -83,6 +88,192 @@
       "once": "Cho phép lần này",
       "minutes": "Cho phép {{count}} phút",
       "deny": "Từ chối"
+    },
+    "newShortcut": "Alt+N",
+    "noChats": "Chưa có cuộc trò chuyện nào.",
+    "clearSearch": "Xoá tìm kiếm",
+    "groups": {
+      "pinned": "Đã ghim",
+      "unread": "Chưa đọc",
+      "today": "Hôm nay",
+      "yesterday": "Hôm qua",
+      "week": "7 ngày qua",
+      "month": "30 ngày qua",
+      "older": "Cũ hơn"
+    },
+    "pin": "Ghim",
+    "unpin": "Bỏ ghim",
+    "rename": "Đổi tên",
+    "renameLabel": "Tên cuộc trò chuyện",
+    "renameSave": "Lưu tên",
+    "toggleList": "Ẩn/hiện danh sách trò chuyện",
+    "toggleSide": "Ẩn/hiện khung thông tin",
+    "resizeList": "Kéo để đổi độ rộng danh sách",
+    "resizeSide": "Kéo để đổi độ rộng khung thông tin",
+    "closePanel": "Đóng khung",
+    "you": "Anh",
+    "writing": "Eve đang viết…",
+    "toolsRunning_one": "Đang chạy {{count}} công cụ…",
+    "toolsRunning_other": "Đang chạy {{count}} công cụ…",
+    "copy": "Chép",
+    "copied": "Đã chép",
+    "copyMessage": "Chép tin nhắn",
+    "code": "Mã",
+    "copyCode": "Chép đoạn mã",
+    "image": "Hình ảnh",
+    "imageBlocked": "Eve One không tải hình ảnh từ bên ngoài để bảo vệ quyền riêng tư.",
+    "edit": "Sửa",
+    "editLabel": "Sửa câu hỏi",
+    "editNote": "Gửi lại sẽ xoá câu trả lời và các tin nhắn sau câu hỏi này.",
+    "resend": "Gửi lại",
+    "saveNote": "Lưu thành ghi chú",
+    "savedNote": "Đã lưu",
+    "savedAs": "Đã lưu vào",
+    "makeTask": "Tạo việc",
+    "taskMade": "Đã tạo việc",
+    "taskMadeLong": "Đã tạo việc trên Nhiệm vụ.",
+    "openTask": "Mở thẻ",
+    "makeTaskFailed": "Không tạo được việc từ tin nhắn này.",
+    "linkGone": "Không mở được cuộc trò chuyện này (có thể đã bị xoá).",
+    "saveNoteFailed": "Không lưu được ghi chú. Vui lòng thử lại.",
+    "actionFailed": "Không thực hiện được. Vui lòng thử lại.",
+    "side": {
+      "title": "Thông tin cuộc trò chuyện",
+      "memory": "Ký ức đang dùng",
+      "noMemory": "Câu trả lời gần nhất chưa dùng ghi chú nào.",
+      "learned": "tự học",
+      "skills": "Kỹ năng đang dùng",
+      "tools": "Công cụ",
+      "modeHelp": {
+        "off": "Eve One chỉ trả lời, không chạy công cụ nào.",
+        "readonly": "Chỉ cho công cụ đọc dữ liệu, không thay đổi gì.",
+        "safe": "Cho công cụ an toàn; công cụ rủi ro cao sẽ hỏi anh trước.",
+        "full": "Cho mọi công cụ đang bật; mỗi lần chạy công cụ rủi ro cao vẫn hỏi anh."
+      },
+      "usedHere": "Đã dùng trong cuộc trò chuyện này",
+      "times_one": "{{count}} lần",
+      "times_other": "{{count}} lần",
+      "failed_one": "{{count}} lỗi",
+      "failed_other": "{{count}} lỗi",
+      "noTools": "Chưa dùng công cụ nào.",
+      "about": "Về cuộc trò chuyện",
+      "messages": "Tin nhắn",
+      "started": "Bắt đầu",
+      "summarized": "Phần đầu đã được tóm tắt để tiết kiệm ngữ cảnh.",
+      "note": "Ghi chú anh gắn"
+    },
+    "tokenRing": "Ngữ cảnh đã dùng: {{used}} / {{total}} token ({{percent}}%)",
+    "tokenRingEmpty": "Chưa có số token: gửi câu hỏi đầu tiên để xem ngữ cảnh đã dùng",
+    "scope": {
+      "label": "Xem cuộc trò chuyện theo dự án",
+      "all": "Tất cả cuộc trò chuyện",
+      "none": "Chưa thuộc dự án",
+      "projects": "Dự án",
+      "count": "{{name}} ({{count}})",
+      "new": "+ Dự án mới…",
+      "create": "Tạo dự án mới",
+      "nameLabel": "Tên dự án",
+      "namePlaceholder": "Tên dự án mới",
+      "createSave": "Tạo dự án",
+      "createFailed": "Không tạo được dự án. Vui lòng thử lại.",
+      "open": "Mở trang dự án {{name}} (hướng dẫn, tài liệu, cài đặt)"
+    },
+    "move": {
+      "none": "Không thuộc dự án"
+    },
+    "noChatsHere": "Mục này chưa có cuộc trò chuyện nào.",
+    "inProject": "Cuộc trò chuyện mới sẽ thuộc dự án {{name}}: Eve dùng hướng dẫn, tài liệu và bộ nhớ của dự án.",
+    "projectOf": "Thuộc dự án {{name}}. Bấm để mở trang dự án.",
+    "model": {
+      "label": "Model",
+      "dialog": "Chọn model",
+      "search": "Tìm model...",
+      "pinned": "ghim riêng cho cuộc trò chuyện này",
+      "pinnedHint": "Model riêng của cuộc trò chuyện này (không đổi MAIN, không ảnh hưởng cuộc khác).",
+      "defaultHint": "Theo model mặc định của nhà cung cấp.",
+      "defaultProvider": "MAIN: trả lời trước theo Thứ tự dùng",
+      "noMatch": "Không có model khớp.",
+      "none": "Chưa có Model nào được kết nối. Kết nối ở trang Models.",
+      "followOrder": "Theo thứ tự Models",
+      "followOrderHint": "MAIN trả lời, hết lượt thì chuyển sang dự phòng. Đổi thứ tự ở trang Models.",
+      "mainIs": "MAIN: {{name}} · {{model}}"
+    },
+    "effort": {
+      "label": "Mức suy nghĩ",
+      "head": "Effort",
+      "faster": "Faster",
+      "smarter": "Smarter",
+      "recommended": "Recommended",
+      "ultraHint": "max effort",
+      "locked": "{{provider}} chưa nhận mức suy nghĩ.",
+      "levels": {
+        "off": "Off",
+        "low": "Light",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra",
+        "ultra": "Ultra"
+      },
+      "providerDefault": "Mặc định",
+      "fromCard": "Theo thẻ: {{level}}",
+      "thisChat": "Mức riêng của cuộc trò chuyện này.",
+      "useCard": "Dùng mức của thẻ"
+    },
+    "menu": {
+      "more": "Thêm thao tác cho \"{{title}}\"",
+      "moreShort": "Thêm thao tác",
+      "label": "Thao tác với \"{{title}}\"",
+      "pin": "Ghim lên đầu",
+      "unpin": "Bỏ ghim",
+      "move": "Chuyển vào dự án",
+      "newProject": "Dự án mới",
+      "renameLabel": "Tên mới cho \"{{title}}\"",
+      "save": "Lưu",
+      "export": "Xuất ra file .md",
+      "exportedAt": "Xuất từ Eve One lúc {{when}}",
+      "exportEmpty": "Cuộc trò chuyện này chưa có tin nhắn để xuất.",
+      "exportFailed": "Không xuất được cuộc trò chuyện. Vui lòng thử lại.",
+      "unread": "Đánh dấu chưa đọc",
+      "read": "Đánh dấu đã đọc",
+      "unreadDot": "Chưa đọc:",
+      "archive": "Lưu trữ",
+      "restore": "Đưa trở lại danh sách",
+      "delete": "Xoá",
+      "deleteForever": "Xoá hẳn",
+      "deleteAsk": "Xoá hẳn \"{{title}}\"? Không khôi phục được. Muốn giữ lại mà danh sách vẫn gọn thì chọn Lưu trữ."
+    },
+    "archived": {
+      "row": "Đã lưu trữ",
+      "viewing": "Đang xem cuộc trò chuyện đã lưu trữ",
+      "back": "Quay lại danh sách",
+      "empty": "Chưa có cuộc trò chuyện nào được lưu trữ.",
+      "chip": "Đã lưu trữ"
+    },
+    "note": {
+      "attached": "Hỏi về ghi chú: {{title}}",
+      "remove": "Bỏ ghi chú khỏi câu hỏi",
+      "missing": "Không mở được ghi chú cần gắn (có thể đã bị xoá)."
+    },
+    "reroute": {
+      "limit": "Đang dùng {{to}} vì {{from}} hết lượt.",
+      "auth": "Đang dùng {{to}} vì {{from}} lỗi khoá.",
+      "not_connected": "Đang dùng {{to}} vì {{from}} chưa kết nối.",
+      "resting": "Đang dùng {{to}} vì {{from}} đang tạm nghỉ.",
+      "other": "Đang dùng {{to}} thay cho {{from}}."
+    },
+    "local": {
+      "ask": "{{name}} không trả lời. Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám mây?",
+      "askHint": "Chọn Không thì cuộc này vẫn dùng {{name}}. Eve sẽ thử lại {{name}} và báo anh khi nó trả lời được.",
+      "yes": "Có",
+      "no": "Không",
+      "pick": "Chọn Model trên đám mây để hỏi lại câu vừa rồi",
+      "fallback": "Dự phòng {{n}}",
+      "switch": "Chuyển và hỏi lại",
+      "noCloud": "Chưa có Model nào trên đám mây được kết nối.",
+      "openModels": "Mở trang Models",
+      "back": "{{name}} đã kết nối lại.",
+      "goBack": "Chuyển về {{name}}",
+      "later": "Để sau"
     }
   },
   "tools": {
@@ -103,93 +294,70 @@
     },
     "plugins": {
       "title": "Plugin",
-      "rescan": "Quét lại thư mục plugin",
+      "rescan": "Quét lại",
       "none": "Chưa có plugin nào trong thư mục plugins.",
       "enable": "Bật",
       "approve": "Duyệt lại và bật",
       "disable": "Tắt",
-      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã. Tiếp tục?",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã.",
       "status": {
         "off": "đang tắt",
         "on": "đang bật",
         "changed": "mã đã thay đổi, cần duyệt lại",
         "invalid": "lỗi cấu hình"
-      }
+      },
+      "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần mã TOTP.",
+      "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve One.",
+      "ackHint": "Anh đánh dấu ô xác nhận ở trên thì nút mới bật được.",
+      "totpEnable": "Bật plugin \"{{name}}\"",
+      "totpApprove": "Duyệt mã mới của plugin \"{{name}}\"",
+      "toolsOf": "Công cụ của {{name}}"
     },
-    "servers": {
-      "title": "Máy chủ MCP ngoài",
-      "toolCount": "{{count}} công cụ",
-      "oauthOk": "OAuth đã kết nối",
-      "oauthNeeded": "cần đăng nhập OAuth",
-      "refresh": "Kết nối và đọc công cụ",
-      "connect": "Đăng nhập OAuth",
-      "delete": "Xoá",
-      "confirmDelete": "Xoá máy chủ MCP \"{{id}}\" và token OAuth của nó?",
-      "add": "Thêm máy chủ MCP",
-      "id": "Mã (chữ thường, số, _)",
-      "name": "Tên hiển thị",
-      "transport": "Kiểu kết nối",
-      "command": "Lệnh",
-      "args": "Tham số (mỗi dòng một tham số)",
-      "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
-      "headers": "Header (Tên: giá trị, mỗi dòng một header)",
-      "defaultLevel": "Mức quyền mặc định cho công cụ",
-      "trust": "Tin khai báo readOnly/destructive của máy chủ",
-      "warning": "Lệnh stdio chạy trên máy chủ Eve One. Biến môi trường và header được lưu mã hoá và không hiện lại.",
-      "save": "Lưu"
+    "tabs": {
+      "tools": "Công cụ",
+      "plugins": "Plugin"
+    },
+    "manage": "Quản lý công cụ",
+    "search": "Tìm theo tên hoặc mô tả",
+    "all": "Tất cả",
+    "offOnly": "Đang tắt",
+    "default": "mặc định",
+    "noMatch": "Không có công cụ nào khớp bộ lọc.",
+    "saveFailed": "Không lưu được thay đổi.",
+    "summary": "{{total}} công cụ · {{on}} đang bật · {{full}} ở mức Toàn quyền",
+    "kinds": {
+      "builtin": "Có sẵn",
+      "mcp": "MCP",
+      "plugin": "Plugin"
+    },
+    "totp": {
+      "title": "Cho phép \"{{name}}\" chạy ở mức Toàn quyền",
+      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (luôn hỏi anh trước mỗi lần chạy). Nhập mã TOTP để xác nhận.",
+      "confirm": "Xác nhận"
     }
   },
   "brain": {
-    "title": "Second Brain",
-    "open": "Mở Second Brain",
-    "back": "Về trang chính",
-    "tab": {
-      "notes": "Ghi chú",
-      "graph": "Đồ thị"
-    },
-    "search": "Tìm ghi chú (không cần dấu)",
-    "empty": "Chưa có ghi chú.",
-    "newPath": "Ghi chú mới, ví dụ memory/so-thich.md",
-    "create": "Tạo",
-    "body": "Nội dung Markdown",
-    "save": "Lưu",
-    "delete": "Xoá",
-    "backlinks": "Được liên kết từ",
-    "pick": "Chọn một ghi chú ở bên trái.",
-    "saved": "Đã lưu (một commit git mới).",
-    "unchanged": "Không có thay đổi.",
-    "deleted": "Đã xoá (khôi phục được từ lịch sử git).",
-    "error": {
-      "load": "Không tải được vault.",
-      "save": "Không lưu được ghi chú.",
-      "conflict": "Ghi chú vừa bị sửa ở nơi khác (ví dụ Obsidian). Mở lại để xem bản mới."
-    },
-    "confirmDelete": "Xoá ghi chú \"{{path}}\"? Có thể khôi phục từ lịch sử git."
+    "picker": {
+      "title": "Chọn bộ não",
+      "default": "Brain chính",
+      "current": "Bộ não đang dùng: {{name}}. Mở danh sách",
+      "inUse": "Đang dùng",
+      "isDefault": "Mặc định",
+      "paused": "Tạm dừng",
+      "count": "{{count}}/{{max}}",
+      "create": "Tạo bộ não",
+      "name": "Tên bộ não mới",
+      "createSubmit": "Tạo và mở",
+      "cancel": "Huỷ",
+      "manage": "Quản lý",
+      "limit": "Đã đủ {{max}} bộ não (EVE_MAX_BRAINS).",
+      "upload": "Tải lên bộ não (.zip)",
+      "later": "Có ở bản cập nhật sau (2b-2)"
+    }
   },
   "learning": {
     "title": "Tự học",
     "open": "Tự học và cải tiến",
-    "tab": {
-      "memories": "Ký ức đã học",
-      "proposals": "Đề xuất cải tiến",
-      "status": "Trạng thái"
-    },
-    "memoriesHelp": "Eve One tự rút các ký ức này từ hội thoại (Mức 1). Mỗi ký ức là một commit git trong vault: sửa, xoá hoặc hoàn tác được.",
-    "noMemories": "Chưa có ký ức nào được học.",
-    "noProposals": "Chưa có đề xuất.",
-    "missing": "(tệp không còn trong vault)",
-    "body": "Nội dung ký ức",
-    "confidence": "độ tin cậy {{value}}%",
-    "edit": "Sửa",
-    "save": "Lưu",
-    "undo": "Hoàn tác",
-    "delete": "Xoá",
-    "confirmDelete": "Xoá ký ức \"{{title}}\"? Lịch sử git vẫn giữ bản cũ.",
-    "confirmApprove": "Áp dụng thay đổi này vào vault thật? Có thể hoàn tác bằng Rollback.",
-    "saved": "Đã lưu ký ức.",
-    "undone": "Đã hoàn tác (commit revert).",
-    "deleted": "Đã xoá ký ức.",
-    "created": "Đã tạo đề xuất. Bấm Chạy thử để kiểm tra trong sandbox.",
     "category": {
       "preference": "Sở thích",
       "profile": "Hồ sơ",
@@ -197,30 +365,9 @@
       "fact": "Dữ kiện",
       "instruction": "Chỉ dẫn"
     },
-    "memoryStatus": {
-      "active": "mới học",
-      "edited": "đã sửa",
-      "deleted": "đã xoá",
-      "reverted": "đã hoàn tác",
-      "missing": "mất tệp"
-    },
-    "proposalStatus": {
-      "draft": "Bản nháp",
-      "passed": "Đạt thử nghiệm",
-      "failed": "Không đạt",
-      "applied": "Đã áp dụng",
-      "rejected": "Đã từ chối",
-      "rolled_back": "Đã rollback"
-    },
     "action": {
       "write": "Ghi/sửa ghi chú",
       "delete": "Xoá ghi chú"
-    },
-    "do": {
-      "test": "Chạy thử (sandbox)",
-      "approve": "Duyệt và áp dụng",
-      "reject": "Từ chối",
-      "rollback": "Rollback"
     },
     "check": {
       "base_unchanged": "Ghi chú gốc chưa bị sửa",
@@ -228,9 +375,6 @@
       "no_secrets": "Không chứa bí mật",
       "no_injection": "Không có câu lệnh chèn",
       "no_regression": "Không làm hỏng ca đánh giá"
-    },
-    "report": {
-      "cases": "Ca đánh giá đạt: trước {{before}}, sau {{after}} / {{total}}"
     },
     "form": {
       "title": "Tên đề xuất",
@@ -240,24 +384,768 @@
       "rationale": "Lý do",
       "submit": "Tạo đề xuất"
     },
-    "status": {
-      "enabled": "Tự học bật",
-      "level": "Mức",
-      "vault": "Vault là git",
-      "noGit": "Không: Eve One sẽ không ghi ký ức",
-      "engine": "Engine rút ký ức",
-      "sameEngine": "cùng engine của cuộc trò chuyện",
-      "idle": "Chờ cuộc trò chuyện im (phút)",
-      "counts": "Số liệu",
-      "countsValue": "{{memories}} ký ức, {{runs}} lượt chạy"
-    },
-    "yes": "Có",
-    "no": "Không",
     "error": {
-      "load": "Không tải được dữ liệu tự học.",
       "conflict": "Trạng thái đã thay đổi (ghi chú bị sửa ở nơi khác hoặc đề xuất không còn đạt). Tải lại để xem.",
       "invalid": "Đề xuất không hợp lệ (đường dẫn, nội dung có bí mật, hoặc không thay đổi gì).",
       "generic": "Thao tác không thành công."
     }
+  },
+  "nav": {
+    "overview": "Tổng quan",
+    "chat": "Trò chuyện",
+    "brain": "Second Brain",
+    "tasks": "Nhiệm vụ",
+    "learning": "Tự học",
+    "settings": "Cài đặt",
+    "notifications": "Thông báo",
+    "projects": "Dự án",
+    "tools": "Công cụ",
+    "connections": "Kết nối",
+    "channels": "Kênh nhắn tin",
+    "webhooks": "Webhook",
+    "group": {
+      "learn": "Học và kết nối"
+    },
+    "update": "Cập nhật"
+  },
+  "shell": {
+    "sidebar": "Thanh bên",
+    "mainNav": "Điều hướng chính",
+    "skip": "Bỏ qua, tới nội dung chính",
+    "collapse": "Thu gọn thanh bên",
+    "expand": "Mở rộng thanh bên",
+    "closeMenu": "Đóng menu",
+    "theme": "Giao diện",
+    "themes": {
+      "light": "Sáng",
+      "dark": "Tối",
+      "system": "Hệ thống",
+      "schedule": "Theo giờ"
+    },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "role": {
+      "owner": "Chủ sở hữu",
+      "other": "Người dùng"
+    },
+    "toggleTheme": "Chuyển sang chế độ {{mode}}",
+    "bellUnread": "Thông báo, {{count}} chưa đọc",
+    "soon": "Sắp có",
+    "lock": "Khoá màn hình",
+    "hide": "Ẩn nội dung",
+    "veiled": "Nội dung đang được ẩn",
+    "show": "Hiện nội dung",
+    "more": "Thêm",
+    "moreLabel": "Thêm, mở toàn bộ menu",
+    "bottomNav": "Điều hướng nhanh",
+    "account": "mở menu tài khoản",
+    "generalSettings": "Cài đặt chung",
+    "systemSettings": "Cài đặt hệ thống",
+    "accountMenu": "Menu tài khoản",
+    "versionTitle": "Bản đang chạy: v{{version}}",
+    "versionCommit": "Mã commit: {{commit}}",
+    "versionBuilt": "Build lúc: {{when}}"
+  },
+  "overview": {
+    "greet": {
+      "morning": "Chào buổi sáng, anh {{name}}",
+      "afternoon": "Chào buổi chiều, anh {{name}}",
+      "evening": "Chào buổi tối, anh {{name}}"
+    },
+    "ask": {
+      "label": "Hỏi nhanh Eve",
+      "placeholder": "Hỏi nhanh Eve… (Enter để mở Trò chuyện)",
+      "send": "Hỏi"
+    },
+    "strip": {
+      "count_one": "Eve có {{count}} việc nền đang bật",
+      "count_other": "Eve có {{count}} việc nền đang bật",
+      "next": "lần chạy kế tiếp: {{name}} lúc {{time}}"
+    },
+    "card": {
+      "todo": "Việc cần anh xử lý",
+      "reminders": "Nhắc hẹn hôm nay",
+      "bots": "Kết nối chatbot",
+      "system": "Tình trạng hệ thống",
+      "notes": "Ghi chú gần đây"
+    },
+    "more": {
+      "reminders": "Xem tất cả",
+      "bots": "Quản lý kênh",
+      "system": "Cài đặt",
+      "notes": "Mở Second Brain"
+    },
+    "open": "Mở",
+    "loadError": "Chưa tải được.",
+    "retry": "Thử lại",
+    "todo": {
+      "none": "Không có việc nào cần anh xử lý.",
+      "channel": "Kênh {{name}} cần xử lý",
+      "inbox_one": "{{count}} thông báo chưa đọc",
+      "inbox_other": "{{count}} thông báo chưa đọc",
+      "learning_one": "{{count}} đề xuất tự học chờ duyệt",
+      "learning_other": "{{count}} đề xuất tự học chờ duyệt",
+      "overdue_one": "{{count}} công việc quá hạn",
+      "overdue_other": "{{count}} công việc quá hạn",
+      "jobError_one": "{{count}} nhắc hẹn chạy lỗi lần gần nhất",
+      "jobError_other": "{{count}} nhắc hẹn chạy lỗi lần gần nhất"
+    },
+    "problem": {
+      "token": "Chưa nhập đủ token của kênh",
+      "owner": "Chưa ghép tài khoản chủ, Eve chưa biết anh là ai trên kênh này",
+      "webhook": "Chưa đăng ký webhook nên chưa nhận được tin",
+      "polling": "Không lấy được tin, {{count}} lần lỗi liên tiếp"
+    },
+    "reminders": {
+      "none": "Hôm nay không còn nhắc hẹn nào.",
+      "create": "Tạo nhắc hẹn",
+      "failed": "lỗi",
+      "done": "đã chạy"
+    },
+    "bots": {
+      "attention_one": "{{count}} cần xử lý",
+      "attention_other": "{{count}} cần xử lý",
+      "allGood": "Tất cả ổn",
+      "noneOn": "Chưa bật kênh nào",
+      "off": "Đang tắt",
+      "polling": "Eve tự lấy tin",
+      "webhook": "nhận qua webhook",
+      "lastMessage": "Hoạt động · {{how}} · tin cuối {{when}}",
+      "noMessage": "Hoạt động · {{how}} · chưa nhận tin nào",
+      "state": {
+        "ok": "hoạt động",
+        "attention": "cần xử lý",
+        "off": "đang tắt"
+      }
+    },
+    "system": {
+      "provider": "Model mặc định",
+      "providerMissing": "Chưa có khoá hoặc chưa cấu hình, Eve chưa trả lời được",
+      "scheduler": "Lịch chạy nhắc hẹn",
+      "running": "Đang chạy",
+      "stopped": "Đã dừng",
+      "timezone": "Múi giờ {{tz}}",
+      "version": "Phiên bản"
+    },
+    "notes": {
+      "none": "Chưa có ghi chú nào."
+    },
+    "edit": {
+      "start": "Tuỳ chỉnh bố cục",
+      "done": "Xong",
+      "reset": "Khôi phục mặc định",
+      "help": "Kéo thẻ để đổi chỗ (hoặc dùng nút mũi tên). Kéo góc dưới phải của thẻ để đổi cỡ: thẻ bám theo lưới ô vuông 24 cột, chỉ thẻ đang kéo thay đổi. Vạch cam là mép dưới màn hình. Bố cục lưu trên máy chủ, dùng chung mọi máy tính; điện thoại tự xếp một cột.",
+      "shown": "Đã hiện thẻ {{card}}",
+      "hiddenOne": "Đã ẩn thẻ {{card}}",
+      "moved": "Đã đổi chỗ thẻ {{card}}",
+      "sized": "Thẻ {{card}}: rộng {{span}}/24 cột, cao {{rows}} ô",
+      "earlier": "Đưa thẻ {{card}} lên trước",
+      "later": "Đưa thẻ {{card}} ra sau",
+      "hide": "Ẩn thẻ {{card}}",
+      "saveError": "Chưa lưu được bố cục lên máy chủ. Thay đổi vẫn hiện trên trang này, em sẽ thử lại khi anh sửa tiếp.",
+      "show": "Hiển thị trên trang",
+      "sizeFixed": "{{span}}/24 cột × {{rows}} ô · {{w}} × {{h}} px",
+      "sizeAuto": "{{span}}/24 cột · {{w}} × {{h}} px · cao tự động",
+      "screenEnd": "Mép dưới màn hình",
+      "resizeHint": "Kéo để đổi cỡ",
+      "showButton": "Hiển thị",
+      "autoHeight": "Cho thẻ {{card}} cao vừa nội dung",
+      "loadError": "Chưa tải được bố cục đã lưu, nên thay đổi bố cục lúc này sẽ chưa được lưu."
+    },
+    "part": {
+      "greeting": "Lời chào",
+      "ask": "Ô hỏi nhanh"
+    }
+  },
+  "planned": {
+    "generic": "Màn hình này đang được xây dựng.",
+    "models": "Trang Models (Model chính, Model dự phòng, Ollama trên máy riêng) đang được xây dựng."
+  },
+  "settings": {
+    "display": "Hiển thị",
+    "groups": {
+      "look": "Giao diện",
+      "region": "Ngôn ngữ và khu vực"
+    },
+    "where": {
+      "browser": "Trình duyệt này",
+      "server": "Mọi thiết bị"
+    },
+    "saved": "Đã lưu",
+    "saveFailed": "Chưa lưu được, đã giữ lựa chọn cũ. Anh thử lại sau.",
+    "theme": {
+      "label": "Chế độ màu",
+      "hint": {
+        "light": "Luôn sáng.",
+        "dark": "Luôn tối.",
+        "system": "Tự đổi theo cài đặt sáng/tối của máy.",
+        "schedule": "Sáng ban ngày, tối ban đêm theo giờ anh đặt."
+      },
+      "lightFrom": "Sáng từ",
+      "darkFrom": "Tối từ"
+    },
+    "palette": {
+      "label": "Bảng màu",
+      "hint": "Áp dụng cho mọi màn hình, cả chế độ sáng và tối. Logo và màu trạng thái không đổi.",
+      "names": {
+        "eve": "Eve Xanh",
+        "forest": "Rừng",
+        "amber": "Hổ phách",
+        "violet": "Tím đêm",
+        "ocean": "Biển sâu",
+        "dusk": "Hoàng hôn"
+      }
+    },
+    "font": {
+      "label": "Cỡ chữ",
+      "hint": "Áp dụng cho toàn bộ giao diện.",
+      "sizes": {
+        "small": "Nhỏ",
+        "medium": "Vừa",
+        "large": "Lớn"
+      }
+    },
+    "language": {
+      "label": "Ngôn ngữ",
+      "hint": "Ngôn ngữ của giao diện trên mọi thiết bị."
+    },
+    "date": {
+      "label": "Định dạng ngày",
+      "example": "Ví dụ: {{when}}",
+      "formats": {
+        "dmy": "ngày/tháng/năm",
+        "ymd": "năm-tháng-ngày",
+        "mdy": "tháng/ngày/năm",
+        "dmy_dot": "ngày.tháng.năm"
+      }
+    },
+    "clock": {
+      "label": "Định dạng giờ",
+      "h24": "24 giờ",
+      "h12": "12 giờ"
+    },
+    "zone": {
+      "label": "Múi giờ",
+      "now": "Bây giờ ở đó: {{when}}",
+      "hint": "Dùng để hiện ngày giờ và cho nhắc hẹn tạo mới. Nhắc hẹn đã tạo giữ múi giờ riêng.",
+      "server": "Theo máy chủ: {{zone}}",
+      "serverUnknown": "Mặc định của máy chủ",
+      "common": "Hay dùng",
+      "all": "Tất cả múi giờ"
+    }
+  },
+  "sub": {
+    "chat": "Trò chuyện với Eve, lịch sử hội thoại",
+    "projects": "Hướng dẫn, tài liệu và hội thoại theo từng dự án",
+    "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
+    "brain": "Đồ thị tri thức và ghi chú của bộ não",
+    "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
+    "tasks": "Việc của anh, lời nhắc và việc Eve làm",
+    "connections": "MCP, kênh nhắn tin và webhook: nối Eve với hệ thống bên ngoài",
+    "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
+    "notifications": "Cập nhật và tin từ Eve"
+  },
+  "account": {
+    "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
+    "lockNow": "Khoá ngay",
+    "lockTitle": "Tự động khoá",
+    "lockLead": "Eve tự khoá khi anh không dùng trong khoảng thời gian này. Khi đã khoá, máy chủ từ chối mọi yêu cầu của phiên cho tới khi mở lại. Áp dụng cho mọi thiết bị.",
+    "lockAfter": "Khoá sau",
+    "minutes": "{{count}} phút",
+    "saved": "Đã lưu.",
+    "pinTitle": "PIN mở khoá nhanh",
+    "pinOn": "Đã đặt PIN.",
+    "pinOff": "Chưa đặt PIN.",
+    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị. PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu và mã xác thực. Nhập sai nhiều lần thì phiên kết thúc. Mỗi lần đặt, đổi hay tắt PIN cần mã xác thực 2 lớp mới.",
+    "pinServerOff": "Máy chủ đang tắt mở khoá bằng PIN (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
+    "setPin": "Đặt PIN",
+    "changePin": "Đổi PIN",
+    "removePin": "Tắt PIN",
+    "savePin": "Lưu PIN",
+    "cancel": "Huỷ",
+    "newPin": "PIN mới (6 số)",
+    "confirmPin": "Nhập lại PIN",
+    "totp": "Mã xác thực 2 lớp (6 số)",
+    "pinSaved": "Đã lưu PIN.",
+    "pinRemoved": "Đã tắt PIN.",
+    "error": {
+      "mismatch": "Hai lần nhập PIN không khớp.",
+      "weak_pin": "PIN phải đủ 6 số và không dễ đoán (như 111111, 123456, 121212).",
+      "wrong_code": "Mã xác thực không đúng hoặc đã dùng. Chờ mã mới rồi thử lại.",
+      "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+      "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+      "generic": "Không lưu được. Vui lòng thử lại."
+    }
+  },
+  "lock": {
+    "title": "Eve đang khoá",
+    "hello": "Xin chào, {{name}}",
+    "leadPin": "Nhập PIN để mở lại.",
+    "leadPassword": "Nhập mật khẩu và mã xác thực để mở lại.",
+    "pin": "PIN 6 số",
+    "delete": "Xoá số cuối",
+    "unlock": "Mở khoá",
+    "unlocking": "Đang mở…",
+    "usePassword": "Dùng mật khẩu và mã xác thực",
+    "usePin": "Dùng PIN",
+    "noPin": "Chưa đặt PIN. Đặt PIN trong Tài khoản để lần sau mở nhanh hơn.",
+    "error": {
+      "wrong_pin": "Sai PIN. Còn {{count}} lần thử.",
+      "pin_unavailable": "PIN đã tắt vì nhập sai nhiều lần. Hãy dùng mật khẩu và mã xác thực.",
+      "ended": "Nhập sai PIN quá nhiều lần nên phiên đã kết thúc. Vui lòng đăng nhập lại.",
+      "generic": "Không mở khoá được. Vui lòng thử lại."
+    }
+  },
+  "totp": {
+    "title": "Xác nhận bằng mã TOTP",
+    "label": "Mã TOTP (6 số trong ứng dụng xác thực)",
+    "cancel": "Huỷ",
+    "wrong": "Mã TOTP không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
+    "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút."
+  },
+  "connections": {
+    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ danh mục chính thức, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
+    "addCustom": "Tự thêm máy chủ",
+    "mine": "Kết nối của anh",
+    "none": "Chưa có kết nối nào. Anh chọn một máy chủ trong danh mục bên dưới.",
+    "catalogTitle": "Danh mục máy chủ chính thức",
+    "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; anh chỉ cần dán token hoặc đăng nhập.",
+    "loadFailed": "Không tải được danh sách kết nối.",
+    "failed": "Không lưu được. Anh thử lại.",
+    "idTaken": "Mã kết nối này đã có. Anh đổi mã khác.",
+    "reenter": "Địa chỉ hoặc lệnh đã đổi nên giá trị bí mật cũ không được giữ: anh nhập lại {{key}}.",
+    "required": "Anh dán token trước khi thêm.",
+    "status": {
+      "ok": "sẵn sàng",
+      "idle": "chưa kết nối",
+      "off": "đang tắt",
+      "error": "lỗi kết nối",
+      "signin": "cần đăng nhập"
+    },
+    "level": "Mặc định: {{level}}",
+    "trusted": "Chỉ đọc",
+    "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi anh.",
+    "secrets": "Giá trị bí mật đã lưu",
+    "isSet": "đã đặt",
+    "oauthNeeded": "Chưa đăng nhập OAuth.",
+    "refresh": "Kết nối",
+    "signIn": "Đăng nhập",
+    "edit": "Sửa",
+    "editOf": "Sửa {{name}}",
+    "delete": "Xoá",
+    "deleteOf": "Xoá {{name}}",
+    "deleteTitle": "Xác nhận xoá {{name}}",
+    "deleteAsk": "Xoá kết nối \"{{name}}\"? Eve xoá luôn token đã lưu, đăng nhập OAuth và mức quyền anh đã chỉnh cho các công cụ của nó.",
+    "added": "đã thêm",
+    "add": "Thêm",
+    "addOf": "Thêm {{name}}",
+    "docs": "Tài liệu",
+    "needsTotp": "cần mã TOTP",
+    "auth": {
+      "none": "Không cần đăng nhập",
+      "token": "Dán token",
+      "oauth": "Đăng nhập OAuth"
+    },
+    "categories": {
+      "docs": "Tài liệu",
+      "dev": "Lập trình",
+      "infra": "Hạ tầng",
+      "office": "Văn phòng"
+    },
+    "id": "Mã kết nối (chữ thường, số, _)",
+    "idHint": "Tên nội bộ do anh đặt để phân biệt các kết nối, không phải mã lấy từ nhà cung cấp. Để nguyên nếu chỉ có một kết nối loại này.",
+    "name": "Tên hiển thị",
+    "transport": "Kiểu kết nối",
+    "command": "Lệnh",
+    "args": "Tham số (mỗi dòng một tham số)",
+    "env": "Biến môi trường (KEY=giá trị, mỗi dòng một biến)",
+    "headers": "Header (Tên: giá trị, mỗi dòng một header)",
+    "keepHint": "Để trống phần giá trị để giữ giá trị đã lưu. Nếu đổi địa chỉ hoặc lệnh, anh phải nhập lại.",
+    "useOauth": "Đăng nhập bằng OAuth 2.1",
+    "defaultLevel": "Mức quyền mặc định cho công cụ",
+    "levelHelp": "Toàn quyền: Eve luôn hỏi anh trước khi chạy. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mã TOTP.",
+    "trust": "Tin khai báo readOnly/destructive của máy chủ",
+    "enabled": "Đang bật",
+    "save": "Lưu",
+    "editTitle": "Sửa kết nối {{name}}",
+    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mã TOTP.",
+    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mã TOTP để xác nhận.",
+    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Anh nhập mã TOTP để xác nhận.",
+    "totpAdd": "Thêm kết nối \"{{name}}\"",
+    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mã TOTP để xác nhận.",
+    "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
+    "catalog": {
+      "mslearn": {
+        "desc": "Tra cứu tài liệu chính thức của Microsoft: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Chỉ đọc, không cần tài khoản."
+      },
+      "github": {
+        "desc": "Đọc và quản lý repo, issue, pull request trên GitHub bằng token của anh. Quyền thực tế theo quyền của token.",
+        "steps": [
+          "Mở trang tạo Fine-grained token của GitHub.",
+          "Chọn repo cần cho Eve dùng và cấp quyền tối thiểu (ví dụ Contents, Issues, Pull requests: Read). Đặt hạn dùng.",
+          "Sao chép token rồi dán vào ô bên dưới."
+        ],
+        "setup": "Mở trang tạo token GitHub",
+        "token": "Personal access token"
+      },
+      "cloudflare": {
+        "desc": "Quản lý DNS, Tunnel, Workers và các dịch vụ khác của Cloudflare qua API chính thức. Quyền thực tế theo quyền của token.",
+        "steps": [
+          "Mở trang API Tokens của Cloudflare, bấm Create Token, chọn Create Custom Token.",
+          "Chỉ cấp quyền cần dùng (ví dụ Zone: DNS: Read). Thêm Account: Account Resources: Read nếu dùng account token.",
+          "Không bật Client IP Address Filtering: máy chủ MCP của Cloudflare chưa hỗ trợ.",
+          "Sao chép token rồi dán vào ô bên dưới."
+        ],
+        "setup": "Mở trang API Tokens của Cloudflare",
+        "token": "API token"
+      },
+      "notion": {
+        "desc": "Tìm, đọc và cập nhật trang, cơ sở dữ liệu Notion bằng tài khoản Notion của anh (đăng nhập OAuth).",
+        "steps": [
+          "Bấm Thêm, rồi bấm Đăng nhập trên thẻ Notion.",
+          "Chọn workspace và các trang cho phép Eve truy cập, rồi đồng ý."
+        ]
+      }
+    },
+    "secretSet": "Token đã đặt",
+    "secretsSet": "{{count}} bí mật đã đặt",
+    "relogin": "Đăng nhập lại",
+    "disconnect": "Ngắt kết nối",
+    "reconnect": "Kết nối lại",
+    "reconnectOf": "Kết nối lại {{name}}",
+    "disconnectTitle": "Xác nhận ngắt kết nối {{name}}",
+    "disconnectAsk": "Ngắt kết nối \"{{name}}\"? Eve ngừng dùng công cụ của máy chủ này cho đến khi anh bấm Kết nối lại. Đăng nhập OAuth (nếu có) bị xoá; token và cấu hình vẫn giữ.",
+    "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mã TOTP.",
+    "rekeyTitle": "Đăng nhập lại {{name}}",
+    "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
+    "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",
+    "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại."
+  },
+  "brains": {
+    "loadFailed": "Không tải được danh sách bộ não.",
+    "retry": "Thử lại",
+    "listTitle": "Các bộ não",
+    "lead": "Mỗi bộ não có ghi chú, hội thoại, dự án, công việc, kênh nhắn tin và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau. Tài khoản, PIN, Models và cài đặt hiển thị dùng chung.",
+    "current": "Đang mở",
+    "isDefault": "Mặc định",
+    "paused": "Tạm dừng",
+    "name": "Tên bộ não",
+    "rename": "Đổi tên",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "up": "Đưa {{name}} lên",
+    "down": "Đưa {{name}} xuống",
+    "makeDefault": "Đặt mặc định",
+    "pause": "Tạm dừng",
+    "resume": "Chạy lại",
+    "open": "Mở",
+    "pauseHelp": "Tạm dừng: vẫn mở và xem được, nhưng không chạy lịch nhắc, tự học, dọn thùng rác dự án, lấy tin từ kênh và kết nối MCP; webhook gửi tới được báo thử lại sau. Bộ não mặc định mở đầu tiên.",
+    "saved": "Đã lưu.",
+    "created": "Đã tạo bộ não \"{{name}}\".",
+    "defaultDone": "\"{{name}}\" là bộ não mặc định.",
+    "pausedDone": "Đã tạm dừng \"{{name}}\".",
+    "resumed": "\"{{name}}\" chạy lại việc nền.",
+    "createTitle": "Tạo bộ não mới",
+    "createLead": "Bộ não mới trống, có thư mục, cơ sở dữ liệu và khoá riêng. Đang có {{count}}/{{max}}.",
+    "create": "Tạo",
+    "export": "Xuất",
+    "delete": "Xoá",
+    "close": "Đóng",
+    "del": {
+      "title": "Xoá bộ não \"{{name}}\"?",
+      "loading": "Đang xem những gì sẽ dừng…",
+      "stops": "Bộ não vào Thùng rác 30 ngày. Những việc sau dừng ngay:",
+      "nothing": "Bộ não vào Thùng rác 30 ngày. Không có việc nền nào đang chạy.",
+      "reminders": "Nhắc hẹn và việc định kỳ: {{count}}",
+      "webhooks": "Webhook vào ngừng nhận: {{count}}",
+      "channels": "Kênh nhắn tin ngừng trả lời: {{names}}",
+      "mcp": "Máy chủ MCP ngắt kết nối: {{count}}",
+      "plugins": "Plugin đang bật: {{count}}",
+      "learning": "Tự học dừng",
+      "keeps": "Ghi chú, {{projects}} dự án và {{chats}} hội thoại nằm trong Thùng rác cùng bộ não, khôi phục được trong 30 ngày.",
+      "folder": "Thư mục ghi chú trên máy chủ được giữ nguyên, kể cả khi xoá vĩnh viễn.",
+      "confirm": "Chuyển vào Thùng rác",
+      "isDefault": "\"{{name}}\" là bộ não mặc định nên chưa xoá được. Đặt một bộ não khác làm mặc định trước.",
+      "done": "Đã chuyển \"{{name}}\" vào Thùng rác."
+    },
+    "exp": {
+      "title": "Xuất \"{{name}}\" ra tệp",
+      "knowledge": "Chỉ tri thức (.zip)",
+      "knowledgeHelp": "Ghi chú (Markdown, ảnh, tài liệu), Eve đã học và Dự án. Mở được bằng Obsidian hay trình giải nén bất kỳ. Không có cơ sở dữ liệu, không có secret.",
+      "full": "Toàn bộ (.eve-brain, mã hoá)",
+      "fullHelp": "Thêm hội thoại, công việc, nhắc hẹn, cài đặt. Luôn mã hoá bằng mật khẩu anh đặt; chỉ Eve mở lại được. Không có secret, token bot hay giá trị bí mật của MCP.",
+      "fullTitle": "Xuất toàn bộ cần mật khẩu tệp và mã TOTP",
+      "fullWarn": "Quên mật khẩu này thì không ai mở lại được tệp, kể cả Eve. Eve không lưu mật khẩu.",
+      "password": "Mật khẩu tệp",
+      "again": "Nhập lại mật khẩu",
+      "short": "Mật khẩu cần ít nhất {{min}} ký tự.",
+      "differs": "Hai mật khẩu chưa khớp.",
+      "make": "Tạo tệp",
+      "working": "Đang đóng gói \"{{name}}\"…",
+      "ready": "Tệp đã sẵn sàng.",
+      "download": "Tải về {{name}} ({{size}})",
+      "keepKnowledge": "Tệp tự xoá khỏi máy chủ sau 30 phút.",
+      "keepFull": "Tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp và mật khẩu ở hai nơi khác nhau."
+    },
+    "imp": {
+      "title": "Nhập bộ não",
+      "lead": "Tạo bộ não mới từ tệp Eve đã xuất (.zip hoặc .eve-brain) hoặc tệp .zip chứa ghi chú Markdown (ví dụ thư mục Obsidian). Tệp ẩn (.obsidian, .git), chương trình và script được bỏ qua.",
+      "file": "Tệp",
+      "isSealed": "Tệp \"Toàn bộ\" đã mã hoá: cần mật khẩu tệp",
+      "isZip": "Tệp .zip",
+      "label": "Tên bộ não mới",
+      "labelHint": "Để trống: lấy tên trong tệp",
+      "password": "Mật khẩu tệp",
+      "go": "Nhập",
+      "sending": "Đang tải lên {{sent}} / {{total}}…",
+      "progress": "Tiến độ tải lên",
+      "resume": "Tải tiếp",
+      "working": "Đang kiểm tra tệp và dựng bộ não mới…",
+      "passwordTitle": "Nhập mật khẩu của tệp \"Toàn bộ\"",
+      "triesLeft": "Còn {{count}} lần thử; hết thì phải tải tệp lên lại.",
+      "done": "Đã tạo bộ não \"{{name}}\".",
+      "skipped": "Đã bỏ qua {{count}} tệp không được phép (tệp ẩn, chương trình, loại tệp lạ).",
+      "offTitle": "Các mục đã tắt sau khi nhập.",
+      "offLead": "Anh xem lại rồi bật lại ở màn hình tương ứng:",
+      "offInbox": "Danh sách này cũng nằm trong Hộp thư của bộ não mới.",
+      "turnOn": "bật lại ở {{screen}}",
+      "off": {
+        "plugins": "Plugin",
+        "mcp_servers": "Máy chủ MCP qua HTTP (nhập lại header); máy chủ chạy lệnh trên máy không được nhập",
+        "reminders": "Nhắc hẹn và việc định kỳ",
+        "webhooks": "Webhook vào (tạo lại khoá bí mật)",
+        "channels": "Kênh nhắn tin (nhập token, ghép đôi lại)",
+        "tool_settings": "Cài đặt riêng của công cụ (về mặc định)",
+        "paused": "Việc nền của bộ não (bộ não đang tạm dừng, bấm Chạy lại)"
+      },
+      "offScreen": {
+        "plugins": "Công cụ",
+        "mcp_servers": "Kết nối MCP",
+        "reminders": "Nhiệm vụ, thẻ Eve làm",
+        "webhooks": "Webhook",
+        "channels": "Kênh nhắn tin",
+        "tool_settings": "Công cụ",
+        "paused": "Quản lý bộ não"
+      },
+      "another": "Nhập tệp khác",
+      "open": "Mở \"{{name}}\"",
+      "retry": "Chọn lại tệp"
+    },
+    "fold": {
+      "title": "Mở thư mục có sẵn trên máy chủ",
+      "lead": "Dùng một thư mục ghi chú đã có (ví dụ thư mục Obsidian đồng bộ bằng Syncthing) làm ghi chú của bộ não mới. Eve dùng thư mục tại chỗ, không chép; xoá bộ não vẫn giữ thư mục.",
+      "off": "Chưa bật. Người quản trị máy chủ đặt EVE_BRAIN_OPEN_ROOTS (xem sổ tay vận hành mục 4.4).",
+      "root": "Thư mục gốc",
+      "where": "Đang xem",
+      "none": "Không có thư mục con.",
+      "notes": "{{count}}{{more}} ghi chú",
+      "chosen": "Chọn {{path}} ({{count}}{{more}} ghi chú)",
+      "inPlace": "Eve ghi lịch sử thay đổi (git) vào thư mục riêng của bộ não trên máy chủ, không tạo hay dùng .git trong thư mục này.",
+      "open": "Mở làm bộ não mới"
+    },
+    "trash": {
+      "title": "Thùng rác",
+      "lead": "Bộ não đã xoá nằm ở đây {{days}} ngày rồi tự xoá vĩnh viễn. Khôi phục không cần mã TOTP; bộ não trở lại ở trạng thái tạm dừng.",
+      "empty": "Thùng rác trống.",
+      "loadFailed": "Chưa tải được Thùng rác: {{error}}",
+      "when": "Xoá ngày {{deleted}}, xoá vĩnh viễn ngày {{purge}}.",
+      "folderKept": "Thư mục ghi chú trên máy chủ được giữ.",
+      "restore": "Khôi phục",
+      "purge": "Xoá vĩnh viễn ngay",
+      "purgeTitle": "Xoá vĩnh viễn \"{{name}}\"?",
+      "purgeHelp": "Ghi chú, hội thoại, dự án và khoá mã hoá của bộ não bị xoá hẳn, không khôi phục được (trừ từ bản sao lưu).",
+      "purgeHelpFolder": "Cơ sở dữ liệu và khoá của bộ não bị xoá hẳn. Thư mục ghi chú trên máy chủ được giữ nguyên.",
+      "purgeConfirm": "Xoá vĩnh viễn",
+      "restored": "Đã khôi phục \"{{name}}\" (đang tạm dừng).",
+      "purged": "Đã xoá vĩnh viễn \"{{name}}\".",
+      "full": "Đã đủ {{max}} bộ não nên chưa khôi phục được. Xoá hoặc tăng EVE_MAX_BRAINS trước."
+    },
+    "error": {
+      "conflict": "Đã có bộ não trùng tên.",
+      "brain_limit": "Đã đủ {{max}} bộ não. Muốn thêm thì tăng EVE_MAX_BRAINS.",
+      "disk_full": "Ổ đĩa sắp đầy, chưa tạo được bộ não mới.",
+      "invalid_brain": "Tên có 1 đến {{chars}} ký tự, không có ký tự điều khiển.",
+      "validation_error": "Tên có 1 đến {{chars}} ký tự, không có ký tự điều khiển.",
+      "brain_not_found": "Không còn bộ não này. Tải lại trang.",
+      "brain_is_default": "Không xoá được bộ não mặc định. Đặt bộ não khác làm mặc định trước.",
+      "totp_required": "Cần mã TOTP.",
+      "wrong_code": "Mã TOTP sai hoặc đã dùng. Đợi mã mới rồi thử lại.",
+      "rate_limited": "Thử sai quá nhiều lần. Đợi một lát rồi thử lại.",
+      "weak_password": "Mật khẩu tệp cần ít nhất {{min}} ký tự.",
+      "wrong_password": "Sai mật khẩu tệp, hoặc tệp đã hỏng.",
+      "password_required": "Tệp này đã mã hoá: nhập mật khẩu tệp.",
+      "bad_file": "Tệp không đọc được hoặc vi phạm quy tắc an toàn (đường dẫn lạ, liên kết, nén bất thường, không có ghi chú Markdown).",
+      "file_too_large": "Tệp lớn hơn giới hạn của máy chủ (EVE_BRAIN_IMPORT_MAX_MB).",
+      "upload_offset": "Tệp chưa tải lên đủ. Bấm Tải tiếp.",
+      "backup_busy": "Đang sao lưu, bộ não này nằm trong bản sao lưu. Đợi sao lưu xong (vài phút) rồi xoá lại.",
+      "transfer_busy": "Đang có một lần xuất hoặc nhập khác. Đợi xong rồi thử lại.",
+      "transfer_not_found": "Lần xuất hoặc nhập này đã hết hạn. Làm lại từ đầu.",
+      "open_folder_off": "Mở thư mục chưa bật trên máy chủ (EVE_BRAIN_OPEN_ROOTS).",
+      "folder_refused": "Không dùng được thư mục này (thư mục ẩn, liên kết, dữ liệu của Eve, hoặc Eve không có quyền ghi).",
+      "folder_taken": "Thư mục này (hoặc thư mục bên trong, bên ngoài nó) đã là ghi chú của bộ não khác.",
+      "not_found": "Không tìm thấy. Tải lại trang.",
+      "generic": "Chưa lưu được. Thử lại sau."
+    }
+  },
+  "sb": {
+    "title": "Second Brain",
+    "empty": "Second Brain chưa có ghi chú nào.",
+    "view": {
+      "label": "Cách xem",
+      "graph": "Đồ thị",
+      "list": "Danh sách"
+    },
+    "panel": {
+      "open": "Mở khung ghi chú",
+      "close": "Đóng khung ghi chú",
+      "pick": "Chọn một ghi chú trên đồ thị, trong danh sách hoặc ở ô tìm.",
+      "resize": "Kéo để đổi độ rộng khung ghi chú",
+      "backGraph": "Về đồ thị",
+      "backList": "Về danh sách"
+    },
+    "graph": {
+      "label": "Đồ thị Second Brain: {{notes}} ghi chú, {{links}} liên kết. Dùng ô tìm hoặc chế độ Danh sách để mở ghi chú bằng bàn phím.",
+      "stats": "{{notes}} ghi chú · {{links}} liên kết",
+      "zoomIn": "Phóng to",
+      "zoomOut": "Thu nhỏ",
+      "fit": "Vừa khung",
+      "mode": "Kiểu đồ thị",
+      "mode3d": "Quả cầu 3D",
+      "mode2d": "Phẳng 2D",
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
+    },
+    "groups": {
+      "label": "Lọc theo nhóm",
+      "notes": "Ghi chú",
+      "memory": "Eve đã học",
+      "skills": "Kỹ năng",
+      "agents": "Agent",
+      "workflows": "Quy trình",
+      "projects": "Dự án",
+      "other": "Khác",
+      "missing": "Chưa có"
+    },
+    "search": {
+      "label": "Tìm trong Second Brain",
+      "placeholder": "Tìm ghi chú theo tên, thư mục, #thẻ…",
+      "results": "Kết quả tìm",
+      "inContent": "Tìm \"{{query}}\" trong nội dung",
+      "noneByName": "Không có ghi chú nào khớp tên. Thử tìm trong nội dung.",
+      "noneInContent": "Không có ghi chú nào chứa nội dung này."
+    },
+    "list": {
+      "caption_one": "{{count}} ghi chú",
+      "caption_other": "{{count}} ghi chú",
+      "count_one": "{{count}} ghi chú",
+      "count_other": "{{count}} ghi chú",
+      "empty": "Không có ghi chú nào trong các nhóm đang chọn.",
+      "title": "Tên",
+      "group": "Nhóm",
+      "tags": "Thẻ",
+      "modified": "Sửa lần cuối",
+      "links": "Liên kết"
+    },
+    "note": {
+      "label": "Ghi chú: {{title}}",
+      "root": "Thư mục gốc",
+      "modified": "Sửa lần cuối {{date}}",
+      "links_one": "{{count}} liên kết",
+      "links_other": "{{count}} liên kết",
+      "mode": "Chế độ ghi chú",
+      "view": "Xem",
+      "edit": "Soạn",
+      "ask": "Hỏi Eve về ghi chú này",
+      "delete": "Xoá ghi chú",
+      "close": "Đóng khung ghi chú",
+      "body": "Nội dung Markdown",
+      "emptyBody": "Ghi chú còn trống. Bấm Soạn để viết.",
+      "backlinks": "Liên kết tới ghi chú này",
+      "noBacklinks": "Chưa có ghi chú nào liên kết tới đây.",
+      "confirmDelete": "Xoá ghi chú \"{{title}}\"? Vẫn khôi phục được từ lịch sử git.",
+      "deleted": "Đã xoá ghi chú (khôi phục được từ lịch sử git)."
+    },
+    "tags": {
+      "label": "Thẻ",
+      "add": "Thêm thẻ",
+      "remove": "Bỏ thẻ {{tag}}"
+    },
+    "save": {
+      "saved": "Đã lưu",
+      "dirty": "Đang chờ lưu…",
+      "saving": "Đang lưu…",
+      "error": "Chưa lưu được. Chữ anh gõ vẫn giữ trong trình duyệt này.",
+      "retry": "Lưu lại",
+      "conflict": "Ghi chú vừa được sửa ở nơi khác (Eve, máy khác hoặc Obsidian).",
+      "takeTheirs": "Dùng bản mới trên máy chủ",
+      "keepMine": "Giữ bản anh đang gõ",
+      "restoredDraft": "Đã khôi phục bản nháp chưa lưu từ trình duyệt này."
+    },
+    "history": {
+      "open": "Lịch sử ghi chú",
+      "title": "Lịch sử",
+      "empty": "Chưa có lần sửa nào trong git.",
+      "byEve": "Eve",
+      "versionOf": "Bản lúc {{date}}",
+      "restore": "Khôi phục bản này",
+      "back": "Quay lại danh sách",
+      "restored": "Đã khôi phục (lưu thành một lần sửa mới).",
+      "loadFailed": "Không tải được lịch sử.",
+      "versionFailed": "Không mở được bản này.",
+      "restoreFailed": "Không khôi phục được bản này.",
+      "kind": {
+        "save": "Tạo ghi chú",
+        "update": "Sửa",
+        "edit": "Phiên soạn",
+        "restore": "Khôi phục bản cũ",
+        "delete": "Xoá",
+        "other": "Thay đổi khác"
+      }
+    },
+    "edit": {
+      "toolbar": "Định dạng",
+      "bold": "Đậm (Ctrl+B)",
+      "italic": "Nghiêng (Ctrl+I)",
+      "heading": "Tiêu đề",
+      "list": "Danh sách gạch đầu dòng",
+      "task": "Việc cần làm",
+      "link": "Liên kết ghi chú [[ ]] (Ctrl+K)",
+      "table": "Bảng",
+      "code": "Khối lệnh",
+      "sample": "chữ",
+      "suggest": "Gợi ý ghi chú"
+    },
+    "create": {
+      "title": "Ghi chú mới",
+      "fromLink": "Tạo ghi chú cho liên kết chưa có",
+      "first": "Tạo ghi chú đầu tiên",
+      "name": "Tên ghi chú",
+      "folder": "Thư mục",
+      "file": "Tệp: {{path}}",
+      "daily": "Nhật ký hôm nay",
+      "submit": "Tạo",
+      "needName": "Nhập tên ghi chú.",
+      "badFolder": "Tên thư mục không hợp lệ.",
+      "failed": "Không tạo được ghi chú.",
+      "taken": "Vừa có ghi chú trùng tên này (tạo ở nơi khác). Tên tệp đã được đổi, anh bấm Tạo lại."
+    },
+    "error": {
+      "load": "Không tải được Second Brain.",
+      "retry": "Thử lại",
+      "open": "Không mở được ghi chú.",
+      "gone": "Ghi chú này không còn (đã xoá hoặc đổi tên).",
+      "delete": "Không xoá được ghi chú.",
+      "search": "Không tìm được trong nội dung."
+    }
+  },
+  "connect": {
+    "tabs": "Các loại kết nối",
+    "tab": {
+      "mcp": "MCP",
+      "channels": "Kênh nhắn tin",
+      "webhooks": "Webhook"
+    },
+    "attention": "cần xem"
   }
 }

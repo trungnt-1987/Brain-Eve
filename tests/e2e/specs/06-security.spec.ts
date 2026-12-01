@@ -5,14 +5,23 @@
 // OWASP ASVS 4.0.3 V3 session, V4 access control, V5 output encoding, V13 API, V14 headers).
 import { expect, request as apiRequest, test } from '@playwright/test';
 
-import { openEnglish, owner, PASSWORD, wrongTotp } from './helpers';
+import { goTo, openEnglish, owner, PASSWORD, wrongTotp } from './helpers';
 
 const API = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 const DIRECT = 'http://127.0.0.1:8000';
 
 test('API refuses anonymous access to private data', async () => {
   const anon = await apiRequest.newContext({ baseURL: API, storageState: undefined });
-  for (const path of ['/api/auth/session', '/api/brain/notes', '/api/chat/conversations']) {
+  for (const path of [
+    '/api/auth/session',
+    '/api/brain/notes',
+    '/api/chat/conversations',
+    // Cài đặt (M9 PR9): devices, the security log and its CSV, server facts.
+    '/api/auth/sessions',
+    '/api/auth/security-log',
+    '/api/auth/security-log.csv',
+    '/api/system/about',
+  ]) {
     const res = await anon.get(path);
     expect(res.status(), path).toBe(401);
   }
@@ -71,23 +80,31 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
     void d.dismiss();
   });
   await openEnglish(page);
+  await goTo(page, 'Chat');
   const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
   const box = chat.getByRole('textbox', { name: /Type a message/ });
   await box.fill(payload);
   await box.press('Enter');
-  await expect(chat.locator('.msg-assistant').last()).toContainText('Eve E2E: <img src=x');
-  await expect(chat.locator('.messages img, .messages script')).toHaveCount(0);
+  await expect(chat.locator('.cx-msg-assistant').last()).toContainText('Eve E2E: <img src=x');
+  // Eve's own avatar is the only image allowed in the conversation
+  await expect(chat.locator('.cx-messages img:not(.eve-symbol), .cx-messages script')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Open Second Brain' }).click();
-  await page.getByRole('textbox', { name: /New note/ }).fill('memory/xss.md');
-  await page.getByRole('button', { name: 'Create' }).click();
+  await goTo(page, 'Second Brain');
+  await page.getByRole('button', { name: 'New note' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New note' });
+  await dialog.getByLabel('Note name').fill('xss');
+  await dialog.getByLabel('Folder').fill('memory');
+  await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('heading', { name: 'xss' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Markdown content' }).fill(`# T\n\n${payload}`);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved (new git commit).');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 8_000 });
+  // The address keeps the open note, so the reload shows it rendered.
   await page.reload();
+  const article = page.getByRole('article', { name: 'Note: xss' });
+  await expect(article.getByRole('heading', { name: 'T', exact: true })).toBeVisible();
   await expect(page.locator('article img, article script')).toHaveCount(0);
   expect(dialogs).toBe(0);
 });

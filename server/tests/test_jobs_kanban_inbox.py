@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncGenerator
+from typing import cast
 
 import pytest
 
@@ -116,21 +118,40 @@ def test_stream_sends_ready_items_and_pings(state: AppState) -> None:
     hub = state.jobs.hub
 
     async def scenario() -> list[str]:
+        # The stream stays open long enough for the new item, and the test stops reading once
+        # it has the item and a ping after it: a slow insert on a busy runner used to land
+        # after a 0.4 s stream had already closed (eve-dev CI run 137, Python 3.13).
         out: list[str] = []
-        stream = inbox_events(hub, 3, ping_seconds=0.05, max_seconds=0.4)
+        stream = cast(
+            AsyncGenerator[str, None], inbox_events(hub, 3, ping_seconds=0.05, max_seconds=30)
+        )
         out.append(await anext(stream))
         assert hub.subscriber_count == 1
         await asyncio.to_thread(state.jobs.inbox.add, InboxKind.SYSTEM, "mới")
         async for chunk in stream:
             out.append(chunk)
+            if chunk == ": ping\n\n" and any(c.startswith("event: item") for c in out):
+                break
+        await stream.aclose()
         return out
 
-    chunks = asyncio.run(scenario())
+    chunks = asyncio.run(asyncio.wait_for(scenario(), timeout=20))
     assert chunks[0].startswith("event: ready")
     assert '"unread": 3' in chunks[0]
     item = next(c for c in chunks if c.startswith("event: item"))
     assert json.loads(item.split("data: ", 1)[1])["title"] == "mới"
-    assert ": ping\n\n" in chunks
+    assert chunks[-1] == ": ping\n\n"
+    assert hub.subscriber_count == 0
+
+
+def test_stream_says_bye_when_its_time_is_up() -> None:
+    hub = InboxHub()
+
+    async def scenario() -> list[str]:
+        return [c async for c in inbox_events(hub, 0, ping_seconds=0.01, max_seconds=0.1)]
+
+    chunks = asyncio.run(scenario())
+    assert chunks[0].startswith("event: ready")
     assert chunks[-1].startswith("event: bye")
     assert hub.subscriber_count == 0
 

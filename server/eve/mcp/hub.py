@@ -32,7 +32,6 @@ from sqlalchemy import select, update
 from eve.chat.models import Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
-from eve.engines.base import ToolCall, ToolSpec
 from eve.mcp.guard import SecretGuard
 from eve.mcp.models import ToolSetting
 from eve.mcp.results import ResultStore
@@ -50,6 +49,7 @@ from eve.mcp.types import (
     ToolProvider,
     allowed,
 )
+from eve.providers.base import ToolCall, ToolSpec
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.mcp.hub")
@@ -145,7 +145,7 @@ class McpHub:
         return [eff for _, eff, on in self.catalog() if on and allowed(eff.level, mode)]
 
     def specs(self, mode: Mode) -> list[ToolSpec]:
-        """Tool definitions for :class:`~eve.engines.base.EngineRequest`."""
+        """Tool definitions for :class:`~eve.providers.base.ProviderRequest`."""
         return [ToolSpec(t.name, t.description, t.parameters) for t in self.tools(mode)]
 
     def find(self, name: str) -> Tool | None:
@@ -205,6 +205,11 @@ class McpHub:
         else:
             for key in [k for k in self._grants if k[0] == conversation_id]:
                 del self._grants[key]
+
+    def revoke_tool_grants(self, prefix: str) -> None:
+        """Drop every chat's grants for tools whose name starts with ``prefix`` (a source)."""
+        for key in [k for k in self._grants if k[1].startswith(prefix)]:
+            del self._grants[key]
 
     # -- untrusted content (SR-01) ------------------------------------------------------------
 

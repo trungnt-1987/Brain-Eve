@@ -14,6 +14,9 @@ bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR
 
 Hub kiểm lại mức quyền khi chạy, kể cả khi model gọi một công cụ không được đưa ra.
 
+Công tắc chung `EVE_CHAT_TOOLS_ENABLED` (mặc định `false` từ 26/11/2026) đứng trên bảng này: khi
+tắt, mọi lượt chat (web, kênh, dự án) chạy như chế độ `off`, kể cả công cụ ghi bộ nhớ dự án.
+
 ## 2. Mức mặc định (MCP-09)
 
 | Nguồn | Mức mặc định |

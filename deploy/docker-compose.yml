@@ -9,6 +9,11 @@ services:
     build:
       context: ..
       dockerfile: server/Dockerfile
+      args:
+        # Set EVE_EXTRAS=claude-code in .env to keep the Claude Code provider on every rebuild.
+        EVE_EXTRAS: ${EVE_EXTRAS:-}
+        # Shown in Cài đặt > Giới thiệu: EVE_COMMIT=$(git rev-parse --short HEAD) docker compose build
+        EVE_COMMIT: ${EVE_COMMIT:-}
     image: eve-server:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
     env_file:
@@ -24,11 +29,21 @@ services:
       # Only eve-web (on the fixed "internal" subnet below) may set X-Real-IP; from any other
       # peer (e.g. the Zalo sidecar) the header is dropped, so it cannot fake its address.
       EVE_TRUSTED_PROXY_CIDRS: 172.31.250.0/28
+      # Hệ thống > Cập nhật (ADR 0013): the host updater writes state/, Eve leaves requests/.
+      EVE_UPDATER_STATE_DIR: /var/lib/eve/updater/state
+      EVE_UPDATER_REQUESTS_DIR: /var/lib/eve/updater/requests
     volumes:
       - ${EVE_DATA_PATH:-./volumes/data}:/var/lib/eve/data
       - ${EVE_KEYS_PATH:-./volumes/keys}:/var/lib/eve/keys
       # Backup archives. Point EVE_BACKUP_PATH at a Synology NFS/SMB mount if you have one.
       - ${EVE_BACKUP_PATH:-./volumes/backups}:/var/lib/eve/backups
+      # The host updater (deploy/updater, docs/ops/trinh-cap-nhat.md): Eve only reads its state
+      # and may only drop "check again" requests. No Docker socket, no host folder beyond these.
+      - ${EVE_UPDATER_PATH:-./volumes/updater}/state:/var/lib/eve/updater/state:ro
+      - ${EVE_UPDATER_PATH:-./volumes/updater}/requests:/var/lib/eve/updater/requests
+      # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
+      # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
+      # - /srv/ghi-chu:/srv/ghi-chu
     # internal: only eve-web reaches it. egress: outbound calls to AI providers (Anthropic,
     # OpenAI, Gemini, OpenRouter), Ollama on the LAN and rclone remotes. zalo: the Zalo
     # sidecar only (exists even when the sidecar is not started). No published port.
@@ -81,7 +96,7 @@ services:
 
   # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
   # Off unless started with:  docker compose --profile zalo-personal up -d
-  # and EVE_ZALO_PERSONAL_ENABLED=true + EVE_ZALO_PERSONAL_ACCEPT_RISK=true in .env.
+  # and EVE_ZALO_PERSONAL_ENABLED=true in .env; switching the channel on asks to accept the risk.
   # Settings in deploy/zalo-personal.env (chmod 600), see docs/channels/zalo-ca-nhan.md.
   zalo-personal:
     build:

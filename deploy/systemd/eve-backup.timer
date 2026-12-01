@@ -2,7 +2,9 @@
 Description=Run Eve backup every day at 02:30
 
 [Timer]
-OnCalendar=*-*-* 02:30:00
+# The zone is explicit so the time matches EVE_BACKUP_SCHEDULE shown on the Backup screen,
+# whatever the host timezone is (EVE_TIMEZONE, default Asia/Ho_Chi_Minh).
+OnCalendar=*-*-* 02:30:00 Asia/Ho_Chi_Minh
 RandomizedDelaySec=10m
 Persistent=true
 

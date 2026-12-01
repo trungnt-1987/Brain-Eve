@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* "Quản lý bộ não" screen (EVE-092). */
+.acct-sec.brains-sec { max-width: 860px; }
+.brains-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; container-type: inline-size; }
+.brains-row {
+  /* Phone: name and arrows on top, actions below. Wider: everything on one line. */
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-areas: 'icon name move' 'actions actions actions';
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.brains-icon { grid-area: icon; width: 20px; height: 20px; color: var(--brand); }
+.brains-name { grid-area: name; display: grid; gap: 4px; min-width: 0; }
+.brains-move { grid-area: move; display: flex; gap: 2px; }
+.brains-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brains-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.brains-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.brains-move .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+/* Since 2b-2 a row has up to seven actions: they keep their own line below the name, so the
+   name is never cut short. */
+.brains-rename { grid-area: name; }
+.brains-row.is-trashed { grid-template-areas: 'icon name name' 'actions actions actions'; }
+.brains-rename,
+.brains-create { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.brains-create label { display: grid; gap: 4px; flex: 1 1 220px; max-width: 360px; }
+.brains-rename label { flex: 1 1 180px; }
+.brains-rename input,
+.brains-create input { width: 100%; }
+.brains-create button svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+
+/* picker additions */
+.brain-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.brain-count { color: var(--muted); font-weight: 400; font-size: 0.75rem; }
+.brain-new { display: grid; gap: 8px; padding: 0 4px; }
+.brain-new label { display: grid; gap: 4px; font-size: 0.85rem; }
+.brain-new input { width: 100%; }
+.brain-pop-foot a.btn-soft { text-decoration: none; }
+
+
+/* PR 2b-2: delete, export, import, open a folder, trash */
+.brains-row-box { grid-column: 1 / -1; }
+.brains-actions button svg,
+.brains-box-actions button svg,
+.brains-download svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+.btn-soft.brains-danger, .brains-danger { color: var(--err); }
+.brains-h-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--brand); }
+.brains-box {
+  display: grid; gap: 10px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2, var(--surface));
+}
+.brains-box p { margin: 0; }
+.brains-box-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.brains-box-actions .error { flex: 1 1 100%; }
+.brains-ties { display: grid; gap: 6px; font-size: 0.9rem; }
+.brains-ties ul { margin: 0; padding-left: 20px; display: grid; gap: 2px; }
+.brains-ties p { margin: 0; color: var(--muted); }
+.brains-kinds { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.brains-kinds legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.brains-kind {
+  display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer;
+}
+.brains-kind > span { display: grid; gap: 2px; }
+.brains-kind .muted { font-size: 0.85rem; }
+.brains-kind:has(input:checked) { border-color: var(--brand); }
+.brains-field { display: grid; gap: 4px; max-width: 420px; font-size: 0.9rem; }
+.brains-field input, .brains-field select { width: 100%; }
+.brains-download { display: inline-flex; align-items: center; justify-self: start; text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+.brains-import, .brains-folder { display: grid; gap: 10px; }
+.brains-box progress { width: 100%; height: 10px; }
+.brains-off { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); }
+.brains-off ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.brains-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 0.9rem; }
+.brains-crumbs span { display: inline-flex; align-items: center; }
+.brains-crumbs svg { width: 14px; height: 14px; color: var(--muted); }
+.brains-dirs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.brains-dir {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
+}
+.brains-dir:hover { border-color: var(--brand); }
+.brains-dir svg { width: 16px; height: 16px; color: var(--brand); flex: none; }
+.brains-dir > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brains-dir .muted { font-size: 0.8rem; flex: none; }
+.brains-chosen { display: flex; align-items: center; gap: 6px; margin: 0; overflow-wrap: anywhere; }
+.brains-chosen svg { width: 16px; height: 16px; color: var(--brand); flex: none; }
+.brains-row.is-trashed .brains-icon { color: var(--muted); }

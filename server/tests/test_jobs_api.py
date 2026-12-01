@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -105,10 +106,10 @@ def test_job_validation_errors(client: TestClient, csrf: dict[str, str]) -> None
                 "name": "x",
                 "schedule": {"kind": "cron", "cron": "0 8 * * *"},
                 "action": "prompt",
-                "engine": "nope",
+                "provider": "nope",
                 "payload": "p",
             },
-            "unknown_engine",
+            "unknown_provider",
             None,
         ),
     ]
@@ -203,7 +204,10 @@ def _make(client: TestClient, csrf: dict[str, str], **body: str) -> tuple[str, s
     response = client.post("/api/webhooks", json={"name": "Grafana", **body}, headers=csrf)
     assert response.status_code == 201, response.text
     data = response.json()
-    assert data["endpoint"]["path"] == f"/webhooks/in/{data['endpoint']['id']}"
+    # Shown with the Brain id (ADR 0012); without it the URL reaches the default Brain.
+    assert re.fullmatch(
+        rf"/webhooks/b/[a-z0-9]{{8}}/in/{data['endpoint']['id']}", data["endpoint"]["path"]
+    )
     return data["endpoint"]["path"], data["secret"]
 
 

@@ -33,14 +33,35 @@ def test_full_cli_flow(
     assert cli.main(["owner", "reset-totp", "trung"]) == 0
     assert cli.main(["owner", "reset-password", "trung"]) == 0
     assert cli.main(["keys", "rotate"]) == 0
-    assert "re-encrypted 0 secrets, 1 TOTP" in capsys.readouterr().out
+    assert "core: 2 keys -> 1, re-encrypted 0 secrets.ciphertext, 1 users.totp_secret_enc" in (
+        capsys.readouterr().out
+    )
+    assert cli.main(["db", "current"]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[0] == "core: c0005_models_settings"
+    brain_id, rest = lines[1].split(" ", 1)
+    assert rest == "Brain chính: 0017_chat_left_local"
+    # A Brain key alone, then every key (ADR 0012 section 5).
+    assert cli.main(["keys", "rotate", "--brain", brain_id]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"{brain_id}: 2 keys -> 1, re-encrypted 0 secrets.ciphertext")
+    assert "core:" not in out
+    assert cli.main(["keys", "rotate", "--all"]) == 0
+    assert "core: 2 keys -> 1" in capsys.readouterr().out
+    assert cli.main(["keys", "rotate", "--brain", "zzzzzzzz"]) == 1
+    # The two trees are migrated apart; a revision must say which one.
+    with pytest.raises(SystemExit, match="--core or --brain"):
+        cli.main(["db", "downgrade", "0011_chat_list"])
+    assert cli.main(["db", "downgrade", "0011_chat_list", "--brain", brain_id]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0
-    assert capsys.readouterr().out.strip() == "0007_chat_untrusted"
-    assert cli.main(["db", "downgrade", "base"]) == 0
+    assert capsys.readouterr().out.strip().splitlines()[1].endswith(": 0011_chat_list")
+    assert cli.main(["db", "upgrade"]) == 0
+    assert f"{brain_id}: 0017_chat_left_local" in capsys.readouterr().out
+    assert cli.main(["db", "downgrade", "base", "--core"]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0
-    assert capsys.readouterr().out.strip() == "(empty database)"
+    assert capsys.readouterr().out.strip() == "core: (empty database)"
 
 
 def test_password_mismatch(env: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -73,14 +94,17 @@ def test_secret_commands(
 ) -> None:
     assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0
+    # A blank value is refused, so a provider never shows as configured without a key.
+    monkeypatch.setattr("getpass.getpass", lambda _: "   ")
+    assert cli.main(["secret", "set", "models.anthropic.api_key"]) == 1
     monkeypatch.setattr("getpass.getpass", lambda _: "  sk-test-value  ")
-    assert cli.main(["secret", "set", "engine.anthropic.api_key"]) == 0
+    assert cli.main(["secret", "set", "models.anthropic.api_key"]) == 0
     assert cli.main(["secret", "list"]) == 0
     out = capsys.readouterr().out
-    assert "engine.anthropic.api_key" in out
+    assert "models.anthropic.api_key" in out
     assert "sk-test-value" not in out
-    assert cli.main(["secret", "delete", "engine.anthropic.api_key"]) == 0
-    assert cli.main(["secret", "delete", "engine.anthropic.api_key"]) == 1
+    assert cli.main(["secret", "delete", "models.anthropic.api_key"]) == 0
+    assert cli.main(["secret", "delete", "models.anthropic.api_key"]) == 1
     with pytest.raises(SystemExit):
         cli.main(["secret", "set"])
 

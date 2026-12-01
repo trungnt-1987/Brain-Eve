@@ -160,6 +160,17 @@ jobs:
         env:
           EVE_PYTHON: python
         run: npx playwright test
+      # Every screen in Vietnamese, light and dark, desktop and phone (M9 PR10c). About 20 MB a
+      # run, so only a run started by hand (Actions > CI > Run workflow) keeps them: the
+      # Actions storage of a private repository is small. Only throw-away E2E data shows.
+      - name: Upload screenshots (runs started by hand)
+        if: success() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshots
+          path: tests/e2e/screenshots
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -180,3 +191,6 @@ jobs:
         run: docker compose -f deploy/docker-compose.yml config --quiet
       - name: Build server and web images
         run: docker compose -f deploy/docker-compose.yml --profile zalo-personal build
+      - name: Check nginx config in the web image
+        # nginx -t needs the upstream name to resolve; the real eve-server is not running here.
+        run: docker run --rm --add-host eve-server:127.0.0.1 eve-web:local nginx -t

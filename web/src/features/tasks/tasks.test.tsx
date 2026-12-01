@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The Nhiệm vụ page (M9 PR6, round 10): filters, list view, the card drawer, "Hoàn tác", the
+// "Eve làm" tab and its "..." menu, "Tạo việc" in a chat and "Công việc liên quan".
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import { MessageView } from '../../chat/MessageView';
+import i18n from '../../i18n';
+import { jsonResponse, routedFetch, withoutBrainPrefix } from '../../test-utils';
+import './i18n';
+import { RelatedTasks } from './RelatedTasks';
+import { TasksPage } from './TasksPage';
+import { UNDO_MS } from './UndoToasts';
+
+const CARD = {
+  id: 'k1',
+  title: 'Cấu hình VLAN',
+  description: 'Chia VLAN 10 và 20',
+  column: 'backlog',
+  position: 0,
+  priority: 'normal',
+  labels: [],
+  due_at: '2026-11-01T00:00:00Z',
+  due_all_day: true,
+  remind_minutes: null,
+  subtasks: [],
+  assignee: 'me',
+  eve_state: null,
+  link_count: 0,
+  source: 'web',
+  version: 1,
+  completed_at: null,
+  project_id: null,
+  created_at: '2026-10-30T00:00:00Z',
+  updated_at: '2026-10-30T00:00:00Z',
+};
+
+const JOB = {
+  id: 'j1',
+  name: 'Kiểm tra backup',
+  schedule_kind: 'cron',
+  cron: '0 8 * * 1',
+  run_at: null,
+  interval_minutes: null,
+  timezone: 'Asia/Ho_Chi_Minh',
+  action: 'remind',
+  payload: 'Xem Active Backup',
+  provider: null,
+  enabled: true,
+  next_run_at: '2026-11-30T01:00:00Z',
+  last_run_at: null,
+  last_status: null,
+  last_error: null,
+  run_count: 0,
+  card_id: null,
+  skip_until: null,
+  running: false,
+  project_id: null,
+  created_at: '2026-11-18T00:00:00Z',
+};
+
+const CARD_JOB = { ...JOB, id: 'j2', name: 'Eve làm: Cấu hình VLAN', action: 'prompt', card_id: 'k1', cron: null, schedule_kind: 'once', run_at: '2026-11-28T01:00:00Z' };
+
+let api: ReturnType<typeof routedFetch>;
+
+function callsTo(key: string): number[] {
+  return api.fn.mock.calls
+    .map((c, i) => [`${c[1]?.method ?? 'GET'} ${withoutBrainPrefix(String(c[0])).split('?')[0]}`, i] as const)
+    .filter(([k]) => k === key)
+    .map(([, i]) => i);
+}
+
+function bodyOf(call: number): unknown {
+  const init = api.fn.mock.calls[call]?.[1];
+  return init?.body ? JSON.parse(String(init.body)) : undefined;
+}
+
+function urlOf(call: number): string {
+  return withoutBrainPrefix(String(api.fn.mock.calls[call]?.[0]));
+}
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/tasks" element={<TasksPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date('2026-11-27T03:00:00Z'));
+  api = routedFetch({
+    'GET /api/kanban': () => jsonResponse(200, { backlog: [CARD], todo: [], doing: [], done: [] }),
+    'GET /api/kanban/done': () => jsonResponse(200, []),
+    'GET /api/kanban/cards/k1': () => jsonResponse(200, CARD),
+    'GET /api/kanban/cards/k1/links': () => jsonResponse(200, []),
+    'GET /api/kanban/cards/k1/runs': () => jsonResponse(200, []),
+    'PATCH /api/kanban/cards/k1': (init) =>
+      jsonResponse(200, { ...CARD, ...(JSON.parse(String(init?.body)) as object), version: 2 }),
+    'POST /api/kanban/cards/k1/move': (init) =>
+      jsonResponse(200, { ...CARD, ...(JSON.parse(String(init?.body)) as object), version: 2 }),
+    'DELETE /api/kanban/cards/k1': () => new Response(null, { status: 204 }),
+    'GET /api/projects': () => jsonResponse(200, []),
+    'GET /api/jobs/meta': () =>
+      jsonResponse(200, { timezone: 'Asia/Ho_Chi_Minh', now: '2026-11-27T10:00:00+07:00', scheduler_running: true }),
+    'GET /api/jobs': () => jsonResponse(200, [JOB, CARD_JOB]),
+    'GET /api/jobs/runs/failed': () =>
+      jsonResponse(200, [
+        {
+          id: 5,
+          job_id: 'j1',
+          card_id: null,
+          trigger: 'schedule',
+          status: 'error',
+          started_at: '2026-11-26T01:00:00Z',
+          finished_at: '2026-11-26T01:00:02Z',
+          error: 'Không gửi được',
+          output: '',
+          job_name: 'Kiểm tra backup',
+        },
+      ]),
+    'POST /api/jobs/j1/skip': () => jsonResponse(200, { ...JOB, skip_until: '2026-11-30T01:00:00Z' }),
+    'POST /api/jobs/j1/duplicate': () => jsonResponse(201, { ...JOB, id: 'j3', name: 'Kiểm tra backup (bản sao)' }),
+    'DELETE /api/jobs/j1': () => new Response(null, { status: 204 }),
+    'GET /api/learning/status': () => jsonResponse(200, { enabled: true, level: 1, runs: 3 }),
+    'GET /api/channels': () => jsonResponse(200, []),
+    'GET /api/backup': () =>
+      jsonResponse(200, {
+        next_run: '2026-11-27T02:30:00+07:00',
+        last_backup: { at: '2026-11-26T02:31:00Z', ok: false, file: null, size: null, actor: 'cli' },
+        stale: true,
+      }),
+  });
+  vi.stubGlobal('fetch', api.fn);
+  setCsrfToken('tok');
+  window.localStorage.clear();
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+describe('Nhiệm vụ, "Của tôi"', () => {
+  it('counts the chips and moves every late task to today, with "Hoàn tác"', async () => {
+    const user = setup();
+    api.queue(
+      'POST /api/kanban/reschedule-overdue',
+      jsonResponse(200, [{ id: 'k1', version: 2, due_at: '2026-11-01T00:00:00Z', due_all_day: true }]),
+    );
+    renderAt('/tasks');
+    await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    const late = screen.getByRole('button', { name: /^Quá hạn/ });
+    expect(late).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /^Hôm nay/ })).toHaveTextContent('0');
+    await user.click(late);
+    expect(late).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Dời tất cả sang hôm nay' }));
+    expect(await screen.findByText('Đã dời 1 việc sang hôm nay.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(callsTo('POST /api/kanban/restore-due')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/kanban/restore-due')[0] as number)).toEqual({
+      items: [{ id: 'k1', version: 2, due_at: '2026-11-01T00:00:00Z', due_all_day: true }],
+    });
+  });
+
+  it('ticks a task done in the list view and remembers the view', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    await user.click(screen.getByRole('button', { name: 'Danh sách' }));
+    expect(window.localStorage.getItem('eve.tasks.view')).toBe('list');
+    await user.click(screen.getByRole('checkbox', { name: 'Cấu hình VLAN' }));
+    await waitFor(() => expect(callsTo('POST /api/kanban/cards/k1/move')).toHaveLength(1));
+    expect(bodyOf(callsTo('POST /api/kanban/cards/k1/move')[0] as number)).toEqual({ version: 1, column: 'done', index: 10000 });
+    expect(await screen.findByText('Đã xong "Cấu hình VLAN".')).toBeInTheDocument();
+  });
+
+  it('deletes only after 8 seconds, and "Hoàn tác" keeps the card', async () => {
+    const user = setup();
+    renderAt('/tasks?card=k1');
+    const drawer = await screen.findByRole('complementary', { name: 'Chi tiết việc' });
+    await within(drawer).findByDisplayValue('Cấu hình VLAN');
+    await user.click(within(drawer).getByRole('button', { name: 'Xoá việc' }));
+    expect(screen.queryByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).toBeNull();
+    expect(screen.getByText('Đã xoá "Cấu hình VLAN".')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect(await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' })).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS + 100);
+    });
+    expect(callsTo('DELETE /api/kanban/cards/k1')).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Mở thẻ Cấu hình VLAN' }));
+    const again = await screen.findByRole('complementary', { name: 'Chi tiết việc' });
+    await user.click(await within(again).findByRole('button', { name: 'Xoá việc' }));
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS + 100);
+    });
+    await waitFor(() => expect(callsTo('DELETE /api/kanban/cards/k1')).toHaveLength(1));
+    expect(urlOf(callsTo('DELETE /api/kanban/cards/k1')[0] as number)).toBe('/api/kanban/cards/k1?version=1');
+  });
+
+  it('adds a subtask in the drawer and says when Eve has no provider', async () => {
+    const user = setup();
+    api.queue(
+      'POST /api/kanban/cards/k1/delegate',
+      jsonResponse(409, { error: { code: 'no_provider', message: 'no provider' } }),
+    );
+    renderAt('/tasks?card=k1');
+    const drawer = await screen.findByRole('complementary', { name: 'Chi tiết việc' });
+    await user.type(await within(drawer).findByLabelText('Thêm việc con…'), 'Đặt IP cổng{Enter}');
+    await waitFor(() => expect(callsTo('PATCH /api/kanban/cards/k1')).toHaveLength(1));
+    expect(bodyOf(callsTo('PATCH /api/kanban/cards/k1')[0] as number)).toEqual({
+      subtasks: [{ text: 'Đặt IP cổng', done: false }],
+      version: 1,
+    });
+    await user.click(within(drawer).getByRole('button', { name: 'Giao cho Eve, làm ngay' }));
+    expect(
+      await within(drawer).findByText('Chưa có Model nào. Kết nối một Model ở trang Models (mục Hệ thống) trước khi giao việc cho Eve.'),
+    ).toBeInTheDocument();
+    expect(bodyOf(callsTo('POST /api/kanban/cards/k1/delegate')[0] as number)).toEqual({ when: 'now' });
+  });
+
+  it('saves the title by itself 2 seconds after the last key', async () => {
+    const user = setup();
+    renderAt('/tasks?card=k1');
+    const drawer = await screen.findByRole('complementary', { name: 'Chi tiết việc' });
+    const title = await within(drawer).findByDisplayValue('Cấu hình VLAN');
+    await user.type(title, ' tầng 2');
+    expect(callsTo('PATCH /api/kanban/cards/k1')).toHaveLength(0);
+    await act(async () => {
+      vi.advanceTimersByTime(2100);
+    });
+    await waitFor(() => expect(callsTo('PATCH /api/kanban/cards/k1')).toHaveLength(1));
+    expect(bodyOf(callsTo('PATCH /api/kanban/cards/k1')[0] as number)).toEqual({ title: 'Cấu hình VLAN tầng 2', version: 1 });
+  });
+});
+
+describe('Nhiệm vụ, "Eve làm"', () => {
+  it('lists the sections; skip, duplicate and delete with "Hoàn tác" sit in the "..." menu', async () => {
+    const user = setup();
+    renderAt('/tasks?tab=eve');
+    const reminders = await screen.findByRole('region', { name: /Lời nhắc/ });
+    expect(await within(reminders).findByText('Kiểm tra backup')).toBeInTheDocument();
+    expect(within(reminders).getByText('Thứ Hai, lúc 08:00')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /Chạy lỗi/ })).getByText('Kiểm tra backup')).toBeInTheDocument();
+    expect(await screen.findByText('Đang bật · mức 1 · 3 lần chạy')).toBeInTheDocument();
+    // Backup now has its own screen (M11 EVE-106): the last run, the next one and a link.
+    const backup = screen.getByText('Sao lưu').closest('li') as HTMLElement;
+    expect(await within(backup).findByText(/Lần gần nhất .* · lỗi · lần tới/)).toBeInTheDocument();
+    expect(within(backup).getByText('Chưa có bản sao lưu mới trong 26 giờ qua')).toBeInTheDocument();
+    expect(within(backup).getByRole('link', { name: 'Mở trang' })).toHaveAttribute('href', '/settings/backup');
+    expect(screen.getByText('Không gửi được')).toBeInTheDocument();
+
+    // A card's own job is only opened from here.
+    const owned = screen.getByText('Eve làm: Cấu hình VLAN').closest('li') as HTMLElement;
+    expect(within(owned).queryByRole('button', { name: 'Chạy ngay' })).toBeNull();
+    expect(within(owned).getByText('Của thẻ "Cấu hình VLAN"')).toBeInTheDocument();
+
+    const more = screen.getByRole('button', { name: 'Thao tác khác cho Kiểm tra backup' });
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: 'Bỏ qua lần tới' }));
+    await waitFor(() => expect(callsTo('POST /api/jobs/j1/skip')).toHaveLength(1));
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: 'Nhân bản' }));
+    await waitFor(() => expect(callsTo('POST /api/jobs/j1/duplicate')).toHaveLength(1));
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    expect(screen.getByText('Đã xoá "Kiểm tra backup".')).toBeInTheDocument();
+    expect(within(reminders).queryByText('Kiểm tra backup')).toBeNull();
+    expect(callsTo('DELETE /api/jobs/j1')).toHaveLength(0);
+    await act(async () => {
+      vi.advanceTimersByTime(UNDO_MS + 100);
+    });
+    await waitFor(() => expect(callsTo('DELETE /api/jobs/j1')).toHaveLength(1));
+
+    await user.click(within(owned).getByRole('button', { name: 'Mở thẻ' }));
+    expect(await screen.findByRole('complementary', { name: 'Chi tiết việc' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Của tôi' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('a notice about a job (PR8, round 11 T2)', () => {
+  it('opens the job with its run history from /tasks?tab=eve&job=<id>, and closing drops the link', async () => {
+    const user = setup();
+    api.queue('GET /api/jobs/j1/runs', jsonResponse(200, []));
+    renderAt('/tasks?tab=eve&job=j1');
+    const drawer = await screen.findByRole('complementary', { name: 'Sửa việc' });
+    expect(within(drawer).getByDisplayValue('Kiểm tra backup')).toBeInTheDocument();
+    await waitFor(() => expect(callsTo('GET /api/jobs/j1/runs')).toHaveLength(1));
+    await user.click(within(drawer).getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('complementary', { name: 'Sửa việc' })).toBeNull();
+  });
+
+  it('shows nothing for a job that is gone', async () => {
+    renderAt('/tasks?tab=eve&job=khong-co');
+    expect(await screen.findByRole('region', { name: /Lời nhắc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Sửa việc' })).toBeNull();
+  });
+});
+
+describe('links between tasks, chats and notes (round 10, C4 and G2)', () => {
+  it('makes a task from a chat message and links to it', async () => {
+    const user = setup();
+    const make = vi.fn(() => Promise.resolve('k9'));
+    render(
+      <MemoryRouter>
+        <MessageView
+          message={{
+            id: 3,
+            role: 'assistant',
+            content: '## Đổi mật khẩu Wi-Fi\nTrước thứ Hai',
+            provider: 'anthropic',
+            model: null,
+            input_tokens: 0,
+            output_tokens: 0,
+            tokens_estimated: false,
+            status: 'complete',
+            created_at: '2026-11-27T03:00:00Z',
+          }}
+          locale="vi"
+          busy={false}
+          onCreateTask={make}
+        />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('link', { name: 'Mở thẻ' })).toHaveAttribute('href', '/tasks?card=k9');
+    expect(screen.getByRole('button', { name: 'Đã tạo việc' })).toBeDisabled();
+  });
+
+  it('lists the cards that link to a note', async () => {
+    api.queue('GET /api/kanban/linked', jsonResponse(200, [{ ...CARD, column: 'doing' }]));
+    render(
+      <MemoryRouter>
+        <RelatedTasks path="mang/vlan.md" />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole('link', { name: /Cấu hình VLAN/ });
+    expect(link).toHaveAttribute('href', '/tasks?card=k1');
+    expect(link).toHaveTextContent('Đang làm');
+    const call = callsTo('GET /api/kanban/linked')[0] as number;
+    expect(urlOf(call)).toBe('/api/kanban/linked?kind=note&target=mang%2Fvlan.md');
+  });
+});

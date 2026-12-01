@@ -116,7 +116,9 @@ def parse_note(path: str, text: str) -> Note:
 def render_note(frontmatter: dict[str, Any], body: str) -> str:
     """Serialise a note. Frontmatter is omitted when empty (plain Markdown file)."""
     body = body.replace("\r\n", "\n")
-    if not body.endswith("\n"):
+    if not body.endswith("\n") and (body or not frontmatter):
+        # An empty note with frontmatter ends at the closing ``---`` line, so it reads back
+        # with an empty body instead of a stray blank line.
         body += "\n"
     if not frontmatter:
         return body
