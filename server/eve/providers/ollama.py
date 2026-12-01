@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Ollama engine for offline use (EVE-021) and a hardware recommendation helper.
+"""Ollama provider for offline use (EVE-021) and a hardware recommendation helper.
 
 Ollama has no authentication. Run it on a LAN address that only Eve can reach (firewall it to
-Eve's IP), never on the internet. See ``docs/engines/huong-dan-engines.md``.
+Eve's IP), never on the internet. See ``docs/models/huong-dan-models.md``.
 """
 
 from __future__ import annotations
 
 import os
+import socket
+import struct
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,12 +18,12 @@ from typing import Any
 
 import httpx
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -30,15 +32,17 @@ from eve.engines.base import (
     UsageEvent,
     parse_arguments,
 )
-from eve.engines.http import make_client, ndjson, raise_for_status
+from eve.providers.effort import ollama_think
+from eve.providers.http import make_client, ndjson, raise_for_status
 
 
-class OllamaEngine(Engine):
+class OllamaProvider(Provider):
     """Local models through Ollama's ``/api/chat``."""
 
     id = "ollama"
     label = "Ollama (offline)"
     offline = True
+    supports_effort = True
 
     def __init__(
         self,
@@ -55,7 +59,7 @@ class OllamaEngine(Engine):
         self.base_url = base_url
         self._transport = transport
 
-    def _body(self, request: EngineRequest) -> dict[str, Any]:
+    def _body(self, request: ProviderRequest) -> dict[str, Any]:
         messages: list[dict[str, Any]] = []
         if request.system:
             messages.append({"role": "system", "content": request.system})
@@ -74,6 +78,7 @@ class OllamaEngine(Engine):
             "messages": messages,
             "stream": True,
             "options": {"num_ctx": self.context_window, "num_predict": request.max_tokens},
+            **ollama_think(request.model, request.effort),
         }
         if request.tools:
             body["tools"] = [
@@ -89,7 +94,7 @@ class OllamaEngine(Engine):
             ]
         return body
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         usage: Usage | None = None
         finish = "end_turn"
         calls = 0
@@ -100,7 +105,7 @@ class OllamaEngine(Engine):
             await raise_for_status(resp, self.id)
             async for chunk in ndjson(resp):
                 if chunk.get("error"):
-                    raise EngineError("Ollama reported an error", engine=self.id)
+                    raise ProviderError("Ollama reported an error", provider=self.id)
                 message = chunk.get("message") or {}
                 if message.get("content"):
                     yield TextDelta(message["content"])
@@ -127,13 +132,22 @@ class OllamaEngine(Engine):
             yield UsageEvent(usage)
         yield Done(stop_reason=finish, usage=usage or Usage(), model=str(request.model))
 
-    async def list_models(self) -> list[str]:
-        """Names of models pulled on the Ollama host."""
+    async def list_models(self) -> list[dict[str, str]]:
+        """Models pulled on the Ollama host, with their size."""
         async with make_client(min(self.timeout, 15.0), self._transport) as client:
             response = await client.get(f"{self.base_url}/api/tags")
             await raise_for_status(response, self.id)
             data = response.json()
-        return sorted(str(m.get("name")) for m in data.get("models") or [] if m.get("name"))
+        out: list[dict[str, str]] = []
+        for row in data.get("models") or []:
+            if not row.get("name"):
+                continue
+            details = row.get("details") or {}
+            parts = [str(details.get(k)) for k in ("parameter_size", "quantization_level")]
+            out.append(
+                {"id": str(row["name"]), "description": " ".join(p for p in parts if p != "None")}
+            )
+        return sorted(out, key=lambda m: m["id"])
 
 
 @dataclass(frozen=True)
@@ -187,6 +201,40 @@ def _ram_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
     except (OSError, ValueError, IndexError):
         return None
     return None
+
+
+OLLAMA_PORT = 11434
+
+
+def docker_host(
+    dockerenv: Path = Path("/.dockerenv"), routes: Path = Path("/proc/net/route")
+) -> str | None:
+    """The IP of the machine that runs Docker, seen from inside Eve's container: the gateway
+    of the default route. A compose project gets its own bridge network, so the address is
+    read rather than assumed (172.17.0.1 is only the default bridge). None outside Docker or
+    when the table cannot be read."""
+    if not dockerenv.exists():
+        return None
+    try:
+        lines = routes.read_text(encoding="utf-8").splitlines()[1:]
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split()
+        # Destination 00000000 is the default route; the gateway is little-endian hex.
+        if len(fields) > 2 and fields[1] == "00000000" and fields[2] != "00000000":
+            try:
+                return socket.inet_ntoa(struct.pack("<L", int(fields[2], 16)))
+            except (ValueError, struct.error, OSError):
+                return None
+    return None
+
+
+def suggested_url(host: str | None = None) -> str:
+    """The address put in the Ollama box before anything is saved (round 14 A1, as in
+    ma_nguon-mau): the Docker host when Eve runs in a container, else this machine."""
+    host = host if host is not None else docker_host()
+    return f"http://{host or 'localhost'}:{OLLAMA_PORT}"
 
 
 def recommend_hardware(

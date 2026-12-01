@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-from eve.engines.base import ToolCall
 from eve.mcp.hub import InvalidToolError, McpHub, preview_arguments
 from eve.mcp.types import (
     ConfirmDecision,
@@ -22,6 +21,7 @@ from eve.mcp.types import (
     allowed,
     safe_name,
 )
+from eve.providers.base import ToolCall
 from eve.state import AppState
 
 CTX = ToolContext(actor="trung", user_id=1, conversation_id="c1")
@@ -322,7 +322,7 @@ def _conversation(state: AppState, cid: str) -> None:
     with state.core.db.session() as session:
         uid = session.query(User.id).scalar()
     with state.db.session() as session:
-        session.add(Conversation(id=cid, user_id=uid, engine="fake"))
+        session.add(Conversation(id=cid, user_id=uid, provider="fake"))
 
 
 def test_taint_survives_restart_and_follows_channel_chats(hub: McpHub, state: AppState) -> None:

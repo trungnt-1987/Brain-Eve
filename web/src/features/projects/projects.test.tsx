@@ -27,7 +27,7 @@ const PROJECT = {
   archived: false,
   deleted_at: null,
   purge_at: null,
-  engine: null,
+  provider: null,
   model: null,
   tool_mode: null,
   memory_only: false,
@@ -55,7 +55,7 @@ const META = {
 const CHAT = {
   id: CID,
   title: 'Cấu hình VLAN',
-  engine: 'anthropic',
+  provider: 'anthropic',
   model: null,
   has_summary: false,
   project_id: PID,
@@ -163,7 +163,7 @@ describe('ProjectPage', () => {
     expect(await screen.findByRole('heading', { name: 'Mạng văn phòng' })).toBeInTheDocument();
     const ws = FakeWebSocket.last();
     act(() => ws.open());
-    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     return ws;
   }
 
@@ -175,7 +175,7 @@ describe('ProjectPage', () => {
     expect(ws.sent[1]).toEqual({ type: 'send', text: 'VLAN camera là gì?', project_id: PID });
 
     act(() => {
-      ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, engine: 'anthropic', model: null });
+      ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, provider: 'anthropic', model: null });
       ws.emit({ type: 'sources', sources: [{ document_id: 'd1', name: 'so-do-mang.pdf', kind: 'file', parts: [2, 5] }] });
       ws.emit({ type: 'delta', text: 'VLAN 20.' });
       ws.emit({ type: 'memory_saved', status: 'saved', id: 'm1', text: 'VLAN 20 dành cho camera', project_id: PID });
@@ -199,7 +199,7 @@ describe('ProjectPage', () => {
           id: 1,
           role: 'assistant',
           content: 'Theo tài liệu…',
-          engine: 'anthropic',
+          provider: 'anthropic',
           model: 'claude-opus-5-5',
           input_tokens: 1,
           output_tokens: 1,

@@ -239,7 +239,7 @@ describe('App Brains', () => {
     expect(window.location.pathname).toBe('/b/main0001/chat');
     expect(window.location.search).toBe('?x=1');
     await waitFor(() => expect(urls.some((u) => u.startsWith('/api/b/main0001/chat/conversations'))).toBe(true));
-    expect(urls).toContain('/api/engines'); // shared by all Brains
+    expect(urls).toContain('/api/models'); // shared by all Brains
   });
 
   it('opens the Brain named in the address bar', async () => {

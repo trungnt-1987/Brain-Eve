@@ -23,7 +23,7 @@ describe('brainPath', () => {
 
   it('keeps the shared API groups and paths that already name a Brain', () => {
     setBrain('main0001');
-    for (const path of ['/api/auth/session', '/api/brains', '/api/brains/order', '/api/engines', '/api/push/key', '/api/health', '/api/backup', '/api/backup/download/x'])
+    for (const path of ['/api/auth/session', '/api/brains', '/api/brains/order', '/api/models', '/api/push/key', '/api/health', '/api/backup', '/api/backup/download/x'])
       expect(brainPath(path)).toBe(path);
     expect(brainPath('/api/b/work0002/notes')).toBe('/api/b/work0002/notes');
     // A name that only starts like a shared group is still the Brain's.

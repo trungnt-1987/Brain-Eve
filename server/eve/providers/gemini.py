@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Google Gemini engine (EVE-020) over the ``streamGenerateContent`` SSE endpoint."""
+"""Google Gemini provider (EVE-020) over the ``streamGenerateContent`` SSE endpoint."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from urllib.parse import quote
 
 import httpx
 
-from eve.engines.base import (
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineEvent,
-    EngineRequest,
+    Provider,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
@@ -22,12 +22,14 @@ from eve.engines.base import (
     Usage,
     UsageEvent,
 )
-from eve.engines.http import make_client, raise_for_status, sse_json
+from eve.providers.effort import gemini_thinking
+from eve.providers.http import make_client, raise_for_status, sse_json
+from eve.providers.openai_compat import chat_model
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
-def to_gemini_contents(request: EngineRequest) -> list[dict[str, Any]]:
+def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
     """Gemini uses roles ``user``/``model`` and ``parts``."""
     contents: list[dict[str, Any]] = []
     names = {call.id: call.name for m in request.messages for call in m.tool_calls}
@@ -49,11 +51,12 @@ def to_gemini_contents(request: EngineRequest) -> list[dict[str, Any]]:
     return contents
 
 
-class GeminiEngine(Engine):
+class GeminiProvider(Provider):
     """Gemini API with an API key from Google AI Studio."""
 
     id = "gemini"
     label = "Google Gemini"
+    supports_effort = True
 
     def __init__(
         self,
@@ -70,11 +73,14 @@ class GeminiEngine(Engine):
         self._api_key = api_key
         self._transport = transport
 
-    def _body(self, request: EngineRequest) -> dict[str, Any]:
+    def _body(self, request: ProviderRequest) -> dict[str, Any]:
         body: dict[str, Any] = {
             "contents": to_gemini_contents(request),
             "generationConfig": {"maxOutputTokens": request.max_tokens},
         }
+        thinking = gemini_thinking(request.model, request.effort)
+        if thinking is not None:
+            body["generationConfig"]["thinkingConfig"] = thinking
         if request.system:
             body["systemInstruction"] = {"parts": [{"text": request.system}]}
         if request.tools:
@@ -88,7 +94,7 @@ class GeminiEngine(Engine):
             ]
         return body
 
-    async def _stream(self, request: EngineRequest) -> AsyncGenerator[EngineEvent, None]:
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         model = quote(str(request.model), safe="-._")
         url = f"{GEMINI_URL}/models/{model}:streamGenerateContent?alt=sse"
         usage: Usage | None = None
@@ -132,3 +138,23 @@ class GeminiEngine(Engine):
         if usage:
             yield UsageEvent(usage)
         yield Done(stop_reason=finish, usage=usage or Usage(), model=str(request.model))
+
+    async def list_models(self) -> list[dict[str, str]]:
+        """Models of this key that can chat (``generateContent``), with Google's description."""
+        async with make_client(min(self.timeout, 20.0), self._transport) as client:
+            response = await client.get(
+                f"{GEMINI_URL}/models",
+                params={"pageSize": 1000},
+                headers={"x-goog-api-key": self._api_key},
+            )
+            await raise_for_status(response, self.id)
+            data = response.json()
+        out: list[dict[str, str]] = []
+        for row in data.get("models") or []:
+            name = str(row.get("name") or "").removeprefix("models/")
+            methods = row.get("supportedGenerationMethods") or []
+            if not name or "generateContent" not in methods or not chat_model(name):
+                continue
+            text = str(row.get("description") or row.get("displayName") or "")
+            out.append({"id": name, "description": " ".join(text.split())[:200]})
+        return out

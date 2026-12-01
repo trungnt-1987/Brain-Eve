@@ -55,7 +55,7 @@ const JOB = {
   timezone: 'Asia/Ho_Chi_Minh',
   action: 'remind',
   payload: 'Xem Active Backup',
-  engine: null,
+  provider: null,
   enabled: true,
   next_run_at: '2026-11-23T01:00:00Z',
   last_run_at: null,
@@ -304,8 +304,9 @@ describe('AppShell', () => {
       '/settings/tools',
       '/settings/update',
     ]);
-    // Not built yet: greyed, named "Sắp có" for screen readers too.
-    expect(system.getByRole('link', { name: /^Models .*Sắp có$/ })).toHaveClass('set-soon');
+    // Models (M10) is built now: no "Sắp có" left in the list.
+    expect(system.getByRole('link', { name: 'Models' })).not.toHaveClass('set-soon');
+    expect(system.queryByText('Sắp có')).toBeNull();
     expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
     expect(system.getByRole('link', { name: 'Sao lưu' })).toHaveAttribute('aria-current', 'page');
   });

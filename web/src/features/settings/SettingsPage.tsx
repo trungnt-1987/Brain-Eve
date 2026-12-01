@@ -28,6 +28,7 @@ import { Link, Navigate, NavLink, useParams } from 'react-router';
 import type { SessionInfo } from '../../api';
 import { BrainsPage } from '../../brains/BrainsPage';
 import { BackupPage } from '../backup/BackupPage';
+import { ModelsPage } from '../models/ModelsPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
@@ -58,11 +59,10 @@ export const SECTIONS: readonly Section[] = [
   { id: 'about', icon: Info },
 ];
 
-/** The admin screens, under "Hệ thống" (G3). Models is the Engine AI screen (owner's wording
- * rule, 29/11: "Models" for several AIs, "Model" for one); thread M10 builds it. */
+/** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
-  { id: 'models', icon: Cpu, planned: true },
+  { id: 'models', icon: Cpu },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
@@ -188,6 +188,7 @@ function SystemSection({ id }: { id: SystemId }) {
         <p className="muted">{t(`settings.sectionLead.${id}`)}</p>
       </div>
       {id === 'brains' && <BrainsPage />}
+      {id === 'models' && <ModelsPage />}
       {id === 'backup' && <BackupPage />}
       {id === 'tools' && <ToolsPage />}
       {id === 'update' && <UpdatePage />}

@@ -18,15 +18,27 @@ from eve.security.vault import Vault
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
 MAX_SECRET_BYTES = 64 * 1024
 
-#: Secrets whose name starts with one of these are server-wide (AI engines, the Web Push key,
+#: Secrets whose name starts with one of these are server-wide (AI providers, the Web Push key,
 #: web search keys) and live in the core store under the master key (ADR 0012). All other
 #: secrets (bot tokens, webhook secrets, MCP tokens) belong to one Brain and use its key.
-CORE_SECRET_PREFIXES: tuple[str, ...] = ("engine.", "push.", "tool.")
+CORE_SECRET_PREFIXES: tuple[str, ...] = ("models.", "push.", "tool.")
+#: AI keys were named ``engine.*`` until "Engine" became "Models" (29/11/2026). Core migration
+#: ``c0004_models_names`` renames them; a database from before the Brain split still holds
+#: them, and the split moves them to the core store under their new name.
+LEGACY_PROVIDER_PREFIX = "engine."
+PROVIDER_PREFIX = "models."
 
 
 def is_core_secret(name: str) -> bool:
     """Whether ``name`` is a server-wide secret kept in the core store."""
-    return name.startswith(CORE_SECRET_PREFIXES)
+    return name.startswith((*CORE_SECRET_PREFIXES, LEGACY_PROVIDER_PREFIX))
+
+
+def renamed_secret(name: str) -> str:
+    """The name a secret has now: ``engine.x`` became ``models.x``."""
+    if name.startswith(LEGACY_PROVIDER_PREFIX):
+        return PROVIDER_PREFIX + name[len(LEGACY_PROVIDER_PREFIX) :]
+    return name
 
 
 class InvalidSecretError(EveError):
@@ -36,6 +48,10 @@ class InvalidSecretError(EveError):
 
 
 def _check_name(name: str) -> None:
+    if name.startswith(LEGACY_PROVIDER_PREFIX):
+        raise InvalidSecretError(
+            f"secret names engine.* are now models.*: use {renamed_secret(name)}"
+        )
     if not _NAME.fullmatch(name):
         raise InvalidSecretError("secret name must match [a-z0-9][a-z0-9_.-]{0,127}")
 
@@ -64,6 +80,7 @@ class SecretStore:
         self, name: str, value: str, *, description: str | None = None, actor: str | None = None
     ) -> None:
         """Create or replace a secret."""
+        _check_name(name)
         if (core := self._routed(name)) is not None:
             core.set(name, value, description=description, actor=actor)
             return
@@ -85,6 +102,8 @@ class SecretStore:
         self, values: dict[str, str], *, forget: tuple[str, ...] = (), actor: str | None = None
     ) -> None:
         """Set several secrets and remove others in one transaction: all of it or none."""
+        for name in values:
+            _check_name(name)
         routed = {self._routed(name) for name in (*values, *forget)}
         if len(routed) > 1:
             raise InvalidSecretError("server-wide and Brain secrets cannot change together")
@@ -119,7 +138,7 @@ class SecretStore:
             self._audit.record("secret.delete", "success", actor=actor, target=name)
 
     def get(self, name: str) -> str:
-        """Return the plaintext value. Not audited: called on every engine/channel use."""
+        """Return the plaintext value. Not audited: called on every provider/channel use."""
         if (core := self._routed(name)) is not None:
             return core.get(name)
         with self._db.session() as session:

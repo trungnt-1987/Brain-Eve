@@ -915,20 +915,20 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
         };
       }
       case 'system': {
-        const engines = data.engines;
-        const engine = engines?.engines.find((e) => e.id === engines.default);
+        const providers = data.providers;
+        const provider = providers?.providers.find((e) => e.id === providers.default);
         return {
           content: (
             <dl className="ov-sys">
-              <div className={engine && !engine.configured ? 'warn' : ''}>
-                <dt>{t('overview.system.engine')}</dt>
+              <div className={provider && !provider.configured ? 'warn' : ''}>
+                <dt>{t('overview.system.provider')}</dt>
                 <dd>
-                  {state('engines') === 'ready' && engine
-                    ? `${engine.label} · ${engine.default_model}`
-                    : state('engines') === 'failed'
+                  {state('providers') === 'ready' && provider
+                    ? `${provider.label} · ${provider.default_model}`
+                    : state('providers') === 'failed'
                       ? t('overview.loadError')
                       : t('common.loading')}
-                  {engine && !engine.configured && <small>{t('overview.system.engineMissing')}</small>}
+                  {provider && !provider.configured && <small>{t('overview.system.providerMissing')}</small>}
                 </dd>
               </div>
               <div className={data.meta && !data.meta.scheduler_running ? 'warn' : ''}>

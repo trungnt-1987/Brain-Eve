@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Chat REST API (``/api/chat``), engine API (``/api/engines``) and the ``/ws/chat`` socket.
+"""Chat REST API (``/api/chat``), provider API (``/api/models``) and the ``/ws/chat`` socket.
 
 WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
 
 * client -> ``{"type": "hello", "csrf": "<token>"}`` must be the first frame (within 10 s);
-* client -> ``{"type": "send", "text": "...", "conversation_id"?, "engine"?, "model"?}``;
+* client -> ``{"type": "send", "text": "...", "conversation_id"?, "provider"?, "model"?}``;
   ``"tool_mode"?`` (off, readonly, safe, full; default safe); ``"project_id"?`` starts a new
   chat inside a project (EVE-095); ``"replace_from"?`` (id of a question in this chat)
   deletes that question and everything after it first: edit a question (M9 PR4);
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
-  used by engines that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
+  used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
   (M9 PR5, N7);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
@@ -39,9 +39,8 @@ from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import EveError, RateLimitedError
-from eve.engines.base import EFFORT_LEVELS, CancelToken, EngineInfo
-from eve.engines.ollama import OllamaEngine, recommend_hardware
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
+from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -58,8 +57,8 @@ NOTE_PATH_MAX = 512
 # -- models ----------------------------------------------------------------------------------
 
 
-class EngineOut(BaseModel):
-    """An engine in the picker. Keys are never included."""
+class ProviderOut(BaseModel):
+    """A provider in the picker. Keys are never included."""
 
     id: str
     label: str
@@ -71,32 +70,40 @@ class EngineOut(BaseModel):
     note: str | None
     #: Model menu under the chat box, fastest first; always holds the default model.
     models: list[str]
-    #: Whether the Effort slider applies to this engine.
+    #: Whether the Effort slider applies to this provider.
     effort: bool = False
+    #: ``api``, ``plan``, ``local`` or ``gateway`` (EVE-100).
+    kind: str = "api"
+    #: Effort set on the card on the Models page; None: the provider's own (round 14 C3).
+    card_effort: str | None = None
+    #: A local card a chat failed on that has not answered again yet (B2).
+    down: bool = False
 
     @classmethod
-    def of(cls, info: EngineInfo) -> EngineOut:
-        """Build from an :class:`EngineInfo`."""
+    def of(cls, info: ProviderInfo) -> ProviderOut:
+        """Build from an :class:`ProviderInfo`."""
         data = dict(info.__dict__)
         data["models"] = list(info.models) or [info.default_model]
         return cls(**data)
 
 
-class EnginesOut(BaseModel):
-    """All engines plus the default for new chats."""
+class ModelsOut(BaseModel):
+    """All providers, MAIN (``default``) and the order of use of the Models page."""
 
     default: str
-    engines: list[EngineOut]
+    providers: list[ProviderOut]
+    #: Connected cards, MAIN first, then the fallbacks (EVE-100).
+    order: list[str] = Field(default_factory=list)
     #: Whether Eve may call tools in a chat at all (``EVE_CHAT_TOOLS_ENABLED``).
     tools_enabled: bool
 
 
 class ConversationOut(BaseModel):
-    """A conversation."""
+    """A conversation. ``provider`` None: the chat follows the Models page order."""
 
     id: str
     title: str
-    engine: str
+    provider: str | None
     model: str | None
     has_summary: bool
     created_at: datetime
@@ -106,6 +113,8 @@ class ConversationOut(BaseModel):
     archived: bool = False
     #: An answer came in that the owner has not had on screen yet.
     unread: bool = False
+    #: The local card (Ollama) this chat left after it failed there; offered back (B2).
+    left_local: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -119,7 +128,7 @@ class MessageOut(BaseModel):
     id: int
     role: str
     content: str
-    engine: str | None
+    provider: str | None
     model: str | None
     input_tokens: int
     output_tokens: int
@@ -169,79 +178,40 @@ class SearchHitOut(BaseModel):
 class ConversationCreate(BaseModel):
     """New conversation."""
 
-    engine: str | None = Field(default=None, max_length=32)
+    provider: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     title: str = Field(default="", max_length=200)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class ConversationPatch(BaseModel):
-    """Rename, pin, archive, mark read or unread, switch engine/model, or move into a project
+    """Rename, pin, archive, mark read or unread, switch provider/model, or move into a project
     (``project_id``; ``null`` moves the chat out of its project)."""
 
     title: str | None = Field(default=None, max_length=200)
     pinned: bool | None = None
     archived: bool | None = None
     unread: bool | None = None
-    engine: str | None = Field(default=None, max_length=32)
+    provider: str | None = Field(default=None, max_length=32)
     model: str | None = Field(default=None, max_length=128)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
-class RecommendationOut(BaseModel):
-    """Ollama sizing advice."""
-
-    cpu_count: int
-    ram_gb: float | None
-    gpu_vram_gb: float | None
-    tier: str
-    models: list[str]
-    suitable_for: str
-    note: str
-    warnings: list[str]
+# -- providers ---------------------------------------------------------------------------------
 
 
-# -- engines ---------------------------------------------------------------------------------
-
-
-@router.get("/api/engines")
-def list_engines(state: StateDep, _: SessionDep) -> EnginesOut:
-    """Engines and whether each has its key or URL set."""
-    infos = state.chat.registry.available()
-    return EnginesOut(
-        default=state.settings.engine_default,
-        engines=[EngineOut.of(i) for i in infos],
+@router.get("/api/models")
+def list_providers(state: StateDep, _: SessionDep) -> ModelsOut:
+    """Cards and whether each is connected, MAIN and the order of use. Never a key."""
+    registry = state.chat.registry
+    infos = registry.available()
+    order = registry.order()
+    return ModelsOut(
+        default=order[0] if order else state.settings.models_default,
+        providers=[ProviderOut.of(i) for i in infos],
+        order=order,
         tools_enabled=state.settings.chat_tools_enabled,
     )
-
-
-@router.get("/api/engines/ollama/recommendation")
-def ollama_recommendation(
-    _: SessionDep,
-    gpu_vram_gb: Annotated[float | None, Query(ge=0, le=512)] = None,
-    unified_memory: bool = False,
-) -> RecommendationOut:
-    """Which local models fit. Without a GPU size, assumes this machine is CPU-only."""
-    rec = recommend_hardware(gpu_vram_gb=gpu_vram_gb, unified_memory=unified_memory)
-    return RecommendationOut(
-        cpu_count=rec.cpu_count,
-        ram_gb=rec.ram_gb,
-        gpu_vram_gb=rec.gpu_vram_gb,
-        tier=rec.tier.tier,
-        models=list(rec.tier.models),
-        suitable_for=rec.tier.suitable_for,
-        note=rec.tier.note,
-        warnings=list(rec.warnings),
-    )
-
-
-@router.get("/api/engines/ollama/models")
-async def ollama_models(state: StateDep, _: SessionDep) -> list[str]:
-    """Models pulled on the configured Ollama host."""
-    engine = await asyncio.to_thread(state.chat.registry.get, "ollama")
-    if not isinstance(engine, OllamaEngine):
-        raise EveError("the ollama engine is overridden")
-    return await engine.list_models()
 
 
 # -- conversations ---------------------------------------------------------------------------
@@ -277,7 +247,7 @@ def create_conversation(
     """Start an empty conversation."""
     view = state.chat.create(
         info.user_id,
-        engine=body.engine,
+        provider=body.provider,
         model=body.model,
         title=body.title,
         project_id=body.project_id,
@@ -295,7 +265,7 @@ def get_conversation(conversation_id: str, state: StateDep, info: SessionDep) ->
 def patch_conversation(
     conversation_id: str, body: ConversationPatch, state: StateDep, info: SessionDep
 ) -> ConversationOut:
-    """Rename, pin, archive, mark read or unread, change engine/model, or move into or out of
+    """Rename, pin, archive, mark read or unread, change provider/model, or move into or out of
     a project."""
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
@@ -307,7 +277,7 @@ def patch_conversation(
         pinned=body.pinned,
         archived=body.archived,
         unread=body.unread,
-        engine=body.engine,
+        provider=body.provider,
         model=body.model,
         **extra,
     )
@@ -423,7 +393,8 @@ class _Socket:
                 self.info.user_id,
                 str(frame.get("text", "")),
                 conversation_id=_opt_str(frame.get("conversation_id")),
-                engine=_opt_str(frame.get("engine")),
+                # "" unpins the chat: it follows the order of the Models page (D2)
+                provider=_opt_str(frame.get("provider"), allow_empty=True),
                 model=_opt_str(frame.get("model"), allow_empty=True),
                 cancel=cancel,
                 actor=self.info.username,
@@ -585,7 +556,8 @@ async def chat_socket(ws: WebSocket) -> None:
         await ws.close(code=WS_POLICY_VIOLATION)
         return
     socket = _Socket(ws, state, token or "", info)
-    await socket.send({"type": "ready", "default_engine": state.settings.engine_default})
+    main = await asyncio.to_thread(state.chat.registry.main)
+    await socket.send({"type": "ready", "default_provider": main or state.settings.models_default})
     try:
         while True:
             raw = await ws.receive_text()

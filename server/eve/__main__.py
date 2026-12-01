@@ -256,9 +256,9 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
 
 
 def cmd_secret(args: argparse.Namespace) -> int:
-    """Manage encrypted secrets such as engine API keys. Values are typed, never echoed.
+    """Manage encrypted secrets such as provider API keys. Values are typed, never echoed.
 
-    Server-wide secrets (engine keys, push, web search) go to the core store; the others to
+    Server-wide secrets (provider keys, push, web search) go to the core store; the others to
     the Brain given with ``--brain`` (else the default Brain).
     """
     with _brain(args.brain) as state:
@@ -474,7 +474,7 @@ def build_parser() -> argparse.ArgumentParser:
     owner.add_argument("username", nargs="?")
     owner.set_defaults(func=cmd_owner)
 
-    secret = sub.add_parser("secret", help="encrypted secrets (engine API keys, tokens)")
+    secret = sub.add_parser("secret", help="encrypted secrets (provider API keys, tokens)")
     secret.add_argument("action", choices=["list", "set", "delete"])
     secret.add_argument("name", nargs="?")
     secret.add_argument("--brain", metavar="ID", help="Brain for Brain secrets (default Brain)")

@@ -175,9 +175,17 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=120, ge=10)
     login_rate_limit_per_minute: int = Field(default=10, ge=3)
 
-    # Engines (EVE-017..021). API keys live in the secret store, not here.
-    engine_default: str = Field(default="anthropic", description="Engine used for new chats.")
-    engine_timeout_seconds: float = Field(default=300.0, ge=10, le=3600)
+    # Models (EVE-017..021, EVE-100). Each card is a provider; API keys live in the secret
+    # store, not here. The names before 29/11/2026 (EVE_ENGINE_*) are no longer read.
+    models_default: str = Field(
+        default="anthropic",
+        description="Provider used for new chats.",
+    )
+    models_timeout_seconds: float = Field(
+        default=300.0,
+        ge=10,
+        le=3600,
+    )
     anthropic_model: str = "claude-opus-5-5"
     anthropic_fallbacks: bool = Field(
         default=True, description="Server-side refusal fallback for models that support it."
@@ -192,7 +200,7 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:4b"
     ollama_context_tokens: int = Field(default=8192, ge=2048, le=262144)
     # Models offered by the level menu under the chat box (M9 PR4), fastest first. The
-    # engine's default model is added when missing. Comma-separated in the environment.
+    # provider's default model is added when missing. Comma-separated in the environment.
     anthropic_models: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
     )
@@ -335,16 +343,16 @@ class Settings(BaseSettings):
                 if not isinstance(item, str) or not _MODEL_ID.fullmatch(item):
                     raise ValueError(f"invalid model id {item!r}")
             if len(items) > 8:
-                raise ValueError("at most 8 models per engine")
+                raise ValueError("at most 8 models per provider")
         return items
 
     # Self-learning and improvement (M6, EVE-042..045)
     learning_enabled: bool = Field(
         default=True, description="Level 1: extract memories from idle conversations."
     )
-    learning_engine: str | None = Field(
+    learning_provider: str | None = Field(
         default=None,
-        description="Engine for extraction. Unset = the conversation's own engine, so chat "
+        description="Provider for extraction. Unset = the conversation's own provider, so chat "
         "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
     )
     learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
@@ -571,6 +579,21 @@ class Settings(BaseSettings):
     def resolved_rclone_config(self) -> Path:
         """rclone config next to the master key: secret, never inside a backup."""
         return self.rclone_config or self.resolved_master_key_file.parent / "rclone.conf"
+
+
+#: Environment names from before "Engine" became "Models" (29/11/2026). They are not read any
+#: more (Trung, table (a) C2); the server only logs which ones to rename in ``.env``.
+LEGACY_ENV_NAMES: dict[str, str] = {
+    "EVE_ENGINE_DEFAULT": "EVE_MODELS_DEFAULT",
+    "EVE_ENGINE_TIMEOUT_SECONDS": "EVE_MODELS_TIMEOUT_SECONDS",
+    "EVE_LEARNING_ENGINE": "EVE_LEARNING_PROVIDER",
+}
+
+
+def legacy_env_in_use(environ: dict[str, str]) -> list[tuple[str, str]]:
+    """(old, new) for each old environment name that is set, so the owner can rename it."""
+    upper = {k.upper() for k in environ}
+    return [(old, new) for old, new in LEGACY_ENV_NAMES.items() if old in upper]
 
 
 @lru_cache(maxsize=1)

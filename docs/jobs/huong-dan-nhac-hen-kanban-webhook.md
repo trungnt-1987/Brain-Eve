@@ -25,9 +25,9 @@ mục chưa đọc).
 | `0 9 1 * *` | 9:00 ngày 1 hằng tháng |
 | `*/30 8-17 * * 1-5` | Mỗi 30 phút trong giờ hành chính |
 
-- Hành động **Hỏi AI**: Eve gửi nội dung tới engine mặc định (hoặc engine chọn qua API) và đưa
+- Hành động **Hỏi AI**: Eve gửi nội dung tới Model mặc định (hoặc nhà cung cấp chọn qua API) và đưa
   câu trả lời vào Hộp thư. Chế độ này không có công cụ, chỉ trả lời văn bản. Mỗi lần chạy tốn
-  token theo engine.
+  token theo Model.
 - Máy chủ tắt khi đến giờ: nhắc một lần được bù nếu Eve chạy lại trong 24 giờ; job lặp được bù
   một lần nếu trễ dưới 1 giờ.
 

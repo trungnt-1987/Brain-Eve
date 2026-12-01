@@ -82,7 +82,7 @@ let csrfToken: string | null = null;
 // request() adds it, so callers keep writing "/api/chat/...".
 
 /** API groups that belong to the whole server, never to one Brain (same list as the server). */
-const CORE_API = ['/api/auth', '/api/brains', '/api/engines', '/api/push', '/api/health', '/api/system', '/api/backup'];
+const CORE_API = ['/api/auth', '/api/brains', '/api/models', '/api/push', '/api/health', '/api/system', '/api/backup'];
 const BRAIN_ID = /^[a-z0-9]{8}$/;
 let brainId: string | null = null;
 
@@ -308,9 +308,9 @@ export async function logout(): Promise<void> {
   }
 }
 
-// ---- Engines and chat (M2) ------------------------------------------------------------
+// ---- Providers and chat (M2) ------------------------------------------------------------
 
-export interface EngineInfo {
+export interface ProviderInfo {
   id: string;
   label: string;
   default_model: string;
@@ -321,21 +321,40 @@ export interface EngineInfo {
   note: string | null;
   /** Models for the model menu, fastest first (M9 PR4); always holds the default. */
   models?: string[];
-  /** Whether the engine takes a thinking level from the Effort slider (M9 PR4). */
+  /** Whether the provider takes a thinking level from the Effort slider (M9 PR4). */
   effort?: boolean;
+  /** ``api``, ``plan``, ``local`` or ``gateway``, as on the Models page (EVE-100). */
+  kind?: string;
+  /** Effort set on the card on the Models page; null: the provider's own (round 14 C3). */
+  card_effort?: string | null;
+  /** A local card that did not answer; Eve tries it again until it does (table (a) B2). */
+  down?: boolean;
 }
 
-export interface EngineList {
+export interface ProviderList {
+  /** MAIN: the first card of the order of use. */
   default: string;
-  engines: EngineInfo[];
+  providers: ProviderInfo[];
+  /** Connected cards, MAIN first, then the fallbacks (EVE-100). */
+  order?: string[];
   /** Whether Eve may call tools in a chat at all (server switch, off since 26/11). */
   tools_enabled?: boolean;
+}
+
+/** Why another card answered (EVE-100): the chat's card is out of quota, resting, not
+ * connected, or its key failed. */
+export interface Reroute {
+  from: string;
+  to: string;
+  model: string | null;
+  reason: string;
 }
 
 export interface Conversation {
   id: string;
   title: string;
-  engine: string;
+  /** The chat's own card; null: the chat follows the order of the Models page. */
+  provider: string | null;
   model: string | null;
   has_summary: boolean;
   /** The project the chat belongs to (EVE-095), or null. */
@@ -346,6 +365,9 @@ export interface Conversation {
   archived?: boolean;
   /** An answer came in that the owner has not had on screen yet (M9 PR4). */
   unread?: boolean;
+  /** The local card the chat left after it failed: the way back is offered once it answers
+   * again (table (a) B2). */
+  left_local?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -363,7 +385,7 @@ export interface ChatMessage {
   id: number;
   role: 'user' | 'assistant';
   content: string;
-  engine: string | null;
+  provider: string | null;
   model: string | null;
   input_tokens: number;
   output_tokens: number;
@@ -373,12 +395,16 @@ export interface ChatMessage {
   meta?: {
     sources?: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
-    /** Failed answers: the error code, e.g. "engine_unavailable". */
+    /** Failed answers: the error code, e.g. "provider_unavailable". */
     error?: string;
     /** Second Brain notes the answer was given (M9 PR4). */
     context?: ContextNote[];
     /** Tools the answer used: names and outcomes only (M9 PR4). */
     tools?: { name: string; status: string }[];
+    /** Another card answered than the chat's first one, and why (EVE-100). */
+    reroute?: Reroute[];
+    /** Failed answers on a local card: that card, so the chat asks to go to the cloud (B2). */
+    local?: string;
   } | null;
   created_at: string;
 }
@@ -393,8 +419,8 @@ export interface SearchHit {
   project_id?: string | null;
 }
 
-export function listEngines(): Promise<EngineList> {
-  return request<EngineList>('GET', '/api/engines');
+export function listProviders(): Promise<ProviderList> {
+  return request<ProviderList>('GET', '/api/models');
 }
 
 /**
@@ -434,7 +460,8 @@ export function updateConversation(
   conversationId: string,
   patch: {
     title?: string;
-    engine?: string;
+    /** '' unpins the chat: it follows the order of the Models page again. */
+    provider?: string;
     model?: string;
     pinned?: boolean;
     archived?: boolean;

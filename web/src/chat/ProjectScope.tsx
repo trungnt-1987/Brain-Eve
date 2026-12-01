@@ -4,7 +4,7 @@
 // show every chat, the chats outside projects, or one project's chats; create a project in
 // place; open the chosen project's page for its instructions, documents and settings.
 //
-// The menu is a native <select> under a custom face, like the engine menu under the chat box.
+// The menu is a native <select> under a custom face, like the provider menu under the chat box.
 import { ChevronDown, CircleDashed, ExternalLink, FolderPlus, Layers } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';

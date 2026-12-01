@@ -26,7 +26,7 @@ from eve.learning.service import (
 )
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 from tests.test_learning import _answer, _chat, _learner, _memory, _user_ids
 
 
@@ -221,7 +221,7 @@ def test_preview_api(client: TestClient, owner_secret: str, state: AppState) -> 
     first, second = _user_ids(state, owner, cid)
     state.chat.registry.override(
         "fake",
-        lambda: FakeEngine(
+        lambda: FakeProvider(
             chunks=[
                 _answer(
                     _memory("Lab", "Lab của anh chạy Proxmox 9.", [first], category="profile"),

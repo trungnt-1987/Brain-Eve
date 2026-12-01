@@ -30,7 +30,7 @@ from eve.jobs.service import (
 )
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 
 @pytest.fixture
@@ -89,7 +89,9 @@ def test_webhook_card_reminder_is_untrusted_in_inbox_and_channels(state: AppStat
 
 
 def test_eve_answer_on_a_webhook_card_is_untrusted(state: AppState) -> None:
-    state.chat.registry.override(state.settings.engine_default, lambda: FakeEngine(chunks=("ok",)))
+    state.chat.registry.override(
+        state.settings.models_default, lambda: FakeProvider(chunks=("ok",))
+    )
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     card = kanban.create("Issue từ GitHub", source="webhook")
     tasks.delegate(card.id, at_due=False, actor="trung")
@@ -224,7 +226,7 @@ def test_stop_that_arrives_while_the_run_starts(
     state: AppState, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state.chat.registry.override(
-        state.settings.engine_default, lambda: FakeEngine(chunks=("a",) * 20, delay=0.05)
+        state.settings.models_default, lambda: FakeProvider(chunks=("a",) * 20, delay=0.05)
     )
     tasks, kanban, jobs = state.jobs.tasks, state.jobs.kanban, state.jobs.jobs
     card = kanban.create("Bấm Chuyển cho tôi ngay")
@@ -234,7 +236,7 @@ def test_stop_that_arrives_while_the_run_starts(
 
     def open_then_take_back(*args: Any) -> int:
         run_id = opened(*args)
-        tasks.undelegate(card.id)  # the engine call does not exist yet
+        tasks.undelegate(card.id)  # the provider call does not exist yet
         return run_id
 
     monkeypatch.setattr(jobs, "_open_run", open_then_take_back)
@@ -252,7 +254,7 @@ def test_take_back_when_the_run_just_ended(
     state: AppState, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tasks, kanban, jobs = state.jobs.tasks, state.jobs.kanban, state.jobs.jobs
-    state.chat.registry.override(state.settings.engine_default, lambda: FakeEngine(chunks=("a",)))
+    state.chat.registry.override(state.settings.models_default, lambda: FakeProvider(chunks=("a",)))
     card = kanban.create("Vừa xong")
     tasks.delegate(card.id, at_due=False, actor="trung")
     [job] = jobs.for_card(card.id)

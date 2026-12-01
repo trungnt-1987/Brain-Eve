@@ -281,6 +281,8 @@
 .cx-msg-error .md,
 .cx-msg-error .cx-user-text { opacity: 0.85; }
 .cx-msg .msg-reason { margin: 0; color: var(--err); font-size: 0.88rem; }
+/* "Đang dùng X vì Y hết lượt": a quiet line above the answer (EVE-100). */
+.cx-msg .msg-reroute { margin: 0 0 4px; color: var(--muted); font-size: 0.82rem; font-style: italic; }
 .cx-msg .muted { font-size: 0.78rem; }
 
 .cx-used {
@@ -340,6 +342,27 @@
 
 .cx-error { margin: 0 20px 8px; }
 
+/* Table (a) B2: a local Model did not answer; the chat asks before going to the cloud, and
+   offers the way back once that Model answers again. */
+.cx-local h3 { display: flex; align-items: flex-start; gap: 6px; }
+.cx-local h3 svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--warn); }
+.cx-local-pick { display: grid; gap: 8px; }
+.cx-local-pick fieldset { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.cx-local-pick legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; }
+.cx-local-card { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.cx-local-card.is-current { border-color: var(--brand); background: var(--brand-soft); }
+.cx-local-card > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.cx-local-card small { flex-basis: 100%; color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.cx-local-card .cx-mmain { padding: 0 6px; border: 1px solid var(--brand); border-radius: 999px; color: var(--brand-strong); font-size: 0.65rem; letter-spacing: 0.02em; }
+.cx-local-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9rem; }
+.cx-local-model select { min-width: 0; max-width: 100%; min-height: 34px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.cx-local-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--ok); border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ink); }
+.cx-local-back > svg { flex: none; width: 18px; height: 18px; color: var(--ok); }
+.cx-local-back > span { flex: 1 1 12rem; min-width: 0; }
+.cx-local-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-local-actions .cx-primary,
+.cx-local-actions .cx-ghost { min-height: 30px; padding: 4px 10px; font-size: 0.88rem; }
+
 /* Chat box: the text and the send button inside one frame; under it, bottom right, the engine,
    the model level and the context ring (feedback 26/11). */
 .cx-composer { margin: 0 16px 10px; display: grid; gap: 6px; }
@@ -382,6 +405,13 @@
 .cx-mprov > span { display: inline-flex; align-items: center; gap: 6px; }
 .cx-mprov svg { width: 14px; height: 14px; flex: none; }
 .cx-mprov .cx-mdefault { color: var(--ok); }
+/* EVE-100: "Theo thứ tự Models" heads the list; MAIN is marked on its provider. */
+.cx-mprov .cx-mmain { padding: 0 6px; border: 1px solid var(--brand); border-radius: 999px; color: var(--brand-strong); font-size: 0.65rem; letter-spacing: 0.02em; }
+.cx-morder { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.cx-morder > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.cx-morder small { color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.cx-eown { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 0.78rem; }
+.cx-ereset { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--brand-strong); font: inherit; font-size: 0.75rem; cursor: pointer; }
 .cx-mitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; }
 .cx-mitem:hover { background: var(--surface-2); }
 .cx-mitem.is-current { background: var(--brand-soft); color: var(--brand); }

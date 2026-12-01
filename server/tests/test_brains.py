@@ -153,12 +153,12 @@ def test_each_brain_keeps_its_own_data(api: TestClient, state: AppState) -> None
     assert (b.paths.vault_dir / "ke-hoach.md").exists()
     assert not (state.paths.vault_dir / "ke-hoach.md").exists()
 
-    # Brain secrets stay in their Brain; server-wide ones (engine.) are shared.
+    # Brain secrets stay in their Brain; server-wide ones (provider.) are shared.
     b.secrets.set("channel.telegram.bot_token", TOKEN_B)
     assert "channel.telegram.bot_token" not in state.secrets.names()
-    b.secrets.set("engine.anthropic.api_key", "sk-shared")
-    assert state.secrets.get("engine.anthropic.api_key") == "sk-shared"
-    assert state.core.secrets.get("engine.anthropic.api_key") == "sk-shared"
+    b.secrets.set("models.anthropic.api_key", "sk-shared")
+    assert state.secrets.get("models.anthropic.api_key") == "sk-shared"
+    assert state.core.secrets.get("models.anthropic.api_key") == "sk-shared"
     # Each Brain has its own key: A cannot read what B encrypted.
     assert b.paths.key_file != state.paths.key_file
     with pytest.raises(VaultError):

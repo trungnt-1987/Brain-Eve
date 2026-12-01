@@ -17,7 +17,7 @@
 | Tự học, đề xuất cải tiến | [tu-hoc.md](tu-hoc.md) |
 | Trình cập nhật trên máy chủ, trang Hệ thống > Cập nhật | [trinh-cap-nhat.md](trinh-cap-nhat.md) |
 | Ký tag phát hành bằng khoá SSH (để dùng nút "Cập nhật ngay") | [ky-tag-phat-hanh.md](ky-tag-phat-hanh.md) |
-| Engines (Claude, OpenAI, Gemini, Ollama) | [engines/huong-dan-engines.md](../engines/huong-dan-engines.md) |
+| Models (Claude, OpenAI, Gemini, Ollama) | [models/huong-dan-models.md](../models/huong-dan-models.md) |
 | Công cụ, plugin, máy chủ MCP | [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
 | Nhắc hẹn, Kanban, Hộp thư, webhook | [jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) |
 | Kênh Telegram, Zalo, Messenger | [channels/huong-dan-kenh.md](../channels/huong-dan-kenh.md), [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md) |
@@ -68,10 +68,10 @@
 > lưu mới.
 
 ```bash
-docker compose run --rm eve-server eve keys rotate                # khoá chính (lõi: tài khoản, khoá engine AI)
+docker compose run --rm eve-server eve keys rotate                # khoá chính (lõi: tài khoản, khoá Models)
 docker compose run --rm eve-server eve keys rotate --brain <ID>   # khoá của một Brain; --all: mọi khoá
 docker compose run --rm eve-server eve secret list          # chỉ in tên, không in giá trị
-docker compose run --rm eve-server eve secret set engine.anthropic.api_key   # nhập ẩn
+docker compose run --rm eve-server eve secret set models.anthropic.api_key   # nhập ẩn
 ```
 
 ### 4.3. Kênh nhắn tin

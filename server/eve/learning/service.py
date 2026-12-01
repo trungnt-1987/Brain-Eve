@@ -3,7 +3,7 @@
 """Level 1 self-learning service and the learned-memory lifecycle (EVE-042, EVE-045).
 
 Flow: a conversation that has been idle for ``learning_idle_minutes`` and holds at least
-``learning_min_user_messages`` new owner messages is sent to the extraction engine once.
+``learning_min_user_messages`` new owner messages is sent to the extraction provider once.
 Accepted memories become notes under ``memory/learned/``, one git commit each, so the owner
 can edit, delete or undo every one of them (LRN-02). Nothing is written when the vault is
 not a git repository (LRN-01).
@@ -32,13 +32,15 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.engines.base import EngineRequest, Message, Role
-from eve.engines.registry import EngineRegistry
 from eve.learning import extract
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate
 from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
+from eve.providers import catalog
+from eve.providers.base import Message, ProviderRequest, Role
+from eve.providers.registry import ProviderRegistry
+from eve.providers.routing import Step
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.learning")
@@ -99,6 +101,12 @@ def _status_of(written: list[str], proposed: list[str], error: str | None) -> st
     if error:
         return "partial"
     return "ok" if (written or proposed) else "empty"
+
+
+def _local(provider: str | None) -> bool:
+    """Whether ``provider`` is a card that runs on the owner's own machine (Ollama)."""
+    spec = catalog.card(provider) if provider else None
+    return spec is not None and spec.kind == catalog.LOCAL
 
 
 class LearningDisabledError(EveError):
@@ -164,7 +172,7 @@ class PreviewResult:
 class _Preview:
     conversation_id: str
     run_id: int
-    engine: str | None
+    provider: str | None
     actor: str
     candidates: list[Candidate]
     rejected: dict[str, int]
@@ -220,7 +228,7 @@ class RunView:
     conversation_id: str
     through_message_id: int
     status: str
-    engine: str | None
+    provider: str | None
     candidates: int
     written: int
     error: str | None
@@ -237,7 +245,7 @@ class LearningService:
         self,
         db: Database,
         brain: BrainStore,
-        registry: EngineRegistry,
+        registry: ProviderRegistry,
         evidence: EvidenceStore,
         audit: AuditLog,
         settings: Settings,
@@ -358,7 +366,7 @@ class LearningService:
             "paused": prefs.paused,
             "level": 1,
             "vault_is_git": self.brain.is_git(),
-            "engine": self._settings.learning_engine,
+            "provider": self._settings.learning_provider,
             "idle_minutes": prefs.idle_minutes,
             "min_confidence": prefs.min_confidence,
             "max_per_run": prefs.max_per_run,
@@ -448,7 +456,7 @@ class LearningService:
     async def sweep(self, *, now: datetime | None = None) -> list[RunResult]:
         """Process every pending conversation once.
 
-        One conversation failing (deleted meanwhile, engine down, vault error) is recorded
+        One conversation failing (deleted meanwhile, provider down, vault error) is recorded
         and the sweep carries on with the rest.
         """
         if not self._settings.learning_enabled:
@@ -577,7 +585,7 @@ class LearningService:
             session.expunge(conv)
             return conv, mark, messages
 
-    def _start_run(self, conversation_id: str, through: int, engine: str | None) -> int | None:
+    def _start_run(self, conversation_id: str, through: int, provider: str | None) -> int | None:
         """Claim the conversation in the database; ``None`` if another process holds it.
 
         A list of suggestions lives only in this process's memory, so a ``review`` row with
@@ -615,7 +623,7 @@ class LearningService:
                 conversation_id=conversation_id,
                 through_message_id=through,
                 status="running",
-                engine=engine,
+                provider=provider,
             )
             session.add(run)
             session.flush()
@@ -850,12 +858,14 @@ class LearningService:
         # past them; anything cut by the size limit is read on the next run.
         sources = {m.id: m.content for m in kept if m.role == "user"}
         through = max(m.id for m in kept)
-        engine_id = self._settings.learning_engine or conv.engine
-        run_id = await asyncio.to_thread(self._start_run, conversation_id, through, engine_id)
+        provider_id = self._settings.learning_provider or conv.provider
+        if conv.provider and _local(conv.provider) and not _local(provider_id):
+            provider_id = conv.provider  # kept on the owner's machine (see _learning_steps)
+        run_id = await asyncio.to_thread(self._start_run, conversation_id, through, provider_id)
         if run_id is None:
             return RunResult(conversation_id, "busy")
         if not sources:
-            # Only assistant text fit this time: nothing can be cited, skip the engine call.
+            # Only assistant text fit this time: nothing can be cited, skip the provider call.
             await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
             return RunResult(conversation_id, "empty")
         try:
@@ -866,6 +876,41 @@ class LearningService:
             # Unexpected error or shutdown (CancelledError): never leave the row "running".
             self._abort_run(run_id)
             raise
+
+    def _learning_steps(self, conv: Conversation) -> list[Step]:
+        """Where a chat is learned from: ``EVE_LEARNING_PROVIDER``, else the card that
+        answered the chat last (its pin, else MAIN). Only that card's accounts are tried: the
+        transcript never goes to another provider (risk R52). On Automatic it runs the light
+        pick of that card."""
+        own = conv.provider or self._last_card(conv)
+        provider_id = self._settings.learning_provider or own
+        if own and provider_id != own and _local(own) and not _local(provider_id):
+            # A chat kept on the owner's machine is learned there too: EVE_LEARNING_PROVIDER
+            # never sends it to the cloud (Trung, table (a) B2; risk R52).
+            provider_id = own
+        provider_id = provider_id or self.registry.main()
+        if not provider_id:
+            return []
+        model = conv.model if provider_id == conv.provider else None
+        if model is None and provider_id != self._settings.learning_provider:
+            doc = self.registry.models.doc()
+            picks = doc.picks.get(provider_id)
+            if doc.background.auto and picks is not None and picks.light:
+                model = picks.light
+        return self.registry.single(provider_id, model=model, effort="off")
+
+    def _last_card(self, conv: Conversation) -> str | None:
+        with self._db.session() as session:
+            return session.scalar(
+                select(ChatMessage.provider)
+                .where(
+                    ChatMessage.conversation_id == conv.id,
+                    ChatMessage.role == "assistant",
+                    ChatMessage.provider.is_not(None),
+                )
+                .order_by(ChatMessage.id.desc())
+                .limit(1)
+            )
 
     async def _run(
         self,
@@ -878,19 +923,19 @@ class LearningService:
         *,
         preview: bool = False,
     ) -> RunResult | PreviewResult:
-        engine_id = self._settings.learning_engine or conv.engine
         prefs = await asyncio.to_thread(self.prefs)
         try:
-            engine = await asyncio.to_thread(self.registry.get, engine_id)
+            steps = await asyncio.to_thread(self._learning_steps, conv)
             system, user = extract.build_prompt(transcript, prefs.max_per_run)
-            completion = await engine.complete(
-                EngineRequest(
+            completion, used = await self.registry.complete(
+                ProviderRequest(
                     messages=[Message(Role.USER, user)],
                     system=system,
-                    model=conv.model if engine_id == conv.engine else None,
                     max_tokens=extract.EXTRACT_MAX_TOKENS,
-                )
+                ),
+                steps,
             )
+            provider_id = used.provider
         except EveError as exc:
             await asyncio.to_thread(self._finish_run, run_id, "error", 0, 0, exc.code)
             logger.warning(
@@ -920,7 +965,7 @@ class LearningService:
                 self._hold,
                 conversation_id,
                 run_id,
-                engine_id,
+                provider_id,
                 actor,
                 accepted,
                 rejected,
@@ -940,7 +985,7 @@ class LearningService:
                 "written": written,
                 "proposed": proposed,
                 "rejected": rejected,
-                "engine": engine_id,
+                "provider": provider_id,
                 "error": error,
             },
         )
@@ -960,7 +1005,7 @@ class LearningService:
         self,
         conv_id: str,
         run_id: int,
-        engine_id: str | None,
+        provider_id: str | None,
         actor: str,
         accepted: list[Candidate],
         rejected: dict[str, int],
@@ -993,7 +1038,7 @@ class LearningService:
                 actor=actor,
                 target=conv_id,
                 details={"written": [], "proposed": [], "rejected": rejected,
-                         "engine": engine_id, "error": None, "preview": True,
+                         "provider": provider_id, "error": None, "preview": True,
                          "run": run_id},
             )  # fmt: skip
             return PreviewResult(conv_id, "empty", rejected=rejected)
@@ -1009,7 +1054,7 @@ class LearningService:
             if not getattr(claimed, "rowcount", 0):
                 return PreviewResult(conv_id, "error", rejected=rejected, error="interrupted")
         preview_id = secrets.token_urlsafe(16)
-        held = _Preview(conv_id, run_id, engine_id, actor, shown, rejected, created, total)
+        held = _Preview(conv_id, run_id, provider_id, actor, shown, rejected, created, total)
         dropped: list[_Preview] = []
         with self._previews_lock:
             self._previews[preview_id] = held
@@ -1026,7 +1071,7 @@ class LearningService:
             details={
                 "shown": len(shown),
                 "rejected": rejected,
-                "engine": engine_id,
+                "provider": provider_id,
                 "run": run_id,
             },
         )
@@ -1162,7 +1207,7 @@ class LearningService:
                 "written": written,
                 "proposed": proposed,
                 "rejected": rejected,
-                "engine": held.engine,
+                "provider": held.provider,
                 "error": error,
                 "chosen": len(picked),
                 "preview": True,
@@ -1195,7 +1240,7 @@ class LearningService:
                     r.conversation_id,
                     r.through_message_id,
                     r.status,
-                    r.engine,
+                    r.provider,
                     r.candidates,
                     r.written,
                     r.error,

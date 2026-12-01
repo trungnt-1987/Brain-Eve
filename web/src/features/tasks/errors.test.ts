@@ -40,10 +40,10 @@ describe('jobErrorMessage', () => {
     );
   });
 
-  it('maps cron and engine errors', async () => {
+  it('maps cron and provider errors', async () => {
     await i18n.changeLanguage('vi');
     expect(jobErrorMessage(apiError('invalid_cron'), t)).toMatch(/^Biểu thức cron không hợp lệ/);
-    expect(jobErrorMessage(apiError('unknown_engine'), t)).toBe('Engine AI đã chọn không có sẵn trên máy chủ.');
+    expect(jobErrorMessage(apiError('unknown_provider'), t)).toBe('Model đã chọn không có sẵn trên máy chủ.');
   });
 
   it('falls back to the server message for codes it does not know', () => {

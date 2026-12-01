@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 
 from eve.core.errors import NotFoundError
-from eve.engines.base import ToolCall
 from eve.mcp.types import Mode, ToolContext
 from eve.plugins.manager import PluginError, PluginManager
+from eve.providers.base import ToolCall
 from eve.state import AppState
 
 MANIFEST = """\

@@ -33,7 +33,7 @@ export interface Job {
   timezone: string;
   action: 'remind' | 'prompt';
   payload: string;
-  engine: string | null;
+  provider: string | null;
   enabled: boolean;
   next_run_at: string | null;
   last_run_at: string | null;
@@ -86,7 +86,7 @@ export interface JobInput {
   schedule: ScheduleInput;
   action: 'remind' | 'prompt';
   payload: string;
-  engine?: string | null;
+  provider?: string | null;
   project_id?: string | null;
 }
 

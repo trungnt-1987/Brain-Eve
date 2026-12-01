@@ -9,7 +9,7 @@ export interface LearningStatus {
   paused: boolean;
   level: number;
   vault_is_git: boolean;
-  engine: string | null;
+  provider: string | null;
   idle_minutes: number;
   min_confidence: number;
   max_per_run: number;
@@ -67,7 +67,7 @@ export interface Run {
   conversation_id: string;
   through_message_id: number;
   status: string;
-  engine: string | null;
+  provider: string | null;
   candidates: number;
   written: number;
   error: string | null;

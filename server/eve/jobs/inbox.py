@@ -4,7 +4,7 @@
 
 New items are announced to listeners (live web stream, Web Push). Text that arrived from
 outside Eve (webhooks) is stored with ``untrusted=True`` so that later features, such as
-handing an item to an engine, can treat it as data and never as instructions.
+handing an item to a provider, can treat it as data and never as instructions.
 """
 
 from __future__ import annotations

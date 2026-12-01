@@ -47,10 +47,10 @@ beforeEach(async () => {
         channel('zalo_bot', 'Zalo Bot', { poll_failures: 5 }),
         channel('messenger', 'Messenger', { enabled: false }),
       ]),
-    'GET /api/engines': () =>
+    'GET /api/models': () =>
       jsonResponse(200, {
         default: 'anthropic',
-        engines: [
+        providers: [
           {
             id: 'anthropic',
             label: 'Anthropic',

@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
@@ -34,8 +34,7 @@ from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
-from eve.engines.registry import EngineRegistry
-from eve.jobs.inbox import InboxKind
+from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
 from eve.learning.evidence import EvidenceStore
@@ -44,6 +43,9 @@ from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
+from eve.providers import catalog
+from eve.providers.registry import ProviderRegistry
+from eve.providers.service import ModelsService
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -69,6 +71,8 @@ class CoreState:
     chat_limiter: RateLimiter
     push: PushService
     registry: BrainRegistry
+    #: The Models page (EVE-100): cards, accounts, order of use. Shared by every Brain.
+    models: ModelsService
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
     #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
@@ -78,6 +82,10 @@ class CoreState:
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
+        # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
+        self.models.on_local_back = self._local_back
+        # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
+        self.models.on_token_soon = self._token_soon
         self.backup = BackupScreen(
             self.settings,
             self.audit,
@@ -86,6 +94,27 @@ class CoreState:
         self.updates = UpdateService(
             self.settings.updater_state_dir, self.settings.updater_requests_dir
         )
+
+    def _token_soon(self, provider: str, account: str, ends: date) -> None:
+        spec = catalog.card(provider)
+        label = spec.label if spec else provider
+        day = ends.strftime("%d/%m/%Y")
+        self.brains.default().jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"Token {label} sắp hết hạn",
+            f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
+            f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
+            f"{label} không bị dừng.",
+            level=Level.WARNING,
+            source_ref=f"models:{provider}",
+        )
+
+    def _local_back(self, provider: str) -> None:
+        for state in self.brains.all():
+            try:
+                state.local_back(provider)
+            except EveError:
+                logger.warning("local model back: a Brain could not be told", exc_info=True)
 
     def announce_update(self) -> bool:
         """Tell the owner once about each new release: a notice on the bell of the default
@@ -192,6 +221,7 @@ class CoreState:
                 allowed_hosts=settings.push_allowed_hosts,
             ),
             registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
+            models=ModelsService(settings, secrets, db=db, audit=audit),
         )
 
 
@@ -219,7 +249,7 @@ class AppState:
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
-        self.jobs.bind_engines(self.chat.registry)
+        self.jobs.bind_providers(self.chat.registry)
         self.learning.proposer = self.improvements.propose_learned
         # Projects (EVE-095): chats load project context; facts about the owner become
         # proposals (round 5 W2); purged projects drop their scheduler triggers.
@@ -241,7 +271,7 @@ class AppState:
         self.learning.notify_digest = self._learning_digest
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
-        self.projects.engine_check = self.chat.check_engine
+        self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
         self.channels.peers = self._channel_peers
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
@@ -257,6 +287,23 @@ class AppState:
             "Eve có đề xuất mới chờ anh duyệt",
             proposal.title,
             source_ref=f"proposal:{proposal.id}",
+        )
+
+    def local_back(self, provider: str) -> None:
+        """A local card that failed answers again (Trung, table (a) B2): if chats of this
+        Brain moved to the cloud when it failed, one notice leads to the newest of them, where
+        a button takes it back."""
+        count, newest = self.chat.left_local(provider)
+        if not count or newest is None:
+            return
+        spec = catalog.card(provider)
+        label = (spec.label if spec else provider).split(" (")[0]
+        self.jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"{label} đã kết nối lại",
+            f"{count} cuộc trò chuyện đã chuyển sang Model trên đám mây khi {label} lỗi. "
+            f'Mở cuộc trò chuyện và bấm "Chuyển về {label}" để dùng lại {label}.',
+            source_ref=f"chat:{newest}",
         )
 
     def _learning_digest(self, title: str, body: str) -> None:
@@ -317,7 +364,9 @@ class AppState:
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
         runtime = ContextRuntime(brain_context, evidence)
-        registry = EngineRegistry(settings, secrets, workspace=paths.workspace)
+        registry = ProviderRegistry(
+            settings, secrets, workspace=paths.workspace, models=core.models
+        )
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )

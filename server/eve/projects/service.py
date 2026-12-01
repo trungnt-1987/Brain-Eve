@@ -51,6 +51,7 @@ from eve.learning.safety import screen
 from eve.projects import knowledge
 from eve.projects.extract import ExtractError, check_magic, file_type, run_extraction
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
+from eve.providers.base import EFFORT_LEVELS
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.projects")
@@ -145,9 +146,11 @@ class ProjectView:
     archived: bool
     deleted_at: datetime | None
     purge_at: datetime | None
-    engine: str | None
+    provider: str | None
     model: str | None
     tool_mode: str | None
+    #: Effort of the project's own card (EVE-100); None runs the card's own.
+    effort: str | None
     memory_only: bool
     source_kind: str
     source_access: str
@@ -215,7 +218,7 @@ class ProjectContext:
     include_brain_memory: bool
     sources: list[dict[str, Any]] = field(default_factory=list)
     read_files: bool = False
-    engine: str | None = None
+    provider: str | None = None
     model: str | None = None
     tool_mode: str | None = None
 
@@ -233,9 +236,10 @@ def _view(row: Project, chats: int = 0, documents: int = 0) -> ProjectView:
         archived=row.archived_at is not None,
         deleted_at=row.deleted_at,
         purge_at=purge,
-        engine=row.engine,
+        provider=row.provider,
         model=row.model,
         tool_mode=row.tool_mode,
+        effort=row.effort,
         memory_only=row.memory_only,
         source_kind=row.source_kind,
         source_access=row.source_access,
@@ -312,7 +316,7 @@ class ProjectService:
         self.max_file_bytes = max_file_bytes
         self._clock = clock
         self.proposer: Proposer | None = None
-        self.engine_check: Callable[[str], None] | None = None
+        self.provider_check: Callable[[str], None] | None = None
         #: Called with the ids of deleted jobs so the scheduler drops them.
         self.on_jobs_removed: Callable[[list[str]], None] | None = None
         self._lock = threading.Lock()
@@ -427,13 +431,15 @@ class ProjectService:
     def update(
         self, user_id: int, project_id: str, changes: dict[str, Any], *, actor: str
     ) -> ProjectView:
-        """Change the label, look, pin, archive, engine, tool mode, memory switch or source."""
+        """Change the label, look, pin, archive, provider, tool mode, memory switch or source."""
         self._check_look(changes.get("icon"), changes.get("color"))
         if "tool_mode" in changes and changes["tool_mode"] not in (None, *TOOL_MODES):
             raise InvalidProjectError("unknown tool mode")
-        engine = changes.get("engine")
-        if engine and self.engine_check is not None:
-            self.engine_check(engine)
+        if "effort" in changes and changes["effort"] not in (None, *EFFORT_LEVELS):
+            raise InvalidProjectError("unknown Effort level")
+        provider = changes.get("provider")
+        if provider and self.provider_check is not None:
+            self.provider_check(provider)
         kind = changes.get("source_kind")
         if kind is not None and kind not in SOURCE_KINDS:
             raise InvalidProjectError("unknown document source")
@@ -462,14 +468,17 @@ class ProjectService:
                 row.archived_at = self._clock() if changes["archived"] else None
                 if changes["archived"]:
                     row.pinned = False
-            if "engine" in changes:
-                if (engine or None) != row.engine:
+            if "provider" in changes:
+                if (provider or None) != row.provider:
                     row.model = None
-                row.engine = engine or None
+                    row.effort = None
+                row.provider = provider or None
             if "model" in changes:
                 row.model = (changes["model"] or None) and str(changes["model"])[:128]
             if "tool_mode" in changes:
                 row.tool_mode = changes["tool_mode"]
+            if "effort" in changes and row.provider:
+                row.effort = changes["effort"]
             row.updated_at = self._clock()
             session.flush()
             chats, docs = self._counts(session, [row.id])
@@ -1222,7 +1231,7 @@ class ProjectService:
             include_brain_memory=not row.memory_only,
             sources=sources,
             read_files=read_files,
-            engine=row.engine,
+            provider=row.provider,
             model=row.model,
             tool_mode=row.tool_mode,
         )
