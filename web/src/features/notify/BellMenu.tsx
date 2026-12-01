@@ -33,13 +33,15 @@ interface Props {
   onChanged: () => void;
   /** The Thông báo page is the screen shown now. */
   current: boolean;
+  /** "Ẩn nội dung" is on: the unread number is not shown or spoken. */
+  hideCount?: boolean;
 }
 
 function shortWhen(iso: string): string {
   return sameDay(iso, new Date()) ? formatTime(iso) : formatDayMonth(iso);
 }
 
-export function BellMenu({ unread, liveVersion, onChanged, current }: Props) {
+export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = false }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { current: brain, brains } = useBrains();
@@ -131,7 +133,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current }: Props) {
 
   const shownOthers = several ? others : [];
   const otherUnread = shownOthers.reduce((sum, b) => sum + b.unread, 0);
-  const total = unread + otherUnread;
+  const total = hideCount ? 0 : unread + otherUnread;
   const totalLabel = total > 99 ? '99+' : String(total);
 
   return (
@@ -149,6 +151,9 @@ export function BellMenu({ unread, liveVersion, onChanged, current }: Props) {
       >
         <Bell aria-hidden="true" />
         <span className="bell-text">{t('notify.bell.label')}</span>
+        {/* A space between the word and the count, so the visible text reads "Thông báo 3" and
+            the spoken name "Thông báo, 3 chưa đọc" starts with it (WCAG 2.5.3). Flex drops it. */}
+        {total > 0 && ' '}
         {total > 0 && (
           <span className="bell-count" aria-hidden="true">
             {totalLabel}

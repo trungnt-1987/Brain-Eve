@@ -37,6 +37,10 @@ import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { PlannedPage } from '../pages/PlannedPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { UpdatePage } from '../features/update/UpdatePage';
+import { useUpdateBrief } from '../features/update/useUpdateBrief';
+import '../features/update/i18n';
+import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { LanguageSwitch } from '../components/LanguageSwitch';
@@ -148,6 +152,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
 
   const toasts = useNoticeToasts();
   const { current: brain } = useBrains();
+  // A newer release is out (round 13 U8: a red dot in the menu, plus one bell notice).
+  const updateBrief = useUpdateBrief(session.role === 'owner');
 
   const stream = useInboxStream(
     (item) => {
@@ -246,12 +252,24 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     });
   }
 
+  /** Screens that carry a red dot now. */
+  const dotted = (id: Screen['id']) => id === 'update' && updateBrief.available;
+
   function navLink({ id, path, icon: Icon, planned }: Screen) {
     const label = t(`nav.${id}`);
+    const dot = dotted(id);
+    const full = dot ? `${label} (${t('update.dot')})` : label;
     return (
-      <NavLink key={id} to={path} className="nav-link" title={collapsed ? label : undefined}>
+      <NavLink
+        key={id}
+        to={path}
+        className="nav-link"
+        title={collapsed ? full : undefined}
+        aria-label={dot ? full : undefined}
+      >
         <Icon aria-hidden="true" />
         <span className="nav-label">{label}</span>
+        {dot && <span className="nav-dot" aria-hidden="true" />}
         {planned && (
           <span className="nav-soon" aria-hidden="true">
             {t('shell.soon')}
@@ -266,6 +284,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     const label = t(`nav.group.${group.id}`);
     const GroupIcon = group.icon;
     const hasActive = group.items.some((item) => item.id === screen?.id);
+    const groupDot = !open && group.items.some((item) => dotted(item.id));
     return (
       <div key={group.id} className={`nav-group${open ? '' : ' closed'}${hasActive ? ' has-active' : ''}`}>
         <button
@@ -273,10 +292,13 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           className="nav-grp-btn"
           aria-expanded={open}
           aria-controls={`nav-grp-${group.id}`}
+          aria-label={groupDot ? `${label} (${t('update.dot')})` : undefined}
           onClick={() => toggleGroup(group.id)}
         >
           <GroupIcon aria-hidden="true" />
           <span className="nav-label">{label}</span>
+          {/* Folded, the group still tells that something inside wants a look. */}
+          {groupDot && <span className="nav-dot" aria-hidden="true" />}
           <ChevronRight className="nav-grp-chev" aria-hidden="true" />
         </button>
         {/* A folded group still shows its icons on the collapsed rail. */}
@@ -362,6 +384,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               liveVersion={liveVersion}
               onChanged={refresh}
               current={screen?.id === 'notifications'}
+              hideCount={veiled}
             />
             <button
               type="button"
@@ -438,6 +461,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               />
             ))}
             <Route path="brains" element={<BrainsPage />} />
+            <Route path="update" element={<UpdatePage />} />
             {/* Account moved into Settings (round 12 S2). */}
             <Route path="account" element={<Navigate to="/settings/account" replace />} />
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
@@ -445,7 +469,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      {/* Behind the veil the bar is inert; its unread number is dropped too, for screen readers
+          that do not honour inert. */}
+      <BottomBar ref={moreRef} unread={veiled ? 0 : unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       {/* Hidden behind the veil: a toast must not show what the veil covers. */}
       {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
       {!veiled && <ShortcutsHotkey />}

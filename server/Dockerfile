@@ -32,6 +32,7 @@ RUN apt-get update \
 RUN groupadd --system --gid 10001 eve \
  && useradd --system --uid 10001 --gid eve --home-dir /var/lib/eve --shell /usr/sbin/nologin eve \
  && mkdir -p /var/lib/eve/data /var/lib/eve/keys /var/lib/eve/backups \
+    /var/lib/eve/updater/state /var/lib/eve/updater/requests \
  && chown -R eve:eve /var/lib/eve \
  && chmod 700 /var/lib/eve/keys
 COPY --from=build /opt/eve /opt/eve

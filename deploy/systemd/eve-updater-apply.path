@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# "Cập nhật ngay" and "Quay lại bản trước" in Hệ thống > Cập nhật: Eve drops update-<id>.json
+# or rollback-<id>.json into the request folder and this starts the apply step. The step
+# removes every entry these patterns match (a folder is renamed aside), so it does not start
+# again for the same entries; while it runs, this unit does not start another.
+[Unit]
+Description=Eve updater: update or go back when Eve asks
+
+[Path]
+PathExistsGlob=/opt/brain-eve/deploy/volumes/updater/requests/update-*.json
+PathExistsGlob=/opt/brain-eve/deploy/volumes/updater/requests/rollback-*.json
+Unit=eve-updater-apply.service
+TriggerLimitIntervalSec=1min
+TriggerLimitBurst=5
+
+[Install]
+WantedBy=paths.target

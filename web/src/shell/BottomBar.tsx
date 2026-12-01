@@ -31,11 +31,17 @@ export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar
           <span>{t(`nav.${id}`)}</span>
         </NavLink>
       ))}
+      {/* The word comes first in the markup and the icon is moved above it by CSS (order), so
+          the visible text reads "Thông báo 3", as the spoken name "Thông báo, 3 chưa đọc"
+          starts (WCAG 2.5.3). The space between them is not drawn in a grid. */}
       <NavLink
         to="/notifications"
-        className="bb-item"
+        className="bb-item bb-notices"
         aria-label={unread > 0 ? t('notify.bell.labelUnread', { count: unread }) : t('nav.notifications')}
       >
+        <span className="bb-label" aria-hidden="true">
+          {t('nav.notifications')}
+        </span>{' '}
         <span className="bb-icon">
           <Bell aria-hidden="true" />
           {unread > 0 && (
@@ -44,7 +50,6 @@ export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar
             </span>
           )}
         </span>
-        <span aria-hidden="true">{t('nav.notifications')}</span>
       </NavLink>
       {/* The name starts with the word on screen (WCAG 2.5.3) and differs from the "Thêm" (Add)
           buttons of the screens. */}

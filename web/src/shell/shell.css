@@ -408,7 +408,10 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .bb-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bb-item > span:last-child,
+  .bb-item > .bb-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bb-notices > .bb-label { order: 1; }
+  .bb-notices > span.bb-icon { max-width: none; overflow: visible; }
   .bb-item svg { width: 22px; height: 22px; }
   .bb-item[aria-current='page'],
   .bb-item[aria-expanded='true'] { color: var(--brand-strong); }

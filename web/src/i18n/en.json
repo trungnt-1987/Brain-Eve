@@ -384,7 +384,8 @@
       "connect": "Connect",
       "system": "System"
     },
-    "brains": "Brains"
+    "brains": "Brains",
+    "update": "Updates"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -623,7 +624,8 @@
     "settings": "Display, language and other options",
     "account": "Sign-in and security",
     "notifications": "Updates and messages from Eve",
-    "brains": "Create, delete, export and import brains; rename, sort, default, pause"
+    "brains": "Create, delete, export and import brains; rename, sort, default, pause",
+    "update": "The running version, new versions and their release notes"
   },
   "account": {
     "later": "Password change and device management come in a later step.",
