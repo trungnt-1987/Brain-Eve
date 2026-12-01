@@ -94,7 +94,7 @@ export interface ApplyInfo {
 export interface UpdateInfo {
   installed: boolean;
   problem: 'unreadable' | 'too_large' | null;
-  running: { version: string; commit: string | null; built_at: string | null; tag: string | null };
+  running: Running;
   checked_at: string | null;
   check_ok: boolean | null;
   check_error: string | null;
@@ -109,9 +109,19 @@ export interface UpdateInfo {
   apply: ApplyInfo;
 }
 
+/** The server that answers: its version, the commit it was built from and when. */
+export interface Running {
+  version: string;
+  commit: string | null;
+  built_at: string | null;
+  tag: string | null;
+}
+
 export interface UpdateBrief {
   available: boolean;
   version: string | null;
+  /** Null until the server answered (or for anyone but the owner). */
+  running: Running | null;
 }
 
 /** ``background``: a poll of the page, not something the owner did (no activity, review N9). */

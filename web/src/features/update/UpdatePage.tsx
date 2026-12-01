@@ -113,7 +113,11 @@ export function UpdatePage() {
     setInfo(next);
     setSeenAt(Date.now());
     setFailed(false);
-    announceUpdate({ available: next.available, version: next.newer[0]?.version ?? null });
+    announceUpdate({
+      available: next.available,
+      version: next.newer[0]?.version ?? null,
+      running: next.running,
+    });
   }, []);
 
   const load = useCallback(

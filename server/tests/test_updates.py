@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,13 @@ def _status(*releases: dict[str, Any], ok: bool = True, error: str | None = None
         "host_commit": "1588eb3" + "0" * 33,
         "releases": list(releases),
     }
+
+
+@pytest.fixture(autouse=True)
+def _running_0_0_0(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The release lists below are written around a server that runs 0.0.0, whatever number the
+    code carries now (it moves with every release)."""
+    monkeypatch.setattr(updates, "__version__", "0.0.0")
 
 
 @pytest.fixture
@@ -101,7 +109,9 @@ def test_new_release(client: TestClient, folders: tuple[Path, Path], owner_secre
     assert body["check_ok"] is True
     assert body["can_check"] is True
     brief = client.get("/api/system/update/brief").json()
-    assert brief == {"available": True, "version": "0.0.2"}
+    assert brief["available"] is True
+    assert brief["version"] == "0.0.2"
+    assert brief["running"]["version"] == "0.0.0"
     assert body["more_newer"] is False
 
 
@@ -127,6 +137,36 @@ def test_running_tag(folders: tuple[Path, Path]) -> None:
     view = service.view()
     assert view.running.tag == "eve-v0.0.0"
     assert view.available is False
+
+
+def test_brief_says_what_runs(
+    client: TestClient, state: AppState, folders: tuple[Path, Path], owner_secret: str
+) -> None:
+    """The sidebar's version line: version, commit and build time of this server (Hỏi đáp 01/12)."""
+    release = _release("0.0.0")
+    _write(folders[0], _status(release))
+    built = datetime(2026, 12, 1, 3, 4, 5, tzinfo=UTC)
+    state.core.updates = updates.UpdateService(
+        folders[0], folders[1], build=lambda: about.Build(release["commit"][:7], built)
+    )
+    login(client, owner_secret)
+    response = client.get("/api/system/update/brief")
+    assert response.headers["cache-control"] == "no-store"
+    running = response.json()["running"]
+    assert running == {
+        "version": "0.0.0",
+        "commit": release["commit"][:7],
+        "built_at": "2026-12-01T03:04:05Z",
+        "tag": "eve-v0.0.0",
+    }
+
+
+def test_brief_without_build_stamp(client: TestClient, state: AppState, owner_secret: str) -> None:
+    """Built without EVE_COMMIT (or run from a checkout): version only, no commit."""
+    state.core.updates = updates.UpdateService(None, None, build=lambda: about.Build(None, None))
+    login(client, owner_secret)
+    running = client.get("/api/system/update/brief").json()["running"]
+    assert running == {"version": "0.0.0", "commit": None, "built_at": None, "tag": None}
 
 
 @pytest.mark.parametrize(
@@ -388,9 +428,10 @@ def test_announce_again_when_the_notice_was_not_stored(
     def broken(*args: Any, **kwargs: Any) -> None:
         raise EveError("disk full")
 
+    real = inbox.add
     monkeypatch.setattr(inbox, "add", broken)
     assert core.announce_update() is False
-    monkeypatch.undo()
+    monkeypatch.setattr(inbox, "add", real)  # not undo(): that would drop the 0.0.0 pin too
     assert core.announce_update() is True
 
 
