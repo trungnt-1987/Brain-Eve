@@ -18,7 +18,7 @@ test('update: red dot, the new version and check again', async ({ page }) => {
   await openEnglish(page);
   // Since the menu regroup (M9.2) the dot is on "System settings" and its menu offers "Updates";
   // the page is the Settings section System > Updates.
-  await expect(page.getByRole('button', { name: 'System settings (new version), open the account menu' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^System settings \(new version\), open the account menu$/ })).toBeVisible();
   const menu = await openAccountMenu(page);
   await menu.getByRole('link', { name: 'Updates (new version)' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();

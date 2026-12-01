@@ -99,14 +99,13 @@ export function AccountMenu({ session, dark, inSettings, updateDot = false, onTh
         <span className="am-who">
           <span className="am-name">{t('shell.systemSettings')}</span>
         </span>
-        {updateDot && (
-          <>
-            {' '}
-            <span className="visually-hidden">({t('update.dot')})</span>
-            <span className="nav-dot am-dot" aria-hidden="true" />
-          </>
-        )}
-        <span className="visually-hidden">, {t('shell.account')}</span>
+        {/* One hidden span for what is not on screen, so every browser reads the name the same
+            way: "Cài đặt hệ thống (có bản mới), mở menu tài khoản". */}
+        {updateDot && ' '}
+        <span className="visually-hidden">
+          {updateDot && `(${t('update.dot')})`}, {t('shell.account')}
+        </span>
+        {updateDot && <span className="nav-dot am-dot" aria-hidden="true" />}
         <ChevronUp className="am-chev" aria-hidden="true" />
       </button>
       {open && (
