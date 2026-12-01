@@ -12,6 +12,13 @@ import { expect, test } from '@playwright/test';
 import { openAccountMenu, openEnglish, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
+// The server runs the code's own version; the fixture's new release is the next patch
+// (stack/start-server.sh fills both into stack/updater-status.json).
+const RUNNING = /^__version__ = "(\d+)\.(\d+)\.(\d+)"$/m.exec(
+  readFileSync(fileURLToPath(new URL('../../../server/eve/__init__.py', import.meta.url)), 'utf-8'),
+)!.slice(1, 4);
+const RUN = RUNNING.join('.');
+const NEXT = `${RUNNING[0]}.${RUNNING[1]}.${Number(RUNNING[2]) + 1}`;
 
 test('update: red dot, the new version and check again', async ({ page }) => {
   const done = watchErrors(page);
@@ -27,13 +34,13 @@ test('update: red dot, the new version and check again', async ({ page }) => {
     page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Updates (new version)' }),
   ).toHaveAttribute('aria-current', 'page');
 
-  await expect(page.getByText('Version 0.0.1 is out')).toBeVisible();
-  const news = page.getByRole('region', { name: 'New version 0.0.1' });
+  await expect(page.getByText(`Version ${NEXT} is out`)).toBeVisible();
+  const news = page.getByRole('region', { name: `New version ${NEXT}` });
   await expect(news.getByRole('note')).toContainText('1 database change (migration)');
   await expect(news.getByRole('note')).toContainText('Cài trình cập nhật');
   await expect(news.getByText('Trang Cập nhật', { exact: true })).toBeVisible();
   await expect(news.getByRole('button', { name: 'Update now' })).toBeDisabled();
-  await expect(page.getByRole('region', { name: 'Earlier versions' }).getByText('v0.0.0')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Earlier versions' }).getByText(`v${RUN}`)).toBeVisible();
 
   // "Check again" leaves one request for the updater, and the page waits for it.
   const check = page.getByRole('region', { name: 'Check for a new version' });
@@ -79,7 +86,7 @@ test('update now: confirm (no TOTP code), the request for the apply step, then t
     writeFileSync(applyFile, JSON.stringify(apply));
     await openEnglish(page);
     await page.goto('/update');
-    const news = page.getByRole('region', { name: 'New version 0.0.1' });
+    const news = page.getByRole('region', { name: `New version ${NEXT}` });
     await news.getByRole('button', { name: 'Update now' }).click();
     const box = page.getByRole('form', { name: /Update Eve from/ });
     await expect(box).toContainText('backed up on the server');
@@ -94,14 +101,14 @@ test('update now: confirm (no TOTP code), the request for the apply step, then t
     expect(request).toMatchObject({
       schema: 1,
       action: 'update',
-      tag: 'eve-v0.0.1',
+      tag: `eve-v${NEXT}`,
       commit: '0123456789abcdef0123456789abcdef01234567',
       by: 'owner',
     });
 
     // The apply step takes it, works, and ends.
     rmSync(`${UPDATER}requests/${waiting[0]}`);
-    const ref = { version: '0.0.1', tag: 'eve-v0.0.1', commit: '0123456789abcdef0123456789abcdef01234567' };
+    const ref = { version: NEXT, tag: `eve-v${NEXT}`, commit: '0123456789abcdef0123456789abcdef01234567' };
     const run = {
       id: request.id,
       action: 'update',
@@ -111,7 +118,7 @@ test('update now: confirm (no TOTP code), the request for the apply step, then t
       started_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       finished_at: new Date().toISOString(),
-      from: { version: '0.0.0', tag: 'eve-v0.0.0', commit: '5feee48dfa64687dc372a8454eab852661b13ef7' },
+      from: { version: RUN, tag: `eve-v${RUN}`, commit: '5feee48dfa64687dc372a8454eab852661b13ef7' },
       to: ref,
       steps: ['verify', 'code', 'build', 'stop', 'backup', 'start', 'health'].map((key) => ({ key, state: 'done' })),
     };
@@ -126,7 +133,7 @@ test('update now: confirm (no TOTP code), the request for the apply step, then t
     );
     await expect(page.getByText('Done.', { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Reload the page' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Update history' })).toContainText('Update v0.0.0 → v0.0.1');
+    await expect(page.getByRole('region', { name: 'Update history' })).toContainText(`Update v${RUN} → v${NEXT}`);
   } finally {
     writeFileSync(statusFile, before);
     if (existsSync(applyFile)) rmSync(applyFile);

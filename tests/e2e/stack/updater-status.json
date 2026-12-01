@@ -6,8 +6,8 @@
  "host_commit": "1588eb3b6e843d0853729f214730f346e1b682c2",
  "releases": [
   {
-   "tag": "eve-v0.0.1",
-   "version": "0.0.1",
+   "tag": "eve-v{{NEXT}}",
+   "version": "{{NEXT}}",
    "commit": "0123456789abcdef0123456789abcdef01234567",
    "date": "2026-12-05",
    "migrations": 1,
@@ -28,8 +28,8 @@
    ]
   },
   {
-   "tag": "eve-v0.0.0",
-   "version": "0.0.0",
+   "tag": "eve-v{{RUNNING}}",
+   "version": "{{RUNNING}}",
    "commit": "5feee48dfa64687dc372a8454eab852661b13ef7",
    "date": "2026-11-20",
    "migrations": null,
