@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Backup screen (M11 EVE-106, round 6 E1-E3, owner decision 26/11):
+// - status of the last backup, the next run and the last restore test;
+// - "Back up now" and "Restore test" (one job at a time, each once per 10 minutes, no TOTP);
+// - cloud targets: a primary and a standby (Google Drive, OneDrive); Synology "in development";
+// - the archives on the server, each downloadable after a fresh TOTP code.
+// Schedule and retention are only shown (E2). Restoring stays a server command.
+import { Archive as ArchiveIcon, Cloud, Download, HardDrive, RotateCcw, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { ApiError } from '../../api';
+import { TotpPrompt } from '../../components/TotpPrompt';
+import { formatDateTime } from '../../ui/datetime';
+import { type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
+import './backup.css';
+import './i18n';
+
+const POLL_MS = 3000;
+
+// Date format and time zone as the owner chose in Settings (Hiển thị).
+const when = (value: string): string => formatDateTime(value);
+
+export function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function errorText(err: unknown, t: (k: string) => string): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'wrong_code') return t('totp.wrong');
+    if (err.code === 'account_locked') return t('totp.locked');
+    if (err.code === 'backup_busy') return t('backup.busy');
+    return err.message;
+  }
+  return t('backup.failed');
+}
+
+export function BackupPage() {
+  const { t } = useTranslation();
+  const [data, setData] = useState<BackupStatus | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const seen = useRef<string | null>(null);
+
+  const load = useCallback(async (background = false) => {
+    try {
+      const next = await getBackup(background);
+      setData(next);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // While a job runs, ask again every few seconds (background: it is not the owner acting).
+  const running = data?.running ?? null;
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = window.setInterval(() => void load(true), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [running, load]);
+
+  // Announce a job's end once, when it is newer than what this page already showed.
+  useEffect(() => {
+    if (!data) return;
+    const jobs = Object.values(data.last_jobs).filter((j) => j?.finished_at);
+    const newest = jobs.sort((a, b) => String(b?.finished_at).localeCompare(String(a?.finished_at)))[0];
+    if (!newest?.finished_at) {
+      if (seen.current === null) seen.current = '';
+      return;
+    }
+    if (seen.current === null) {
+      seen.current = newest.finished_at;
+      return;
+    }
+    if (newest.finished_at === seen.current) return;
+    seen.current = newest.finished_at;
+    const key = newest.ok ? `backup.done.${newest.kind}` : `backup.fail.${newest.kind}`;
+    if (newest.ok) {
+      setNotice(t(key, { summary: newest.summary }));
+      setError(null);
+    } else {
+      setError(t(key, { summary: newest.summary }));
+      setNotice(null);
+    }
+  }, [data, t]);
+
+  async function run(kind: JobKind) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (seen.current === null) seen.current = '';
+      setData(await startJob(kind));
+    } catch (err) {
+      setError(errorText(err, t));
+      void load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function download(name: string, code: string) {
+    setBusy(true);
+    setAskError(null);
+    try {
+      const offer = await offerDownload(name, code);
+      setAsking(null);
+      setNotice(t('backup.downloadStarted'));
+      const link = document.createElement('a');
+      link.href = offer.url;
+      // Saved as a file: an expired link never replaces the app with an error page.
+      link.download = name;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      setAskError(errorText(err, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data) {
+    return (
+      <section className="page backup-page">
+        {loadError ? <p className="error">{t('backup.loadFailed')}</p> : <p className="muted">…</p>}
+      </section>
+    );
+  }
+
+  const last = data.last_backup;
+  const test = data.last_restore_test;
+  const waitMin = (kind: JobKind) => Math.ceil((data.wait_seconds[kind] ?? 0) / 60);
+  const button = (kind: JobKind, label: string, Icon: typeof ArchiveIcon) => {
+    const wait = waitMin(kind);
+    return (
+      <div className="bk-run">
+        <button
+          type="button"
+          className={kind === 'backup' ? 'bk-primary' : 'btn-soft'}
+          disabled={busy || running !== null || wait > 0}
+          onClick={() => void run(kind)}
+        >
+          <Icon aria-hidden="true" /> {label}
+        </button>
+        {wait > 0 && running === null && <small className="muted">{t('backup.wait', { min: wait })}</small>}
+      </div>
+    );
+  };
+
+  return (
+    <section className="page backup-page">
+      <p className="muted bk-help">
+        {t('backup.help', { time: data.schedule, keep: data.keep, days: data.remote_keep_days })}
+      </p>
+
+      <section className="panel bk-status" aria-label={t('backup.title')}>
+        <div className="bk-tiles">
+          <div className={`bk-tile ${last ? (last.ok ? 'bk-ok' : 'bk-bad') : ''}`}>
+            <span className="bk-label">{t('backup.last')}</span>
+            {last ? (
+              <>
+                <strong>{when(last.at)}</strong>
+                <span className="bk-sub">
+                  {last.ok ? t('backup.ok') : t('backup.bad')}
+                  {last.size != null && ` · ${size(last.size)}`}
+                  {last.actor && last.actor !== 'cli' && ` · ${t('backup.by', { actor: last.actor })}`}
+                </span>
+              </>
+            ) : (
+              <strong>{t('backup.never')}</strong>
+            )}
+          </div>
+          <div className="bk-tile">
+            <span className="bk-label">{t('backup.next')}</span>
+            <strong>{when(data.next_run)}</strong>
+            <span className="bk-sub">{t('backup.nextHint')}</span>
+          </div>
+          <div className={`bk-tile ${test ? (test.ok ? 'bk-ok' : 'bk-bad') : ''}`}>
+            <span className="bk-label">{t('backup.test')}</span>
+            {test ? (
+              <>
+                <strong>{when(test.at)}</strong>
+                <span className="bk-sub">{test.ok ? t('backup.ok') : t('backup.bad')}</span>
+              </>
+            ) : (
+              <strong>{t('backup.never')}</strong>
+            )}
+          </div>
+        </div>
+        {data.stale && <p className="conn-warn">{t('backup.stale')}</p>}
+        <div className="bk-actions">
+          {button('backup', t('backup.run'), ArchiveIcon)}
+          {button('restore_test', t('backup.runTest'), ShieldCheck)}
+          {running && (
+            <span className="bk-running" role="status">
+              <RotateCcw aria-hidden="true" className="bk-spin" /> {t(`backup.running.${running.kind}`)}
+            </span>
+          )}
+        </div>
+        <small className="muted">{t('backup.runHelp')}</small>
+        {notice && (
+          <p className="bk-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+
+      <section className="panel bk-targets">
+        <h2>{t('backup.targets')}</h2>
+        <p className="muted">{t('backup.targetsHelp')}</p>
+        {data.targets.length === 0 ? (
+          <div className="bk-empty">
+            <p>{t('backup.noTargets')}</p>
+            <small className="muted">{t('backup.noTargetsHow')}</small>
+          </div>
+        ) : (
+          <>
+            {!data.rclone_config && <p className="conn-warn">{t('backup.noConfig')}</p>}
+            <ul className="bk-list">
+              {data.targets.map((target) => (
+                <li key={target.remote} className="bk-target">
+                  <Cloud aria-hidden="true" />
+                  <div className="bk-target-main">
+                    <div className="bk-target-name">
+                      <span className={`bk-role bk-role-${target.role}`}>{t(`backup.role.${target.role}`)}</span>
+                      <strong>{t(`backup.provider.${target.provider}`)}</strong>
+                      <code>{target.remote}</code>
+                    </div>
+                    <small className={target.last_push && !target.last_push.ok ? 'error' : 'muted'}>
+                      {target.last_push
+                        ? target.last_push.ok
+                          ? t('backup.pushOk', { at: when(target.last_push.at) })
+                          : t('backup.pushBad', {
+                              at: when(target.last_push.at),
+                              message: target.last_push.message,
+                            })
+                        : t('backup.pushNever')}
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="bk-target bk-target-dev">
+          <HardDrive aria-hidden="true" />
+          <div className="bk-target-main">
+            <div className="bk-target-name">
+              <strong>{t('backup.synology')}</strong>
+              <span className="bk-dev">{t('backup.inDev')}</span>
+            </div>
+            <small className="muted">{t('backup.synologyHelp')}</small>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel bk-archives">
+        <h2>{t('backup.archives')}</h2>
+        {data.archives.length === 0 ? (
+          <p className="muted">{t('backup.archivesEmpty')}</p>
+        ) : (
+          <div className="bk-table-wrap">
+            <table className="bk-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('backup.col.time')}</th>
+                  <th scope="col">{t('backup.col.size')}</th>
+                  <th scope="col">{t('backup.col.test')}</th>
+                  <th scope="col">
+                    <span className="visually-hidden">{t('backup.download')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.archives.map((item) => {
+                  const time = when(item.created);
+                  return (
+                    <tr key={item.name}>
+                      <td>{time}</td>
+                      <td>{size(item.size)}</td>
+                      <td>
+                        {item.restore_test === null ? (
+                          <span className="muted">{t('backup.untested')}</span>
+                        ) : (
+                          <span className={item.restore_test ? 'conn-set' : 'error'}>
+                            {item.restore_test ? t('backup.ok') : t('backup.bad')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="bk-cell-action">
+                        <button
+                          type="button"
+                          className="btn-soft bk-small"
+                          disabled={busy}
+                          aria-label={t('backup.downloadOf', { time })}
+                          onClick={() => {
+                            setAsking(item.name);
+                            setAskError(null);
+                          }}
+                        >
+                          <Download aria-hidden="true" /> <span className="bk-dl-text">{t('backup.download')}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {asking && (
+          <TotpPrompt
+            title={t('backup.downloadAsk', {
+              time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
+            })}
+            help={t('backup.downloadWarn')}
+            confirmLabel={t('backup.download')}
+            busy={busy}
+            error={askError}
+            onConfirm={(code) => void download(asking, code)}
+            onCancel={() => setAsking(null)}
+          />
+        )}
+        <small className="muted">{t('backup.restoreNote')}</small>
+      </section>
+    </section>
+  );
+}

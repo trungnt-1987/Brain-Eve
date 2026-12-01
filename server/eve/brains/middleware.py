@@ -34,6 +34,7 @@ CORE_API: tuple[str, ...] = (
     "/api/push",
     "/api/health",
     "/api/system",
+    "/api/backup",
 )
 
 _NOT_FOUND = json.dumps(

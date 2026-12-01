@@ -30,6 +30,8 @@ const KNOWN = [
   'file_too_large',
   'upload_offset',
   'transfer_busy',
+  // EVE-106: purge waits while a backup reads the Brain's files
+  'backup_busy',
   'transfer_not_found',
   'open_folder_off',
   'folder_refused',

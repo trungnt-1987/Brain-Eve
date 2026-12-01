@@ -368,7 +368,9 @@ class BrainManager:
         A notes folder outside ``brains/<id>/`` (opened from the server, round 8 M3) is left
         where it is: Eve only borrowed it.
         """
-        with self._files:
+        # Not while a backup reads the Brain's files (they are in it until purged): the backup
+        # lock is shared with the CLI and the timer; busy means try again later (409).
+        with self._files, self._core.backup.service.lock():
             info = self._core.registry.trashed_one(brain_id)
             self.remove_files(self.paths(info))
             self._core.registry.forget(brain_id, actor=actor, action=action)

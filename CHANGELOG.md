@@ -351,6 +351,17 @@
   (cây Brain) và `c0001_core` (cây lõi mới). Xoá Brain, xuất/nhập .zip và mở thư mục có sẵn có ở
   2b-2.
 
+- Màn hình Sao lưu (M11, EVE-106): lần sao lưu gần nhất, lần chạy tiếp theo, kiểm tra khôi phục
+  gần nhất; nút Sao lưu ngay và Kiểm tra khôi phục (mỗi lúc một việc, mỗi nút 1 lần trong 10 phút,
+  dùng chung khoá với CLI và lịch); đích đám mây Chính / Dự phòng với nhận biết Google Drive hay
+  OneDrive; danh sách bản sao lưu và tải về cần mã TOTP (liên kết một lần, 60 giây). Synology hiện
+  "Đang phát triển". Biến mới `EVE_BACKUP_PRIMARY_REMOTE`, `EVE_BACKUP_STANDBY_REMOTE` (đích chính
+  lỗi thì đích dự phòng vẫn nhận), `EVE_BACKUP_SCHEDULE`; `eve-backup.timer` ghi rõ múi giờ
+  Asia/Ho_Chi_Minh. API `/api/backup` là nhóm API chung của máy chủ (không theo Brain, chỉ chủ
+  dùng được); mỗi bản sao lưu gồm cơ sở dữ liệu chung và mọi Brain, kể cả Brain trong thùng
+  rác (xoá hẳn một Brain chờ khi đang có việc sao lưu). Dòng "Sao lưu" ở Nhiệm vụ >
+  Eve làm hiện lần gần nhất, lần tới và mở màn hình Sao lưu.
+
 ### Sửa lỗi
 
 - Nút chuông trên máy tính và nút Thông báo ở thanh dưới điện thoại: chữ hiện trên nút và tên đọc cho trình đọc màn hình khớp nhau khi có tin chưa đọc ("Thông báo 3" và "Thông báo, 3 chưa đọc", WCAG 2.5.3). Khi bật "Ẩn nội dung", số tin chưa đọc không còn hiện hay được đọc ở chuông và thanh dưới, kể cả với trình đọc màn hình không theo `inert`. Hai lỗi lộ ra khi E2E có thông báo bản mới: trước đó các bài kiểm không có tin chưa đọc nào.

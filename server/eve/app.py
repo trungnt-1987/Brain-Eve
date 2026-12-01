@@ -16,6 +16,7 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.backup.routes import router as backup_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
@@ -66,6 +67,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         for task in (sweeper, announcer):
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # A "Back up now" still running gets a few seconds; if it is cut off, the next run
+        # removes its half-written file (EVE-106 review L2).
+        await core.backup.wait(timeout=8)
         await core.brains.shutdown()
         core.db.dispose()
 
@@ -112,6 +116,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(projects_router)
     app.include_router(secrets_router)
     app.include_router(system_router)
+    app.include_router(backup_router)
     return app
 
 

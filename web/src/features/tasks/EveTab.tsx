@@ -12,6 +12,7 @@ import { Link, useSearchParams } from 'react-router';
 import { getStatus, type LearningStatus } from '../../learningApi';
 import { currentOptions, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
+import { type BackupStatus, getBackup } from '../backup/api';
 import { type ChannelInfo, listChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import {
@@ -70,6 +71,7 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
   const [failed, setFailed] = useState<JobRun[]>([]);
   const [learning, setLearning] = useState<LearningStatus | null>(null);
   const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +144,9 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
     listChannels()
       .then((c) => active && setChannels(c))
       .catch(() => active && setChannels([]));
+    getBackup(true)
+      .then((b) => active && setBackup(b))
+      .catch(() => active && setBackup('error'));
     return () => {
       active = false;
     };
@@ -416,10 +421,34 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
                       </Link>
                     </div>
                   </li>
-                  <li className="tk-job disabled">
+                  <li className="tk-job">
                     <div className="tk-job-main">
                       <strong>{t('tasks.eveTab.system.backup')}</strong>
-                      <span className="tk-hint">{t('tasks.eveTab.system.building')}</span>
+                      {backup === null ? (
+                        <span className="tk-hint">{t('common.loading')}</span>
+                      ) : backup === 'error' ? (
+                        <span className="tk-hint">{t('tasks.eveTab.system.backupUnknown')}</span>
+                      ) : (
+                        <>
+                          <span className={backup.last_backup && !backup.last_backup.ok ? 'tk-hint error' : 'tk-hint'}>
+                            {backup.last_backup
+                              ? t('tasks.eveTab.system.backupLast', {
+                                  at: formatDateTime(backup.last_backup.at),
+                                  result: t(backup.last_backup.ok ? 'tasks.eveTab.system.backupOk' : 'tasks.eveTab.system.backupBad'),
+                                  next: formatDateTime(backup.next_run),
+                                })
+                              : t('tasks.eveTab.system.backupNever', { next: formatDateTime(backup.next_run) })}
+                          </span>
+                          {backup.stale && backup.last_backup && (
+                            <span className="tk-hint error">{t('tasks.eveTab.system.backupStale')}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <div className="tk-job-actions">
+                      <Link className="tk-chip" to="/backup">
+                        {t('tasks.eveTab.system.open')}
+                      </Link>
                     </div>
                   </li>
                 </ul>

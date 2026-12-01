@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 
 from eve.auth import totp
 from eve.auth.models import User
+from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
@@ -157,11 +158,28 @@ def test_trash_restore_and_purge(api: TestClient, state: AppState, code: Any) ->
     api.post(f"/api/brains/{other}/trash", json={"code": code()})
     other_paths = state.core.brains.paths(state.core.registry.trashed_one(other))
     assert err(api.post(f"/api/brains/trash/{other}/purge", json={})) == "totp_required"
+    # A Brain in the trash is still in the backup (EVE-106): no purge while a backup runs.
+    with state.core.backup.service.lock():
+        busy = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})
+    assert busy.status_code == 409
+    assert busy.json()["error"]["code"] == "backup_busy"
+    assert other_paths.root.exists()
+    with state.core.backup.service.lock():
+        assert manager_purge_due_is_deferred(state, other)
+    archive = verify_backup(state.core.backup.service.create()[0].path)
+    assert archive.ok
+    assert set(archive.manifest["brains"]) == {main, work, other}
     done = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})
     assert done.status_code == 204
     assert not other_paths.root.exists()
     assert not other_paths.key_file.exists()
     assert api.get("/api/brains/trash").json()["brains"] == []
+
+
+def manager_purge_due_is_deferred(state: AppState, brain_id: str) -> bool:
+    """The sweep skips a Brain while the backup lock is held and keeps its files."""
+    done = state.core.brains.purge_due(now=datetime.now(UTC) + timedelta(days=31))
+    return done == 0 and state.core.registry.trashed_one(brain_id).id == brain_id
 
 
 def test_trash_limit_and_sweep(api: TestClient, state: AppState, code: Any) -> None:

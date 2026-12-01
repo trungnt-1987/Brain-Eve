@@ -252,11 +252,15 @@ def list_backups(backup_dir: Path) -> list[BackupFile]:
     """Archives in ``backup_dir``, newest first."""
     if not backup_dir.is_dir():
         return []
-    result = [
-        BackupFile(path=p, created=_created(p.name), size=p.stat().st_size)
-        for p in backup_dir.iterdir()
-        if p.is_file() and _NAME.match(p.name)
-    ]
+    result = []
+    for p in backup_dir.iterdir():
+        if not _NAME.match(p.name):
+            continue
+        try:
+            if p.is_file():
+                result.append(BackupFile(path=p, created=_created(p.name), size=p.stat().st_size))
+        except FileNotFoundError:  # pruned by the CLI or the timer meanwhile
+            continue
     return sorted(result, key=lambda b: b.created, reverse=True)
 
 
