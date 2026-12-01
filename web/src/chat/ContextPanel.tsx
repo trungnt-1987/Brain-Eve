@@ -7,7 +7,7 @@ import { BookOpen, Brain, FileText, Settings2, Sparkles, Wrench } from 'lucide-r
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import type { ContextNote, Conversation, EngineInfo } from '../api';
+import type { ContextNote, Conversation, ProviderInfo } from '../api';
 import { ChatMemories } from '../features/learning/ChatMemories';
 import type { ToolUse } from './groups';
 import type { ToolMode } from './socket';
@@ -23,7 +23,7 @@ interface Props {
   onToolMode: (mode: ToolMode) => void;
   /** False when the server switched tool calls in chat off (EVE_CHAT_TOOLS_ENABLED). */
   toolsEnabled: boolean;
-  engine: EngineInfo | undefined;
+  provider: ProviderInfo | undefined;
   messageCount: number;
   busy: boolean;
   locale: string;
@@ -36,7 +36,7 @@ export function ContextPanel({
   toolMode,
   onToolMode,
   toolsEnabled,
-  engine,
+  provider,
   messageCount,
   busy,
 }: Props) {
@@ -142,8 +142,14 @@ export function ContextPanel({
           </h3>
           <dl className="cx-facts">
             <div>
-              <dt>{t('chat.engine')}</dt>
-              <dd>{engine ? `${engine.label} · ${chat.model ?? engine.default_model}` : chat.engine}</dd>
+              <dt>{t('chat.provider')}</dt>
+              <dd>
+                {chat.provider === null
+                  ? `${t('chat.model.followOrder')}${provider ? ` (MAIN: ${provider.label})` : ''}`
+                  : provider
+                    ? `${provider.label} · ${chat.model ?? provider.default_model}`
+                    : chat.provider}
+              </dd>
             </div>
             <div>
               <dt>{t('chat.side.messages')}</dt>

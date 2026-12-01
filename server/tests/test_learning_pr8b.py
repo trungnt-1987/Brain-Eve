@@ -104,7 +104,7 @@ def test_settings_api_changes_only_what_it_names_and_is_audited(
         {"min_confidence": 0.3},
         {"min_confidence": 1.0},
         {"max_per_run": 21},
-        {"engine": "ollama"},
+        {"provider": "ollama"},
     ],
 )
 def test_settings_api_refuses_values_outside_the_ranges(
@@ -446,6 +446,6 @@ def test_migration_adds_and_drops_the_table(tmp_path: Path) -> None:
         migrate.downgrade(url, "0013_tasks")
         assert "learning_settings" not in sa.inspect(engine).get_table_names()
         migrate.upgrade(url)
-        assert migrate.current(url) == "0014_learning_settings"
+        assert migrate.current(url) == "0017_chat_left_local"
     finally:
         engine.dispose()

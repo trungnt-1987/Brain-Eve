@@ -23,7 +23,7 @@ const PROJECT = {
   archived: false,
   deleted_at: null,
   purge_at: null,
-  engine: null,
+  provider: null,
   model: null,
   tool_mode: null,
   memory_only: false,
@@ -39,7 +39,7 @@ const PROJECT = {
 const CONV = {
   id: 'c1',
   title: 'Kế hoạch backup',
-  engine: 'anthropic',
+  provider: 'anthropic',
   model: null,
   has_summary: false,
   created_at: '2026-11-18T00:00:00Z',
@@ -51,7 +51,7 @@ function message(id: number, role: 'user' | 'assistant', content: string, status
     id,
     role,
     content,
-    engine: role === 'assistant' ? 'anthropic' : null,
+    provider: role === 'assistant' ? 'anthropic' : null,
     model: role === 'assistant' ? 'claude-opus-5-5' : null,
     input_tokens: 12,
     output_tokens: 3,
@@ -93,7 +93,7 @@ async function connected() {
   const ws = FakeWebSocket.last();
   act(() => ws.open());
   expect(ws.sent[0]).toEqual({ type: 'hello', csrf: 'tok' });
-  act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+  act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
   // Connected is said to screen readers only; the dot shows only while the link is down.
   expect(await screen.findByText('Đã kết nối')).toHaveClass('visually-hidden');
   return ws;
@@ -106,12 +106,12 @@ describe('ChatPage', () => {
     expect(await screen.findByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Xin chào{Enter}');
+    // Nothing picked: no card goes out, so the chat follows the order of the Models page and
+    // the card runs its own Effort (EVE-100).
     expect(ws.sent[1]).toEqual({
       type: 'send',
       text: 'Xin chào',
-      engine: 'anthropic',
       tool_mode: 'safe',
-      effort: 'medium',
     });
     expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
 
@@ -121,7 +121,7 @@ describe('ChatPage', () => {
         conversation_id: 'c1',
         title: 'Xin chào',
         user_message_id: 1,
-        engine: 'anthropic',
+        provider: 'anthropic',
         model: null,
       });
       ws.emit({ type: 'delta', text: 'Chào ' });
@@ -145,14 +145,14 @@ describe('ChatPage', () => {
     expect(screen.queryByText(/12\+3 tokens/)).not.toBeInTheDocument();
   });
 
-  it('cancels and shows engine errors', async () => {
+  it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
     await user.click(screen.getByRole('button', { name: 'Dừng' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'cancel' });
-    act(() => ws.emit({ type: 'error', code: 'engine_unavailable', message: 'x' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('chưa được cấu hình');
+    act(() => ws.emit({ type: 'error', code: 'provider_unavailable', message: 'x' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('chưa được kết nối');
   });
 
   it('opens history, searches and highlights matches as text', async () => {
@@ -214,7 +214,7 @@ describe('ChatPage', () => {
         conversation_id: 'c1',
         title: 'x',
         user_message_id: 1,
-        engine: 'anthropic',
+        provider: 'anthropic',
         model: null,
       });
       ws.emit({ type: 'tool_call', id: 't1', name: 'm__fs__delete', level: 'full', source: 'mcp:fs' });
@@ -280,10 +280,9 @@ describe('ChatPage', () => {
       type: 'send',
       text: 'Chào Eve',
       conversation_id: 'c1',
-      engine: 'anthropic',
+      provider: 'anthropic',
       tool_mode: 'safe',
       replace_from: 1,
-      effort: 'medium',
     });
     expect(screen.queryByText('Chào anh')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
@@ -526,7 +525,7 @@ describe('ChatPage', () => {
     );
     const ws = FakeWebSocket.last();
     act(() => ws.open());
-    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
     const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
     expect(within(side).getByRole('heading', { name: 'Ghi chú anh gắn' })).toBeInTheDocument();
@@ -555,7 +554,7 @@ describe('ChatPage', () => {
     );
     const ws = FakeWebSocket.last();
     act(() => ws.open());
-    act(() => ws.emit({ type: 'ready', default_engine: 'anthropic' }));
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Bỏ ghi chú khỏi câu hỏi' }));
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Chào{Enter}');
@@ -703,14 +702,14 @@ describe('ChatPage', () => {
     await user.click(screen.getByRole('button', { name: 'Model: Opus 5.5' }));
     await user.click(screen.getByRole('button', { name: /haiku-5-5/ }));
     expect(screen.getByRole('button', { name: /^Model: Haiku 5.5, ghim/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Medium' }));
+    // No level on the card: the provider's default, until one is picked for this chat.
+    await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' }));
     fireEvent.change(screen.getByRole('slider', { name: 'Mức suy nghĩ' }), { target: { value: '4' } });
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Extra' })).toBeInTheDocument();
-    expect(localStorage.getItem('eve.chat.effort')).toBe('xhigh');
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({
       type: 'send',
-      engine: 'anthropic',
+      provider: 'anthropic',
       model: 'claude-haiku-5-5',
       effort: 'xhigh',
     });
@@ -720,17 +719,19 @@ describe('ChatPage', () => {
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
     expect(await screen.findByRole('img', { name: /150.*1.*\(15%\)/ })).toBeInTheDocument();
     // The default model is not stored on the chat: no model in the frame.
-    expect(screen.getByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Model: Opus 5.5, ghim/ })).toBeInTheDocument();
+    // Opening another chat drops the level picked for the last one.
+    expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('model');
   });
   it('hides the tools section when the server turned tool calls in chat off', async () => {
     fetchApi.queue(
-      'GET /api/engines',
+      'GET /api/models',
       jsonResponse(200, {
         default: 'anthropic',
         tools_enabled: false,
-        engines: [
+        providers: [
           {
             id: 'anthropic',
             label: 'Anthropic API',
@@ -788,9 +789,33 @@ describe('ChatPage', () => {
       type: 'send',
       text: 'Lên sitemap',
       project_id: PROJECT.id,
-      engine: 'anthropic',
-      effort: 'medium',
     });
+  });
+
+  it('keeps the project card for every new chat of the project until another is picked', async () => {
+    // A project kept on the local card (D1): Alt+N or a reload must not send it to the cloud.
+    const local = { ...PROJECT, provider: 'ollama', model: null };
+    localStorage.setItem('eve.chat.scope', local.id);
+    fetchApi.queue('GET /api/projects', jsonResponse(200, [local]));
+    const ws = await connected();
+    const user = userEvent.setup();
+    expect(await screen.findByRole('button', { name: /^Model: .*qwen.*ghim/i })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tóm tắt tài liệu{Enter}');
+    expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Tóm tắt tài liệu', project_id: local.id });
+
+    act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
+    fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Câu khác{Enter}');
+    expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Câu khác', project_id: local.id });
+    expect(ws.sent.at(-1)).not.toHaveProperty('provider');
+
+    // Picking "Theo thứ tự Models" on purpose sends '' (D2).
+    act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
+    fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
+    await user.click(screen.getByRole('button', { name: /^Model: / }));
+    await user.click(screen.getByRole('button', { name: /Theo thứ tự Models/ }));
+    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Theo thứ tự{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', project_id: local.id, provider: '' });
   });
 
   it('moves a chat into a project from its row menu', async () => {
@@ -844,5 +869,162 @@ describe('ChatPage', () => {
     await waitFor(() => expect(menu).toHaveValue(created.id));
     const post = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Hạ tầng mạng' });
+  });
+});
+
+describe('ChatPage: a local Model that does not answer (table (a) B2)', () => {
+  const LOCAL_CONV = { ...CONV, provider: 'ollama' };
+  function models(down: boolean) {
+    return jsonResponse(200, {
+      default: 'anthropic',
+      order: ['anthropic', 'ollama', 'deepseek'],
+      tools_enabled: true,
+      providers: [
+        {
+          id: 'anthropic',
+          label: 'Anthropic API',
+          default_model: 'claude-opus-5-5',
+          context_window: 1000000,
+          supports_tools: true,
+          offline: false,
+          configured: true,
+          note: null,
+          models: ['claude-sonnet-5-5', 'claude-opus-5-5'],
+          kind: 'api',
+        },
+        {
+          id: 'ollama',
+          label: 'Ollama',
+          default_model: 'qwen3:4b',
+          context_window: 8192,
+          supports_tools: true,
+          offline: true,
+          configured: true,
+          note: null,
+          kind: 'local',
+          down,
+        },
+        {
+          id: 'deepseek',
+          label: 'DeepSeek API',
+          default_model: 'deepseek-flash',
+          context_window: 128000,
+          supports_tools: true,
+          offline: false,
+          configured: true,
+          note: null,
+          models: ['deepseek-flash', 'deepseek-v4-pro'],
+          kind: 'api',
+        },
+      ],
+    });
+  }
+
+  it('asks before going to the cloud and asks the question again on the Model picked', async () => {
+    const failed = { ...message(2, 'assistant', '', 'error'), provider: 'ollama', meta: { error: 'provider_error', local: 'ollama' } };
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/models': () => models(true),
+      'GET /api/chat/conversations': () => jsonResponse(200, [LOCAL_CONV]),
+      'GET /api/chat/conversations/c1/messages': () => jsonResponse(200, [message(1, 'user', 'Tóm tắt tài liệu'), failed]),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Ollama không trả lời. Chuyển cuộc trò chuyện này sang Model chính hoặc thẻ dự phòng trên đám mây?',
+    });
+    // Nothing goes to the cloud by itself.
+    expect(ws.sent.some((frame) => (frame as { type: string }).type === 'send')).toBe(false);
+
+    await user.click(within(ask).getByRole('button', { name: 'Có' }));
+    // Only cloud cards, in the order of use: MAIN, then the fallbacks.
+    const cards = within(ask).getAllByRole('radio');
+    expect(cards.map((c) => (c as HTMLInputElement).value)).toEqual(['anthropic', 'deepseek']);
+    expect(within(ask).getByText('MAIN')).toBeInTheDocument();
+    // Numbered as on the Models page: Ollama is fallback 1 there, so DeepSeek is fallback 2.
+    expect(within(ask).getByText('Dự phòng 2')).toBeInTheDocument();
+    await user.click(within(ask).getByRole('radio', { name: /DeepSeek API/ }));
+    await user.selectOptions(within(ask).getByRole('combobox', { name: 'Model' }), 'deepseek-v4-pro');
+    await user.click(within(ask).getByRole('button', { name: 'Chuyển và hỏi lại' }));
+    expect(ws.sent.at(-1)).toEqual({
+      type: 'send',
+      text: 'Tóm tắt tài liệu',
+      conversation_id: 'c1',
+      provider: 'deepseek',
+      model: 'deepseek-v4-pro',
+      tool_mode: 'safe',
+      replace_from: 1,
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('"Không" leaves the chat on its local Model', async () => {
+    const failed = { ...message(2, 'assistant', '', 'error'), provider: 'ollama', meta: { error: 'provider_error', local: 'ollama' } };
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/models': () => models(true),
+      'GET /api/chat/conversations': () => jsonResponse(200, [LOCAL_CONV]),
+      'GET /api/chat/conversations/c1/messages': () => jsonResponse(200, [message(1, 'user', 'Tóm tắt'), failed]),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Không' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(ws.sent.some((frame) => (frame as { type: string }).type === 'send')).toBe(false);
+    expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  });
+
+  it('offers the way back once the local Model answers again', async () => {
+    const left = { ...CONV, provider: 'anthropic', left_local: 'ollama' };
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/models': () => models(false),
+      'GET /api/chat/conversations': () => jsonResponse(200, [left]),
+      'GET /api/chat/conversations/c1/messages': () =>
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào anh')]),
+    });
+    fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, provider: 'ollama', left_local: null }));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [left]));
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, provider: 'ollama', left_local: null }]));
+    vi.stubGlobal('fetch', fetchApi.fn);
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Ollama đã kết nối lại.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Chuyển về Ollama' }));
+    const patch = fetchApi.fn.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ provider: 'ollama' });
+    await waitFor(() => expect(screen.queryByText('Ollama đã kết nối lại.')).not.toBeInTheDocument());
+  });
+
+  it('says nothing while the local Model is still down, and "Để sau" hides the offer', async () => {
+    const left = { ...CONV, provider: 'anthropic', left_local: 'ollama' };
+    let down = true;
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/models': () => models(down),
+      'GET /api/chat/conversations': () => jsonResponse(200, [left]),
+      'GET /api/chat/conversations/c1/messages': () =>
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào anh')]),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(screen.queryByText('Ollama đã kết nối lại.')).not.toBeInTheDocument();
+
+    // Back on the server: a new chat opened and the cards looked at again.
+    down = false;
+    await user.click(screen.getByRole('button', { name: /Cuộc trò chuyện mới/ }));
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Ollama đã kết nối lại.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Để sau' }));
+    expect(screen.queryByText('Ollama đã kết nối lại.')).not.toBeInTheDocument();
   });
 });

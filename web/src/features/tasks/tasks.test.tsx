@@ -50,7 +50,7 @@ const JOB = {
   timezone: 'Asia/Ho_Chi_Minh',
   action: 'remind',
   payload: 'Xem Active Backup',
-  engine: null,
+  provider: null,
   enabled: true,
   next_run_at: '2026-11-30T01:00:00Z',
   last_run_at: null,
@@ -213,11 +213,11 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(urlOf(callsTo('DELETE /api/kanban/cards/k1')[0] as number)).toBe('/api/kanban/cards/k1?version=1');
   });
 
-  it('adds a subtask in the drawer and says when Eve has no engine', async () => {
+  it('adds a subtask in the drawer and says when Eve has no provider', async () => {
     const user = setup();
     api.queue(
       'POST /api/kanban/cards/k1/delegate',
-      jsonResponse(409, { error: { code: 'no_engine', message: 'no engine' } }),
+      jsonResponse(409, { error: { code: 'no_provider', message: 'no provider' } }),
     );
     renderAt('/tasks?card=k1');
     const drawer = await screen.findByRole('complementary', { name: 'Chi tiết việc' });
@@ -229,7 +229,7 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     });
     await user.click(within(drawer).getByRole('button', { name: 'Giao cho Eve, làm ngay' }));
     expect(
-      await within(drawer).findByText('Chưa có Engine AI. Cài Engine AI ở mục Hệ thống trước khi giao việc cho Eve.'),
+      await within(drawer).findByText('Chưa có Model nào. Kết nối một Model ở trang Models (mục Hệ thống) trước khi giao việc cho Eve.'),
     ).toBeInTheDocument();
     expect(bodyOf(callsTo('POST /api/kanban/cards/k1/delegate')[0] as number)).toEqual({ when: 'now' });
   });
@@ -323,7 +323,7 @@ describe('links between tasks, chats and notes (round 10, C4 and G2)', () => {
             id: 3,
             role: 'assistant',
             content: '## Đổi mật khẩu Wi-Fi\nTrước thứ Hai',
-            engine: 'anthropic',
+            provider: 'anthropic',
             model: null,
             input_tokens: 0,
             output_tokens: 0,

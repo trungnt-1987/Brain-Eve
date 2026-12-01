@@ -135,6 +135,9 @@ describe('where a notice leads (T2)', () => {
     expect(sourcePath({ id: 9, source_ref: 'job:j 1' })).toBe('/tasks?tab=eve&job=j%201');
     expect(sourcePath({ id: 9, source_ref: 'webhook:w1' })).toBe('/notifications?item=9');
     expect(sourcePath({ id: 9, source_ref: 'card:' })).toBe('/notifications?item=9');
+    // Links of EVE-100: a chat that can go back to Ollama, a Claude token about to run out.
+    expect(sourcePath({ id: 9, source_ref: 'chat:abc123' })).toBe('/chat?c=abc123');
+    expect(sourcePath({ id: 9, source_ref: 'models:claude_code' })).toBe('/models');
     expect(sourcePath({ id: 9, source_ref: null })).toBe('/notifications?item=9');
   });
 

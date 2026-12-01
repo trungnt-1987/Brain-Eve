@@ -10,7 +10,7 @@ services:
       context: ..
       dockerfile: server/Dockerfile
       args:
-        # Set EVE_EXTRAS=claude-code in .env to keep the Claude Code engine on every rebuild.
+        # Set EVE_EXTRAS=claude-code in .env to keep the Claude Code provider on every rebuild.
         EVE_EXTRAS: ${EVE_EXTRAS:-}
         # Shown in Cài đặt > Giới thiệu: EVE_COMMIT=$(git rev-parse --short HEAD) docker compose build
         EVE_COMMIT: ${EVE_COMMIT:-}

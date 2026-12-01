@@ -34,10 +34,10 @@ from eve.jobs.service import (
     JobNotRunningError,
     RunStatus,
 )
-from eve.jobs.tasks import BadLinkError, NoDueDateError, NoEngineError
+from eve.jobs.tasks import BadLinkError, NoDueDateError, NoProviderError
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -53,10 +53,10 @@ def _reminders(state: AppState, card_id: str) -> list[Any]:
 
 
 @pytest.fixture
-def engine(state: AppState) -> FakeEngine:
-    """Eve's default engine, answering "Đã xong"."""
-    fake = FakeEngine(chunks=("Đã ", "xong"))
-    state.chat.registry.override(state.settings.engine_default, lambda: fake)
+def provider(state: AppState) -> FakeProvider:
+    """Eve's default provider, answering "Đã xong"."""
+    fake = FakeProvider(chunks=("Đã ", "xong"))
+    state.chat.registry.override(state.settings.models_default, lambda: fake)
     return fake
 
 
@@ -237,14 +237,14 @@ def test_link_limit(state: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
 # -- Eve works on a card (G1) -----------------------------------------------------------------
 
 
-def test_no_engine_means_no_hand_off(state: AppState) -> None:
+def test_no_provider_means_no_hand_off(state: AppState) -> None:
     card = state.jobs.kanban.create("Viết báo cáo")
-    with pytest.raises(NoEngineError) as exc_info:
+    with pytest.raises(NoProviderError) as exc_info:
         state.jobs.tasks.delegate(card.id, at_due=False, actor="trung")
-    assert exc_info.value.code == "no_engine"
+    assert exc_info.value.code == "no_provider"
 
 
-def test_eve_works_on_a_card_and_moves_it_to_done(state: AppState, engine: FakeEngine) -> None:
+def test_eve_works_on_a_card_and_moves_it_to_done(state: AppState, provider: FakeProvider) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     card = kanban.create(
         "Tóm tắt log FortiGate",
@@ -265,7 +265,7 @@ def test_eve_works_on_a_card_and_moves_it_to_done(state: AppState, engine: FakeE
         "done",
         True,
     )
-    [request] = engine.requests
+    [request] = provider.requests
     assert request.tools == ()
     prompt = request.messages[0].content
     assert "Tiêu đề: Tóm tắt log FortiGate" in prompt
@@ -283,7 +283,7 @@ def test_eve_works_on_a_card_and_moves_it_to_done(state: AppState, engine: FakeE
 
 def test_failed_run_keeps_the_card_and_a_new_hand_off_reuses_the_job(state: AppState) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
-    state.chat.registry.override(state.settings.engine_default, lambda: FakeEngine(fail=True))
+    state.chat.registry.override(state.settings.models_default, lambda: FakeProvider(fail=True))
     card = kanban.create("Việc khó", column=Column.DOING)
     tasks.delegate(card.id, at_due=False, actor="trung")
     [job] = state.jobs.jobs.for_card(card.id)
@@ -298,7 +298,7 @@ def test_failed_run_keeps_the_card_and_a_new_hand_off_reuses_the_job(state: AppS
     assert [r.card_id for r in state.jobs.jobs.failed_runs()] == [card.id]
 
 
-def test_at_due_needs_a_future_due_date(state: AppState, engine: FakeEngine) -> None:
+def test_at_due_needs_a_future_due_date(state: AppState, provider: FakeProvider) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     bare = kanban.create("Không hạn")
     with pytest.raises(NoDueDateError):
@@ -313,7 +313,7 @@ def test_at_due_needs_a_future_due_date(state: AppState, engine: FakeEngine) -> 
     assert job.run_at == datetime.combine(due.date(), time(8, 0), tzinfo=TZ).astimezone(UTC)
 
 
-def test_take_back_and_done_drop_the_queued_run(state: AppState, engine: FakeEngine) -> None:
+def test_take_back_and_done_drop_the_queued_run(state: AppState, provider: FakeProvider) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     card = kanban.create("Đổi ý")
     tasks.delegate(card.id, at_due=False, actor="trung")
@@ -332,7 +332,7 @@ def test_take_back_and_done_drop_the_queued_run(state: AppState, engine: FakeEng
 def test_stop_a_run_under_way(state: AppState) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     state.chat.registry.override(
-        state.settings.engine_default, lambda: FakeEngine(chunks=("a",) * 50, delay=0.05)
+        state.settings.models_default, lambda: FakeProvider(chunks=("a",) * 50, delay=0.05)
     )
     card = kanban.create("Việc dài")
     tasks.delegate(card.id, at_due=False, actor="trung")
@@ -372,7 +372,7 @@ def test_interrupted_work_is_marked_failed_at_start(state: AppState) -> None:
     assert kanban.get(card.id).eve_state == "failed"
 
 
-def test_deleting_a_card_takes_its_jobs_and_is_audited(state: AppState, engine: Any) -> None:
+def test_deleting_a_card_takes_its_jobs_and_is_audited(state: AppState, provider: Any) -> None:
     tasks, kanban = state.jobs.tasks, state.jobs.kanban
     card = tasks.after_change(
         kanban.create("Xoá thử", due_at=datetime.now(UTC) + timedelta(days=2), remind_minutes=60)
@@ -450,7 +450,7 @@ def test_upcoming_counts_runs_per_day(state: AppState) -> None:
 
 
 def test_card_api_round_trip(
-    client: TestClient, csrf: dict[str, str], state: AppState, engine: FakeEngine
+    client: TestClient, csrf: dict[str, str], state: AppState, provider: FakeProvider
 ) -> None:
     _note(state, "notes/a.md", "Ghi chú A")
     body = {

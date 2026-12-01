@@ -54,7 +54,7 @@ const JOB = {
   timezone: 'Asia/Ho_Chi_Minh',
   action: 'remind',
   payload: 'Xem Active Backup',
-  engine: null,
+  provider: null,
   enabled: true,
   next_run_at: '2026-11-23T01:00:00Z',
   last_run_at: null,
@@ -170,10 +170,9 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell('/no-such-screen');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
-    await user.click(nav('Engine AI'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Engine AI' })).toBeInTheDocument();
-    expect(nav('Engine AI')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByText(/Chọn mô hình AI chính/)).toBeInTheDocument();
+    await user.click(nav('Webhook'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    expect(nav('Webhook')).toHaveAttribute('aria-current', 'page');
   });
 
   it('collapses the sidebar to icons and remembers it', async () => {
@@ -200,7 +199,7 @@ describe('AppShell', () => {
       'Kênh nhắn tin',
       'Webhook',
       'Quản lý bộ não',
-      'Engine AI',
+      'Models',
       'Sao lưu',
       'Công cụ',
       'Cập nhật',
@@ -214,14 +213,6 @@ describe('AppShell', () => {
     expect(within(navEl).queryByRole('link', { name: 'Webhook' })).toBeNull();
     await user.click(connect);
     expect(nav('Webhook')).toBeInTheDocument();
-  });
-
-  it('shows a planned screen with its subtitle', async () => {
-    const user = userEvent.setup();
-    renderShell();
-    await user.click(nav('Engine AI'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Engine AI' })).toBeInTheDocument();
-    expect(screen.getByText(/Chọn mô hình AI chính/)).toBeInTheDocument();
   });
 
   it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {

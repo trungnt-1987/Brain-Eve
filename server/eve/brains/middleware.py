@@ -30,7 +30,7 @@ ROOTS: tuple[str, ...] = ("/api", "/ws", "/webhooks")
 CORE_API: tuple[str, ...] = (
     "/api/auth",
     "/api/brains",
-    "/api/engines",
+    "/api/models",
     "/api/push",
     "/api/health",
     "/api/system",

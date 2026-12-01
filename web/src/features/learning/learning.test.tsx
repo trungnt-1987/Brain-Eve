@@ -80,7 +80,7 @@ const STATUS: LearningStatus = {
   paused: false,
   level: 1,
   vault_is_git: true,
-  engine: null,
+  provider: null,
   idle_minutes: 10,
   min_confidence: 0.7,
   max_per_run: 5,
@@ -109,7 +109,7 @@ const RUNS: Run[] = [
     conversation_id: 'c'.repeat(32),
     through_message_id: 7,
     status: 'ok',
-    engine: 'anthropic',
+    provider: 'anthropic',
     candidates: 2,
     written: 2,
     error: null,
@@ -122,10 +122,10 @@ const RUNS: Run[] = [
     conversation_id: 'd'.repeat(32),
     through_message_id: 4,
     status: 'error',
-    engine: 'anthropic',
+    provider: 'anthropic',
     candidates: 0,
     written: 0,
-    error: 'engine_unavailable',
+    error: 'provider_unavailable',
     started_at: '2026-11-26T02:00:00Z',
     finished_at: '2026-11-26T02:00:05Z',
     conversation_title: null,
@@ -426,7 +426,7 @@ describe('Tự học page', () => {
 
     expect(screen.getByRole('link', { name: 'Cấu hình router' })).toHaveAttribute('href', `/chat?c=${'c'.repeat(32)}`);
     expect(screen.getByText('Cuộc trò chuyện đã xoá')).toBeInTheDocument();
-    expect(screen.getByText(/engine_unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/provider_unavailable/)).toBeInTheDocument();
     expect(screen.getByText(/nhớ 2 điều/)).toBeInTheDocument();
   });
 

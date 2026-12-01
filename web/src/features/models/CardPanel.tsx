@@ -1,0 +1,529 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// One connected card in "Thứ tự dùng" (round 14 B4, C1-C3), laid out like ma_nguon-mau's
+// Models page: role (MAIN, Dự phòng N), name, ▲▼ and a drag handle, the Model and Effort chips,
+// then its keys or accounts, used from the top down, each with its state and a menu. Written for
+// Eve from scratch.
+import { ArrowDown, ArrowUp, GripVertical, LogOut, MoreHorizontal, Plus, RotateCw, ShieldCheck, Star, TriangleAlert, Workflow } from 'lucide-react';
+import { type DragEvent, type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  addAccount,
+  changeKey,
+  disconnectCard,
+  type ModelsAccount,
+  type ModelsBackground,
+  type ModelsCard,
+  type ModelsPageData,
+  orderAccounts,
+  patchAccount,
+  removeAccount,
+  setBackground,
+  setCardSetting,
+  testCard,
+  wakeCard,
+} from './api';
+import { formatTime } from '../../ui/datetime';
+import { ClaudeSignIn } from './ClaudeSignIn';
+import { accountName, accountStates, expiryLine, inOneYear, moved, restLine, roleName } from './common';
+import { EffortSelect, ModelChip } from './ModelChip';
+
+export interface CardActions {
+  /** Run a change; the page reloads after it and shows its error or its line. */
+  run: <T>(work: () => Promise<T>, done?: string | ((result: T) => string)) => Promise<boolean>;
+  setPage: (page: ModelsPageData) => void;
+}
+
+interface Props extends CardActions {
+  card: ModelsCard;
+  position: number;
+  count: number;
+  onMove: (step: -1 | 1) => void;
+  dragging: boolean;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+  onDropHere: (event: DragEvent<HTMLElement>) => void;
+  onEditEndpoint?: () => void;
+  /** "Đặt làm MAIN" in the card's menu. */
+  onMakeMain: () => void;
+  background: ModelsBackground;
+  busy: boolean;
+}
+
+export function CardPanel({
+  card,
+  position,
+  count,
+  onMove,
+  dragging,
+  onDragStart,
+  onDragEnd,
+  onDropHere,
+  onEditEndpoint,
+  onMakeMain,
+  background,
+  run,
+  setPage,
+  busy,
+}: Props) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
+  const role = roleName(position, t);
+  const plan = card.kind === 'plan';
+  const states = accountStates(card);
+  const showAccounts = card.kind === 'api' || card.kind === 'plan' || (card.kind === 'gateway' && card.accounts.some((a) => a.has_key));
+  const ids = card.accounts.map((a) => a.id);
+
+  function saveCard(model: string | null, effort: string | null) {
+    void run(async () => setPage(await setCardSetting(card.id, { model, effort })), t('models.saved'));
+  }
+
+  return (
+    <li
+      className={`md-card${position === 0 ? ' is-main' : ''}${dragging ? ' is-dragging' : ''}`}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={onDropHere}
+      aria-label={`${role}: ${card.label}`}
+    >
+      <div className="md-card-head">
+        <span
+          className="md-grip"
+          draggable
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          title={t('models.order.drag')}
+          aria-hidden="true"
+        >
+          <GripVertical />
+        </span>
+        <span className={`md-role${position === 0 ? ' md-role-main' : ''}`}>{role}</span>
+        <h3>{card.label}</h3>
+        <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
+        <span className="spacer" />
+        <button type="button" className="md-icon" aria-label={t('models.order.up', { name: card.label })} disabled={busy || position === 0} onClick={() => onMove(-1)}>
+          <ArrowUp aria-hidden="true" />
+        </button>
+        <button type="button" className="md-icon" aria-label={t('models.order.down', { name: card.label })} disabled={busy || position === count - 1} onClick={() => onMove(1)}>
+          <ArrowDown aria-hidden="true" />
+        </button>
+        <CardMenu card={card} main={position === 0} background={background} busy={busy} onMakeMain={onMakeMain} run={run} setPage={setPage} />
+      </div>
+
+      <div className="md-chips">
+        <ModelChip
+          cardId={card.id}
+          cardLabel={card.label}
+          value={card.model}
+          defaultModel={card.default_model}
+          names={card.kind === 'gateway' ? card.custom_models : undefined}
+          disabled={busy}
+          onPick={(model) => saveCard(model, card.effort)}
+        />
+        {card.effort_supported && (
+          <EffortSelect cardLabel={card.label} value={card.effort} disabled={busy} onPick={(effort) => saveCard(card.model, effort)} />
+        )}
+      </div>
+
+      {plan && <p className="md-tos small">{t('models.claudeCode.tos')}</p>}
+      {card.notice && card.notice_acked && (
+        <p className="md-acked small">
+          <ShieldCheck aria-hidden="true" />
+          {t('models.notice.acked')}
+        </p>
+      )}
+      {card.kind === 'gateway' && card.endpoint && <p className="md-where small">{card.endpoint}</p>}
+
+      {showAccounts && (
+        <div className="md-accounts">
+          <p className="md-sub">{plan ? t('models.account.accounts') : t('models.account.keys')}</p>
+          <ul>
+            {card.accounts.map((account, index) => (
+              <AccountRow
+                key={account.id}
+                card={card}
+                account={account}
+                state={states[account.id] ?? 'ready'}
+                first={index === 0}
+                last={index === card.accounts.length - 1}
+                busy={busy}
+                onMove={(step) =>
+                  void run(async () => setPage(await orderAccounts(card.id, moved(ids, account.id, step))))
+                }
+                run={run}
+                setPage={setPage}
+              />
+            ))}
+          </ul>
+          {plan && card.accounts.length > 1 && <p className="warn-text small">{t('models.account.multiPlan')}</p>}
+        </div>
+      )}
+
+      {adding && plan && (
+        <div className="md-signin-add">
+          <ClaudeSignIn card={card} run={run} askLabel onDone={() => setAdding(false)} />
+          <p className="md-sub">{t('models.signin.orPaste')}</p>
+        </div>
+      )}
+      {adding && (
+        <KeyForm
+          card={card}
+          onCancel={() => setAdding(false)}
+          onSubmit={async (value, label, expires, ack) => {
+            const ok = await run(() => addAccount(card.id, { value, label, expires_at: expires, ack }), t('models.account.added'));
+            if (ok) setAdding(false);
+            return ok;
+          }}
+        />
+      )}
+
+      <div className="md-card-actions">
+        {card.multi && !adding && (
+          <button type="button" className="btn-soft" disabled={busy} onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            {plan ? t('models.account.addAccount') : t('models.account.addKey')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-soft"
+          disabled={busy}
+          onClick={() => void run(() => testCard(card.id), (result) => t('models.retestOk', { count: result.models }))}
+        >
+          {t('models.retest')}
+        </button>
+        {card.kind === 'gateway' && onEditEndpoint && (
+          <button type="button" className="btn-soft" disabled={busy} onClick={onEditEndpoint}>
+            {t('models.gateway.edit')}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+interface MenuProps extends CardActions {
+  card: ModelsCard;
+  main: boolean;
+  background: ModelsBackground;
+  busy: boolean;
+  onMakeMain: () => void;
+}
+
+/** A card's ⋯, as in ma_nguon-mau: Đặt làm MAIN, Dùng lại ngay, Dùng cho việc nền and
+ * Ngắt kết nối (asked again first). */
+function CardMenu({ card, main, background, busy, onMakeMain, run, setPage }: MenuProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const states = accountStates(card);
+  const resting = card.accounts.filter((a) => states[a.id] === 'resting');
+  const until = resting.map((a) => a.resting_until ?? '').sort().at(-1);
+  const onBackground = !background.auto && background.provider === card.id;
+  const name = t('models.card.menu', { name: card.label });
+
+  function pick(work: () => void) {
+    setOpen(false);
+    work();
+  }
+
+  return (
+    <>
+      <button type="button" className="md-icon" aria-label={name} aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+        <MoreHorizontal aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="md-menu md-card-menu" role="group" aria-label={name}>
+          {!main && (
+            <button type="button" className="btn-soft" title={t('models.card.makeMainHelp')} onClick={() => pick(onMakeMain)}>
+              <Star aria-hidden="true" />
+              {t('models.card.makeMain')}
+            </button>
+          )}
+          {until && (
+            <button
+              type="button"
+              className="btn-soft"
+              title={t('models.card.wakeHelp', { time: formatTime(until) })}
+              onClick={() => pick(() => void run(async () => setPage(await wakeCard(card.id)), t('models.card.woke', { name: card.label })))}
+            >
+              <RotateCw aria-hidden="true" />
+              {t('models.card.wake')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-soft"
+            disabled={onBackground}
+            aria-pressed={onBackground}
+            title={t('models.card.backgroundHelp')}
+            onClick={() =>
+              pick(
+                () =>
+                  void run(
+                    async () => setPage(await setBackground({ auto: false, provider: card.id, model: null, effort: background.effort })),
+                    t('models.card.backgroundSet', { name: card.label }),
+                  ),
+              )
+            }
+          >
+            <Workflow aria-hidden="true" />
+            {onBackground ? t('models.card.backgroundOn') : t('models.card.background')}
+          </button>
+          <button type="button" className="btn-soft md-danger-text" onClick={() => pick(() => setAsking(true))}>
+            <LogOut aria-hidden="true" />
+            {t('models.card.disconnect')}
+          </button>
+        </div>
+      )}
+      {asking && (
+        <div className="md-confirm md-card-confirm" role="group">
+          <span>
+            {card.kind === 'gateway' || card.kind === 'local'
+              ? t('models.gateway.removeAsk', { name: card.label })
+              : t('models.card.disconnectAsk', { name: card.label })}
+          </span>
+          <button
+            type="button"
+            className="btn-danger"
+            disabled={busy}
+            onClick={() => void run(() => disconnectCard(card.id), t('models.card.disconnected', { name: card.label }))}
+          >
+            {t('models.card.disconnect')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => setAsking(false)}>
+            {t('models.cancel')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+interface RowProps extends CardActions {
+  card: ModelsCard;
+  account: ModelsAccount;
+  state: ReturnType<typeof accountStates>[string];
+  first: boolean;
+  last: boolean;
+  busy: boolean;
+  onMove: (step: -1 | 1) => void;
+}
+
+function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
+  const { t } = useTranslation();
+  const [menu, setMenu] = useState(false);
+  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | null>(null);
+  const [label, setLabel] = useState(account.label);
+  const plan = card.kind === 'plan';
+  const name = accountName(account, t, plan);
+  const expiry = expiryLine(account, t);
+  const stateText =
+    state === 'resting' ? restLine(account, t) : t(`models.account.${state}`);
+
+  function pickMode(next: typeof mode) {
+    setMenu(false);
+    setMode(next);
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const ok = await run(() => patchAccount(card.id, account.id, { label: label.trim() }), t('models.saved'));
+    if (ok) setMode(null);
+  }
+
+  return (
+    <li className={`md-acc md-acc-${state}`}>
+      <div className="md-acc-line">
+        <span className={`md-dot md-dot-${state}`} aria-hidden="true" />
+        <span className="md-acc-name">{name}</span>
+        {account.hint && account.label && <span className="md-hint">••••{account.hint}</span>}
+        <span className="md-acc-state">{stateText}</span>
+        {expiry && <span className={`md-exp md-exp-${expiry.level}`}>{expiry.text}</span>}
+        <span className="spacer" />
+        {card.multi && card.accounts.length > 1 && (
+          <>
+            <button type="button" className="md-icon" aria-label={t('models.account.up', { name })} disabled={busy || first} onClick={() => onMove(-1)}>
+              <ArrowUp aria-hidden="true" />
+            </button>
+            <button type="button" className="md-icon" aria-label={t('models.account.down', { name })} disabled={busy || last} onClick={() => onMove(1)}>
+              <ArrowDown aria-hidden="true" />
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="md-icon"
+          aria-label={t('models.account.menu', { name })}
+          aria-expanded={menu}
+          disabled={busy}
+          onClick={() => setMenu(!menu)}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </button>
+      </div>
+      {menu && (
+        <div className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
+          <button
+            type="button"
+            className="btn-soft"
+            onClick={() => {
+              setMenu(false);
+              void run(() => patchAccount(card.id, account.id, { enabled: !account.enabled }), t('models.saved'));
+            }}
+          >
+            {account.enabled ? t('models.account.disable') : t('models.account.enable')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => pickMode('rename')}>
+            {t('models.account.rename')}
+          </button>
+          {plan && (
+            <button type="button" className="btn-soft" onClick={() => pickMode('signin')}>
+              {t('models.signin.renew')}
+            </button>
+          )}
+          <button type="button" className="btn-soft" onClick={() => pickMode('key')}>
+            {plan ? t('models.account.changeToken') : t('models.account.changeKey')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => pickMode('remove')}>
+            {t('models.account.remove')}
+          </button>
+        </div>
+      )}
+      {mode === 'rename' && (
+        <form className="md-inline" onSubmit={(e) => void rename(e)}>
+          <input aria-label={t('models.account.nameLabel')} maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {t('models.account.rename_save')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+            {t('models.cancel')}
+          </button>
+        </form>
+      )}
+      {mode === 'signin' && (
+        <ClaudeSignIn card={card} run={run} account={account} autoStart onDone={() => setMode(null)} onCancel={() => setMode(null)} />
+      )}
+      {mode === 'key' && (
+        <KeyForm
+          card={card}
+          change
+          onCancel={() => setMode(null)}
+          onSubmit={async (value, _label, expires, ack) => {
+            const ok = await run(() => changeKey(card.id, account.id, { value, expires_at: expires, ack }), t('models.account.added'));
+            if (ok) setMode(null);
+            return ok;
+          }}
+        />
+      )}
+      {mode === 'remove' && (
+        <div className="md-confirm" role="group">
+          <span>
+            {t(
+              card.accounts.length > 1 ? 'models.account.removeAsk' : plan ? 'models.account.removeLastPlan' : 'models.account.removeLastAsk',
+              { name, card: card.label },
+            )}
+          </span>
+          <button type="button" className="btn-danger" disabled={busy} onClick={() => void run(() => removeAccount(card.id, account.id), t('models.saved'))}>
+            {t('models.account.remove')}
+          </button>
+          <button type="button" className="btn-soft" onClick={() => setMode(null)}>
+            {t('models.cancel')}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+interface KeyFormProps {
+  card: ModelsCard;
+  /** Changing the key of an account: no name. */
+  change?: boolean;
+  /** Show the card's notice even once acknowledged (connecting the card). */
+  notice?: boolean;
+  onCancel?: () => void;
+  /** ``ack``: the owner ticked "Tôi đã hiểu" under the card's notice in this form. */
+  onSubmit: (value: string, label: string, expires: string | null, ack: boolean) => Promise<boolean>;
+}
+
+/** A key or plan token, typed once and never shown again: the field is a password field. Until
+ * the card's notice (DeepSeek) is acknowledged, every form that saves a key shows it with its
+ * tick box, also on a card connected with ``eve secret set``. */
+export function KeyForm({ card, change, notice, onCancel, onSubmit }: KeyFormProps) {
+  const { t } = useTranslation();
+  const plan = card.kind === 'plan';
+  const [value, setValue] = useState('');
+  const [label, setLabel] = useState('');
+  const [expires, setExpires] = useState(plan ? inOneYear() : '');
+  const [busy, setBusy] = useState(false);
+  const [ack, setAck] = useState(false);
+  const needsAck = Boolean(card.notice) && !card.notice_acked;
+  const text = card.notice ? t(`models.notice.${card.id}`, { defaultValue: card.notice }) : null;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!value.trim() || (needsAck && !ack)) return;
+    setBusy(true);
+    const ok = await onSubmit(value.trim(), label.trim(), plan && expires ? expires : null, needsAck && ack);
+    setBusy(false);
+    if (ok) setValue('');
+  }
+
+  return (
+    <form className="md-form" onSubmit={(e) => void submit(e)}>
+      {text && (needsAck || notice) && (
+        <div className="md-notice" role="note">
+          <TriangleAlert aria-hidden="true" />
+          <div>
+            <p>{text}</p>
+            {needsAck && (
+              <label className="md-check">
+                <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                <span>{t('models.notice.ack')}</span>
+              </label>
+            )}
+          </div>
+        </div>
+      )}
+      <label className="md-field">
+        <span>{plan ? t('models.account.tokenLabel') : t('models.account.keyLabel')}</span>
+        {/* new-password: browsers ignore "off" on password fields and offer to keep the key */}
+        <input
+          type="password"
+          autoComplete="new-password"
+          data-1p-ignore=""
+          data-lpignore="true"
+          spellCheck={false}
+          required
+          maxLength={4096}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      {!change && (
+        <label className="md-field">
+          <span>{t('models.account.nameLabel')}</span>
+          <input maxLength={40} placeholder={t('models.account.namePlaceholder')} value={label} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+      )}
+      {plan && (
+        <label className="md-field">
+          <span>{t('models.account.expiresLabel')}</span>
+          <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+        </label>
+      )}
+      <p className="muted small">{plan ? t('models.claudeCode.pasteHelp') : t('models.account.keyHelp')}</p>
+      <div className="md-form-actions">
+        {onCancel && (
+          <button type="button" className="btn-soft" onClick={onCancel}>
+            {t('models.cancel')}
+          </button>
+        )}
+        <button type="submit" className="btn-primary" disabled={busy || (needsAck && !ack) || !value.trim()}>
+          {busy ? t('models.account.testing') : t('models.account.save')}
+        </button>
+      </div>
+    </form>
+  );
+}

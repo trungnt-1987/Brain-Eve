@@ -3,7 +3,7 @@
 // "Quản lý bộ não" under System (EVE-092): create, rename, sort, default and pause (PR 2b-1);
 // delete to a 30-day trash, export, import and open an existing server folder (PR 2b-2).
 // Each Brain keeps its own notes, chats, projects, tasks, channels and key; the account, PIN,
-// AI engines and screen settings are shared.
+// AI providers and screen settings are shared.
 import {
   ArrowDown,
   ArrowUp,

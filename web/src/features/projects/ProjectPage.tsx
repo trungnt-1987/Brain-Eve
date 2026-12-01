@@ -3,7 +3,19 @@
 // One project: chats in the middle, instructions, documents, memory, tasks and settings on
 // the right (round 4 layout, like Projects in Claude). Round 10 (B4): the project's tasks and
 // reminders are one "Nhiệm vụ" tab, the same page as Nhiệm vụ in the sidebar.
-import { Archive, ArchiveRestore, ArrowLeft, Pin, PinOff } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Bookmark,
+  FileText,
+  type LucideIcon,
+  Pin,
+  PinOff,
+  ScrollText,
+  Settings,
+  SquareKanban,
+} from 'lucide-react';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -19,6 +31,14 @@ import './projects.css';
 
 const TABS = ['instructions', 'documents', 'memory', 'tasks', 'settings'] as const;
 type Tab = (typeof TABS)[number];
+// Same icons as the sidebar where the screen exists there (Nhiệm vụ, Cài đặt).
+const TAB_ICONS: Record<Tab, LucideIcon> = {
+  instructions: ScrollText,
+  documents: FileText,
+  memory: Bookmark,
+  tasks: SquareKanban,
+  settings: Settings,
+};
 
 export function ProjectPage() {
   const { t } = useTranslation();
@@ -148,20 +168,24 @@ export function ProjectPage() {
 
         <aside className="proj-side panel" aria-label={t('projects.page.side')}>
           <div className="proj-tabs" role="tablist" aria-label={t('projects.page.side')}>
-            {TABS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                id={`proj-tab-${id}`}
-                aria-selected={tab === id}
-                aria-controls="proj-tabpanel"
-                className={tab === id ? 'on' : undefined}
-                onClick={() => setParam('tab', id === 'instructions' ? null : id)}
-              >
-                {t(`projects.tabs.${id}`)}
-              </button>
-            ))}
+            {TABS.map((id) => {
+              const Icon = TAB_ICONS[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`proj-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls="proj-tabpanel"
+                  className={tab === id ? 'on' : undefined}
+                  onClick={() => setParam('tab', id === 'instructions' ? null : id)}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{t(`projects.tabs.${id}`)}</span>
+                </button>
+              );
+            })}
           </div>
           <div id="proj-tabpanel" className="proj-tabpanel" role="tabpanel" aria-labelledby={`proj-tab-${tab}`}>
             {tab === 'instructions' && <InstructionsPanel project={project} />}

@@ -19,14 +19,23 @@ from eve.core.config import Settings
 BRAIN_ID = re.compile(r"^[a-z0-9]{8}$")
 _ALPHABET = string.ascii_lowercase + string.digits
 
-#: Shared by every Brain: accounts, sessions, audit trail, devices, server-wide secrets.
+#: Shared by every Brain: accounts, sessions, audit trail, devices, server-wide secrets and
+#: the Models page.
 CORE_TABLES: frozenset[str] = frozenset(
-    {"users", "auth_sessions", "audit_events", "push_subscriptions", "secrets", "brains"}
+    {
+        "users",
+        "auth_sessions",
+        "audit_events",
+        "push_subscriptions",
+        "secrets",
+        "brains",
+        "models_settings",
+    }
 )
 #: Tables that used to be in ``eve.db`` and now live only in the core database.
 MOVED_TO_CORE: tuple[str, ...] = ("users", "auth_sessions", "audit_events", "push_subscriptions")
 #: Tables a Brain database never has (``secrets`` is in both: server-wide and Brain secrets).
-CORE_ONLY_TABLES: frozenset[str] = frozenset({*MOVED_TO_CORE, "brains"})
+CORE_ONLY_TABLES: frozenset[str] = frozenset({*MOVED_TO_CORE, "brains", "models_settings"})
 
 
 def new_brain_id() -> str:
@@ -85,6 +94,6 @@ def brain_paths(settings: Settings, brain_id: str, vault_dir: str | None = None)
         db_file=root / "brain.db",
         vault_dir=Path(vault_dir) if vault_dir else root / "vault",
         key_file=settings.brain_keys_dir / f"{brain_id}.key",
-        workspace=root / "engine-workspace",
+        workspace=root / "provider-workspace",
         logs=root / "logs",
     )

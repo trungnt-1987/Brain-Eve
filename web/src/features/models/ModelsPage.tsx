@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The Models page (EVE-100, round 14), laid out like ma_nguon-mau's Models page as Trung asked
+// (28/11): the "Thứ tự dùng" list (MAIN, then the fallbacks) with each card's Model and Effort
+// chips and its keys, the "Model việc nền" block, "+ Kết nối thêm nhà cung cấp (N)" and an
+// Ollama tab. Shared by every Brain. Written for Eve from scratch, no code copied.
+import { Cloud, Server } from 'lucide-react';
+import { type DragEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { getModelsPage, type ModelsCard, type ModelsPageData, setOrder } from './api';
+import { BackgroundBlock } from './BackgroundBlock';
+import { CardPanel } from './CardPanel';
+import { modelsError, moved, roleName } from './common';
+import { ConnectPanel, EndpointForm } from './ConnectPanel';
+import { OllamaTab } from './OllamaTab';
+import './i18n';
+import './models.css';
+
+type Tab = 'cloud' | 'local';
+const TABS: Tab[] = ['cloud', 'local'];
+
+export function ModelsPage() {
+  const { t } = useTranslation();
+  const [page, setPage] = useState<ModelsPageData | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [line, setLine] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Tab>('cloud');
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({ cloud: null, local: null });
+
+  const load = useCallback(async () => {
+    try {
+      setPage(await getModelsPage());
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getModelsPage()
+      .then((data) => {
+        if (active) setPage(data);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** Run one change, then read the page again; its line or error shows under the tabs. */
+  const run = useCallback(
+    async <T,>(work: () => Promise<T>, done?: string | ((result: T) => string)): Promise<boolean> => {
+      setBusy(true);
+      setError(null);
+      setLine(null);
+      try {
+        const result = await work();
+        await load();
+        if (done) setLine(typeof done === 'function' ? done(result) : done);
+        return true;
+      } catch (err) {
+        setError(modelsError(err, t));
+        await load();
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load, t],
+  );
+
+  if (!page) {
+    return (
+      <section className="page models-page">
+        <p className="muted">{t('models.help')}</p>
+        {loadError && (
+          <p className="error" role="alert">
+            {t('models.loadFailed')}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const byId = new Map(page.cards.map((c) => [c.id, c]));
+  const ordered = page.order.map((id) => byId.get(id)).filter((c): c is ModelsCard => Boolean(c));
+  const waiting = page.cards.filter((c) => !c.connected && c.kind !== 'local');
+  const ollama = byId.get('ollama');
+  const editingCard = editing ? byId.get(editing) : undefined;
+
+  function reorder(next: string[], id: string) {
+    if (next.join() === page?.order.join()) return;
+    const card = byId.get(id);
+    void run(
+      async () => setPage(await setOrder(next)),
+      card ? t('models.order.moved', { name: card.label, role: roleName(next.indexOf(id), t) }) : undefined,
+    );
+  }
+
+  function dropOn(target: string) {
+    return (event: DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      if (!dragId || dragId === target || !page) return;
+      const next = page.order.filter((id) => id !== dragId);
+      next.splice(page.order.indexOf(target), 0, dragId);
+      setDragId(null);
+      reorder(next, dragId);
+    };
+  }
+
+  function tabKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    const next = TABS[(TABS.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length] ?? 'cloud';
+    setTab(next);
+    tabs.current[next]?.focus();
+    event.preventDefault();
+  }
+
+  return (
+    <section className="page models-page">
+      <p className="muted">{t('models.help')}</p>
+      <div className="md-tabs" role="tablist" aria-label={t('nav.models')} onKeyDown={tabKeys}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            ref={(el) => {
+              tabs.current[id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`md-tab-${id}`}
+            aria-controls="md-panel"
+            aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            className="md-tab"
+            onClick={() => setTab(id)}
+          >
+            {id === 'cloud' ? <Cloud aria-hidden="true" /> : <Server aria-hidden="true" />}
+            {t(`models.tabs.${id}`)}
+          </button>
+        ))}
+      </div>
+      <div className="md-status" aria-live="polite">
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {line && <p className="ok-text">{line}</p>}
+      </div>
+
+      <div id="md-panel" role="tabpanel" aria-labelledby={`md-tab-${tab}`} className="md-panel">
+        {tab === 'cloud' ? (
+          <>
+            {/* Nothing connected yet (first visit): the providers come first, already open,
+                as in ma_nguon-mau. */}
+            {ordered.length === 0 && <ConnectPanel cards={waiting} run={run} busy={busy} startOpen />}
+            <section className="md-section" aria-labelledby="md-order-title">
+              <h2 id="md-order-title">{t('models.order.title')}</h2>
+              <p className="muted">{t('models.order.help')}</p>
+              {ordered.length === 0 ? (
+                <p className="md-empty">{t('models.order.empty')}</p>
+              ) : (
+                <ol className="md-order">
+                  {ordered.map((card, index) => (
+                    <CardPanel
+                      key={card.id}
+                      card={card}
+                      position={index}
+                      count={ordered.length}
+                      busy={busy}
+                      dragging={dragId === card.id}
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', card.id);
+                        setDragId(card.id);
+                      }}
+                      onDragEnd={() => setDragId(null)}
+                      onDropHere={dropOn(card.id)}
+                      onMove={(step) => reorder(moved(page.order, card.id, step), card.id)}
+                      onEditEndpoint={card.kind === 'gateway' ? () => setEditing(card.id) : undefined}
+                      onMakeMain={() => reorder([card.id, ...page.order.filter((id) => id !== card.id)], card.id)}
+                      background={page.background}
+                      run={run}
+                      setPage={setPage}
+                    />
+                  ))}
+                </ol>
+              )}
+              {editingCard && (
+                <div className="md-connect-form" role="group" aria-label={t('models.gateway.edit')}>
+                  <h3>
+                    {t('models.gateway.edit')}: {editingCard.label}
+                  </h3>
+                  <EndpointForm card={editingCard} run={run} busy={busy} onDone={() => setEditing(null)} />
+                </div>
+              )}
+            </section>
+            <BackgroundBlock page={page} connected={ordered} run={run} setPage={setPage} busy={busy} />
+            {ordered.length > 0 && <ConnectPanel cards={waiting} run={run} busy={busy} />}
+          </>
+        ) : (
+          ollama && <OllamaTab card={ollama} run={run} setPage={setPage} busy={busy} suggested={page.ollama_suggested ?? null} />
+        )}
+      </div>
+    </section>
+  );
+}

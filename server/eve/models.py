@@ -19,6 +19,7 @@ from eve.jobs.models import (
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
+from eve.providers.models import ModelsSettingRecord
 from eve.security.models import AuditEvent, SecretRecord
 
 metadata = Base.metadata
@@ -38,6 +39,7 @@ __all__ = [
     "LearnedMemory",
     "LearningRun",
     "McpServer",
+    "ModelsSettingRecord",
     "PluginState",
     "Project",
     "ProjectChunk",

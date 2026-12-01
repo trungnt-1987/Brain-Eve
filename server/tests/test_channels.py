@@ -41,7 +41,7 @@ from eve.mcp.types import Mode
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import login
-from tests.fakes import FakeEngine
+from tests.fakes import FakeProvider
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -105,10 +105,10 @@ def telegram(state: AppState, recorder: Recorder) -> str:
 
 
 @pytest.fixture
-def fake(state: AppState) -> FakeEngine:
-    engine = FakeEngine(["Chào ", "anh"])
-    state.chat.registry.override(state.settings.engine_default, lambda: engine)
-    return engine
+def fake(state: AppState) -> FakeProvider:
+    provider = FakeProvider(["Chào ", "anh"])
+    state.chat.registry.override(state.settings.models_default, lambda: provider)
+    return provider
 
 
 def post_tg(client: TestClient, path: str, body: bytes, secret: str = "s3cret-value") -> int:  # noqa: S107
@@ -465,7 +465,7 @@ def test_webhook_rejects_bad_requests(state: AppState, client: TestClient, teleg
 
 
 def test_stranger_is_ignored_and_pairing(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     assert post_tg(client, telegram, tg_update(1, "hello")) == 200
@@ -506,7 +506,7 @@ def test_pairing_attempts_are_counted_per_sender(
 
 
 def test_owner_round_trip(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     pair(state, client, telegram)
@@ -544,7 +544,7 @@ def test_owner_round_trip(
 
 
 def test_owner_rate_limit_and_errors(
-    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeEngine
+    state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
     state.auth.create_owner("trung", "correct horse battery staple")
     pair(state, client, telegram)
@@ -564,7 +564,7 @@ def test_owner_rate_limit_and_errors(
     assert "channel.send" in actions
 
 
-def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEngine) -> None:
+def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeProvider) -> None:
     answer = asyncio.run(state.channels.ask("telegram", "hi", None))
     assert answer == "Eve One chưa có tài khoản chủ."
     state.auth.create_owner("trung", "correct horse battery staple")
@@ -574,7 +574,7 @@ def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeEn
     )
     assert "quá lâu" in asyncio.run(state.channels.ask("telegram", "hi", None))
     state.chat.registry.override(
-        state.settings.engine_default, lambda: (_ for _ in ()).throw(ChannelError("x"))
+        state.settings.models_default, lambda: (_ for _ in ()).throw(ChannelError("x"))
     )
     assert "Eve" in asyncio.run(state.channels.ask("telegram", "hi", None))
 

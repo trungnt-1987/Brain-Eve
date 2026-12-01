@@ -45,7 +45,7 @@ class LearningRun(Base):
     conversation_id: Mapped[str] = mapped_column(String(32), index=True)
     through_message_id: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
-    engine: Mapped[str | None] = mapped_column(String(32), default=None)
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
     candidates: Mapped[int] = mapped_column(Integer, default=0)
     written: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(String(64), default=None)

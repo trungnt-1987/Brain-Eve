@@ -40,7 +40,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Claude Code engine (EVE-018). Needs the Claude Code runtime that ships with the SDK.
+# Claude Code provider (EVE-018). Needs the Claude Code runtime that ships with the SDK.
 claude-code = ["claude-agent-sdk>=0.2.184,<0.3"]
 dev = [
   "claude-agent-sdk>=0.2.184,<0.3",

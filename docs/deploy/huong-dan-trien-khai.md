@@ -88,9 +88,9 @@ docker compose ps
 Mong đợi: `eve-server` và `eve-web` đều `healthy`. Mở `http://192.168.1.50:8080`, đăng nhập
 bằng tên, mật khẩu và mã 6 số.
 
-Để trò chuyện, đặt ít nhất một khoá engine (ví dụ Anthropic):
-`docker compose exec eve-server eve secret set engine.anthropic.api_key`.
-Chi tiết từng engine và Ollama: [docs/engines/huong-dan-engines.md](../engines/huong-dan-engines.md).
+Để trò chuyện, đặt ít nhất một khoá cho Models (ví dụ Anthropic):
+`docker compose exec eve-server eve secret set models.anthropic.api_key`.
+Chi tiết từng nhà cung cấp và Ollama: [docs/models/huong-dan-models.md](../models/huong-dan-models.md).
 
 ## 7. Tự chạy khi khởi động VM (systemd)
 

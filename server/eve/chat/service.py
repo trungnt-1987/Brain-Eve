@@ -3,7 +3,7 @@
 """Chat logic: conversations, history, full-text search and streaming replies.
 
 Message content is never written to the application log (privacy, ISO 27001 A.8.11/A.8.15);
-only ids, engine names and token counts are.
+only ids, provider names and token counts are.
 """
 
 from __future__ import annotations
@@ -26,12 +26,20 @@ from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
-from eve.engines import compaction
-from eve.engines.base import (
+from eve.mcp.hub import McpHub
+from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
+from eve.projects.models import Project
+from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
+from eve.providers import catalog, compaction
+from eve.providers.base import (
     CancelToken,
     Done,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderError,
+    ProviderRequest,
+    ProviderUnavailableError,
+    ReasoningEvent,
     Role,
     TextDelta,
     ToolCall,
@@ -39,11 +47,8 @@ from eve.engines.base import (
     ToolSpec,
     Usage,
 )
-from eve.engines.registry import SPECS, EngineRegistry
-from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
-from eve.projects.models import Project
-from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
+from eve.providers.registry import ProviderRegistry
+from eve.providers.routing import MAX_CHAT_HOPS, Step
 from eve.security.audit import AuditLog
 
 if TYPE_CHECKING:
@@ -75,7 +80,7 @@ MARK_START = "\x02"
 MARK_END = "\x03"
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 TITLE_CHARS = 60
-#: Share of the engine's context window for project knowledge (~3 characters per token).
+#: Share of the provider's context window for project knowledge (~3 characters per token).
 PROJECT_KNOWLEDGE_SHARE = 0.25
 PROJECT_KNOWLEDGE_MAX = 16_000
 PROJECT_KNOWLEDGE_MIN = 3_000
@@ -96,7 +101,7 @@ class ConversationView:
 
     id: str
     title: str
-    engine: str
+    provider: str | None
     model: str | None
     has_summary: bool
     created_at: datetime
@@ -105,6 +110,8 @@ class ConversationView:
     pinned: bool = False
     archived: bool = False
     unread: bool = False
+    #: The local card this chat left after it failed there (B2), until it goes back.
+    left_local: str | None = None
 
 
 @dataclass(frozen=True)
@@ -114,7 +121,7 @@ class MessageView:
     id: int
     role: str
     content: str
-    engine: str | None
+    provider: str | None
     model: str | None
     input_tokens: int
     output_tokens: int
@@ -141,7 +148,7 @@ def _conv_view(c: Conversation) -> ConversationView:
     return ConversationView(
         id=c.id,
         title=c.title,
-        engine=c.engine,
+        provider=c.provider,
         model=c.model,
         has_summary=bool(c.summary),
         created_at=c.created_at,
@@ -150,7 +157,14 @@ def _conv_view(c: Conversation) -> ConversationView:
         pinned=bool(c.pinned),
         archived=bool(c.archived),
         unread=bool(c.unread),
+        left_local=c.left_local,
     )
+
+
+def _local(provider: str | None) -> bool:
+    """Whether ``provider`` is a card that runs on the owner's own machine (Ollama)."""
+    spec = catalog.card(provider) if provider else None
+    return spec is not None and spec.kind == catalog.LOCAL
 
 
 def _msg_view(m: ChatMessage) -> MessageView:
@@ -158,7 +172,7 @@ def _msg_view(m: ChatMessage) -> MessageView:
         id=m.id,
         role=m.role,
         content=m.content,
-        engine=m.engine,
+        provider=m.provider,
         model=m.model,
         input_tokens=m.input_tokens,
         output_tokens=m.output_tokens,
@@ -196,7 +210,7 @@ class ChatService:
     def __init__(
         self,
         db: Database,
-        registry: EngineRegistry,
+        registry: ProviderRegistry,
         settings: Settings,
         audit: AuditLog,
         context_hook: ContextHook | None = None,
@@ -214,13 +228,51 @@ class ChatService:
 
     # -- conversations -----------------------------------------------------------------------
 
-    def _check_engine(self, engine: str) -> None:
-        if engine not in SPECS and engine not in {e.id for e in self.registry.available()}:
-            raise InvalidChatError(f"unknown engine {engine!r}")
+    def _check_provider(self, provider: str) -> None:
+        if provider and not self.registry.known(provider):
+            raise InvalidChatError(f"unknown provider {provider!r}")
 
-    def check_engine(self, engine: str) -> None:
-        """Raise :class:`InvalidChatError` for an engine id Eve does not know."""
-        self._check_engine(engine)
+    def check_provider(self, provider: str) -> None:
+        """Raise :class:`InvalidChatError` for a provider id Eve does not know."""
+        self._check_provider(provider)
+
+    @staticmethod
+    def _failed_on_local(session: Session, conv: Conversation) -> bool:
+        """Whether the chat's last answer failed on its local card (B2)."""
+        last = session.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.conversation_id == conv.id, ChatMessage.role == "assistant")
+            .order_by(ChatMessage.id.desc())
+            .limit(1)
+        ).first()
+        return bool(
+            last is not None
+            and last.status == "error"
+            and conv.provider
+            and (last.meta or {}).get("local") == conv.provider
+        )
+
+    @staticmethod
+    def _switch(conv: Conversation, provider: str, failed_local: bool) -> None:
+        """Pin the chat to ``provider`` ("" follows the order). Leaving a local card right
+        after it failed is remembered, so Eve offers the way back once it answers (B2)."""
+        new = provider or None
+        if failed_local and _local(conv.provider) and not _local(new):
+            conv.left_local = conv.provider
+        elif _local(new):
+            conv.left_local = None
+        conv.provider = new
+        conv.model = None
+
+    def left_local(self, provider: str) -> tuple[int, str | None]:
+        """How many chats left the local card ``provider`` after it failed, and the newest."""
+        with self._db.session() as session:
+            ids = session.scalars(
+                select(Conversation.id)
+                .where(Conversation.left_local == provider, Conversation.archived.is_(False))
+                .order_by(Conversation.updated_at.desc())
+            ).all()
+        return len(ids), (ids[0] if ids else None)
 
     def _owned(self, session: Session, user_id: int, conversation_id: str) -> Conversation:
         conv = session.get(Conversation, conversation_id)
@@ -245,25 +297,27 @@ class ChatService:
         self,
         user_id: int,
         *,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         title: str = "",
         project_id: str | None = None,
     ) -> ConversationView:
-        """Start an empty conversation, optionally inside a project."""
+        """Start an empty conversation, optionally inside a project. Without a provider (and
+        without a project card) the chat follows the order of the Models page (EVE-100). An
+        empty ``provider`` asks for the order even in a project with its own card (D2)."""
         with self._db.session() as session:
             if project_id:
                 project = self._project(session, user_id, project_id)
-                if engine is None and project.engine:
-                    engine, model = project.engine, model or project.model
-            engine = engine or self._settings.engine_default
-            self._check_engine(engine)
+                if provider is None and project.provider:
+                    provider, model = project.provider, model or project.model
+            if provider:
+                self._check_provider(provider)
             conv = Conversation(
                 id=uuid.uuid4().hex,
                 user_id=user_id,
                 title=title[:200],
-                engine=engine,
-                model=model,
+                provider=provider or None,
+                model=model if provider else None,
                 project_id=project_id or None,
             )
             session.add(conv)
@@ -330,18 +384,19 @@ class ChatService:
         conversation_id: str,
         *,
         title: str | None = None,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         project_id: str | None = _UNSET,
         pinned: bool | None = None,
         archived: bool | None = None,
         unread: bool | None = None,
     ) -> ConversationView:
-        """Rename, pin, archive, mark read or unread, switch engine/model, or move into a
+        """Rename, pin, archive, mark read or unread, switch provider/model, or move into a
         project (``project_id``) or out of one (``None``). An empty ``model`` string resets to
-        the default. None of these changes the chat's place in time (``updated_at``)."""
-        if engine is not None:
-            self._check_engine(engine)
+        the default; an empty ``provider`` makes the chat follow the Models page order again.
+        None of these changes the chat's place in time (``updated_at``)."""
+        if provider:
+            self._check_provider(provider)
         with self._db.session() as session:
             conv = self._owned(session, user_id, conversation_id)
             if project_id is not _UNSET and project_id != conv.project_id:
@@ -356,10 +411,9 @@ class ChatService:
                 )
             if title is not None:
                 conv.title = title.strip()[:200]
-            if engine is not None and engine != conv.engine:
-                conv.engine = engine
-                conv.model = None
-            if model is not None:
+            if provider is not None and (provider or None) != conv.provider:
+                self._switch(conv, provider, self._failed_on_local(session, conv))
+            if model is not None and conv.provider:
                 conv.model = model or None
             if pinned is not None:
                 conv.pinned = pinned
@@ -477,7 +531,7 @@ class ChatService:
         user_id: int,
         conversation_id: str | None,
         content: str,
-        engine: str | None,
+        provider: str | None,
         model: str | None,
         project_id: str | None = None,
         replace_from: int | None = None,
@@ -494,27 +548,29 @@ class ChatService:
         with self._db.session() as session:
             if conversation_id:
                 conv = self._owned(session, user_id, conversation_id)
+                # Read before a retry deletes the failed answer (B2).
+                failed_local = self._failed_on_local(session, conv)
                 if replace_from is not None:
                     removed = self._truncate(session, conv, replace_from)
-                if engine and engine != conv.engine:
-                    self._check_engine(engine)
-                    conv.engine = engine
-                    conv.model = None
-                if model is not None:
+                if provider is not None and (provider or None) != conv.provider:
+                    self._check_provider(provider)
+                    self._switch(conv, provider, failed_local)
+                if model is not None and conv.provider:
                     conv.model = model or None
             else:
                 if project_id:
                     project = self._project(session, user_id, project_id)
-                    if not engine and project.engine:
-                        engine, model = project.engine, model or project.model
-                chosen = engine or self._settings.engine_default
-                self._check_engine(chosen)
+                    # None: the project's card; "" (picked in the chat box): the order (D2)
+                    if provider is None and project.provider:
+                        provider, model = project.provider, model or project.model
+                if provider:
+                    self._check_provider(provider)
                 conv = Conversation(
                     id=uuid.uuid4().hex,
                     user_id=user_id,
                     title="",
-                    engine=chosen,
-                    model=model,
+                    provider=provider or None,
+                    model=model if provider else None,
                     project_id=project_id or None,
                 )
                 session.add(conv)
@@ -711,13 +767,37 @@ class ChatService:
         except EveError as exc:  # a path outside the vault, a folder...
             raise InvalidChatError("note cannot be attached", path=path) from exc
 
+    def _next_step(self, steps: list[Step], index: int) -> tuple[int, Step, Provider]:
+        """The step after ``index`` whose provider can be built (a key may have just been
+        removed), with that provider."""
+        last: EveError | None = None
+        for i in range(index + 1, len(steps)):
+            try:
+                return i, steps[i], self.registry.build(steps[i])
+            except EveError as exc:
+                last = exc
+                self.registry.failed(steps[i], exc)
+        if last is not None:
+            raise last
+        raise ProviderUnavailableError(
+            "no model is connected yet", hint="connect one on the Models page"
+        )
+
+    def _project_effort(self, conv: Conversation) -> str | None:
+        """Effort of a project's own card, for a chat of that project on that card."""
+        with self._db.session() as session:
+            project = session.get(Project, conv.project_id) if conv.project_id else None
+            if project is None or not project.effort or project.provider != conv.provider:
+                return None
+            return project.effort
+
     async def reply(
         self,
         user_id: int,
         content: str,
         *,
         conversation_id: str | None = None,
-        engine: str | None = None,
+        provider: str | None = None,
         model: str | None = None,
         cancel: CancelToken | None = None,
         actor: str | None = None,
@@ -753,7 +833,7 @@ class ChatService:
             user_id,
             conversation_id,
             content,
-            engine,
+            provider,
             model,
             project_id,
             replace_from,
@@ -762,20 +842,47 @@ class ChatService:
             # Text from a messaging channel may be forwarded third-party content: mark the
             # chat at once, so it stays guarded if the owner continues it on the web (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
+        if effort is None and conv.project_id:
+            effort = await asyncio.to_thread(self._project_effort, conv)
+        route_error: EveError | None = None
+        try:
+            steps = await asyncio.to_thread(
+                self.registry.route, pin=conv.provider, model=conv.model, effort=effort
+            )
+        except EveError as exc:  # the chat's own card is not connected any more
+            steps, route_error = [], exc
         yield {
             "type": "start",
             "conversation_id": conv.id,
             "title": conv.title,
             "user_message_id": user_message_id,
-            "engine": conv.engine,
+            "provider": conv.provider,
             "model": conv.model,
             "project_id": conv.project_id,
+            # The card that answers first: the chat's own, or MAIN (EVE-100).
+            "answering": steps[0].provider if steps else None,
         }
         parts: list[str] = []
         meta: dict[str, Any] = {}
-        engine_obj = None
+        if conv.provider and steps and steps[0].provider != conv.provider:
+            # The chat's own card is not connected or is resting: say who answers (D1).
+            live = await asyncio.to_thread(self.registry.connected)
+            notice = {
+                "from": conv.provider,
+                "to": steps[0].provider,
+                "model": steps[0].model,
+                "reason": "resting" if conv.provider in live else "not_connected",
+            }
+            meta["reroute"] = [notice]
+            yield {"type": "reroute", **notice}
+        provider_obj = None
+        step: Step | None = None
+        index = -1
         try:
-            engine_obj = await asyncio.to_thread(self.registry.get, conv.engine)
+            if route_error is not None:
+                raise route_error
+            index, current, active = await asyncio.to_thread(self._next_step, steps, -1)
+            step, provider_obj = current, active
             system = self._settings.chat_system_prompt
             project = None
             if conv.project_id and self.projects is not None:
@@ -784,7 +891,7 @@ class ChatService:
                         PROJECT_KNOWLEDGE_MAX,
                         max(
                             PROJECT_KNOWLEDGE_MIN,
-                            engine_obj.context_window * 3 * PROJECT_KNOWLEDGE_SHARE,
+                            active.context_window * 3 * PROJECT_KNOWLEDGE_SHARE,
                         ),
                     )
                 )
@@ -825,7 +932,7 @@ class ChatService:
             summary = conv.summary
             messages = [m for _, m in history]
             budget = compaction.make_budget(
-                engine_obj.context_window,
+                active.context_window,
                 self._settings.chat_max_output_tokens,
                 self._settings.chat_context_budget_tokens,
                 self._settings.chat_compaction_ratio,
@@ -834,7 +941,7 @@ class ChatService:
                 split = compaction.split_recent(messages, budget)
                 if split > 0:
                     yield {"type": "compacting"}
-                    summary = await compaction.summarize(engine_obj, summary, messages[:split])
+                    summary = await compaction.summarize(active, summary, messages[:split])
                     await asyncio.to_thread(
                         self._save_summary, conv.id, summary, history[split - 1][0]
                     )
@@ -852,17 +959,15 @@ class ChatService:
                 # Switched off server-wide (EVE_CHAT_TOOLS_ENABLED): no tool is offered to the
                 # model, whatever the chat, the project or the client asks for.
                 mode = Mode.OFF
-            tools: tuple[ToolSpec, ...] = (
+            all_tools: tuple[ToolSpec, ...] = (
                 tuple(await asyncio.to_thread(self.hub.specs, mode))
-                if self.hub is not None and engine_obj.supports_tools and mode is not Mode.OFF
+                if self.hub is not None and mode is not Mode.OFF
                 else ()
             )
-            memory_tool = (
-                project is not None and engine_obj.supports_tools and allowed(Level.SAFE, mode)
-            )
-            if memory_tool:
-                tools = (
-                    *tools,
+            memory_allowed = project is not None and allowed(Level.SAFE, mode)
+            if memory_allowed:
+                all_tools = (
+                    *all_tools,
                     ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
                 )
             ctx = ToolContext(actor=actor, user_id=user_id, conversation_id=conv.id)
@@ -871,39 +976,84 @@ class ChatService:
             estimated = False
             done: Done | None = None
             max_rounds = self._settings.tool_max_rounds
+            hops = 0
             for round_no in range(max_rounds + 1):
-                request = EngineRequest(
-                    messages=convo,
-                    system=system,
-                    model=conv.model,
-                    tools=tools if round_no < max_rounds else (),
-                    max_tokens=self._settings.chat_max_output_tokens,
-                    effort=effort,
-                )
                 calls: list[ToolCall] = []
                 round_text: list[str] = []
+                round_reasoning: str | None = None
                 if round_no > 0 and parts and not parts[-1].endswith("\n"):
                     parts.append("\n\n")
                     yield {"type": "delta", "text": "\n\n"}
-                async for event in engine_obj.run(request, cancel):
-                    if isinstance(event, TextDelta):
-                        parts.append(event.text)
-                        round_text.append(event.text)
-                        yield {"type": "delta", "text": event.text}
-                    elif isinstance(event, ToolCallEvent):
-                        calls.append(event.call)
-                    elif isinstance(event, Done):
-                        done = event
-                        usage_in += event.usage.input_tokens
-                        usage_out += event.usage.output_tokens
-                        estimated = estimated or event.usage.estimated
+                while True:
+                    # Tools only for a card that can call them (the card may change below).
+                    tools = all_tools if active.supports_tools else ()
+                    memory_tool = memory_allowed and active.supports_tools
+                    request = ProviderRequest(
+                        messages=convo,
+                        system=system,
+                        model=current.model,
+                        tools=tools if round_no < max_rounds else (),
+                        max_tokens=self._settings.chat_max_output_tokens,
+                        effort=current.effort,
+                    )
+                    try:
+                        async for event in active.run(request, cancel):
+                            if isinstance(event, TextDelta):
+                                parts.append(event.text)
+                                round_text.append(event.text)
+                                yield {"type": "delta", "text": event.text}
+                            elif isinstance(event, ToolCallEvent):
+                                calls.append(event.call)
+                            elif isinstance(event, ReasoningEvent):
+                                round_reasoning = event.text
+                            elif isinstance(event, Done):
+                                done = event
+                                usage_in += event.usage.input_tokens
+                                usage_out += event.usage.output_tokens
+                                estimated = estimated or event.usage.estimated
+                        break
+                    except EveError as exc:
+                        # The next card takes over only while nothing has reached the owner:
+                        # no text and no tool call yet, at most three times (ma_nguon-mau).
+                        if round_no > 0 or parts or calls or hops >= MAX_CHAT_HOPS:
+                            raise
+                        if not self.registry.failed(current, exc, chat=True):
+                            raise
+                        try:
+                            index, nxt, active = await asyncio.to_thread(
+                                self._next_step, steps, index
+                            )
+                        except EveError:
+                            raise exc from None
+                        hops += 1
+                        reroute = {
+                            "from": current.provider,
+                            "to": nxt.provider,
+                            "model": nxt.model,
+                            "reason": getattr(exc, "kind", "other"),
+                        }
+                        meta.setdefault("reroute", []).append(reroute)
+                        yield {"type": "reroute", **reroute}
+                        logger.info(
+                            "chat rerouted",
+                            extra={"conversation": conv.id, **reroute},
+                        )
+                        current = step = nxt
+                        provider_obj = active
                 if done is None or done.stop_reason == "cancelled" or not calls:
                     break
                 if not tools:
-                    for call in calls:  # engine asked for tools we did not offer
+                    for call in calls:  # provider asked for tools we did not offer
                         yield {"type": "tool_call", "id": call.id, "name": call.name}
                     break
-                convo.append(Message(Role.ASSISTANT, "".join(round_text), tool_calls=tuple(calls)))
+                convo.append(
+                    Message(
+                        Role.ASSISTANT,
+                        "".join(round_text),
+                        tool_calls=tuple(calls),
+                        reasoning=round_reasoning,
+                    )
+                )
                 for call in calls:
                     if memory_tool and project is not None and call.name == MEMORY_TOOL:
                         async for mem_event in self._remember(
@@ -964,15 +1114,15 @@ class ChatService:
                 if cancel.cancelled:
                     done = Done("cancelled", done.usage, done.model)
                     break
-            if done is None:  # Engine.run always ends with Done
-                raise RuntimeError("engine stream ended without Done")
+            if done is None:  # Provider.run always ends with Done
+                raise RuntimeError("provider stream ended without Done")
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
             message = ChatMessage(
                 conversation_id=conv.id,
                 role="assistant",
                 content="".join(parts),
-                engine=engine_obj.id,
+                provider=active.id,
                 model=done.model,
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
@@ -987,7 +1137,7 @@ class ChatService:
                 "chat reply",
                 extra={
                     "conversation": conv.id,
-                    "engine": engine_obj.id,
+                    "provider": active.id,
                     "model": done.model,
                     "input_tokens": usage.input_tokens,
                     "output_tokens": usage.output_tokens,
@@ -1000,6 +1150,7 @@ class ChatService:
                 "message_id": message_id,
                 "status": status,
                 "stop_reason": done.stop_reason,
+                "provider": active.id,
                 "model": done.model,
                 "usage": {
                     "input_tokens": usage.input_tokens,
@@ -1008,11 +1159,19 @@ class ChatService:
                 },
             }
         except EveError as exc:
+            # A chat on a local card never goes to the cloud by itself: the page asks the
+            # owner, and Eve tries the card again until it answers (Trung, table (a) B2).
+            # Only when the card itself failed: a tool or Eve's own error says nothing about it.
+            failed_card = isinstance(exc, ProviderError | ProviderUnavailableError)
+            local = conv.provider if failed_card and _local(conv.provider) else None
+            if local:
+                meta["local"] = local
+                await asyncio.to_thread(self.registry.models.mark_down, local)
             failed = ChatMessage(
                 conversation_id=conv.id,
                 role="assistant",
                 content="".join(parts),
-                engine=engine_obj.id if engine_obj else conv.engine,
+                provider=provider_obj.id if provider_obj else conv.provider,
                 model=conv.model,
                 status="error",
                 # The code lets the page say why, also after a reload; it holds no message text.
@@ -1020,13 +1179,16 @@ class ChatService:
             )
             await asyncio.to_thread(self._finish_turn, conv.id, failed)
             self._audit.record(
-                "chat.engine_error",
+                "chat.provider_error",
                 "failure",
                 actor=actor,
-                target=conv.engine,
+                target=step.provider if step else conv.provider,
                 details={"code": exc.code, "conversation": conv.id},
             )
-            yield {"type": "error", "code": exc.code, "message": exc.message}
+            error: dict[str, Any] = {"type": "error", "code": exc.code, "message": exc.message}
+            if local:
+                error["local"] = local
+            yield error
 
 
 def _note_block(note: Note) -> str:

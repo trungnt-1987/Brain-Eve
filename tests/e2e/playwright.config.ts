@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 //
 // End-to-end tests for Eve v0.0.0 (EVE-054). Starts three local processes, all bound to
-// 127.0.0.1: a fake Ollama (deterministic chat engine), a throw-away Eve server and the
+// 127.0.0.1: a fake Ollama (deterministic chat model), a throw-away Eve server and the
 // built web app served by `vite preview` (which proxies /api and /ws like nginx does).
 import { defineConfig, devices } from '@playwright/test';
 

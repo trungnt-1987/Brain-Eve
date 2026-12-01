@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -23,13 +24,14 @@ from eve.brains.middleware import BrainPathMiddleware
 from eve.brains.routes import router as brains_router
 from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
-from eve.core.config import Environment, Settings, get_settings
+from eve.core.config import Environment, Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
 from eve.mcp.routes import router as mcp_router
+from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
@@ -59,14 +61,22 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.start_all()
         # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
+        # Automatic background model: MAIN picks a light and a middle model (EVE-100).
+        picks = asyncio.create_task(core.models.auto_loop(), name="eve-models-auto")
+        # A local card (Ollama) a chat failed on is tried again until it answers (B2).
+        local = asyncio.create_task(core.models.local_loop(), name="eve-models-local")
+        # Claude plan tokens that run out within a week are reminded about (part (c)).
+        tokens = asyncio.create_task(core.models.remind_loop(), name="eve-models-tokens")
         # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
         announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
         yield
-        for task in (sweeper, announcer):
+        for task in (sweeper, announcer, picks, local, tokens):
             task.cancel()
-        for task in (sweeper, announcer):
+        for task in (sweeper, announcer, picks, local, tokens):
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # A "Kết nối Claude" left open stops with the server.
+        core.models.signin.stop()
         # A "Back up now" still running gets a few seconds; if it is cut off, the next run
         # removes its half-written file (EVE-106 review L2).
         await core.backup.wait(timeout=8)
@@ -108,6 +118,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(brains_router)
     app.include_router(brain_router)
+    app.include_router(models_router)
     app.include_router(chat_router)
     app.include_router(mcp_router)
     app.include_router(learning_router)
@@ -141,6 +152,10 @@ def build_app(
     the :class:`CoreState` on ``app.state.eve``.
     """
     configure_logging(settings)
+    for old, new in legacy_env_in_use(dict(os.environ)):
+        logger.warning(
+            "environment variable %s is no longer read: rename it to %s in .env", old, new
+        )
     core = build_core(settings, db, vault)
     app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
     return install_web_security(app, settings, core.api_limiter), core.brains.default()

@@ -11,7 +11,7 @@ function msg(id: number, role: 'user' | 'assistant', content: string): ChatMessa
     id,
     role,
     content,
-    engine: null,
+    provider: null,
     model: null,
     input_tokens: 0,
     output_tokens: 0,
@@ -28,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('chat export', () => {
   it('writes the chat as Markdown under each author and skips empty messages', () => {
     const text = chatMarkdown(
-      { title: 'Kế hoạch\nbackup', engine: 'anthropic', model: 'claude-opus-5-5' },
+      { title: 'Kế hoạch\nbackup', provider: 'anthropic', model: 'claude-opus-5-5' },
       [msg(1, 'user', 'Lịch backup?'), msg(2, 'assistant', ''), msg(3, 'assistant', '**2 giờ** sáng.')],
       LABELS,
       'vi-VN',

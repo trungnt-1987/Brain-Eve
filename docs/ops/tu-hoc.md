@@ -99,7 +99,7 @@ Biến môi trường là **giá trị mặc định** cho mọi Bộ não:
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `EVE_LEARNING_ENABLED` | `true` | Tắt toàn bộ Mức 1 (công tắc trên web khi đó không có tác dụng) |
-| `EVE_LEARNING_ENGINE` | (trống) | Trống = engine của cuộc trò chuyện. `ollama` để dữ liệu ở trong LAN |
+| `EVE_LEARNING_PROVIDER` | (trống) | Trống = nhà cung cấp của cuộc trò chuyện. `ollama` để dữ liệu ở trong LAN |
 | `EVE_LEARNING_IDLE_MINUTES` | `10` | Chờ cuộc trò chuyện im bao lâu |
 | `EVE_LEARNING_MIN_USER_MESSAGES` | `2` | Số tin mới tối thiểu của anh |
 | `EVE_LEARNING_MIN_CONFIDENCE` | `0.7` | Ngưỡng độ tin cậy |
@@ -190,5 +190,5 @@ không có ca nào thì sandbox chỉ kiểm tra tĩnh.
 |---|---|
 | `ok` / `empty` | Xong, có / không có ký ức mới |
 | `partial` | Ghi được một phần rồi gặp lỗi; các tin đã đọc không đọc lại để tránh trùng |
-| `error` | Lỗi engine hoặc vault; tự thử lại sau 30 phút |
+| `error` | Lỗi Model hoặc vault; tự thử lại sau 30 phút |
 | `running` | Đang chạy; quá 15 phút (tiến trình bị dừng giữa chừng) thì tự chuyển `error` |

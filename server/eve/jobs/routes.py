@@ -82,7 +82,7 @@ class JobCreate(BaseModel):
     schedule: ScheduleIn
     action: Literal["remind", "prompt"] = "remind"
     payload: str = Field(min_length=1, max_length=4000)
-    engine: str | None = Field(default=None, max_length=32)
+    provider: str | None = Field(default=None, max_length=32)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
@@ -92,7 +92,7 @@ class JobPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     schedule: ScheduleIn | None = None
     payload: str | None = Field(default=None, max_length=4000)
-    engine: str | None = Field(default=None, max_length=32)
+    provider: str | None = Field(default=None, max_length=32)
     enabled: bool | None = None
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
@@ -109,7 +109,7 @@ class JobOut(BaseModel):
     timezone: str
     action: str
     payload: str
-    engine: str | None
+    provider: str | None
     enabled: bool
     next_run_at: datetime | None
     last_run_at: datetime | None
@@ -247,14 +247,14 @@ def failed_runs(
 
 @router.post("/api/jobs", status_code=201)
 def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
-    """Create a reminder (``remind``) or a scheduled engine prompt (``prompt``)."""
+    """Create a reminder (``remind``) or a scheduled provider prompt (``prompt``)."""
     jobs = state.jobs.jobs
     view = jobs.create(
         body.name,
         _schedule(jobs.default_timezone, body.schedule),
         JobAction(body.action),
         body.payload,
-        engine=body.engine,
+        provider=body.provider,
         actor=session.username,
         project_id=body.project_id,
     )
@@ -280,7 +280,7 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
         name=body.name,
         schedule=_schedule(jobs.default_timezone, body.schedule) if body.schedule else None,
         payload=body.payload,
-        engine=body.engine,
+        provider=body.provider,
         enabled=body.enabled,
         actor=session.username,
         **extra,

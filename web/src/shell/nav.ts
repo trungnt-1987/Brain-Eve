@@ -39,7 +39,7 @@ export type ScreenId =
   | 'connections'
   | 'channels'
   | 'webhooks'
-  | 'engine'
+  | 'models'
   | 'backup'
   | 'settings'
   | 'account'
@@ -66,7 +66,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: Send },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
-  { id: 'engine', path: '/engine', icon: Cpu, planned: true },
+  { id: 'models', path: '/models', icon: Cpu },
   { id: 'backup', path: '/backup', icon: Archive },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'account', path: '/account', icon: UserRound },
@@ -102,7 +102,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: SlidersHorizontal,
     // Account is a section of Settings since M9 PR9 (round 12 S2). "Cập nhật" sits right above
     // Settings (owner, 28/11; M9 PR11a).
-    items: [BY_ID.brains, BY_ID.engine, BY_ID.backup, BY_ID.tools, BY_ID.update, BY_ID.settings],
+    items: [BY_ID.brains, BY_ID.models, BY_ID.backup, BY_ID.tools, BY_ID.update, BY_ID.settings],
     foot: true,
   },
 ];

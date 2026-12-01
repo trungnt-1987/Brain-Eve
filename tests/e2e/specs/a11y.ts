@@ -17,7 +17,7 @@ export const SCREENS: { path: string; heading: string }[] = [
   { path: '/connections', heading: 'MCP connections' },
   { path: '/channels', heading: 'Messaging channels' },
   { path: '/webhooks', heading: 'Webhooks' },
-  { path: '/engine', heading: 'AI engine' },
+  { path: '/models', heading: 'Models' },
   { path: '/backup', heading: 'Backup' },
   { path: '/notifications', heading: 'Notifications' },
   { path: '/brains', heading: 'Brains' },

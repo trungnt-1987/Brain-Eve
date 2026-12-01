@@ -12,18 +12,25 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
   await goTo(page, 'Chat');
   const chat = page.getByRole('region', { name: 'Chat' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  // Model button like ma_nguon-mau: a searchable list grouped by engine, the current model ticked.
+  // Model button like ma_nguon-mau: a searchable list grouped by provider, the current model ticked.
   const modelButton = chat.getByRole('button', { name: 'Model: Qwen3 4b' });
   await modelButton.click();
   const picker = chat.getByRole('dialog', { name: 'Choose a model' });
-  await expect(picker.getByRole('button', { name: 'qwen3:4b' })).toHaveAttribute('aria-current', 'true');
+  // A new chat follows the Models order (EVE-100, round 14 D2): that row is ticked and names
+  // MAIN's model; MAIN's own list is open below it.
+  const followRow = picker.getByRole('button', { name: /^Follow the Models order/ });
+  await expect(followRow).toHaveAttribute('aria-current', 'true');
+  await expect(followRow).toContainText('qwen3:4b');
+  await expect(picker.getByRole('button', { name: 'qwen3:4b', exact: true })).toBeVisible();
   await expectAccessibleBasics(page);
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(modelButton).toBeFocused();
-  // Ollama takes no thinking level: the Effort list says so instead of showing the slider.
-  await chat.getByRole('button', { name: 'Thinking level: Medium' }).click();
-  await expect(chat.getByText(/does not take a thinking level yet/)).toBeVisible();
+  // Since EVE-100 every card but the gateways takes a thinking level, Ollama too (its own
+  // think setting), so the Effort list shows the slider. Following the order, the chip shows
+  // MAIN's own level (Default unless the card has one).
+  await chat.getByRole('button', { name: /^Thinking level: / }).click();
+  await expect(chat.getByRole('dialog', { name: 'Thinking level' }).getByRole('slider')).toBeVisible();
   await page.keyboard.press('Escape');
   await expectAccessibleBasics(page);
 

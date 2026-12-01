@@ -640,7 +640,7 @@ def test_security_log_filters_and_pages(
         ("webhook.receive", "success", False),
         ("learning.extract", "success", False),
         ("learning.settings", "success", False),
-        ("chat.engine_error", "error", False),
+        ("chat.provider_error", "error", False),
         ("memory.refused", "refused", False),
         ("job.run", "failure", False),
         ("audit.export", "success", True),

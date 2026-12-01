@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Anthropic API and Claude Code engines, without network or the Claude Code CLI."""
+"""Anthropic API and Claude Code providers, without network or the Claude Code CLI."""
 
 from __future__ import annotations
 
@@ -14,22 +14,22 @@ import anthropic
 import httpx2
 import pytest
 
-from eve.engines.anthropic_api import REFUSAL_NOTICE, AnthropicEngine, to_anthropic_messages
-from eve.engines.base import (
+from eve.providers.anthropic_api import REFUSAL_NOTICE, AnthropicProvider, to_anthropic_messages
+from eve.providers.base import (
     Done,
-    Engine,
-    EngineError,
-    EngineEvent,
-    EngineRequest,
     Message,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
     Role,
     TextDelta,
     ToolCall,
     ToolCallEvent,
     ToolSpec,
 )
-from eve.engines.claude_code import ClaudeCodeEngine, render_transcript
-from eve.engines.effort import claude_effort
+from eve.providers.claude_code import ClaudeCodeProvider, render_transcript
+from eve.providers.effort import claude_effort
 
 
 def anthropic_sse(text_parts: list[str], *, stop: str = "end_turn", tool: bool = False) -> str:
@@ -110,7 +110,7 @@ def anthropic_sse(text_parts: list[str], *, stop: str = "end_turn", tool: bool =
     return "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)
 
 
-def anthropic_engine(body: str, captured: dict[str, Any], status: int = 200) -> AnthropicEngine:
+def anthropic_provider(body: str, captured: dict[str, Any], status: int = 200) -> AnthropicProvider:
     def handler(request: httpx2.Request) -> httpx2.Response:
         captured["json"] = json.loads(request.content)
         captured["headers"] = dict(request.headers)
@@ -121,7 +121,7 @@ def anthropic_engine(body: str, captured: dict[str, Any], status: int = 200) -> 
         max_retries=0,
         http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
     )
-    return AnthropicEngine(
+    return AnthropicProvider(
         api_key="unused",
         default_model="claude-opus-5-5",
         context_window=1_000_000,
@@ -130,11 +130,11 @@ def anthropic_engine(body: str, captured: dict[str, Any], status: int = 200) -> 
     )
 
 
-async def _collect(engine: Engine, request: EngineRequest) -> list[EngineEvent]:
-    return [e async for e in engine.run(request)]
+async def _collect(provider: Provider, request: ProviderRequest) -> list[ProviderEvent]:
+    return [e async for e in provider.run(request)]
 
 
-REQ = EngineRequest(
+REQ = ProviderRequest(
     messages=[Message(Role.USER, "Xin chào")], system="sys", tools=[ToolSpec("lookup", "Look up")]
 )
 
@@ -142,7 +142,7 @@ REQ = EngineRequest(
 def test_anthropic_streams_text_and_tool() -> None:
     captured: dict[str, Any] = {}
     events = asyncio.run(
-        _collect(anthropic_engine(anthropic_sse(["Chào ", "anh"], tool=True), captured), REQ)
+        _collect(anthropic_provider(anthropic_sse(["Chào ", "anh"], tool=True), captured), REQ)
     )
     assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "Chào anh"
     assert ToolCallEvent(ToolCall("tu_1", "lookup", {"w": "x"})) in events
@@ -160,9 +160,9 @@ def test_anthropic_streams_text_and_tool() -> None:
 
 def test_anthropic_refusal_notice_and_no_fallback_for_other_models() -> None:
     captured: dict[str, Any] = {}
-    engine = anthropic_engine(anthropic_sse(["x"], stop="refusal"), captured)
-    request = EngineRequest(messages=REQ.messages, model="claude-haiku-5-5")
-    events = asyncio.run(_collect(engine, request))
+    provider = anthropic_provider(anthropic_sse(["x"], stop="refusal"), captured)
+    request = ProviderRequest(messages=REQ.messages, model="claude-haiku-5-5")
+    events = asyncio.run(_collect(provider, request))
     assert REFUSAL_NOTICE in [e.text for e in events if isinstance(e, TextDelta)]
     assert "fallbacks" not in captured["json"]
 
@@ -181,9 +181,9 @@ def test_anthropic_refusal_notice_and_no_fallback_for_other_models() -> None:
 )
 def test_anthropic_effort(model: str, level: str | None, sent: str | None) -> None:
     captured: dict[str, Any] = {}
-    engine = anthropic_engine(anthropic_sse(["x"]), captured)
-    request = EngineRequest(messages=REQ.messages, model=model, effort=level)
-    asyncio.run(_collect(engine, request))
+    provider = anthropic_provider(anthropic_sse(["x"]), captured)
+    request = ProviderRequest(messages=REQ.messages, model=model, effort=level)
+    asyncio.run(_collect(provider, request))
     if sent is None:
         assert "output_config" not in captured["json"]
     else:
@@ -206,9 +206,9 @@ def test_claude_effort_names() -> None:
 )
 def test_anthropic_errors(status: int, phrase: str) -> None:
     body = json.dumps({"type": "error", "error": {"type": "x", "message": "m"}})
-    engine = anthropic_engine(body, {}, status)
-    with pytest.raises(EngineError, match=phrase):
-        asyncio.run(_collect(engine, REQ))
+    provider = anthropic_provider(body, {}, status)
+    with pytest.raises(ProviderError, match=phrase):
+        asyncio.run(_collect(provider, REQ))
 
 
 def test_to_anthropic_messages_tool_round_trip() -> None:
@@ -267,8 +267,8 @@ def fake_query(messages: list[object], seen: dict[str, Any]):  # type: ignore[no
     return query
 
 
-def claude_code(tmp_path: Path, messages: list[object], seen: dict[str, Any]) -> ClaudeCodeEngine:
-    return ClaudeCodeEngine(
+def claude_code(tmp_path: Path, messages: list[object], seen: dict[str, Any]) -> ClaudeCodeProvider:
+    return ClaudeCodeProvider(
         credential_env={"ANTHROPIC_API_KEY": "k"},
         default_model="claude-opus-5-5",
         context_window=1_000_000,
@@ -286,13 +286,13 @@ def delta(text: str) -> StreamEvent:
 
 def test_claude_code_streams_with_tools_disabled(tmp_path: Path) -> None:
     seen: dict[str, Any] = {}
-    engine = claude_code(
+    provider = claude_code(
         tmp_path, [delta("A"), delta("B"), AssistantMessage("AB"), ResultMessage()], seen
     )
-    request = EngineRequest(
+    request = ProviderRequest(
         messages=[Message(Role.USER, "q1"), Message(Role.ASSISTANT, "a1"), Message(Role.USER, "q2")]
     )
-    events = asyncio.run(_collect(engine, request))
+    events = asyncio.run(_collect(provider, request))
     assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "AB"
     done = events[-1]
     assert isinstance(done, Done)
@@ -310,28 +310,28 @@ def test_claude_code_streams_with_tools_disabled(tmp_path: Path) -> None:
 
 def test_claude_code_passes_effort(tmp_path: Path) -> None:
     seen: dict[str, Any] = {}
-    engine = claude_code(tmp_path, [AssistantMessage("ok"), ResultMessage()], seen)
-    request = EngineRequest(
+    provider = claude_code(tmp_path, [AssistantMessage("ok"), ResultMessage()], seen)
+    request = ProviderRequest(
         messages=[Message(Role.USER, "q")], model="claude-opus-5-5", effort="ultra"
     )
-    asyncio.run(_collect(engine, request))
+    asyncio.run(_collect(provider, request))
     assert seen["options"].effort == "max"
-    asyncio.run(_collect(engine, EngineRequest(messages=[Message(Role.USER, "q")])))
+    asyncio.run(_collect(provider, ProviderRequest(messages=[Message(Role.USER, "q")])))
     assert seen["options"].effort is None
 
 
 def test_claude_code_falls_back_to_full_message(tmp_path: Path) -> None:
-    engine = claude_code(tmp_path, [AssistantMessage("whole"), ResultMessage()], {})
-    events = asyncio.run(_collect(engine, EngineRequest(messages=[Message(Role.USER, "q")])))
+    provider = claude_code(tmp_path, [AssistantMessage("whole"), ResultMessage()], {})
+    events = asyncio.run(_collect(provider, ProviderRequest(messages=[Message(Role.USER, "q")])))
     assert [e.text for e in events if isinstance(e, TextDelta)] == ["whole"]
 
 
 def test_claude_code_error(tmp_path: Path) -> None:
-    engine = claude_code(tmp_path, [ResultMessage(is_error=True)], {})
-    with pytest.raises(EngineError, match="Claude Code"):
-        asyncio.run(_collect(engine, EngineRequest(messages=[Message(Role.USER, "q")])))
+    provider = claude_code(tmp_path, [ResultMessage(is_error=True)], {})
+    with pytest.raises(ProviderError, match="Claude Code"):
+        asyncio.run(_collect(provider, ProviderRequest(messages=[Message(Role.USER, "q")])))
 
 
 def test_render_transcript() -> None:
-    assert render_transcript(EngineRequest(messages=[])) == ""
-    assert render_transcript(EngineRequest(messages=[Message(Role.USER, "only")])) == "only"
+    assert render_transcript(ProviderRequest(messages=[])) == ""
+    assert render_transcript(ProviderRequest(messages=[Message(Role.USER, "only")])) == "only"

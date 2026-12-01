@@ -3,3 +3,4 @@
 b4e54cac4df92cf386343c21ea601e258c38905a:server/tests/test_log.py:github-pat:26
 3e424ed7db3a35e29884cf79a0f0e4cd2200ac5e:server/tests/test_guard_files.py:private-key:69
 3e424ed7db3a35e29884cf79a0f0e4cd2200ac5e:server/tests/test_mcp_hub.py:private-key:157
+f44c5aa2a1d0178fdaf585dccf58a291697a41eb:server/tests/test_models_routing.py:generic-api-key:974
