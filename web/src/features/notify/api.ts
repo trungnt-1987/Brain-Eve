@@ -93,9 +93,9 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   // A chat that can go back to a local card (EVE-100, table (a) B2).
   if (kind === 'chat' && ident) return `/chat?c=${encodeURIComponent(ident)}`;
   // A Claude plan token about to run out (EVE-100 part (c)).
-  if (kind === 'models' && ident) return '/models';
+  if (kind === 'models' && ident) return '/settings/models';
   // A new release found by the host updater (M9 PR11a).
-  if (kind === 'update' && ident) return '/update';
+  if (kind === 'update' && ident) return '/settings/update';
   return `/notifications?item=${item.id}`;
 }
 

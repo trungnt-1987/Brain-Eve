@@ -24,7 +24,7 @@ import {
 } from '../../ui/datetime';
 import { changeDisplay, PALETTES, useDisplay } from '../../ui/display';
 import { FONT_SIZES, type FontSize, type Theme, THEMES, useFontSize, useSchedule, useTheme } from '../../ui/theme';
-import { Row, Segmented, type Status, useRowStatus } from './parts';
+import { ListSelect, Row, Segmented, type Status, useRowStatus } from './parts';
 
 const LANGUAGE_NAMES: Record<Language, string> = { vi: 'Tiếng Việt', en: 'English' };
 const THEME_ICONS: Record<Theme, ReactNode> = {
@@ -252,17 +252,16 @@ function DateRow() {
       status={status}
       labelId={`${id}-l`}
     >
-      <select
-        aria-labelledby={`${id}-l`}
+      <ListSelect<DateFormat>
+        labelId={`${id}-l`}
         value={value}
-        onChange={(e) => void change({ date_format: e.target.value as DateFormat })}
-      >
-        {DATE_FORMATS.map((key) => (
-          <option key={key} value={key}>
-            {`${formatDate(now, { ...options, dateFormat: key })} · ${t(`settings.date.formats.${key}`)}`}
-          </option>
-        ))}
-      </select>
+        options={DATE_FORMATS.map((key) => ({
+          value: key,
+          label: formatDate(now, { ...options, dateFormat: key }),
+          detail: t(`settings.date.formats.${key}`),
+        }))}
+        onChange={(next) => void change({ date_format: next })}
+      />
     </Row>
   );
 }

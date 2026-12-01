@@ -105,7 +105,7 @@ const CARD_ICON: Record<CardId, LucideIcon> = {
 
 const CARD_LINK: Partial<Record<CardId, string>> = {
   reminders: '/tasks?tab=eve',
-  bots: '/channels',
+  bots: '/connections/channels',
   system: '/settings',
   notes: '/brain',
 };

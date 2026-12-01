@@ -76,7 +76,7 @@ export function LocalAsk({ card, providers, order, onPick, onDismiss, disabled }
         <>
           <p>{t('chat.local.noCloud')}</p>
           <div className="cx-confirm-actions">
-            <Link className="cx-ghost" to="/models">
+            <Link className="cx-ghost" to="/settings/models">
               {t('chat.local.openModels')}
             </Link>
             <button type="button" className="cx-ghost" onClick={onDismiss}>

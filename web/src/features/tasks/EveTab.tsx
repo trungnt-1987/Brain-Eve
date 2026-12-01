@@ -416,7 +416,7 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
                       )}
                     </div>
                     <div className="tk-job-actions">
-                      <Link className="tk-chip" to="/channels">
+                      <Link className="tk-chip" to="/connections/channels">
                         {t('tasks.eveTab.system.open')}
                       </Link>
                     </div>
@@ -446,7 +446,7 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
                       )}
                     </div>
                     <div className="tk-job-actions">
-                      <Link className="tk-chip" to="/backup">
+                      <Link className="tk-chip" to="/settings/backup">
                         {t('tasks.eveTab.system.open')}
                       </Link>
                     </div>

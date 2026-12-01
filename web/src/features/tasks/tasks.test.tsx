@@ -262,7 +262,7 @@ describe('Nhiệm vụ, "Eve làm"', () => {
     const backup = screen.getByText('Sao lưu').closest('li') as HTMLElement;
     expect(await within(backup).findByText(/Lần gần nhất .* · lỗi · lần tới/)).toBeInTheDocument();
     expect(within(backup).getByText('Chưa có bản sao lưu mới trong 26 giờ qua')).toBeInTheDocument();
-    expect(within(backup).getByRole('link', { name: 'Mở trang' })).toHaveAttribute('href', '/backup');
+    expect(within(backup).getByRole('link', { name: 'Mở trang' })).toHaveAttribute('href', '/settings/backup');
     expect(screen.getByText('Không gửi được')).toBeInTheDocument();
 
     // A card's own job is only opened from here.

@@ -79,9 +79,9 @@ describe('App', () => {
       totp: '123456',
     });
 
-    await user.click(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name: 'Cài đặt' }));
-    await user.click(screen.getByRole('link', { name: /Tài khoản và bảo mật/ }));
-    await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
+    // Sign out from the account menu at the foot of the sidebar (M9.2 UI review G1).
+    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
+    await user.click(within(screen.getByRole('group', { name: 'Menu tài khoản' })).getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
@@ -116,6 +116,7 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');
@@ -173,7 +174,7 @@ describe('App lock', () => {
     });
     render(<App />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Khoá' }));
+    await user.click(within(await screen.findByRole('banner')).getByRole('button', { name: 'Khoá màn hình' }));
     expect(await screen.findByRole('heading', { name: 'Eve đang khoá' })).toBeInTheDocument();
     // No PIN yet: password and code, and a hint to set a PIN.
     expect(screen.getByLabelText('Mật khẩu')).toBeInTheDocument();
@@ -283,27 +284,29 @@ describe('App update dot', () => {
     });
   }
 
-  it('marks "Cập nhật" in the menu, and a folded "Hệ thống", while a newer release is out', async () => {
+  it('puts the red dot on "Cài đặt hệ thống" and a "Cập nhật" choice in its menu while a newer release is out', async () => {
     withBrief(true);
     render(<App />);
-    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
-    const link = await within(nav).findByRole('link', { name: 'Cập nhật (có bản mới)' });
-    expect(link).toHaveAttribute('href', '/b/main0001/update');
-    const group = within(nav).getByRole('button', { name: 'Hệ thống' });
     const user = userEvent.setup();
-    await user.click(group);
-    expect(within(nav).getByRole('button', { name: 'Hệ thống (có bản mới)' })).toHaveAttribute('aria-expanded', 'false');
-    await user.click(within(nav).getByRole('button', { name: 'Hệ thống (có bản mới)' }));
+    // The update dot of round 13 U8 lives on the menu button since the menu regroup (M9.2).
+    const button = await screen.findByRole('button', { name: 'Cài đặt hệ thống (có bản mới), mở menu tài khoản' });
+    await user.click(button);
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('href', '/b/main0001/settings/update');
+    await user.click(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' }));
+    const sections = within(await screen.findByRole('navigation', { name: 'Các mục cài đặt' }));
+    expect(sections.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows no dot when the server runs the newest release', async () => {
     withBrief(false);
     render(<App />);
-    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
-    expect(await within(nav).findByRole('link', { name: 'Cập nhật' })).toBeInTheDocument();
+    const user = userEvent.setup();
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/system/update/brief')).toBe(true),
     );
-    expect(within(nav).queryByRole('link', { name: /có bản mới/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' }));
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.queryByRole('link', { name: /Cập nhật/ })).toBeNull();
   });
 });

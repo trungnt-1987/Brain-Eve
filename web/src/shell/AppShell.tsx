@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Eve One frame, laid out like the ma_nguon-mau dashboard at the owner's request (25/11):
-// sidebar (logo, top rows, folding groups, System pinned at the bottom, language and collapse
-// at the foot) | top bar (brain picker; Notifications, light/dark and Settings on the right)
-// + the current screen under its title. Each screen has its own URL. On narrow screens the
-// sidebar becomes a drawer, opened from "Thêm" in the phone bottom bar (M9 PR10, P4).
-import { ChevronRight, Eye, EyeOff, Lock, Moon, PanelLeft, SlidersHorizontal, Sun, X } from 'lucide-react';
+// Eve One frame: sidebar (logo, the daily screens, one folding group, then the account button
+// and the collapse switch at the foot) | top bar (Brain picker; Notifications and Lock on the
+// right) + the current screen under its title. Each screen has its own URL. On narrow screens
+// the sidebar becomes a drawer, opened from "Thêm" in the phone bottom bar (M9 PR10, P4).
+// M9.2 UI review (owner, 30/11, G1/G4): light/dark, hide, language and Settings moved from the
+// top bar and the sidebar foot into the account menu; Ctrl+Shift+H hides the content.
+import { ChevronRight, Eye, EyeOff, Lock, PanelLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
@@ -22,36 +23,29 @@ import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
 import { TasksPage } from '../features/tasks/TasksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
-import { WebhooksPage } from '../features/tasks/WebhooksPage';
-import { BackupPage } from '../features/backup/BackupPage';
-import { ChannelsPage } from '../features/channels/ChannelsPage';
-import { ModelsPage } from '../features/models/ModelsPage';
-import { ConnectionsPage } from '../features/mcp/ConnectionsPage';
-import { ToolsPage } from '../features/tools/ToolsPage';
+import { ConnectPage } from '../features/connect/ConnectPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
-import { BrainsPage } from '../brains/BrainsPage';
 import { useBrains } from '../brains/BrainsContext';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { UpdatePage } from '../features/update/UpdatePage';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
 import '../features/update/i18n';
 import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
-import { LanguageSwitch } from '../components/LanguageSwitch';
 import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
+import { AccountMenu } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
-import { type GroupId, HOME_PATH, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
+import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
@@ -85,6 +79,12 @@ interface Props {
 
 /** Same line as the drawer and the bottom bar in shell.css. */
 const NARROW = '(max-width: 720px)';
+
+/** An old address: the same query and hash at the new one (G2, G3). */
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
 
 function useNarrow(): boolean {
   const query = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
@@ -140,6 +140,18 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       const away = veiled || (narrow && (side ? !drawer : drawer));
       if (away) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
+    }
+    // Dialogs and menus that draw outside the app frame (a picker in Chat, a row menu...) are
+    // out of reach behind the veil too; only those this effect made inert are given back.
+    for (const el of Array.from(document.body.children)) {
+      if (el.contains(app)) continue;
+      if (veiled && !el.hasAttribute('inert')) {
+        el.setAttribute('inert', '');
+        el.setAttribute('data-veiled', '');
+      } else if (!veiled && el.hasAttribute('data-veiled')) {
+        el.removeAttribute('inert');
+        el.removeAttribute('data-veiled');
+      }
     }
     if (veiled) showRef.current?.focus();
   }, [veiled, narrow, drawer]);
@@ -201,6 +213,19 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     document.title = screen ? `${title} · ${t('app.name')}` : t('app.name');
   }, [screen, title, t]);
 
+  // Ctrl+Shift+H (⌘+Shift+H on a Mac) hides the content at once, from anywhere (G4); "Hiện nội
+  // dung" brings it back.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'h') {
+        event.preventDefault();
+        setVeiled(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   // Escape closes the drawer.
   useEffect(() => {
     if (!drawer) return;
@@ -252,29 +277,12 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     });
   }
 
-  /** Screens that carry a red dot now. */
-  const dotted = (id: Screen['id']) => id === 'update' && updateBrief.available;
-
-  function navLink({ id, path, icon: Icon, planned }: Screen) {
+  function navLink({ id, path, icon: Icon }: Screen) {
     const label = t(`nav.${id}`);
-    const dot = dotted(id);
-    const full = dot ? `${label} (${t('update.dot')})` : label;
     return (
-      <NavLink
-        key={id}
-        to={path}
-        className="nav-link"
-        title={collapsed ? full : undefined}
-        aria-label={dot ? full : undefined}
-      >
+      <NavLink key={id} to={path} className="nav-link" title={collapsed ? label : undefined}>
         <Icon aria-hidden="true" />
         <span className="nav-label">{label}</span>
-        {dot && <span className="nav-dot" aria-hidden="true" />}
-        {planned && (
-          <span className="nav-soon" aria-hidden="true">
-            {t('shell.soon')}
-          </span>
-        )}
       </NavLink>
     );
   }
@@ -284,7 +292,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     const label = t(`nav.group.${group.id}`);
     const GroupIcon = group.icon;
     const hasActive = group.items.some((item) => item.id === screen?.id);
-    const groupDot = !open && group.items.some((item) => dotted(item.id));
     return (
       <div key={group.id} className={`nav-group${open ? '' : ' closed'}${hasActive ? ' has-active' : ''}`}>
         <button
@@ -292,13 +299,10 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           className="nav-grp-btn"
           aria-expanded={open}
           aria-controls={`nav-grp-${group.id}`}
-          aria-label={groupDot ? `${label} (${t('update.dot')})` : undefined}
           onClick={() => toggleGroup(group.id)}
         >
           <GroupIcon aria-hidden="true" />
           <span className="nav-label">{label}</span>
-          {/* Folded, the group still tells that something inside wants a look. */}
-          {groupDot && <span className="nav-dot" aria-hidden="true" />}
           <ChevronRight className="nav-grp-chev" aria-hidden="true" />
         </button>
         {/* A folded group still shows its icons on the collapsed rail. */}
@@ -349,14 +353,26 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         </div>
         <nav className="side-nav" aria-label={t('shell.mainNav')}>
           <div className="nav-top">{NAV_TOP.map(navLink)}</div>
-          <div className="nav-groups">{NAV_GROUPS.filter((g) => !g.foot).map(navGroup)}</div>
-          <div className="nav-foot">{NAV_GROUPS.filter((g) => g.foot).map(navGroup)}</div>
+          <div className="nav-groups">{NAV_GROUPS.map(navGroup)}</div>
         </nav>
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
-          <div className="side-lang">
-            <LanguageSwitch account />
-          </div>
+          <AccountMenu
+            session={session}
+            dark={dark}
+            inSettings={screen?.id === 'settings'}
+            updateDot={updateBrief.available}
+            onTheme={() => changeTheme(dark ? 'light' : 'dark')}
+            onHide={() => setVeiled(true)}
+            onSignOut={onSignOut}
+          />
+          {/* Lock on its own, above the version line (Trung 30/11 07:45Z). */}
+          <button type="button" className="am-btn side-lock" title={t('shell.lock')} onClick={onLock}>
+            <Lock className="am-icon" aria-hidden="true" />
+            <span className="am-who">
+              <span className="am-name">{t('shell.lock')}</span>
+            </span>
+          </button>
           <div className="side-meta">
             <button
               type="button"
@@ -386,38 +402,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               current={screen?.id === 'notifications'}
               hideCount={veiled}
             />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
-              title={t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}
-              onClick={() => changeTheme(dark ? 'light' : 'dark')}
-            >
-              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={t('shell.hide')}
-              title={t('shell.hide')}
-              onClick={() => setVeiled(true)}
-            >
-              <EyeOff aria-hidden="true" />
-            </button>
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
-            {/* On a phone the top bar has no room for six 44 px controls and the Brain name
-                (PR10, P5); Settings stays two taps away in "Thêm". */}
-            <Link
-              to="/settings"
-              className="icon-btn only-wide"
-              aria-label={t('nav.settings')}
-              title={t('nav.settings')}
-              aria-current={screen?.id === 'settings' ? 'page' : undefined}
-            >
-              <SlidersHorizontal aria-hidden="true" />
-            </Link>
           </div>
         </header>
         <main id="main" className="content" ref={mainRef} tabIndex={-1}>
@@ -437,7 +424,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="tasks" element={<TasksPage />} />
             {/* Nhắc hẹn is the "Eve làm" tab of Nhiệm vụ since round 10 (B3). */}
             <Route path="reminders" element={<Navigate to="/tasks?tab=eve" replace />} />
-            <Route path="webhooks" element={<WebhooksPage />} />
             <Route
               path="notifications"
               element={<NotificationsPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
@@ -446,24 +432,28 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="learning" element={<LearningPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
-            <Route path="tools" element={<ToolsPage />} />
-            <Route path="connections" element={<ConnectionsPage />} />
-            <Route path="channels" element={<ChannelsPage />} />
-            <Route path="models" element={<ModelsPage />} />
-            <Route path="backup" element={<BackupPage />} />
+            {['connections', 'connections/:tab'].map((path) => (
+              <Route key={path} path={path} element={<ConnectPage />} />
+            ))}
             {['settings', 'settings/:section'].map((path) => (
               <Route
                 key={path}
                 path={path}
                 element={
-                  <SettingsPage session={session} onSignOut={onSignOut} onLock={onLock} onSessionChange={onSessionChange} />
+                  <SettingsPage
+                    session={session}
+                    onSignOut={onSignOut}
+                    onLock={onLock}
+                    onSessionChange={onSessionChange}
+                    updateDot={updateBrief.available}
+                  />
                 }
               />
             ))}
-            <Route path="brains" element={<BrainsPage />} />
-            <Route path="update" element={<UpdatePage />} />
-            {/* Account moved into Settings (round 12 S2). */}
-            <Route path="account" element={<Navigate to="/settings/account" replace />} />
+            {/* Addresses from before the regrouping (round 12 S2, M9.2 G2/G3). */}
+            {MOVED.map(({ from, to }) => (
+              <Route key={from} path={from.slice(1)} element={<Moved to={to} />} />
+            ))}
             <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
           </Routes>
           </ScreenBoundary>

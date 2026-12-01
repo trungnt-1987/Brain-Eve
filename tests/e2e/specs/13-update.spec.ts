@@ -9,17 +9,23 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { openEnglish, watchErrors } from './helpers';
+import { openAccountMenu, openEnglish, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
 
 test('update: red dot, the new version and check again', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('link', { name: 'Updates (new version)' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Updates', exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/update$/);
+  // Since the menu regroup (M9.2) the dot is on "System settings" and its menu offers "Updates";
+  // the page is the Settings section System > Updates.
+  await expect(page.getByRole('button', { name: /^System settings \(new version\), open the account menu$/ })).toBeVisible();
+  const menu = await openAccountMenu(page);
+  await menu.getByRole('link', { name: 'Updates (new version)' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/update$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Updates (new version)' }),
+  ).toHaveAttribute('aria-current', 'page');
 
   await expect(page.getByText('Version 0.0.1 is out')).toBeVisible();
   const news = page.getByRole('region', { name: 'New version 0.0.1' });

@@ -216,7 +216,7 @@ describe('UpdatePage', () => {
 
 describe('update notice', () => {
   it('opens the Update page', () => {
-    expect(sourcePath({ id: 3, source_ref: 'update:eve-v0.0.1' })).toBe('/update');
+    expect(sourcePath({ id: 3, source_ref: 'update:eve-v0.0.1' })).toBe('/settings/update');
   });
 });
 

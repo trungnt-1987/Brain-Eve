@@ -110,7 +110,8 @@ describe('Settings › Display', () => {
   it('saves language, date format, clock and time zone on the server', async () => {
     const user = userEvent.setup();
     render(<DisplaySection />);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Định dạng ngày' }), 'ymd');
+    await user.click(screen.getByRole('combobox', { name: 'Định dạng ngày' }));
+    await user.click(screen.getByRole('option', { name: /năm-tháng-ngày$/ }));
     await user.click(screen.getByRole('radio', { name: '12 giờ' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Múi giờ' }), 'Europe/Berlin');
     await waitFor(() => expect(sent()).toHaveLength(3));
@@ -127,6 +128,30 @@ describe('Settings › Display', () => {
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
   });
 
+  it('shows each date format on two lines and works from the keyboard', async () => {
+    const user = userEvent.setup();
+    render(<DisplaySection />);
+    const box = screen.getByRole('combobox', { name: 'Định dạng ngày' });
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(box).toHaveTextContent(/ngày\/tháng\/năm$/);
+    box.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    const options = within(screen.getByRole('listbox', { name: 'Định dạng ngày' })).getAllByRole('option');
+    expect(options).toHaveLength(4);
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(box).toHaveAttribute('aria-activedescendant', options[0]?.id);
+    // Escape closes without a change.
+    await user.keyboard('{Escape}');
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(sent()).toEqual([]);
+    // Down to "ngày.tháng.năm" (the last one) and Enter picks it.
+    await user.keyboard('{ArrowDown}{End}{Enter}');
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(sent()).toEqual([{ date_format: 'dmy_dot' }]));
+    expect(box).toHaveFocus();
+  });
+
   it('applies the choices saved on another device', async () => {
     api.queue(
       'GET /api/auth/display',
@@ -140,4 +165,3 @@ describe('Settings › Display', () => {
     expect(formatDate('2026-11-27T08:00:00Z')).toBe('27.11.2026');
   });
 });
-

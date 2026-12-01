@@ -22,7 +22,7 @@ test('lock: the server refuses a locked session until the PIN or password opens 
   await expect(page.getByRole('status').filter({ hasText: 'PIN saved.' })).toBeVisible();
 
   // Lock from the top bar: the app is gone and the API answers 423.
-  await page.getByRole('banner').getByRole('button', { name: 'Lock' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Lock screen' }).click();
   await expect(page.getByRole('heading', { name: 'Eve is locked' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
   expect((await page.request.get('/api/inbox')).status()).toBe(423);
@@ -38,7 +38,7 @@ test('lock: the server refuses a locked session until the PIN or password opens 
 
   // Password and code work too, with a code newer than the one used for the PIN.
   while (Math.floor(Date.now() / 30_000) < step) await page.waitForTimeout(1_000);
-  await page.getByRole('banner').getByRole('button', { name: 'Lock' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Lock screen' }).click();
   await page.getByRole('button', { name: 'Use password and code' }).click();
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByLabel(/Two-factor code/).fill(totp(totp_secret, step + 1));

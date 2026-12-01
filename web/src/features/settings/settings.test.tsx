@@ -82,11 +82,17 @@ describe('Settings frame', () => {
       'Tài khoản và bảo mật',
       'Phím tắt',
       'Giới thiệu',
+      'Bộ não',
       'Models',
       'Sao lưu',
+      'Công cụ',
+      'Cập nhật',
     ]);
     expect(within(list).getByRole('link', { name: 'Hiển thị' })).toHaveAttribute('aria-current', 'page');
-    expect(within(list).getByRole('link', { name: 'Models' })).toHaveAttribute('href', '/models');
+    // M9.2 UI review G3: the admin screens are sections; all of them are built now (M10, M11, PR11).
+    expect(within(list).getByRole('link', { name: 'Models' })).toHaveAttribute('href', '/settings/models');
+    expect(within(list).queryByText('Sắp có')).toBeNull();
+    expect(within(list).getByRole('link', { name: 'Bộ não' })).toHaveAttribute('href', '/settings/brains');
     expect(screen.queryByRole('link', { name: 'Cài đặt' })).toBeNull(); // no way back needed
   });
 

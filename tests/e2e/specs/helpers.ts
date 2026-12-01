@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const PASSWORD = 'E2e-only-Passw0rd-not-real';
 const OWNER_FILE = fileURLToPath(new URL('../.e2e/data/e2e-owner.json', import.meta.url));
@@ -46,9 +46,29 @@ export function wrongTotp(secret: string): string {
   }
 }
 
+/** Open the drawer on a phone (it holds the whole menu, behind "More" in the bottom bar). */
+async function openDrawer(page: Page): Promise<void> {
+  const more = page
+    .getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ })
+    .getByRole('button', { name: /^(More, open the full menu|Thêm, mở toàn bộ menu)$/ });
+  if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
+/** Open the account menu at the foot of the sidebar (M9.2 UI review G1): Settings, light/dark,
+ * hide, language, lock, sign out. */
+export async function openAccountMenu(page: Page): Promise<Locator> {
+  await openDrawer(page);
+  const menu = page.getByRole('group', { name: /^(Account menu|Menu tài khoản)$/ });
+  if (!(await menu.isVisible()))
+    await page.getByRole('button', { name: /(open the account menu|mở menu tài khoản)$/ }).click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 /** Switch the UI language and wait until the page shows it. */
 export async function useEnglish(page: Page): Promise<void> {
-  await page.getByRole('combobox', { name: /Ngôn ngữ|Language/ }).selectOption('en');
+  const menu = await openAccountMenu(page);
+  await menu.getByRole('combobox', { name: /Ngôn ngữ|Language/ }).selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 }
 
@@ -62,23 +82,40 @@ export function watchErrors(page: Page): () => void {
   return () => expect(problems, problems.join('\n')).toEqual([]);
 }
 
-/** Follow a sidebar link; on a phone the sidebar is a drawer behind "More" in the bottom bar. */
+/** Follow a sidebar link; on a phone the sidebar is a drawer behind "More" in the bottom bar.
+ * Settings is in the account menu (M9.2 UI review G1). */
 export async function goTo(page: Page, name: string): Promise<void> {
-  const more = page
-    .getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ })
-    .getByRole('button', { name: /^(More, open the full menu|Thêm, mở toàn bộ menu)$/ });
-  if (await more.isVisible()) await more.click();
-  await page
-    .getByRole('navigation', { name: /^(Main navigation|Điều hướng chính)$/ })
-    .getByRole('link', { name, exact: true })
-    .click();
+  if (name === 'Settings' || name === 'Cài đặt') {
+    const menu = await openAccountMenu(page);
+    // The menu item says "General settings" / "Cài đặt chung" (Trung 30/11); the page is "Settings".
+    await menu
+      .getByRole('link', { name: name === 'Settings' ? 'General settings' : 'Cài đặt chung', exact: true })
+      .click();
+  } else {
+    await openDrawer(page);
+    await page
+      .getByRole('navigation', { name: /^(Main navigation|Điều hướng chính)$/ })
+      .getByRole('link', { name, exact: true })
+      .click();
+  }
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
+/** Open one tab of "Connections": MCP, Messaging channels or Webhooks (M9.2 UI review G2). */
+export async function goToConnections(page: Page, tab: string): Promise<void> {
+  await goTo(page, 'Connections');
+  const tabs = page.getByRole('navigation', { name: 'Kinds of connection' });
+  await tabs.getByRole('link', { name: tab, exact: true }).click();
+  await expect(tabs.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 /** Open one section of Settings (M9 PR9): on a phone the section list comes first. */
 export async function goToSettings(page: Page, section: string): Promise<void> {
   await goTo(page, 'Settings');
-  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: section, exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name: section, exact: true })
+    .click();
   await expect(page.getByRole('heading', { level: 2, name: section, exact: true }).first()).toBeAttached();
 }
 
@@ -128,8 +165,7 @@ export async function expectAccessibleBasics(page: Page): Promise<void> {
       const h = el as HTMLElement;
       if (h.getAttribute('aria-label')?.trim()) return true;
       const by = h.getAttribute('aria-labelledby');
-      if (by && by.split(/\s+/).some((id) => document.getElementById(id)?.textContent?.trim()))
-        return true;
+      if (by && by.split(/\s+/).some((id) => document.getElementById(id)?.textContent?.trim())) return true;
       if ('labels' in h && (h as HTMLInputElement).labels?.length) {
         const labels = Array.from((h as HTMLInputElement).labels ?? []);
         if (labels.some((l) => l.textContent?.trim())) return true;

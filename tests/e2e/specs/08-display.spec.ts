@@ -2,9 +2,19 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Settings > Display (M9.2): palette and date format follow the account, colour mode and font
 // size stay in the browser.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
+
+/** The date format drop-down shows each choice on two lines; its second line names the format. */
+async function pickDateFormat(page: Page, name: string): Promise<void> {
+  await page.getByRole('combobox', { name: 'Date format' }).click();
+  await page
+    .getByRole('listbox', { name: 'Date format' })
+    .getByRole('option', { name: new RegExp(`${name}$`) })
+    .click();
+  await expect(page.getByRole('combobox', { name: 'Date format' })).toHaveText(new RegExp(`${name}$`));
+}
 
 test('display: palette and date format are saved for the account, font size in the browser', async ({
   page,
@@ -18,7 +28,7 @@ test('display: palette and date format are saved for the account, font size in t
   await page.getByRole('radio', { name: 'Forest' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' }).first()).toBeVisible();
-  await page.getByRole('combobox', { name: 'Date format' }).selectOption('ymd');
+  await pickDateFormat(page, 'year-month-day');
   await page.getByRole('radio', { name: 'Large' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-font-size', 'large');
   await page.getByRole('radio', { name: 'Dark' }).check();
@@ -28,13 +38,13 @@ test('display: palette and date format are saved for the account, font size in t
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
-  await expect(page.getByRole('combobox', { name: 'Date format' })).toHaveValue('ymd');
+  await expect(page.getByRole('combobox', { name: 'Date format' })).toHaveText(/year-month-day$/);
   await expect(page.locator('html')).not.toHaveAttribute('data-font-size', 'large');
 
   // Leave the account as other specs expect it.
   await page.getByRole('radio', { name: 'Eve Blue' }).check();
   await expect(page.locator('html')).not.toHaveAttribute('data-palette', /.+/);
-  await page.getByRole('combobox', { name: 'Date format' }).selectOption('dmy');
+  await pickDateFormat(page, 'day/month/year');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' }).first()).toBeVisible();
   done();
 

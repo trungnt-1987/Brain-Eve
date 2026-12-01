@@ -29,7 +29,11 @@ export function BrainPicker() {
   const panelRef = useRef<HTMLDivElement>(null);
   const full = brains.length >= maxBrains;
   // Another Brain opens on the same screen, but not on a record of this one (a project...).
-  const screenPath = screenForPath(location.pathname)?.path ?? HOME_PATH;
+  // Settings and Kết nối keep their section or tab (M9.2 UI review G2/G3): those addresses
+  // name no record of this Brain.
+  const screen = screenForPath(location.pathname);
+  const screenPath =
+    screen?.id === 'settings' || screen?.id === 'connections' ? location.pathname : (screen?.path ?? HOME_PATH);
 
   useEffect(() => {
     if (!open) return;
@@ -154,7 +158,7 @@ export function BrainPicker() {
                 {t('brain.picker.create')}
               </button>
             )}
-            <Link to="/brains" className="btn-soft" onClick={close}>
+            <Link to="/settings/brains" className="btn-soft" onClick={close}>
               <Settings2 aria-hidden="true" />
               {t('brain.picker.manage')}
             </Link>

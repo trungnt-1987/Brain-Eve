@@ -36,7 +36,7 @@ test('phone keyboard: the menu keeps the focus, nothing focused hides under the 
   test.setTimeout(120_000);
   await openEnglish(page);
   // A focused control is never left under the bottom bar (WCAG 2.2, 2.4.11; review PR10b, L1).
-  for (const path of ['/channels', '/connections', '/settings/account']) {
+  for (const path of ['/connections/channels', '/connections', '/settings/account']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');
@@ -82,7 +82,8 @@ test('phone keyboard: the menu keeps the focus, nothing focused hides under the 
     expect(focused, 'a closed menu takes no focus').toBe('');
   }
   // Behind the veil the bar cannot be reached and its unread number is not exposed (review N1).
-  await page.getByRole('banner').getByRole('button', { name: 'Hide content' }).click();
+  // Hide is in the account menu now, and Ctrl+Shift+H hides from anywhere (M9.2 UI review G4).
+  await page.keyboard.press('Control+Shift+H');
   await expect(page.getByRole('button', { name: 'Show content' })).toBeFocused();
   expect(await page.evaluate(() => {
     const item = document.querySelector<HTMLElement>('.bottombar button');

@@ -1,31 +1,24 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The screens of Eve One and how the sidebar groups them. Owner feedback 25/11: lay the menu
-// out the way the ma_nguon-mau dashboard does (a few rows on top, then groups that fold, with
-// "System" pinned to the bottom); names and places get tuned later. Only the layout idea is
-// taken from that project, nothing of its code. Paths are language-neutral so a link keeps
-// working when the owner switches between Vietnamese and English.
+// The screens of Eve One and how the sidebar groups them. Paths are language-neutral so a link
+// keeps working when the owner switches between Vietnamese and English.
+//
+// M9.2 UI review (owner, 30/11, G1-G5): the sidebar has the daily screens on top and one group
+// "Học và kết nối"; MCP, channels and webhooks are the three tabs of one "Kết nối" screen; the
+// admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
+// account button at the foot. Screens that are not built yet are not in the menu.
 import {
-  Archive,
   Bell,
-  Brain,
-  CircleArrowUp,
-  Cpu,
+  BookOpenCheck,
   FolderKanban,
   LayoutDashboard,
-  Link2,
   type LucideIcon,
   MessageCircle,
   Network,
   Plug,
-  Send,
   Settings,
-  SlidersHorizontal,
   Sparkles,
   SquareKanban,
-  Toolbox,
-  UserRound,
-  Webhook,
 } from 'lucide-react';
 
 export type ScreenId =
@@ -34,77 +27,60 @@ export type ScreenId =
   | 'overview'
   | 'brain'
   | 'learning'
-  | 'tools'
   | 'tasks'
   | 'connections'
-  | 'channels'
-  | 'webhooks'
-  | 'models'
-  | 'backup'
   | 'settings'
-  | 'account'
-  | 'notifications'
-  | 'brains'
-  | 'update';
+  | 'notifications';
 
 export interface Screen {
   id: ScreenId;
   path: string;
   icon: LucideIcon;
-  /** The screen's web view is not built yet; it shows a placeholder. */
-  planned?: boolean;
 }
 
 export const SCREENS: readonly Screen[] = [
+  { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'chat', path: '/chat', icon: MessageCircle },
   { id: 'projects', path: '/projects', icon: FolderKanban },
-  { id: 'overview', path: '/overview', icon: LayoutDashboard },
+  { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'brain', path: '/brain', icon: Network },
   { id: 'learning', path: '/learning', icon: Sparkles },
-  { id: 'tools', path: '/tools', icon: Toolbox },
-  { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'connections', path: '/connections', icon: Plug },
-  { id: 'channels', path: '/channels', icon: Send },
-  { id: 'webhooks', path: '/webhooks', icon: Webhook },
-  { id: 'models', path: '/models', icon: Cpu },
-  { id: 'backup', path: '/backup', icon: Archive },
   { id: 'settings', path: '/settings', icon: Settings },
-  { id: 'account', path: '/account', icon: UserRound },
   { id: 'notifications', path: '/notifications', icon: Bell },
-  { id: 'brains', path: '/brains', icon: Brain },
-  { id: 'update', path: '/update', icon: CircleArrowUp },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
 
-export type GroupId = 'brain' | 'skills' | 'connect' | 'system';
+export type GroupId = 'learn';
 
 export interface NavGroup {
   id: GroupId;
   icon: LucideIcon;
   items: readonly Screen[];
-  /** Pinned to the bottom of the sidebar. */
-  foot?: boolean;
 }
 
-/** Rows that stand alone at the top of the sidebar, outside every group. Round 10 (B3):
- * "Nhiệm vụ" (tasks and Eve's reminders together) joins them and the "Việc" group goes. */
-export const NAV_TOP: readonly Screen[] = [BY_ID.chat, BY_ID.projects, BY_ID.tasks];
+/** Rows that stand alone at the top of the sidebar: what the owner uses every day (G1). */
+export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.projects, BY_ID.tasks, BY_ID.brain];
 
-/** Notifications sit behind the bell at the top right, so they are in no group. Owner, round 6
- * (B1): Tools lives under System, right below Backup. The Skills group ("Năng lực") comes back
- * when the skills/agents/workflows screen (EVE-113) is built; an empty group is not shown. */
+/** Notifications sit behind the bell, Settings behind the account button, so neither is in a
+ * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'brain', icon: Brain, items: [BY_ID.overview, BY_ID.brain, BY_ID.learning] },
-  { id: 'connect', icon: Link2, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
-  {
-    id: 'system',
-    icon: SlidersHorizontal,
-    // Account is a section of Settings since M9 PR9 (round 12 S2). "Cập nhật" sits right above
-    // Settings (owner, 28/11; M9 PR11a).
-    items: [BY_ID.brains, BY_ID.models, BY_ID.backup, BY_ID.tools, BY_ID.update, BY_ID.settings],
-    foot: true,
-  },
+  { id: 'learn', icon: BookOpenCheck, items: [BY_ID.learning, BY_ID.connections] },
+];
+
+/** Addresses from before the regrouping, and where they go now (G2, G3): saved links, bell
+ * notices and other screens keep working. */
+export const MOVED: readonly { from: string; to: string }[] = [
+  { from: '/channels', to: '/connections/channels' },
+  { from: '/webhooks', to: '/connections/webhooks' },
+  { from: '/brains', to: '/settings/brains' },
+  { from: '/tools', to: '/settings/tools' },
+  { from: '/models', to: '/settings/models' },
+  { from: '/engine', to: '/settings/models' },
+  { from: '/backup', to: '/settings/backup' },
+  { from: '/update', to: '/settings/update' },
+  { from: '/account', to: '/settings/account' },
 ];
 
 export const HOME_PATH = '/overview';

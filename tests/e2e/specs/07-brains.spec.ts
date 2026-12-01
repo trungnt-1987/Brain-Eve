@@ -4,7 +4,7 @@
 // notes, and switching opens the same screen of the other Brain.
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, goToSettings, openEnglish, watchErrors } from './helpers';
 
 const ID = /^\/b\/([a-z0-9]{8})\//;
 
@@ -59,7 +59,7 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
   expect((await page.request.get('/api/b/zzzz9999/brain/notes')).status()).toBe(404);
 
   // Brains screen: pause the work Brain and see it in the list; the default stays.
-  await goTo(page, 'Brains');
+  await goToSettings(page, 'Brains');
   const row = page.locator('.brains-row', { hasText: 'E2E work' });
   await row.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('status')).toHaveText('"E2E work" paused.');
