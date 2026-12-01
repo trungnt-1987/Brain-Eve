@@ -362,6 +362,21 @@ describe('trash', () => {
     expect(await screen.findByText('Thùng rác trống.')).toBeInTheDocument();
   });
 
+  it('asks to wait when a backup is running before deleting for good (EVE-106)', async () => {
+    api.queue('GET /api/brains/trash', jsonResponse(200, { brains: [TRASHED], days: 30 }));
+    api.queue(
+      'POST /api/brains/trash/old00003/purge',
+      jsonResponse(409, { error: { code: 'backup_busy', message: 'another backup job is running' } }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText(/Xoá ngày 20\/11\/2026/);
+    await user.click(within(row('Cũ')).getByRole('button', { name: 'Xoá vĩnh viễn ngay' }));
+    await user.type(screen.getByLabelText(/Mã TOTP/), '111222');
+    await user.click(screen.getByRole('button', { name: 'Xoá vĩnh viễn' }));
+    expect(await screen.findByText(/Đang sao lưu, bộ não này nằm trong bản sao lưu/)).toBeInTheDocument();
+  });
+
   it('says the list did not load instead of an empty trash, and loads again', async () => {
     api.queue('GET /api/brains/trash', jsonResponse(500, { error: { code: 'internal_error', message: 'x' } }));
     api.queue('GET /api/brains/trash', jsonResponse(200, { brains: [TRASHED], days: 30 }));

@@ -21,6 +21,8 @@ from fastapi import Request
 from starlette.requests import HTTPConnection
 
 from eve.auth.service import AuthService
+from eve.backup.screen import BackupScreen
+from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.brains.layout import BrainPaths
@@ -73,6 +75,8 @@ class CoreState:
     models: ModelsService
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
+    #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
+    backup: BackupScreen = field(init=False)
     updates: UpdateService = field(init=False)
 
     def __post_init__(self) -> None:
@@ -82,6 +86,11 @@ class CoreState:
         self.models.on_local_back = self._local_back
         # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
         self.models.on_token_soon = self._token_soon
+        self.backup = BackupScreen(
+            self.settings,
+            self.audit,
+            BackupService(self.settings, self.audit, core_db=self.db),
+        )
         self.updates = UpdateService(
             self.settings.updater_state_dir, self.settings.updater_requests_dir
         )

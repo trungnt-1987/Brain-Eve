@@ -561,7 +561,6 @@
   },
   "planned": {
     "generic": "Màn hình này đang được xây dựng.",
-    "backup": "Màn hình Sao lưu (trạng thái, lịch sử, nút \"Sao lưu ngay\") đang được xây dựng. Sao lưu tự động trên máy chủ vẫn chạy như cũ.",
     "models": "Trang chọn Model chính và nhà cung cấp đang được xây dựng."
   },
   "settings": {
@@ -988,6 +987,7 @@
       "bad_file": "Tệp không đọc được hoặc vi phạm quy tắc an toàn (đường dẫn lạ, liên kết, nén bất thường, không có ghi chú Markdown).",
       "file_too_large": "Tệp lớn hơn giới hạn của máy chủ (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "Tệp chưa tải lên đủ. Bấm Tải tiếp.",
+      "backup_busy": "Đang sao lưu, bộ não này nằm trong bản sao lưu. Đợi sao lưu xong (vài phút) rồi xoá lại.",
       "transfer_busy": "Đang có một lần xuất hoặc nhập khác. Đợi xong rồi thử lại.",
       "transfer_not_found": "Lần xuất hoặc nhập này đã hết hạn. Làm lại từ đầu.",
       "open_folder_off": "Mở thư mục chưa bật trên máy chủ (EVE_BRAIN_OPEN_ROOTS).",

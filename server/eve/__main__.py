@@ -363,13 +363,19 @@ def cmd_backup(args: argparse.Namespace) -> int:
     settings = _settings()
     if args.action == "create":
         service = _backup_service()
-        backup, removed = service.create()
-        print(f"created {backup.path} ({backup.size} bytes); pruned {len(removed)} old archive(s)")
-        if args.push:
-            return _print_push(service)
+        # Same lock as the Backup screen: one job at a time (round 6, E3).
+        with service.lock():
+            backup, removed = service.create()
+            print(
+                f"created {backup.path} ({backup.size} bytes); pruned {len(removed)} old archive(s)"
+            )
+            if args.push:
+                return _print_push(service)
         return 0
     if args.action == "push":
-        return _print_push(_backup_service())
+        service = _backup_service()
+        with service.lock():
+            return _print_push(service)
     if args.action == "list":
         for item in archive.list_backups(settings.resolved_backup_dir):
             print(f"{item.path.name}  {item.size:>12}  {item.created.isoformat()}")
@@ -381,7 +387,9 @@ def cmd_backup(args: argparse.Namespace) -> int:
             print(f"  - {error}")
         return 0 if report.ok else 2
     if args.action == "restore-test":
-        result = _backup_service().restore_test(Path(args.file) if args.file else None)
+        service = _backup_service()
+        with service.lock():
+            result = service.restore_test(Path(args.file) if args.file else None)
         print(f"{'OK' if result.ok else 'FAILED'}: {result.archive}")
         for line in result.checks:
             print(f"  + {line}")
@@ -399,7 +407,8 @@ def cmd_backup(args: argparse.Namespace) -> int:
 def _print_push(service: BackupService) -> int:
     results = service.push()
     for result in results:
-        print(f"{'OK' if result.ok else 'FAILED'} {result.remote}: {result.message}")
+        role = f" ({result.role})" if result.role else ""
+        print(f"{'OK' if result.ok else 'FAILED'} {result.remote}{role}: {result.message}")
         for detail in result.details:
             print(f"  {detail.strip()}")
     return 0 if all(r.ok for r in results) else 2

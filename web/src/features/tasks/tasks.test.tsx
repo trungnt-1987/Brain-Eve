@@ -132,6 +132,12 @@ beforeEach(async () => {
     'DELETE /api/jobs/j1': () => new Response(null, { status: 204 }),
     'GET /api/learning/status': () => jsonResponse(200, { enabled: true, level: 1, runs: 3 }),
     'GET /api/channels': () => jsonResponse(200, []),
+    'GET /api/backup': () =>
+      jsonResponse(200, {
+        next_run: '2026-11-27T02:30:00+07:00',
+        last_backup: { at: '2026-11-26T02:31:00Z', ok: false, file: null, size: null, actor: 'cli' },
+        stale: true,
+      }),
   });
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
@@ -252,7 +258,11 @@ describe('Nhiệm vụ, "Eve làm"', () => {
     expect(within(reminders).getByText('Thứ Hai, lúc 08:00')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: /Chạy lỗi/ })).getByText('Kiểm tra backup')).toBeInTheDocument();
     expect(await screen.findByText('Đang bật · mức 1 · 3 lần chạy')).toBeInTheDocument();
-    expect(screen.getByText('Đang phát triển')).toBeInTheDocument();
+    // Backup now has its own screen (M11 EVE-106): the last run, the next one and a link.
+    const backup = screen.getByText('Sao lưu').closest('li') as HTMLElement;
+    expect(await within(backup).findByText(/Lần gần nhất .* · lỗi · lần tới/)).toBeInTheDocument();
+    expect(within(backup).getByText('Chưa có bản sao lưu mới trong 26 giờ qua')).toBeInTheDocument();
+    expect(within(backup).getByRole('link', { name: 'Mở trang' })).toHaveAttribute('href', '/backup');
     expect(screen.getByText('Không gửi được')).toBeInTheDocument();
 
     // A card's own job is only opened from here.

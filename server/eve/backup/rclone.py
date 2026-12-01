@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Push archives to rclone remotes (EVE-034 Synology, EVE-035 Google Drive/OneDrive/Dropbox).
+"""Push archives to rclone remotes (EVE-035 Google Drive and OneDrive, M11 EVE-106).
 
 Only ``crypt`` remotes are accepted, so files are encrypted on this host before they
-leave it (A.5.23, A.8.24). A Synology NAS is reached the same way: an SFTP or WebDAV
-remote wrapped by a crypt remote. The rclone config holds secrets; it lives next to the
-master key, never in the data folder or a backup.
+leave it (A.5.23, A.8.24). The owner picks a primary and an optional standby remote on the
+other cloud (decision 26/11). Synology through SFTP/WebDAV works the same way but is "in
+development": not tested on real hardware yet. The rclone config holds secrets; it lives next
+to the master key, never in the data folder or a backup.
 """
 
 from __future__ import annotations
 
+import configparser
 import os
 import shutil
 import subprocess  # nosec B404
@@ -40,6 +42,57 @@ class PushResult:
     message: str = ""
     pruned: bool = False
     details: list[str] = field(default_factory=list)
+    role: str = ""
+
+
+#: rclone backend type -> provider shown on the Backup screen.
+PROVIDERS = {"drive": "google_drive", "onedrive": "onedrive", "sftp": "sftp", "webdav": "webdav"}
+_ENCRYPTED_MARKERS = ("RCLONE_ENCRYPT_V0:", "# Encrypted rclone configuration File")
+
+
+def remote_providers(config: Path) -> dict[str, str]:
+    """``{"crypt-name": provider}`` for every crypt remote in ``config``.
+
+    Reads only the ``type`` and ``remote`` keys of each section, never a token or password,
+    and never runs rclone. The provider is the type of the remote the crypt wraps:
+    ``google_drive``, ``onedrive``, ``sftp``, ``webdav``, ``other`` or ``unknown`` (the config
+    is encrypted with a password, missing, or unreadable).
+    """
+    try:
+        text = config.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    if any(marker in text for marker in _ENCRYPTED_MARKERS):
+        return {"*": "unknown"}
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return {"*": "unknown"}
+    kinds = {name: parser.get(name, "type", fallback="") for name in parser.sections()}
+    providers: dict[str, str] = {}
+    for name, kind in kinds.items():
+        if kind != "crypt":
+            continue
+        wrapped = parser.get(name, "remote", fallback="")
+        provider = "unknown"
+        for _ in range(3):  # a crypt may wrap an alias or another crypt; stop after a few hops
+            base = wrapped.split(":", 1)[0]
+            if base not in kinds:
+                break
+            if kinds[base] in ("crypt", "alias"):
+                wrapped = parser.get(base, "remote", fallback="")
+                continue
+            provider = PROVIDERS.get(kinds[base], "other")
+            break
+        providers[name] = provider
+    return providers
+
+
+def provider_of(providers: dict[str, str], remote: str) -> str:
+    """Provider for ``name:path`` from :func:`remote_providers`."""
+    name = remote.split(":", 1)[0]
+    return providers.get(name) or providers.get("*") or "unknown"
 
 
 def _default_runner(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
