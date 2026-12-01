@@ -26,10 +26,11 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(modelButton).toBeFocused();
-  // Ollama takes no thinking level: the Effort list says so instead of showing the slider.
-  // Following the order, the chip shows MAIN's own level (Default unless the card has one).
+  // Since EVE-100 every card but the gateways takes a thinking level, Ollama too (its own
+  // think setting), so the Effort list shows the slider. Following the order, the chip shows
+  // MAIN's own level (Default unless the card has one).
   await chat.getByRole('button', { name: /^Thinking level: / }).click();
-  await expect(chat.getByText(/does not take a thinking level/)).toBeVisible();
+  await expect(chat.getByRole('dialog', { name: 'Thinking level' }).getByRole('slider')).toBeVisible();
   await page.keyboard.press('Escape');
   await expectAccessibleBasics(page);
 
