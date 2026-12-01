@@ -7,6 +7,15 @@
 
 ### Tính năng
 
+- **Gom menu** (M9.2, rà soát giao diện G1–G5 và F11, chủ dự án duyệt 30/11):
+  - **Cột trái gọn còn 7 dòng**: Tổng quan, Trò chuyện, Dự án, Nhiệm vụ, Second Brain và nhóm "Học và kết nối" (Tự học, Kết nối).
+  - **Nút "Cài đặt hệ thống"** ở chân cột trái mở menu: Cài đặt chung, Chuyển sang chế độ Sáng/Tối, Ẩn nội dung (Ctrl+Shift+H), Ngôn ngữ, tên và vai trò tài khoản, Đăng xuất. Ngay dưới là nút **Khoá màn hình**, rồi dòng phiên bản.
+  - **Thanh trên cùng** chỉ còn chọn Brain, Thông báo và Khoá màn hình. Ctrl+Shift+H (hoặc Cmd+Shift+H) ẩn nội dung từ mọi màn; có trong Cài đặt › Phím tắt.
+  - **Kết nối** là một trang với 3 thẻ MCP, Kênh nhắn tin, Webhook (`/connections`, `/connections/channels`, `/connections/webhooks`); thẻ nào có kết nối cần xem thì có chấm đỏ, kiểm lại mỗi phút. `/channels` và `/webhooks` tự chuyển sang.
+  - **Cài đặt › Hệ thống**: Bộ não, Models, Công cụ, Sao lưu thành mục của Cài đặt (`/settings/brains`, `/settings/models`, `/settings/tools`, `/settings/backup`), mỗi mục có một dòng mô tả. Mục chưa xong (Models, Sao lưu) hiện mờ với nhãn "Sắp có" thay vì nằm trong menu. `/brains`, `/tools`, `/models`, `/engine`, `/backup`, `/account` tự chuyển sang, giữ phần sau `?` và `#`. Đổi Brain giữ đúng mục Cài đặt hoặc thẻ Kết nối đang mở.
+  - **Định dạng ngày** trong Cài đặt › Hiển thị: mỗi lựa chọn hiện 2 dòng (ngày mẫu, kiểu định dạng), dùng được bằng bàn phím.
+  - **Rà soát bảo mật độc lập**: màn Ẩn nội dung giờ che cả các hộp nổi ngoài khung chính (thông báo nổi, hộp thoại) và chặn bàn phím tới chúng; menu Cài đặt hệ thống đưa con trỏ vào lựa chọn đầu, đóng khi con trỏ rời đi, Esc chỉ tác dụng khi con trỏ ở trong menu.
+
 - **Eve trên điện thoại, phần 1** (M9 PR10a, câu hỏi vòng 12 P1–P3):
   - **Cài Eve lên máy như một ứng dụng.** Có `manifest.webmanifest` và biểu tượng 192, 512, maskable 512, tạo từ biểu tượng E-Core màu trên nền sáng Soft White `#F5F9FF`; biểu tượng trên iPhone và Android 192 dùng cùng mẫu. Eve mở toàn màn hình, màu thanh trạng thái theo chế độ sáng/tối.
     - "Cài Eve lên máy" ở cuối cột trái, chỉ hiện khi trình duyệt cho cài.
