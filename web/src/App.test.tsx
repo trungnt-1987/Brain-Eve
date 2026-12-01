@@ -279,10 +279,27 @@ describe('App update dot', () => {
       const key = `${init?.method ?? 'GET'} ${withoutBrainPrefix(String(input))}`;
       if (key === 'GET /api/auth/session') return Promise.resolve(jsonResponse(200, SESSION));
       if (key === 'GET /api/system/update/brief')
-        return Promise.resolve(jsonResponse(200, { available, version: available ? '0.0.1' : null }));
+        return Promise.resolve(
+          jsonResponse(200, {
+            available,
+            version: available ? '0.0.1' : null,
+            running: { version: '0.0.0', commit: '56cf7fe', built_at: '2026-12-01T03:04:05Z', tag: null },
+          }),
+        );
       return Promise.resolve(fallback(key, init));
     });
   }
+
+  it('shows the version and the commit the server was built from at the foot of the sidebar (Hỏi đáp 01/12)', async () => {
+    withBrief(false);
+    render(<App />);
+    const commit = await screen.findByText('· 56cf7fe');
+    const line = commit.closest('.side-ver');
+    expect(line).toHaveTextContent('Eve One v0.0.0 · 56cf7fe');
+    expect(line?.getAttribute('title')).toContain('Bản đang chạy: v0.0.0');
+    expect(line?.getAttribute('title')).toContain('Mã commit: 56cf7fe');
+    expect(line?.getAttribute('title')).toContain('Build lúc:');
+  });
 
   it('puts the red dot on "Cài đặt hệ thống" and a "Cập nhật" choice in its menu while a newer release is out', async () => {
     withBrief(true);

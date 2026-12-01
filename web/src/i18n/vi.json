@@ -443,7 +443,10 @@
     "account": "mở menu tài khoản",
     "generalSettings": "Cài đặt chung",
     "systemSettings": "Cài đặt hệ thống",
-    "accountMenu": "Menu tài khoản"
+    "accountMenu": "Menu tài khoản",
+    "versionTitle": "Bản đang chạy: v{{version}}",
+    "versionCommit": "Mã commit: {{commit}}",
+    "versionBuilt": "Build lúc: {{when}}"
   },
   "overview": {
     "greet": {

@@ -310,10 +310,12 @@ class UpdateOut(BaseModel):
 
 
 class UpdateBriefOut(BaseModel):
-    """For the red dot next to "Cập nhật" in the menu (round 13 U8)."""
+    """For the red dot next to "Cập nhật" in the menu (round 13 U8), and the version line at
+    the foot of the sidebar: which version and commit this server runs (Hỏi đáp 01/12)."""
 
     available: bool
     version: str | None
+    running: RunningOut
 
 
 class CheckOut(BaseModel):
@@ -337,12 +339,17 @@ def get_update(core: CoreDep, me: SessionDep, response: Response) -> UpdateOut:
 
 @router.get("/update/brief")
 def get_update_brief(core: CoreDep, me: SessionDep, response: Response) -> UpdateBriefOut:
-    """Only whether a newer release is out (the menu's red dot)."""
+    """Whether a newer release is out (the menu's red dot) and what runs now (sidebar foot)."""
     _owner(me)
     response.headers["Cache-Control"] = "no-store"
     view = core.updates.view()
+    run = view.running
     return UpdateBriefOut(
-        available=view.available, version=view.newer[0].version if view.newer else None
+        available=view.available,
+        version=view.newer[0].version if view.newer else None,
+        running=RunningOut(
+            version=run.version, commit=run.commit, built_at=run.built_at, tag=run.tag
+        ),
     )
 
 

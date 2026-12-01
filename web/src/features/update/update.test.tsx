@@ -130,7 +130,11 @@ describe('UpdatePage', () => {
     expect(within(earlier).getByText('đang chạy')).toBeInTheDocument();
     expect(screen.getByText('5feee48')).toBeInTheDocument();
     expect(seen).toHaveBeenCalled();
-    expect((seen.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({ available: true, version: '0.0.2' });
+    expect((seen.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({
+      available: true,
+      version: '0.0.2',
+      running: { version: '0.0.0', commit: '5feee48', built_at: '2026-11-28T08:00:00Z', tag: 'eve-v0.0.0' },
+    });
     window.removeEventListener(UPDATE_EVENT, seen);
   });
 

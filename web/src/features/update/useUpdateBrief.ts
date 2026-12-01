@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Whether a newer release is out, for the red dot next to "Cập nhật" in the menu (round 13 U8).
+// Whether a newer release is out, for the red dot next to "Cập nhật" in the menu (round 13 U8),
+// and the version and commit the server runs, for the line at the foot of the sidebar.
 // Asked when the app opens, every 30 minutes while it is open, when the tab comes back, and right
 // away when the Update page learns something new. Only the owner may ask; anyone else sees no dot.
 import { useEffect, useState } from 'react';
@@ -8,9 +9,10 @@ import { useEffect, useState } from 'react';
 import { getUpdateBrief, UPDATE_EVENT, type UpdateBrief } from './api';
 
 const EVERY_MS = 30 * 60 * 1000;
+const NONE: UpdateBrief = { available: false, version: null, running: null };
 
 export function useUpdateBrief(enabled: boolean): UpdateBrief {
-  const [brief, setBrief] = useState<UpdateBrief>({ available: false, version: null });
+  const [brief, setBrief] = useState<UpdateBrief>(NONE);
 
   useEffect(() => {
     if (!enabled) return;
@@ -39,5 +41,5 @@ export function useUpdateBrief(enabled: boolean): UpdateBrief {
     };
   }, [enabled]);
 
-  return enabled ? brief : { available: false, version: null };
+  return enabled ? brief : NONE;
 }

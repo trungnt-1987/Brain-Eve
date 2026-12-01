@@ -33,6 +33,7 @@ import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
+import { formatDateTime } from '../ui/datetime';
 import '../features/update/i18n';
 import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
@@ -166,6 +167,19 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const { current: brain } = useBrains();
   // A newer release is out (round 13 U8: a red dot in the menu, plus one bell notice).
   const updateBrief = useUpdateBrief(session.role === 'owner');
+  // Version line at the foot of the sidebar: the server's own version and the commit it was built
+  // from (owner only; anyone else sees the web build's number), so the owner can tell which build
+  // runs between two releases (Hỏi đáp 01/12).
+  const running = updateBrief.running;
+  const versionTitle = running
+    ? [
+        t('shell.versionTitle', { version: running.version }),
+        running.commit ? t('shell.versionCommit', { commit: running.commit }) : null,
+        running.built_at ? t('shell.versionBuilt', { when: formatDateTime(running.built_at) }) : null,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : undefined;
 
   const stream = useInboxStream(
     (item) => {
@@ -384,8 +398,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             >
               <PanelLeft aria-hidden="true" />
             </button>
-            <span className="side-ver">
-              {t('app.name')} v{version}
+            <span className="side-ver" title={versionTitle}>
+              {t('app.name')} v{running?.version ?? version}
+              {running?.commit && <span className="side-commit"> · {running.commit.slice(0, 7)}</span>}
             </span>
           </div>
         </div>

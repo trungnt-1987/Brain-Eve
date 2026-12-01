@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from eve import __version__
 from eve.auth.models import User
 from eve.core.errors import RateLimitedError
 from eve.jobs.inbox import InboxKind
@@ -101,7 +103,9 @@ def test_new_release(client: TestClient, folders: tuple[Path, Path], owner_secre
     assert body["check_ok"] is True
     assert body["can_check"] is True
     brief = client.get("/api/system/update/brief").json()
-    assert brief == {"available": True, "version": "0.0.2"}
+    assert brief["available"] is True
+    assert brief["version"] == "0.0.2"
+    assert brief["running"]["version"] == "0.0.0"
     assert body["more_newer"] is False
 
 
@@ -127,6 +131,36 @@ def test_running_tag(folders: tuple[Path, Path]) -> None:
     view = service.view()
     assert view.running.tag == "eve-v0.0.0"
     assert view.available is False
+
+
+def test_brief_says_what_runs(
+    client: TestClient, state: AppState, folders: tuple[Path, Path], owner_secret: str
+) -> None:
+    """The sidebar's version line: version, commit and build time of this server (Hỏi đáp 01/12)."""
+    release = _release("0.0.0")
+    _write(folders[0], _status(release))
+    built = datetime(2026, 12, 1, 3, 4, 5, tzinfo=UTC)
+    state.core.updates = updates.UpdateService(
+        folders[0], folders[1], build=lambda: about.Build(release["commit"][:7], built)
+    )
+    login(client, owner_secret)
+    response = client.get("/api/system/update/brief")
+    assert response.headers["cache-control"] == "no-store"
+    running = response.json()["running"]
+    assert running == {
+        "version": __version__,
+        "commit": release["commit"][:7],
+        "built_at": "2026-12-01T03:04:05Z",
+        "tag": "eve-v0.0.0",
+    }
+
+
+def test_brief_without_build_stamp(client: TestClient, state: AppState, owner_secret: str) -> None:
+    """Built without EVE_COMMIT (or run from a checkout): version only, no commit."""
+    state.core.updates = updates.UpdateService(None, None, build=lambda: about.Build(None, None))
+    login(client, owner_secret)
+    running = client.get("/api/system/update/brief").json()["running"]
+    assert running == {"version": __version__, "commit": None, "built_at": None, "tag": None}
 
 
 @pytest.mark.parametrize(

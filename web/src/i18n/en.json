@@ -443,7 +443,10 @@
     "account": "open the account menu",
     "generalSettings": "General settings",
     "systemSettings": "System settings",
-    "accountMenu": "Account menu"
+    "accountMenu": "Account menu",
+    "versionTitle": "Running version: v{{version}}",
+    "versionCommit": "Commit: {{commit}}",
+    "versionBuilt": "Built: {{when}}"
   },
   "overview": {
     "greet": {
