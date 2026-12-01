@@ -412,7 +412,8 @@
       "connect": "Kết nối",
       "system": "Hệ thống"
     },
-    "brains": "Quản lý bộ não"
+    "brains": "Quản lý bộ não",
+    "update": "Cập nhật"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -652,7 +653,8 @@
     "settings": "Hiển thị, ngôn ngữ và tuỳ chọn khác",
     "account": "Đăng nhập, bảo mật",
     "notifications": "Cập nhật và tin từ Eve",
-    "brains": "Tạo, xoá, xuất, nhập bộ não; đổi tên, sắp xếp, mặc định, tạm dừng"
+    "brains": "Tạo, xoá, xuất, nhập bộ não; đổi tên, sắp xếp, mặc định, tạm dừng",
+    "update": "Bản đang chạy, bản mới và ghi chú phát hành"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",

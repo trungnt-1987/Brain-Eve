@@ -203,6 +203,7 @@ describe('AppShell', () => {
       'Models',
       'Sao lưu',
       'Công cụ',
+      'Cập nhật',
       'Cài đặt',
     ].map((name) => expect.stringContaining(name)));
     const connect = within(navEl).getByRole('button', { name: 'Kết nối' });
@@ -474,13 +475,18 @@ describe('AppShell', () => {
   it('hides the content until asked, and locks from the top bar', async () => {
     const user = userEvent.setup();
     const { container } = renderShell();
+    await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' });
     await user.click(screen.getByRole('button', { name: 'Ẩn nội dung' }));
     const veil = screen.getByRole('dialog', { name: 'Nội dung đang được ẩn' });
     expect(container.querySelector('.app > .main')).toHaveAttribute('inert');
     expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
     // Everything but the veil, the skip link included (security review PR10b, N1).
     expect(container.querySelector('.app > .skip-link')).toHaveAttribute('inert');
+    // The unread number is not shown or spoken behind the veil, inert or not.
+    expect(container.querySelector('.bell-count, .bb-count')).toBeNull();
+    expect(container.querySelector('[aria-label*="chưa đọc"]')).toBeNull();
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
+    expect(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
     await user.click(screen.getByRole('button', { name: 'Khoá' }));

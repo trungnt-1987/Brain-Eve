@@ -274,7 +274,8 @@ def channel_text(item: InboxView, show_body: bool = False) -> str:
 
 def notice_url(item: InboxView) -> str:
     """Where a click on the notice opens (round 11, T2): the card, the job of the Eve tab, a
-    learning proposal or the learned memories (H8), a chat, or the notification page."""
+    learning proposal or the learned memories (H8), a chat, the Models page, the Update page
+    (M9 PR11a), or the notification page."""
     ref = item.source_ref or ""
     kind, _, ident = ref.partition(":")
     if kind == "card" and ident:
@@ -291,4 +292,7 @@ def notice_url(item: InboxView) -> str:
     # A Claude plan token about to run out (EVE-100 part (c)): the Models page.
     if kind == "models" and ident:
         return "/models"
+    # A new release found by the host updater (M9 PR11a).
+    if kind == "update" and ident:
+        return "/update"
     return f"/notifications?item={item.id}"

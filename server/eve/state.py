@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Request
 from starlette.requests import HTTPConnection
@@ -48,6 +48,8 @@ from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
 from eve.security.web import RateLimiter
+from eve.system import updates as updates_mod
+from eve.system.updates import UpdateService
 
 logger = logging.getLogger("eve.brains")
 
@@ -71,6 +73,7 @@ class CoreState:
     models: ModelsService
     brains: BrainManager = field(init=False)
     transfers: TransferService = field(init=False)
+    updates: UpdateService = field(init=False)
 
     def __post_init__(self) -> None:
         self.brains = BrainManager(self, AppState.build)
@@ -79,6 +82,9 @@ class CoreState:
         self.models.on_local_back = self._local_back
         # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
         self.models.on_token_soon = self._token_soon
+        self.updates = UpdateService(
+            self.settings.updater_state_dir, self.settings.updater_requests_dir
+        )
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
         spec = catalog.card(provider)
@@ -100,6 +106,89 @@ class CoreState:
                 state.local_back(provider)
             except EveError:
                 logger.warning("local model back: a Brain could not be told", exc_info=True)
+
+    def announce_update(self) -> bool:
+        """Tell the owner once about each new release: a notice on the bell of the default
+        Brain (round 13 U3, U8; the red dot in the menu shows on every Brain). The audit trail
+        records that it was sent, so a restart does not ring again. Every newer release not
+        told yet counts, not only the newest: one that was told already never hides a later
+        one (security review PR11a, M1). The record is written once the notice is stored, so
+        a notice that could not be stored is tried again next round (N7)."""
+        view = self.updates.view()
+        fresh = [r for r in view.newer if not updates_mod.announced(self.db, r.tag)]
+        if not fresh:
+            return False
+        newest = fresh[0]
+        title, body = updates_mod.notice_text(newest, len(view.newer))
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update:{newest.tag}"
+            )
+        except EveError:
+            logger.warning("update notice could not be stored")
+            return False
+        for release in fresh:
+            self.audit.record(
+                "system.update_available",
+                "success",
+                actor="updater",
+                target=release.tag,
+                details={"running": view.running.version, "newer": len(view.newer)},
+            )
+        return True
+
+    def announce_apply(self) -> bool:
+        """Tell the owner once how the last "Cập nhật ngay" or "Quay lại bản trước" ended: an
+        audit record ``system.update_result`` and a bell notice with Eve's own fixed words
+        (M9 PR11b). Only the newest entry, and only within a day: after a rollback brought
+        back older data, an earlier run is not told again."""
+        history = self.updates.view().apply.history
+        if not history:
+            return False
+        entry = history[0]
+        if entry.finished_at is None or datetime.now(UTC) - entry.finished_at > timedelta(days=1):
+            return False
+        if updates_mod.result_announced(self.db, entry.id):
+            return False
+        title, body = updates_mod.result_text(entry)
+        try:
+            self.brains.default().jobs.inbox.add(
+                InboxKind.SYSTEM, title, body, source_ref=f"update-run:{entry.id}"
+            )
+        except EveError:
+            logger.warning("update result notice could not be stored")
+            return False
+        self.audit.record(
+            "system.update_result",
+            "success" if entry.result == "success" else "failure",
+            actor="updater",
+            target=entry.id,
+            details={
+                "action": entry.action,
+                "result": entry.result,
+                "error": entry.error,
+                "to": entry.target.version,
+            },
+        )
+        return True
+
+    def update_busy(self) -> bool:
+        """A run is in progress or a request waits: the page and the bell follow it closely."""
+        apply = self.updates.view().apply
+        return apply.pending or (apply.run is not None and apply.run.state == "running")
+
+    async def update_loop(self, every: float = 300.0, busy_every: float = 15.0) -> None:
+        """Background task of the server: look at the updater's state files now and then, every
+        15 s while an update runs."""
+        while True:
+            busy = False
+            try:
+                await asyncio.to_thread(self.announce_update)
+                await asyncio.to_thread(self.announce_apply)
+                busy = await asyncio.to_thread(self.update_busy)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("update announcement failed")
+            await asyncio.sleep(busy_every if busy else every)
 
     @classmethod
     def build(cls, settings: Settings, db: Database, vault: Vault) -> CoreState:

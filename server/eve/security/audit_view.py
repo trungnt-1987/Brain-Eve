@@ -55,6 +55,7 @@ _HEADS: dict[str, Category] = {
     "channel": "settings",
     "webhook": "settings",
     "models": "settings",
+    "system": "settings",
 }
 DEFAULT_CATEGORY: Category = "data"
 

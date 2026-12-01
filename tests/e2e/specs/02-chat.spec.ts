@@ -27,8 +27,9 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
   await expect(picker).toHaveCount(0);
   await expect(modelButton).toBeFocused();
   // Ollama takes no thinking level: the Effort list says so instead of showing the slider.
-  await chat.getByRole('button', { name: 'Thinking level: Medium' }).click();
-  await expect(chat.getByText(/does not take a thinking level yet/)).toBeVisible();
+  // Following the order, the chip shows MAIN's own level (Default unless the card has one).
+  await chat.getByRole('button', { name: /^Thinking level: / }).click();
+  await expect(chat.getByText(/does not take a thinking level/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expectAccessibleBasics(page);
 

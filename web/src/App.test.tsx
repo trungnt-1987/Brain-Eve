@@ -271,3 +271,39 @@ describe('App Brains', () => {
     expect(screen.queryByRole('navigation', { name: 'Điều hướng chính' })).toBeNull();
   });
 });
+
+describe('App update dot', () => {
+  function withBrief(available: boolean): void {
+    fetchMock.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${withoutBrainPrefix(String(input))}`;
+      if (key === 'GET /api/auth/session') return Promise.resolve(jsonResponse(200, SESSION));
+      if (key === 'GET /api/system/update/brief')
+        return Promise.resolve(jsonResponse(200, { available, version: available ? '0.0.1' : null }));
+      return Promise.resolve(fallback(key, init));
+    });
+  }
+
+  it('marks "Cập nhật" in the menu, and a folded "Hệ thống", while a newer release is out', async () => {
+    withBrief(true);
+    render(<App />);
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
+    const link = await within(nav).findByRole('link', { name: 'Cập nhật (có bản mới)' });
+    expect(link).toHaveAttribute('href', '/b/main0001/update');
+    const group = within(nav).getByRole('button', { name: 'Hệ thống' });
+    const user = userEvent.setup();
+    await user.click(group);
+    expect(within(nav).getByRole('button', { name: 'Hệ thống (có bản mới)' })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(within(nav).getByRole('button', { name: 'Hệ thống (có bản mới)' }));
+  });
+
+  it('shows no dot when the server runs the newest release', async () => {
+    withBrief(false);
+    render(<App />);
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
+    expect(await within(nav).findByRole('link', { name: 'Cập nhật' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/system/update/brief')).toBe(true),
+    );
+    expect(within(nav).queryByRole('link', { name: /có bản mới/ })).not.toBeInTheDocument();
+  });
+});

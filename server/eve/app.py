@@ -66,9 +66,12 @@ def create_fastapi(core: CoreState) -> FastAPI:
         local = asyncio.create_task(core.models.local_loop(), name="eve-models-local")
         # Claude plan tokens that run out within a week are reminded about (part (c)).
         tokens = asyncio.create_task(core.models.remind_loop(), name="eve-models-tokens")
+        # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
+        announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
         yield
-        for task in (sweeper, picks, local, tokens):
+        for task in (sweeper, announcer, picks, local, tokens):
             task.cancel()
+        for task in (sweeper, announcer, picks, local, tokens):
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         # A "Kết nối Claude" left open stops with the server.
