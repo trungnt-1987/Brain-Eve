@@ -392,7 +392,7 @@ def test_a_deepseek_key_from_the_cli_needs_the_notice_before_a_new_key(
     models: ModelsService, state: AppState
 ) -> None:
     # Set with ``eve secret set``: the card is connected but the notice was never shown.
-    state.secrets.set(catalog.card("deepseek").secret_for("main"), "sk-deepseek-cli-1234")
+    state.secrets.set(catalog.BY_ID["deepseek"].secret_for("main"), "sk-deepseek-cli-1234")
     assert [a.id for a in models.accounts("deepseek")] == ["main"]
     with pytest.raises(NoticeRequiredError):
         asyncio.run(models.change_key("deepseek", "main", "sk-deepseek-new-5678", actor="trung"))
@@ -672,7 +672,7 @@ def test_a_card_menu_wakes_and_disconnects_a_whole_card(
     assert "openai" not in models.doc().order
     names = set(state.secrets.names())
     for account in ("main", second["id"]):
-        assert catalog.card("openai").secret_for(account) not in names
+        assert catalog.BY_ID["openai"].secret_for(account) not in names
     with state.core.db.engine.connect() as conn:
         actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
     assert "models.wake" in actions
@@ -905,7 +905,12 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
     monkeypatch.setattr(ModelsService, "_check", answers)
     models._change(lambda d: d.endpoints.__setitem__("ollama", "http://192.168.1.20:11434"), None)
     seen: list[str] = []
-    models.on_local_back = lambda p: (seen.append(p), state.local_back(p))
+
+    def back(provider: str) -> None:
+        seen.append(provider)
+        state.local_back(provider)
+
+    models.on_local_back = back
     assert LOCAL_WATCH_S == 120
     for _ in range(LOCAL_BACK_AFTER - 1):
         assert asyncio.run(models.watch_local()) == []
@@ -937,7 +942,7 @@ def test_leaving_a_local_card_that_works_offers_nothing(state: AppState, owner_i
 class _ToolTrouble(FakeProvider):
     """Ollama answers, then Eve itself fails (a tool, a lock): not the card's fault."""
 
-    async def _stream(self, request: ProviderRequest):  # type: ignore[no-untyped-def,override]
+    async def _stream(self, request: ProviderRequest):  # type: ignore[no-untyped-def]
         yield TextDelta("Dạ")
         raise ConflictError("a tool could not run")
 

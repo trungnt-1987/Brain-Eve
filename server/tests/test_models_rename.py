@@ -112,13 +112,13 @@ def test_old_environment_names_are_not_read_any_more(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("EVE_ENGINE_DEFAULT", "ollama")
     monkeypatch.setenv("EVE_ENGINE_TIMEOUT_SECONDS", "120")
     monkeypatch.setenv("EVE_LEARNING_ENGINE", "ollama")
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None)
     assert settings.models_default == "anthropic"
     assert settings.models_timeout_seconds == 300
     assert settings.learning_provider is None
     monkeypatch.setenv("EVE_MODELS_DEFAULT", "gemini")
-    assert Settings(_env_file=None).models_default == "gemini"  # type: ignore[call-arg]
-    assert Settings(_env_file=None, models_default="openai").models_default == "openai"  # type: ignore[call-arg]
+    assert Settings(_env_file=None).models_default == "gemini"
+    assert Settings(_env_file=None, models_default="openai").models_default == "openai"
     assert legacy_env_in_use({"EVE_ENGINE_DEFAULT": "x", "EVE_OTHER": "y"}) == [
         ("EVE_ENGINE_DEFAULT", "EVE_MODELS_DEFAULT")
     ]

@@ -314,7 +314,7 @@ def test_two_sign_ins_at_once_leave_no_command_behind(tmp_path: Path) -> None:
         runs.append(spawn(*args))
         return runs[-1]
 
-    signin._spawn = spawn_and_keep  # type: ignore[method-assign]
+    signin._spawn = spawn_and_keep  # type: ignore[method-assign,assignment]
     started: list[str] = []
     ended: list[str] = []
 

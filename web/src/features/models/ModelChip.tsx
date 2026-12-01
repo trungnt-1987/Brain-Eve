@@ -68,7 +68,8 @@ export function ModelChip({ cardId, cardLabel, value, defaultModel, onPick, disa
 
   const query = filter.trim().toLowerCase();
   const rows = (list?.models ?? []).filter((m) => m.id !== defaultModel && (!query || m.id.toLowerCase().includes(query)));
-  const shown = value ?? defaultModel;
+  // The visible text, also at the end of the name (WCAG 2.5.3, axe label-content-name-mismatch).
+  const shown = value ?? t('models.model.default', { model: defaultModel });
 
   function pick(model: string | null) {
     setOpen(false);
@@ -104,7 +105,7 @@ export function ModelChip({ cardId, cardLabel, value, defaultModel, onPick, disa
           setOpen(!open);
         }}
       >
-        <span className="md-chip-text">{value ?? t('models.model.default', { model: defaultModel })}</span>
+        <span className="md-chip-text">{shown}</span>
         <ChevronDown aria-hidden="true" />
       </button>
       {open && (
