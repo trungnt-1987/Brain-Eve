@@ -8,7 +8,7 @@ const vi = {
   models: {
     help: 'Các Model AI mà Eve One dùng để trả lời, dùng chung cho mọi bộ não. Key chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối.',
     loadFailed: 'Không tải được trang Models.',
-    tabs: { cloud: 'Nhà cung cấp', local: 'Máy riêng (Ollama)' },
+    tabs: { label: 'Models', cloud: 'Nhà cung cấp', local: 'Máy riêng (Ollama)' },
     kind: { api: 'API key', plan: 'Gói đăng ký', local: 'Máy riêng', gateway: 'Cổng tương thích' },
     order: {
       title: 'Thứ tự dùng',
@@ -206,7 +206,7 @@ const en = {
   models: {
     help: 'The AI Models Eve One answers with, shared by every Brain. Keys are write-only: once entered they cannot be read back, only the last 4 characters show.',
     loadFailed: 'Could not load the Models page.',
-    tabs: { cloud: 'Providers', local: 'Own machine (Ollama)' },
+    tabs: { label: 'Models', cloud: 'Providers', local: 'Own machine (Ollama)' },
     kind: { api: 'API key', plan: 'Subscription', local: 'Own machine', gateway: 'Compatible gateway' },
     order: {
       title: 'Order of use',

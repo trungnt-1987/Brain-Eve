@@ -1,4 +1,4 @@
-# Trình cập nhật trên máy chủ (Hệ thống > Cập nhật)
+# Trình cập nhật trên máy chủ (Cài đặt > Hệ thống > Cập nhật)
 
 Áp dụng từ M9 PR11a (kiểm tra) và PR11b (cập nhật, quay lại bản trước). Thiết kế và lý do:
 [ADR 0013](../adr/0013-trinh-cap-nhat-tren-may-chu.md), mục 9 cho PR11b.
@@ -8,7 +8,7 @@ bước:
 
 - **Kiểm tra** (mục 1 đến 6, tài khoản sở hữu kho): `git fetch` nhánh `eve` và các tag, đọc
   `CHANGELOG.md` và kiểm chữ ký của từng bản phát hành, rồi ghi tóm tắt vào
-  `deploy/volumes/updater/state/status.json` để trang Hệ thống > Cập nhật hiển thị.
+  `deploy/volumes/updater/state/status.json` để trang Cài đặt > Hệ thống > Cập nhật hiển thị.
 - **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (xác nhận) hay "Quay lại bản trước" (nhập mã TOTP),
   bước này sao lưu, cập nhật, kiểm tra sức khoẻ và tự quay lại khi lỗi.
 
@@ -159,7 +159,7 @@ docker compose exec -T eve-server ls -l /var/lib/eve/updater/state /var/lib/eve/
 
 Kết quả cần có: thấy `status.json` trong `state`, còn `requests` trống.
 
-**3.6. Kiểm tra trên giao diện.** Mở Eve, vào **Hệ thống > Cập nhật**:
+**3.6. Kiểm tra trên giao diện.** Mở Eve, vào **Cài đặt > Hệ thống > Cập nhật**:
 
 1. "Bản đang chạy" hiện phiên bản và mã commit.
 2. "Kiểm tra bản mới" hiện "Lần kiểm tra gần nhất" vừa xong.
@@ -334,7 +334,7 @@ Kết quả cần có:
 
 ### 7.5. Thử trên giao diện
 
-1. Vào **Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
+1. Vào **Cài đặt > Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
    và ghi lý do.
 2. Bấm, đọc hộp xác nhận (sao lưu, thời gian ngừng, migration, tự quay lại), bấm **Cập nhật ngay** lần nữa.
 3. Trang hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.

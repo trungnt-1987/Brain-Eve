@@ -412,4 +412,4 @@ def test_notice_link() -> None:
         archived=False,
         created_at=datetime.now(UTC),
     )
-    assert notice_url(view) == "/update"
+    assert notice_url(view) == "/settings/update"

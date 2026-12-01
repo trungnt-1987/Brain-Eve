@@ -127,7 +127,7 @@ export function ModelsPage() {
   return (
     <section className="page models-page">
       <p className="muted">{t('models.help')}</p>
-      <div className="md-tabs" role="tablist" aria-label={t('nav.models')} onKeyDown={tabKeys}>
+      <div className="md-tabs" role="tablist" aria-label={t('models.tabs.label')} onKeyDown={tabKeys}>
         {TABS.map((id) => (
           <button
             key={id}

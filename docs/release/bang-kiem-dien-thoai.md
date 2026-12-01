@@ -110,8 +110,8 @@ Mỗi màn chỉ cần đọc qua và làm một thao tác. Chỉ thử trên m�
 | M3 | **Dự án.** (1) Chạm “Dự án mới”, đặt tên “Thử điện thoại”, mở dự án. (2) Xoá dự án vào Thùng rác, rồi xoá hẳn trong Thùng rác. | Mọi nút chạm được, hộp xác nhận xoá hiện đủ trên màn hình. |
 | M4 | **Nhiệm vụ.** (1) Thêm việc “Thử điện thoại”. (2) Đổi giữa Bảng, Danh sách, Lịch. (3) Chạm việc vừa thêm để mở chi tiết, đóng lại, rồi xoá việc. | Ba cách xem đều hiện đúng; chi tiết mở phủ cả màn hình và đóng được. |
 | M5 | **Second Brain.** (1) Chạm “Ghi chú mới”, gõ vài dòng, chờ chữ “Đã lưu”. (2) Chuyển sang Đồ thị: kéo bằng một ngón, phóng to bằng hai ngón. (3) Xoá ghi chú vừa tạo. | Ghi chú tự lưu. Đồ thị kéo và phóng được, trang không cuộn theo khi kéo đồ thị. |
-| M6 | **Công cụ.** Vuốt ngang trong bảng công cụ. | Bảng cuộn ngang để thấy cột Mức quyền và Bật; cả trang thì không bị kéo ngang theo. |
-| M7 | **Kết nối MCP, Kênh nhắn tin, Webhook, Quản lý bộ não.** Mở từng màn qua Thêm và đọc qua. Không đổi cấu hình gì. | Không có chữ hay nút chồng lên nhau, không có gì tràn ra ngoài màn hình. |
+| M6 | **Cài đặt > Hệ thống > Công cụ.** Vuốt ngang trong bảng công cụ. | Bảng cuộn ngang để thấy cột Mức quyền và Bật; cả trang thì không bị kéo ngang theo. |
+| M7 | **Kết nối (thẻ MCP, Kênh nhắn tin, Webhook) và Cài đặt > Hệ thống > Bộ não.** Mở từng màn qua Thêm và đọc qua. Không đổi cấu hình gì. | Không có chữ hay nút chồng lên nhau, không có gì tràn ra ngoài màn hình. |
 | M8 | **Cài đặt.** (1) Mở Thêm > Cài đặt. (2) Chạm một mục, rồi chạm “‹ Cài đặt” để quay lại. | Danh sách các mục hiện trước; chạm mục nào mở mục đó; nút quay lại về danh sách. |
 | M9 | **Cài đặt > Hiển thị: cỡ chữ.** Chọn cỡ chữ lớn nhất, xem Tổng quan và Nhiệm vụ, rồi đặt lại cỡ cũ. | Chữ to hơn, bố cục không vỡ, thanh dưới vẫn đọc được. |
 | M10 | **Cài đặt > Tài khoản: thiết bị đang đăng nhập.** Mở mục Tài khoản, xem danh sách thiết bị. | Có dòng của điện thoại này (Android, Chrome), đánh dấu “Thiết bị này”. |

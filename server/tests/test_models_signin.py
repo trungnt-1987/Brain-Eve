@@ -393,7 +393,7 @@ def test_a_token_is_reminded_about_once_a_day_in_its_last_week(state: AppState) 
     assert notice.title == "Token Claude Code sắp hết hạn"
     assert "tài khoản 1" in notice.body
     assert "04/12/2026" in notice.body
-    assert notice_url(notice) == "/models"
+    assert notice_url(notice) == "/settings/models"
 
     # A reminder that could not be posted is tried again the same day.
     def broken(*_: Any) -> None:

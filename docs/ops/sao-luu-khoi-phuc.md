@@ -138,7 +138,7 @@ Sửa `WorkingDirectory` trong hai tệp `.service` nếu repo không nằm ở 
 
 ### Bước 5. Màn hình Sao lưu (giao diện web)
 
-Menu **Hệ thống > Sao lưu** (M11, EVE-106). Màn hình này chung cho cả máy chủ, không thuộc riêng
+**Cài đặt > Hệ thống > Sao lưu** (M11, EVE-106; địa chỉ `/settings/backup` từ M9.2). Màn hình này chung cho cả máy chủ, không thuộc riêng
 Brain nào: mỗi bản sao lưu gồm cơ sở dữ liệu chung và **mọi Brain** (định dạng 2, ADR 0012), nên
 dù đang mở Brain nào cũng thấy cùng một danh sách. Brain trong thùng rác cũng được sao lưu cho tới khi
 bị xoá hẳn (việc xoá hẳn chờ khi đang có việc sao lưu). Chỉ tài khoản chủ (owner) dùng được.

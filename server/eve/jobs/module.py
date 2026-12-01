@@ -289,10 +289,10 @@ def notice_url(item: InboxView) -> str:
     # A chat that can go back to a local card (EVE-100, table (a) B2).
     if kind == "chat" and ident:
         return f"/chat?c={quote(ident, safe='')}"
-    # A Claude plan token about to run out (EVE-100 part (c)): the Models page.
+    # A Claude plan token about to run out (EVE-100 part (c)): Settings > Models (M9.2).
     if kind == "models" and ident:
-        return "/models"
+        return "/settings/models"
     # A new release found by the host updater (M9 PR11a).
     if kind == "update" and ident:
-        return "/update"
+        return "/settings/update"
     return f"/notifications?item={item.id}"
