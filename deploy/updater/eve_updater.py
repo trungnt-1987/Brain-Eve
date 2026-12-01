@@ -1162,6 +1162,8 @@ def make_backup(folder: Path, ident: str, sources: dict[str, Path], meta: dict[s
     """``data.tar.gz`` and ``keys.tar.gz`` of the stopped server (owners, modes and all), mode
     600, in a folder only root may open (U9). Half a backup never stays behind."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # 0o700 is owner-only (root), stricter than the rule's 0o644 advice; folders need the x bit.
+    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     os.chmod(folder, 0o700)
     dest = folder / ident
     dest.mkdir(mode=0o700)
