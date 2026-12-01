@@ -139,3 +139,8 @@
 .md-signin-steps a.btn-soft { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .md-signin-steps a.btn-soft svg { width: 16px; height: 16px; }
 .md-signin-add { display: grid; gap: 8px; }
+
+/* A phone needs 44 px tall touch targets (round 12, P5): the label is what the finger hits. */
+@media (pointer: coarse) {
+  .md-check { min-height: 44px; }
+}
