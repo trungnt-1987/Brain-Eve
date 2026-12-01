@@ -7,12 +7,30 @@
 
 ### Tính năng
 
+- **Trang Cập nhật** (M9 PR11a, câu hỏi vòng 13 U1–U10, ADR 0013): mục mới **Hệ thống > Cập nhật**, chỉ chủ xem được.
+  - **Bản đang chạy**: phiên bản, mã commit, ngày build, kèm "Đang là bản mới nhất" hoặc "Có bản mới".
+  - **Bản mới**: ngày phát hành và ô "Trước khi cập nhật" (số thay đổi cơ sở dữ liệu, thời gian ngừng ước tính, các mục "Lưu ý khi cập nhật"). Các chức năng sẽ cập nhật được nhóm theo Tính năng, Sửa lỗi, Bảo mật. Nút "Cập nhật ngay" đã có nhưng còn tắt cho tới PR11b.
+  - **Kiểm tra bản mới**: lần kiểm tra gần nhất, lỗi ghi bằng lời, cảnh báo khi quá hai ngày chưa kiểm tra, nút "Kiểm tra lại".
+  - **Các bản trước**: ghi chú của các bản đã phát hành, mới nhất ở trên. Trang giữ 10 bản gần nhất; máy chủ chậm hơn cả 10 bản đó thì ô "Trước khi cập nhật" nhắc đọc `CHANGELOG.md` cho lưu ý của các bản cũ hơn.
+  - **Chấm đỏ** ở mục "Cập nhật" (và ở nhóm "Hệ thống" khi nhóm đang gập) khi có bản mới. Mỗi bản mới có đúng một thông báo chuông ở Brain mặc định, bấm vào thì mở trang Cập nhật.
+  - **Trình cập nhật trên máy chủ** (`deploy/updater/eve_updater.py`, unit `eve-updater-check.service`, `.timer`, `.path`): dịch vụ systemd, không chạy trong container và không dùng `docker.sock`. Nó `git fetch` nhánh `eve` cùng các tag, đọc `CHANGELOG.md` của từng tag `eve-vX.Y.Z` nằm trên nhánh `eve`, rồi ghi `status.json` cho Eve đọc (chỉ đọc). Kiểm tra mỗi ngày lúc 03:00 và khi chủ bấm "Kiểm tra lại": Eve chỉ để lại một tệp yêu cầu, không tự hỏi Internet. Cách cài: `docs/ops/trinh-cap-nhat.md`.
+  - API `GET /api/system/update`, `GET /api/system/update/brief`, `POST /api/system/update/check` (202; 409 `updater_not_installed`; 429 khi vừa hỏi trong 30 giây). Kiểm toán `system.update_check` và `system.update_available`.
+
+- **Cập nhật ngay và Quay lại bản trước** (M9 PR11b, vòng 13 U4, U5, U9; ADR 0013 mục 9):
+  - **Cập nhật ngay** ở trang Hệ thống > Cập nhật: chỉ chủ, bấm xác nhận (không hỏi mã TOTP, theo yêu cầu của chủ dự án), chỉ lên bản mới nhất có **tag ký bằng khoá SSH của chủ** (khoá công khai ghim trên máy chủ). Hộp xác nhận ghi rõ sao lưu, thời gian ngừng, số migration và việc tự quay lại. Nút tắt thì ghi lý do bằng lời.
+  - **Trình cập nhật làm**: kiểm lại bản phát hành từ kho, build bản mới trong lúc Eve vẫn chạy, dừng Eve, sao lưu dữ liệu và khoá (giữ 3 bản, quyền `600`, chỉ root đọc), chạy bản mới, kiểm tra sức khoẻ 3 phút (kể cả số phiên bản). Lỗi thì tự quay lại mã, image và dữ liệu.
+  - **Tiến trình** từng bước trên trang, tự nối lại khi Eve khởi động lại; xong thì có nút "Tải lại trang". Mỗi lần chạy xong có một thông báo chuông.
+  - **Quay lại bản trước** trong 7 ngày: không có migration thì chỉ đổi mã, có migration thì dữ liệu hiện tại được sao lưu riêng rồi mới trả dữ liệu lúc trước khi cập nhật.
+  - **Lịch sử cập nhật**: kết quả, người bấm, lỗi bằng lời; lời từ chối lặp lại được đếm.
+  - Bước cập nhật là dịch vụ riêng chạy bằng root (`eve-updater-apply.service`, `.path`), chạy bản sao của root ở `/usr/local/lib/eve-updater`, không chạy bản trong kho mã; lệnh git trong đó vẫn chạy bằng tài khoản sở hữu kho. Eve vẫn không có quyền gì trên máy chủ.
+  - API `POST /api/system/update/apply` và `POST /api/system/update/rollback` (202; 409 `update_blocked` kèm lý do; quay lại cần mã TOTP). Kiểm toán `system.update` và `system.update_result`.
+
 - **Gom menu** (M9.2, rà soát giao diện G1–G5 và F11, chủ dự án duyệt 30/11):
   - **Cột trái gọn còn 7 dòng**: Tổng quan, Trò chuyện, Dự án, Nhiệm vụ, Second Brain và nhóm "Học và kết nối" (Tự học, Kết nối).
   - **Nút "Cài đặt hệ thống"** ở chân cột trái mở menu: Cài đặt chung, Chuyển sang chế độ Sáng/Tối, Ẩn nội dung (Ctrl+Shift+H), Ngôn ngữ, tên và vai trò tài khoản, Đăng xuất. Ngay dưới là nút **Khoá màn hình**, rồi dòng phiên bản.
   - **Thanh trên cùng** chỉ còn chọn Brain, Thông báo và Khoá màn hình. Ctrl+Shift+H (hoặc Cmd+Shift+H) ẩn nội dung từ mọi màn; có trong Cài đặt › Phím tắt.
   - **Kết nối** là một trang với 3 thẻ MCP, Kênh nhắn tin, Webhook (`/connections`, `/connections/channels`, `/connections/webhooks`); thẻ nào có kết nối cần xem thì có chấm đỏ, kiểm lại mỗi phút. `/channels` và `/webhooks` tự chuyển sang.
-  - **Cài đặt › Hệ thống**: Bộ não, Models, Công cụ, Sao lưu thành mục của Cài đặt (`/settings/brains`, `/settings/models`, `/settings/tools`, `/settings/backup`), mỗi mục có một dòng mô tả. Mục chưa xong (Models, Sao lưu) hiện mờ với nhãn "Sắp có" thay vì nằm trong menu. `/brains`, `/tools`, `/models`, `/engine`, `/backup`, `/account` tự chuyển sang, giữ phần sau `?` và `#`. Đổi Brain giữ đúng mục Cài đặt hoặc thẻ Kết nối đang mở.
+  - **Cài đặt › Hệ thống**: Bộ não, Models, Sao lưu, Công cụ, Cập nhật thành mục của Cài đặt (`/settings/brains`, `/settings/models`, `/settings/backup`, `/settings/tools`, `/settings/update`), mỗi mục có một dòng mô tả. Mục chưa xong (Models) hiện mờ với nhãn "Sắp có" thay vì nằm trong menu. Khi có bản mới, chấm đỏ hiện ở nút "Cài đặt hệ thống", ở mục "Cập nhật" thêm vào menu của nút đó, và ở mục Cập nhật trong Cài đặt. `/brains`, `/tools`, `/models`, `/engine`, `/backup`, `/update`, `/account` tự chuyển sang, giữ phần sau `?` và `#`. Đổi Brain giữ đúng mục Cài đặt hoặc thẻ Kết nối đang mở.
   - **Định dạng ngày** trong Cài đặt › Hiển thị: mỗi lựa chọn hiện 2 dòng (ngày mẫu, kiểu định dạng), dùng được bằng bàn phím.
   - **Rà soát bảo mật độc lập**: màn Ẩn nội dung giờ che cả các hộp nổi ngoài khung chính (thông báo nổi, hộp thoại) và chặn bàn phím tới chúng; menu Cài đặt hệ thống đưa con trỏ vào lựa chọn đầu, đóng khi con trỏ rời đi, Esc chỉ tác dụng khi con trỏ ở trong menu.
 
@@ -342,7 +360,20 @@
   (cây Brain) và `c0001_core` (cây lõi mới). Xoá Brain, xuất/nhập .zip và mở thư mục có sẵn có ở
   2b-2.
 
+- Màn hình Sao lưu (M11, EVE-106): lần sao lưu gần nhất, lần chạy tiếp theo, kiểm tra khôi phục
+  gần nhất; nút Sao lưu ngay và Kiểm tra khôi phục (mỗi lúc một việc, mỗi nút 1 lần trong 10 phút,
+  dùng chung khoá với CLI và lịch); đích đám mây Chính / Dự phòng với nhận biết Google Drive hay
+  OneDrive; danh sách bản sao lưu và tải về cần mã TOTP (liên kết một lần, 60 giây). Synology hiện
+  "Đang phát triển". Biến mới `EVE_BACKUP_PRIMARY_REMOTE`, `EVE_BACKUP_STANDBY_REMOTE` (đích chính
+  lỗi thì đích dự phòng vẫn nhận), `EVE_BACKUP_SCHEDULE`; `eve-backup.timer` ghi rõ múi giờ
+  Asia/Ho_Chi_Minh. API `/api/backup` là nhóm API chung của máy chủ (không theo Brain, chỉ chủ
+  dùng được); mỗi bản sao lưu gồm cơ sở dữ liệu chung và mọi Brain, kể cả Brain trong thùng
+  rác (xoá hẳn một Brain chờ khi đang có việc sao lưu). Dòng "Sao lưu" ở Nhiệm vụ >
+  Eve làm hiện lần gần nhất, lần tới và mở màn hình Sao lưu.
+
 ### Sửa lỗi
+
+- Nút chuông trên máy tính và nút Thông báo ở thanh dưới điện thoại: chữ hiện trên nút và tên đọc cho trình đọc màn hình khớp nhau khi có tin chưa đọc ("Thông báo 3" và "Thông báo, 3 chưa đọc", WCAG 2.5.3). Khi bật "Ẩn nội dung", số tin chưa đọc không còn hiện hay được đọc ở chuông và thanh dưới, kể cả với trình đọc màn hình không theo `inert`. Hai lỗi lộ ra khi E2E có thông báo bản mới: trước đó các bài kiểm không có tin chưa đọc nào.
 
 - `eve keys rotate` mã hoá lại cả cấu hình MCP và kết quả công cụ đã mã hoá (trước đây bỏ sót, nên
   sau khi xoay khoá những dữ liệu đó không mở được). Danh sách cột mã hoá dùng chung cho xoay khoá
@@ -369,6 +400,18 @@
 
 ### Bảo mật
 
+- **Rà soát bảo mật độc lập Cập nhật ngay và Quay lại bản trước** (M9 PR11b, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11b-cap-nhat.md`): không có mức cao; đã sửa 3 mức trung bình, 5 mức thấp và 5 ghi chú (một phần nhỏ của một ghi chú được ghi nhận).
+  - **Chỉ chữ ký SSH bằng khoá đã ghim được nhận.** Tag ký bằng GPG hay X.509 bị từ chối, vì git sẽ kiểm chúng bằng keyring và cấu hình của tài khoản trên máy chủ.
+  - **Mất điện hay systemd dừng giữa chừng**: trình cập nhật ghi lại tiến trình sau từng bước, bắt tín hiệu dừng để đặt lại bản cũ, và sau một lần chạy hỏng thì khoá việc cập nhật (`needs_attention`) tới khi xử lý xong theo sổ tay vận hành 5.6.
+  - Lời từ chối lặp lại không đẩy được các lần chạy thật ra khỏi lịch sử. Bản mới đổi chỗ để dữ liệu thì không được nhận. Dữ liệu nằm ngoài kho mã phải được unit cho ghi, nếu không trình cập nhật từ chối trước khi dừng Eve.
+  - Unit: tự tạo thư mục sao lưu trước lần chạy đầu, không dừng lần chạy khi Docker khởi động lại, bỏ `RestrictSUIDSGID` (làm hỏng việc đặt lại dữ liệu).
+- **Rà soát bảo mật độc lập trang Cập nhật và trình cập nhật** (M9 PR11a, `docs/isms/danh-gia/2026-11-28-ra-soat-m9-pr11a-cap-nhat.md`): không có mức cao; đã sửa 2 mức trung bình, 5 mức thấp và 9 ghi chú.
+  - **Tag phát hành lạ không được đưa ra.** Tag `eve-vX.Y.Z` phải nối tiếp bản phát hành trước và có mục `## [X.Y.Z]` trong `CHANGELOG.md` của chính nó; tag số lớn gắn vào commit cũ bị bỏ và trang báo "Có tag phát hành bị bỏ qua". Trình cập nhật chỉ lấy nhánh `eve` và tag `eve-v*`, xoá tag đã xoá trên GitHub, không theo tag bị dời và báo việc đó. Mọi bản mới chưa báo đều có thông báo, nên một tag lạ không chặn thông báo của bản vá sau.
+  - **Máy chủ tự giới hạn số lần kiểm tra**: tối đa mỗi 30 giây một lần `git fetch`, dù Eve hỏi bao nhiêu. Mọi tệp khớp mẫu yêu cầu đều bị lấy đi, nên một tên lạ không kích dịch vụ chạy mãi; một mục lỗi không dừng lần chạy. Unit systemd thêm giới hạn CPU, bộ nhớ, số tiến trình, số lần chạy và lọc lời gọi hệ thống.
+  - **Ghi chú phát hành**: dòng dài bị cắt trước khi đọc (một dòng 1 MB đọc dưới 1 giây), một tag hỏng không làm trống cả danh sách, tệp trạng thái giữ dưới 800 KB, Eve bỏ riêng bản sai thay vì bỏ cả tệp. Ký tự vô hình bị bỏ theo nhóm Unicode.
+  - **Thông báo chuông** chỉ có nhãn cố định của Eve và số mục, không chép chữ từ kho mã (thông báo có thể đi tiếp qua thông báo đẩy, Telegram, Zalo). Thông báo không thêm được thì lần sau báo lại.
+  - Trang hỏi trạng thái ở chế độ nền (không tính là anh đang dùng Eve). Thư mục yêu cầu đầy thì báo đúng lỗi `updater_busy`.
+  - **Còn lại cho PR11b** (ADR 0013 mục 8): tag phát hành phải có chữ ký hoặc ruleset GitHub cho `eve-v*`, và trình cập nhật cài ra ngoài kho mã, chủ `root`.
 - Rà soát bảo mật độc lập của trang **Nhiệm vụ** (M9 PR6): không có lỗi High; đã sửa 2 Medium
   và 8 Low. Thẻ do webhook tạo giữ dấu "nội dung từ bên ngoài": lời nhắc và kết quả Eve làm vào
   Thông báo có dải cảnh báo, thông báo đẩy chỉ ghi tiêu đề chung, kênh nhắn tin chỉ nhận một câu
@@ -430,6 +473,12 @@
   của dự án trong Thùng rác bị ẩn cho tới khi khôi phục.
 - `tests/security/eve062-vm-check.sh`: ô nhập mã TOTP dùng `read -rsp`, không còn hiện mã trên
   màn hình khi gõ (phát hiện N-1, kiểm thử chấp nhận VM v0.0.0 ngày 20/11/2026, EVE-078).
+
+### Lưu ý khi cập nhật
+
+- **Từ v0.0.0 lên: tách dữ liệu nhiều Brain.** Lần đầu bản mới chạy trên dữ liệu cũ, máy chủ tự tách `eve.db` thành `core.db` và "Brain chính", kèm khoá mới `keys/brains/<mã>.key`. Chụp snapshot VM khi đã tắt máy và sao lưu trước, rồi làm theo `docs/ops/van-hanh.md` mục 5.4.
+- **Trang Cập nhật cần trình cập nhật trên máy chủ.** Cài một lần bằng `sudo` theo `docs/ops/trinh-cap-nhat.md`. Không cài thì Eve vẫn chạy, trang chỉ ghi "Trình cập nhật chưa được cài".
+- **Nút Cập nhật ngay cần bước cập nhật trên máy chủ và khoá ký tag.** Tạo khoá ký trên máy của anh (`docs/ops/ky-tag-phat-hanh.md`), ghim khoá công khai và cài unit `eve-updater-apply.*` theo `docs/ops/trinh-cap-nhat.md` mục 7. Từ bản này cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`: chép lại unit `eve-updater-check.service` (mục 3.2, 7.3). Mỗi bản phát hành phải có `__version__` trong `server/eve/__init__.py` đúng số của tag.
 
 ## [0.0.0] - 2026-11-20
 

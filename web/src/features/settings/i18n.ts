@@ -18,18 +18,19 @@ const vi = {
       models: 'Models',
       tools: 'Công cụ',
       backup: 'Sao lưu',
+      update: 'Cập nhật',
       back: 'Cài đặt',
     },
     // One line under a section that is not built yet (G5).
     soonLine: {
       models: 'Model chính và dự phòng',
-      backup: 'Lên Google Drive, OneDrive',
     },
     sectionLead: {
       brains: 'Tạo, đổi tên, sắp xếp, tạm dừng, xuất và nhập bộ não.',
       models: 'Model chính, Model dự phòng và nơi Eve chạy AI.',
       tools: 'Công cụ Eve được dùng, mức quyền và plugin trên máy chủ.',
       backup: 'Trạng thái, lịch sử và nơi lưu bản sao lưu.',
+      update: 'Bản đang chạy, bản mới và ghi chú phát hành.',
     },
     password: {
       title: 'Mật khẩu',
@@ -232,7 +233,7 @@ const vi = {
       credit: 'Ghi nhận',
       creditText: 'Eve One tham khảo ý tưởng từ dự án JAVIS OS (giấy phép MIT). Không sao chép mã nguồn, văn bản hay hình ảnh nào của dự án đó.',
       server: 'Thông tin máy chủ',
-      serverLead: 'Chỉ đọc. Eve không tự hỏi Internet xem có bản mới.',
+      serverLead: 'Chỉ đọc. Eve không tự hỏi Internet; bản mới do trình cập nhật trên máy chủ kiểm tra (Hệ thống > Cập nhật).',
       zone: 'Múi giờ máy chủ',
       brains: 'Số bộ não',
       coreDb: 'Cơ sở dữ liệu chung',
@@ -267,17 +268,18 @@ const en: typeof vi = {
       models: 'Models',
       tools: 'Tools',
       backup: 'Backup',
+      update: 'Updates',
       back: 'Settings',
     },
     soonLine: {
       models: 'Main Model and fallbacks',
-      backup: 'To Google Drive, OneDrive',
     },
     sectionLead: {
       brains: 'Create, rename, order, pause, export and import Brains.',
       models: 'The main Model, the fallbacks and where Eve runs AI.',
       tools: 'The tools Eve may use, their permission level and server plugins.',
       backup: 'Status, history and where backups are kept.',
+      update: 'The running version, new versions and their release notes.',
     },
     password: {
       title: 'Password',
@@ -480,7 +482,7 @@ const en: typeof vi = {
       credit: 'Credit',
       creditText: 'Eve One took ideas from the JAVIS OS project (MIT license). No source code, text or images of that project were copied.',
       server: 'Server information',
-      serverLead: 'Read-only. Eve does not ask the Internet whether a new version exists.',
+      serverLead: 'Read-only. Eve does not ask the Internet; the updater on the server looks for new versions (System > Updates).',
       zone: 'Server time zone',
       brains: 'Brains',
       coreDb: 'Shared database',

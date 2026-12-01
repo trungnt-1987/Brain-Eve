@@ -377,7 +377,8 @@
     "webhooks": "Webhooks",
     "group": {
       "learn": "Learning and connections"
-    }
+    },
+    "update": "Updates"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -529,7 +530,6 @@
   },
   "planned": {
     "generic": "This screen is being built.",
-    "backup": "The Backup screen (status, history, \"Back up now\") is being built. Scheduled backups on the server keep running.",
     "models": "The Models page (main Model, fallbacks, Ollama on your own machine) is being built."
   },
   "settings": {
@@ -948,6 +948,7 @@
       "bad_file": "The file cannot be read or breaks a safety rule (odd paths, links, unusual compression, no Markdown note).",
       "file_too_large": "The file is larger than the server allows (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "The file is not fully uploaded. Press Resume upload.",
+      "backup_busy": "A backup is running and this Brain is in it. Wait until it ends (a few minutes) and delete again.",
       "transfer_busy": "Another export or import is running. Wait for it and try again.",
       "transfer_not_found": "This export or import has expired. Start again.",
       "open_folder_off": "Opening a folder is off on the server (EVE_BRAIN_OPEN_ROOTS).",

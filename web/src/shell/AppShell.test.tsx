@@ -294,18 +294,20 @@ describe('AppShell', () => {
     renderShell('/backup');
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Sao lưu' })).toBeInTheDocument();
-    expect(screen.getByText(/Sao lưu tự động trên máy chủ vẫn chạy/)).toBeInTheDocument();
+    expect(screen.getByText('Trạng thái, lịch sử và nơi lưu bản sao lưu.')).toBeInTheDocument();
     const sections = within(screen.getByRole('navigation', { name: 'Các mục cài đặt' }));
     const system = within(sections.getByRole('list', { name: 'Hệ thống' }));
     expect(system.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/settings/brains',
       '/settings/models',
-      '/settings/tools',
       '/settings/backup',
+      '/settings/tools',
+      '/settings/update',
     ]);
     // Not built yet: greyed, named "Sắp có" for screen readers too.
     expect(system.getByRole('link', { name: /^Models .*Sắp có$/ })).toHaveClass('set-soon');
     expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
+    expect(system.getByRole('link', { name: 'Sao lưu' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('brain picker lists the Brains, keeps upload off for now and closes on Escape', async () => {
@@ -566,7 +568,11 @@ describe('AppShell', () => {
     expect(container.querySelector('.app > .bottombar')).toHaveAttribute('inert');
     // Everything but the veil, the skip link included (security review PR10b, N1).
     expect(container.querySelector('.app > .skip-link')).toHaveAttribute('inert');
+    // The unread number is not shown or spoken behind the veil, inert or not.
+    expect(container.querySelector('.bell-count, .bb-count')).toBeNull();
+    expect(container.querySelector('[aria-label*="chưa đọc"]')).toBeNull();
     await user.click(within(veil).getByRole('button', { name: 'Hiện nội dung' }));
+    expect(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Nội dung đang được ẩn' })).toBeNull();
     expect(container.querySelector('.app > .main')).not.toHaveAttribute('inert');
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Khoá màn hình' }));

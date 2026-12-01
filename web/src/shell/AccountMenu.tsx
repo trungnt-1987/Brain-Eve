@@ -5,7 +5,7 @@
 // general Settings, light/dark, hide the content, language, who is signed in, and sign out.
 // Lock has its own button under this one in the sidebar foot and stays in the top bar (Trung
 // 30/11 07:45Z), so leaving the computer is one press.
-import { ChevronUp, EyeOff, Languages, LogOut, Moon, Settings, Sun } from 'lucide-react';
+import { ChevronUp, CircleArrowUp, EyeOff, Languages, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -18,6 +18,8 @@ interface Props {
   dark: boolean;
   /** Settings is the screen on show. */
   inSettings: boolean;
+  /** A newer release is out (round 13 U8): a red dot on the button and a "Cập nhật" choice. */
+  updateDot?: boolean;
   onTheme: () => void;
   onHide: () => void;
   onSignOut: () => void;
@@ -41,7 +43,7 @@ export function SignedInAs({ session }: { session: SessionInfo }) {
   );
 }
 
-export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onSignOut }: Props) {
+export function AccountMenu({ session, dark, inSettings, updateDot = false, onTheme, onHide, onSignOut }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -97,6 +99,13 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onSign
         <span className="am-who">
           <span className="am-name">{t('shell.systemSettings')}</span>
         </span>
+        {updateDot && (
+          <>
+            {' '}
+            <span className="visually-hidden">({t('update.dot')})</span>
+            <span className="nav-dot am-dot" aria-hidden="true" />
+          </>
+        )}
         <span className="visually-hidden">, {t('shell.account')}</span>
         <ChevronUp className="am-chev" aria-hidden="true" />
       </button>
@@ -111,6 +120,17 @@ export function AccountMenu({ session, dark, inSettings, onTheme, onHide, onSign
             <Settings aria-hidden="true" />
             <span>{t('shell.generalSettings')}</span>
           </Link>
+          {/* Only while a newer release is out: the red dot of "Cập nhật" moved here from the old
+              System group when the menu was regrouped (M9.2, merged after M9 PR11). */}
+          {updateDot && (
+            <Link to="/settings/update" className="am-item" onClick={() => setOpen(false)}>
+              <CircleArrowUp aria-hidden="true" />
+              <span>
+                {t('settings.sections.update')} <span className="visually-hidden">({t('update.dot')})</span>
+              </span>
+              <span className="nav-dot" aria-hidden="true" />
+            </Link>
+          )}
           <button type="button" className="am-item" onClick={pick(onTheme)}>
             {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             <span>{t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) })}</span>

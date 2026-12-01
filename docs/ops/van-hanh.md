@@ -15,6 +15,8 @@
 | Khoá chủ và sao lưu khoá | [security/khoa-chu-va-sao-luu.md](../security/khoa-chu-va-sao-luu.md) |
 | Sao lưu, đẩy ngoài site, khôi phục | [sao-luu-khoi-phuc.md](sao-luu-khoi-phuc.md) |
 | Tự học, đề xuất cải tiến | [tu-hoc.md](tu-hoc.md) |
+| Trình cập nhật trên máy chủ, trang Hệ thống > Cập nhật | [trinh-cap-nhat.md](trinh-cap-nhat.md) |
+| Ký tag phát hành bằng khoá SSH (để dùng nút "Cập nhật ngay") | [ky-tag-phat-hanh.md](ky-tag-phat-hanh.md) |
 | Engines (Claude, OpenAI, Gemini, Ollama) | [engines/huong-dan-engines.md](../engines/huong-dan-engines.md) |
 | Công cụ, plugin, máy chủ MCP | [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
 | Nhắc hẹn, Kanban, Hộp thư, webhook | [jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) |
@@ -120,6 +122,15 @@ xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `
 `brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
 
 ## 5. Cập nhật phiên bản và rollback
+
+Từ M9 PR11a, trang **Hệ thống > Cập nhật** cho biết đang chạy bản nào, có bản mới không, bản mới
+mang gì và cần lưu ý gì. Trang lấy thông tin từ trình cập nhật chạy trên máy chủ
+([trinh-cap-nhat.md](trinh-cap-nhat.md), ADR 0013).
+
+Từ M9 PR11b, đã cài bước cập nhật (trinh-cap-nhat.md mục 7) thì lên bản bằng nút **Cập nhật ngay**:
+trình cập nhật tự sao lưu, cập nhật, kiểm tra sức khoẻ 3 phút và tự quay lại khi lỗi; nút **Quay lại
+bản trước** dùng được 7 ngày. Cách làm bằng tay ở 5.1 đến 5.3 vẫn dùng được khi chưa cài, và là
+đường lui ở 5.6 khi trình cập nhật không tự quay lại được.
 
 ### 5.1. Trước khi cập nhật
 
@@ -283,6 +294,75 @@ Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
 3. Sửa xong lỗi thì phát hành lại `sw.js` đầy đủ.
 
 **Rollback:** revert PR10a. Không có migration, không đổi dữ liệu máy chủ. Máy đã giữ khung trang tự bỏ khung cũ ở lần mở sau, vì trang luôn hỏi máy chủ trước.
+
+### 5.6. Khôi phục sau cập nhật: "Cần xử lý" hoặc "Bị dừng giữa chừng" (M9 PR11b)
+
+Trang ghi **Cần xử lý** (`revert_failed`) khi bản mới lỗi và trình cập nhật cũng không chạy lại được
+bản cũ; **Bị dừng giữa chừng** (`interrupted`) khi máy tắt hay khởi động lại lúc đang cập nhật.
+Trình cập nhật không tự làm gì thêm, và từ chối mọi lần cập nhật hay quay lại mới (`needs_attention`)
+cho tới bước 7 dưới đây. Eve có thể đang không chạy.
+
+> **Cảnh báo:** làm từng bước, gửi kết quả từng bước. Không xoá thư mục nào trong
+> `/var/backups/eve-updater` hay `volumes/.eve-old-*` cho tới khi Eve chạy ổn lại.
+
+**Bước 1. Xem lần chạy đó làm tới đâu** (lịch sử của root có đủ thông tin, trang không hiện đường dẫn):
+
+```bash
+sudo python3 -c "import json; e=next(x for x in json.load(open('/var/lib/eve-updater/history.json')) if x.get('result') in ('revert_failed','interrupted')); print(json.dumps({k: e.get(k) for k in ('id','action','result','error','from','from_ref','to','backup','stopped','touched','data_restored','steps')}, indent=1, ensure_ascii=False))"
+sudo cat /var/lib/eve-updater/needs-attention
+sudo ls -la /opt/brain-eve/deploy/volumes/ /var/backups/eve-updater/
+journalctl -u eve-updater-apply --since "-3h" --no-pager | tail -60
+```
+
+Ghi lại: `from.commit` (bản cũ), `from_ref` (nhánh cũ, có thể trống), `backup` (tên thư mục sao lưu
+của lần chạy), `touched` (bản mới đã chạy trên dữ liệu chưa) và các bước `done`. Trình cập nhật ghi
+những mục này sau từng bước. Nếu `from.commit` hay `backup` trống (máy tắt ngay ở bước đầu), tìm trong
+nhật ký (`journalctl` ở trên, dòng `update <id>: ...`) và thư mục sao lưu mới nhất trong
+`/var/backups/eve-updater`.
+
+**Bước 2. Dừng Eve:** `cd /opt/brain-eve/deploy && sudo docker compose stop eve-server`.
+
+**Bước 3. Đưa mã về bản cũ** (bằng tài khoản của anh, không `sudo`):
+
+```bash
+git -C /opt/brain-eve status --short
+git -C /opt/brain-eve checkout <from.commit>      # hoặc tên nhánh trong from_ref, ví dụ eve
+git -C /opt/brain-eve rev-parse HEAD
+```
+
+**Bước 4. Image của bản cũ.** Nếu còn tag `eve-run-before` thì gắn lại, không phải build:
+
+```bash
+sudo docker image ls | grep -E 'eve-(server|web).*(eve-run-before|eve-rollback)'
+grep -E '^EVE_IMAGE_TAG=' /opt/brain-eve/deploy/.env || echo "EVE_IMAGE_TAG mặc định: local"
+sudo docker image tag eve-server:eve-run-before eve-server:local
+sudo docker image tag eve-web:eve-run-before eve-web:local
+```
+
+Nếu `.env` đặt `EVE_IMAGE_TAG` thì thay `local` ở hai lệnh cuối bằng giá trị đó.
+
+Không còn tag đó thì build lại: `sudo env EVE_COMMIT=$(git -C /opt/brain-eve rev-parse --short HEAD) docker compose build`.
+
+**Bước 5. Dữ liệu.** Chỉ cần nếu `touched` là `true`, hoặc bước `start` của lần chạy đã `done` hoặc
+`failed` (bản mới có thể đã ghi vào dữ liệu). Thư mục hiện tại được **đổi tên giữ lại**, không xoá:
+
+```bash
+cd /opt/brain-eve/deploy
+B=/var/backups/eve-updater/<backup>
+sudo test -f "$B/data.tar.gz" && sudo test -f "$B/keys.tar.gz" && echo "co du ban sao luu"
+for n in data keys; do sudo mv volumes/$n volumes/$n.hong-$(date +%F-%H%M); sudo install -d -m 700 volumes/$n; sudo tar -C volumes/$n --numeric-owner --same-owner -xpzf "$B/$n.tar.gz"; done
+sudo ls -la volumes/data volumes/keys
+```
+
+**Bước 6. Chạy và kiểm tra:** `sudo docker compose up -d --no-build`, rồi `sudo docker compose ps` và
+`curl -s http://<EVE_WEB_BIND>/api/health` (version phải là bản cũ). Đăng nhập thử, xem một cuộc trò
+chuyện cũ.
+
+**Bước 7. Mở lại cập nhật, dọn và ghi lại.** Khi Eve đã chạy ổn bản cũ:
+`sudo rm /var/lib/eve-updater/needs-attention && sudo systemctl start eve-updater-apply.service`
+(trang Cập nhật bật lại nút sau vài giây). Sau vài ngày chạy ổn mới xoá `volumes/*.hong-*`,
+`volumes/.eve-old-*`, `volumes/.eve-restore-*`. Ghi sự kiện vào `docs/isms/danh-gia/` (ngày, bản,
+kết quả của trình cập nhật, cách khôi phục). Lần cập nhật kế tiếp chỉ bấm được sau 5 phút.
 
 ## 6. Xử lý sự cố bảo mật
 

@@ -84,8 +84,9 @@ describe('Settings frame', () => {
       'Giới thiệu',
       'Bộ não',
       'Models Model chính và dự phòng Sắp có',
+      'Sao lưu',
       'Công cụ',
-      'Sao lưu Lên Google Drive, OneDrive Sắp có',
+      'Cập nhật',
     ]);
     expect(within(list).getByRole('link', { name: 'Hiển thị' })).toHaveAttribute('aria-current', 'page');
     // M9.2 UI review G3/G5: the admin screens are sections; one not built yet says so.

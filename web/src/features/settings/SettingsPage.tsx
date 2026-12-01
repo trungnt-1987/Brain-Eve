@@ -5,13 +5,14 @@
 // to it. On a phone, /settings is the list and a section opens on its own with a way back.
 // The old Account page is the "Tài khoản và bảo mật" section now (S2); /account sends here.
 // M9.2 UI review (owner, 30/11, G3/G5): the admin screens are sections too, under "Hệ thống":
-// Brains, Models, Tools and Backup open inside this frame (their old addresses send here), and a
+// Brains, Models, Backup, Tools and Updates open inside this frame (their old addresses send here), and a
 // section that is not built yet is greyed with "Sắp có" and one line on what it will do.
 import {
   Archive,
   Bell,
   Brain,
   ChevronLeft,
+  CircleArrowUp,
   Cpu,
   Info,
   Keyboard,
@@ -26,7 +27,9 @@ import { Link, Navigate, NavLink, useParams } from 'react-router';
 
 import type { SessionInfo } from '../../api';
 import { BrainsPage } from '../../brains/BrainsPage';
+import { BackupPage } from '../backup/BackupPage';
 import { ToolsPage } from '../tools/ToolsPage';
+import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
 import { AboutSection } from './AboutSection';
 import { AccountSection } from './AccountSection';
@@ -36,13 +39,15 @@ import './i18n';
 import './settings.css';
 
 export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | 'about' | SystemId;
-export type SystemId = 'brains' | 'models' | 'tools' | 'backup';
+export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'update';
 
 interface Section {
   id: SectionId;
   icon: LucideIcon;
   /** Not built yet: greyed in the list with "Sắp có" (G5). */
   planned?: boolean;
+  /** Only the owner sees it (Cập nhật, round 13). */
+  ownerOnly?: boolean;
 }
 
 export const SECTIONS: readonly Section[] = [
@@ -58,11 +63,11 @@ export const SECTIONS: readonly Section[] = [
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
   { id: 'models', icon: Cpu, planned: true },
+  { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
-  { id: 'backup', icon: Archive, planned: true },
+  // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
+  { id: 'update', icon: CircleArrowUp, ownerOnly: true },
 ];
-
-const ALL = [...SECTIONS, ...SYSTEM];
 
 const WIDE = '(min-width: 760px)';
 
@@ -84,9 +89,19 @@ interface Props {
   onSignOut: () => void;
   onLock: () => void;
   onSessionChange: (session: SessionInfo) => void;
+  /** A newer release is out: a red dot on "Cập nhật" (round 13 U8). */
+  updateDot?: boolean;
 }
 
-function SectionLink({ section, current }: { section: Section; current: SectionId | null }) {
+function SectionLink({
+  section,
+  current,
+  dot = false,
+}: {
+  section: Section;
+  current: SectionId | null;
+  dot?: boolean;
+}) {
   const { t } = useTranslation();
   const { id, icon: Icon, planned } = section;
   const name = t(`settings.sections.${id}`);
@@ -100,6 +115,13 @@ function SectionLink({ section, current }: { section: Section; current: SectionI
         <Icon aria-hidden="true" />
         <span className="set-nav-name">
           <span>{name}</span>
+          {/* The name on screen, then what the dot says (WCAG 2.5.3). */}
+          {dot && (
+            <>
+              {' '}
+              <span className="visually-hidden">({t('update.dot')})</span>
+            </>
+          )}
           {planned && (
             <>
               {' '}
@@ -113,12 +135,21 @@ function SectionLink({ section, current }: { section: Section; current: SectionI
             <span className="nav-soon">{t('shell.soon')}</span>
           </>
         )}
+        {dot && <span className="nav-dot" aria-hidden="true" />}
       </NavLink>
     </li>
   );
 }
 
-function SectionNav({ current }: { current: SectionId | null }) {
+function SectionNav({
+  current,
+  system,
+  updateDot,
+}: {
+  current: SectionId | null;
+  system: readonly Section[];
+  updateDot: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <nav className="set-nav" aria-label={t('settings.sections.label')}>
@@ -131,8 +162,13 @@ function SectionNav({ current }: { current: SectionId | null }) {
         {t('settings.sections.system')}
       </p>
       <ul aria-labelledby="set-nav-system">
-        {SYSTEM.map((section) => (
-          <SectionLink key={section.id} section={section} current={current} />
+        {system.map((section) => (
+          <SectionLink
+            key={section.id}
+            section={section}
+            current={current}
+            dot={section.id === 'update' && updateDot}
+          />
         ))}
       </ul>
     </nav>
@@ -152,7 +188,9 @@ function SystemSection({ id }: { id: SystemId }) {
         <p className="muted">{t(`settings.sectionLead.${id}`)}</p>
       </div>
       {id === 'brains' && <BrainsPage />}
+      {id === 'backup' && <BackupPage />}
       {id === 'tools' && <ToolsPage />}
+      {id === 'update' && <UpdatePage />}
       {planned && (
         <div className="panel set-planned">
           <span className="nav-soon">{t('shell.soon')}</span>
@@ -167,7 +205,9 @@ export function SettingsPage(props: Props) {
   const { t } = useTranslation();
   const wide = useWide();
   const { section } = useParams();
-  const known = ALL.find((s) => s.id === section)?.id ?? null;
+  const owner = props.session.role === 'owner';
+  const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
+  const known = [...SECTIONS, ...system].find((s) => s.id === section)?.id ?? null;
 
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
@@ -175,7 +215,7 @@ export function SettingsPage(props: Props) {
 
   return (
     <div className={known ? 'page set-frame open' : 'page set-frame'}>
-      <SectionNav current={known} />
+      <SectionNav current={known} system={system} updateDot={props.updateDot ?? false} />
       {known && (
         <div className="set-body">
           {!wide && (
@@ -186,10 +226,17 @@ export function SettingsPage(props: Props) {
           )}
           {known === 'display' && <DisplaySection />}
           {known === 'notify' && <NotifySettings />}
-          {known === 'account' && <AccountSection {...props} />}
+          {known === 'account' && (
+            <AccountSection
+              session={props.session}
+              onSignOut={props.onSignOut}
+              onLock={props.onLock}
+              onSessionChange={props.onSessionChange}
+            />
+          )}
           {known === 'shortcuts' && <ShortcutsSection />}
           {known === 'about' && <AboutSection />}
-          {SYSTEM.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
+          {system.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
         </div>
       )}
     </div>

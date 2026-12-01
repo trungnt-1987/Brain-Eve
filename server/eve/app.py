@@ -16,6 +16,7 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.auth.routes import router as auth_router
+from eve.backup.routes import router as backup_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
@@ -58,10 +59,17 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.start_all()
         # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
+        # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
+        announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
         yield
-        sweeper.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await sweeper
+        for task in (sweeper, announcer):
+            task.cancel()
+        for task in (sweeper, announcer):
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        # A "Back up now" still running gets a few seconds; if it is cut off, the next run
+        # removes its half-written file (EVE-106 review L2).
+        await core.backup.wait(timeout=8)
         await core.brains.shutdown()
         core.db.dispose()
 
@@ -108,6 +116,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(projects_router)
     app.include_router(secrets_router)
     app.include_router(system_router)
+    app.include_router(backup_router)
     return app
 
 

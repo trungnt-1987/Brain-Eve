@@ -32,6 +32,9 @@ import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { useUpdateBrief } from '../features/update/useUpdateBrief';
+import '../features/update/i18n';
+import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
@@ -161,6 +164,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
 
   const toasts = useNoticeToasts();
   const { current: brain } = useBrains();
+  // A newer release is out (round 13 U8: a red dot in the menu, plus one bell notice).
+  const updateBrief = useUpdateBrief(session.role === 'owner');
 
   const stream = useInboxStream(
     (item) => {
@@ -356,6 +361,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             session={session}
             dark={dark}
             inSettings={screen?.id === 'settings'}
+            updateDot={updateBrief.available}
             onTheme={() => changeTheme(dark ? 'light' : 'dark')}
             onHide={() => setVeiled(true)}
             onSignOut={onSignOut}
@@ -394,6 +400,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               liveVersion={liveVersion}
               onChanged={refresh}
               current={screen?.id === 'notifications'}
+              hideCount={veiled}
             />
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
@@ -433,7 +440,13 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
                 key={path}
                 path={path}
                 element={
-                  <SettingsPage session={session} onSignOut={onSignOut} onLock={onLock} onSessionChange={onSessionChange} />
+                  <SettingsPage
+                    session={session}
+                    onSignOut={onSignOut}
+                    onLock={onLock}
+                    onSessionChange={onSessionChange}
+                    updateDot={updateBrief.available}
+                  />
                 }
               />
             ))}
@@ -446,7 +459,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      {/* Behind the veil the bar is inert; its unread number is dropped too, for screen readers
+          that do not honour inert. */}
+      <BottomBar ref={moreRef} unread={veiled ? 0 : unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       {/* Hidden behind the veil: a toast must not show what the veil covers. */}
       {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
       {!veiled && <ShortcutsHotkey />}

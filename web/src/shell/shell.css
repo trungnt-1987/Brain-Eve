@@ -139,6 +139,9 @@
 .am-btn[aria-expanded='true'] { background: var(--surface-2); }
 .am-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .am-icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.am-btn { position: relative; }
+.am-btn .am-dot { margin-left: auto; }
+.am-btn:has(.am-dot) .am-chev { margin-left: 0; }
 /* Who is signed in, inside the menu under the language: information, not a choice. */
 .am-me { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; }
 .am-avatar {
@@ -209,6 +212,7 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
   .collapsed .am-btn { justify-content: center; padding-inline: 0; }
+  .collapsed .am-btn .am-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
   .collapsed .nav-grp-items { padding-left: 0; }
   .collapsed .nav-group + .nav-group { border-top: 1px solid var(--line); padding-top: 4px; }
   .collapsed .nav-link { justify-content: center; }
@@ -486,7 +490,10 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .bb-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bb-item > span:last-child,
+  .bb-item > .bb-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bb-notices > .bb-label { order: 1; }
+  .bb-notices > span.bb-icon { max-width: none; overflow: visible; }
   .bb-item svg { width: 22px; height: 22px; }
   .bb-item[aria-current='page'],
   .bb-item[aria-expanded='true'] { color: var(--brand-strong); }

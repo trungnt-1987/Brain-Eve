@@ -11,6 +11,7 @@ After=docker.service eve-compose.service
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/brain-eve/deploy
-# Remove "--push" if no EVE_BACKUP_REMOTES are configured yet.
+# "--push" needs EVE_BACKUP_PRIMARY_REMOTE (and optionally EVE_BACKUP_STANDBY_REMOTE); remove
+# it until a cloud remote is configured.
 ExecStart=/usr/bin/docker compose exec -T eve-server eve backup create --push
 TimeoutStartSec=6h

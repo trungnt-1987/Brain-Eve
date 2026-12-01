@@ -38,6 +38,12 @@ def _split_csv(value: object) -> object:
     return value
 
 
+def _check_remote(remote: str) -> None:
+    valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
+    if not valid or ".." in remote:
+        raise ValueError(f"backup remote must look like 'name:path': {remote}")
+
+
 class Settings(BaseSettings):
     """All runtime configuration. Secrets never live here; see ``eve.security.vault``."""
 
@@ -391,11 +397,37 @@ class Settings(BaseSettings):
         default_factory=list,
         description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",
     )
+    backup_primary_remote: str | None = Field(
+        default=None,
+        description="Main rclone crypt remote, e.g. 'gdrive-crypt:eve' (Google Drive or OneDrive).",
+    )
+    backup_standby_remote: str | None = Field(
+        default=None,
+        description="Standby crypt remote on the other cloud; needs a primary and must differ.",
+    )
     backup_remote_keep_days: int = Field(default=90, ge=7, le=3650)
+    backup_schedule: str = Field(
+        default="02:30",
+        pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
+        description="Time of the daily eve-backup.timer (HH:MM), shown on the Backup screen.",
+    )
     rclone_config: Path | None = Field(
         default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
     )
     rclone_bin: str = "rclone"
+
+    # Hệ thống > Cập nhật (M9 PR11a, ADR 0013): folders shared with the updater on the host.
+    updater_state_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Folder (mounted read-only) where the host updater writes status.json. Empty: the "
+            "Update page says the updater is not installed."
+        ),
+    )
+    updater_requests_dir: Path | None = Field(
+        default=None,
+        description='Folder where Eve leaves "check again" requests for the host updater.',
+    )
 
     @field_validator(
         "allowed_hosts",
@@ -413,10 +445,26 @@ class Settings(BaseSettings):
     @classmethod
     def _remotes(cls, value: list[str]) -> list[str]:
         for remote in value:
-            valid = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\s]*", remote)
-            if not valid or ".." in remote:
-                raise ValueError(f"backup remote must look like 'name:path': {remote}")
+            _check_remote(remote)
         return value
+
+    @field_validator("backup_primary_remote", "backup_standby_remote", mode="before")
+    @classmethod
+    def _one_remote(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip() or None
+            if value is not None:
+                _check_remote(value)
+        return value
+
+    @model_validator(mode="after")
+    def _standby_needs_primary(self) -> Settings:
+        standby = self.backup_standby_remote
+        if standby and not self.backup_primary_remote:
+            raise ValueError("EVE_BACKUP_STANDBY_REMOTE needs EVE_BACKUP_PRIMARY_REMOTE")
+        if standby and standby == self.backup_primary_remote:
+            raise ValueError("the standby backup remote must differ from the primary one")
+        return self
 
     @field_validator("trusted_proxy_cidrs")
     @classmethod
@@ -503,6 +551,21 @@ class Settings(BaseSettings):
     def resolved_backup_dir(self) -> Path:
         """Backup folder, defaulting to ``<data_dir>/../backups`` (outside data)."""
         return self.backup_dir or self.data_dir.parent / "backups"
+
+    @property
+    def backup_targets(self) -> list[tuple[str, str]]:
+        """``(role, remote)`` in push order: primary, standby, then legacy EVE_BACKUP_REMOTES."""
+        targets: list[tuple[str, str]] = []
+        if self.backup_primary_remote:
+            targets.append(("primary", self.backup_primary_remote))
+        if self.backup_standby_remote:
+            targets.append(("standby", self.backup_standby_remote))
+        seen = {remote for _, remote in targets}
+        for remote in self.backup_remotes:
+            if remote not in seen:
+                targets.append(("extra", remote))
+                seen.add(remote)
+        return targets
 
     @property
     def resolved_rclone_config(self) -> Path:

@@ -272,3 +272,41 @@ describe('App Brains', () => {
     expect(screen.queryByRole('navigation', { name: 'Điều hướng chính' })).toBeNull();
   });
 });
+
+describe('App update dot', () => {
+  function withBrief(available: boolean): void {
+    fetchMock.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${withoutBrainPrefix(String(input))}`;
+      if (key === 'GET /api/auth/session') return Promise.resolve(jsonResponse(200, SESSION));
+      if (key === 'GET /api/system/update/brief')
+        return Promise.resolve(jsonResponse(200, { available, version: available ? '0.0.1' : null }));
+      return Promise.resolve(fallback(key, init));
+    });
+  }
+
+  it('puts the red dot on "Cài đặt hệ thống" and a "Cập nhật" choice in its menu while a newer release is out', async () => {
+    withBrief(true);
+    render(<App />);
+    const user = userEvent.setup();
+    // The update dot of round 13 U8 lives on the menu button since the menu regroup (M9.2).
+    const button = await screen.findByRole('button', { name: 'Cài đặt hệ thống (có bản mới), mở menu tài khoản' });
+    await user.click(button);
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('href', '/b/main0001/settings/update');
+    await user.click(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' }));
+    const sections = within(await screen.findByRole('navigation', { name: 'Các mục cài đặt' }));
+    expect(sections.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows no dot when the server runs the newest release', async () => {
+    withBrief(false);
+    render(<App />);
+    const user = userEvent.setup();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/system/update/brief')).toBe(true),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' }));
+    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
+    expect(menu.queryByRole('link', { name: /Cập nhật/ })).toBeNull();
+  });
+});

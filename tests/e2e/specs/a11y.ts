@@ -26,6 +26,7 @@ export const SCREENS: { path: string; heading: string }[] = [
   { path: '/settings/models', heading: 'Settings' },
   { path: '/settings/tools', heading: 'Settings' },
   { path: '/settings/backup', heading: 'Settings' },
+  { path: '/settings/update', heading: 'Settings' },
 ];
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

@@ -79,6 +79,7 @@ export const MOVED: readonly { from: string; to: string }[] = [
   { from: '/models', to: '/settings/models' },
   { from: '/engine', to: '/settings/models' },
   { from: '/backup', to: '/settings/backup' },
+  { from: '/update', to: '/settings/update' },
   { from: '/account', to: '/settings/account' },
 ];
 
