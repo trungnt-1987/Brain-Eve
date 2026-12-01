@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import eve
 from eve.auth import devices, passwords, totp
 from eve.auth.models import AuthSession, User
 from eve.auth.service import session_ref
@@ -731,7 +732,7 @@ def test_about(client: TestClient, state: AppState, owner_secret: str) -> None:
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert body["version"] == "0.0.0"
+    assert body["version"] == eve.__version__
     assert body["core_revision"].startswith("c")
     assert body["brains"]
     assert body["brains"][0]["revision"]

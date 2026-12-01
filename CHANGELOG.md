@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-01
+
+Bản phát hành thứ hai: gom các PR đã merge vào `eve-dev` từ 20/11 đến 01/12/2026 (giao diện
+Eve One mới, nhiều Bộ não, Dự án, Models, Kênh, Sao lưu Google Drive/OneDrive, trang Cập nhật).
+Ghi chú phát hành: [docs/release/v0.0.1.md](docs/release/v0.0.1.md).
+
 ### Thay đổi
 
 - **"Engine" đổi thành "Models"** (EVE-100, ADR 0014). Trên giao diện, chỗ nói về nhiều AI ghi "Models", chỗ nói về một AI ghi "Model"; mục menu "Engine AI" thành "Models" (`/models`).
@@ -15,6 +21,10 @@
 
 ### Tính năng
 
+- **Dòng phiên bản cuối thanh bên ghi kèm mã commit** (Hỏi đáp 01/12): "Eve One v0.0.1 · 1a2b3c4",
+  rê chuột thấy giờ build, nên biết chính xác máy chủ đang chạy bản build nào giữa hai lần phát
+  hành. Lấy từ `GET /api/system/update/brief` (chỉ owner, có thêm trường `running`); máy chủ build
+  không có `EVE_COMMIT` thì chỉ hiện số phiên bản.
 - **Trang Models, phần máy chủ** (EVE-100 phần (a), câu hỏi vòng 14, theo trang Models của mã nguồn mẫu):
   - **10 thẻ:** Claude Code (token gói), Anthropic API, OpenAI, OpenRouter, Google Gemini, Groq, DeepSeek, Ollama (offline), OpenAI Compatible, Anthropic Compatible.
   - **Nhiều khoá trên một thẻ** (không giới hạn số khoá, như mẫu; thẻ gateway và Ollama một khoá như mẫu). Dùng lần lượt: khoá 1 tới khi hết lượt rồi sang khoá 2. Khoá đặt bằng `eve secret set models.<thẻ>.api_key` hiện thành tài khoản đầu tiên.

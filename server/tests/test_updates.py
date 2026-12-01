@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve import __version__
 from eve.auth.models import User
 from eve.core.errors import RateLimitedError
 from eve.jobs.inbox import InboxKind
@@ -52,6 +51,13 @@ def _status(*releases: dict[str, Any], ok: bool = True, error: str | None = None
         "host_commit": "1588eb3" + "0" * 33,
         "releases": list(releases),
     }
+
+
+@pytest.fixture(autouse=True)
+def _running_0_0_0(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The release lists below are written around a server that runs 0.0.0, whatever number the
+    code carries now (it moves with every release)."""
+    monkeypatch.setattr(updates, "__version__", "0.0.0")
 
 
 @pytest.fixture
@@ -148,7 +154,7 @@ def test_brief_says_what_runs(
     assert response.headers["cache-control"] == "no-store"
     running = response.json()["running"]
     assert running == {
-        "version": __version__,
+        "version": "0.0.0",
         "commit": release["commit"][:7],
         "built_at": "2026-12-01T03:04:05Z",
         "tag": "eve-v0.0.0",
@@ -160,7 +166,7 @@ def test_brief_without_build_stamp(client: TestClient, state: AppState, owner_se
     state.core.updates = updates.UpdateService(None, None, build=lambda: about.Build(None, None))
     login(client, owner_secret)
     running = client.get("/api/system/update/brief").json()["running"]
-    assert running == {"version": __version__, "commit": None, "built_at": None, "tag": None}
+    assert running == {"version": "0.0.0", "commit": None, "built_at": None, "tag": None}
 
 
 @pytest.mark.parametrize(
@@ -422,9 +428,10 @@ def test_announce_again_when_the_notice_was_not_stored(
     def broken(*args: Any, **kwargs: Any) -> None:
         raise EveError("disk full")
 
+    real = inbox.add
     monkeypatch.setattr(inbox, "add", broken)
     assert core.announce_update() is False
-    monkeypatch.undo()
+    monkeypatch.setattr(inbox, "add", real)  # not undo(): that would drop the 0.0.0 pin too
     assert core.announce_update() is True
 
 
