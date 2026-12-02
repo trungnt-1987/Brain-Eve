@@ -91,10 +91,10 @@ test('Mine: add a card, a subtask in the drawer, move it to Doing, delete after 
 test('chat: "Make a task" from an answer opens the card with a link back to the chat', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Chat');
-  const chat = page.getByRole('region', { name: 'Chat' });
+  await goTo(page, 'Work with Eve');
+  const chat = page.getByRole('region', { name: 'Work with Eve' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  const box = chat.getByRole('textbox', { name: /Type a message/ });
+  const box = chat.getByRole('textbox', { name: /Message Eve/ });
   await box.fill('Kiểm tra VLAN 20 ở chi nhánh');
   await box.press('Enter');
   const answer = chat.locator('.cx-msg-assistant').last();
@@ -111,7 +111,7 @@ test('chat: "Make a task" from an answer opens the card with a link back to the 
   await expectAccessibleBasics(page);
 
   await back.click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Chat' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Work with Eve' })).toBeVisible();
   await expect(chat.locator('.cx-msg-user').last()).toContainText('Kiểm tra VLAN 20 ở chi nhánh');
 
   // Tidy up: the card goes after its undo time.

@@ -13,6 +13,7 @@ import { ApiError } from '../../api';
 import { formatDate, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
 import { announceUpdate, checkAgain, getUpdate, type Release, type UpdateInfo } from './api';
+import { AboutSection } from '../settings/AboutSection';
 import { RollbackPanel, RunProgress, UpdateHistory, UpdateNow } from './ApplyParts';
 import './i18n';
 import './update.css';
@@ -309,6 +310,9 @@ export function UpdatePage() {
         />
       )}
 
+      {/* "Bản đang chạy" and "Kiểm tra bản mới" side by side (owner, M12 02/12); one column on
+          a narrow screen. */}
+      <div className="upd-pair">
       <section className="panel upd-running" aria-labelledby={`${id}-r`}>
         <div className="upd-head">
           <h2 id={`${id}-r`}>{t('update.running.title')}</h2>
@@ -341,6 +345,54 @@ export function UpdatePage() {
           </div>
         </dl>
       </section>
+
+
+      <section className="panel upd-check" aria-labelledby={`${id}-c`}>
+        <h2 id={`${id}-c`}>{t('update.check.title')}</h2>
+        <p className="muted">{t('update.check.lead')}</p>
+        <dl className="upd-facts">
+          <div>
+            <dt>{t('update.check.last')}</dt>
+            <dd>
+              {info.checked_at ? formatDateTime(info.checked_at) : t('update.check.never')}
+              {info.check_ok === true && (
+                <span className="upd-ok">
+                  {' · '}
+                  {t('update.check.ok')}
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+        {info.check_ok === false && (
+          <p className="upd-warn" role="alert">
+            <TriangleAlert aria-hidden="true" />
+            {t(`update.check.error.${info.check_error ?? 'internal'}`, { defaultValue: t('update.check.error.internal') })}
+          </p>
+        )}
+        {stale && !waiting && (
+          <p className="upd-warn">
+            <TriangleAlert aria-hidden="true" />
+            {t('update.check.stale')}
+          </p>
+        )}
+        <div className="upd-actions">
+          <button
+            type="button"
+            className="btn-soft"
+            onClick={() => void ask()}
+            disabled={asking || waiting || !info.can_check}
+            aria-busy={waiting}
+          >
+            <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
+            {t('update.check.again')}
+          </button>
+          <p className={note?.bad ? 'error' : 'muted'} role="status" aria-live="polite">
+            {waiting ? t('update.check.waiting') : (note?.text ?? '')}
+          </p>
+        </div>
+      </section>
+      </div>
 
       {latest && (
         <section className="panel upd-news" aria-labelledby={`${id}-n`}>
@@ -393,52 +445,6 @@ export function UpdatePage() {
 
       {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
-      <section className="panel upd-check" aria-labelledby={`${id}-c`}>
-        <h2 id={`${id}-c`}>{t('update.check.title')}</h2>
-        <p className="muted">{t('update.check.lead')}</p>
-        <dl className="upd-facts">
-          <div>
-            <dt>{t('update.check.last')}</dt>
-            <dd>
-              {info.checked_at ? formatDateTime(info.checked_at) : t('update.check.never')}
-              {info.check_ok === true && (
-                <span className="upd-ok">
-                  {' · '}
-                  {t('update.check.ok')}
-                </span>
-              )}
-            </dd>
-          </div>
-        </dl>
-        {info.check_ok === false && (
-          <p className="upd-warn" role="alert">
-            <TriangleAlert aria-hidden="true" />
-            {t(`update.check.error.${info.check_error ?? 'internal'}`, { defaultValue: t('update.check.error.internal') })}
-          </p>
-        )}
-        {stale && !waiting && (
-          <p className="upd-warn">
-            <TriangleAlert aria-hidden="true" />
-            {t('update.check.stale')}
-          </p>
-        )}
-        <div className="upd-actions">
-          <button
-            type="button"
-            className="btn-soft"
-            onClick={() => void ask()}
-            disabled={asking || waiting || !info.can_check}
-            aria-busy={waiting}
-          >
-            <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
-            {t('update.check.again')}
-          </button>
-          <p className={note?.bad ? 'error' : 'muted'} role="status" aria-live="polite">
-            {waiting ? t('update.check.waiting') : (note?.text ?? '')}
-          </p>
-        </div>
-      </section>
-
       {info.apply.installed && <UpdateHistory history={info.apply.history} />}
 
       <section className="panel upd-earlier" aria-labelledby={`${id}-e`}>
@@ -462,6 +468,9 @@ export function UpdatePage() {
           ))
         )}
       </section>
+
+      {/* What "Cài đặt > Giới thiệu" showed before M12: licenses, credit, server facts. */}
+      <AboutSection />
     </div>
   );
 }

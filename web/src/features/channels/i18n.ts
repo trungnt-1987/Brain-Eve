@@ -85,7 +85,7 @@ const vi = {
     riskTitle: 'Bật Zalo cá nhân',
     riskAccept: 'Tôi hiểu rủi ro: tài khoản Zalo có thể bị khoá. Tôi chỉ dùng tài khoản Zalo phụ.',
     riskNeeded: 'Đánh dấu ô "Tôi hiểu rủi ro" để bật kênh.',
-    unavailableHelp: 'Kênh này cần container zalo-personal và cờ EVE_ZALO_PERSONAL_ENABLED=true trên máy chủ (xem docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'Kênh này cần container zalo-personal và cờ EVE_ZALO_PERSONAL_ENABLED=true trên máy chủ. Cách nhanh: trong thư mục deploy chạy bash zalo-personal-setup.sh (xem docs/channels/zalo-ca-nhan.md).',
     err: {
       publicUrl: 'Chưa đặt EVE_PUBLIC_URL nên chưa đăng ký webhook được.',
       refused: 'Nền tảng từ chối: token sai, hết hạn hoặc đã bị thu hồi.',
@@ -225,7 +225,7 @@ const en = {
     riskTitle: 'Turn on Zalo personal',
     riskAccept: 'I understand the risk: the Zalo account can be locked. I use a secondary Zalo account only.',
     riskNeeded: 'Tick "I understand the risk" to turn the channel on.',
-    unavailableHelp: 'This channel needs the zalo-personal container and EVE_ZALO_PERSONAL_ENABLED=true on the server (see docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'This channel needs the zalo-personal container and EVE_ZALO_PERSONAL_ENABLED=true on the server. Quick way: in the deploy folder run bash zalo-personal-setup.sh (see docs/channels/zalo-ca-nhan.md).',
     err: {
       publicUrl: 'EVE_PUBLIC_URL is not set, so the webhook cannot be registered yet.',
       refused: 'The platform refused: the token is wrong, expired or revoked.',

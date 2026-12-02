@@ -14,7 +14,15 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent.parent
 MARKER = "SPDX-License-Identifier: MIT"
-SKIP_PARTS = {"node_modules", "dist", ".e2e", "test-results", "playwright-report", "volumes"}
+SKIP_PARTS = {
+    "node_modules",
+    ".venv",
+    "dist",
+    ".e2e",
+    "test-results",
+    "playwright-report",
+    "volumes",
+}
 PATTERNS = {
     "web/src": ("*.ts", "*.tsx", "*.css"),
     "web": ("Dockerfile", "vite.config.ts", "eslint.config.js"),

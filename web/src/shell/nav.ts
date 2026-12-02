@@ -7,9 +7,11 @@
 // "Học và kết nối"; MCP, channels and webhooks are the three tabs of one "Kết nối" screen; the
 // admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
 // account button at the foot. Screens that are not built yet are not in the menu.
+// M12 (owner, 02/12): Dự án and Nhiệm vụ fold into a group "Công việc" above "Học và kết nối".
 import {
   Bell,
   BookOpenCheck,
+  BriefcaseBusiness,
   FolderKanban,
   LayoutDashboard,
   type LucideIcon,
@@ -52,7 +54,7 @@ export const SCREENS: readonly Screen[] = [
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
 
-export type GroupId = 'learn';
+export type GroupId = 'work' | 'learn';
 
 export interface NavGroup {
   id: GroupId;
@@ -61,11 +63,12 @@ export interface NavGroup {
 }
 
 /** Rows that stand alone at the top of the sidebar: what the owner uses every day (G1). */
-export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.projects, BY_ID.tasks, BY_ID.brain];
+export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain];
 
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
 export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks] },
   { id: 'learn', icon: BookOpenCheck, items: [BY_ID.learning, BY_ID.connections] },
 ];
 

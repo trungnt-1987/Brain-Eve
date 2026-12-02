@@ -35,7 +35,7 @@
     "cancel": "Cancel"
   },
   "chat": {
-    "title": "Chat",
+    "title": "Work with Eve",
     "new": "New chat",
     "search": "Search history",
     "results": "Search results",
@@ -45,7 +45,7 @@
     "provider": "Model",
     "notConfigured": "not configured",
     "empty": "Send Eve One your first question.",
-    "input": "Type a message (Enter to send, Shift+Enter for a new line)",
+    "input": "Message Eve (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
@@ -274,6 +274,38 @@
       "back": "{{name}} is connected again.",
       "goBack": "Back to {{name}}",
       "later": "Later"
+    },
+    "plus": {
+      "open": "Add to the message",
+      "menu": "Add to the message",
+      "close": "Close",
+      "items": {
+        "attach": "Attach a file or image",
+        "folder": "Pin a working folder",
+        "github": "GitHub repository",
+        "undo": "Undo Eve’s changes",
+        "note": "Pick a note from the Brain",
+        "commands": "Commands and skills",
+        "connect": "Connections",
+        "assistant": "Call an assistant or workflow",
+        "suggest": "Suggest the next question",
+        "plan": "Plan for long work"
+      },
+      "soon": {
+        "attach": "Send a file or image for Eve to read",
+        "folder": "Let Eve work inside a folder",
+        "github": "Read code from a repository",
+        "undo": "Roll back what Eve changed",
+        "commands": "Type / to pick a command or skill",
+        "assistant": "Hand work to an assistant or workflow",
+        "suggest": "Eve suggests what to ask next",
+        "plan": "Split long work into steps"
+      },
+      "noteNewOnly": "A note can only be attached when starting a new chat",
+      "pickTitle": "Pick a note from the Brain",
+      "pickSearch": "Search note titles or text",
+      "pickNone": "No note matches.",
+      "pickFailed": "Could not load the notes."
     }
   },
   "tools": {
@@ -351,8 +383,16 @@
       "cancel": "Cancel",
       "manage": "Manage",
       "limit": "{{max}} brains already (EVE_MAX_BRAINS).",
-      "upload": "Upload a brain (.zip)",
-      "later": "Comes in a later update (2b-2)"
+      "upload": "Upload a Brain (.zip)",
+      "graph": "{{nodes}} Nodes · {{links}} Links",
+      "sort": "Sort",
+      "done": "Done",
+      "export": "Download {{name}} (.zip)",
+      "rename": "Rename {{name}}",
+      "makeDefault": "Make {{name}} the default Brain",
+      "noDeleteDefault": "The default Brain cannot be deleted. Star another Brain first.",
+      "delete": "Delete {{name}}",
+      "folder": "Open an outside folder"
     }
   },
   "learning": {
@@ -392,7 +432,7 @@
   },
   "nav": {
     "overview": "Overview",
-    "chat": "Chat",
+    "chat": "Work with Eve",
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
@@ -404,9 +444,13 @@
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
+      "work": "Work",
       "learn": "Learning and connections"
     },
-    "update": "Updates"
+    "update": "Updates",
+    "short": {
+      "chat": "Work"
+    }
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -434,9 +478,6 @@
     "bellUnread": "Notifications, {{count}} unread",
     "soon": "Soon",
     "lock": "Lock screen",
-    "hide": "Hide content",
-    "veiled": "Content is hidden",
-    "show": "Show content",
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
@@ -446,7 +487,9 @@
     "accountMenu": "Account menu",
     "versionTitle": "Running version: v{{version}}",
     "versionCommit": "Commit: {{commit}}",
-    "versionBuilt": "Built: {{when}}"
+    "versionBuilt": "Built: {{when}}",
+    "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
+    "quickTools": "Lock, language and light or dark mode"
   },
   "overview": {
     "greet": {
@@ -637,7 +680,6 @@
     }
   },
   "sub": {
-    "chat": "Talk with Eve, conversation history",
     "projects": "Instructions, documents and chats per project",
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
@@ -649,9 +691,8 @@
   },
   "account": {
     "later": "Password change and device management come in a later step.",
-    "lockNow": "Lock now",
     "lockTitle": "Auto-lock",
-    "lockLead": "Eve locks itself when you have not used it for this long. While locked, the server refuses every request of the session until it is opened again. Applies to every device.",
+    "lockLead": "Eve locks itself when you have not used it for this long. Once locked, the server refuses every request of the session until it is opened again. Applies to every device. Switch it off to never lock.",
     "lockAfter": "Lock after",
     "minutes": "{{count}} min",
     "saved": "Saved.",
@@ -677,7 +718,14 @@
       "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "generic": "Could not save. Please try again."
-    }
+    },
+    "lockOn": "On",
+    "lockOff": "Off",
+    "lockOffSaved": "Auto-lock switched off.",
+    "lockOffWarn": "Eve will not lock itself when you leave the computer. Only switch it off on your own computer in a safe place; the session still ends when it expires and the padlock button still locks at once.",
+    "lockOffTotp": "Enter a two-step code to switch auto-lock off.",
+    "lockOffConfirm": "Switch auto-lock off",
+    "lockOffForbidden": "This server keeps auto-lock on (EVE_SESSION_ALLOW_NO_LOCK=false)."
   },
   "lock": {
     "title": "Eve is locked",
@@ -752,7 +800,9 @@
       "docs": "Documentation",
       "dev": "Development",
       "infra": "Infrastructure",
-      "office": "Office"
+      "office": "Office",
+      "apps": "App hub",
+      "marketing": "Advertising"
     },
     "id": "Connection id (lowercase, digits, _)",
     "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
@@ -807,6 +857,26 @@
           "Press Add, then Sign in on the Notion card.",
           "Choose the workspace and pages Eve may access, then allow."
         ]
+      },
+      "composio": {
+        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve always asks you before each call.",
+        "steps": [
+          "Sign in to Composio, open Connect my agent and choose an MCP client.",
+          "Copy the consumer key that starts with ck_... (not a Project API key ak_...).",
+          "Paste the key below. Connect each app (Gmail, Calendar...) under Connect Apps in Composio."
+        ],
+        "setup": "Open Composio",
+        "token": "Consumer API key (ck_...)"
+      },
+      "meta_ads": {
+        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve always asks you before each call.",
+        "steps": [
+          "Open Meta's Graph API Explorer and pick your app (a Meta app with Ads access).",
+          "Grant ads_read; add ads_management only if Eve should change campaigns. Click Generate Access Token.",
+          "Copy the access token and paste it below. Short-lived tokens expire after a few hours; use a Business Manager System User token for long-term use."
+        ],
+        "setup": "Open Graph API Explorer",
+        "token": "Access token (Meta)"
       }
     },
     "secretSet": "Token set",

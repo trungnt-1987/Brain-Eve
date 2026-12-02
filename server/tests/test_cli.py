@@ -109,6 +109,21 @@ def test_secret_commands(
         cli.main(["secret", "set"])
 
 
+def test_secret_set_from_stdin(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Setup scripts pipe the value in; only the first line counts and blank is refused."""
+    import io
+
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n"))
+    assert cli.main(["secret", "set", "channel.zalo_personal.sidecar_secret", "--stdin"]) == 1
+    monkeypatch.setattr("sys.stdin", io.StringIO("abc123secret\nsecond line\n"))
+    assert cli.main(["secret", "set", "channel.zalo_personal.sidecar_secret", "--stdin"]) == 0
+    assert "abc123secret" not in capsys.readouterr().out
+
+
 def test_learn_commands(env: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0

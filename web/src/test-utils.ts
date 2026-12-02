@@ -207,4 +207,5 @@ export const SESSION: SessionInfo = {
   pin_unlock: false,
   lock_minutes: 15,
   quick_unlock_days: 7,
+  allow_no_lock: true,
 };

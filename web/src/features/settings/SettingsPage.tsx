@@ -7,6 +7,8 @@
 // M9.2 UI review (owner, 30/11, G3/G5): the admin screens are sections too, under "Hệ thống":
 // Brains, Models, Backup, Tools and Updates open inside this frame (their old addresses send here), and a
 // section that is not built yet is greyed with "Sắp có" and one line on what it will do.
+// M12 (owner, 02/12): no "Giới thiệu" section; its facts and licenses are at the foot of
+// "Cập nhật" (old /settings/about links go there). "Tài khoản và bảo mật" is the last row.
 import {
   Archive,
   Bell,
@@ -14,7 +16,6 @@ import {
   ChevronLeft,
   CircleArrowUp,
   Cpu,
-  Info,
   Keyboard,
   type LucideIcon,
   Palette,
@@ -32,14 +33,13 @@ import { ModelsPage } from '../models/ModelsPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
-import { AboutSection } from './AboutSection';
 import { AccountSection } from './AccountSection';
 import { DisplaySection } from './DisplaySection';
 import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
 
-export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | 'about' | SystemId;
+export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | SystemId;
 export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'update';
 
 interface Section {
@@ -54,9 +54,8 @@ interface Section {
 export const SECTIONS: readonly Section[] = [
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
-  { id: 'account', icon: ShieldCheck },
   { id: 'shortcuts', icon: Keyboard },
-  { id: 'about', icon: Info },
+  { id: 'account', icon: ShieldCheck },
 ];
 
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
@@ -210,6 +209,7 @@ export function SettingsPage(props: Props) {
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
   const known = [...SECTIONS, ...system].find((s) => s.id === section)?.id ?? null;
 
+  if (section === 'about') return <Navigate to={owner ? '/settings/update#about' : '/settings/display'} replace />;
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
   if (known === null && wide) return <Navigate to="/settings/display" replace />;
@@ -231,12 +231,10 @@ export function SettingsPage(props: Props) {
             <AccountSection
               session={props.session}
               onSignOut={props.onSignOut}
-              onLock={props.onLock}
               onSessionChange={props.onSessionChange}
             />
           )}
           {known === 'shortcuts' && <ShortcutsSection />}
-          {known === 'about' && <AboutSection />}
           {system.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
         </div>
       )}

@@ -81,7 +81,7 @@ const vi = {
       noOutside: 'Không còn hội thoại nào ở ngoài dự án.',
       move: 'Chuyển vào',
       moveOut: 'Đưa ra khỏi dự án',
-      confirmMoveOut: 'Đưa hội thoại "{{title}}" ra khỏi dự án? Hội thoại vẫn còn ở trang Trò chuyện.',
+      confirmMoveOut: 'Đưa hội thoại "{{title}}" ra khỏi dự án? Hội thoại vẫn còn ở trang Làm việc cùng Eve.',
       placeholder: 'Hỏi Eve trong dự án này…',
       sources: 'Nguồn: ',
       part: 'đoạn {{parts}}',

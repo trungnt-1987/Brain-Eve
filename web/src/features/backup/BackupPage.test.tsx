@@ -75,6 +75,8 @@ describe('BackupPage', () => {
     expect(within(rows[1] as HTMLElement).getByText('Đạt')).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText('Chưa kiểm tra')).toBeInTheDocument();
     expect(screen.queryByText(/trong 26 giờ qua/)).toBeNull();
+    // Where old backups go: pruned after every backup, down to EVE_BACKUP_KEEP (M12).
+    expect(screen.getByText(/giữ tối đa 14 bản/)).toBeInTheDocument();
   });
 
   it('explains what to do when no cloud target is set and warns when backups stopped', async () => {
@@ -83,6 +85,7 @@ describe('BackupPage', () => {
     expect(await screen.findByText(/Chưa đặt đích đám mây/)).toBeInTheDocument();
     expect(screen.getByText(/EVE_BACKUP_PRIMARY_REMOTE/)).toBeInTheDocument();
     expect(screen.getByText(/Chưa có bản sao lưu mới trong 26 giờ qua/)).toBeInTheDocument();
+    expect(screen.getByText(/lần chạy trước đã bị lỡ/)).toBeInTheDocument();
     expect(screen.getByText(/Chưa có bản sao lưu nào/)).toBeInTheDocument();
   });
 

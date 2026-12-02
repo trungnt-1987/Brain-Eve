@@ -402,7 +402,7 @@ describe('Tự học page', () => {
     expect(card.closest('details')).toHaveAttribute('open');
   });
 
-  it('pauses learning and sets this Brain’s numbers, back to the default too (H6)', async () => {
+  it('switches learning off next to its status and sets this Brain’s numbers, back to the default too (H6, M12)', async () => {
     setup([memory()], []);
     api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, paused: true }));
     api.queue(
@@ -412,9 +412,14 @@ describe('Tự học page', () => {
     api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, paused: true }));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page('/learning?tab=activity');
-    const pause = await screen.findByRole('switch', { name: 'Tạm dừng tự học' });
-    await user.click(pause);
-    await waitFor(() => expect(screen.getByText('Đang tạm dừng')).toBeInTheDocument());
+    // The switch sits in the status row, on while learning runs; the Activity tab has none (M12).
+    const toggle = await screen.findByRole('switch', { name: 'Tự học' });
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => expect(screen.getByText('Đang tắt')).toBeInTheDocument());
+    expect(screen.getByRole('switch', { name: 'Tự học' })).not.toBeChecked();
+    expect(screen.getByRole('heading', { name: /Nhật ký học gần đây/ })).toBeInTheDocument();
     const idle = screen.getByRole('combobox', { name: 'Thời gian chờ' });
     expect(within(idle).getByRole('option', { name: 'Mặc định (10 phút)' })).toBeInTheDocument();
     await user.selectOptions(idle, '60');

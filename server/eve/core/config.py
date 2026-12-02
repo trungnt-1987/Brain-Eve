@@ -122,7 +122,10 @@ class Settings(BaseSettings):
         default=60,
         ge=5,
         le=24 * 60,
-        description="Longest idle time before a session locks, whatever the owner picks.",
+        description=(
+            "Longest idle time before a session locks, whatever lock time the owner picks."
+            " Switching auto-lock off (session_allow_no_lock) is not capped by it."
+        ),
     )
     session_absolute_hours: int = Field(
         default=12,
@@ -132,6 +135,13 @@ class Settings(BaseSettings):
     )
     session_lock_minutes_default: int = Field(
         default=15, ge=1, le=24 * 60, description="Idle minutes before a session locks."
+    )
+    session_allow_no_lock: bool = Field(
+        default=True,
+        description=(
+            "The owner may switch auto-lock off with a TOTP code (M12); sessions then stay open"
+            " until they expire. False keeps a lock time required and the idle cap enforced."
+        ),
     )
     session_quick_unlock_days: int = Field(
         default=7,

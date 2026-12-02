@@ -47,6 +47,13 @@ def _set_pin(client: TestClient, csrf: str, secret: str, clock: Clock, pin: str 
     return int(client.put("/api/auth/pin", json=body, headers=_h(csrf)).status_code)
 
 
+def _lock_off(client: TestClient, csrf: str, secret: str, clock: Clock) -> int:
+    """Switch auto-lock off with a fresh TOTP code (M12)."""
+    clock.now += 30
+    body = {"lock_minutes": 0, "totp": totp.current_code(secret)}
+    return int(client.put("/api/auth/preferences", json=body, headers=_h(csrf)).status_code)
+
+
 @pytest.fixture
 def at(monkeypatch: pytest.MonkeyPatch) -> Callable[[timedelta], None]:
     start = utcnow()
@@ -340,3 +347,71 @@ def test_pin_success_keeps_the_account_counter(
     with state.core.db.session() as session:
         user = session.query(User).one()
         assert user.pin_failed == 2  # one wrong, one right: both counted, only sign-in clears
+
+
+def test_lock_off_keeps_session_open(
+    client: TestClient, owner_secret: str, clock: Clock, at: Callable[[timedelta], None]
+) -> None:
+    """M12: 0 switches auto-lock off; the session stays open however long it is idle."""
+    csrf = login(client, owner_secret)
+    for bad in (1, 4):
+        body = {"lock_minutes": bad}
+        assert client.put("/api/auth/preferences", json=body, headers=_h(csrf)).status_code == 422
+    assert _lock_off(client, csrf, owner_secret, clock) == 200
+    at(timedelta(hours=5))
+    body = client.get("/api/auth/session").json()
+    assert body["locked"] is False
+    assert body["lock_minutes"] == 0
+    # Locking by hand still works.
+    assert client.post("/api/auth/lock", headers=_h(csrf)).status_code == 204
+    assert client.get("/api/auth/session").json()["locked"] is True
+
+
+def test_lock_off_refused_when_server_requires_a_lock(
+    client: TestClient, owner_secret: str, clock: Clock, state: AppState
+) -> None:
+    state.settings.session_allow_no_lock = False
+    csrf = login(client, owner_secret)
+    response = client.put("/api/auth/preferences", json={"lock_minutes": 0}, headers=_h(csrf))
+    assert response.status_code == 400
+    assert client.get("/api/auth/session").json()["lock_minutes"] > 0
+
+
+def test_lock_off_server_change_falls_back_to_default(
+    client: TestClient, owner_secret: str, clock: Clock, state: AppState
+) -> None:
+    """A server that stops allowing "off" later locks with its default time again."""
+    csrf = login(client, owner_secret)
+    assert _lock_off(client, csrf, owner_secret, clock) == 200
+    state.settings.session_allow_no_lock = False
+    assert client.get("/api/auth/session").json()["lock_minutes"] == 15
+
+
+def test_lock_off_needs_a_fresh_totp_code(
+    client: TestClient, owner_secret: str, clock: Clock
+) -> None:
+    """M12 review: switching auto-lock off is as sensitive as removing the PIN."""
+    csrf = login(client, owner_secret)
+    assert client.get("/api/auth/session").json()["allow_no_lock"] is True
+    missing = client.put("/api/auth/preferences", json={"lock_minutes": 0}, headers=_h(csrf))
+    assert missing.status_code == 400
+    assert missing.json()["error"]["code"] == "totp_required"
+    clock.now += 30
+    wrong = {"lock_minutes": 0, "totp": "000000"}
+    response = client.put("/api/auth/preferences", json=wrong, headers=_h(csrf))
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "wrong_code"
+    assert client.get("/api/auth/session").json()["lock_minutes"] > 0
+    assert _lock_off(client, csrf, owner_secret, clock) == 200
+    assert client.get("/api/auth/session").json()["lock_minutes"] == 0
+    # Switching back on, or picking a time, needs no code.
+    response = client.put("/api/auth/preferences", json={"lock_minutes": 10}, headers=_h(csrf))
+    assert response.status_code == 200
+
+
+def test_session_tells_the_client_when_off_is_forbidden(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    state.settings.session_allow_no_lock = False
+    login(client, owner_secret)
+    assert client.get("/api/auth/session").json()["allow_no_lock"] is False

@@ -67,8 +67,11 @@ export async function openAccountMenu(page: Page): Promise<Locator> {
 
 /** Switch the UI language and wait until the page shows it. */
 export async function useEnglish(page: Page): Promise<void> {
-  const menu = await openAccountMenu(page);
-  await menu.getByRole('combobox', { name: /Ngôn ngữ|Language/ }).selectOption('en');
+  // VI/EN button at the foot of the sidebar (M12).
+  if ((await page.locator('html').getAttribute('lang')) !== 'en') {
+    await openDrawer(page);
+    await page.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }).click();
+  }
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 }
 

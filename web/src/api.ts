@@ -18,6 +18,8 @@ export interface SessionInfo {
   lock_minutes: number;
   /** Days after a full sign-in during which the PIN works; 0 = PIN unlock is off. */
   quick_unlock_days: number;
+  /** The server lets the owner switch auto-lock off (EVE_SESSION_ALLOW_NO_LOCK, M12). */
+  allow_no_lock: boolean;
 }
 
 /** What the server said about the session on some request: it locked, or it is gone. */
@@ -236,8 +238,10 @@ export function removePin(totp: string): Promise<void> {
   return request<undefined>('POST', '/api/auth/pin/remove', { totp });
 }
 
-export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
-  return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
+/** Save the auto-lock time; 0 switches it off and needs a fresh TOTP code (M12). */
+export async function saveLockMinutes(minutes: number, totp?: string): Promise<SessionInfo> {
+  const body = totp ? { lock_minutes: minutes, totp } : { lock_minutes: minutes };
+  return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', body));
 }
 
 // -- screen layout (M9 PR3), one for every device -----------------------------------------

@@ -79,9 +79,8 @@ describe('Settings frame', () => {
     expect(within(list).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Hiển thị',
       'Thông báo',
-      'Tài khoản và bảo mật',
       'Phím tắt',
-      'Giới thiệu',
+      'Tài khoản và bảo mật',
       'Bộ não',
       'Models',
       'Sao lưu',
@@ -94,6 +93,12 @@ describe('Settings frame', () => {
     expect(within(list).queryByText('Sắp có')).toBeNull();
     expect(within(list).getByRole('link', { name: 'Bộ não' })).toHaveAttribute('href', '/settings/brains');
     expect(screen.queryByRole('link', { name: 'Cài đặt' })).toBeNull(); // no way back needed
+  });
+
+  it('sends the old "Giới thiệu" address to the foot of "Cập nhật" (M12)', async () => {
+    screenIs(true);
+    renderSettings('/settings/about');
+    await waitFor(() => expect(where()).toBe('/settings/update'));
   });
 
   it('shows the list first on a phone, then one section with a way back', async () => {
@@ -117,8 +122,12 @@ describe('Settings frame', () => {
 });
 
 describe('Đổi mật khẩu', () => {
+  /** The form opens in its own dialog over a blurred page (M12). */
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Đổi mật khẩu' }));
+
   async function fill(user: ReturnType<typeof userEvent.setup>, next: string, again = next) {
     await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(screen.getByRole('dialog', { name: 'Đổi mật khẩu' })).toHaveAttribute('aria-modal', 'true');
     await user.type(screen.getByLabelText('Mật khẩu hiện tại'), 'old password here');
     await user.type(screen.getByLabelText('Mật khẩu mới'), next);
     await user.type(screen.getByLabelText('Nhập lại mật khẩu mới'), again);
@@ -131,7 +140,7 @@ describe('Đổi mật khẩu', () => {
     render(<PasswordForm username="trung" />);
     await fill(user, 'ngựa vằn ăn cỏ trên đồi');
     expect(screen.getByText(/Độ mạnh: /)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đổi mật khẩu. 2 thiết bị khác đã bị đăng xuất.');
     const [, init] = calls('POST', '/api/auth/password')[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -141,7 +150,8 @@ describe('Đổi mật khẩu', () => {
     });
     expect((init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
     expect(postSession).toHaveBeenCalledWith({ type: 'unlocked' });
-    // The form closes and forgets what was typed.
+    // The dialog closes and forgets what was typed.
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
     await request('POST', '/api/anything', {}).catch(() => undefined);
     const [, next] = calls('POST', '/api/anything')[0] ?? [];
@@ -152,7 +162,7 @@ describe('Đổi mật khẩu', () => {
     const user = userEvent.setup();
     render(<PasswordForm username="trung" />);
     await fill(user, 'ngựa vằn ăn cỏ trên đồi', 'ngựa vằn ăn cỏ trên núi');
-    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(screen.getByRole('alert')).toHaveTextContent('không khớp');
     expect(calls('POST', '/api/auth/password')).toHaveLength(0);
   });
@@ -161,7 +171,7 @@ describe('Đổi mật khẩu', () => {
     const user = userEvent.setup();
     render(<PasswordForm username="trung" />);
     await fill(user, 'short one');
-    expect(screen.getByRole('button', { name: 'Đổi mật khẩu' })).toBeDisabled();
+    expect(dialog().getByRole('button', { name: 'Đổi mật khẩu' })).toBeDisabled();
   });
 
   it('says why the server refused and asks for a new code', async () => {
@@ -173,12 +183,21 @@ describe('Đổi mật khẩu', () => {
     const user = userEvent.setup();
     render(<PasswordForm username="trung" />);
     await fill(user, 'matkhau12345678');
-    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('quá phổ biến');
     expect(screen.getByLabelText('Mã xác thực 2 lớp (6 số)')).toHaveValue('');
     await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '654321');
-    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(await screen.findByText('Mật khẩu hiện tại hoặc mã xác thực không đúng.')).toBeInTheDocument();
+  });
+
+  it('closes on Escape without asking the server', async () => {
+    const user = userEvent.setup();
+    render(<PasswordForm username="trung" />);
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls('POST', '/api/auth/password')).toHaveLength(0);
   });
 
   it('scores strength roughly while typing', () => {
@@ -541,11 +560,11 @@ describe('Giới thiệu', () => {
   it('shows the version, the license and credit, the server and every library', async () => {
     api.queue('GET /api/system/about', jsonResponse(200, ABOUT));
     render(<AboutSection />);
-    expect(await screen.findByText('15780e1')).toBeInTheDocument();
-    expect(screen.getByText('0.0.1')).toBeInTheDocument();
+    expect(await screen.findByText('Asia/Ho_Chi_Minh')).toBeInTheDocument();
+    // Version and commit sit at the foot of the sidebar and in "Bản đang chạy", not here (M12).
+    expect(screen.queryByText('15780e1')).toBeNull();
     expect(screen.getByText(/tham khảo ý tưởng từ dự án JAVIS OS/)).toBeInTheDocument();
     expect(screen.getByText(/Không sao chép mã nguồn/)).toBeInTheDocument();
-    expect(screen.getByText('Asia/Ho_Chi_Minh')).toBeInTheDocument();
     expect(screen.getByText('0014_learning_settings')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'fastapi' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'react-router' })).toBeInTheDocument();
@@ -557,6 +576,6 @@ describe('Giới thiệu', () => {
     api.queue('GET /api/system/about', jsonResponse(500, { error: { code: 'internal', message: 'x' } }));
     render(<AboutSection />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được thông tin máy chủ.');
-    expect(screen.getAllByText('Không rõ').length).toBeGreaterThan(0);
+    expect(screen.getByRole('cell', { name: 'react-router' })).toBeInTheDocument();
   });
 });

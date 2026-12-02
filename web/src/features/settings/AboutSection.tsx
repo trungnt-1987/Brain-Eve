@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Cài đặt > Giới thiệu (round 12 S7): version, commit and build date; the MIT license and the
-// credit to the project Eve took ideas from (decision D1=A); read-only facts about the server;
-// the third-party software with its licenses. Nothing here asks the Internet for updates.
+// "Giới thiệu và giấy phép" (round 12 S7): the MIT license and the credit to the project Eve took
+// ideas from (decision D1=A); read-only facts about the server; the third-party software with
+// its licenses. Nothing here asks the Internet for updates. M12 (owner, 02/12): no longer its own
+// Settings section but a folded panel at the foot of "Cập nhật" (version, commit and build date
+// are in "Bản đang chạy" there).
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
 import { type AboutInfo, getAbout } from './settingsApi';
 import { INCLUDED, WEB_PACKAGES } from './thirdParty';
@@ -39,27 +40,22 @@ export function AboutSection() {
   }, []);
 
   const unknown = t('settings.about.unknown');
+  // An old link to /settings/about lands here with #about: open the panel.
+  const opened = typeof window !== 'undefined' && window.location.hash === '#about' ? true : undefined;
 
   return (
-    <>
-      <section className="panel set-section" aria-labelledby={`${id}-t`}>
-        <h2 className="page-title" id={`${id}-t`}>
-          {t('settings.about.title')}
-        </h2>
-        <p className="muted">{t('settings.about.lead')}</p>
-        <dl className="about-facts">
-          <Fact name={t('settings.about.version')}>{info?.version ?? (failed ? unknown : '…')}</Fact>
-          <Fact name={t('settings.about.commit')}>{info ? (info.commit ? <code>{info.commit}</code> : unknown) : '…'}</Fact>
-          <Fact name={t('settings.about.built')}>
-            {info ? (info.built_at ? formatDateTime(info.built_at) : unknown) : '…'}
-          </Fact>
-          <Fact name={t('settings.about.license')}>{t('settings.about.licenseText')}</Fact>
-          <Fact name={t('settings.about.credit')}>{t('settings.about.creditText')}</Fact>
-        </dl>
-      </section>
+    <details className="panel upd-about" id="about" open={opened}>
+      <summary>
+        <h2 id={`${id}-t`}>{t('settings.about.title')}</h2>
+      </summary>
+      <p className="muted">{t('settings.about.lead')}</p>
+      <dl className="about-facts">
+        <Fact name={t('settings.about.license')}>{t('settings.about.licenseText')}</Fact>
+        <Fact name={t('settings.about.credit')}>{t('settings.about.creditText')}</Fact>
+      </dl>
 
-      <section className="panel set-section" aria-labelledby={`${id}-s`}>
-        <h2 id={`${id}-s`}>{t('settings.about.server')}</h2>
+      <section aria-labelledby={`${id}-s`}>
+        <h3 id={`${id}-s`}>{t('settings.about.server')}</h3>
         <p className="muted">{t('settings.about.serverLead')}</p>
         {!info && !failed && (
           <p className="muted" role="status">
@@ -88,10 +84,10 @@ export function AboutSection() {
         )}
       </section>
 
-      <section className="panel set-section" aria-labelledby={`${id}-p`}>
-        <h2 id={`${id}-p`}>{t('settings.about.thirdParty')}</h2>
+      <section aria-labelledby={`${id}-p`}>
+        <h3 id={`${id}-p`}>{t('settings.about.thirdParty')}</h3>
         <p className="muted">{t('settings.about.thirdLead')}</p>
-        <h3 className="set-group">{t('settings.about.included')}</h3>
+        <h4 className="set-group">{t('settings.about.included')}</h4>
         <ul className="about-works">
           {INCLUDED.map((work) => (
             <li key={work.name}>
@@ -106,12 +102,12 @@ export function AboutSection() {
             </li>
           ))}
         </ul>
-        <h3 className="set-group">{t('settings.about.web')}</h3>
+        <h4 className="set-group">{t('settings.about.web')}</h4>
         <PackageTable rows={WEB_PACKAGES.map((w) => ({ name: w.name, license: w.license }))} />
-        <h3 className="set-group">{t('settings.about.serverLibs')}</h3>
+        <h4 className="set-group">{t('settings.about.serverLibs')}</h4>
         {info ? <PackageTable rows={info.packages} /> : <p className="muted">{failed ? t('settings.about.error') : '…'}</p>}
       </section>
-    </>
+    </details>
   );
 }
 

@@ -59,13 +59,33 @@ def add_settings(state: AppState, *names: str) -> None:
 
 def test_catalog_lists_official_servers(api: TestClient) -> None:
     rows = {r["id"]: r for r in api.get("/api/mcp/catalog").json()}
-    assert set(rows) == {"mslearn", "github", "cloudflare", "notion"}
+    assert set(rows) == {"mslearn", "github", "cloudflare", "notion", "composio", "meta_ads"}
     assert rows["mslearn"]["needs_totp"] is False
     assert rows["mslearn"]["default_level"] == "readonly"
     assert rows["github"]["needs_totp"] is True
     assert rows["github"]["fields"] == [{"key": "token", "header": "Authorization"}]
     assert rows["notion"]["auth"] == "oauth"
     assert all(r["url"].startswith("https://") for r in rows.values())
+    # M12: Composio runs actions of many apps, Meta Ads can spend money: both Full, never trusted.
+    for gateway in ("composio", "meta_ads"):
+        assert rows[gateway]["default_level"] == "full"
+        assert rows[gateway]["trust_annotations"] is False
+        assert rows[gateway]["needs_totp"] is True
+    assert rows["composio"]["fields"] == [{"key": "token", "header": "x-consumer-api-key"}]
+    assert rows["meta_ads"]["fields"] == [{"key": "token", "header": "Authorization"}]
+
+
+def test_composio_key_goes_in_its_own_header(
+    api: TestClient, owner_secret: str, state: AppState
+) -> None:
+    body = {"catalog_id": "composio", "values": {"token": "ck_test_value"}}
+    assert err(api.post("/api/mcp/servers/from-catalog", json=body)) == "totp_required"
+    made = api.post("/api/mcp/servers/from-catalog", json={**body, "code": code(owner_secret)})
+    assert made.status_code == 201, made.text
+    assert "ck_test_value" not in made.text
+    stored = state.tooling.servers.stored_config("composio")
+    assert stored.headers == {"x-consumer-api-key": "ck_test_value"}
+    assert stored.url == "https://connect.composio.dev/mcp"
 
 
 def test_read_only_catalog_entry_needs_no_code(api: TestClient, state: AppState) -> None:

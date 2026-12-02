@@ -4,9 +4,10 @@
 // and the collapse switch at the foot) | top bar (Brain picker; Notifications and Lock on the
 // right) + the current screen under its title. Each screen has its own URL. On narrow screens
 // the sidebar becomes a drawer, opened from "Thêm" in the phone bottom bar (M9 PR10, P4).
-// M9.2 UI review (owner, 30/11, G1/G4): light/dark, hide, language and Settings moved from the
-// top bar and the sidebar foot into the account menu; Ctrl+Shift+H hides the content.
-import { ChevronRight, Eye, EyeOff, Lock, PanelLeft, X } from 'lucide-react';
+// M9.2 UI review (owner, 30/11, G1/G4): Settings moved from the top bar into the account menu.
+// M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
+// of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
+import { ChevronRight, Lock, PanelLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -42,7 +43,7 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { AccountMenu } from './AccountMenu';
+import { AccountMenu, FootTools, SignOutButton } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
@@ -101,7 +102,8 @@ function useNarrow(): boolean {
 }
 
 export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const i18nHas = (key: string) => i18n.exists(key);
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -120,15 +122,12 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     void loadDisplay();
     return () => resetDisplay();
   }, []);
-  const [veiled, setVeiled] = useState(false);
   const [iosHint, setIosHint] = useState(false);
-  const showRef = useRef<HTMLButtonElement>(null);
 
   useIdleLock(session.lock_minutes, onLock);
 
   // Only what can be seen can be reached with Tab or a screen reader (security review PR10b, L2/N1):
-  // - while hidden, everything but the veil;
-  // - on a phone, the drawer is a dialog: while it is open the screen and the bottom bar behind
+  // on a phone, the drawer is a dialog: while it is open the screen and the bottom bar behind
   //   its scrim are out of reach, and while it is closed (off screen) the drawer itself is.
   // This runs before the drawer's focus effect below, so the drawer is reachable when it opens.
   const narrow = useNarrow();
@@ -136,26 +135,13 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     const app = document.querySelector('.app');
     if (!app) return;
     for (const el of Array.from(app.children)) {
-      if (el.classList.contains('veil') || el.classList.contains('scrim')) continue;
+      if (el.classList.contains('scrim')) continue;
       const side = el.classList.contains('side');
-      const away = veiled || (narrow && (side ? !drawer : drawer));
+      const away = narrow && (side ? !drawer : drawer);
       if (away) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
     }
-    // Dialogs and menus that draw outside the app frame (a picker in Chat, a row menu...) are
-    // out of reach behind the veil too; only those this effect made inert are given back.
-    for (const el of Array.from(document.body.children)) {
-      if (el.contains(app)) continue;
-      if (veiled && !el.hasAttribute('inert')) {
-        el.setAttribute('inert', '');
-        el.setAttribute('data-veiled', '');
-      } else if (!veiled && el.hasAttribute('data-veiled')) {
-        el.removeAttribute('inert');
-        el.removeAttribute('data-veiled');
-      }
-    }
-    if (veiled) showRef.current?.focus();
-  }, [veiled, narrow, drawer]);
+  }, [narrow, drawer]);
 
   const refresh = useCallback(() => {
     unreadCount()
@@ -226,19 +212,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   useEffect(() => {
     document.title = screen ? `${title} · ${t('app.name')}` : t('app.name');
   }, [screen, title, t]);
-
-  // Ctrl+Shift+H (⌘+Shift+H on a Mac) hides the content at once, from anywhere (G4); "Hiện nội
-  // dung" brings it back.
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'h') {
-        event.preventDefault();
-        setVeiled(true);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
 
   // Escape closes the drawer.
   useEffect(() => {
@@ -371,22 +344,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         </nav>
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
-          <AccountMenu
-            session={session}
-            dark={dark}
-            inSettings={screen?.id === 'settings'}
-            updateDot={updateBrief.available}
-            onTheme={() => changeTheme(dark ? 'light' : 'dark')}
-            onHide={() => setVeiled(true)}
-            onSignOut={onSignOut}
-          />
-          {/* Lock on its own, above the version line (Trung 30/11 07:45Z). */}
-          <button type="button" className="am-btn side-lock" title={t('shell.lock')} onClick={onLock}>
-            <Lock className="am-icon" aria-hidden="true" />
-            <span className="am-who">
-              <span className="am-name">{t('shell.lock')}</span>
-            </span>
-          </button>
+          <AccountMenu session={session} inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
+          <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
           <div className="side-meta">
             <button
               type="button"
@@ -399,9 +358,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               <PanelLeft aria-hidden="true" />
             </button>
             <span className="side-ver" title={versionTitle}>
-              {t('app.name')} v{running?.version ?? version}
-              {running?.commit && <span className="side-commit"> · {running.commit.slice(0, 7)}</span>}
+              v{running?.version ?? version}
             </span>
+            <SignOutButton onSignOut={onSignOut} compact={collapsed} />
           </div>
         </div>
       </aside>
@@ -415,7 +374,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               liveVersion={liveVersion}
               onChanged={refresh}
               current={screen?.id === 'notifications'}
-              hideCount={veiled}
             />
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
@@ -427,7 +385,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
             <div>
               <h1>{title}</h1>
-              {screen && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
+              {/* "Làm việc cùng Eve" has no line under its title (owner, M12 02/12). */}
+              {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
           <ScreenBoundary resetKey={location.pathname}>
@@ -474,25 +433,10 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      {/* Behind the veil the bar is inert; its unread number is dropped too, for screen readers
-          that do not honour inert. */}
-      <BottomBar ref={moreRef} unread={veiled ? 0 : unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
-      {/* Hidden behind the veil: a toast must not show what the veil covers. */}
-      {!veiled && <NoticeToasts state={toasts} onOpen={openNotice} />}
-      {!veiled && <ShortcutsHotkey />}
-      {!veiled && <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />}
-      {veiled && (
-        <div className="veil" role="dialog" aria-modal="true" aria-labelledby="veil-title">
-          <div className="veil-box">
-            <EyeOff aria-hidden="true" />
-            <p id="veil-title">{t('shell.veiled')}</p>
-            <button type="button" ref={showRef} className="btn-soft" onClick={() => setVeiled(false)}>
-              <Eye aria-hidden="true" />
-              {t('shell.show')}
-            </button>
-          </div>
-        </div>
-      )}
+      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      <NoticeToasts state={toasts} onOpen={openNotice} />
+      <ShortcutsHotkey />
+      <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />
     </div>
   );
 }

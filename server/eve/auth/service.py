@@ -189,6 +189,8 @@ class SessionInfo:
     lock_minutes: int = 15
     pin_unlock: bool = False
     quick_unlock_days: int = 0
+    #: The server lets the owner switch auto-lock off (``EVE_SESSION_ALLOW_NO_LOCK``, M12).
+    allow_no_lock: bool = False
 
     def csrf_matches(self, presented: str | None) -> bool:
         """Constant-time comparison of the ``X-CSRF-Token`` header."""
@@ -219,6 +221,11 @@ class SessionView:
 
 PIN_PATTERN = re.compile(r"\d{6}")
 LOCK_MINUTES_RANGE = (5, 60)
+
+
+def _minutes(after: timedelta | None) -> int:
+    """Lock time as whole minutes for the web app; 0 means auto-lock is off."""
+    return 0 if after is None else int(after.total_seconds() // 60)
 
 
 def check_pin(pin: str) -> None:
@@ -675,10 +682,21 @@ class AuthService:
             return now
         return newest + timedelta(microseconds=1)
 
-    def lock_after(self, user: User) -> timedelta:
-        """Idle time before a session locks: the owner's choice, capped by the server."""
+    def lock_after(self, user: User) -> timedelta | None:
+        """Idle time before a session locks: the owner's choice, capped by the server.
+
+        ``None`` when the owner switched auto-lock off (``lock_minutes`` 0, M12) and the server
+        allows it: the session then stays open until it expires or the owner locks it.
+        """
+        if user.lock_minutes == 0 and self._settings.session_allow_no_lock:
+            return None
         minutes = user.lock_minutes or self._settings.session_lock_minutes_default
         return timedelta(minutes=min(minutes, self._settings.session_idle_minutes))
+
+    def _idle_locked(self, row: AuthSession, now: datetime) -> bool:
+        """The session has been idle for longer than its owner's lock time."""
+        after = self.lock_after(row.user)
+        return after is not None and now - row.last_seen_at >= after
 
     def _pin_unlock(self, row: AuthSession, now: datetime) -> bool:
         """The PIN opens this session: set, switched on, and the last full sign-in is recent."""
@@ -696,9 +714,10 @@ class AuthService:
             user.role,
             locked=row.locked_at is not None,
             pin_set=bool(user.pin_hash),
-            lock_minutes=int(self.lock_after(user).total_seconds() // 60),
+            lock_minutes=_minutes(self.lock_after(user)),
             pin_unlock=self._pin_unlock(row, utcnow()),
             quick_unlock_days=self._settings.session_quick_unlock_days,
+            allow_no_lock=self._settings.session_allow_no_lock,
         )
 
     def _live_row(self, session: Session, token: str | None, now: datetime) -> AuthSession:
@@ -728,7 +747,7 @@ class AuthService:
         with self._db.session() as session:
             row = self._live_row(session, token, now)
             newly_locked = False
-            if row.locked_at is None and now - row.last_seen_at >= self.lock_after(row.user):
+            if row.locked_at is None and self._idle_locked(row, now):
                 row.locked_at = now
                 newly_locked = True
             elif row.locked_at is None and touch and now - row.last_seen_at >= TOUCH_INTERVAL:
@@ -931,10 +950,27 @@ class AuthService:
             name = user.username
         self._audit.record("auth.pin_remove", "success", actor=name, ip=ip)
 
-    def set_lock_minutes(self, user_id: int, minutes: int, *, ip: str | None = None) -> None:
-        """Owner's auto-lock time, 5 to 60 minutes."""
+    def set_lock_minutes(
+        self, user_id: int, minutes: int, *, totp: str | None = None, ip: str | None = None
+    ) -> None:
+        """Owner's auto-lock time, 5 to 60 minutes, or 0 to switch auto-lock off (M12) when the
+        server allows it (``EVE_SESSION_ALLOW_NO_LOCK``).
+
+        Switching off needs a fresh TOTP code, like removing the PIN: someone with a moment at
+        an unlocked device must not be able to keep every session open until it expires.
+        """
         low, high = LOCK_MINUTES_RANGE
-        if not low <= minutes <= high:
+        if minutes == 0:
+            if not self._settings.session_allow_no_lock:
+                raise EveError("auto-lock cannot be switched off on this server")
+            with self._db.session() as session:
+                current = session.get(User, user_id)
+                already_off = current is not None and current.lock_minutes == 0
+            if not already_off:
+                if not totp or not totp.strip():
+                    raise TotpRequiredError("switching auto-lock off needs a TOTP code")
+                self.confirm_totp(user_id, totp.strip(), ip=ip)
+        elif not low <= minutes <= high:
             raise EveError(f"lock time must be {low} to {high} minutes")
         with self._db.session() as session:
             user = session.get(User, user_id)
@@ -1126,8 +1162,7 @@ class AuthService:
                     authenticated_at=row.authenticated_at,
                     last_seen_at=row.last_seen_at,
                     expires_at=row.expires_at,
-                    locked=row.locked_at is not None
-                    or now - row.last_seen_at >= self.lock_after(row.user),
+                    locked=row.locked_at is not None or self._idle_locked(row, now),
                     needs_code=row.id != current_id and (mine is None or _signed_in(row) >= mine),
                 )
                 for row in rows

@@ -17,7 +17,8 @@ Differences on purpose:
 * Display text lives in the web app's language files (``connections.catalog.<id>``), so the
   server holds structure only.
 
-Each entry was checked against the vendor's documentation on 2026-11-26 (see ``docs``).
+Each entry was checked against the vendor's documentation on 2026-11-26 (see ``docs``); Composio
+and Meta Ads were added on 2026-12-02 (M12, owner's request).
 """
 
 from __future__ import annotations
@@ -103,6 +104,34 @@ CATALOG: tuple[CatalogEntry, ...] = (
         trust_annotations=True,
         docs="https://developers.notion.com/guides/mcp/get-started-with-mcp",
         category="office",
+    ),
+    CatalogEntry(
+        id="composio",
+        name="Composio",
+        url="https://connect.composio.dev/mcp",
+        auth="token",
+        # One gateway tool runs actions of 500+ apps (send mail, edit sheets ...), so every tool is
+        # Full: Eve asks before each call. ma_nguon-mau splits the gateway's sub-actions by name;
+        # Eve does not, until that check exists here (fail closed).
+        default_level=Level.FULL,
+        trust_annotations=False,
+        docs="https://docs.composio.dev/docs/composio-connect",
+        category="apps",
+        fields=(CatalogField(key="token", header="x-consumer-api-key", max_length=512),),
+        setup_url="https://composio.dev/",
+    ),
+    CatalogEntry(
+        id="meta_ads",
+        name="Meta Ads",
+        url="https://mcp.facebook.com/ads",
+        auth="token",
+        # Meta's own server for Facebook and Instagram ads: it can change campaigns and spend money.
+        default_level=Level.FULL,
+        trust_annotations=False,
+        docs="https://developers.facebook.com/documentation/ads-commerce/ads-ai-connectors/ads-mcp-server/ads-mcp-server-get-started",
+        category="marketing",
+        fields=(CatalogField(key="token", header="Authorization", template="Bearer {value}"),),
+        setup_url="https://developers.facebook.com/tools/explorer/",
     ),
 )
 

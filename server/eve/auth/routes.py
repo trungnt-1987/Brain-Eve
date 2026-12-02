@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
@@ -55,6 +55,7 @@ class SessionResponse(BaseModel):
     pin_unlock: bool
     lock_minutes: int
     quick_unlock_days: int
+    allow_no_lock: bool
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -67,6 +68,7 @@ class SessionResponse(BaseModel):
             pin_unlock=info.pin_unlock,
             lock_minutes=info.lock_minutes,
             quick_unlock_days=info.quick_unlock_days,
+            allow_no_lock=info.allow_no_lock,
         )
 
 
@@ -101,7 +103,17 @@ class DisplayResponse(DisplayPrefs):
 class PreferencesRequest(BaseModel):
     """Account preferences kept on the server, shared by every device."""
 
-    lock_minutes: int = Field(ge=5, le=60)
+    #: 5 to 60, or 0 to switch auto-lock off (M12).
+    lock_minutes: int = Field(ge=0, le=60)
+    #: A fresh TOTP code, needed only to switch auto-lock off.
+    totp: str | None = Field(default=None, min_length=6, max_length=8)
+
+    @field_validator("lock_minutes")
+    @classmethod
+    def _off_or_range(cls, value: int) -> int:
+        if 0 < value < 5:
+            raise ValueError("lock time must be 0 (off) or 5 to 60 minutes")
+        return value
 
 
 StateDep = Annotated[AppState, Depends(get_state)]
@@ -307,12 +319,13 @@ def patch_notify(
 def preferences(
     body: PreferencesRequest, request: Request, state: StateDep, info: SessionDep
 ) -> SessionResponse:
-    """Save the auto-lock time."""
-    state.auth.set_lock_minutes(
-        info.user_id,
-        body.lock_minutes,
-        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
-    )
+    """Save the auto-lock time; switching it off needs a TOTP code."""
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    if body.totp is not None:
+        wait = state.login_limiter.hit(f"pin:{ip}")
+        if wait:
+            raise RateLimitedError("too many attempts", retry_after=wait)
+    state.auth.set_lock_minutes(info.user_id, body.lock_minutes, totp=body.totp, ip=ip)
     token = request.cookies.get(cookie_name(state.settings.secure_cookies))
     return SessionResponse.of(state.auth.validate(token))
 

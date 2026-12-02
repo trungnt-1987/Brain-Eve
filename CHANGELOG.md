@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+### Thay đổi (M12, yêu cầu của anh Trung 02/12/2026)
+
+- **"Trò chuyện" đổi thành "Làm việc cùng Eve"** (thanh dưới điện thoại: "Làm việc"); bỏ dòng phụ dưới tiêu đề. Menu có nhóm mới **"Công việc"** gồm Dự án và Nhiệm vụ.
+- **Ô nhập chat gọn như mẫu:** một dòng, tự cao lên khi gõ (tối đa 260 px); hàng nút dưới ô gồm nút **"+"**, chọn Model/Effort và Gửi. Menu "+" theo thứ tự của mẫu; chạy được "Chọn ghi chú trong bộ não" (tìm theo tên hoặc nội dung, chỉ cho cuộc trò chuyện mới) và "Kết nối"; các dòng khác ghi "Sắp có".
+- **Chân thanh bên:** bỏ "Ẩn nội dung" (và Ctrl+Shift+H); khoá màn hình, ngôn ngữ (nút VI/EN) và sáng/tối thành nút biểu tượng cùng một hàng; dòng phiên bản chỉ ghi số phiên bản (commit và giờ build ở chú thích khi rê chuột), nút **Đăng xuất** nằm cùng hàng.
+- **Cài đặt:** bỏ mục "Giới thiệu" (giấy phép và thư viện nằm cuối trang Cập nhật, `/settings/about` chuyển về đó); "Tài khoản và bảo mật" xuống cuối nhóm trên. Thẻ tài khoản gộp nút **Đổi mật khẩu** (mở hộp riêng, nền phía sau mờ đi); bỏ "Khoá ngay". Các thẻ rộng bằng nhau.
+- **Tự động khoá:** chọn thời gian bằng hàng nút radio, thêm công tắc bật/tắt ở cuối hàng. Tắt = không bao giờ tự khoá (`lock_minutes = 0`, không cần migration); có cảnh báo khi tắt, và **tắt cần mã xác thực 2 lớp** (như tắt PIN). Khi tắt, phiên mở đến khi hết hạn, không bị giới hạn bởi `EVE_SESSION_IDLE_MINUTES`. Máy chủ có thể cấm tắt bằng `EVE_SESSION_ALLOW_NO_LOCK=false`; khi đó phiên đã tắt quay về thời gian mặc định.
+- **Cập nhật:** "Bản đang chạy" và "Kiểm tra bản mới" chung một hàng hai cột.
+- **Công cụ:** chip, ô chọn mức và công tắc căn giữa theo chiều dọc mỗi dòng.
+- **Bảng chọn bộ não theo mẫu:** số Node của bộ não đang mở trên nút; mỗi dòng có ô chữ màu, "N Node · M Link", và nút Tải về, Đổi tên, Đặt mặc định (sao), Xoá; nút Sắp xếp; cuối bảng có Tạo, Tải lên (.zip), Mở thư mục ngoài và "Quản lý".
+- **Tự học:** công tắc bật/tắt nằm cùng hàng trạng thái (chấm xanh khi bật, chấm đỏ khi tắt); tab Hoạt động gọn lại, "Các lần học gần đây" thành bảng **"Nhật ký học gần đây"**.
+- **Sao lưu:** ô "Lần chạy tới" đổi màu và nói rõ khi lần chạy theo lịch bị lỡ (thường do `eve-backup.timer` chưa cài); thêm dòng cho biết đang có bao nhiêu bản và Eve tự xoá bản cũ hơn bản thứ `EVE_BACKUP_KEEP` sau mỗi lần sao lưu.
+
+### Tính năng
+
+- **MCP: thêm Composio và Meta Ads vào danh mục.** Composio (cổng hơn 500 app, khoá `ck_...` trong header `x-consumer-api-key`) và Meta Ads (máy chủ MCP chính thức của Meta, access token). Cả hai mặc định Toàn quyền, không tin nhãn của máy chủ: Eve hỏi anh trước mỗi lần gọi; thêm cần mã TOTP.
+- **Zalo cá nhân cài bằng một lệnh:** `deploy/zalo-personal-setup.sh` làm bước 1 đến 4 của `docs/channels/zalo-ca-nhan.md` (sao lưu `.env`, bật cờ, tạo và lưu bí mật dùng chung, ghi `zalo-personal.env` chmod 600, build và chạy container). `eve secret set ... --stdin` đọc giá trị từ đường ống cho script.
+### Bảo mật (rà soát độc lập M12)
+
+- Tắt tự động khoá cần mã TOTP mới (trước đó chỉ cần CSRF); thiếu mã trả `totp_required`, sai mã tính vào khoá tài khoản. Phiên trả thêm `allow_no_lock` để giao diện ẩn công tắc khi máy chủ cấm tắt.
+- `zalo-personal-setup.sh`: bỏ dấu nháy quanh giá trị trong file env, kiểm tra đường dẫn thư mục dữ liệu, chỉ giữ một bản sao lưu `zalo-personal.env.bak` (chmod 600), `sed --follow-symlinks`; `.gitignore` bỏ qua mọi `zalo-personal.env*` trừ file mẫu.
+- Bộ chọn Brain giữ số ghi chú/liên kết 5 phút (cả khi tải lại trang) để không dựng lại đồ thị mọi Brain mỗi lần mở.
+
 ## [0.0.1] - 2026-12-01
 
 Bản phát hành thứ hai: gom các PR đã merge vào `eve-dev` từ 20/11 đến 01/12/2026 (giao diện

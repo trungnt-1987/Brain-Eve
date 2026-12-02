@@ -22,7 +22,8 @@ web/dist/
 .env.*
 !.env.example
 cloudflared.env
-zalo-personal.env
+zalo-personal.env*
+!zalo-personal.env.example
 data/
 *.db
 *.sqlite

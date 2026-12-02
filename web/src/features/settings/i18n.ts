@@ -12,7 +12,6 @@ const vi = {
       notify: 'Thông báo',
       account: 'Tài khoản và bảo mật',
       shortcuts: 'Phím tắt',
-      about: 'Giới thiệu',
       system: 'Hệ thống',
       brains: 'Bộ não',
       models: 'Models',
@@ -194,7 +193,7 @@ const vi = {
       mac: 'Trên máy Mac, dùng ⌘ thay cho Ctrl.',
       groups: {
         all: 'Mọi màn hình',
-        chat: 'Trò chuyện',
+        chat: 'Làm việc cùng Eve',
         brain: 'Second Brain',
         editor: 'Soạn ghi chú',
         tasks: 'Nhiệm vụ',
@@ -202,7 +201,6 @@ const vi = {
       items: {
         help: 'Mở danh sách phím tắt',
         escape: 'Đóng hộp thoại, menu hay gợi ý đang mở',
-        hide: 'Ẩn nội dung ngay (bấm "Hiện nội dung" để xem lại)',
         tab: 'Chuyển giữa các nút và ô nhập',
         newChat: 'Bắt đầu cuộc trò chuyện mới',
         send: 'Gửi tin nhắn',
@@ -222,7 +220,7 @@ const vi = {
       },
     },
     about: {
-      title: 'Giới thiệu',
+      title: 'Giới thiệu và giấy phép',
       lead: 'Eve One là trợ lý AI và Second Brain tự lưu trữ trên máy chủ của anh.',
       version: 'Phiên bản',
       commit: 'Mã commit',
@@ -262,7 +260,6 @@ const en: typeof vi = {
       notify: 'Notifications',
       account: 'Account and security',
       shortcuts: 'Keyboard shortcuts',
-      about: 'About',
       system: 'System',
       brains: 'Brains',
       models: 'Models',
@@ -451,7 +448,6 @@ const en: typeof vi = {
       items: {
         help: 'Open the list of shortcuts',
         escape: 'Close the open dialog, menu or suggestions',
-        hide: 'Hide the content at once (press "Show content" to see it again)',
         tab: 'Move between buttons and fields',
         newChat: 'Start a new chat',
         send: 'Send the message',
@@ -471,7 +467,7 @@ const en: typeof vi = {
       },
     },
     about: {
-      title: 'About',
+      title: 'About and licenses',
       lead: 'Eve One is a self-hosted AI assistant and Second Brain on your own server.',
       version: 'Version',
       commit: 'Commit',

@@ -79,9 +79,8 @@ describe('App', () => {
       totp: '123456',
     });
 
-    // Sign out from the account menu at the foot of the sidebar (M9.2 UI review G1).
-    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
-    await user.click(within(screen.getByRole('group', { name: 'Menu tài khoản' })).getByRole('button', { name: 'Đăng xuất' }));
+    // Sign out from the version line at the foot of the sidebar (M12).
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
@@ -116,8 +115,7 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
+    await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
@@ -290,12 +288,12 @@ describe('App update dot', () => {
     });
   }
 
-  it('shows the version and the commit the server was built from at the foot of the sidebar (Hỏi đáp 01/12)', async () => {
+  it('shows only the version at the foot of the sidebar, the commit in its tooltip (Hỏi đáp 01/12, M12)', async () => {
     withBrief(false);
     render(<App />);
-    const commit = await screen.findByText('· 56cf7fe');
-    const line = commit.closest('.side-ver');
-    expect(line).toHaveTextContent('Eve One v0.0.0 · 56cf7fe');
+    const line = await screen.findByText('v0.0.0');
+    expect(line).toHaveClass('side-ver');
+    expect(line).toHaveTextContent(/^v0\.0\.0$/);
     expect(line?.getAttribute('title')).toContain('Bản đang chạy: v0.0.0');
     expect(line?.getAttribute('title')).toContain('Mã commit: 56cf7fe');
     expect(line?.getAttribute('title')).toContain('Build lúc:');

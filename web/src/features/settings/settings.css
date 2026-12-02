@@ -113,6 +113,9 @@
 .seg-item:hover { background: var(--surface-2); }
 .seg-item.on { background: var(--btn); color: var(--btn-ink); font-weight: 600; }
 .seg-item:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: -3px; }
+.seg.off { opacity: 0.55; }
+.seg.off .seg-item, .seg.off .seg-item input { cursor: not-allowed; }
+.seg.off .seg-item:hover { background: transparent; }
 
 /* Palette cards: three swatches (main colour in light mode, in dark mode, second accent). */
 .pal-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
