@@ -86,17 +86,18 @@ if [[ ! "$data" =~ ^[A-Za-z0-9_./-]+$ || "$data" == *..* || "$data" == / ]]; the
   echo "EVE_ZALO_DATA_PATH is not a plain folder path: $data" >&2
   exit 1
 fi
-mkdir -p "$data"
-if [[ "$(stat -c %u "$data")" == "1000" ]]; then
+# The parent (deploy/volumes) is often uid 10001 with mode 700, so the deploy user may not even
+# see inside it: test, never mkdir, before choosing how to prepare the folder.
+if [[ -d "$data" && "$(stat -c %u "$data" 2>/dev/null)" == "1000" ]]; then
   chmod 700 "$data" 2>/dev/null || sudo chmod 700 "$data"
 elif sudo -n true 2>/dev/null || [[ -t 0 ]]; then
-  sudo chown 1000:1000 "$data" && sudo chmod 700 "$data"
+  sudo mkdir -p "$data" && sudo chown 1000:1000 "$data" && sudo chmod 700 "$data"
 else
-  # No terminal for a sudo password (run over a script or remote session): let a throwaway
-  # container of the sidecar image set the owner instead.
+  # No terminal for a sudo password (run over a script or remote session): a throwaway
+  # container of the sidecar image (no network) creates the folder and sets its owner.
   tag="$(unquote "$(sed -n -E 's/^EVE_IMAGE_TAG=(.+)$/\1/p' .env | tail -n1)")"
   compose --profile zalo-personal build zalo-personal
-  docker run --rm --user 0 --network none -v "$(cd "$data" && pwd):/d" --entrypoint sh \
+  docker run --rm --user 0 --network none -v "$(realpath -m "$data"):/d" --entrypoint sh \
     "eve-zalo-personal:${tag:-local}" -c 'chown 1000:1000 /d && chmod 700 /d'
 fi
 echo "[4/5] Data folder ready: $data"
