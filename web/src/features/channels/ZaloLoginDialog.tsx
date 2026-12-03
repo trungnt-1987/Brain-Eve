@@ -187,7 +187,6 @@ export function ZaloLoginDialog({
                   <p className="muted">{t('channels.zalo.dialog.risk')}</p>
                 </div>
               </div>
-              <p className="za-box za-box-info">{t('channels.zalo.dialog.info')}</p>
               {account ? (
                 <p className="za-who">
                   {t('channels.zalo.dialog.again', { name: name || t('channels.zalo.noName') })}

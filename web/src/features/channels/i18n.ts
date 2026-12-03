@@ -164,7 +164,6 @@ const vi = {
       dialog: {
         title: 'Kết nối Zalo cá nhân',
         risk: 'Zalo có thể khoá tài khoản dùng API không chính thức. Nên dùng tài khoản phụ.',
-        info: 'Sau khi đăng nhập, Eve có thể đọc tin nhắn mới, tìm bạn bè và gửi tin từ tài khoản này. Mỗi tin Eve gửi đều chờ anh xác nhận.',
         nickname: 'Tên gợi nhớ (tuỳ chọn)',
         nicknamePh: 'Ví dụ: Zalo bán hàng',
         again: 'Đăng nhập lại tài khoản {{name}}.',
@@ -354,7 +353,6 @@ const en = {
       dialog: {
         title: 'Connect Zalo personal',
         risk: 'Zalo may lock accounts that use an unofficial API. Use a secondary account.',
-        info: 'Once logged in, Eve can read new messages, find friends and send messages from this account. You confirm every message Eve sends.',
         nickname: 'Nickname (optional)',
         nicknamePh: 'For example: Sales Zalo',
         again: 'Log in to {{name}} again.',

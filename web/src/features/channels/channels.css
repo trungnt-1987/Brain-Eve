@@ -129,7 +129,6 @@
 .za-box p + p { margin-top: 4px; }
 .za-box-warn { display: flex; gap: 10px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); }
 .za-box-warn svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
-.za-box-info { border: 1px solid var(--brand-soft); background: var(--surface-2); }
 .za-field { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
 .za-who { margin: 0; }
 .za-qr { display: grid; justify-items: center; gap: 10px; margin: 0; }
