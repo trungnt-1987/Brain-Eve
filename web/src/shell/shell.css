@@ -369,17 +369,39 @@
 .bell:hover,
 .bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .bell-count {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   display: inline-grid;
   place-items: center;
-  border-radius: 999px;
-  background: var(--err);
-  color: #ffffff;
-  font-size: 0.72rem;
-  font-weight: 600;
+  border-radius: 9px;
+  background: var(--notice);
+  color: var(--notice-ink);
+  box-shadow: 0 0 8px var(--notice-glow);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+/* Unread notices (M12 D2-35, as in ma_nguon-mau): the bell lights up and a ring spreads out
+   from it now and then. Without unread notices, or with "Ẩn nội dung" on, it stays plain. */
+.bell { position: relative; }
+.bell.has-unread { border-color: var(--notice); background: var(--brand-soft); box-shadow: 0 0 10px var(--notice-glow); }
+.bell.has-unread::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--notice);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: bell-ring 2.2s ease-out infinite;
+}
+@keyframes bell-ring {
+  0% { opacity: 0.7; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.18, 1.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell.has-unread::after { animation: none; opacity: 0; }
 }
 .icon-btn {
   display: inline-grid;
@@ -450,6 +472,8 @@
   .content { padding: 16px; }
   .bell { padding: 0 10px; }
   .bell-text { display: none; }
+  /* The count floats on the top right corner of the bell, as in ma_nguon-mau. */
+  .bell-count { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -518,11 +542,12 @@
     padding: 0 5px;
     display: inline-grid;
     place-items: center;
-    border-radius: 999px;
-    background: var(--err);
-    color: #ffffff;
-    font-size: 0.66rem;
-    font-weight: 600;
+    border-radius: 9px;
+    background: var(--notice);
+    color: var(--notice-ink);
+    box-shadow: 0 0 8px var(--notice-glow);
+    font-size: 10px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
   /* Room under the content, toasts and cards for the bar. */

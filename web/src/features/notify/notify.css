@@ -11,6 +11,8 @@
 .nt-icon-system,
 .nt-icon-job { color: var(--muted); }
 .nt-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--brand); }
+/* In the bell box the dot is orange and glows, as the count on the bell (M12 D2-35). */
+.nt-pop .nt-dot { background: var(--notice); box-shadow: 0 0 6px var(--notice-glow); }
 
 /* ---- the bell and its box (T1, T7) ---- */
 .nt-bell { position: relative; }
@@ -33,7 +35,14 @@
   z-index: 40;
 }
 .nt-pop-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 6px; border-bottom: 1px solid var(--line); }
-.nt-pop-title { flex: 1; font-weight: 600; }
+.nt-pop-title { flex: 1; display: grid; font-weight: 600; line-height: 1.25; }
+.nt-pop-sub { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+.nt-pop-item { display: flex; align-items: center; gap: 2px; }
+.nt-pop-item .nt-pop-row { flex: 1; min-width: 0; }
+.nt-pop-del { flex: none; color: var(--muted); }
+.nt-pop-del svg { width: 15px; height: 15px; }
+.nt-pop-more { justify-self: center; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-strong); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.nt-pop-more:hover { background: var(--surface-2); text-decoration: underline; }
 .nt-pop-btn { display: inline-flex; align-items: center; gap: 6px; }
 .nt-pop-btn svg,
 .nt-pop-head .icon-btn svg { width: 16px; height: 16px; }
