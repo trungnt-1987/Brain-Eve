@@ -1148,9 +1148,12 @@ def test_follow_the_order_runs_the_chatgpt_account_default(
     from eve.providers.service import ModelList
 
     seen: list[str | None] = []
-    monkeypatch.setattr(
-        service_mod, "build_provider", lambda *a, **kw: seen.append(kw.get("model")) or object()
-    )
+
+    def fake_build(*_: Any, **kw: Any) -> object:
+        seen.append(kw.get("model"))
+        return object()
+
+    monkeypatch.setattr(service_mod, "build_provider", fake_build)
     models = state.core.models
     monkeypatch.setattr(ModelsService, "credential", lambda self, provider, account: None)
     models._lists["chatgpt"] = ModelList(
