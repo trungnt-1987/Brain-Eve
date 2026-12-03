@@ -21,7 +21,7 @@
 
 ### Sửa lỗi (M12, 03/12)
 
-- **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền). Icon chuyển vào một thư mục `/app-icons/` để mở riêng bằng một application **Bypass** trên Access (`docs/deploy/cloudflare-tunnel.md` mục 5 bước 4). Thêm icon cỡ 192 và 512 trong thẻ icon của trang, dùng khi trình duyệt không đọc được manifest (ví dụ VM chạy http). App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
+- **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest và icon không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền), còn icon của app (192, 512, maskable) và icon màn hình chính iPhone được nhúng sẵn vào manifest và `index.html` lúc build (data URL), nên không phải tải riêng và **không cần mở thêm gì trên Access**. Icon tab trình duyệt chuyển vào `/app-icons/`; thêm icon cỡ 192 và 512 cho shortcut tạo khi trình duyệt không đọc được manifest. App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
 
 ### Tính năng
 

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <!-- App icons live under /app-icons/: one path a sign-in proxy (Cloudflare Access) can let
-         through, because phones and Chrome fetch them without the sign-in cookie. -->
+    <!-- The manifest icons and the apple-touch-icon below are written into the build as data:
+         URLs (vite.config.ts, inlineAppIcons), so installing works behind a sign-in proxy. -->
     <link rel="icon" href="/app-icons/favicon-32x32.png" type="image/png" sizes="32x32" />
     <!-- Large icons too: when Chrome cannot use the manifest (plain http, a proxy in the way) it
          builds the shortcut from these; with only small ones it may draw a letter instead. -->
