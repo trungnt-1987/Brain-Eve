@@ -193,7 +193,7 @@ export function RunProgress({
   const fresh = done?.result === 'success' && done.target.version !== null && done.target.version !== runningVersion;
   return (
     <section className={`panel upd-run${done && done.result !== 'success' ? ' bad' : ''}`} aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>
+      <h3 id={`${id}-t`}>
         {going || !run ? (
           <LoaderCircle aria-hidden="true" className="upd-spin" />
         ) : done?.result === 'success' ? (
@@ -202,7 +202,7 @@ export function RunProgress({
           <CircleAlert aria-hidden="true" />
         )}
         {title}
-      </h2>
+      </h3>
       <p role="status" aria-live="polite">
         {offline
           ? t('update.run.offline')
@@ -280,10 +280,10 @@ export function RollbackPanel({ apply, following, onAsked }: { apply: ApplyInfo;
     : t('update.rollback.keeps');
   return (
     <section className="panel upd-rollback" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>
+      <h3 id={`${id}-t`}>
         <RotateCcw aria-hidden="true" />
         {t('update.rollback.title')}
-      </h2>
+      </h3>
       <p>
         {t('update.rollback.lead', {
           to: v(offer.target),
@@ -334,10 +334,10 @@ export function UpdateHistory({ history }: { history: HistoryEntry[] }) {
   const reason = useReason();
   return (
     <section className="panel upd-history" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>
+      <h3 id={`${id}-t`}>
         <History aria-hidden="true" />
         {t('update.history.title')}
-      </h2>
+      </h3>
       {history.length === 0 ? (
         <p className="muted">{t('update.history.none')}</p>
       ) : (

@@ -96,9 +96,9 @@ export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Pro
               <div className="md-connect-head">
                 <ProviderLogo id={card.id} />
                 <div>
-                  <h3>
+                  <h4>
                     {card.label} <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
-                  </h3>
+                  </h4>
                   <p className="muted small md-connect-status">
                     <Circle aria-hidden="true" />
                     {t('models.connect.status')}

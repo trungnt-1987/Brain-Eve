@@ -19,6 +19,7 @@ import { DeviceList } from './DeviceList';
 import { PasswordForm } from './PasswordForm';
 import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './ProfileEditor';
 import { SecurityLog } from './SecurityLog';
+import { PageIntro } from '../../ui/PageIntro';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
@@ -111,7 +112,7 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
 
   return (
     <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>{t('account.lockTitle')}</h2>
+      <h3 id={`${id}-t`}>{t('account.lockTitle')}</h3>
       <p className="muted">{t('account.lockLead')}</p>
       <div className={on ? 'acct-lock-row' : 'acct-lock-row off'}>
         <span className="acct-lock-label" id={`${id}-l`}>
@@ -209,12 +210,12 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
 
   return (
     <section className="panel acct-sec" aria-labelledby="acct-pin">
-      <h2 id="acct-pin">{t('account.pinTitle')}</h2>
+      <h3 id="acct-pin">{t('account.pinTitle')}</h3>
       <p className="acct-state">
         <KeyRound aria-hidden="true" />
         {session.pin_set ? t('account.pinOn') : t('account.pinOff')}
       </p>
-      <p className="muted">{t('account.pinLead', { count: session.quick_unlock_days })}</p>
+      <PageIntro text={t('account.pinLead')} more={t('account.pinLeadMore', { count: session.quick_unlock_days })} />
       {session.quick_unlock_days === 0 && <p className="muted">{t('account.pinServerOff')}</p>}
       {mode === 'idle' ? (
         <div className="acct-actions">

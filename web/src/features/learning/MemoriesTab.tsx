@@ -3,7 +3,7 @@
 // "Eve đã nhớ" (round 11, H2/H3): what Eve learned, grouped by kind, with a search box. A card
 // opens a drawer on the right to correct the text (saved as you type, like notes), undo the
 // learning or delete it; a delete waits 8 seconds behind "Hoàn tác" before it is sent.
-import { Search, X } from 'lucide-react';
+import { Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -12,6 +12,7 @@ import { ApiError } from '../../api';
 import { deleteMemory, editMemory, undoMemory, type LearnedMemory } from '../../learningApi';
 import { fold } from '../../notes/search';
 import { formatDate } from '../../ui/datetime';
+import { EmptyState } from '../../ui/EmptyState';
 import type { Undo } from '../tasks/UndoToasts';
 
 /** The kinds the server learns (eve/learning/extract.py), in the order the page shows them. */
@@ -314,7 +315,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
             {note}
           </p>
         )}
-        {memories.length === 0 && <p className="lrn-empty">{t('learn.memories.empty')}</p>}
+        {memories.length === 0 && <EmptyState icon={Sparkles} title={t('learn.memories.empty')} />}
         {memories.length > 0 && groups.length === 0 && <p className="lrn-empty">{t('learn.memories.noMatch')}</p>}
         {groups.map((group) => (
           <section key={group.id} className="lrn-group" aria-labelledby={`lrn-g-${group.id}`}>

@@ -57,7 +57,7 @@ async function fillLogin(code = '123456') {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Tên đăng nhập'), 'trung');
   await user.type(screen.getByLabelText('Mật khẩu'), 'correct horse battery');
-  await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), code);
+  await user.type(screen.getByLabelText('Mã xác thực (6 số)'), code);
   return user;
 }
 
@@ -104,7 +104,7 @@ describe('App', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(401, {}));
     render(<App />);
     await fillLogin('12ab3');
-    expect(screen.getByLabelText('Mã xác thực 2 lớp (6 số)')).toHaveValue('123');
+    expect(screen.getByLabelText('Mã xác thực (6 số)')).toHaveValue('123');
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled();
   });
 

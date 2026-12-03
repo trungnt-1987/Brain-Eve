@@ -60,6 +60,18 @@
 - **Ảnh Docker không còn phụ thuộc quyền tệp lúc lấy mã** (D2, M12a): kho lấy về với `umask 077` (như trên VPS) làm `nginx.conf`, tệp web và `server-entrypoint.sh` thành 600/700, nginx báo 403 hoặc container không đọc được, nên VPS phải sửa tay `COPY --chown/--chmod` sau mỗi lần lấy mã. Nay Dockerfile tự đặt quyền: `nginx.conf` 644, thư mục web 755 và tệp 644, `eve-entrypoint` 755, mã sidecar Zalo đọc được bởi user `node`; tất cả vẫn thuộc root nên container không sửa được. Bỏ được phần sửa tay trên VPS, điều kiện để trình cập nhật chạy (kho phải sạch).
 - **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest và icon không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền), còn icon của app (192, 512, maskable) và icon màn hình chính iPhone được nhúng sẵn vào manifest và `index.html` lúc build (data URL), nên không phải tải riêng và **không cần mở thêm gì trên Access**. Icon tab trình duyệt chuyển vào `/app-icons/`; thêm icon cỡ 192 và 512 cho shortcut tạo khi trình duyệt không đọc được manifest. App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
 
+### Giao diện Đợt 3 (D1, M12a; anh duyệt 30/11 theo đề xuất rà soát M9.2)
+
+- **Một kiểu thẻ chuyển cho mọi màn (F1):** Dự án, Công cụ, Kênh nhắn tin, Models, Nhiệm vụ và Tự học cùng dùng thẻ gạch chân; bỏ kiểu khung viền và nút viền. Bỏ luôn quy tắc `.seg` của Dự án vốn đè lên hàng chọn tự động khoá trong Cài đặt.
+- **Màn trống có hướng dẫn (F3):** Dự án, Kết nối MCP, Webhook, Tự học, Plugin và Thùng rác bộ não hiện khung giữa trang có biểu tượng, một câu và nút làm ngay ("Tạo dự án đầu tiên", "Mở Thư viện MCP", "Tạo webhook đầu tiên").
+- **Bớt nhãn kỹ thuật (F4):** "Mã bot (token)" thay "Bot token", "Gửi tin thử" thay "Gửi test"; Webhook ghi "Chữ ký Eve"/"Chữ ký GitHub", chi tiết HMAC vào mục "Chi tiết kỹ thuật" thu gọn; Nhật ký bảo mật gọi tên tiếng Việt cho mọi loại sự kiện và các khoá chi tiết hay gặp.
+- **Thuật ngữ thống nhất (F5):** "mã TOTP", "mã xác thực 2 lớp" đều thành "mã xác thực"; bộ não mặc định của bản cài mới tên "Bộ não chính" (bộ não đã có giữ tên cũ, anh đổi tên được ở Cài đặt › Bộ não).
+- **Form tạo webhook rõ ràng (F7):** danh sách ở trên, nút "Tạo webhook" mở form dọc có nhãn và một dòng giải thích cho "Cách xác thực" và "Gửi tới".
+- **Đoạn giới thiệu ngắn (F9):** Kênh nhắn tin, Kết nối MCP, Bộ não, PIN và Nhật ký bảo mật còn một câu, phần còn lại trong "Tìm hiểu thêm".
+- **Loại thông báo lạ hiện "Khác" (F12)**, không bao giờ lộ mã nội bộ.
+- **Cấp tiêu đề trong Cài đặt:** thẻ bên trong mỗi mục là tiêu đề cấp 3 dưới tiêu đề mục, đúng thứ tự cho trình đọc màn hình.
+- Kênh Telegram/Zalo Bot khi máy chủ tắt tự lấy tin (`EVE_CHANNEL_POLLING=false`) nay nói đúng lý do, không còn câu "Telegram không cần" mâu thuẫn.
+
 ### Phụ thuộc (D13, M12a, anh chọn 03/12)
 
 - **Gộp 15 PR Dependabot** (#25–#31, #65, #67, #76–#81), đã chạy lại test máy chủ, web, e2e và sidecar Zalo:

@@ -7,11 +7,14 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
-    help: 'Eve chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
+    help: 'Eve chỉ trả lời tài khoản đã ghép với mỗi kênh.',
+    helpMore: 'Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
     loadFailed: 'Không tải được danh sách kênh.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     noPublicUrl:
       'Kênh này cần địa chỉ Internet công khai để nhận tin: làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL trên máy chủ. Telegram và Zalo Bot không cần, Eve tự lấy tin.',
+    noPolling:
+      'Máy chủ đang tắt chế độ tự lấy tin (EVE_CHANNEL_POLLING=false) nên kênh này chưa nhận được tin. Bật lại chế độ đó, hoặc làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL.',
     status: {
       unavailable: 'chưa triển khai',
       setup: 'chưa cấu hình',
@@ -45,7 +48,8 @@ const vi = {
     saveOn: 'Lưu thay đổi',
     saveOff: 'Lưu và bật kênh',
     totpSave: 'Lưu thông tin kết nối {{channel}}',
-    test: 'Gửi test',
+    test: 'Gửi tin thử',
+    fields: { bot_token: 'Mã bot (token)' },
     testNeedRun: 'Bật kênh và ghép tài khoản chủ rồi mới gửi tin thử được.',
     testSent: 'Đã gửi tin thử tới {{owner}}. Anh mở ứng dụng chat để xem.',
     switchOf: 'Bật hoặc tắt kênh {{label}}',
@@ -98,12 +102,12 @@ const vi = {
     guides: {
       telegram: [
         'Trên Telegram, chat với @BotFather > /newbot > đặt tên > nhận token. Nên chọn /setjoingroups > Disable.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
+        'Dán token vào ô Mã bot (token), bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
         'Bấm Lấy mã ghép và gửi đúng dòng /pair cho bot trong 10 phút.',
       ],
       zalo_bot: [
         'Trong ứng dụng Zalo, tìm Zalo Bot Manager > tạo bot > nhận Bot Token.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
+        'Dán token vào ô Mã bot (token), bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
         'Bấm Lấy mã ghép và gửi /pair <mã> cho bot.',
       ],
       zalo_oa: [
@@ -155,11 +159,14 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
-    help: 'Eve answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
+    help: 'Eve answers only the account paired with each channel.',
+    helpMore: 'Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
     loadFailed: 'Could not load channels.',
     failed: 'That did not work. Please try again later.',
     noPublicUrl:
       'This channel needs a public Internet address to receive messages: set up Cloudflare Tunnel, then set EVE_PUBLIC_URL on the server. Telegram and Zalo Bot do not need it; Eve fetches their messages itself.',
+    noPolling:
+      'The server has fetching turned off (EVE_CHANNEL_POLLING=false), so this channel gets no messages yet. Turn fetching back on, or set up Cloudflare Tunnel and set EVE_PUBLIC_URL.',
     status: {
       unavailable: 'not deployed',
       setup: 'not set up',
@@ -193,7 +200,8 @@ const en = {
     saveOn: 'Save changes',
     saveOff: 'Save and turn on',
     totpSave: 'Save the connection details of {{channel}}',
-    test: 'Send test',
+    test: 'Send a test message',
+    fields: { bot_token: 'Bot token' },
     testNeedRun: 'Turn the channel on and pair the owner account before sending a test.',
     testSent: 'Test message sent to {{owner}}. Open the chat app to see it.',
     switchOf: 'Turn {{label}} on or off',

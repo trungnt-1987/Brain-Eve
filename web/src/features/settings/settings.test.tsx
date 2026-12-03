@@ -132,7 +132,7 @@ describe('Đổi mật khẩu', () => {
     await user.type(screen.getByLabelText('Mật khẩu hiện tại'), 'old password here');
     await user.type(screen.getByLabelText('Mật khẩu mới'), next);
     await user.type(screen.getByLabelText('Nhập lại mật khẩu mới'), again);
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '12a3456');
+    await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '12a3456');
   }
 
   it('changes it with the old password and a fresh code, then uses the new CSRF token', async () => {
@@ -186,8 +186,8 @@ describe('Đổi mật khẩu', () => {
     await fill(user, 'matkhau12345678');
     await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('quá phổ biến');
-    expect(screen.getByLabelText('Mã xác thực 2 lớp (6 số)')).toHaveValue('');
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '654321');
+    expect(screen.getByLabelText('Mã xác thực (6 số)')).toHaveValue('');
+    await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '654321');
     await user.click(dialog().getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(await screen.findByText('Mật khẩu hiện tại hoặc mã xác thực không đúng.')).toBeInTheDocument();
   });
@@ -248,7 +248,7 @@ describe('Thiết bị đang đăng nhập', () => {
 
     await user.click(screen.getByRole('button', { name: 'Đăng xuất Samsung Internet trên Android' }));
     const box = within(phone).getByRole('form', { name: /Đăng xuất Samsung Internet trên Android\?/ });
-    const code = within(box).getByLabelText('Mã xác thực 2 lớp (6 số)');
+    const code = within(box).getByLabelText('Mã xác thực (6 số)');
     expect(code).toHaveFocus();
     expect(within(box).getByRole('button', { name: 'Đăng xuất' })).toBeDisabled();
     expect(calls('POST', '/api/auth/sessions/')).toHaveLength(0);
@@ -278,7 +278,7 @@ describe('Thiết bị đang đăng nhập', () => {
     expect(screen.queryByRole('form')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
     expect(screen.getByText(/Có thiết bị đăng nhập sau máy anh đang dùng/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '123456{Enter}');
+    await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '123456{Enter}');
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 1 thiết bị.');
     const [, init] = calls('POST', '/api/auth/sessions/end-others')[0] ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({ totp: '123456' });
@@ -295,7 +295,7 @@ describe('Thiết bị đang đăng nhập', () => {
     expect(within(laptop).getByText(/^Đăng nhập 20\/11\/2026/)).toBeInTheDocument();
     await user.click(within(laptop).getByRole('button', { name: 'Đăng xuất Edge trên Windows' }));
     const box = within(laptop).getByRole('form', { name: 'Đăng xuất Edge trên Windows?' });
-    expect(within(box).queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
+    expect(within(box).queryByLabelText('Mã xác thực (6 số)')).toBeNull();
     const yes = within(box).getByRole('button', { name: 'Đăng xuất' });
     // The question takes the focus, not the sign-out button: a second Enter does nothing.
     expect(within(box).getByText('Đăng xuất Edge trên Windows?')).toHaveFocus();
@@ -307,7 +307,7 @@ describe('Thiết bị đang đăng nhập', () => {
     expect(JSON.parse(String(init?.body))).toEqual({});
 
     await user.click(await screen.findByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
-    expect(screen.queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
+    expect(screen.queryByLabelText('Mã xác thực (6 số)')).toBeNull();
     await user.click(within(screen.getByRole('form')).getByRole('button', { name: 'Đăng xuất' }));
     await waitFor(() => expect(calls('POST', '/api/auth/sessions/end-others')).toHaveLength(1));
     const [, others] = calls('POST', '/api/auth/sessions/end-others')[0] ?? [];
@@ -325,7 +325,7 @@ describe('Thiết bị đang đăng nhập', () => {
     await user.click(within(screen.getByRole('form')).getByRole('button', { name: 'Đăng xuất' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Vừa có thiết bị đăng nhập sau máy này');
     expect(await screen.findByText('Samsung Internet trên Android')).toBeInTheDocument();
-    const code = screen.getByLabelText('Mã xác thực 2 lớp (6 số)');
+    const code = screen.getByLabelText('Mã xác thực (6 số)');
     await user.type(code, '123456{Enter}');
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 2 thiết bị.');
     const [, init] = calls('POST', '/api/auth/sessions/end-others')[1] ?? [];

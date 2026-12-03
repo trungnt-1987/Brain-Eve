@@ -6,7 +6,8 @@
 // Secrets are write-only: the screen shows which keys are set, never their values (C2). Adding or
 // editing a stdio server, or widening a server's levels, needs a fresh TOTP code (C3); the server
 // enforces it with 400 totp_required and the prompt opens either way.
-import { BookOpen, ExternalLink, KeyRound, LogIn, Pencil, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
+import { BookOpen, ExternalLink, KeyRound, Library, LogIn, Pencil, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
+import { Link } from 'react-router';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { EmptyState } from '../../ui/EmptyState';
+import { PageIntro } from '../../ui/PageIntro';
 import {
   type CatalogEntry,
   connectServer,
@@ -137,7 +140,7 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   return (
     <section className="page connections-page">
       <div className="conn-head">
-        <p className="muted">{t('connections.help')}</p>
+        <PageIntro text={t('connections.help')} more={t('connections.helpMore')} />
         <button
           type="button"
           className="btn-soft"
@@ -167,7 +170,18 @@ export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
 
       {view === 'mine' && (
       <section aria-label={t('connections.mine')}>
-        {servers && servers.length === 0 && <p className="muted">{t('connections.none')}</p>}
+        {servers && servers.length === 0 && (
+          <EmptyState
+            icon={Plug}
+            title={t('connections.none')}
+            action={
+              <Link className="btn-primary" to="/connections/library">
+                <Library aria-hidden="true" />
+                {t('connections.openLibrary')}
+              </Link>
+            }
+          />
+        )}
         <ul className="conn-grid">
           {(servers ?? []).map((server) => (
             <ServerCard

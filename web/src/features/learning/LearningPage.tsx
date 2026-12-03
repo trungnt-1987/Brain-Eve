@@ -188,7 +188,7 @@ export function LearningPage() {
         {t('nav.learning')}
       </h2>
       <Summary status={status} kept={memories.length} onSettings={adopt} />
-      <div className="tk-tabs" role="tablist" aria-label={t('learn.tabs.label')}>
+      <div className="tabs" role="tablist" aria-label={t('learn.tabs.label')}>
         {TABS.map((name) => (
           <button
             key={name}

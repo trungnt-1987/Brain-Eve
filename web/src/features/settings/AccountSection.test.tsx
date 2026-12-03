@@ -149,7 +149,7 @@ describe('AccountSection', () => {
     await user.click(screen.getByRole('button', { name: 'Đặt PIN' }));
     await user.type(screen.getByLabelText('PIN mới (6 số)'), '482916');
     await user.type(screen.getByLabelText('Nhập lại PIN'), '482917');
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '123456');
+    await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '123456');
     await user.click(screen.getByRole('button', { name: 'Lưu PIN' }));
     expect(screen.getByRole('alert')).toHaveTextContent('không khớp');
     expect(fetchMock.fn.mock.calls.some(([url]) => url === '/api/auth/pin')).toBe(false);
@@ -170,7 +170,7 @@ describe('AccountSection', () => {
     await user.click(screen.getByRole('button', { name: 'Đặt PIN' }));
     await user.type(screen.getByLabelText('PIN mới (6 số)'), '123456');
     await user.type(screen.getByLabelText('Nhập lại PIN'), '123456');
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '123456');
+    await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '123456');
     await user.click(screen.getByRole('button', { name: 'Lưu PIN' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('không dễ đoán');
   });
@@ -181,6 +181,6 @@ describe('AccountSection', () => {
     expect(screen.getByText('Đã đặt PIN.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tắt PIN' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Đã tắt PIN.');
-    expect(screen.queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
+    expect(screen.queryByLabelText('Mã xác thực (6 số)')).toBeNull();
   });
 });

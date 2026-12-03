@@ -121,7 +121,7 @@ describe('UpdatePage', () => {
     // The notes of every newer version, here one from each.
     expect(within(before).getAllByText('Đổi cổng')).toHaveLength(2);
     // Features come before fixes and security, whatever order the notes had.
-    const groups = within(news).getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+    const groups = within(news).getAllByRole('heading', { level: 5 }).map((h) => h.textContent);
     expect(groups.slice(0, 2)).toEqual(['Tính năng1', 'Bảo mật1']);
     expect(within(news).getByText('Trang mới ở 0.0.2')).toBeInTheDocument();
     expect(within(news).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();

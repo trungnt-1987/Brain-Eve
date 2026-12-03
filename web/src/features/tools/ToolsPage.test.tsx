@@ -151,7 +151,7 @@ describe('ToolsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Bật' }));
     const form = screen.getByRole('form', { name: 'Xác nhận' });
     expect(within(form).getByText(/chạy mã Python/)).toBeInTheDocument();
-    expect(within(form).queryByLabelText(/Mật khẩu hoặc mã PIN|Mã TOTP/)).toBeNull();
+    expect(within(form).queryByLabelText(/Mật khẩu hoặc mã PIN|Mã xác thực/)).toBeNull();
     const confirm = within(form).getByRole('button', { name: 'Bật' });
     expect(confirm).toBeDisabled();
     expect(within(form).getByText(/đánh dấu ô xác nhận/)).toBeInTheDocument();

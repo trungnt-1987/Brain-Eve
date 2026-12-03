@@ -228,7 +228,7 @@ export function BackupPage() {
       </section>
 
       <section className="panel bk-targets">
-        <h2>{t('backup.targets')}</h2>
+        <h3>{t('backup.targets')}</h3>
         <p className="muted">{t('backup.targetsHelp')}</p>
         {data.targets.length === 0 ? (
           <div className="bk-empty">
@@ -277,7 +277,7 @@ export function BackupPage() {
       </section>
 
       <section className="panel bk-archives">
-        <h2>{t('backup.archives')}</h2>
+        <h3>{t('backup.archives')}</h3>
         {/* Where the clean-up of old archives shows (M12: the owner could not find it). */}
         <p className="muted bk-keep">{t('backup.keepLine', { count: data.archives.length, keep: data.keep })}</p>
         {data.archives.length === 0 ? (

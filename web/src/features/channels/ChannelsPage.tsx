@@ -47,10 +47,13 @@ import "../mcp/connections.css";
 import "./channels.css";
 import "./i18n";
 import { formatDateTime } from "../../ui/datetime";
+import { PageIntro } from "../../ui/PageIntro";
 
 /** Keys the owner chooses (not copied from the platform), so Eve can offer a random one. */
 const GENERATED = new Set(["verify_token"]);
 const TAB_KEY = "eve.channelTab";
+/** Channels that fetch their own messages when the server allows it (can_poll on the server). */
+const POLLS = new Set(["telegram", "zalo_bot"]);
 
 
 function errorText(err: unknown, t: TFunction): string {
@@ -185,13 +188,13 @@ export function ChannelsPage() {
 
   return (
     <section className="page connections-page channels-page">
-      <p className="muted">{t("channels.help")}</p>
+      <PageIntro text={t("channels.help")} more={t("channels.helpMore")} />
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="ch-tabs" role="tablist" aria-label={t("channels.title")}>
+      <div className="tabs ch-tabs" role="tablist" aria-label={t("channels.title")}>
         {(channels ?? []).map((ch, index) => {
           const on = ch.id === current;
           return (
@@ -265,8 +268,13 @@ function ChannelPanel({
   const steps = t(`channels.guides.${ch.id}`, {
     returnObjects: true,
   }) as unknown;
-  const label = (name: string) =>
-    secrets[name]?.label ?? name.split(".").pop() ?? name;
+  // A field the web has its own words for ("Mã bot (token)", F4) uses them; the others keep
+  // the platform's own name (App Secret, Verify token...) as the server gives it.
+  const label = (name: string) => {
+    const short = name.split(".").pop() ?? name;
+    const own = secrets[name]?.label ?? short;
+    return t(`channels.fields.${short}`, { defaultValue: own });
+  };
   const typed = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v.trim()),
   );
@@ -478,9 +486,12 @@ function ChannelPanel({
       {ch.id === "zalo_personal" && (
         <p className="conn-warn">{t("channels.zalo.warn")}</p>
       )}
-      {/* Telegram and Zalo Bot poll without a public address; the others need one. */}
+      {/* Telegram and Zalo Bot poll without a public address unless the server turned polling
+          off (EVE_CHANNEL_POLLING=false); say which one it is instead of "they do not need it". */}
       {ch.available && !ch.polling && !ch.webhook_url && !internal && (
-        <p className="conn-warn">{t("channels.noPublicUrl")}</p>
+        <p className="conn-warn">
+          {t(POLLS.has(ch.id) ? "channels.noPolling" : "channels.noPublicUrl")}
+        </p>
       )}
 
       {mode === "risk" && (

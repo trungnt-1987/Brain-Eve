@@ -256,7 +256,8 @@
 .pw-dialog { width: min(460px, 100%); }
 .pw-body { display: grid; gap: 12px; padding: 12px 16px 16px; }
 .pw-body .acct-form { max-width: none; }
-.acct-sec h2 { margin: 0; font-size: 1.05rem; }
+/* Cards inside a Settings section are h3 under the section's h2 (D1, M12a). */
+.acct-sec h2, .acct-sec h3 { margin: 0; font-size: 1.05rem; }
 .acct-sec .muted { margin: 0; }
 .acct-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
 .acct-state svg { width: 18px; height: 18px; color: var(--brand); }

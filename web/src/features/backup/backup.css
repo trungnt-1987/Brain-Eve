@@ -2,7 +2,7 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* ---- Backup screen (M11, EVE-106) ------------------------------------------------------------ */
 .backup-page { display: grid; gap: 16px; }
-.backup-page h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.backup-page h3 { margin: 0 0 4px; font-size: 1.05rem; }
 .bk-help { margin: 0; max-width: 90ch; }
 
 /* Three tiles: last backup, next run, last restore test. */

@@ -4,15 +4,10 @@
 .channels-page { display: grid; gap: 12px; }
 
 /* Tab bar: scrolls sideways on a phone instead of wrapping. */
-.ch-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.ch-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 7px 12px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
 .ch-tab svg.ch-logo { width: 18px; height: 18px; }
 /* Zalo's mark is a wide wordmark in a bubble: drawn larger so it reads at tab size. */
 svg.ch-logo.ch-logo-zalo, .ch-tab svg.ch-logo.ch-logo-zalo { width: 26px; height: 26px; margin: -4px -2px; }
-.ch-tab:hover { background: var(--surface-2); }
-.ch-tab[aria-selected='true'] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-strong); }
-.ch-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }

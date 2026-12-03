@@ -174,7 +174,7 @@ export function DeviceList() {
 
   return (
     <section className="panel acct-sec dev-sec" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>{t('settings.devices.title')}</h2>
+      <h3 id={`${id}-t`}>{t('settings.devices.title')}</h3>
       <p className="muted">{t('settings.devices.lead')}</p>
       {limit !== null && <p className="muted">{t('settings.devices.limit', { count: limit })}</p>}
       {devices === null && !failed && (

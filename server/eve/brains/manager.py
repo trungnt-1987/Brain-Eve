@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.brains")
 
-DEFAULT_LABEL = "Brain chính"
+DEFAULT_LABEL = "Bộ não chính"  # F5 (M9.2 review, M12a): one word for one thing
 
 #: ASGI scope keys set by the middleware.
 SCOPE_BRAIN = "eve_brain"

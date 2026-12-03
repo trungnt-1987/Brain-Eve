@@ -296,10 +296,10 @@ describe('ProjectPage', () => {
       `POST /api/projects/${PID}/trash`,
       jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
     );
-    await user.type(screen.getByLabelText('Mã TOTP 6 số trong ứng dụng xác thực'), '12a3456');
+    await user.type(screen.getByLabelText('Mã xác thực 6 số trong ứng dụng xác thực'), '12a3456');
     expect(confirm).toBeEnabled();
     await user.click(confirm);
-    expect(await screen.findByText(/Mã TOTP không đúng/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mã xác thực không đúng/)).toBeInTheDocument();
     const trash = firstCall('POST', `/api/projects/${PID}/trash`);
     expect(body(trash.i)).toEqual({ code: '123456' });
   });

@@ -137,7 +137,7 @@ describe('BackupPage', () => {
     expect(calls('POST /api/backup/archives/eve-backup-20261126T023100Z.tar.gz/download')).toHaveLength(0);
     const form = screen.getByRole('form', { name: 'Xác nhận' });
     expect(within(form).getByText(/chưa mã hoá/)).toBeInTheDocument();
-    expect(within(form).queryByLabelText(/Mã TOTP/)).toBeNull();
+    expect(within(form).queryByLabelText(/Mã xác thực/)).toBeNull();
     await act(async () => {
       await user.click(within(form).getByRole('button', { name: 'Tải về' }));
     });

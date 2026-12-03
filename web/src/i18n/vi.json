@@ -7,7 +7,7 @@
     "title": "Đăng nhập",
     "username": "Tên đăng nhập",
     "password": "Mật khẩu",
-    "totp": "Mã xác thực 2 lớp (6 số)",
+    "totp": "Mã xác thực (6 số)",
     "submit": "Đăng nhập",
     "submitting": "Đang đăng nhập…",
     "error": {
@@ -32,7 +32,8 @@
     },
     "loading": "Đang tải…",
     "language": "Ngôn ngữ",
-    "cancel": "Huỷ"
+    "cancel": "Huỷ",
+    "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
     "title": "Trò chuyện cùng Eve",
@@ -714,7 +715,7 @@
     "pinTitle": "PIN mở khoá nhanh",
     "pinOn": "Đã đặt PIN.",
     "pinOff": "Chưa đặt PIN.",
-    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị. PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực 2 lớp mới; tắt PIN thì không cần.",
+    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị, để mở nhanh phiên đã khoá.",
     "pinServerOff": "Máy chủ đang tắt mở khoá bằng PIN (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
     "setPin": "Đặt PIN",
     "changePin": "Đổi PIN",
@@ -723,7 +724,7 @@
     "cancel": "Huỷ",
     "newPin": "PIN mới (6 số)",
     "confirmPin": "Nhập lại PIN",
-    "totp": "Mã xác thực 2 lớp (6 số)",
+    "totp": "Mã xác thực (6 số)",
     "pinSaved": "Đã lưu PIN.",
     "pinRemoved": "Đã tắt PIN.",
     "error": {
@@ -736,7 +737,8 @@
     },
     "lockOn": "Đang bật",
     "lockOff": "Đang tắt",
-    "lockOffSaved": "Đã tắt tự động khoá."
+    "lockOffSaved": "Đã tắt tự động khoá.",
+    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới; tắt PIN thì không cần."
   },
   "lock": {
     "title": "Eve đang khoá",
@@ -758,20 +760,21 @@
     }
   },
   "totp": {
-    "title": "Xác nhận bằng mã TOTP",
-    "label": "Mã TOTP (6 số trong ứng dụng xác thực)",
+    "title": "Xác nhận bằng mã xác thực",
+    "label": "Mã xác thực (6 số trong ứng dụng xác thực)",
     "cancel": "Huỷ",
-    "wrong": "Mã TOTP không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
+    "wrong": "Mã xác thực không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
     "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút.",
     "confirmTitle": "Xác nhận",
     "secretLabel": "Mật khẩu hoặc mã PIN",
     "wrongSecret": "Mật khẩu hoặc PIN không đúng."
   },
   "connections": {
-    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ Thư viện MCP, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
+    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "mine": "Đang kết nối",
     "none": "Chưa có kết nối nào. Anh chọn một máy chủ ở tab Thư viện MCP.",
+    "openLibrary": "Mở Thư viện MCP",
     "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; anh chỉ cần dán token hoặc đăng nhập.",
     "loadFailed": "Không tải được danh sách kết nối.",
@@ -905,13 +908,14 @@
     "rekeyTitle": "Đăng nhập lại {{name}}",
     "rekeyHelp": "Nhập token key mới. Ô để trống giữ nguyên giá trị cũ.",
     "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",
-    "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại."
+    "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại.",
+    "helpMore": "Thêm từ Thư viện MCP, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại."
   },
   "brains": {
     "loadFailed": "Không tải được danh sách bộ não.",
     "retry": "Thử lại",
     "listTitle": "Các bộ não",
-    "lead": "Mỗi bộ não có ghi chú, hội thoại, dự án, công việc, kênh nhắn tin và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau. Tài khoản, PIN, Models và cài đặt hiển thị dùng chung.",
+    "lead": "Mỗi bộ não có dữ liệu và khoá mã hoá riêng; các bộ não không thấy dữ liệu của nhau.",
     "current": "Đang mở",
     "isDefault": "Mặc định",
     "paused": "Tạm dừng",
@@ -960,7 +964,7 @@
       "knowledgeHelp": "Ghi chú (Markdown, ảnh, tài liệu), Eve đã học và Dự án. Mở được bằng Obsidian hay trình giải nén bất kỳ. Không có cơ sở dữ liệu, không có secret.",
       "full": "Toàn bộ (.eve-brain, mã hoá)",
       "fullHelp": "Thêm hội thoại, công việc, nhắc hẹn, cài đặt. Luôn mã hoá bằng mật khẩu anh đặt; chỉ Eve mở lại được. Không có secret, token bot hay giá trị bí mật của MCP.",
-      "fullTitle": "Xuất toàn bộ cần mật khẩu tệp và mã TOTP",
+      "fullTitle": "Xuất toàn bộ cần mật khẩu tệp và mã xác thực",
       "fullWarn": "Quên mật khẩu này thì không ai mở lại được tệp, kể cả Eve. Eve không lưu mật khẩu.",
       "password": "Mật khẩu tệp",
       "again": "Nhập lại mật khẩu",
@@ -1031,7 +1035,7 @@
     },
     "trash": {
       "title": "Thùng rác",
-      "lead": "Bộ não đã xoá nằm ở đây {{days}} ngày rồi tự xoá vĩnh viễn. Khôi phục không cần mã TOTP; bộ não trở lại ở trạng thái tạm dừng.",
+      "lead": "Bộ não đã xoá nằm ở đây {{days}} ngày rồi tự xoá vĩnh viễn. Khôi phục không cần mã xác thực; bộ não trở lại ở trạng thái tạm dừng.",
       "empty": "Thùng rác trống.",
       "loadFailed": "Chưa tải được Thùng rác: {{error}}",
       "when": "Xoá ngày {{deleted}}, xoá vĩnh viễn ngày {{purge}}.",
@@ -1054,8 +1058,8 @@
       "validation_error": "Tên có 1 đến {{chars}} ký tự, không có ký tự điều khiển.",
       "brain_not_found": "Không còn bộ não này. Tải lại trang.",
       "brain_is_default": "Không xoá được bộ não mặc định. Đặt bộ não khác làm mặc định trước.",
-      "totp_required": "Cần mã TOTP.",
-      "wrong_code": "Mã TOTP sai hoặc đã dùng. Đợi mã mới rồi thử lại.",
+      "totp_required": "Cần mã xác thực.",
+      "wrong_code": "Mã xác thực sai hoặc đã dùng. Đợi mã mới rồi thử lại.",
       "rate_limited": "Thử sai quá nhiều lần. Đợi một lát rồi thử lại.",
       "weak_password": "Mật khẩu tệp cần ít nhất {{min}} ký tự.",
       "wrong_password": "Sai mật khẩu tệp, hoặc tệp đã hỏng.",
@@ -1071,7 +1075,8 @@
       "folder_taken": "Thư mục này (hoặc thư mục bên trong, bên ngoài nó) đã là ghi chú của bộ não khác.",
       "not_found": "Không tìm thấy. Tải lại trang.",
       "generic": "Chưa lưu được. Thử lại sau."
-    }
+    },
+    "leadMore": "Ghi chú, hội thoại, dự án, công việc và kênh nhắn tin thuộc riêng từng bộ não. Tài khoản, PIN, Models và cài đặt hiển thị dùng chung."
   },
   "sb": {
     "title": "Second Brain",

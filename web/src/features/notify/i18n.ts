@@ -14,6 +14,7 @@ const vi = {
       system: 'Hệ thống',
       learning: 'Tự học',
       learning_digest: 'Tóm tắt Tự học',
+      other: 'Khác',
     },
     hints: {
       reminder: 'Lời nhắc của thẻ Nhiệm vụ và nhắc hẹn định kỳ.',
@@ -129,6 +130,7 @@ const en: typeof vi = {
       system: 'System',
       learning: 'Learning',
       learning_digest: 'Learning digest',
+      other: 'Other',
     },
     hints: {
       reminder: 'Task card reminders and recurring reminders.',

@@ -3,7 +3,7 @@
 """Prepare a throw-away Eve data folder for the Playwright E2E run (EVE-054).
 
 Creates the master key, migrates the core database (ADR 0012: the account is shared by every
-Brain; the server makes "Brain chính" on first start) and enrols a test owner. The TOTP secret
+Brain; the server makes "Bộ não chính" on first start) and enrols a test owner. The TOTP secret
 is written to ``<data_dir>/e2e-owner.json`` (mode 600) so the browser test can compute
 codes. Never point this at a real data folder: it refuses when the folder already holds
 a database.

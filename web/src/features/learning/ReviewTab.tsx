@@ -3,7 +3,7 @@
 // "Chờ anh duyệt" (round 11, H4/H5): one card per proposal with why, what changes (coloured
 // diff and the full text before/after) and the test result. Chạy thử, then Duyệt (only once
 // the test passed) in an Eve One confirm dialog, or Từ chối; an applied one can be undone.
-import { FileText } from 'lucide-react';
+import { CheckCheck, FileText } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,6 +15,7 @@ import {
   type ProposalAction,
 } from '../../learningApi';
 import { formatDateTime } from '../../ui/datetime';
+import { EmptyState } from '../../ui/EmptyState';
 import { useDialogKeys } from './dialog';
 import { countChanges, parseDiff, type DiffLine } from './diff';
 
@@ -383,7 +384,7 @@ export function ReviewTab({ proposals, focus, onChange }: Props) {
       {pending.length > 0 ? (
         <ul className="lrn-list">{pending.map(card)}</ul>
       ) : (
-        <p className="lrn-empty">{t('learn.review.empty')}</p>
+        <EmptyState icon={CheckCheck} title={t('learn.review.empty')} />
       )}
       {done.length > 0 && (
         <details className="lrn-done" open={focusDone || undefined}>
