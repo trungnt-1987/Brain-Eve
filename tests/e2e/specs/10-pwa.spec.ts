@@ -16,7 +16,7 @@ test('install: the manifest names Eve, its icons load and the build id is publis
     start_url: string;
     icons: { src: string; sizes: string; purpose: string }[];
   };
-  expect([body.name, body.display, body.start_url]).toEqual(['Eve', 'standalone', '/']);
+  expect([body.name, body.display, body.start_url]).toEqual(['Eve Brain', 'standalone', '/']);
   expect(body.icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual([
     '192x192 any',
     '512x512 any',

@@ -94,9 +94,9 @@ CARDS: tuple[CardSpec, ...] = (
         PLAN,
         272_000,
         default_model="gpt-5.5",
+        # Shown only when OpenAI's live list cannot be read (D2-39: the list is live now).
         models=("gpt-5.4", "gpt-5.5-codex", "gpt-5.5"),
         supports_tools=False,
-        live_list=False,
         oauth=True,
     ),
     CardSpec("anthropic", "Anthropic API", API, 1_000_000),

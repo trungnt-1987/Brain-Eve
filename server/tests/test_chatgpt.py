@@ -14,6 +14,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.core.errors import EveError
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderError, ProviderRequest, Role
 from eve.providers.chatgpt import ChatGPTProvider, build_body
@@ -315,6 +316,52 @@ def test_an_answer_streams_its_text_and_usage_with_the_account_headers() -> None
     assert sent.headers["originator"] == "codex_cli_rs"
 
 
+def test_the_model_list_is_live_from_the_account(  # M12 D2-39
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"slug": "gpt-5.6", "description": "Newest  model"},
+                    {"slug": "gpt-5.6-pro"},
+                    {"slug": "gpt-5.5"},
+                    {"slug": "gpt-5.5"},
+                    {"slug": "bad id <script>"},
+                    "gpt-5.5-codex",
+                    7,
+                ]
+            },
+        )
+
+    listed = asyncio.run(provider(handle).list_models())
+    assert listed == [
+        {"id": "gpt-5.6", "description": "Newest model"},
+        {"id": "gpt-5.5", "description": ""},
+        {"id": "gpt-5.5-codex", "description": ""},
+    ]
+    sent = seen[0]
+    assert str(sent.url) == "https://chatgpt.com/backend-api/codex/models"
+    assert sent.headers["chatgpt-account-id"] == "acc-123"
+
+
+def test_an_empty_or_refused_model_list_fails() -> None:
+    def empty(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"models": []})
+
+    with pytest.raises(ValueError, match="no models"):
+        asyncio.run(provider(empty).list_models())
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"detail": "no"})
+
+    with pytest.raises(ProviderError):
+        asyncio.run(provider(refused).list_models())
+
+
 def test_a_401_refreshes_once_then_answers() -> None:
     calls: list[str] = []
 
@@ -533,3 +580,153 @@ def test_the_page_signs_in_saves_an_account_and_never_shows_a_token(
         ).status_code
         != 200
     )
+
+
+# -- the browser sign-in (M12 D2-39) --------------------------------------------------------------
+
+
+class Browser:
+    """auth.openai.com's token endpoint for the browser sign-in."""
+
+    def __init__(self, status: int = 200) -> None:
+        self.status = status
+        self.forms: list[str] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == TOKEN_URL
+        self.forms.append(request.content.decode())
+        if self.status != 200:
+            return httpx.Response(self.status, json={"error": "invalid_grant"})
+        return httpx.Response(200, json=token_answer(2))
+
+
+def _state_of(link: str) -> str:
+    from urllib.parse import parse_qs, urlparse
+
+    query = parse_qs(urlparse(link).query)
+    assert link.startswith("https://auth.openai.com/oauth/authorize?")
+    assert query["redirect_uri"] == ["http://localhost:1455/auth/callback"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["client_id"][0].startswith("app_")
+    return query["state"][0]
+
+
+def test_the_browser_sign_in_takes_the_pasted_address_once() -> None:
+    openai = Browser()
+    signin = ChatGPTSignIn(transport=httpx.MockTransport(openai.handle), wall=lambda: NOW)
+    started = signin.start_browser(account=None, label="")
+    assert (started.state, started.way, started.user_code) == ("waiting", "browser", "")
+    state = _state_of(started.link)
+    # The device poll never runs on a browser sign-in.
+    assert asyncio.run(signin.poll(started.run)) is None
+    back = f"http://localhost:1455/auth/callback?code=ac_good-code.1&state={state}"
+    result = asyncio.run(signin.finish_browser(started.run, back))
+    assert result.tokens.refresh == "refresh-2"
+    form = openai.forms[0]
+    assert "grant_type=authorization_code" in form
+    assert "code=ac_good-code.1" in form
+    assert "code_verifier=" in form
+    assert "redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback" in form
+    signin.finish(started.run, "main")
+    assert signin.state(started.run).state == "done"
+    # Used once: the same address again is refused.
+    with pytest.raises(ChatGPTSignInError):
+        asyncio.run(signin.finish_browser(started.run, back))
+
+
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        "http://localhost:1455/auth/callback?code=ac_good-code&state=wrong-state",
+        "http://localhost:1455/auth/callback?error=access_denied&state=wrong-state",
+        "http://localhost:1455/auth/callback?state=STATE",
+        "a code with spaces",
+        "short",
+        "javascript:alert(1)",
+    ],
+)
+def test_a_wrong_paste_is_refused_and_the_sign_in_keeps_waiting(pasted: str) -> None:
+    openai = Browser()
+    signin = ChatGPTSignIn(transport=httpx.MockTransport(openai.handle), wall=lambda: NOW)
+    started = signin.start_browser(account=None, label="")
+    with pytest.raises(ChatGPTSignInError) as caught:
+        asyncio.run(
+            signin.finish_browser(started.run, pasted.replace("STATE", _state_of(started.link)))
+        )
+    assert caught.value.details.get("reason") == "paste"
+    assert openai.forms == []
+    assert signin.state(started.run).state == "waiting"
+
+
+def test_an_error_from_openai_or_a_refused_code_ends_the_browser_sign_in() -> None:
+    signin = ChatGPTSignIn(transport=httpx.MockTransport(Browser().handle), wall=lambda: NOW)
+    started = signin.start_browser(account=None, label="")
+    state = _state_of(started.link)
+    with pytest.raises(ChatGPTSignInError):
+        asyncio.run(
+            signin.finish_browser(
+                started.run,
+                f"http://localhost:1455/auth/callback?error=access_denied&state={state}",
+            )
+        )
+    assert signin.state(started.run).state == "ended"
+
+    refused = ChatGPTSignIn(transport=httpx.MockTransport(Browser(400).handle), wall=lambda: NOW)
+    again = refused.start_browser(account=None, label="")
+    with pytest.raises(ChatGPTSignInError):
+        asyncio.run(refused.finish_browser(again.run, "ac_bare-code-1234"))
+    assert refused.state(again.run).state == "ended"
+
+
+def test_the_page_signs_in_through_the_browser(state: AppState, api: TestClient) -> None:
+    openai = Browser()
+    state.core.models.chatgpt_signin = ChatGPTSignIn(
+        transport=httpx.MockTransport(openai.handle), wall=lambda: NOW
+    )
+    started = api.post("/api/models/chatgpt/signin/browser", json={})
+    assert started.status_code == 200, started.text
+    body = started.json()
+    assert (body["state"], body["way"], body["user_code"]) == ("waiting", "browser", "")
+    run, link = body["run"], body["link"]
+    bad = api.post(
+        "/api/models/chatgpt/signin/callback", json={"run": run, "url": "not the address"}
+    )
+    assert bad.status_code == 422
+    back = f"http://localhost:1455/auth/callback?code=ac_good-code&state={_state_of(link)}"
+    done = api.post("/api/models/chatgpt/signin/callback", json={"run": run, "url": back})
+    assert done.status_code == 200, done.text
+    assert (done.json()["state"], done.json()["account"]) == ("done", "main")
+    assert "refresh-2" not in done.text
+    saved = ChatGPTTokens.loads(state.core.secrets.get(catalog.BY_ID["chatgpt"].secret_main))
+    assert saved.refresh == "refresh-2"
+    # Not on other cards.
+    assert api.post("/api/models/claude_code/signin/browser", json={}).status_code == 404
+
+
+def test_a_failed_model_list_falls_back_to_one_answer(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As in ma_nguon-mau: the Codex model list failing is not a failed test of the sign-in;
+    # a refused sign-in still is.
+    async def no_list(self: ChatGPTProvider) -> list[dict[str, str]]:
+        raise ValueError("ChatGPT returned no models")
+
+    answered: list[str | None] = []
+
+    async def answer(self: ChatGPTProvider, request: ProviderRequest) -> Any:
+        answered.append(request.model)
+        return None
+
+    monkeypatch.setattr(ChatGPTProvider, "list_models", no_list)
+    monkeypatch.setattr(ChatGPTProvider, "complete", answer)
+    service = state.core.models
+    listed = asyncio.run(service.check("chatgpt", credential=tokens(1).dumps(), endpoint=None))
+    assert listed == []
+    assert len(answered) == 1
+
+    async def refused(self: ChatGPTProvider) -> list[dict[str, str]]:
+        raise ProviderError("refused", kind="auth")
+
+    monkeypatch.setattr(ChatGPTProvider, "list_models", refused)
+    with pytest.raises(EveError, match="refused"):
+        asyncio.run(service.check("chatgpt", credential=tokens(1).dumps(), endpoint=None))

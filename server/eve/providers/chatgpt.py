@@ -39,6 +39,12 @@ from eve.providers.failover import kind_from_status, kind_from_text, retry_after
 from eve.providers.http import make_client
 
 RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
+#: The models this ChatGPT account may use through Codex (M12 D2-39, as in ma_nguon-mau 0.692.0:
+#: only this list, never the general ChatGPT one, whose models a Codex account refuses).
+MODELS_URL = "https://chatgpt.com/backend-api/codex/models"
+#: A model id from the list: letters, digits, dot, dash, underscore (it reaches the page and
+#: the next request, so nothing else).
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 #: Sent when the conversation has no system prompt (the backend wants instructions).
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
 #: Private-use markers the backend puts around citations; never shown.
@@ -148,6 +154,49 @@ class ChatGPTProvider(Provider):
             kind=kind,
             retry_after=retry or retry_after_from(body),
         )
+
+    async def list_models(self) -> list[dict[str, str]]:
+        """The account's models, live from OpenAI: ``[{id, description}]``. "-pro" models are
+        left out, as in ma_nguon-mau (they are not offered through Codex)."""
+        tokens = await self._valid()
+        async with make_client(min(self.timeout, 20.0), self._transport) as client:
+            for attempt in range(2):
+                headers = self._headers(tokens)
+                headers["Accept"] = "application/json"
+                headers.pop("Content-Type", None)
+                response = await client.get(MODELS_URL, headers=headers)
+                if response.status_code == 401 and attempt == 0:
+                    tokens = await self._valid(force=True)
+                    continue
+                if response.status_code != 200:
+                    raise await self._failure(response)
+                break
+            data = response.json()
+        rows: object = data
+        if isinstance(data, dict):
+            rows = data.get("models") if data.get("models") is not None else data.get("data")
+        out: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, str):
+                model_id, about = row, ""
+            elif isinstance(row, dict):
+                model_id = str(
+                    row.get("slug") or row.get("id") or row.get("model") or row.get("name") or ""
+                )
+                about = str(row.get("description") or row.get("display_name") or "")
+            else:
+                continue
+            model_id = model_id.strip()
+            if not model_id or model_id.endswith("-pro") or model_id in seen:
+                continue
+            if not _MODEL_ID.fullmatch(model_id):
+                continue
+            seen.add(model_id)
+            out.append({"id": model_id, "description": " ".join(about.split())[:200]})
+        if not out:
+            raise ValueError("ChatGPT returned no models")
+        return out
 
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
         tokens = await self._valid()

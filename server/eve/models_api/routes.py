@@ -37,7 +37,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import EveError
+from eve.core.errors import EveError, NotFoundError
 from eve.providers import catalog
 from eve.providers.base import ProviderUnavailableError
 from eve.providers.chatgpt_auth import ChatGPTSignInState
@@ -180,6 +180,12 @@ class CodeIn(_In):
     run: str = Field(pattern=_RUN)
 
 
+class CallbackIn(_In):
+    #: The address the browser went to after the ChatGPT sign-in (or the bare code in it).
+    url: str = Field(min_length=1, max_length=4096)
+    run: str = Field(pattern=_RUN)
+
+
 class SignInOut(BaseModel):
     #: ``idle``, ``waiting`` (the link is open) or ``ended``.
     state: str
@@ -193,6 +199,9 @@ class SignInOut(BaseModel):
     user_code: str = ""
     #: ChatGPT only, once ``state`` is ``done``: why a sign-in ended without an account.
     reason: str = ""
+    #: ChatGPT only: ``device`` (type ``user_code`` at ``link``) or ``browser`` (sign in at
+    #: ``link``, paste back the address the browser ends on).
+    way: str = ""
 
 
 class AccountPatch(_In):
@@ -432,6 +441,32 @@ async def signin_start(
     return SignInOut(state="waiting", link=link, account=body.account, run=run)
 
 
+@router.post("/api/models/{card}/signin/browser")
+async def signin_browser(
+    card: CardId, body: SignInIn, state: StateDep, info: SessionDep
+) -> SignInOut:
+    """ChatGPT only: the link to OpenAI's sign-in page (M12 D2-39, as in ma_nguon-mau)."""
+    if not _oauth(card):
+        raise NotFoundError("this card has no browser sign-in")
+    now = await _models(state).chatgpt_browser_start(
+        card, account=body.account, label=body.label, actor=info.username
+    )
+    return _chatgpt_out(now)
+
+
+@router.post("/api/models/{card}/signin/callback")
+async def signin_callback(
+    card: CardId, body: CallbackIn, state: StateDep, info: SessionDep
+) -> SignInOut:
+    """ChatGPT only: the address the browser went to after signing in. The account is saved
+    and ``state`` is ``done``; a paste that is not that address is refused (422, reason
+    ``paste``) and the sign-in keeps waiting."""
+    if not _oauth(card):
+        raise NotFoundError("this card has no browser sign-in")
+    now = await _models(state).chatgpt_browser_finish(card, body.run, body.url, actor=info.username)
+    return _chatgpt_out(now)
+
+
 @router.post("/api/models/{card}/signin/code", status_code=201)
 async def signin_code(card: CardId, body: CodeIn, state: StateDep, info: SessionDep) -> AccountOut:
     """The code claude.ai showed: the token it gives is tested and saved for one year."""
@@ -538,6 +573,7 @@ def _chatgpt_out(now: ChatGPTSignInState, *, run: bool = True) -> SignInOut:
         run=now.run if run else "",
         user_code=now.user_code,
         reason=now.reason,
+        way=now.way,
     )
 
 

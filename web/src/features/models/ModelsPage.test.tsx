@@ -422,7 +422,9 @@ describe('ModelsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
     await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
     const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
-    expect(within(form).getByRole('note')).toHaveTextContent(/KHÔNG CHÍNH THỨC/);
+    expect(within(form).getByRole('note')).toHaveTextContent(
+      'Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
+    );
     expect(within(form).queryByLabelText('Token')).not.toBeInTheDocument();
     expect(within(form).queryByRole('radio', { name: 'Nhập token key' })).not.toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
@@ -431,6 +433,46 @@ describe('ModelsPage', () => {
     expect(open).toHaveAttribute('href', 'https://auth.openai.com/codex/device');
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
     expect(body('POST /api/models/chatgpt/signin')).toEqual({ label: '' });
+  });
+
+  it('signs in to ChatGPT in the browser: the pasted address goes to the server once', async () => {
+    const chatgpt = card({ id: 'chatgpt', label: 'ChatGPT', kind: 'plan', live_list: true, oauth: true, default_model: 'gpt-5.5' });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [CLAUDE, chatgpt, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    const link = 'https://auth.openai.com/oauth/authorize?response_type=code&state=s1';
+    api.queue('POST /api/models/chatgpt/signin/browser', jsonResponse(200, { state: 'waiting', link, account: null, available: true, run: 'run-0123456789ab', user_code: '', reason: '', way: 'browser' }));
+    api.queue('POST /api/models/chatgpt/signin/callback', jsonResponse(422, { error: { code: 'chatgpt_signin_failed', message: 'x', details: { reason: 'paste' } } }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
+    await user.click(within(form).getByRole('radio', { name: /^Qua trình duyệt/ }));
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
+    const open = await within(form).findByRole('link', { name: 'Mở trang đăng nhập' });
+    expect(open).toHaveAttribute('href', link);
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(body('POST /api/models/chatgpt/signin/browser')).toEqual({ label: '' });
+    await user.type(within(form).getByLabelText('Địa chỉ trang cuối'), 'nonsense');
+    await user.click(within(form).getByRole('button', { name: 'Hoàn tất đăng nhập' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Đây không phải địa chỉ trang cuối');
+    // A wrong paste keeps the sign-in waiting, so the owner pastes again.
+    expect(within(form).getByLabelText('Địa chỉ trang cuối')).toBeInTheDocument();
+    expect(body('POST /api/models/chatgpt/signin/callback')).toEqual({ url: 'nonsense', run: 'run-0123456789ab' });
+  });
+
+  it("never shows a browser sign-in link that is not OpenAI's page", async () => {
+    const chatgpt = card({ id: 'chatgpt', label: 'ChatGPT', kind: 'plan', live_list: true, oauth: true, default_model: 'gpt-5.5' });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [CLAUDE, chatgpt, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/chatgpt/signin/browser', jsonResponse(200, { state: 'waiting', link: 'https://evil.example/x', account: null, available: true, run: 'run-0123456789ab', way: 'browser' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
+    await user.click(within(form).getByRole('radio', { name: /^Qua trình duyệt/ }));
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('OpenAI không nhận lần đăng nhập này');
+    expect(within(form).queryByRole('link', { name: 'Mở trang đăng nhập' })).not.toBeInTheDocument();
   });
 
   it('switches the background model to a fixed card', async () => {
