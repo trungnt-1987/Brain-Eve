@@ -1137,3 +1137,26 @@ def test_the_chat_page_waits_little_for_a_slow_model_list(
     assert len(calls) == 1
     asyncio.run(models.warm("openai"))  # API-key cards are never read here
     assert len(calls) == 1
+
+
+def test_follow_the_order_runs_the_chatgpt_account_default(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M12 (Trung 03/12): with nothing picked ("Theo thứ tự Models") the ChatGPT card ran the
+    built-in gpt-5.5, which a Free account may not use. It runs the account's first model."""
+    from eve.providers import service as service_mod
+    from eve.providers.service import ModelList
+
+    seen: list[str | None] = []
+    monkeypatch.setattr(
+        service_mod, "build_provider", lambda *a, **kw: seen.append(kw.get("model")) or object()
+    )
+    models = state.core.models
+    monkeypatch.setattr(ModelsService, "credential", lambda self, provider, account: None)
+    models._lists["chatgpt"] = ModelList(
+        [{"id": "gpt-6-luna", "description": ""}], live=True, fetched_at=0.0
+    )
+    models.build("chatgpt", "main")
+    models.build("chatgpt", "main", model="gpt-5.6-luna")  # a pick is kept
+    models.build("openai", "main")  # API-key cards keep their own default
+    assert seen == ["gpt-6-luna", "gpt-5.6-luna", None]

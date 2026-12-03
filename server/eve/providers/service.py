@@ -601,7 +601,11 @@ class ModelsService:
         model: str | None = None,
         workspace: Path | None = None,
     ) -> Provider:
-        """A provider for one account of a card."""
+        """A provider for one account of a card. A signed-in plan (ChatGPT) with nothing picked
+        runs the account's own default from its live list, not a built-in name (M12)."""
+        spec = catalog.card(provider)
+        if not model and spec is not None and spec.oauth:
+            model = self.default_for(provider) or None
         return build_provider(
             self._settings,
             provider,
@@ -1627,9 +1631,7 @@ class ModelsService:
             return kept
         picks = Picks(sig=sig, checked=now)
         if 1 < len(rows) <= AUTO_MAX_MODELS:
-            main_model = (doc.profiles.get(main) or Profile()).model or catalog.default_model(
-                self._settings, main
-            )
+            main_model = self.default_for(main, doc)
             answer = await self._ask_main(
                 main, auto_prompt(self.spec(main).label, rows, main_model), view
             )

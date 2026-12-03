@@ -845,6 +845,10 @@ class ChatService:
         if effort is None and conv.project_id:
             effort = await asyncio.to_thread(self._project_effort, conv)
         route_error: EveError | None = None
+        # A signed-in plan (ChatGPT) learns its account's models first (kept five minutes), so
+        # "follow the order" runs a model the account may use, also from a channel (M12).
+        for card_id in await asyncio.to_thread(self.registry.connected):
+            await self.registry.models.warm(card_id)
         try:
             steps = await asyncio.to_thread(
                 self.registry.route, pin=conv.provider, model=conv.model, effort=effort
