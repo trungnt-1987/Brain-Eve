@@ -74,15 +74,15 @@
 
 ### Zalo cá nhân nhiều tài khoản (M12a, anh chọn "Cả hai" 03/12)
 
-- **Nhiều tài khoản Zalo cá nhân** (không giới hạn số lượng, anh chọn Z2), làm theo "Zalo Agent MCP" của ma_nguon-mau: mỗi tài khoản có tên gợi nhớ (đổi được), tên Zalo, trạng thái đăng nhập và dữ liệu đăng nhập mã hoá riêng. Bản cài cũ (một tài khoản) tự chuyển thành tài khoản "Chat với Eve".
+- **Nhiều tài khoản Zalo cá nhân** (không giới hạn số lượng), làm theo "Zalo Agent MCP" của ma_nguon-mau: mỗi tài khoản có tên gợi nhớ (đổi được), tên Zalo, trạng thái đăng nhập và dữ liệu đăng nhập mã hoá riêng. Bản cài cũ (một tài khoản) tự chuyển thành tài khoản "Chat với Eve".
 - **Đăng nhập trong hộp thoại nền mờ**: cảnh báo, "Tên gợi nhớ (tuỳ chọn)", "Tôi hiểu rủi ro, hiện mã QR", mã QR, "Đã quét", "Đã kết nối" rồi tự đóng. Đóng hộp thoại là huỷ đăng nhập chưa xong; quét trùng một tài khoản đã có thì bị chặn ngay.
-- **4 công cụ Zalo cho Eve**: `zalo_accounts`, `zalo_threads`, `zalo_messages` (chỉ đọc, nội dung đánh dấu không tin cậy) và `zalo_send` (toàn quyền: anh xác nhận từng tin; kênh nhắn tin không gửi được).
+- **4 công cụ Zalo cho Eve**: `zalo_accounts`, `zalo_threads`, `zalo_messages` (chỉ đọc, nội dung đánh dấu không tin cậy) và `zalo_send` (toàn quyền: mỗi tin cần xác nhận; kênh nhắn tin không gửi được).
 - **Chat với Eve qua Zalo** vẫn giữ: một tài khoản mang nhãn "Chat với Eve", đổi bằng nút "Dùng để chat với Eve"; mục Tài khoản chủ (`/pair`) giữ nguyên.
 - **Cảnh báo mới** theo đúng lời anh: "API Zalo hiện Eve đang sử dụng hiện tại là không chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép."
 - **Ẩn Sidecar secret và Webhook (nâng cao)** của Zalo cá nhân: lệnh cài sidecar tự đặt cả hai; đổi đường dẫn webhook trên giao diện từng làm sidecar mất kết nối.
 - API mới (chủ, có CSRF, ghi nhật ký `channel.zalo_account.*`): `/api/channels/zalo_personal/accounts`. Lệnh ký HMAC mới tới sidecar: `/accounts/*`.
 - **Kênh nhắn tin** (anh yêu cầu 03/12): thứ tự tab Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp; icon Zalo mới (ô xanh, bong bóng chat trắng có chữ Z) thay chữ "Zalo"; khung kênh rộng bằng thanh tab, nội dung bên trong co theo.
-- **Lịch sử tin Zalo 30 ngày, mã hoá** (anh chọn Z7): mỗi tài khoản mỗi ngày một tệp, mỗi tin mã hoá AES-256-GCM riêng (khoá dẫn xuất từ bí mật sidecar), tin cũ hơn 30 ngày tự xoá mỗi giờ, xoá tài khoản hoặc đăng nhập lại bằng tài khoản Zalo khác là xoá lịch sử, tối đa 16 MB mỗi ngày mỗi tài khoản. `ZALO_HISTORY_DAYS` đổi số ngày (0 = chỉ bộ nhớ 2 giờ). Mỗi lúc chỉ một tài khoản mới chờ quét QR.
+- **Lịch sử tin Zalo 30 ngày, mã hoá**: mỗi tài khoản mỗi ngày một tệp, mỗi tin mã hoá AES-256-GCM riêng (khoá dẫn xuất từ bí mật sidecar), tin cũ hơn 30 ngày tự xoá mỗi giờ, xoá tài khoản hoặc đăng nhập lại bằng tài khoản Zalo khác là xoá lịch sử, tối đa 16 MB mỗi ngày mỗi tài khoản. `ZALO_HISTORY_DAYS` đổi số ngày (0 = chỉ bộ nhớ 2 giờ). Mỗi lúc chỉ một tài khoản mới chờ quét QR.
 - **Sửa theo rà soát bảo mật độc lập M12a** (0 Cao, 1 Trung bình, 4 Thấp): sidecar tự chặn `zalo_send` chỉ tới bạn bè hoặc người/nhóm đã nhắn trong 24 giờ, tối đa 20 tin công cụ mỗi giờ mỗi tài khoản (M1, đúng cả khi Eve bị chiếm); `zalo_send` hỏi anh mỗi tin, không có "cho phép N phút" (cờ mới `confirm_each` của công cụ); tin cũ hơn 2 giờ bị bỏ cả khi đọc (L1); lưu danh sách tài khoản tuần tự, danh sách hỏng được cất riêng và dựng lại từ thư mục (L2); tên tài khoản trùng thì công cụ không đoán (L3); huỷ lúc sidecar đang tự đăng nhập lại thì không bị đăng nhập đè (L4); danh sách bạn bè hỏi Zalo tối đa 10 phút một lần.
 
 ### Tài liệu và kiểm thử giao diện (D12, M12a)
@@ -611,7 +611,7 @@ Ghi chú phát hành: [docs/release/v0.0.1.md](docs/release/v0.0.1.md).
 - Tệp tải lên được đọc trong một tiến trình Python riêng (`python -I`) có giới hạn bộ nhớ, CPU và
   thời gian; kiểm tra nội dung khớp đuôi tệp, từ chối macro VBA, giới hạn số mục và dung lượng
   giải nén của tệp Office, chặn thực thể XML (`defusedxml`). Nội dung tài liệu được rào lại và
-  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần anh xác nhận.
+  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần được xác nhận.
 - Thông tin Eve tự rút ra về anh trong hội thoại dự án không ghi thẳng vào bộ nhớ: thành đề xuất
   chờ duyệt ở trang Tự học.
 - Rà soát bảo mật độc lập M10 (`docs/isms/danh-gia/2026-11-25-ra-soat-m10.md`): hội thoại bị
@@ -670,7 +670,7 @@ người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0
 ### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
 
 - Sau khi cuộc chat đọc nội dung web/MCP ngoài, hoặc khi chat đến từ kênh nhắn tin, công cụ có
-  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được anh xác nhận từng lần; trên
+  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được xác nhận từng lần; trên
   kênh nhắn tin các công cụ này bị từ chối. Dấu được lưu ở cột mới `conversations.untrusted`
   (migration `0007_chat_untrusted`).
 - Webhook nhận vào: mã lạ không vượt được giới hạn tần suất và không ghi audit; nginx giới hạn

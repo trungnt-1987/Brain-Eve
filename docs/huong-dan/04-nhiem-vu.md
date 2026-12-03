@@ -6,7 +6,7 @@ Màn **Nhiệm vụ** có hai thẻ:
 
 | Thẻ | Nội dung |
 |---|---|
-| **Của tôi** | Việc của anh, xem dạng **Bảng** (Kanban), **Danh sách** hoặc **Lịch**; lọc **Tất cả**, **Hôm nay**, **Sắp tới**, **Quá hạn**, **Chưa có hạn**, **Đã xong**; lọc theo nhãn |
+| **Của tôi** | Việc của tài khoản đang đăng nhập, xem dạng **Bảng** (Kanban), **Danh sách** hoặc **Lịch**; lọc **Tất cả**, **Hôm nay**, **Sắp tới**, **Quá hạn**, **Chưa có hạn**, **Đã xong**; lọc theo nhãn |
 | **Eve làm** | Nhắc hẹn, việc lặp lại và việc nền của hệ thống: lịch chạy, lần chạy tới, kết quả các lần trước |
 
 ### Việc hay làm

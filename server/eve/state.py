@@ -300,7 +300,7 @@ class AppState:
         (``INBOX_ONLY_BODY``), so a web page read in a chat cannot speak there as Eve."""
         self.jobs.inbox.add(
             InboxKind.LEARNING,
-            "Eve có đề xuất mới chờ anh duyệt",
+            "Eve có đề xuất mới chờ duyệt",
             proposal.title,
             source_ref=f"proposal:{proposal.id}",
         )

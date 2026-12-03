@@ -1,7 +1,7 @@
 # Trò chuyện cùng Eve
 
-Hỏi Eve bằng chữ. Eve trả lời bằng Model anh đã kết nối, dùng ghi chú trong Second Brain làm ngữ
-cảnh, và có thể dùng công cụ trong giới hạn quyền anh chọn.
+Hỏi Eve bằng chữ. Eve trả lời bằng Model đã kết nối, dùng ghi chú trong Second Brain làm ngữ
+cảnh, và có thể dùng công cụ trong giới hạn quyền đã chọn.
 
 ## Trên màn hình có gì
 
@@ -41,6 +41,6 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 ## Lưu ý
 
-- Eve không tải hình ảnh từ địa chỉ bên ngoài trong câu trả lời, để không lộ địa chỉ IP của anh.
+- Eve không tải hình ảnh từ địa chỉ bên ngoài trong câu trả lời, để không lộ địa chỉ IP của người dùng.
 - Cuộc trò chuyện dài được tự tóm tắt phần cũ ("Đang tóm tắt phần trò chuyện cũ…") để vừa với Model.
 - Báo "Model này chưa được kết nối" thì vào Cài đặt > Models AI.

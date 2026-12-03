@@ -69,7 +69,7 @@ describe('App', () => {
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
 
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe('/api/auth/login');
@@ -113,7 +113,7 @@ describe('App', () => {
       jsonResponse(200, SESSION),
     );
     render(<App />);
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());

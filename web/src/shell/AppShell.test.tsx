@@ -146,7 +146,7 @@ describe('AppShell', () => {
   it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
     renderShell('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
-    expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Eve Brain' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Tổng quan · Eve Brain');

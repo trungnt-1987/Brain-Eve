@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Tự học (M9 PR8b, round 11): what Eve learned by itself and the changes it proposes.
-// H1: a summary line and three tabs; "Chờ anh duyệt" opens first while proposals wait.
+// H1: a summary line and three tabs; "Chờ duyệt" opens first while proposals wait.
 // Links: ?tab=review|memories|activity, ?proposal=<id> (from a notice, H8).
 // M12 (owner, 02/12): the on/off switch sits on the summary line, after the state, with a green
 // dot while learning is on and a red one while it is off (it was "Tạm dừng tự học" in Hoạt động).

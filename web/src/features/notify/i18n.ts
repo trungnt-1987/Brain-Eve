@@ -18,11 +18,11 @@ const vi = {
     },
     hints: {
       reminder: 'Lời nhắc của thẻ Nhiệm vụ và nhắc hẹn định kỳ.',
-      job: 'Eve làm xong một việc anh giao (tóm tắt, kiểm tra...).',
+      job: 'Eve làm xong một việc được giao (tóm tắt, kiểm tra...).',
       job_error: 'Một việc của Eve không chạy được.',
       webhook: 'Tin từ hệ thống bên ngoài (Grafana, GitHub...).',
       system: 'Sao lưu, bảo trì và các tin khác của Eve.',
-      learning: 'Đề xuất Eve muốn nhớ, chờ anh duyệt.',
+      learning: 'Đề xuất Eve muốn nhớ, chờ duyệt.',
       learning_digest: 'Mỗi tối một tin: Eve đã nhớ những gì trong ngày.',
     },
     ways: { bell: 'Chuông', push: 'Điện thoại', channel: 'Kênh nhắn tin' },

@@ -91,9 +91,10 @@
 
 /* ---- Zalo personal accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP") -------------------- */
 .za-list { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.za-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.za-list-head h3 { margin: 0; font-size: 1rem; }
-.za-list-head .btn-primary svg { width: 16px; height: 16px; vertical-align: -3px; }
+.za-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+@media (max-width: 760px) { .za-top { grid-template-columns: minmax(0, 1fr); } }
+.za-add { display: grid; justify-items: start; gap: 8px; padding-top: 22px; }
+.za-add .btn-primary svg { width: 16px; height: 16px; vertical-align: -3px; }
 .za-list .ch-hint { margin: 0; }
 .za-empty { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.9rem; }
 .za-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

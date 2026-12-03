@@ -25,7 +25,7 @@ một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 | Dòng trạng thái | Việc cần làm tiếp (nhập token, ghép tài khoản chủ...) hoặc tin cuối lúc nào |
 | **Hướng dẫn thiết lập** | Các bước lấy token trên nền tảng |
 | Ô token (Mã bot, App Secret...) | Chỉ ghi, không đọc lại được; chỉ hiện 4 ký tự cuối. Lưu hoặc xoá cần mật khẩu hoặc PIN |
-| **Tài khoản chủ** | **Lấy mã ghép**, rồi gửi `/pair <mã>` từ tài khoản của anh tới bot trong 10 phút. Eve chỉ trả lời tài khoản đã ghép |
+| **Tài khoản chủ** | **Lấy mã ghép**, rồi gửi `/pair <mã>` từ tài khoản chủ tới bot trong 10 phút. Eve chỉ trả lời tài khoản đã ghép |
 | **Webhook (nâng cao)** | Kênh cần địa chỉ công khai (Messenger, Zalo OA, WhatsApp): địa chỉ webhook, **Đổi đường dẫn** |
 | **Kiểm tra token**, **Gửi tin thử** | Xem bot thuộc tài khoản nào; gửi một tin tới tài khoản chủ |
 
@@ -38,12 +38,12 @@ Zalo**:
 |---|---|
 | Thêm tài khoản | **Thêm tài khoản** > đọc cảnh báo > **Tên gợi nhớ (tuỳ chọn)** > **Tôi hiểu rủi ro, hiện mã QR** > quét bằng Zalo trên điện thoại (biểu tượng QR góc trên) > xác nhận |
 | Đổi tên gợi nhớ | **Đổi tên** trên dòng tài khoản |
-| Chọn tài khoản trả lời anh | **Dùng để chat với Eve** (nhãn **Chat với Eve**) |
+| Chọn tài khoản Eve dùng để trả lời | **Dùng để chat với Eve** (nhãn **Chat với Eve**) |
 | Đăng nhập lại khi phiên hết hạn | **Đăng nhập** trên dòng tài khoản |
 | Bỏ tài khoản | **Xoá** (hỏi lại; dữ liệu đăng nhập và lịch sử tin bị xoá hẳn) |
 
 Eve đọc được tin nhắn của các tài khoản trong 30 ngày gần nhất (lưu mã hoá, tự xoá sau 30 ngày) và chỉ
-gửi được tới bạn bè hoặc người vừa nhắn trong 24 giờ; mỗi tin Eve gửi đều chờ anh bấm đồng ý.
+gửi được tới bạn bè hoặc người vừa nhắn trong 24 giờ.
 
 API Zalo Eve dùng là không chính thức: tuyệt đối không dùng để spam hay làm điều điều khoản Zalo
 không cho phép; nên dùng tài khoản phụ. Chi tiết: [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md).

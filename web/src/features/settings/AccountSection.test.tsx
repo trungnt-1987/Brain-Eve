@@ -72,7 +72,7 @@ describe('AccountSection', () => {
     expect(bodies().at(-1)).toEqual({ lock_minutes: 0 });
     // The parent hands the new session back: re-render it switched off.
     view.rerender(<AccountSection session={{ ...SESSION, lock_minutes: 0 }} onSignOut={vi.fn()} onSessionChange={onSessionChange} />);
-    expect(screen.queryByText(/không tự khoá khi anh rời máy/)).toBeNull();
+    expect(screen.queryByText(/không tự khoá khi bạn rời máy/)).toBeNull();
     for (const radio of within(screen.getByRole('radiogroup', { name: 'Khoá sau' })).getAllByRole('radio')) {
       expect(radio).toBeDisabled();
     }

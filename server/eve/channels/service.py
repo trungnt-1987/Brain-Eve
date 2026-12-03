@@ -122,14 +122,14 @@ HELP_TEXT = (
     "Eve đang nghe. Gửi tin nhắn để hỏi Eve.\n/new: bắt đầu hội thoại mới\n/help: xem hướng dẫn này"
 )
 UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
-SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
+SLOW_DOWN_TEXT = "Bạn gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
 TEST_TEXT = "Eve: tin thử từ màn Kênh nhắn tin. Kênh này gửi và nhận tin được."
 
 PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
 # Kept for callers; a wrong code gets no reply so strangers cannot tell pairing is open.
 PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
-TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
+TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Bạn thử hỏi ngắn hơn nhé."
 NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
 
 

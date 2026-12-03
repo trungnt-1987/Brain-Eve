@@ -4,7 +4,7 @@
 // has a nickname the owner chooses, the name Zalo reports and its login state. Every logged-in
 // account serves Eve's Zalo tools; the one marked "Chat với Eve" is the one Eve answers through.
 import { MessageCircle, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -23,7 +23,17 @@ const DOT: Record<string, string> = {
   error: 'error',
 };
 
-export function ZaloAccounts({ onChanged }: { onChanged?: () => void }) {
+export function ZaloAccounts({
+  onChanged,
+  guide,
+  owner,
+}: {
+  onChanged?: () => void;
+  /** The setup guide, shown under "Thêm tài khoản". */
+  guide?: ReactNode;
+  /** The owner account field, shown on the same row as "Thêm tài khoản". */
+  owner?: ReactNode;
+}) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<ZaloAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,19 +83,21 @@ export function ZaloAccounts({ onChanged }: { onChanged?: () => void }) {
   const title = (a: ZaloAccount) => a.nickname || a.zalo_name || t('channels.zalo.noName');
 
   return (
-    <section className="za-list" aria-labelledby="za-title">
-      <div className="za-list-head">
-        <h3 id="za-title">{t('channels.zalo.accounts')}</h3>
-        <button
-          type="button"
-          className="btn-primary ch-small"
-          disabled={busy || accounts === null}
-          onClick={() => setDialog({})}
-        >
-          <Plus aria-hidden="true" /> {t('channels.zalo.add')}
-        </button>
+    <section className="za-list" aria-label={t('channels.zalo.accounts')}>
+      <div className="za-top">
+        <div className="za-add">
+          <button
+            type="button"
+            className="btn-primary ch-small"
+            disabled={busy || accounts === null}
+            onClick={() => setDialog({})}
+          >
+            <Plus aria-hidden="true" /> {t('channels.zalo.add')}
+          </button>
+          {guide}
+        </div>
+        {owner && <div className="za-owner">{owner}</div>}
       </div>
-      <p className="muted ch-hint">{t('channels.zalo.accountsHelp')}</p>
       {error && (
         <p className="error" role="alert">
           {error}

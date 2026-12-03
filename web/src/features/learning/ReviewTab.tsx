@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Chờ anh duyệt" (round 11, H4/H5): one card per proposal with why, what changes (coloured
+// "Chờ duyệt" (round 11, H4/H5): one card per proposal with why, what changes (coloured
 // diff and the full text before/after) and the test result. Chạy thử, then Duyệt (only once
 // the test passed) in an Eve One confirm dialog, or Từ chối; an applied one can be undone.
 import { CheckCheck, FileText } from 'lucide-react';

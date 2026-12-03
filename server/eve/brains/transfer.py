@@ -604,7 +604,7 @@ class TransferService:
         if not lines:
             return
         body = (
-            "Brain này được nhập từ một tệp. Để an toàn, những mục sau đã được tắt sẵn; anh "
+            "Brain này được nhập từ một tệp. Để an toàn, những mục sau đã được tắt sẵn; hãy "
             "kiểm tra rồi bật lại mục cần dùng:\n\n" + "\n".join(lines)
         )
         with contextlib.suppress(EveError):

@@ -270,7 +270,7 @@ describe('ProjectPage', () => {
     await user.type(await screen.findByLabelText('Thêm ghi nhớ'), memory.text);
     await user.click(screen.getByRole('button', { name: 'Thêm ghi nhớ' }));
     expect(await screen.findByText(memory.text)).toBeInTheDocument();
-    expect(screen.getByText('Anh ghi')).toBeInTheDocument();
+    expect(screen.getByText('Người dùng ghi')).toBeInTheDocument();
     fetchApi.queue(`DELETE /api/projects/${PID}/memories/m2`, jsonResponse(204, null));
     await user.click(screen.getByRole('button', { name: 'Xoá' }));
     await waitFor(() => expect(callsTo('DELETE', `/api/projects/${PID}/memories/m2`)).toHaveLength(1));

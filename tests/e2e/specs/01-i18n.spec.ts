@@ -10,7 +10,7 @@ test('language: Vietnamese by default, English on request, choice survives reloa
   const done = watchErrors(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
-  await expect(page.getByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), anh /i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), /i })).toBeVisible();
   await expectAccessibleBasics(page);
 
   // The language is a VI/EN button at the foot of the sidebar (M12).
@@ -26,6 +26,6 @@ test('language: Vietnamese by default, English on request, choice survives reloa
   await expectAccessibleBasics(page);
 
   await page.getByRole('button', { name: /^Language: English/ }).click();
-  await expect(page.getByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), anh /i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), /i })).toBeVisible();
   done();
 });

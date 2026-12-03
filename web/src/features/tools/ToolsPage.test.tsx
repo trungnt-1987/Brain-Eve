@@ -121,12 +121,12 @@ describe('ToolsPage', () => {
       'PATCH /api/mcp/tools/web_fetch',
       jsonResponse(400, { error: { code: 'wrong_secret', message: 'the code is not valid' } }),
     );
-    await user.type(within(form).getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau-cua-anh');
+    await user.type(within(form).getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau-cua-bạn');
     await user.click(confirm);
     expect(await within(form).findByRole('alert')).toHaveTextContent('Mật khẩu hoặc PIN không đúng');
     await user.click(within(form).getByRole('button', { name: 'Xác nhận' }));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));
-    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'full', code: 'mat-khau-cua-anh' });
+    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'full', code: 'mat-khau-cua-bạn' });
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Xác nhận' })).toBeNull());
   });
 

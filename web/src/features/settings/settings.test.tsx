@@ -277,7 +277,7 @@ describe('Thiết bị đang đăng nhập', () => {
     await user.click(within(box).getByRole('button', { name: 'Huỷ' }));
     expect(screen.queryByRole('form')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Đăng xuất mọi thiết bị khác' }));
-    expect(screen.getByText(/Có thiết bị đăng nhập sau máy anh đang dùng/)).toBeInTheDocument();
+    expect(screen.getByText(/Có thiết bị đăng nhập sau máy bạn đang dùng/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Mã xác thực (6 số)'), '123456{Enter}');
     expect(await screen.findByRole('status')).toHaveTextContent('Đã đăng xuất 1 thiết bị.');
     const [, init] = calls('POST', '/api/auth/sessions/end-others')[0] ?? [];

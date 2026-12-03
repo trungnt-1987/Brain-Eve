@@ -184,7 +184,7 @@ describe('UpdatePage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kiểm tra lại' }));
-    expect(await screen.findByText('Vừa kiểm tra xong, anh thử lại sau ít giây.')).toBeInTheDocument();
+    expect(await screen.findByText('Vừa kiểm tra xong, vui lòng thử lại sau ít giây.')).toBeInTheDocument();
   });
 
   it('warns when the daily check has not run for more than two days', async () => {

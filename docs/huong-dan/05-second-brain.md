@@ -24,7 +24,7 @@ và ghi những gì tự học được vào đây.
 | Hỏi Eve về một ghi chú | **Hỏi Eve về ghi chú này**: mở cuộc trò chuyện mới có gắn ghi chú đó |
 
 **Khi hai nơi cùng sửa** (Eve, máy khác hoặc Obsidian): Eve báo "Ghi chú vừa được sửa ở nơi khác"
-và cho chọn **Dùng bản mới trên máy chủ** hoặc **Giữ bản anh đang gõ**. Chữ chưa lưu được giữ trong
+và cho chọn **Dùng bản mới trên máy chủ** hoặc **Giữ bản bạn đang gõ**. Chữ chưa lưu được giữ trong
 trình duyệt và tự khôi phục khi mở lại.
 
 ## Bộ não (nhiều Brain)
