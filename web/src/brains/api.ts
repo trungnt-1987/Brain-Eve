@@ -78,8 +78,8 @@ export const trashBrain = (id: string, code: string) =>
   request<TrashedBrain>('POST', `/api/brains/${id}/trash`, { code });
 export const listTrash = () => request<TrashList>('GET', '/api/brains/trash');
 export const restoreBrain = (id: string) => request<BrainInfo>('POST', `/api/brains/trash/${id}/restore`);
-export const purgeBrain = (id: string, code: string) =>
-  request<undefined>('POST', `/api/brains/trash/${id}/purge`, { code });
+/** Delete for good. No code (M12, owner 03/12): moving it to the trash took one. */
+export const purgeBrain = (id: string) => request<undefined>('POST', `/api/brains/trash/${id}/purge`, {});
 
 /** How often the screen asks about a running export or import, and the first wait before a
  * lost piece is sent again (tests make both short). */

@@ -91,10 +91,12 @@ test('tools in Settings, MCP connections and channels as tabs of Connections', a
   const telegram = page.getByRole('tabpanel');
   await expect(telegram.getByText('not set up')).toBeVisible();
   await expect(telegram.getByRole('switch', { name: 'Turn Telegram on or off' })).toBeDisabled();
-  // A token is write-only and needs a TOTP code: the form never sends it without one.
+  // A token is write-only and needs the password or PIN (no TOTP since M12): never sent without it.
   await telegram.getByLabel('Bot token').fill('123:fake-token');
   await telegram.getByRole('button', { name: 'Save and turn on' }).click();
-  await expect(telegram.getByRole('form', { name: 'Confirm with a TOTP code' })).toBeVisible();
+  const confirm = telegram.getByRole('form', { name: 'Confirm' });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByLabel('Password or PIN')).toBeVisible();
   await expectAccessibleBasics(page);
   await telegram.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('tab', { name: 'Messenger' }).click();

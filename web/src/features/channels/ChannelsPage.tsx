@@ -6,7 +6,7 @@
 // use it" (owner pairing), with Send test and Save at the bottom. Written from scratch for Eve.
 //
 // Tokens are write-only through /api/secrets: an input is always blank, "saved" shows with the
-// last four characters of long values, and saving or removing needs a fresh TOTP code (D1). All
+// last four characters of long values, and saving or removing needs the password or PIN (D1; TOTP until M12). All
 // fields of a tab are saved together with one code. Zalo personal is switched on only after
 // "I understand the risk", without a TOTP code (D3).
 import {
@@ -72,7 +72,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t("channels.failed");
-  if (err.code === "wrong_code") return t("totp.wrong");
+  if (err.code === "wrong_secret") return t("totp.wrongSecret");
   if (err.code === "account_locked") return t("totp.locked");
   if (err.code === "rate_limited") return t("channels.err.rate");
   if (err.code === "risk_not_accepted") return t("channels.err.risk");
@@ -780,6 +780,7 @@ function ChannelPanel({
 
           {mode === "save" && (
             <TotpPrompt
+              mode="secret"
               title={t("channels.totpSave", { channel: ch.label })}
               help={t("channels.totpHelp")}
               confirmLabel={
@@ -796,6 +797,7 @@ function ChannelPanel({
           )}
           {mode === "remove" && removing && (
             <TotpPrompt
+              mode="secret"
               title={t("channels.totpRemove", {
                 label: label(removing),
                 channel: ch.label,

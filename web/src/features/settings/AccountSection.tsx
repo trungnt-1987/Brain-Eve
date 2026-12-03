@@ -6,8 +6,8 @@
 // the server, so every device follows them (decision round 2: one PIN for all devices).
 // M12 (owner, 02/12): "Đổi mật khẩu" moved into the account card in place of "Khoá ngay" (lock
 // stays in the sidebar foot and the top bar) and opens a dialog; auto-lock is a row of choices
-// with an on/off switch at the end (off = never lock, needs a TOTP code); every card takes the
-// full width.
+// with an on/off switch at the end (off = never lock; owner 03/12: no code, no warning, on
+// again starts from 15 minutes); every card takes the full width.
 import { KeyRound, LogOut } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,25 +20,8 @@ import { SecurityLog } from './SecurityLog';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
-/** The time picked before auto-lock was switched off, so switching it on again brings it back. */
-const LAST_LOCK_KEY = 'eve.lock.last';
-
-function readLastLock(): number {
-  try {
-    const value = Number(window.localStorage.getItem(LAST_LOCK_KEY));
-    return value >= 5 && value <= 60 ? value : 15;
-  } catch {
-    return 15;
-  }
-}
-
-function rememberLock(minutes: number): void {
-  try {
-    window.localStorage.setItem(LAST_LOCK_KEY, String(minutes));
-  } catch {
-    // ignore: switching on again just starts from 15 minutes
-  }
-}
+/** Switching auto-lock on again starts from this time (the server's default). */
+const LOCK_ON_MINUTES = 15;
 
 interface Props {
   session: SessionInfo;
@@ -88,36 +71,22 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
   const id = useId();
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // Switching off asks for a fresh TOTP code first (M12 security review).
-  const [asking, setAsking] = useState(false);
-  const [totp, setTotp] = useState('');
   const on = session.lock_minutes > 0;
   // While off, the row shows (greyed) the time that comes back when switched on.
-  const shown = on ? session.lock_minutes : readLastLock();
+  const shown = on ? session.lock_minutes : LOCK_ON_MINUTES;
   const choices = LOCK_CHOICES.includes(shown) ? LOCK_CHOICES : [...LOCK_CHOICES, shown].sort((a, b) => a - b);
 
-  async function change(minutes: number, code?: string) {
+  async function change(minutes: number) {
     setStatus(null);
     setBusy(true);
     try {
-      // Remember the time in use, so switching back on restores it.
-      const keep = minutes > 0 ? minutes : session.lock_minutes;
-      if (keep > 0) rememberLock(keep);
-      onSessionChange(await saveLockMinutes(minutes, code));
+      onSessionChange(await saveLockMinutes(minutes));
       setStatus({ ok: true, text: t(minutes > 0 ? 'account.saved' : 'account.lockOffSaved') });
-      setAsking(false);
-    } catch (err) {
-      const minutesLeft = Math.max(1, Math.ceil(((err instanceof ApiError && err.retryAfter) || 60) / 60));
-      setStatus({ ok: false, text: t(`account.error.${errorKey(err)}`, { minutes: minutesLeft }) });
+    } catch {
+      setStatus({ ok: false, text: t('account.error.generic') });
     } finally {
-      setTotp('');
       setBusy(false);
     }
-  }
-
-  function confirmOff(event: FormEvent) {
-    event.preventDefault();
-    void change(0, totp);
   }
 
   return (
@@ -136,62 +105,21 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
           options={choices.map((m) => ({ value: String(m), label: t('account.minutes', { count: m }) }))}
           onChange={(value) => void change(Number(value))}
         />
-        {(session.allow_no_lock || !on) && (
-          <label className="acct-lock-switch">
-            <span className="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label={t('account.lockTitle')}
-                checked={on && !asking}
-                disabled={busy}
-                aria-describedby={on ? undefined : `${id}-w`}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setAsking(false);
-                    void change(readLastLock());
-                  } else {
-                    setStatus(null);
-                    setTotp('');
-                    setAsking(true);
-                  }
-                }}
-              />
-              <span aria-hidden="true" />
-            </span>
-            {t(on && !asking ? 'account.lockOn' : 'account.lockOff')}
-          </label>
-        )}
-      </div>
-      {!session.allow_no_lock && on && <p className="muted">{t('account.lockOffForbidden')}</p>}
-      {asking && on && (
-        <form className="acct-form" onSubmit={confirmOff} noValidate>
-          <p className="acct-warn">{t('account.lockOffWarn')}</p>
-          <label>
-            {t('account.lockOffTotp')}
+        <label className="acct-lock-switch">
+          <span className="switch">
             <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              type="checkbox"
+              role="switch"
+              aria-label={t('account.lockTitle')}
+              checked={on}
+              disabled={busy}
+              onChange={(e) => void change(e.target.checked ? LOCK_ON_MINUTES : 0)}
             />
-          </label>
-          <div className="acct-actions">
-            <button type="submit" disabled={busy || totp.length !== 6}>
-              {t('account.lockOffConfirm')}
-            </button>
-            <button type="button" className="btn-soft" onClick={() => setAsking(false)}>
-              {t('account.cancel')}
-            </button>
-          </div>
-        </form>
-      )}
-      {!on && (
-        <p className="acct-warn" id={`${id}-w`}>
-          {t('account.lockOffWarn')}
-        </p>
-      )}
+            <span aria-hidden="true" />
+          </span>
+          {t(on ? 'account.lockOn' : 'account.lockOff')}
+        </label>
+      </div>
       {status && (
         <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok' : 'error'}>
           {status.text}
@@ -203,7 +131,7 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
 
 function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSessionChange'>) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<'idle' | 'set' | 'remove'>('idle');
+  const [mode, setMode] = useState<'idle' | 'set'>('idle');
   const [pin, setPinValue] = useState('');
   const [again, setAgain] = useState('');
   const [totp, setTotp] = useState('');
@@ -220,18 +148,17 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (mode === 'set' && pin !== again) {
+    if (pin !== again) {
       setStatus({ ok: false, text: t('account.error.mismatch') });
       return;
     }
     setBusy(true);
     setStatus(null);
     try {
-      if (mode === 'set') await setPin(pin, totp);
-      else await removePin(totp);
+      await setPin(pin, totp);
       const fresh = await getSession();
       if (fresh) onSessionChange(fresh);
-      setStatus({ ok: true, text: t(mode === 'set' ? 'account.pinSaved' : 'account.pinRemoved') });
+      setStatus({ ok: true, text: t('account.pinSaved') });
       reset('idle');
     } catch (err) {
       const minutes = Math.max(1, Math.ceil(((err instanceof ApiError && err.retryAfter) || 60) / 60));
@@ -242,7 +169,23 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
     }
   }
 
-  const ready = mode === 'set' ? pin.length === 6 && again.length === 6 && totp.length === 6 : totp.length === 6;
+  const ready = pin.length === 6 && again.length === 6 && totp.length === 6;
+
+  /** Switch the PIN off at once: no code since M12 (owner 03/12), it only removes a way in. */
+  async function removeNow() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await removePin();
+      const fresh = await getSession();
+      if (fresh) onSessionChange(fresh);
+      setStatus({ ok: true, text: t('account.pinRemoved') });
+    } catch (err) {
+      setStatus({ ok: false, text: t(`account.error.${errorKey(err)}`, { minutes: 1 }) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="panel acct-sec" aria-labelledby="acct-pin">
@@ -259,7 +202,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
             {session.pin_set ? t('account.changePin') : t('account.setPin')}
           </button>
           {session.pin_set && (
-            <button type="button" className="btn-soft" onClick={() => reset('remove')}>
+            <button type="button" className="btn-soft" disabled={busy} onClick={() => void removeNow()}>
               {t('account.removePin')}
             </button>
           )}
@@ -304,7 +247,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
           </label>
           <div className="acct-actions">
             <button type="submit" disabled={busy || !ready}>
-              {mode === 'set' ? t('account.savePin') : t('account.removePin')}
+              {t('account.savePin')}
             </button>
             <button type="button" className="btn-soft" onClick={() => reset('idle')}>
               {t('account.cancel')}

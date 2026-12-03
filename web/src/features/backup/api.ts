@@ -61,10 +61,11 @@ export function startJob(kind: JobKind): Promise<BackupStatus> {
 }
 
 /** Fresh TOTP code, then a one-time link valid for 60 seconds. */
-export function offerDownload(name: string, code: string): Promise<{ url: string; expires_in: number }> {
+/** A one-minute link to one archive. No code (M12, owner 03/12). */
+export function offerDownload(name: string): Promise<{ url: string; expires_in: number }> {
   return request<{ url: string; expires_in: number }>(
     'POST',
     `/api/backup/archives/${encodeURIComponent(name)}/download`,
-    { code },
+    {},
   );
 }

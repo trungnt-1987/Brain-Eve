@@ -17,10 +17,10 @@ test('settings: sections have their own address, Account moved in', async ({ pag
   await expect(page.getByRole('heading', { level: 2, name: 'Account and security' })).toBeAttached();
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('link', { name: 'Account and security' })).toHaveAttribute('aria-current', 'page');
-  // "About" left the list (M12): its old address opens the foot of "Updates".
+  // "About" left the list and the app (M12, owner 03/12): its old address opens "Updates".
   await expect(sections.getByRole('link', { name: 'About', exact: true })).toHaveCount(0);
   await page.goto(page.url().replace(/\/settings\/account$/, '/settings/about'));
-  await expect(page).toHaveURL(/\/settings\/update#about$/);
+  await expect(page).toHaveURL(/\/settings\/update$/);
   done();
 });
 
@@ -67,7 +67,7 @@ test('settings: devices and the security log, with a CSV copy', async ({ page })
   done();
 });
 
-test('settings: "?" opens the shortcut list, About tells the version and the server', async ({ page }) => {
+test('settings: "?" opens the shortcut list, Updates has no About block (M12)', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await page.locator('body').press('?');
@@ -81,10 +81,7 @@ test('settings: "?" opens the shortcut list, About tells the version and the ser
   await goTo(page, 'Settings');
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /^Updates/ }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();
-  await page.getByText('About and licenses', { exact: true }).click();
-  await expect(page.getByText('Eve One took ideas from the JAVIS OS project')).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'fastapi', exact: true })).toBeVisible();
-  await expect(page.getByText('Python', { exact: true })).toBeVisible();
+  await expect(page.getByText('About and licenses', { exact: true })).toHaveCount(0);
   await expectAccessibleBasics(page);
   done();
 });

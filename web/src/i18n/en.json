@@ -338,7 +338,7 @@
         "changed": "code changed, needs approval",
         "invalid": "invalid"
       },
-      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs your TOTP code.",
+      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs the confirm box ticked.",
       "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
       "ackHint": "Tick the box above to enable the button.",
       "totpEnable": "Enable plugin \"{{name}}\"",
@@ -364,7 +364,7 @@
     },
     "totp": {
       "title": "Allow \"{{name}}\" to run at Full",
-      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your TOTP code to confirm.",
+      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your password or PIN to confirm.",
       "confirm": "Confirm"
     }
   },
@@ -699,7 +699,7 @@
     "pinTitle": "Quick-unlock PIN",
     "pinOn": "A PIN is set.",
     "pinOff": "No PIN set.",
-    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, password and code are needed. Too many wrong PINs end the session. Setting, changing or removing the PIN needs a fresh two-factor code.",
+    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not.",
     "pinServerOff": "PIN unlock is switched off on the server (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
     "setPin": "Set PIN",
     "changePin": "Change PIN",
@@ -721,27 +721,23 @@
     },
     "lockOn": "On",
     "lockOff": "Off",
-    "lockOffSaved": "Auto-lock switched off.",
-    "lockOffWarn": "Eve will not lock itself when you leave the computer. Only switch it off on your own computer in a safe place; the session still ends when it expires and the padlock button still locks at once.",
-    "lockOffTotp": "Enter a two-step code to switch auto-lock off.",
-    "lockOffConfirm": "Switch auto-lock off",
-    "lockOffForbidden": "This server keeps auto-lock on (EVE_SESSION_ALLOW_NO_LOCK=false)."
+    "lockOffSaved": "Auto-lock switched off."
   },
   "lock": {
     "title": "Eve is locked",
     "hello": "Hello, {{name}}",
     "leadPin": "Enter your PIN to open it again.",
-    "leadPassword": "Enter your password and code to open it again.",
+    "leadPassword": "Enter your password to open it again.",
     "pin": "6-digit PIN",
     "delete": "Delete last digit",
     "unlock": "Unlock",
     "unlocking": "Unlocking…",
-    "usePassword": "Use password and code",
+    "usePassword": "Use password",
     "usePin": "Use PIN",
     "noPin": "No PIN set. Set one under Account to unlock faster next time.",
     "error": {
       "wrong_pin": "Wrong PIN. Tries left: {{count}}.",
-      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password and code.",
+      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password.",
       "ended": "Too many wrong PINs, so the session has ended. Please sign in again.",
       "generic": "Could not unlock. Please try again."
     }
@@ -751,7 +747,10 @@
     "label": "TOTP code (6 digits from your authenticator app)",
     "cancel": "Cancel",
     "wrong": "The TOTP code is wrong or already used. Wait for a new code and try again.",
-    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes."
+    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes.",
+    "confirmTitle": "Confirm",
+    "secretLabel": "Password or PIN",
+    "wrongSecret": "The password or PIN is wrong."
   },
   "connections": {
     "help": "MCP servers give Eve more tools and data sources. Add one from the official catalog, or add your own. Tokens and secret variables are write-only and never shown again.",
@@ -790,7 +789,7 @@
     "add": "Add",
     "addOf": "Add {{name}}",
     "docs": "Documentation",
-    "needsTotp": "needs a TOTP code",
+    "needsTotp": "needs password or PIN",
     "auth": {
       "none": "No sign-in",
       "token": "Paste a token",
@@ -815,16 +814,16 @@
     "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
     "useOauth": "Sign in with OAuth 2.1",
     "defaultLevel": "Default level for its tools",
-    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs a TOTP code.",
+    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs your password or PIN.",
     "trust": "Trust the server's readOnly/destructive hints",
     "enabled": "On",
     "save": "Save",
     "editTitle": "Edit connection {{name}}",
-    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs a TOTP code.",
-    "totpStdio": "The stdio command runs on the Eve One server. Enter a TOTP code to confirm.",
-    "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter a TOTP code to confirm.",
+    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs your password or PIN.",
+    "totpStdio": "The stdio command runs on the Eve One server. Enter your password or PIN to confirm.",
+    "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
-    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter a TOTP code to confirm.",
+    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter your password or PIN to confirm.",
     "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
     "catalog": {
       "mslearn": {
@@ -887,7 +886,7 @@
     "reconnectOf": "Connect {{name}} again",
     "disconnectTitle": "Confirm disconnecting {{name}}",
     "disconnectAsk": "Disconnect \"{{name}}\"? Eve stops using this server's tools until you press Connect again. Its OAuth sign-in (if any) is removed; tokens and settings stay.",
-    "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs a TOTP code.",
+    "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs your password or PIN.",
     "rekeyTitle": "Sign in to {{name}} again",
     "rekeyHelp": "Paste the new token. A blank field keeps the stored value.",
     "rekeyEmpty": "Enter at least one new value.",

@@ -341,7 +341,7 @@ describe('open a folder', () => {
 });
 
 describe('trash', () => {
-  it('restores without a code and deletes for good with one', async () => {
+  it('restores without a code and deletes for good after a confirm, no code (M12)', async () => {
     const other = { ...TRASHED, id: 'old00004', label: 'Rất cũ' };
     api.queue('GET /api/brains/trash', jsonResponse(200, { brains: [TRASHED, other], days: 30 }));
     api.queue('POST /api/brains/trash/old00003/restore', jsonResponse(200, { ...WORK, id: 'old00003', label: 'Cũ', paused: true }));
@@ -355,10 +355,10 @@ describe('trash', () => {
     expect(await screen.findByText('Đã khôi phục "Cũ" (đang tạm dừng).')).toBeInTheDocument();
     expect(reload).toHaveBeenCalledOnce();
     await user.click(within(row('Rất cũ')).getByRole('button', { name: 'Xoá vĩnh viễn ngay' }));
-    await user.type(screen.getByLabelText(/Mã TOTP/), '111222');
+    expect(screen.queryByLabelText(/Mã TOTP/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Xoá vĩnh viễn' }));
     expect(await screen.findByText('Đã xoá vĩnh viễn "Rất cũ".')).toBeInTheDocument();
-    expect(bodies('POST /api/brains/trash/old00004/purge')).toEqual([{ code: '111222' }]);
+    expect(bodies('POST /api/brains/trash/old00004/purge')).toEqual([{}]);
     expect(await screen.findByText('Thùng rác trống.')).toBeInTheDocument();
   });
 
@@ -372,7 +372,6 @@ describe('trash', () => {
     renderPage();
     await screen.findAllByText(/Xoá ngày 20\/11\/2026/);
     await user.click(within(row('Cũ')).getByRole('button', { name: 'Xoá vĩnh viễn ngay' }));
-    await user.type(screen.getByLabelText(/Mã TOTP/), '111222');
     await user.click(screen.getByRole('button', { name: 'Xoá vĩnh viễn' }));
     expect(await screen.findByText(/Đang sao lưu, bộ não này nằm trong bản sao lưu/)).toBeInTheDocument();
   });

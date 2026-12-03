@@ -124,7 +124,7 @@ class Settings(BaseSettings):
         le=24 * 60,
         description=(
             "Longest idle time before a session locks, whatever lock time the owner picks."
-            " Switching auto-lock off (session_allow_no_lock) is not capped by it."
+            " Switching auto-lock off (lock time 0) is not capped by it."
         ),
     )
     session_absolute_hours: int = Field(
@@ -135,13 +135,6 @@ class Settings(BaseSettings):
     )
     session_lock_minutes_default: int = Field(
         default=15, ge=1, le=24 * 60, description="Idle minutes before a session locks."
-    )
-    session_allow_no_lock: bool = Field(
-        default=True,
-        description=(
-            "The owner may switch auto-lock off with a TOTP code (M12); sessions then stay open"
-            " until they expire. False keeps a lock time required and the idle cap enforced."
-        ),
     )
     session_quick_unlock_days: int = Field(
         default=7,
@@ -410,7 +403,7 @@ class Settings(BaseSettings):
         default=None,
         description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
     )
-    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
+    backup_keep: int = Field(default=10, ge=1, le=365, description="Local archives to keep.")
     backup_remotes: Annotated[list[str], NoDecode] = Field(
         default_factory=list,
         description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",

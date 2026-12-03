@@ -128,24 +128,24 @@ describe('BackupPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Đang có một việc sao lưu khác chạy/);
   });
 
-  it('downloads an archive only after a TOTP code, with a warning that it is not encrypted', async () => {
+  it('downloads an archive after a confirm (no code since M12), with a warning that it is not encrypted', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     const user = userEvent.setup();
     render(<BackupPage />);
     const rows = await screen.findAllByRole('row');
     await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: /Tải về bản/ }));
     expect(calls('POST /api/backup/archives/eve-backup-20261126T023100Z.tar.gz/download')).toHaveLength(0);
-    const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
+    const form = screen.getByRole('form', { name: 'Xác nhận' });
     expect(within(form).getByText(/chưa mã hoá/)).toBeInTheDocument();
-    await user.type(within(form).getByLabelText(/Mã TOTP/), '123456');
+    expect(within(form).queryByLabelText(/Mã TOTP/)).toBeNull();
     await act(async () => {
       await user.click(within(form).getByRole('button', { name: 'Tải về' }));
     });
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     const sent = calls('POST /api/backup/archives/eve-backup-20261126T023100Z.tar.gz/download')[0]?.[1];
-    expect(JSON.parse(String(sent?.body))).toEqual({ code: '123456' });
+    expect(JSON.parse(String(sent?.body))).toEqual({});
     expect(screen.getByText(/chỉ dùng được một lần trong 60 giây/)).toBeInTheDocument();
-    expect(screen.queryByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Xác nhận' })).toBeNull();
     click.mockRestore();
   });
 

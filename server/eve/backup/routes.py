@@ -23,9 +23,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from eve.auth.confirm import confirm_with_totp
 from eve.auth.routes import SessionDep
 from eve.auth.service import SessionInfo
 from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
@@ -70,10 +69,6 @@ class StatusOut(BaseModel):
     wait_seconds: dict[str, int]
 
 
-class CodeIn(BaseModel):
-    code: str | None = Field(default=None, max_length=16)
-
-
 class DownloadOut(BaseModel):
     url: str
     expires_in: int
@@ -115,16 +110,14 @@ async def start_job(kind: str, core: CoreDep, info: SessionDep) -> StatusOut:
 
 
 @router.post("/api/backup/archives/{name}/download")
-def offer_download(
-    name: str, body: CodeIn, request: Request, core: CoreDep, info: SessionDep
-) -> DownloadOut:
+def offer_download(name: str, request: Request, core: CoreDep, info: SessionDep) -> DownloadOut:
+    """A one-minute link to one archive. No code (M12, owner 03/12); owner only, rate limited."""
     _owner(info)
-    core.backup.archive_path(name)  # 404 before asking for a code
+    core.backup.archive_path(name)  # 404 first
     ip = client_ip(request.scope, core.settings.trusted_proxy_header)
     wait = core.login_limiter.hit(f"backup-download:{ip}")
     if wait:
         raise RateLimitedError("too many download requests", retry_after=wait)
-    confirm_with_totp(core, request, info.user_id, body.code)
     token = core.backup.offer_download(name, info.user_id)
     core.audit.record(
         "backup.download_offer", "success", actor=info.username, ip=ip, details={"file": name}

@@ -240,19 +240,14 @@ def test_push_without_rclone_config_keeps_the_archive(
     assert str(settings.resolved_rclone_config.parent) not in str(body)
 
 
-def test_download_needs_a_code_and_a_one_time_link(
-    api: TestClient, state: AppState, owner_secret: str
-) -> None:
+def test_download_needs_no_code_and_gives_a_one_time_link(api: TestClient, state: AppState) -> None:
+    """M12 (owner 03/12): no TOTP code; owner only, rate limited, the link works once."""
     backup, _ = state.core.backup.service.create()
     name = backup.path.name
     url = f"/api/backup/archives/{name}/download"
     assert api.post("/api/backup/archives/x.tar.gz/download", json={}).status_code == 404
     assert api.post("/api/backup/archives/..%2Fkeys/download", json={}).status_code == 404
-    missing = api.post(url, json={})
-    assert (missing.status_code, missing.json()["error"]["code"]) == (400, "totp_required")
-    wrong = api.post(url, json={"code": "000000"})
-    assert wrong.json()["error"]["code"] == "wrong_code"
-    offer = api.post(url, json={"code": code(owner_secret)})
+    offer = api.post(url, json={})
     assert offer.status_code == 200, offer.text
     link = offer.json()["url"]
     got = api.get(link)

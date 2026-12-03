@@ -13,7 +13,6 @@ import { ApiError } from '../../api';
 import { formatDate, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
 import { announceUpdate, checkAgain, getUpdate, type Release, type UpdateInfo } from './api';
-import { AboutSection } from '../settings/AboutSection';
 import { RollbackPanel, RunProgress, UpdateHistory, UpdateNow } from './ApplyParts';
 import './i18n';
 import './update.css';
@@ -468,9 +467,6 @@ export function UpdatePage() {
           ))
         )}
       </section>
-
-      {/* What "Cài đặt > Giới thiệu" showed before M12: licenses, credit, server facts. */}
-      <AboutSection />
     </div>
   );
 }

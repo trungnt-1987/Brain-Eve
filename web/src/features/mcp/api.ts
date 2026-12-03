@@ -89,10 +89,9 @@ export const patchTool = (name: string, patch: ToolPatch) =>
 
 export const listPlugins = () => request<PluginInfo[]>('GET', '/api/plugins');
 export const rescanPlugins = () => request<PluginInfo[]>('POST', '/api/plugins/rescan');
-export const enablePlugin = (id: string, code: string) =>
+export const enablePlugin = (id: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/enable`, {
     acknowledge_code: true,
-    code,
   });
 export const disablePlugin = (id: string) =>
   request<PluginInfo>('POST', `/api/plugins/${encodeURIComponent(id)}/disable`);

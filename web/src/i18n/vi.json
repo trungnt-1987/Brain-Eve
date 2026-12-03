@@ -338,7 +338,7 @@
         "changed": "mã đã thay đổi, cần duyệt lại",
         "invalid": "lỗi cấu hình"
       },
-      "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần mã TOTP.",
+      "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần đánh dấu ô xác nhận.",
       "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve One.",
       "ackHint": "Anh đánh dấu ô xác nhận ở trên thì nút mới bật được.",
       "totpEnable": "Bật plugin \"{{name}}\"",
@@ -364,7 +364,7 @@
     },
     "totp": {
       "title": "Cho phép \"{{name}}\" chạy ở mức Toàn quyền",
-      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (luôn hỏi anh trước mỗi lần chạy). Nhập mã TOTP để xác nhận.",
+      "help": "Ở mức này Eve được dùng công cụ để ghi, sửa hoặc xoá dữ liệu (luôn hỏi anh trước mỗi lần chạy). Nhập mật khẩu hoặc mã PIN để xác nhận.",
       "confirm": "Xác nhận"
     }
   },
@@ -699,7 +699,7 @@
     "pinTitle": "PIN mở khoá nhanh",
     "pinOn": "Đã đặt PIN.",
     "pinOff": "Chưa đặt PIN.",
-    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị. PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu và mã xác thực. Nhập sai nhiều lần thì phiên kết thúc. Mỗi lần đặt, đổi hay tắt PIN cần mã xác thực 2 lớp mới.",
+    "pinLead": "Một PIN 6 số dùng chung cho mọi thiết bị. PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực 2 lớp mới; tắt PIN thì không cần.",
     "pinServerOff": "Máy chủ đang tắt mở khoá bằng PIN (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
     "setPin": "Đặt PIN",
     "changePin": "Đổi PIN",
@@ -721,27 +721,23 @@
     },
     "lockOn": "Đang bật",
     "lockOff": "Đang tắt",
-    "lockOffSaved": "Đã tắt tự động khoá.",
-    "lockOffWarn": "Eve sẽ không tự khoá khi anh rời máy. Chỉ nên tắt trên máy riêng, ở nơi an toàn; phiên vẫn hết hạn theo thời hạn đăng nhập và anh vẫn khoá tay được bằng nút ổ khoá.",
-    "lockOffTotp": "Nhập mã xác thực 2 lớp để tắt tự động khoá.",
-    "lockOffConfirm": "Tắt tự động khoá",
-    "lockOffForbidden": "Máy chủ yêu cầu luôn bật tự động khoá (EVE_SESSION_ALLOW_NO_LOCK=false)."
+    "lockOffSaved": "Đã tắt tự động khoá."
   },
   "lock": {
     "title": "Eve đang khoá",
     "hello": "Xin chào, {{name}}",
     "leadPin": "Nhập PIN để mở lại.",
-    "leadPassword": "Nhập mật khẩu và mã xác thực để mở lại.",
+    "leadPassword": "Nhập mật khẩu để mở lại.",
     "pin": "PIN 6 số",
     "delete": "Xoá số cuối",
     "unlock": "Mở khoá",
     "unlocking": "Đang mở…",
-    "usePassword": "Dùng mật khẩu và mã xác thực",
+    "usePassword": "Dùng mật khẩu",
     "usePin": "Dùng PIN",
     "noPin": "Chưa đặt PIN. Đặt PIN trong Tài khoản để lần sau mở nhanh hơn.",
     "error": {
       "wrong_pin": "Sai PIN. Còn {{count}} lần thử.",
-      "pin_unavailable": "PIN đã tắt vì nhập sai nhiều lần. Hãy dùng mật khẩu và mã xác thực.",
+      "pin_unavailable": "PIN đã tắt vì nhập sai nhiều lần. Hãy dùng mật khẩu.",
       "ended": "Nhập sai PIN quá nhiều lần nên phiên đã kết thúc. Vui lòng đăng nhập lại.",
       "generic": "Không mở khoá được. Vui lòng thử lại."
     }
@@ -751,7 +747,10 @@
     "label": "Mã TOTP (6 số trong ứng dụng xác thực)",
     "cancel": "Huỷ",
     "wrong": "Mã TOTP không đúng hoặc đã dùng. Anh đợi mã mới rồi thử lại.",
-    "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút."
+    "locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Anh thử lại sau ít phút.",
+    "confirmTitle": "Xác nhận",
+    "secretLabel": "Mật khẩu hoặc mã PIN",
+    "wrongSecret": "Mật khẩu hoặc PIN không đúng."
   },
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ danh mục chính thức, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
@@ -790,7 +789,7 @@
     "add": "Thêm",
     "addOf": "Thêm {{name}}",
     "docs": "Tài liệu",
-    "needsTotp": "cần mã TOTP",
+    "needsTotp": "cần mật khẩu hoặc PIN",
     "auth": {
       "none": "Không cần đăng nhập",
       "token": "Dán token",
@@ -815,16 +814,16 @@
     "keepHint": "Để trống phần giá trị để giữ giá trị đã lưu. Nếu đổi địa chỉ hoặc lệnh, anh phải nhập lại.",
     "useOauth": "Đăng nhập bằng OAuth 2.1",
     "defaultLevel": "Mức quyền mặc định cho công cụ",
-    "levelHelp": "Toàn quyền: Eve luôn hỏi anh trước khi chạy. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mã TOTP.",
+    "levelHelp": "Toàn quyền: Eve luôn hỏi anh trước khi chạy. Chọn Toàn quyền hoặc tin khai báo của máy chủ cần mật khẩu hoặc mã PIN.",
     "trust": "Tin khai báo readOnly/destructive của máy chủ",
     "enabled": "Đang bật",
     "save": "Lưu",
     "editTitle": "Sửa kết nối {{name}}",
-    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mã TOTP.",
-    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mã TOTP để xác nhận.",
-    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Anh nhập mã TOTP để xác nhận.",
+    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mật khẩu hoặc mã PIN.",
+    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
+    "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpAdd": "Thêm kết nối \"{{name}}\"",
-    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mã TOTP để xác nhận.",
+    "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
     "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
     "catalog": {
       "mslearn": {
@@ -887,7 +886,7 @@
     "reconnectOf": "Kết nối lại {{name}}",
     "disconnectTitle": "Xác nhận ngắt kết nối {{name}}",
     "disconnectAsk": "Ngắt kết nối \"{{name}}\"? Eve ngừng dùng công cụ của máy chủ này cho đến khi anh bấm Kết nối lại. Đăng nhập OAuth (nếu có) bị xoá; token và cấu hình vẫn giữ.",
-    "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mã TOTP.",
+    "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mật khẩu hoặc mã PIN.",
     "rekeyTitle": "Đăng nhập lại {{name}}",
     "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
     "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",

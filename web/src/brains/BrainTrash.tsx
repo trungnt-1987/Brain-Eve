@@ -62,11 +62,11 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
     }
   }
 
-  async function purge(id: string, name: string, code: string) {
+  async function purge(id: string, name: string) {
     setBusy(true);
     setPromptError(null);
     try {
-      await purgeBrain(id, code);
+      await purgeBrain(id);
       setPurging(null);
       load();
       setStatus({ ok: true, text: t('brains.trash.purged', { name }) });
@@ -135,12 +135,13 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
               {purging === b.id && (
                 <div className="brains-row-box">
                   <TotpPrompt
+                    mode="none"
                     title={t('brains.trash.purgeTitle', { name: b.label })}
                     help={b.external_folder ? t('brains.trash.purgeHelpFolder') : t('brains.trash.purgeHelp')}
                     confirmLabel={t('brains.trash.purgeConfirm')}
                     busy={busy}
                     error={promptError}
-                    onConfirm={(code) => void purge(b.id, b.label, code)}
+                    onConfirm={() => void purge(b.id, b.label)}
                     onCancel={() => setPurging(null)}
                   />
                 </div>

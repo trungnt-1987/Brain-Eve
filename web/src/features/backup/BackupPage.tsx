@@ -4,7 +4,7 @@
 // - status of the last backup, the next run and the last restore test;
 // - "Back up now" and "Restore test" (one job at a time, each once per 10 minutes, no TOTP);
 // - cloud targets: a primary and a standby (Google Drive, OneDrive); Synology "in development";
-// - the archives on the server, each downloadable after a fresh TOTP code.
+// - the archives on the server, each downloadable after a confirm (no code since M12).
 // Schedule and retention are only shown (E2). Restoring stays a server command.
 import { Archive as ArchiveIcon, Cloud, Download, HardDrive, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -112,11 +112,11 @@ export function BackupPage() {
     }
   }
 
-  async function download(name: string, code: string) {
+  async function download(name: string) {
     setBusy(true);
     setAskError(null);
     try {
-      const offer = await offerDownload(name, code);
+      const offer = await offerDownload(name);
       setAsking(null);
       setNotice(t('backup.downloadStarted'));
       const link = document.createElement('a');
@@ -334,6 +334,7 @@ export function BackupPage() {
         )}
         {asking && (
           <TotpPrompt
+            mode="none"
             title={t('backup.downloadAsk', {
               time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
             })}
@@ -341,7 +342,7 @@ export function BackupPage() {
             confirmLabel={t('backup.download')}
             busy={busy}
             error={askError}
-            onConfirm={(code) => void download(asking, code)}
+            onConfirm={() => void download(asking)}
             onCancel={() => setAsking(null)}
           />
         )}

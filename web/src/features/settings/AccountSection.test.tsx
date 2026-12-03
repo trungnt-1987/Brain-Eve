@@ -23,7 +23,6 @@ beforeEach(async () => {
   });
   vi.stubGlobal('fetch', fetchMock.fn);
   setCsrfToken('tok');
-  window.localStorage.clear();
   onSessionChange.mockReset();
   await i18n.changeLanguage('vi');
 });
@@ -49,47 +48,27 @@ describe('AccountSection', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ lock_minutes: 30 });
   });
 
-  it('turns auto-lock off with the switch and a TOTP code, and brings the last time back when on (M12)', async () => {
+  it('turns auto-lock off with the switch and back on at 15 minutes (M12, owner 03/12)', async () => {
     const user = userEvent.setup();
     const view = renderPage({ ...SESSION, lock_minutes: 10 });
     const toggle = screen.getByRole('switch', { name: 'Tự động khoá' });
     expect(toggle).toBeChecked();
     await user.click(toggle);
+    expect(await screen.findByRole('status')).toHaveTextContent('Đã tắt tự động khoá.');
     const bodies = () =>
       fetchMock.fn.mock.calls
         .filter(([url]) => url === '/api/auth/preferences')
         .map(([, init]) => JSON.parse(String(init?.body)) as { lock_minutes: number });
-    // Nothing is saved until a TOTP code is entered (security review).
-    expect(bodies()).toHaveLength(0);
-    const confirm = screen.getByRole('button', { name: 'Tắt tự động khoá' });
-    expect(confirm).toBeDisabled();
-    await user.type(screen.getByLabelText('Nhập mã xác thực 2 lớp để tắt tự động khoá.'), '123456');
-    await user.click(confirm);
-    expect(await screen.findByRole('status')).toHaveTextContent('Đã tắt tự động khoá.');
-    expect(bodies().at(-1)).toEqual({ lock_minutes: 0, totp: '123456' });
+    // No TOTP code and no warning line (keep/remove B5 and G7: dropped).
+    expect(bodies().at(-1)).toEqual({ lock_minutes: 0 });
     // The parent hands the new session back: re-render it switched off.
     view.rerender(<AccountSection session={{ ...SESSION, lock_minutes: 0 }} onSignOut={vi.fn()} onSessionChange={onSessionChange} />);
-    expect(screen.getByText(/không tự khoá khi anh rời máy/)).toBeInTheDocument();
+    expect(screen.queryByText(/không tự khoá khi anh rời máy/)).toBeNull();
     for (const radio of within(screen.getByRole('radiogroup', { name: 'Khoá sau' })).getAllByRole('radio')) {
       expect(radio).toBeDisabled();
     }
     await user.click(screen.getByRole('switch', { name: 'Tự động khoá' }));
-    await waitFor(() => expect(bodies().at(-1)).toEqual({ lock_minutes: 10 }));
-  });
-
-  it('cancels switching off without saving anything (M12)', async () => {
-    const user = userEvent.setup();
-    renderPage({ ...SESSION, lock_minutes: 10 });
-    await user.click(screen.getByRole('switch', { name: 'Tự động khoá' }));
-    await user.click(screen.getByRole('button', { name: 'Huỷ' }));
-    expect(screen.getByRole('switch', { name: 'Tự động khoá' })).toBeChecked();
-    expect(fetchMock.fn.mock.calls.some(([url]) => url === '/api/auth/preferences')).toBe(false);
-  });
-
-  it('hides the off switch when the server keeps auto-lock on (M12)', () => {
-    renderPage({ ...SESSION, allow_no_lock: false });
-    expect(screen.queryByRole('switch', { name: 'Tự động khoá' })).toBeNull();
-    expect(screen.getByText(/EVE_SESSION_ALLOW_NO_LOCK=false/)).toBeInTheDocument();
+    await waitFor(() => expect(bodies().at(-1)).toEqual({ lock_minutes: 15 }));
   });
 
   it('has no "Khoá ngay" and opens "Đổi mật khẩu" from the account card (M12)', () => {
@@ -132,13 +111,12 @@ describe('AccountSection', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('không dễ đoán');
   });
 
-  it('removes the PIN with a TOTP code', async () => {
+  it('removes the PIN at once, without a code (M12, owner 03/12)', async () => {
     const user = userEvent.setup();
     renderPage({ ...SESSION, pin_set: true, pin_unlock: true });
     expect(screen.getByText('Đã đặt PIN.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tắt PIN' }));
-    await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), '654321');
-    await user.click(screen.getByRole('button', { name: 'Tắt PIN' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Đã tắt PIN.');
+    expect(screen.queryByLabelText('Mã xác thực 2 lớp (6 số)')).toBeNull();
   });
 });

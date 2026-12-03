@@ -141,7 +141,7 @@ async function openTab(label: string) {
   return { user, panel: screen.getByRole('tabpanel') };
 }
 
-const TOTP_FORM = { name: 'Xác nhận bằng mã TOTP' };
+const TOTP_FORM = { name: 'Xác nhận' };
 
 describe('ChannelsPage', () => {
   it('shows one tab per channel and the chosen channel in the panel', async () => {
@@ -188,7 +188,7 @@ describe('ChannelsPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
     expect(calls('PUT /api/secrets')).toHaveLength(0);
     const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
     await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
     await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
     expect(body('PUT /api/secrets')).toEqual({
@@ -210,7 +210,7 @@ describe('ChannelsPage', () => {
     await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
     const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
     await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
     expect(await within(panel).findByText(/chưa đăng ký được webhook/)).toBeInTheDocument();
     expect(calls('PUT /api/secrets')).toHaveLength(1);
@@ -223,7 +223,7 @@ describe('ChannelsPage', () => {
     await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
     const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
     await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
     expect(await within(panel).findByText('Đã lưu và bật kênh.')).toBeInTheDocument();
     expect(within(panel).queryByText(/chưa đăng ký được webhook/)).toBeNull();
@@ -239,7 +239,7 @@ describe('ChannelsPage', () => {
     await user.type(within(panel).getByLabelText('Bot token'), '123:new-token');
     await user.click(within(panel).getByRole('button', { name: 'Lưu và bật kênh' }));
     const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
     await user.click(within(totp).getByRole('button', { name: 'Lưu và bật kênh' }));
     await waitFor(() => expect(calls('PUT /api/channels/telegram/enabled')).toHaveLength(1));
     await waitFor(() => expect(within(panel).queryByRole('form', TOTP_FORM)).toBeNull());
@@ -258,14 +258,14 @@ describe('ChannelsPage', () => {
   it('removes a saved token after a TOTP code and shows a wrong code in the prompt', async () => {
     api.queue(
       'DELETE /api/secrets/channel.telegram.bot_token',
-      jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
+      jsonResponse(400, { error: { code: 'wrong_secret', message: 'the code is not valid' } }),
     );
     const { user, panel } = await openTab('Telegram');
     await user.click(within(panel).getByRole('button', { name: 'Xoá Bot token' }));
     const totp = within(panel).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '000000');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '000000');
     await user.click(within(totp).getByRole('button', { name: 'Xoá' }));
-    expect(await within(totp).findByRole('alert')).toHaveTextContent(/Mã TOTP không đúng/);
+    expect(await within(totp).findByRole('alert')).toHaveTextContent(/Mật khẩu hoặc PIN không đúng/);
     expect(body('DELETE /api/secrets/channel.telegram.bot_token')).toEqual({ code: '000000' });
   });
 

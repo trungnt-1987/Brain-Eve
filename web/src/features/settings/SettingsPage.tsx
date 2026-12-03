@@ -209,7 +209,8 @@ export function SettingsPage(props: Props) {
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
   const known = [...SECTIONS, ...system].find((s) => s.id === section)?.id ?? null;
 
-  if (section === 'about') return <Navigate to={owner ? '/settings/update#about' : '/settings/display'} replace />;
+  // "Giới thiệu" was dropped (M12, owner 03/12, keep/remove G5); old links land on Cập nhật.
+  if (section === 'about') return <Navigate to={owner ? '/settings/update' : '/settings/display'} replace />;
   if (section !== undefined && known === null) return <Navigate to="/settings" replace />;
   // A computer opens the first section; a phone shows the list first.
   if (known === null && wide) return <Navigate to="/settings/display" replace />;
