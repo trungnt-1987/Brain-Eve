@@ -118,7 +118,6 @@
 .md-logo-md { width: 36px; height: 36px; }
 .md-logo-sm { width: 24px; height: 24px; border-radius: 6px; }
 .md-logo svg { width: 60%; height: 60%; }
-.md-logo.md-logo-dark { background: #000; border-color: #000; }
 .md-logo-letters { font-weight: 800; font-size: 0.8rem; letter-spacing: -0.02em; }
 .md-logo-sm .md-logo-letters { font-size: 0.62rem; }
 .md-connect-head { display: flex; align-items: center; gap: 10px; }

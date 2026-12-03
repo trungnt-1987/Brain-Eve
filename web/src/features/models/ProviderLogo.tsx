@@ -17,8 +17,9 @@ const SIMPLE: Record<string, { key: string; color: string }> = {
   gemini: { key: 'gemini', color: '#8E75B2' },
   openrouter: { key: 'openrouter', color: '#6566F1' },
   openai: { key: 'openai', color: '#000000' },
-  // ChatGPT: OpenAI's mark in white on a black tile, like the ChatGPT app icon (D2-16).
-  chatgpt: { key: 'openai', color: '#FFFFFF' },
+  // ChatGPT: OpenAI's mark in dark slate on the light tile, as anh Trung asked (03/12: no black
+  // tile).
+  chatgpt: { key: 'openai', color: '#272B36' },
 };
 
 const LETTERS: Record<string, { text: string; color: string }> = {
@@ -48,7 +49,7 @@ export function ProviderLogo({ id, size = 'md' }: { id: string; size?: 'sm' | 'm
     inner = <Waypoints style={{ color: '#475569' }} />;
   }
   return (
-    <span className={`md-logo md-logo-${size}${id === 'chatgpt' ? ' md-logo-dark' : ''}`} aria-hidden="true">
+    <span className={`md-logo md-logo-${size}`} aria-hidden="true">
       {inner}
     </span>
   );
