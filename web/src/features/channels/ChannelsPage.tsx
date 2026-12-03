@@ -9,18 +9,7 @@
 // last four characters of long values, and saving or removing needs the password or PIN (D1; TOTP until M12). All
 // fields of a tab are saved together with one code. Zalo personal is switched on only after
 // "I understand the risk", without a TOTP code (D3).
-import {
-  Building2,
-  Check,
-  Copy,
-  type LucideIcon,
-  MessageCircle,
-  MessagesSquare,
-  RefreshCw,
-  Send,
-  ShieldCheck,
-  Smartphone,
-} from "lucide-react";
+import { Check, Copy, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -52,6 +41,7 @@ import {
   startPairing,
   unpairChannel,
 } from "./api";
+import { ChannelLogo } from "./ChannelLogo";
 import { ZaloSession } from "./ZaloSession";
 import "../mcp/connections.css";
 import "./channels.css";
@@ -62,13 +52,6 @@ import { formatDateTime } from "../../ui/datetime";
 const GENERATED = new Set(["verify_token"]);
 const TAB_KEY = "eve.channelTab";
 
-const ICONS: Record<string, LucideIcon> = {
-  telegram: Send,
-  zalo_bot: MessageCircle,
-  zalo_oa: Building2,
-  messenger: MessagesSquare,
-  zalo_personal: Smartphone,
-};
 
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t("channels.failed");
@@ -210,7 +193,6 @@ export function ChannelsPage() {
       )}
       <div className="ch-tabs" role="tablist" aria-label={t("channels.title")}>
         {(channels ?? []).map((ch, index) => {
-          const Icon = ICONS[ch.id] ?? MessageCircle;
           const on = ch.id === current;
           return (
             <button
@@ -228,7 +210,7 @@ export function ChannelsPage() {
               onClick={() => select(ch.id, false)}
               onKeyDown={(e) => onKey(e, index)}
             >
-              <Icon aria-hidden="true" />
+              <ChannelLogo id={ch.id} />
               <span>{ch.label}</span>
               <i
                 className={`ch-dot ch-dot-${STATUS_CLASS[statusOf(ch)]}`}
@@ -280,7 +262,6 @@ function ChannelPanel({
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [copied, setCopied] = useState(false);
   const status = statusOf(ch);
-  const Icon = ICONS[ch.id] ?? MessageCircle;
   const steps = t(`channels.guides.${ch.id}`, {
     returnObjects: true,
   }) as unknown;
@@ -465,7 +446,7 @@ function ChannelPanel({
     <div className="ch-card">
       <div className="ch-head">
         <div className="ch-name">
-          <Icon aria-hidden="true" className="conn-icon" />
+          <ChannelLogo id={ch.id} className="conn-icon" />
           <h2>{ch.label}</h2>
           <span className={`conn-status conn-${STATUS_CLASS[status]}`}>
             {t(`channels.status.${status}`)}

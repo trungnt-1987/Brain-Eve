@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Eve One",
+    "name": "Eve",
     "tagline": "Your AI assistant and second brain"
   },
   "login": {
@@ -35,7 +35,7 @@
     "cancel": "Cancel"
   },
   "chat": {
-    "title": "Work with Eve",
+    "title": "Chat with Eve",
     "new": "New chat",
     "search": "Search history",
     "results": "Search results",
@@ -44,7 +44,7 @@
     "untitled": "(untitled)",
     "provider": "Model",
     "notConfigured": "not configured",
-    "empty": "Send Eve One your first question.",
+    "empty": "Send Eve your first question.",
     "input": "Message Eve (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "stop": "Stop",
@@ -63,7 +63,7 @@
       "provider_unavailable": "This model is not connected yet: it has no API key or address.",
       "provider_error": "The model reported an error. Try again or pick another model.",
       "rate_limited": "Sending too fast. Please wait a moment.",
-      "busy": "Eve One is still answering. Press Stop first.",
+      "busy": "Eve is still answering. Press Stop first.",
       "unauthenticated": "Your session ended. Please sign in again.",
       "invalid_chat": "Invalid message (empty or too long)."
     },
@@ -84,7 +84,7 @@
       "cancelled": "cancelled"
     },
     "confirm": {
-      "title": "Allow Eve One to run \"{{name}}\"?",
+      "title": "Allow Eve to run \"{{name}}\"?",
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",
       "deny": "Deny"
@@ -121,7 +121,7 @@
     "code": "Code",
     "copyCode": "Copy code",
     "image": "Image",
-    "imageBlocked": "Eve One does not load outside images, to protect your privacy.",
+    "imageBlocked": "Eve does not load outside images, to protect your privacy.",
     "edit": "Edit",
     "editLabel": "Edit question",
     "editNote": "Sending again removes the answer and every message after this question.",
@@ -145,7 +145,7 @@
       "skills": "Skills in use",
       "tools": "Tools",
       "modeHelp": {
-        "off": "Eve One only answers and runs no tools.",
+        "off": "Eve only answers and runs no tools.",
         "readonly": "Only tools that read data, never change anything.",
         "safe": "Safe tools only; high-risk tools ask you first.",
         "full": "Every enabled tool; high-risk tools still ask you each time."
@@ -230,7 +230,7 @@
       "renameLabel": "New name for \"{{title}}\"",
       "save": "Save",
       "export": "Export as .md",
-      "exportedAt": "Exported from Eve One on {{when}}",
+      "exportedAt": "Exported from Eve on {{when}}",
       "exportEmpty": "This chat has no messages to export yet.",
       "exportFailed": "Could not export the chat. Please try again.",
       "unread": "Mark as unread",
@@ -331,7 +331,7 @@
       "enable": "Enable",
       "approve": "Approve again and enable",
       "disable": "Disable",
-      "warn": "Plugin \"{{id}}\" runs Python code on the Eve One server. Only enable plugins you wrote or reviewed.",
+      "warn": "Plugin \"{{id}}\" runs Python code on the Eve server. Only enable plugins you wrote or reviewed.",
       "status": {
         "off": "off",
         "on": "on",
@@ -339,7 +339,7 @@
         "invalid": "invalid"
       },
       "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs the confirm box ticked.",
-      "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
+      "ack": "I have read this plugin's code and allow it to run on the Eve server.",
       "ackHint": "Tick the box above to enable the button.",
       "totpEnable": "Enable plugin \"{{name}}\"",
       "totpApprove": "Approve the new code of plugin \"{{name}}\"",
@@ -432,7 +432,7 @@
   },
   "nav": {
     "overview": "Overview",
-    "chat": "Work with Eve",
+    "chat": "Chat with Eve",
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
@@ -821,8 +821,8 @@
     "enabled": "On",
     "save": "Save",
     "editTitle": "Edit connection {{name}}",
-    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs your password or PIN.",
-    "totpStdio": "The stdio command runs on the Eve One server. Enter your password or PIN to confirm.",
+    "stdioWarn": "A stdio server runs a command on the Eve server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs your password or PIN.",
+    "totpStdio": "The stdio command runs on the Eve server. Enter your password or PIN to confirm.",
     "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
     "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter your password or PIN to confirm.",

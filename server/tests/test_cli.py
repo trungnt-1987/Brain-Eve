@@ -27,7 +27,7 @@ def test_full_cli_flow(
     monkeypatch.setattr("getpass.getpass", lambda _: "correct horse battery staple")
     assert cli.main(["owner", "create", "trung"]) == 0
     out = capsys.readouterr().out
-    assert "otpauth://totp/Eve%20One:trung" in out
+    assert "otpauth://totp/Eve:trung" in out
     assert cli.main(["owner", "create", "other"]) == 1
     assert cli.main(["owner", "unlock", "trung"]) == 0
     assert cli.main(["owner", "reset-totp", "trung"]) == 0

@@ -8,7 +8,7 @@ import { expect, type Page } from '@playwright/test';
 /** Every screen of the app, by address, with the heading it shows. */
 export const SCREENS: { path: string; heading: string }[] = [
   { path: '/overview', heading: 'Overview' },
-  { path: '/chat', heading: 'Work with Eve' },
+  { path: '/chat', heading: 'Chat with Eve' },
   { path: '/projects', heading: 'Projects' },
   { path: '/tasks', heading: 'Tasks' },
   { path: '/brain', heading: 'Second Brain' },

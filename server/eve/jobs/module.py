@@ -28,7 +28,7 @@ from eve.security.web import RateLimiter
 
 logger = logging.getLogger("eve.jobs")
 
-GENERIC_PUSH_TITLE = "Eve One: có thông báo mới"
+GENERIC_PUSH_TITLE = "Eve: có thông báo mới"
 #: What the messaging channels get for text that came from outside Eve: never the text itself
 #: under Eve's name (M9 PR6, G8).
 UNTRUSTED_CARD_NOTICE = "Eve: có lời nhắc của một thẻ tạo từ webhook. Mở Eve để xem."

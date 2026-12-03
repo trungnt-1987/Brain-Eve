@@ -55,8 +55,8 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
 test('tools in Settings, MCP connections in two tabs, channels on their own screen', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Work with Eve');
-  const chat = page.getByRole('region', { name: 'Work with Eve' });
+  await goTo(page, 'Chat with Eve');
+  const chat = page.getByRole('region', { name: 'Chat with Eve' });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
   // Tool calls in chat are off on the server, so the chat panel has no Tools section.
   await expect(

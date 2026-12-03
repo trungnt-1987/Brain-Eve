@@ -246,7 +246,7 @@ def auto_prompt(label: str, models: Sequence[dict[str, str]], main_model: str | 
             line += f" | {m['description']}"
         lines.append(line)
     return (
-        "Eve One is a self-hosted assistant. Besides chat it runs background work: turning a "
+        "Eve is a self-hosted assistant. Besides chat it runs background work: turning a "
         "chat into memory notes, summaries, scheduled jobs that may use tools.\n"
         f'These are the models the provider "{label}" lists for this account, with the '
         "provider's own descriptions where it gives them.\n"

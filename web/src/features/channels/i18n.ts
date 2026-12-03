@@ -7,11 +7,11 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
-    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
+    help: 'Eve chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
     loadFailed: 'Không tải được danh sách kênh.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     noPublicUrl:
-      'Kênh này cần địa chỉ Internet công khai để nhận tin: làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL trên máy chủ. Telegram và Zalo Bot không cần, Eve One tự lấy tin.',
+      'Kênh này cần địa chỉ Internet công khai để nhận tin: làm Cloudflare Tunnel rồi đặt EVE_PUBLIC_URL trên máy chủ. Telegram và Zalo Bot không cần, Eve tự lấy tin.',
     status: {
       unavailable: 'chưa triển khai',
       setup: 'chưa cấu hình',
@@ -29,7 +29,7 @@ const vi = {
       ok: 'Đang nhận tin từ {{owner}}.',
     },
     ownerField: 'Tài khoản chủ',
-    whoHelp: 'Chỉ tài khoản đã ghép bằng mã /pair được Eve One trả lời.',
+    whoHelp: 'Chỉ tài khoản đã ghép bằng mã /pair được Eve trả lời.',
     pairedWith: 'Đã ghép: {{owner}}',
     notPairedYet: 'Chưa ghép',
     savedBadge: 'đã lưu',
@@ -58,7 +58,7 @@ const vi = {
       'Chép chuỗi này vào ô Verify token trên Meta trước khi lưu: sau khi lưu sẽ không xem lại được.',
     totpRemove: 'Xoá {{label}} của {{channel}}',
     totpHelp: 'Token cho phép điều khiển bot thay anh, nên anh nhập mật khẩu hoặc mã PIN để xác nhận.',
-    tokenChanged: 'Đã lưu token nhưng chưa đăng ký được webhook: bấm Đăng ký webhook để bot mới gửi tin về Eve One.',
+    tokenChanged: 'Đã lưu token nhưng chưa đăng ký được webhook: bấm Đăng ký webhook để bot mới gửi tin về Eve.',
     check: 'Kiểm tra token',
     checkOk: 'Token đúng, bot: {{account}}',
     pair: 'Lấy mã ghép',
@@ -66,7 +66,7 @@ const vi = {
     pairOff: 'Bật kênh trước rồi mới ghép: kênh đang tắt không nhận tin.',
     pairUntil: 'Hết hạn lúc {{at}}',
     unpair: 'Gỡ ghép',
-    unpairAsk: 'Gỡ tài khoản đã ghép khỏi {{label}}? Eve One sẽ ngừng trả lời trên kênh này cho tới khi ghép lại.',
+    unpairAsk: 'Gỡ tài khoản đã ghép khỏi {{label}}? Eve sẽ ngừng trả lời trên kênh này cho tới khi ghép lại.',
     webhookUrl: 'Địa chỉ webhook',
     webhookManual: 'Dán địa chỉ này vào trang cấu hình webhook của nền tảng.',
     webhookPath: 'Đường dẫn webhook',
@@ -110,7 +110,7 @@ const vi = {
         'developers.zalo.me > ứng dụng liên kết OA > Webhook: dán Địa chỉ webhook (mở mục Webhook (nâng cao) bên dưới), bật sự kiện user_send_text, chép OA Secret Key.',
         'Lấy App ID, App Secret (Thông tin ứng dụng) và cấp quyền OA để có Access Token, Refresh Token (API Explorer).',
         'Điền đủ 5 ô, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
-        'Bấm Lấy mã ghép và nhắn /pair <mã> vào OA. Eve One tự làm mới access token khi hết hạn.',
+        'Bấm Lấy mã ghép và nhắn /pair <mã> vào OA. Eve tự làm mới access token khi hết hạn.',
       ],
       messenger: [
         'Ở ô Verify token bấm Tạo chuỗi ngẫu nhiên và chép chuỗi đó lại.',
@@ -148,11 +148,11 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
-    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
+    help: 'Eve answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
     loadFailed: 'Could not load channels.',
     failed: 'That did not work. Please try again later.',
     noPublicUrl:
-      'This channel needs a public Internet address to receive messages: set up Cloudflare Tunnel, then set EVE_PUBLIC_URL on the server. Telegram and Zalo Bot do not need it; Eve One fetches their messages itself.',
+      'This channel needs a public Internet address to receive messages: set up Cloudflare Tunnel, then set EVE_PUBLIC_URL on the server. Telegram and Zalo Bot do not need it; Eve fetches their messages itself.',
     status: {
       unavailable: 'not deployed',
       setup: 'not set up',
@@ -170,7 +170,7 @@ const en = {
       ok: 'Receiving messages from {{owner}}.',
     },
     ownerField: 'Owner account',
-    whoHelp: 'Only the account paired with a /pair code gets answers from Eve One.',
+    whoHelp: 'Only the account paired with a /pair code gets answers from Eve.',
     pairedWith: 'Paired: {{owner}}',
     notPairedYet: 'Not paired',
     savedBadge: 'saved',
@@ -198,7 +198,7 @@ const en = {
     generated: 'Copy this string into the Verify token field on Meta before saving: it cannot be read back later.',
     totpRemove: 'Remove {{label}} of {{channel}}',
     totpHelp: 'A token lets someone control the bot as you, so enter your password or PIN to confirm.',
-    tokenChanged: 'Token saved but the webhook is not registered yet: press Register webhook so the new bot sends messages to Eve One.',
+    tokenChanged: 'Token saved but the webhook is not registered yet: press Register webhook so the new bot sends messages to Eve.',
     check: 'Check token',
     checkOk: 'Token works, bot: {{account}}',
     pair: 'Get pairing code',
@@ -206,7 +206,7 @@ const en = {
     pairOff: 'Turn the channel on first: a channel that is off receives nothing.',
     pairUntil: 'Expires at {{at}}',
     unpair: 'Unpair',
-    unpairAsk: 'Remove the paired account from {{label}}? Eve One stops answering on this channel until you pair again.',
+    unpairAsk: 'Remove the paired account from {{label}}? Eve stops answering on this channel until you pair again.',
     webhookUrl: 'Webhook URL',
     webhookManual: "Paste this address into the platform's webhook settings.",
     webhookPath: 'Webhook path',
@@ -250,7 +250,7 @@ const en = {
         'developers.zalo.me > the app linked to the OA > Webhook: paste the Webhook URL (open Webhook (advanced) below), enable user_send_text, copy the OA Secret Key.',
         'Get the App ID and App Secret (App info) and authorise the OA for an Access Token and Refresh Token (API Explorer).',
         'Fill in all 5 fields, press Save and turn on, enter your password or PIN.',
-        'Press Get pairing code and send /pair <code> to the OA. Eve One refreshes the access token when it expires.',
+        'Press Get pairing code and send /pair <code> to the OA. Eve refreshes the access token when it expires.',
       ],
       messenger: [
         'In Verify token press Generate a random string and copy it.',

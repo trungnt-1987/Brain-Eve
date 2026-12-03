@@ -85,7 +85,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
 
     docs = settings.env is not Environment.PROD
     app = FastAPI(
-        title="Eve One",
+        title="Eve",
         version=__version__,
         lifespan=lifespan,
         docs_url="/api/docs" if docs else None,

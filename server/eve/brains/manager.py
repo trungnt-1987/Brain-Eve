@@ -63,7 +63,7 @@ def legacy_pending(core: CoreState) -> bool:
 
 
 LEGACY_HELP = (
-    "This data folder still has the single database of Eve One v0.0.x (eve.db). "
+    "This data folder still has the single database of Eve v0.0.x (eve.db). "
     "Start Eve once ('eve serve', or 'docker compose up -d'): it backs up eve.db and splits it "
     "by itself (docs/ops/van-hanh.md section 5.4, ADR 0012)."
 )

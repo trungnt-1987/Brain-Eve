@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 
 import { openEnglish, watchErrors } from './helpers';
 
-test('install: the manifest names Eve One, its icons load and the build id is published', async ({ page, request }) => {
+test('install: the manifest names Eve, its icons load and the build id is published', async ({ page, request }) => {
   const done = watchErrors(page);
   const manifest = await request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
@@ -16,7 +16,7 @@ test('install: the manifest names Eve One, its icons load and the build id is pu
     start_url: string;
     icons: { src: string; sizes: string; purpose: string }[];
   };
-  expect([body.name, body.display, body.start_url]).toEqual(['Eve One', 'standalone', '/']);
+  expect([body.name, body.display, body.start_url]).toEqual(['Eve', 'standalone', '/']);
   expect(body.icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual([
     '192x192 any',
     '512x512 any',

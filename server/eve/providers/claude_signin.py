@@ -229,7 +229,7 @@ class ClaudeSignIn:
         cli = self._cli()
         if not cli:
             raise SignInUnavailableError(
-                "Claude Code is not installed on the Eve One server: paste a token instead"
+                "Claude Code is not installed on the Eve server: paste a token instead"
             )
         with self._starting:
             self.stop()

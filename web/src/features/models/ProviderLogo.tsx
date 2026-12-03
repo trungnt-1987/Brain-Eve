@@ -2,9 +2,10 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The small logo of a provider on the Models page (M12 D2-10, anh Trung 03/12: tiles with the
 // name and the logo, so a provider is easy to recognise). Logos come from Simple Icons (CC0);
-// a provider without one gets a lettermark or a plain icon. Always on a light tile, so dark
+// a provider without one gets a lettermark or a plain icon. OpenAI and ChatGPT use OpenAI's mark
+// (D2-16, owner 03/12: "logo ChatGPT đang sai"). Always on a light tile, so dark
 // logos stay visible in the dark theme. Decorative: the name next to it says the same.
-import { MessageSquare, Network, Waypoints } from 'lucide-react';
+import { Network, Waypoints } from 'lucide-react';
 
 import { LOGO_PATHS } from './logos';
 
@@ -15,10 +16,12 @@ const SIMPLE: Record<string, { key: string; color: string }> = {
   deepseek: { key: 'deepseek', color: '#5786FE' },
   gemini: { key: 'gemini', color: '#8E75B2' },
   openrouter: { key: 'openrouter', color: '#6566F1' },
+  openai: { key: 'openai', color: '#000000' },
+  // ChatGPT: OpenAI's mark in white on a black tile, like the ChatGPT app icon (D2-16).
+  chatgpt: { key: 'openai', color: '#FFFFFF' },
 };
 
 const LETTERS: Record<string, { text: string; color: string }> = {
-  openai: { text: 'AI', color: '#0F172A' },
   groq: { text: 'G', color: '#F55036' },
 };
 
@@ -32,8 +35,6 @@ export function ProviderLogo({ id, size = 'md' }: { id: string; size?: 'sm' | 'm
         <path d={path.d} />
       </svg>
     );
-  } else if (id === 'chatgpt') {
-    inner = <MessageSquare style={{ color: '#10A37F' }} />;
   } else if (id === 'openai_compat') {
     inner = <Network style={{ color: '#475569' }} />;
   } else if (LETTERS[id]) {
@@ -47,7 +48,7 @@ export function ProviderLogo({ id, size = 'md' }: { id: string; size?: 'sm' | 'm
     inner = <Waypoints style={{ color: '#475569' }} />;
   }
   return (
-    <span className={`md-logo md-logo-${size}`} aria-hidden="true">
+    <span className={`md-logo md-logo-${size}${id === 'chatgpt' ? ' md-logo-dark' : ''}`} aria-hidden="true">
       {inner}
     </span>
   );

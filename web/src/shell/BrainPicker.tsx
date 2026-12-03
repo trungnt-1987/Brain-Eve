@@ -9,8 +9,9 @@
 // - each row: a letter tile in the Brain's colour, the name, "N Node · M Link" on one line, and,
 //   on the open row or while pointed at, Tải về (.zip), Đổi tên, the default star and Xoá, done
 //   right under the row (export and delete reuse the Brains screen's forms, TOTP included);
-// - the foot: "Tạo bộ não", "Tải lên bộ não (.zip)", "Mở thư mục ngoài" and "Quản lý", two
-//   equal buttons per row (D2-12, owner 03/12); the chosen form opens under the four.
+// - the foot: "Tạo bộ não", "Tải lên bộ não (.zip)", "Quản lý" and "Mở thư mục ngoài", two
+//   equal buttons per row, icon and text on the left (owner 03/12); the chosen form opens under
+//   the four.
 // Counts come from each Brain's graph, asked one Brain at a time when the panel opens and kept
 // for a minute.
 import {
@@ -497,14 +498,14 @@ export function BrainPicker() {
                   <Upload aria-hidden="true" />
                   <span>{t('brain.picker.upload')}</span>
                 </button>
-                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
-                  <FolderOpen aria-hidden="true" />
-                  <span>{t('brain.picker.folder')}</span>
-                </button>
                 <Link to="/settings/brains" className="bp-foot-btn bp-manage" onClick={close}>
                   <Settings2 aria-hidden="true" />
                   <span>{t('brain.picker.manage')}</span>
                 </Link>
+                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
+                  <FolderOpen aria-hidden="true" />
+                  <span>{t('brain.picker.folder')}</span>
+                </button>
               </div>
               {foot === 'create' && (
                 <form className="bp-form" onSubmit={(e) => void create(e)} noValidate>

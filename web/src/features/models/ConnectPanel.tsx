@@ -34,8 +34,29 @@ export function waysOf(card: ModelsCard): Way[] {
   return ['key'];
 }
 
-export function ConnectPanel({ cards, run, busy, startOpen = false }: Props) {
+/** The order of the tiles (owner, 03/12); a card not listed goes after these. Only the tiles:
+ * the order of use is the owner's own list. */
+const TILE_ORDER = [
+  'claude_code',
+  'chatgpt',
+  'gemini',
+  'deepseek',
+  'anthropic',
+  'openai',
+  'openrouter',
+  'groq',
+  'anthropic_compat',
+  'openai_compat',
+];
+
+function tileRank(id: string): number {
+  const at = TILE_ORDER.indexOf(id);
+  return at === -1 ? TILE_ORDER.length : at;
+}
+
+export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Props) {
   const { t } = useTranslation();
+  const cards = [...given].sort((a, b) => tileRank(a.id) - tileRank(b.id));
   const [open, setOpen] = useState(startOpen);
   const [chosen, setChosen] = useState<string | null>(null);
   const card = cards.find((c) => c.id === chosen) ?? null;

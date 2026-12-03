@@ -34,7 +34,7 @@
   --r-sm: 6px;
   --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --side: 256px;
+  --side: 272px; /* 256 -> 272 (M12 03/12) so the bold group names fit on one line */
   --side-rail: 64px;
   color-scheme: light;
 

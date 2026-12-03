@@ -15,7 +15,7 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const screen of ['Tasks', 'MCP connections', 'Messaging channels', 'Webhooks', 'Work with Eve', 'Second Brain', 'Self-learning', 'Projects']) {
+  for (const screen of ['Tasks', 'MCP connections', 'Messaging channels', 'Webhooks', 'Chat with Eve', 'Second Brain', 'Self-learning', 'Projects']) {
     await goTo(page, screen);
     await noHorizontalScroll(page);
   }
@@ -80,7 +80,7 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
 
   // Chat and Second Brain fill the height: their bottom edge stays above the bar.
   await bar.getByRole('link', { name: 'Work', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Work with Eve', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat with Eve', exact: true })).toBeVisible();
   const composer = await page.getByRole('textbox', { name: /Message Eve/ }).boundingBox();
   expect(composer && composer.y + composer.height).toBeLessThanOrEqual(barTop);
   await noHorizontalScroll(page);

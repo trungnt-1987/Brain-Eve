@@ -6,7 +6,7 @@ import i18n from '../../i18n';
 const vi = {
   backup: {
     title: 'Sao lưu',
-    help: 'Eve One sao lưu cơ sở dữ liệu chung và mọi bộ não (kể cả Second Brain của từng bộ não) mỗi ngày lúc {{time}}, giữ {{keep}} bản trên máy chủ và {{days}} ngày trên đám mây. Bản lên đám mây được mã hoá trước khi rời máy chủ. Lịch và số bản giữ lại đổi trong cấu hình máy chủ.',
+    help: 'Eve sao lưu cơ sở dữ liệu chung và mọi bộ não (kể cả Second Brain của từng bộ não) mỗi ngày lúc {{time}}, giữ {{keep}} bản trên máy chủ và {{days}} ngày trên đám mây. Bản lên đám mây được mã hoá trước khi rời máy chủ. Lịch và số bản giữ lại đổi trong cấu hình máy chủ.',
     loadFailed: 'Không tải được trạng thái sao lưu.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     last: 'Lần sao lưu gần nhất',
@@ -66,14 +66,14 @@ const vi = {
     downloadAsk: 'Tải bản sao lưu {{time}}',
     downloadWarn: 'Bản tải về chưa mã hoá: có toàn bộ lịch sử trò chuyện và Second Brain của mọi bộ não (khoá API vẫn mã hoá; khoá chủ và khoá của từng bộ não không nằm trong bản). Cất ở nơi an toàn, xoá khi không cần.',
     downloadStarted: 'Đã bắt đầu tải về. Liên kết chỉ dùng được một lần trong 60 giây.',
-    restoreNote: 'Khôi phục làm bằng lệnh trên máy chủ vì cần dừng Eve One: xem docs/ops/sao-luu-khoi-phuc.md.',
+    restoreNote: 'Khôi phục làm bằng lệnh trên máy chủ vì cần dừng Eve: xem docs/ops/sao-luu-khoi-phuc.md.',
   },
 };
 
 const en: typeof vi = {
   backup: {
     title: 'Backup',
-    help: 'Eve One backs up the shared database and every Brain (each with its Second Brain) every day at {{time}}, keeps {{keep}} copies on the server and {{days}} days in the cloud. Cloud copies are encrypted before they leave the server. Schedule and retention are changed in the server config.',
+    help: 'Eve backs up the shared database and every Brain (each with its Second Brain) every day at {{time}}, keeps {{keep}} copies on the server and {{days}} days in the cloud. Cloud copies are encrypted before they leave the server. Schedule and retention are changed in the server config.',
     loadFailed: 'Could not load the backup status.',
     failed: 'That did not work. Please try again later.',
     last: 'Last backup',
@@ -133,7 +133,7 @@ const en: typeof vi = {
     downloadAsk: 'Download the backup of {{time}}',
     downloadWarn: 'The download is not encrypted: it holds every conversation and the Second Brain of every Brain (API keys stay encrypted; the master key and the Brain keys are not included). Keep it somewhere safe and delete it when done.',
     downloadStarted: 'Download started. The link works once, for 60 seconds.',
-    restoreNote: 'Restoring is a command on the server because Eve One must be stopped: see docs/ops/sao-luu-khoi-phuc.md.',
+    restoreNote: 'Restoring is a command on the server because Eve must be stopped: see docs/ops/sao-luu-khoi-phuc.md.',
   },
 };
 

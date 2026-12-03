@@ -147,9 +147,9 @@ describe('AppShell', () => {
     renderShell('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
     expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Eve' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Eve Brain' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
-    expect(document.title).toBe('Tổng quan · Eve One');
+    expect(document.title).toBe('Tổng quan · Eve');
     const bell = await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' });
     expect(within(bell).getByText('1')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
@@ -200,7 +200,7 @@ describe('AppShell', () => {
     expect(tools.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toHaveTextContent('VI');
     // The version line shows the version only, then "Đăng xuất".
     const meta = foot?.querySelector('.side-meta') as HTMLElement;
-    expect(meta).not.toHaveTextContent('Eve One');
+    expect(meta).not.toHaveTextContent('Eve');
     expect(within(meta).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
     await user.click(link);
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('AppShell', () => {
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(navEl).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Tổng quan',
-      'Làm việc cùng Eve',
+      'Trò chuyện cùng Eve',
       'Second Brain',
       'Dự án',
       'Nhiệm vụ',

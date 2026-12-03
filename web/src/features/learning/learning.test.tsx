@@ -278,7 +278,7 @@ describe('Tự học page', () => {
           title: 'Dự án Eve',
           category: 'project',
           confidence: 0.6,
-          body: 'Đang làm Eve One trên máy test.',
+          body: 'Đang làm Eve trên máy test.',
           status: 'edited',
           conversation_title: null,
         }),

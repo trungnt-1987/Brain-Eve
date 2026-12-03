@@ -233,7 +233,7 @@ class Settings(BaseSettings):
     chat_sends_per_minute: int = Field(default=20, ge=1)
     chat_system_prompt: str = Field(
         default=(
-            "You are Eve One, a personal assistant for your owner. Answer in the language the "
+            "You are Eve, a personal assistant for your owner. Answer in the language the "
             "owner uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
         )
     )

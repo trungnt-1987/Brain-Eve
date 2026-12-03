@@ -12,16 +12,18 @@
 // and Webhook; the old tab addresses /connections/channels and /connections/webhooks send there.
 // Then Tự học moves into "Công việc & học tập" and the group below is just "Kết nối" (its id stays
 // 'learn' so a folded group is remembered).
+// Icons (owner, 03/12): Second Brain takes the brain of the Brain picker, Dự án an open folder (no
+// longer a kanban like Nhiệm vụ), Kênh nhắn tin two speech bubbles.
 import {
   Bell,
+  Brain,
   BriefcaseBusiness,
-  FolderKanban,
+  FolderOpen,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
-  Network,
+  MessagesSquare,
   Plug,
-  Send,
   Settings,
   Sparkles,
   SquareKanban,
@@ -50,12 +52,12 @@ export interface Screen {
 export const SCREENS: readonly Screen[] = [
   { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'chat', path: '/chat', icon: MessageCircle },
-  { id: 'projects', path: '/projects', icon: FolderKanban },
+  { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
-  { id: 'brain', path: '/brain', icon: Network },
+  { id: 'brain', path: '/brain', icon: Brain },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'connections', path: '/connections', icon: Plug },
-  { id: 'channels', path: '/channels', icon: Send },
+  { id: 'channels', path: '/channels', icon: MessagesSquare },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },

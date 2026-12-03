@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Eve One",
+  "name": "Eve",
   "short_name": "Eve",
-  "description": "Eve One: bộ não thứ hai và trợ lý tự host của anh.",
+  "description": "Eve: bộ não thứ hai và trợ lý tự host của anh.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "/",

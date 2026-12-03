@@ -164,7 +164,7 @@ async function keepShell(response) {
 }
 
 self.addEventListener('push', (event) => {
-  let data = { title: 'Eve One', body: '', url: '/', tag: undefined };
+  let data = { title: 'Eve', body: '', url: '/', tag: undefined };
   try {
     data = { ...data, ...event.data.json() };
   } catch {

@@ -183,7 +183,7 @@ describe('ConnectionsPage', () => {
     const form = screen.getByRole('form', { name: 'Tự thêm máy chủ' });
     await user.type(within(form).getByLabelText(/Mã kết nối/), 'local');
     await user.selectOptions(within(form).getByLabelText('Kiểu kết nối'), 'stdio');
-    expect(within(form).getByText(/chạy lệnh ngay trên máy chủ Eve One/)).toBeInTheDocument();
+    expect(within(form).getByText(/chạy lệnh ngay trên máy chủ Eve/)).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Lệnh'), '/usr/bin/mcp-local');
     await user.click(within(form).getByRole('button', { name: 'Lưu' }));
     const totp = screen.getByRole('form', TOTP_FORM);

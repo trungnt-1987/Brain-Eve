@@ -48,7 +48,7 @@ import { useIsDark, useTheme } from '../ui/theme';
 import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
-import { EveLockup } from './Logo';
+import { BRAND_NAME, EveLockup } from './Logo';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
@@ -328,7 +328,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         }}
       >
         <div className="side-head">
-          <NavLink to={HOME_PATH} className="side-brand" aria-label={t('app.name')}>
+          <NavLink to={HOME_PATH} className="side-brand" aria-label={BRAND_NAME}>
             <EveLockup />
           </NavLink>
           <button
@@ -401,7 +401,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
             <div>
               <h1>{title}</h1>
-              {/* "Làm việc cùng Eve" has no line under its title (owner, M12 02/12). */}
+              {/* "Trò chuyện cùng Eve" has no line under its title (owner, M12 02/12). */}
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>

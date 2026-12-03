@@ -948,7 +948,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
               </div>
               <div className="plain">
                 <dt>{t('overview.system.version')}</dt>
-                <dd>{data.version ? `Eve One ${data.version}` : t('common.loading')}</dd>
+                <dd>{data.version ? `Eve ${data.version}` : t('common.loading')}</dd>
               </div>
             </dl>
           ),
