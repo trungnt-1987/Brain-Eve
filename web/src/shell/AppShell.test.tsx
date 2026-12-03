@@ -163,14 +163,19 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     renderShell();
     const banner = within(screen.getByRole('banner'));
-    // The top bar keeps the Brain picker, the bell and Lock only.
+    // The top bar keeps the Brain picker, the bell, light/dark (M12 03/12, beside the lock) and Lock.
     // The picker is named by hidden text (WCAG 2.5.3), the others by aria-label.
     const names = banner.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.querySelector('.visually-hidden')?.textContent);
     expect(names).toEqual([
       'Bộ não đang dùng: Brain chính. Mở danh sách',
       expect.stringMatching(/^Thông báo/),
+      'Chuyển sang chế độ Tối',
       'Khoá màn hình',
     ]);
+    await user.click(banner.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await user.click(banner.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(banner.queryByRole('link')).toBeNull();
     const tools = within(screen.getByRole('group', { name: 'Khoá, ngôn ngữ và chế độ sáng tối' }));
     await user.click(tools.getByRole('button', { name: 'Chuyển sang chế độ Tối' }));

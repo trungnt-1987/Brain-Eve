@@ -7,7 +7,7 @@
 // M9.2 UI review (owner, 30/11, G1/G4): Settings moved from the top bar into the account menu.
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
-import { ChevronRight, Lock, PanelLeft, X } from 'lucide-react';
+import { ChevronRight, Lock, Moon, PanelLeft, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -114,6 +114,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const mainRef = useRef<HTMLElement>(null);
   const [, changeTheme] = useTheme();
   const dark = useIsDark();
+  const themeLabel = t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) });
 
   // Display choices of this account (M9.2): the cached palette paints before the first frame,
   // the server's answer follows; signing out goes back to Eve blue for the sign-in screen.
@@ -375,6 +376,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               onChanged={refresh}
               current={screen?.id === 'notifications'}
             />
+            {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={themeLabel}
+              title={themeLabel}
+              onClick={() => changeTheme(dark ? 'light' : 'dark')}
+            >
+              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>

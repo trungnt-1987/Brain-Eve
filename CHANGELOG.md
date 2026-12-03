@@ -12,6 +12,8 @@
 - **Chân thanh bên:** bỏ "Ẩn nội dung" (và Ctrl+Shift+H); khoá màn hình, ngôn ngữ (nút VI/EN) và sáng/tối thành nút biểu tượng cùng một hàng; dòng phiên bản chỉ ghi số phiên bản (commit và giờ build ở chú thích khi rê chuột), nút **Đăng xuất** nằm cùng hàng.
 - **Cài đặt:** bỏ hẳn mục "Giới thiệu" khỏi giao diện (anh chọn 03/12; ghi công và giấy phép vẫn ở `README`, `NOTICE`, `THIRD_PARTY_NOTICES.md` và `/licenses/`; `/settings/about` chuyển về trang Cập nhật); "Tài khoản và bảo mật" xuống cuối nhóm trên. Thẻ tài khoản gộp nút **Đổi mật khẩu** (mở hộp riêng, nền phía sau mờ đi); bỏ "Khoá ngay". Các thẻ rộng bằng nhau.
 - **Tự động khoá:** chọn thời gian bằng hàng nút radio, thêm công tắc bật/tắt ở cuối hàng. Tắt = không bao giờ tự khoá (`lock_minutes = 0`, không cần migration), không cần mã và không có cờ máy chủ (anh chọn 03/12); phiên mở đến khi hết hạn, không bị giới hạn bởi `EVE_SESSION_IDLE_MINUTES`. Bật lại thì về 15 phút.
+- **Thanh trên cùng có nút sáng/tối** cạnh nút khoá (anh yêu cầu 03/12); nút ở chân thanh bên vẫn giữ.
+- **Trang một dự án:** trên màn hình rộng, khung "Hội thoại của dự án" và khung bên phải (Hướng dẫn, Tài liệu, Ghi nhớ, Nhiệm vụ, Cài đặt) kéo dài tới đáy cửa sổ, chỉ phần tin nhắn và nội dung tab cuộn. Ô nhập của hội thoại còn một dòng, cao bằng nút "Gửi", tự cao lên khi gõ (tối đa 160 px).
 - **Cập nhật:** "Bản đang chạy" và "Kiểm tra bản mới" chung một hàng hai cột.
 - **Công cụ:** chip, ô chọn mức và công tắc căn giữa theo chiều dọc mỗi dòng.
 - **Bảng chọn bộ não theo mẫu:** số Node của bộ não đang mở trên nút; mỗi dòng có ô chữ màu, "N Node · M Link", và nút Tải về, Đổi tên, Đặt mặc định (sao), Xoá; nút Sắp xếp; cuối bảng có Tạo, Tải lên (.zip), Mở thư mục ngoài và "Quản lý".
