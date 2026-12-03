@@ -43,7 +43,7 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { AccountMenu, FootTools, SignOutButton } from './AccountMenu';
+import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
 import { EveLockup } from './Logo';
@@ -345,8 +345,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         </nav>
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
-          <AccountMenu session={session} inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
-          <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+          <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
+          <div className="foot-row">
+            <SignedInAs session={session} />
+            <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+          </div>
           <div className="side-meta">
             <button
               type="button"

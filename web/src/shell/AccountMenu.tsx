@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The "Cài đặt hệ thống" button at the foot of the sidebar (M9.2 UI review G1/G4, owner 30/11,
-// as round 3 decided): a small menu with general Settings and who is signed in.
-// M12 (owner, 02/12): "Ẩn nội dung" is gone; light/dark, language and lock are icon buttons in
-// one row under this button, and "Đăng xuất" sits on the version line (see FootTools).
-import { ChevronUp, CircleArrowUp, Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+// The foot of the sidebar (M9.2 UI review G1/G4, M12).
+// M12 (owner, 02/12): "Ẩn nội dung" is gone; light/dark, language and lock are icon buttons, and
+// "Đăng xuất" sits on the version line. M12 (owner, 03/12): "Cài đặt hệ thống" opens Settings
+// straight away (no menu), and who is signed in (avatar + name) shares a row with the icon
+// buttons, right above the version line.
+import { Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -14,15 +14,14 @@ import { LANGUAGES, type Language } from '../i18n';
 import { changeDisplay } from '../ui/display';
 
 interface Props {
-  session: SessionInfo;
   /** Settings is the screen on show. */
   inSettings: boolean;
-  /** A newer release is out (round 13 U8): a red dot on the button and a "Cập nhật" choice. */
+  /** A newer release is out (round 13 U8): a red dot on the link; Settings shows it on Cập nhật. */
   updateDot?: boolean;
 }
 
-/** Avatar letter, name and role of the signed-in account: information inside the menu, under
- * the language (Trung 30/11 07:45Z), not a choice. */
+/** Avatar letter and name of the signed-in account: information, not a choice. The role is in
+ * the tooltip and in the spoken text. */
 export function SignedInAs({ session }: { session: SessionInfo }) {
   const { t } = useTranslation();
   const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
@@ -33,97 +32,33 @@ export function SignedInAs({ session }: { session: SessionInfo }) {
         {initial}
       </span>
       <span className="am-who">
-        <span className="am-name">{session.username}</span> <small>{role}</small>
+        <span className="am-name">{session.username}</span>
+        <span className="visually-hidden"> · {role}</span>
       </span>
     </div>
   );
 }
 
-export function AccountMenu({ session, inSettings, updateDot = false }: Props) {
+/** "Cài đặt hệ thống": a plain link to Settings (owner, M12 03/12). While a newer release is out
+ * it carries the red dot, as does "Cập nhật" in the Settings sections. */
+export function SystemSettingsLink({ inSettings, updateDot = false }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
-
-  // Opening moves the focus to the first choice. A click outside, the focus leaving the menu or
-  // Escape (while the focus is in it) closes it; Escape gives the focus back to the button.
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('.am-panel a, .am-panel button')?.focus();
-    const onDown = (event: PointerEvent) => {
-      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !box.current?.contains(document.activeElement)) return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   return (
-    <div
-      className="am"
-      ref={box}
-      onBlur={(event) => {
-        if (open && !box.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
-      }}
+    <Link
+      to="/settings"
+      className="am-btn"
+      aria-current={inSettings ? 'page' : undefined}
+      title={t('shell.systemSettings')}
     >
-      <button
-        type="button"
-        ref={button}
-        className="am-btn"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        title={t('shell.systemSettings')}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Settings className="am-icon" aria-hidden="true" />
-        {/* The text on screen, then what the button does (WCAG 2.5.3). */}
-        <span className="am-who">
-          <span className="am-name">{t('shell.systemSettings')}</span>
-        </span>
-        {/* One hidden span for what is not on screen, so every browser reads the name the same
-            way: "Cài đặt hệ thống (có bản mới), mở menu tài khoản". */}
-        {updateDot && ' '}
-        <span className="visually-hidden">
-          {updateDot && `(${t('update.dot')})`}, {t('shell.account')}
-        </span>
-        {updateDot && <span className="nav-dot am-dot" aria-hidden="true" />}
-        <ChevronUp className="am-chev" aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="am-panel" id={panelId} role="group" aria-label={t('shell.accountMenu')}>
-          <Link
-            to="/settings"
-            className="am-item"
-            aria-current={inSettings ? 'page' : undefined}
-            onClick={() => setOpen(false)}
-          >
-            <Settings aria-hidden="true" />
-            <span>{t('shell.generalSettings')}</span>
-          </Link>
-          {/* Only while a newer release is out: the red dot of "Cập nhật" moved here from the old
-              System group when the menu was regrouped (M9.2, merged after M9 PR11). */}
-          {updateDot && (
-            <Link to="/settings/update" className="am-item" onClick={() => setOpen(false)}>
-              <CircleArrowUp aria-hidden="true" />
-              <span>
-                {t('settings.sections.update')} <span className="visually-hidden">({t('update.dot')})</span>
-              </span>
-              <span className="nav-dot" aria-hidden="true" />
-            </Link>
-          )}
-          <SignedInAs session={session} />
-        </div>
-      )}
-    </div>
+      <Settings className="am-icon" aria-hidden="true" />
+      <span className="am-who">
+        <span className="am-name">{t('shell.systemSettings')}</span>
+      </span>
+      {/* The space sits outside the hidden span so every browser reads "… hệ thống (có bản mới)". */}
+      {updateDot && ' '}
+      {updateDot && <span className="visually-hidden">({t('update.dot')})</span>}
+      {updateDot && <span className="nav-dot am-dot" aria-hidden="true" />}
+    </Link>
   );
 }
 
@@ -133,8 +68,8 @@ interface FootProps {
   onLock: () => void;
 }
 
-/** One row of icon buttons under "Cài đặt hệ thống" (M12, owner 02/12): lock, language (VI/EN),
- * light/dark. Each has a spoken name and a tooltip, since the icon is all that shows. */
+/** Icon buttons on the right of the avatar row (M12, owner 02/12 and 03/12): lock, language
+ * (VI/EN), light/dark. Each has a spoken name and a tooltip, since the icon is all that shows. */
 export function FootTools({ dark, onTheme, onLock }: FootProps) {
   const { t, i18n } = useTranslation();
   const current: Language = (LANGUAGES as readonly string[]).includes(i18n.language) ? (i18n.language as Language) : 'vi';

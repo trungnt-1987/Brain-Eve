@@ -140,11 +140,6 @@ function nav(name: string | RegExp) {
   return within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name });
 }
 
-/** Open the account menu at the foot of the sidebar (M9.2 UI review G1). */
-async function accountMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
-  return within(screen.getByRole('group', { name: 'Menu tài khoản' }));
-}
 
 describe('AppShell', () => {
   it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
@@ -183,49 +178,32 @@ describe('AppShell', () => {
     expect(tools.queryByRole('button', { name: 'Chuyển sang chế độ Tối' })).toBeNull();
     await user.click(tools.getByRole('button', { name: 'Chuyển sang chế độ Sáng' }));
     expect(document.documentElement.dataset.theme).toBe('light');
-    // The account menu no longer holds the colour mode.
-    expect((await accountMenu(user)).queryByRole('button', { name: /Chuyển sang chế độ/ })).toBeNull();
   });
 
-  it('names the foot button "Cài đặt hệ thống", icon tools under it, the version with "Đăng xuất" last (M12)', async () => {
+  it('"Cài đặt hệ thống" opens Settings at once; avatar + name share a row with the icon tools, above the version (M12 03/12)', async () => {
     const user = userEvent.setup();
     const { container } = renderShell('/overview');
-    const button = screen.getByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' });
-    expect(button).toHaveTextContent(/^Cài đặt hệ thống/);
+    expect(screen.queryByRole('button', { name: /mở menu tài khoản$/ })).toBeNull();
+    const link = screen.getByRole('link', { name: 'Cài đặt hệ thống' });
+    expect(link).toHaveAttribute('href', '/settings');
     const foot = container.querySelector('.side-foot');
-    // Lock, language and colour mode are icons right after the menu, above the version line.
-    expect(foot?.querySelector('.am + .foot-tools + .side-meta')).not.toBeNull();
-    const tools = within(foot?.querySelector('.foot-tools') as HTMLElement);
+    // Settings link, then the row of who is signed in with lock, language and colour mode on the
+    // right, then the version line with "Đăng xuất".
+    expect(foot?.querySelector('.am-btn + .foot-row + .side-meta')).not.toBeNull();
+    const row = foot?.querySelector('.foot-row') as HTMLElement;
+    expect(row.querySelector('.am-me + .foot-tools')).not.toBeNull();
+    expect(row.querySelector('.am-me')).toHaveTextContent('trung');
+    expect(row.querySelector('.am-me')).toHaveAttribute('title', 'trung · Chủ sở hữu');
+    const tools = within(row.querySelector('.foot-tools') as HTMLElement);
     expect(tools.getByRole('button', { name: 'Khoá màn hình' })).not.toHaveTextContent('Khoá màn hình');
     expect(tools.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toHaveTextContent('VI');
     // The version line shows the version only, then "Đăng xuất".
     const meta = foot?.querySelector('.side-meta') as HTMLElement;
     expect(meta).not.toHaveTextContent('Eve One');
     expect(within(meta).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
-    expect(foot?.querySelector('.am-me')).toBeNull();
-    const menu = await accountMenu(user);
-    expect(menu.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
-    expect(menu.queryByRole('button', { name: 'Ẩn nội dung' })).toBeNull();
-    expect(menu.queryByRole('combobox')).toBeNull();
-    expect(menu.queryByRole('button', { name: 'Đăng xuất' })).toBeNull();
-    const me = container.querySelector('.am-panel .am-me');
-    expect(me).toHaveTextContent('trung Chủ sở hữu');
-  });
-
-  it('closes the account menu on Escape with the focus back on its button, and on a click outside', async () => {
-    const user = userEvent.setup();
-    renderShell();
-    const button = screen.getByRole('button', { name: /mở menu tài khoản$/ });
-    await user.click(button);
-    expect(button).toHaveAttribute('aria-expanded', 'true');
-    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
-    expect(menu.getByRole('link', { name: 'Cài đặt chung' })).toHaveAttribute('href', '/settings');
-    await user.keyboard('{Escape}');
-    expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(button).toHaveFocus();
-    await user.click(button);
-    await user.click(screen.getByRole('heading', { level: 1 }));
-    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(link);
+    expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps old inbox links working', () => {
@@ -402,15 +380,13 @@ describe('AppShell', () => {
     expect(urls.some((u) => u === '/api/kanban')).toBe(false);
   });
 
-  it('switches language with VI/EN at the foot, opens Settings from the account menu and signs out (M12)', async () => {
+  it('switches language with VI/EN at the foot, opens Settings from System settings and signs out (M12)', async () => {
     const user = userEvent.setup();
     renderShell();
     await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /open the account menu$/ }));
-    await user.click(within(screen.getByRole('group', { name: 'Account menu' })).getByRole('link', { name: 'General settings' }));
+    await user.click(screen.getByRole('link', { name: 'System settings' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Account menu' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Language: English/ })).toHaveTextContent('EN');
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
@@ -423,10 +399,10 @@ describe('AppShell', () => {
     expect(within(screen.getByRole('main')).getByText('trung')).toBeInTheDocument();
   });
 
-  it('opens Settings from the account menu and switches the colour mode there', async () => {
+  it('opens Settings from "Cài đặt hệ thống" and switches the colour mode there', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click((await accountMenu(user)).getByRole('link', { name: 'Cài đặt chung' }));
+    await user.click(screen.getByRole('link', { name: 'Cài đặt hệ thống' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeInTheDocument();
     // A narrow screen (as in this test browser) lists the sections first.
     await user.click(within(screen.getByRole('navigation', { name: 'Các mục cài đặt' })).getByRole('link', { name: /Hiển thị/ }));
