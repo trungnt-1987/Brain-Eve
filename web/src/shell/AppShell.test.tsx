@@ -230,7 +230,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Mở rộng thanh bên' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('has the daily screens on top, a group "Công việc" and a group "Học và kết nối", and remembers it folded (G1, M12)', async () => {
+  it('has the daily screens on top, a group "Công việc & học tập" and a group "Kết nối", and remembers it folded (G1, M12)', async () => {
     const user = userEvent.setup();
     renderShell();
     const navEl = screen.getByRole('navigation', { name: 'Điều hướng chính' });
@@ -247,8 +247,8 @@ describe('AppShell', () => {
     ]);
     // Nothing that is not built yet is in the menu (G5).
     expect(within(navEl).queryByText('Sắp có')).toBeNull();
-    expect(within(navEl).getByRole('button', { name: 'Công việc' })).toHaveAttribute('aria-expanded', 'true');
-    const group = within(navEl).getByRole('button', { name: 'Học và kết nối' });
+    expect(within(navEl).getByRole('button', { name: 'Công việc & học tập' })).toHaveAttribute('aria-expanded', 'true');
+    const group = within(navEl).getByRole('button', { name: 'Kết nối' });
     expect(group).toHaveAttribute('aria-expanded', 'true');
     await user.click(group);
     expect(group).toHaveAttribute('aria-expanded', 'false');
@@ -300,13 +300,13 @@ describe('AppShell', () => {
     const system = within(sections.getByRole('list', { name: 'Hệ thống' }));
     expect(system.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/settings/brains',
-      '/settings/models',
       '/settings/backup',
       '/settings/tools',
       '/settings/update',
     ]);
-    // Models (M10) is built now: no "Sắp có" left in the list.
-    expect(system.getByRole('link', { name: 'Models' })).not.toHaveClass('set-soon');
+    // Models (M10) is built now and heads the whole list as "Models AI" (M12 03/12).
+    expect(sections.getAllByRole('link')[0]).toHaveTextContent('Models AI');
+    expect(sections.getByRole('link', { name: 'Models AI' })).not.toHaveClass('set-soon');
     expect(system.queryByText('Sắp có')).toBeNull();
     expect(system.getByRole('link', { name: 'Bộ não' })).not.toHaveClass('set-soon');
     expect(system.getByRole('link', { name: 'Sao lưu' })).toHaveAttribute('aria-current', 'page');

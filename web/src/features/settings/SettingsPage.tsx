@@ -52,6 +52,8 @@ interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
+  // "Models AI" heads the list (owner, M12 03/12); it is still an admin screen (SystemSection).
+  { id: 'models', icon: Cpu },
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
   { id: 'shortcuts', icon: Keyboard },
@@ -63,7 +65,6 @@ export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
-  { id: 'models', icon: Cpu },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
@@ -184,7 +185,7 @@ function SectionNav({
 /** An admin screen inside the frame: its name as the section title, then the screen itself. */
 function SystemSection({ id }: { id: SystemId }) {
   const { t } = useTranslation();
-  const planned = SYSTEM.find((s) => s.id === id)?.planned === true;
+  const planned = [...SECTIONS, ...SYSTEM].find((s) => s.id === id)?.planned === true;
   return (
     <section className="set-section set-embed" aria-labelledby={`set-${id}`}>
       <div className="set-embed-head">
@@ -243,7 +244,7 @@ export function SettingsPage(props: Props) {
             />
           )}
           {known === 'shortcuts' && <ShortcutsSection />}
-          {system.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
+          {(known === 'models' || system.some((s) => s.id === known)) && <SystemSection id={known as SystemId} />}
         </div>
       )}
     </div>

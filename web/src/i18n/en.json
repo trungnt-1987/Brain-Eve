@@ -444,8 +444,8 @@
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
-      "work": "Work",
-      "learn": "Learning and connections"
+      "work": "Work & learning",
+      "learn": "Connections"
     },
     "update": "Updates",
     "short": {

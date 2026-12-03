@@ -10,9 +10,10 @@
 // M12 (owner, 02/12): Dự án and Nhiệm vụ fold into a group "Công việc" above "Học và kết nối".
 // M12 (owner, 03/12): "Kết nối" splits into three screens of that group: Kết nối MCP, Kênh nhắn tin
 // and Webhook; the old tab addresses /connections/channels and /connections/webhooks send there.
+// Then Tự học moves into "Công việc & học tập" and the group below is just "Kết nối" (its id stays
+// 'learn' so a folded group is remembered).
 import {
   Bell,
-  BookOpenCheck,
   BriefcaseBusiness,
   FolderKanban,
   LayoutDashboard,
@@ -76,8 +77,8 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks] },
-  { id: 'learn', icon: BookOpenCheck, items: [BY_ID.learning, BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning] },
+  { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 
 /** Addresses from before the regrouping, and where they go now (G2, G3): saved links, bell
