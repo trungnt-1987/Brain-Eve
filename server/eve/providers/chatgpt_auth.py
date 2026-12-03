@@ -484,7 +484,7 @@ class ChatGPTSignIn:
                 "scope": BROWSER_SCOPE,
                 "code_challenge": challenge,
                 "code_challenge_method": "S256",
-                "id_token_add_organizations": "true",
+                "id_token_add_organizations": "true",  # nosec B105  # an OAuth flag, not a secret
                 "codex_cli_simplified_flow": "true",
                 "state": state_token,
                 "originator": "codex_cli_rs",
