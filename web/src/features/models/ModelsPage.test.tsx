@@ -422,8 +422,9 @@ describe('ModelsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
     await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
     const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
-    expect(within(form).getByRole('note')).toHaveTextContent(/Không dùng được công cụ \(MCP\)/);
-    expect(within(form).getByRole('note')).not.toHaveTextContent(/KHÔNG CHÍNH THỨC/);
+    expect(within(form).getByRole('note')).toHaveTextContent(
+      'Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
+    );
     expect(within(form).queryByLabelText('Token')).not.toBeInTheDocument();
     expect(within(form).queryByRole('radio', { name: 'Nhập token key' })).not.toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
