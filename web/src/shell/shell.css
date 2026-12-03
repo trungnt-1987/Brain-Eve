@@ -54,8 +54,14 @@
   -webkit-mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
   mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
 }
-.eve-name { display: inline-flex; align-items: center; gap: 7px; flex: none; }
-.eve-name-brain { font-size: 1.42rem; font-weight: 700; line-height: 1; letter-spacing: -0.01em; color: currentColor; }
+/* "Eve" (mask, no text) and "Brain" sit on one baseline (owner 03/12): the mask has no text baseline,
+   so flexbox uses its bottom edge, which is the foot of "Eve" (the PNG has no descenders). The
+   negative bottom margin on "Brain" keeps its descent space out of the box, so "Eve" stays centred
+   on the symbol as before. */
+.eve-name { display: inline-flex; align-items: baseline; gap: 7px; flex: none; }
+/* "Brain" in the Electric Blue of the ECore symbol (brand kit V1.3), the same in every theme and
+   palette: it is part of the logo, not of the UI palette (owner 03/12). Large bold text, 3.2:1 on white. */
+.eve-name-brain { font-size: 1.42rem; font-weight: 700; line-height: 1; letter-spacing: -0.01em; color: #0a93f0; margin-bottom: -0.2em; }
 
 .side-nav { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
