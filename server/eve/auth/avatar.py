@@ -90,7 +90,7 @@ class AvatarStore:
 
     def _folder(self) -> Path:
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.root, 0o700)
+        self.root.chmod(0o700)  # owner-only folder, stricter than the default
         return self.root
 
     def save(self, user_id: int, data: bytes) -> str:
