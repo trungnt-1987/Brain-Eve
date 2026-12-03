@@ -194,7 +194,8 @@ describe('AppShell', () => {
     const row = foot?.querySelector('.foot-row') as HTMLElement;
     expect(row.querySelector('.am-me + .foot-tools')).not.toBeNull();
     expect(row.querySelector('.am-me')).toHaveTextContent('trung');
-    expect(row.querySelector('.am-me')).toHaveAttribute('title', 'trung · Chủ sở hữu');
+    expect(row.querySelector('.am-me')).not.toHaveAttribute('title');
+    expect(row).not.toHaveTextContent('Chủ sở hữu');
     const tools = within(row.querySelector('.foot-tools') as HTMLElement);
     expect(tools.getByRole('button', { name: 'Khoá màn hình' })).not.toHaveTextContent('Khoá màn hình');
     expect(tools.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ })).toHaveTextContent('VI');

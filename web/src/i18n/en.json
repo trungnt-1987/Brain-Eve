@@ -794,7 +794,7 @@
     "needsTotp": "needs password or PIN",
     "auth": {
       "none": "No sign-in",
-      "token": "Paste a token",
+      "token": "Enter a token key",
       "oauth": "OAuth sign-in"
     },
     "categories": {
@@ -890,7 +890,7 @@
     "disconnectAsk": "Disconnect \"{{name}}\"? Eve stops using this server's tools until you press Connect again. Its OAuth sign-in (if any) is removed; tokens and settings stay.",
     "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs your password or PIN.",
     "rekeyTitle": "Sign in to {{name}} again",
-    "rekeyHelp": "Paste the new token. A blank field keeps the stored value.",
+    "rekeyHelp": "Enter the new token key. A blank field keeps the stored value.",
     "rekeyEmpty": "Enter at least one new value.",
     "changedMeanwhile": "The server was changed while connecting. Check it and press Connect again."
   },

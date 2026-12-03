@@ -167,17 +167,38 @@ class InboxService:
         source_ref: str | None = None,
         untrusted: bool = False,
     ) -> InboxView:
-        """Store an item and notify listeners. Listener errors never fail the caller."""
+        """Store an item and notify listeners. Listener errors never fail the caller.
+
+        The same notice again (same source, kind, title and text) while the first one is still
+        unread is not stored twice and does not ring again: the first one is returned (M12
+        D2-35, as in ma_nguon-mau). A notice without a source is always stored."""
         title = _clip(title.strip(), MAX_TITLE)
         if not title:
             raise InvalidInboxItemError("title is required")
+        body = _clip(body, MAX_BODY)
         quiet = not self._rings(category_of(kind.value, level.value))
         with self._db.session() as session:
+            if source_ref is not None:
+                same = session.scalars(
+                    select(InboxItem)
+                    .where(
+                        InboxItem.source_ref == source_ref,
+                        InboxItem.kind == kind.value,
+                        InboxItem.title == title,
+                        InboxItem.body == body,
+                        InboxItem.read_at.is_(None),
+                        InboxItem.archived_at.is_(None),
+                    )
+                    .order_by(InboxItem.id.desc())
+                    .limit(1)
+                ).first()
+                if same is not None:
+                    return InboxView.of(same)
             row = InboxItem(
                 kind=kind.value,
                 level=level.value,
                 title=title,
-                body=_clip(body, MAX_BODY),
+                body=body,
                 source_ref=source_ref,
                 untrusted=untrusted,
                 read_at=utcnow() if quiet else None,

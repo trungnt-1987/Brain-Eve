@@ -106,6 +106,29 @@ def test_inbox_clips_and_validates(state: AppState) -> None:
         inbox.add(InboxKind.SYSTEM, " ")
 
 
+def test_the_same_unread_notice_is_kept_once(state: AppState) -> None:
+    """M12 D2-35: the same notice again does not add a row or ring while the first is unread."""
+    inbox = state.jobs.inbox
+    rung: list[int] = []
+    inbox.listeners.append(lambda view: rung.append(view.id))
+    first = inbox.add(InboxKind.SYSTEM, "Sao lưu lỗi", "đĩa đầy", source_ref="backup:1")
+    again = inbox.add(InboxKind.SYSTEM, "Sao lưu lỗi", "đĩa đầy", source_ref="backup:1")
+    assert again.id == first.id
+    assert rung == [first.id]
+    assert inbox.unread_count() == 1
+    # Other text, another source, or no source at all: a new notice.
+    other = inbox.add(InboxKind.SYSTEM, "Sao lưu lỗi", "mất mạng", source_ref="backup:1")
+    elsewhere = inbox.add(InboxKind.SYSTEM, "Sao lưu lỗi", "đĩa đầy", source_ref="backup:2")
+    free_a = inbox.add(InboxKind.SYSTEM, "Không nguồn")
+    free_b = inbox.add(InboxKind.SYSTEM, "Không nguồn")
+    assert len({first.id, other.id, elsewhere.id, free_a.id, free_b.id}) == 5
+    # Once the first is read, the same notice is new again.
+    inbox.mark(first.id, read=True)
+    later = inbox.add(InboxKind.SYSTEM, "Sao lưu lỗi", "đĩa đầy", source_ref="backup:1")
+    assert later.id != first.id
+    assert rung[-1] == later.id
+
+
 def test_listener_errors_do_not_break_add(state: AppState) -> None:
     def boom(_: object) -> None:
         raise RuntimeError("listener down")

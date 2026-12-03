@@ -15,7 +15,7 @@ import { BRAIN, jsonResponse, routedFetch, withoutBrainPrefix } from '../../test
 import type { InboxItem } from '../tasks/api';
 import { UNDO_MS } from '../tasks/UndoToasts';
 import { type NotifyPrefs, pagePath, sourcePath } from './api';
-import { BellMenu } from './BellMenu';
+import { ago, BellMenu } from './BellMenu';
 import { useNoticeToasts, NoticeToasts, TOAST_MS } from './NoticeToasts';
 import { NotificationsPage } from './NotificationsPage';
 import { NotifySettings } from './NotifySettings';
@@ -166,10 +166,14 @@ describe('the bell (T1, T7)', () => {
     await user.click(bell);
     const box = await screen.findByRole('dialog', { name: 'Thông báo' });
     expect(await within(box).findByText('Nhắc việc: Trả phí')).toBeInTheDocument();
-    expect(calls('GET /api/inbox')[0]?.url).toBe('/api/inbox?view=all&limit=20');
+    expect(calls('GET /api/inbox')[0]?.url).toBe('/api/inbox?view=unread&limit=30');
+    // The bell lights up while there are unread notices (D2-35).
+    expect(bell).toHaveClass('has-unread');
+    expect(within(box).getByText('1 tin chưa đọc')).toBeInTheDocument();
+    expect(within(box).getAllByText('1 giờ').length).toBeGreaterThan(0);
     // Only a count of the other Brain, never its text.
     expect(within(box).getByRole('button', { name: 'Brain test: 3 tin mới' })).toBeInTheDocument();
-    await user.click(within(box).getByRole('button', { name: /Nhắc việc: Trả phí/ }));
+    await user.click(within(box).getByRole('button', { name: /^(?!Xoá).*Nhắc việc: Trả phí/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1');
     expect(screen.queryByRole('dialog', { name: 'Thông báo' })).toBeNull();
     await waitFor(() => expect(calls('PATCH /api/inbox/3')).toEqual([{ url: '/api/inbox/3', body: { read: true } }]));
@@ -191,6 +195,42 @@ describe('the bell (T1, T7)', () => {
     expect(bell).toHaveFocus();
     // One Brain: nobody else is asked about.
     expect(calls('GET /api/brains/unread')).toHaveLength(0);
+  });
+
+  it('opens on unread notices, shows the read ones on demand and deletes with Hoàn tác (D2-35)', async () => {
+    const user = setup();
+    const changed = vi.fn();
+    inApp(<BellMenu unread={1} liveVersion={0} onChanged={changed} current={false} />);
+    await user.click(screen.getByRole('button', { name: 'Thông báo, 1 chưa đọc' }));
+    const box = await screen.findByRole('dialog', { name: 'Thông báo' });
+    // 3 in all, 1 unread: 2 read ones behind the link.
+    await user.click(await within(box).findByRole('button', { name: 'Xem 2 tin đã đọc' }));
+    await waitFor(() => expect(calls('GET /api/inbox').at(-1)?.url).toBe('/api/inbox?view=all&limit=30'));
+    expect(within(box).queryByRole('button', { name: /Xem 2 tin/ })).toBeNull();
+    await user.click(within(box).getByRole('button', { name: 'Xoá thông báo: Tóm tắt xong' }));
+    expect(within(box).queryByText('Tóm tắt xong')).toBeNull();
+    expect(calls('DELETE /api/inbox/2')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect(within(box).getByText('Tóm tắt xong')).toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Xoá thông báo: Tóm tắt xong' }));
+    act(() => {
+      vi.advanceTimersByTime(UNDO_MS + 10);
+    });
+    await waitFor(() => expect(calls('DELETE /api/inbox/2')).toHaveLength(1));
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it('says how long ago, as in ma_nguon-mau', () => {
+    const t = i18n.t.bind(i18n);
+    expect(ago('2026-11-27T09:59:40Z', t, NOW)).toBe('vừa xong');
+    expect(ago('2026-11-27T09:55:00Z', t, NOW)).toBe('5 phút');
+    expect(ago('2026-11-27T07:00:00Z', t, NOW)).toBe('3 giờ');
+    expect(ago('2026-11-25T07:00:00Z', t, NOW)).not.toMatch(/giờ|phút/);
+  });
+
+  it('stays plain without unread notices', () => {
+    inApp(<BellMenu unread={0} liveVersion={0} onChanged={vi.fn()} current={false} />);
+    expect(screen.getByRole('button', { name: 'Thông báo' })).not.toHaveClass('has-unread');
   });
 
   it('leads to the page and to its settings', async () => {

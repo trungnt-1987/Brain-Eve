@@ -4,23 +4,27 @@
 // "Đọc hết" and "Mở trang Thông báo", and under them a line for each other Brain that has
 // unread notices. The number on the bell counts every Brain; only counts cross Brains, never
 // text. A click on a notice opens what it is about and marks it read (T2). On a phone the box
-// covers the screen.
+// covers the screen. M12 D2-35, as in ma_nguon-mau: the box opens on the unread notices with
+// "N chưa đọc" in its head and "Xem N tin đã đọc" under them, each notice has an X (with
+// Hoàn tác) and says how long ago it came ("vừa xong", "5 phút").
 import { Bell, Brain, CheckCheck, Settings, X } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { openBrain } from '../../brains/api';
 import { useBrains } from '../../brains/BrainsContext';
-import { formatDayMonth, formatTime, sameDay } from '../../ui/datetime';
-import { type InboxItem, patchInbox, readAll } from '../tasks/api';
-import { type BrainUnread, brainsUnread, listNotices, sourcePath } from './api';
+import { formatDayMonth, formatTime } from '../../ui/datetime';
+import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { type BrainUnread, brainsUnread, inboxCounts, listNotices, sourcePath } from './api';
 import './i18n';
 import { CategoryIcon } from './kinds';
 import './notify.css';
 
 /** How many notices the box shows (T1). */
-export const BELL_ITEMS = 20;
+export const BELL_ITEMS = 30;
 /** How often the other Brains are counted while the page is visible. */
 export const OTHERS_POLL_MS = 60_000;
 
@@ -37,8 +41,13 @@ interface Props {
   hideCount?: boolean;
 }
 
-function shortWhen(iso: string): string {
-  return sameDay(iso, new Date()) ? formatTime(iso) : formatDayMonth(iso);
+/** How long ago, as in ma_nguon-mau: "vừa xong", "N phút", "N giờ", then the day and time. */
+export function ago(iso: string, t: TFunction, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return t('notify.bell.justNow');
+  if (minutes < 60) return t('notify.bell.minutes', { count: minutes });
+  if (minutes < 24 * 60) return t('notify.bell.hours', { count: Math.floor(minutes / 60) });
+  return `${formatDayMonth(iso)} ${formatTime(iso)}`;
 }
 
 export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = false }: Props) {
@@ -49,6 +58,11 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [others, setOthers] = useState<BrainUnread[]>([]);
+  // The box opens on the unread notices; "Xem N tin đã đọc" shows every notice.
+  const [showRead, setShowRead] = useState(false);
+  const [readCount, setReadCount] = useState(0);
+  const [hidden, setHidden] = useState<Set<number>>(() => new Set());
+  const undo = useUndo();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -73,13 +87,16 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
   }, [several, countOthers]);
 
   const load = useCallback(() => {
-    listNotices({ view: 'all', limit: BELL_ITEMS })
+    listNotices({ view: showRead ? 'all' : 'unread', limit: BELL_ITEMS })
       .then((list) => {
         setItems(list);
         setFailed(false);
       })
       .catch(() => setFailed(true));
-  }, []);
+    inboxCounts('all')
+      .then((counts) => setReadCount(Math.max(0, counts.views.all - counts.views.unread)))
+      .catch(() => undefined);
+  }, [showRead]);
 
   useEffect(() => {
     if (open) load();
@@ -100,6 +117,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
 
   function close(focusButton = false) {
     setOpen(false);
+    setShowRead(false);
     if (focusButton) buttonRef.current?.focus();
   }
 
@@ -122,6 +140,27 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
     }
   }
 
+  function remove(item: InboxItem) {
+    setHidden((old) => new Set(old).add(item.id));
+    undo.push({
+      // A toast never repeats text from outside Eve (G8).
+      text: item.untrusted ? t('notify.page.deletedExternal') : t('notify.page.deleted', { title: item.title }),
+      undo: () =>
+        setHidden((old) => {
+          const next = new Set(old);
+          next.delete(item.id);
+          return next;
+        }),
+      commit: async () => {
+        await deleteInbox(item.id);
+        onChanged();
+        load();
+      },
+    });
+    // The row goes away: the focus stays in the box, on its head.
+    panelRef.current?.querySelector<HTMLElement>('.nt-pop-head button:not([disabled]), .nt-pop-head a')?.focus();
+  }
+
   async function markAll() {
     try {
       await readAll();
@@ -135,13 +174,14 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
   const otherUnread = shownOthers.reduce((sum, b) => sum + b.unread, 0);
   const total = hideCount ? 0 : unread + otherUnread;
   const totalLabel = total > 99 ? '99+' : String(total);
+  const shown = items?.filter((i) => !hidden.has(i.id)) ?? null;
 
   return (
     <div className="nt-bell" ref={rootRef} onKeyDown={onKey}>
       <button
         ref={buttonRef}
         type="button"
-        className="bell"
+        className={total > 0 ? 'bell has-unread' : 'bell'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -163,7 +203,12 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
       {open && (
         <div className="nt-pop" id={panelId} role="dialog" aria-label={t('notify.bell.title')} ref={panelRef}>
           <div className="nt-pop-head">
-            <span className="nt-pop-title">{t('notify.bell.title')}</span>
+            <span className="nt-pop-title">
+              {t('notify.bell.title')}
+              <small className="nt-pop-sub">
+                {unread > 0 ? t('notify.bell.unreadCount', { count: unread }) : t('notify.bell.allRead')}
+              </small>
+            </span>
             <button type="button" className="btn-soft nt-pop-btn" disabled={unread === 0} onClick={() => void markAll()}>
               <CheckCheck aria-hidden="true" />
               {t('notify.bell.readAll')}
@@ -186,16 +231,23 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
               {t('notify.bell.failed')}
             </p>
           )}
-          {items !== null && items.length === 0 && !failed && <p className="nt-pop-empty">{t('notify.bell.empty')}</p>}
-          {items !== null && items.length > 0 && (
+          {shown !== null && shown.length === 0 && !failed && (
+            <p className="nt-pop-empty">{showRead || readCount === 0 ? t('notify.bell.empty') : t('notify.bell.noneUnread')}</p>
+          )}
+          {shown !== null && shown.length > 0 && (
             <ul className="nt-pop-list">
-              {items.map((item) => (
-                <li key={item.id}>
+              {shown.map((item) => (
+                <li key={item.id} className="nt-pop-item">
                   <button
                     type="button"
                     className={`nt-pop-row${item.read ? '' : ' unread'}`}
                     onClick={() => void openItem(item)}
                   >
+                    {!item.read && (
+                      <span className="nt-dot">
+                        <span className="visually-hidden">{t('notify.bell.unread')}</span>
+                      </span>
+                    )}
                     <CategoryIcon category={item.category} />
                     <span className="nt-pop-text">
                       <b>{item.title}</b>
@@ -205,17 +257,26 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
                       </small>
                     </span>
                     <time dateTime={item.created_at} className="nt-pop-time">
-                      {shortWhen(item.created_at)}
+                      {ago(item.created_at, t)}
                     </time>
-                    {!item.read && (
-                      <span className="nt-dot">
-                        <span className="visually-hidden">{t('notify.bell.unread')}</span>
-                      </span>
-                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn nt-pop-del"
+                    aria-label={`${t('notify.bell.delete')}: ${item.title}`}
+                    title={t('notify.bell.delete')}
+                    onClick={() => remove(item)}
+                  >
+                    <X aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
+          )}
+          {!showRead && readCount > 0 && shown !== null && (
+            <button type="button" className="nt-pop-more" onClick={() => setShowRead(true)}>
+              {t('notify.bell.showRead', { count: readCount })}
+            </button>
           )}
           {shownOthers.length > 0 && (
             <div className="nt-pop-others" role="group" aria-label={t('notify.bell.otherBrains')}>
@@ -234,6 +295,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
           </div>
         </div>
       )}
+      <UndoToasts undo={undo} />
     </div>
   );
 }
