@@ -111,10 +111,10 @@ const vi = {
       open: 'Kết nối {{name}}',
       pick: 'Nhà cung cấp',
       ways: 'Cách kết nối',
-      way: { login: 'Đăng nhập tài khoản', token: 'Dán token', key: 'Khoá API', address: 'Địa chỉ cổng' },
+      way: { login: 'Đăng nhập tài khoản', token: 'Nhập token key', key: 'Khoá API', address: 'Địa chỉ cổng' },
       wayHelp: {
         login: 'Đăng nhập bằng tài khoản của anh trên trang của hãng, không cần key.',
-        token: 'Dán token làm ở máy khác.',
+        token: 'Nhập token key tạo ở máy khác.',
         key: 'Nhập key lấy ở trang quản trị của hãng. Eve thử key trước khi lưu.',
         address: 'Nhập địa chỉ cổng, key (nếu cần) và tên model.',
       },
@@ -138,7 +138,6 @@ const vi = {
       acked: 'Anh đã xác nhận cảnh báo này (ghi trong nhật ký bảo mật).',
     },
     claudeCode: {
-      tos: 'Chỉ dùng cho cá nhân chủ máy, với gói Claude của chính anh. Khi Eve phát hành cho người khác, thẻ này ẩn mặc định và nên dùng Anthropic API.',
       connect: 'Kết nối Claude',
       pasteHelp: 'Token tạo bằng lệnh claude setup-token, dùng được 1 năm. Không dán token vào khung chat.',
     },
@@ -367,10 +366,10 @@ const en = {
       open: 'Connect {{name}}',
       pick: 'Provider',
       ways: 'Ways to connect',
-      way: { login: 'Sign in with the account', token: 'Paste a token', key: 'API key', address: 'Gateway address' },
+      way: { login: 'Sign in with the account', token: 'Enter a token key', key: 'API key', address: 'Gateway address' },
       wayHelp: {
         login: "Sign in with your own account on the provider's page; no key needed.",
-        token: 'Paste a token made on another machine.',
+        token: 'Enter a token key made on another machine.',
         key: "Enter a key from the provider's console. Eve tests it before saving.",
         address: 'Enter the gateway address, a key (if needed) and model names.',
       },
@@ -394,7 +393,6 @@ const en = {
       acked: 'You acknowledged this notice (recorded in the security log).',
     },
     claudeCode: {
-      tos: 'For the machine owner only, with your own Claude plan. When Eve is released to others, this card is hidden by default and the Anthropic API is recommended.',
       connect: 'Connect Claude',
       pasteHelp: 'A token made with claude setup-token, valid for 1 year. Never paste a token into the chat.',
     },

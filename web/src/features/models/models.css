@@ -125,10 +125,11 @@
 .md-connect-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .md-connect-status { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; }
 .md-connect-status svg { width: 12px; height: 12px; }
-.md-ways { display: flex; flex-wrap: wrap; gap: 6px; }
-.md-way { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; }
-.md-way:hover { border-color: var(--brand); }
-.md-way.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+/* M12 D2-33: radio choices on the heading's line; the heading is 0.5px larger than other .md-sub. */
+.md-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.md-ways-title { float: left; margin: 0 4px 0 0; padding: 0; font-size: calc(0.8rem + 0.5px); }
+.md-way { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.md-way input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .md-way-one { margin: 0; font-weight: 600; }
 .md-connect-order { border-top: 1px dashed var(--line); padding-top: 8px; margin: 0; }
 .md-user-code { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.12em; padding: 4px 10px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink); user-select: all; }

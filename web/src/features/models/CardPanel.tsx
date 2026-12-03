@@ -129,7 +129,7 @@ export function CardPanel({
         )}
       </div>
 
-      {plan && <p className="md-tos small">{card.oauth ? t('models.chatgpt.warn') : t('models.claudeCode.tos')}</p>}
+      {plan && card.oauth && <p className="md-tos small">{t('models.chatgpt.warn')}</p>}
       {card.notice && card.notice_acked && (
         <p className="md-acked small">
           <ShieldCheck aria-hidden="true" />

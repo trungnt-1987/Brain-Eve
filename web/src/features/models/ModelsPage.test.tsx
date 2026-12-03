@@ -289,17 +289,21 @@ describe('ModelsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Key sai, hết hạn hoặc đã bị thu hồi.');
   });
 
-  it('shows the Claude Code terms line and a pasted token with its expiry', async () => {
+  it('shows the Claude Code ways as radios and a token key with its expiry', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
     await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
     const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
-    expect(within(form).getByText(/Chỉ dùng cho cá nhân chủ máy/)).toBeInTheDocument();
+    // M12 D2-32: no "owner only" line; D2-33: the ways are radios under "Cách kết nối".
+    expect(within(form).queryByText(/Chỉ dùng cho cá nhân chủ máy/)).not.toBeInTheDocument();
+    expect(within(form).getByRole('group', { name: 'Cách kết nối' })).toBeInTheDocument();
+    expect(within(form).getByRole('radio', { name: 'Đăng nhập tài khoản' })).toBeChecked();
     expect(within(form).getByText('Bước 1/2: đăng nhập đầy đủ claude.ai')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Đăng nhập claude.ai' })).toBeEnabled();
     // Two ways: sign in (first) or paste a token (M12 D2-10).
-    await user.click(within(form).getByRole('button', { name: 'Dán token' }));
+    await user.click(within(form).getByRole('radio', { name: 'Nhập token key' }));
+    expect(within(form).getByRole('radio', { name: 'Nhập token key' })).toBeChecked();
     expect(within(form).getByLabelText('Token')).toHaveAttribute('type', 'password');
     // A token lasts a year: the expiry starts a year from today.
     const expiry = within(form).getByLabelText('Ngày hết hạn') as HTMLInputElement;
@@ -420,7 +424,7 @@ describe('ModelsPage', () => {
     const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
     expect(within(form).getByRole('note')).toHaveTextContent(/KHÔNG CHÍNH THỨC/);
     expect(within(form).queryByLabelText('Token')).not.toBeInTheDocument();
-    expect(within(form).queryByRole('button', { name: 'Dán token' })).not.toBeInTheDocument();
+    expect(within(form).queryByRole('radio', { name: 'Nhập token key' })).not.toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
     expect(await within(form).findByText('ABCD-1234')).toBeInTheDocument();
     const open = within(form).getByRole('link', { name: 'Mở auth.openai.com' });

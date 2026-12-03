@@ -90,7 +90,7 @@ khi xong), `claude auth login` với thư mục riêng của tài khoản; cả 
 khoá nào của Eve (rủi ro R95, R96). Máy chủ chưa có Claude Code thì nút
 báo "chưa cài Claude Code"; khi đó dùng cách dưới.
 
-### Dán token làm ở máy khác (cứu hộ)
+### Nhập token key làm ở máy khác (cứu hộ)
 
 Trên máy có Claude Code, chạy `claude setup-token`, đăng nhập trên trình duyệt, rồi dán token in
 ra vào **Hoặc dán token làm ở máy khác** trên thẻ Claude Code, hoặc đặt bằng lệnh (dán vào lệnh,
