@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""ChatGPT provider (M12 D2-11): a ChatGPT plan through the backend OpenAI's Codex apps use.
+
+The card signs in with the owner's ChatGPT account (see :mod:`eve.providers.chatgpt_auth`) and
+answers through ``chatgpt.com/backend-api/codex/responses``, a Responses-style stream, as
+ma_nguon-mau does. **Not an official API**: OpenAI may change or close it at any time, and the
+plan's own limits apply. Tools are not offered on this card.
+
+The access token is refreshed before it runs out, and once more after a 401; the new tokens are
+saved through the account's :class:`~eve.providers.chatgpt_auth.TokenStore`. Written for Eve, no
+code copied.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from collections.abc import AsyncGenerator, Callable
+from typing import Any
+
+import httpx
+
+from eve.providers.base import (
+    Done,
+    Provider,
+    ProviderError,
+    ProviderEvent,
+    ProviderRequest,
+    Role,
+    TextDelta,
+    Usage,
+    UsageEvent,
+)
+from eve.providers.chatgpt_auth import ChatGPTTokens, TokenStore, valid_tokens
+from eve.providers.effort import chatgpt_effort
+from eve.providers.failover import kind_from_status, kind_from_text, retry_after_from
+from eve.providers.http import make_client
+
+RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
+#: Sent when the conversation has no system prompt (the backend wants instructions).
+DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
+#: Private-use markers the backend puts around citations; never shown.
+_MARKERS = re.compile("[^]{0,200}|[-]")
+_REASONS = {
+    401: "the ChatGPT sign-in was refused: sign in again on the Models page",
+    403: "this ChatGPT account may not use this model",
+    404: "ChatGPT does not offer this model to this account",
+    429: "the ChatGPT plan has reached its usage limit; try again later",
+}
+
+
+def _content(role: Role, text: str) -> list[dict[str, str]]:
+    kind = "output_text" if role == Role.ASSISTANT else "input_text"
+    return [{"type": kind, "text": text}]
+
+
+def build_body(request: ProviderRequest) -> dict[str, Any]:
+    """The Responses body: the system prompt as instructions, the turns as message items."""
+    items: list[dict[str, Any]] = []
+    for message in request.messages:
+        if message.role == Role.TOOL:
+            continue  # this card has no tools
+        role = "assistant" if message.role == Role.ASSISTANT else "user"
+        if not message.content:
+            continue
+        items.append(
+            {"type": "message", "role": role, "content": _content(message.role, message.content)}
+        )
+    body: dict[str, Any] = {
+        "model": request.model,
+        "instructions": request.system or DEFAULT_INSTRUCTIONS,
+        "input": items,
+        "stream": True,
+        "store": False,
+    }
+    effort = chatgpt_effort(request.effort)
+    if effort:
+        body["reasoning"] = {"effort": effort}
+    return body
+
+
+class ChatGPTProvider(Provider):
+    """A ChatGPT plan (signed in with the account, not an API key)."""
+
+    id = "chatgpt"
+    label = "ChatGPT"
+    supports_tools = False
+    supports_effort = True
+
+    def __init__(
+        self,
+        *,
+        tokens: ChatGPTTokens,
+        store: TokenStore | None,
+        default_model: str,
+        context_window: int,
+        timeout: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        super().__init__(
+            default_model=default_model, context_window=context_window, timeout=timeout
+        )
+        self._tokens = tokens
+        self._store = store
+        self._transport = transport
+        self._clock = clock
+
+    async def _valid(self, *, force: bool = False) -> ChatGPTTokens:
+        extra: dict[str, Any] = {"transport": self._transport}
+        if self._clock is not None:
+            extra["clock"] = self._clock
+        self._tokens = await valid_tokens(self._tokens, self._store, force=force, **extra)
+        return self._tokens
+
+    def _headers(self, tokens: ChatGPTTokens) -> dict[str, str]:
+        headers = {
+            "Authorization": f"Bearer {tokens.access}",
+            "OpenAI-Beta": "responses=experimental",
+            "originator": "codex_cli_rs",
+            "session_id": str(uuid.uuid4()),
+            "Accept": "text/event-stream",
+            "Content-Type": "application/json",
+        }
+        if tokens.account_id:
+            headers["chatgpt-account-id"] = tokens.account_id
+        return headers
+
+    async def _failure(self, response: httpx.Response) -> ProviderError:
+        body = (await response.aread())[:2000].decode("utf-8", "replace")
+        status = response.status_code
+        kind = kind_from_status(status)
+        if kind in {"request", "other"} and kind_from_text(body) == "limit":
+            kind = "limit"
+        header = response.headers.get("retry-after")
+        retry: float | None = None
+        if header:
+            try:
+                retry = max(1.0, float(header))
+            except ValueError:
+                retry = None
+        return ProviderError(
+            _REASONS.get(status, f"ChatGPT returned HTTP {status}"),
+            provider=self.id,
+            status=status,
+            kind=kind,
+            retry_after=retry or retry_after_from(body),
+        )
+
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        tokens = await self._valid()
+        body = build_body(request)
+        usage: Usage | None = None
+        got_text = False
+        async with make_client(self.timeout, self._transport) as client:
+            for attempt in range(2):
+                async with client.stream(
+                    "POST", RESPONSES_URL, headers=self._headers(tokens), json=body
+                ) as response:
+                    if response.status_code == 401 and attempt == 0:
+                        await response.aread()
+                        tokens = await self._valid(force=True)
+                        continue
+                    if response.status_code != 200:
+                        raise await self._failure(response)
+                    async for event in _events(response):
+                        kind = event.get("type")
+                        if kind == "response.output_text.delta":
+                            text = _MARKERS.sub("", str(event.get("delta") or ""))
+                            if text:
+                                got_text = True
+                                yield TextDelta(text)
+                        elif kind == "response.completed":
+                            usage = _usage(event) or usage
+                        elif kind in {"response.failed", "response.error", "error"}:
+                            raise _stream_error(event)
+                    break
+        if not got_text:
+            raise ProviderError("ChatGPT returned an empty answer", provider=self.id, kind="other")
+        if usage:
+            yield UsageEvent(usage)
+        yield Done(stop_reason="end_turn", usage=usage or Usage(), model=str(request.model))
+
+
+async def _events(response: httpx.Response) -> AsyncGenerator[dict[str, Any], None]:
+    async for line in response.aiter_lines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data:
+            continue
+        if data == "[DONE]":
+            return
+        try:
+            value = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            yield value
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and 0 <= value < 10**9 else 0
+
+
+def _usage(event: dict[str, Any]) -> Usage | None:
+    """Token counts of ``response.completed``; anything odd in it counts as nothing."""
+    raw = _dict(_dict(event.get("response")).get("usage"))
+    if not raw:
+        return None
+    return Usage(
+        input_tokens=_count(raw.get("input_tokens")), output_tokens=_count(raw.get("output_tokens"))
+    )
+
+
+def _stream_error(event: dict[str, Any]) -> ProviderError:
+    """An error event inside the stream. Its text is read for the kind, never shown."""
+    error = _dict(event.get("response")).get("error") or event.get("error") or {}
+    text = str(error.get("message") or error.get("code") or "") if isinstance(error, dict) else ""
+    kind = kind_from_text(text)
+    reason = {
+        "limit": "the ChatGPT plan has reached its usage limit; try again later",
+        "auth": "the ChatGPT sign-in was refused: sign in again on the Models page",
+    }.get(kind, "ChatGPT stopped with an error")
+    return ProviderError(reason, provider="chatgpt", kind=kind, retry_after=retry_after_from(text))

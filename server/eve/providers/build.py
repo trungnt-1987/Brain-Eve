@@ -9,12 +9,16 @@ Building is cheap; HTTP clients live for one call only.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from eve.core.config import Settings
 from eve.core.errors import NotFoundError
 from eve.providers import catalog
 from eve.providers.base import Provider, ProviderUnavailableError
 from eve.providers.http import check_base_url
+
+if TYPE_CHECKING:
+    from eve.providers.chatgpt_auth import TokenStore
 
 
 def context_window(settings: Settings, provider_id: str) -> int:
@@ -33,9 +37,11 @@ def build_provider(
     endpoint: str | None,
     workspace: Path,
     model: str | None = None,
+    token_store: TokenStore | None = None,
 ) -> Provider:
     """A ready provider. ``credential`` is the key or plan token (None for keyless cards);
-    ``endpoint`` the address of Ollama or a gateway."""
+    ``endpoint`` the address of Ollama or a gateway. ``token_store`` is where a ChatGPT
+    sign-in saves its refreshed tokens (None while a sign-in is only being tested)."""
     spec = catalog.card(provider_id)
     if spec is None:
         raise NotFoundError(f"unknown provider {provider_id!r}")
@@ -73,6 +79,23 @@ def build_provider(
         return ClaudeCodeProvider(
             credential_env={"CLAUDE_CODE_OAUTH_TOKEN": key},
             workspace=workspace,
+            default_model=default,
+            context_window=context,
+            timeout=timeout,
+        )
+    if provider_id == "chatgpt":
+        from eve.providers.chatgpt import ChatGPTProvider
+        from eve.providers.chatgpt_auth import ChatGPTTokens
+
+        try:
+            tokens = ChatGPTTokens.loads(key)
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                "the ChatGPT sign-in is broken: sign in again on the Models page"
+            ) from exc
+        return ChatGPTProvider(
+            tokens=tokens,
+            store=token_store,
             default_model=default,
             context_window=context,
             timeout=timeout,

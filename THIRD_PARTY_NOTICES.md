@@ -7,7 +7,7 @@ the first release (ADR 0011). No Apache-2.0 version of Eve One was released.
 
 All source code of Eve One is original work, written from scratch for this
 project (ADR 0003). The table below lists the third-party works that Eve One
-includes (entries 2 to 4), and the one work it studied for reference only (entry 1),
+includes (entries 2 to 5), and the one work it studied for reference only (entry 1),
 which is kept as an acknowledgement. Each work keeps its own copyright notice
 and license. The full license texts are in the `licenses/` folder. Per-file
 details of any reused code are recorded in `REUSED-CODE.md`.
@@ -18,6 +18,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 | 2 | harness2 (Google LLC) | Apache-2.0 | `licenses/harness2-Apache-2.0.txt` | `third_party/harness2/` (vendored verbatim, commit `1cfe254e`) | Present since EVE-041 (2026-11-19), unmodified |
 | 3 | Be Vietnam Pro font (The Be Vietnam Pro Project Authors), via `@fontsource/be-vietnam-pro` 5.3.0 | OFL-1.1 | `licenses/be-vietnam-pro-OFL-1.1.txt` | Font files bundled into the built web assets (weights 400–700); the license is also shipped at `/licenses/be-vietnam-pro-OFL-1.1.txt` | Added in M9 PR1 (2026-11-25), unmodified |
 | 4 | highlight.js 11.11.1 (Ivan Sagalaev and contributors) | BSD-3-Clause | `licenses/highlight.js-BSD-3-Clause.txt` | Code colouring in Eve's chat answers: the core and 17 language files are bundled into the built web assets through `rehype-highlight`; the license is also shipped at `/licenses/highlight.js-BSD-3-Clause.txt` | Added in M9 PR4 (2026-11-26), unmodified |
+| 5 | Simple Icons 16.39.0 (Simple Icons Collaborators), path data of 5 logos (Claude, Anthropic, DeepSeek, Google Gemini, OpenRouter) | CC0-1.0 | `licenses/simple-icons-CC0-1.0.txt` | `web/src/features/models/logos.ts`: the SVG path of each logo, shown small beside the provider's name on the Models page; the license is also shipped at `/licenses/simple-icons-CC0-1.0.txt` | Added in M12 D2-10 (2026-12-03), unmodified |
 
 ## Notes
 
@@ -53,6 +54,15 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 - OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
   license text travels with the built web assets. The reserved font name is
   not used for any modified version.
+- CC0-1.0 (#5): public-domain dedication, no conditions; credited anyway. The
+  logos themselves are trademarks of their owners (Anthropic, DeepSeek, Google,
+  OpenRouter). They only name the provider next to its name on the Models page
+  and do not suggest endorsement. OpenAI, ChatGPT and Groq have no Simple Icons
+  entry, so Eve One shows a plain lettermark or a Lucide icon for them instead.
+- ChatGPT sign-in (M12 D2-11): Eve One uses the public OAuth client id of
+  OpenAI's Codex CLI and OpenAI's device-code endpoints, the way the reference
+  project (#1) does. Only these identifiers and the published protocol are used;
+  no code is copied. The Models page states that this way in is unofficial.
 - BSD-3-Clause (#4): binary redistribution must reproduce the copyright
   notice, the conditions and the disclaimer, so the full text ships with the
   built web assets. The highlight.js name is not used to endorse Eve One.
