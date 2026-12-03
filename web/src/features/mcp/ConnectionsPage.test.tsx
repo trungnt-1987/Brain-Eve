@@ -92,10 +92,10 @@ function body(key: string, index = 0): unknown {
   return JSON.parse(String(calls(key)[index]?.[1]?.body));
 }
 
-function renderPage() {
+function renderPage(view: 'mine' | 'library' = 'mine') {
   return render(
     <MemoryRouter>
-      <ConnectionsPage />
+      <ConnectionsPage view={view} />
     </MemoryRouter>,
   );
 }
@@ -120,8 +120,8 @@ describe('needsServerTotp', () => {
 });
 
 describe('ConnectionsPage', () => {
-  it('shows connections with secret keys but no values, and the catalog', async () => {
-    renderPage();
+  it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
+    const { unmount } = renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
     expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
@@ -129,14 +129,20 @@ describe('ConnectionsPage', () => {
     // The address and the tool count stay off the card (VM test feedback, 26/11).
     expect(within(card).queryByText(/192\.168\.116\.20/)).toBeNull();
     expect(within(card).queryByText(/^\d+ công cụ$/)).toBeNull();
-    expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Đang kết nối' })).toBeInTheDocument();
+    expect(screen.queryByText('Microsoft Learn')).toBeNull();
+    unmount();
+    renderPage('library');
+    expect(await screen.findByText('Microsoft Learn')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Thư viện MCP' })).toBeInTheDocument();
+    expect(screen.queryByText('n8n nội bộ')).toBeNull();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
     expect(screen.getByText('cần mật khẩu hoặc PIN')).toBeInTheDocument();
   });
 
   it('adds a read-only catalog server without a code', async () => {
     const user = userEvent.setup();
-    renderPage();
+    renderPage('library');
     await screen.findByText('Microsoft Learn');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
     const form = screen.getByRole('form', { name: 'Thêm Microsoft Learn' });
@@ -148,7 +154,7 @@ describe('ConnectionsPage', () => {
 
   it('adds GitHub with a token and a TOTP code', async () => {
     const user = userEvent.setup();
-    renderPage();
+    renderPage('library');
     await screen.findByText('GitHub');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[1] as HTMLElement);
     const form = screen.getByRole('form', { name: 'Thêm GitHub' });

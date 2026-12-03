@@ -23,7 +23,9 @@ import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
 import { TasksPage } from '../features/tasks/TasksPage';
+import { WebhooksPage } from '../features/tasks/WebhooksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
+import { ChannelsPage } from '../features/channels/ChannelsPage';
 import { ConnectPage } from '../features/connect/ConnectPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
@@ -423,6 +425,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {['connections', 'connections/:tab'].map((path) => (
               <Route key={path} path={path} element={<ConnectPage />} />
             ))}
+            {/* Own screens since M12 (owner 03/12), were tabs of "Kết nối". */}
+            <Route path="channels" element={<ChannelsPage />} />
+            <Route path="webhooks" element={<WebhooksPage />} />
             {['settings', 'settings/:section'].map((path) => (
               <Route
                 key={path}

@@ -440,7 +440,7 @@
     "notifications": "Thông báo",
     "projects": "Dự án",
     "tools": "Công cụ",
-    "connections": "Kết nối",
+    "connections": "Kết nối MCP",
     "channels": "Kênh nhắn tin",
     "webhooks": "Webhook",
     "group": {
@@ -685,7 +685,9 @@
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
     "tasks": "Việc của anh, lời nhắc và việc Eve làm",
-    "connections": "MCP, kênh nhắn tin và webhook: nối Eve với hệ thống bên ngoài",
+    "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
+    "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger",
+    "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve"
   },
@@ -753,11 +755,11 @@
     "wrongSecret": "Mật khẩu hoặc PIN không đúng."
   },
   "connections": {
-    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ danh mục chính thức, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
+    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ Thư viện MCP, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
     "addCustom": "Tự thêm máy chủ",
-    "mine": "Kết nối của anh",
-    "none": "Chưa có kết nối nào. Anh chọn một máy chủ trong danh mục bên dưới.",
-    "catalogTitle": "Danh mục máy chủ chính thức",
+    "mine": "Đang kết nối",
+    "none": "Chưa có kết nối nào. Anh chọn một máy chủ ở tab Thư viện MCP.",
+    "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; anh chỉ cần dán token hoặc đăng nhập.",
     "loadFailed": "Không tải được danh sách kết nối.",
     "failed": "Không lưu được. Anh thử lại.",
@@ -1209,11 +1211,10 @@
     }
   },
   "connect": {
-    "tabs": "Các loại kết nối",
+    "tabs": "Kết nối MCP",
     "tab": {
-      "mcp": "MCP",
-      "channels": "Kênh nhắn tin",
-      "webhooks": "Webhook"
+      "mine": "Đang kết nối",
+      "library": "Thư viện MCP"
     },
     "attention": "cần xem"
   }

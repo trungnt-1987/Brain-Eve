@@ -440,7 +440,7 @@
     "notifications": "Notifications",
     "projects": "Projects",
     "tools": "Tools",
-    "connections": "Connections",
+    "connections": "MCP connections",
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
@@ -685,7 +685,9 @@
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
     "tasks": "Your tasks, reminders and the work Eve does",
-    "connections": "MCP, messaging channels and webhooks: link Eve with outside systems",
+    "connections": "MCP servers give Eve more tools and data sources",
+    "channels": "Talk with Eve on Telegram, Zalo, Messenger",
+    "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve"
   },
@@ -753,11 +755,11 @@
     "wrongSecret": "The password or PIN is wrong."
   },
   "connections": {
-    "help": "MCP servers give Eve more tools and data sources. Add one from the official catalog, or add your own. Tokens and secret variables are write-only and never shown again.",
+    "help": "MCP servers give Eve more tools and data sources. Add one from the MCP library, or add your own. Tokens and secret variables are write-only and never shown again.",
     "addCustom": "Add a server",
-    "mine": "Your connections",
-    "none": "No connections yet. Pick a server from the catalog below.",
-    "catalogTitle": "Official server catalog",
+    "mine": "Connected",
+    "none": "No connections yet. Pick a server in the MCP library tab.",
+    "catalogTitle": "MCP library",
     "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
     "loadFailed": "Could not load the connections.",
     "failed": "Could not save. Please try again.",
@@ -1209,11 +1211,10 @@
     }
   },
   "connect": {
-    "tabs": "Kinds of connection",
+    "tabs": "MCP connections",
     "tab": {
-      "mcp": "MCP",
-      "channels": "Messaging channels",
-      "webhooks": "Webhooks"
+      "mine": "Connected",
+      "library": "MCP library"
     },
     "attention": "needs a look"
   }

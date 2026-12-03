@@ -90,12 +90,14 @@ export async function goTo(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
 
-/** Open one tab of "Connections": MCP, Messaging channels or Webhooks (M9.2 UI review G2). */
-export async function goToConnections(page: Page, tab: string): Promise<void> {
-  await goTo(page, 'Connections');
-  const tabs = page.getByRole('navigation', { name: 'Kinds of connection' });
-  await tabs.getByRole('link', { name: tab, exact: true }).click();
-  await expect(tabs.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page');
+/** Open one tab of "MCP connections": "Connected" or "MCP library" (M12, owner 03/12). The first
+ * tab's name ends with the number of servers. */
+export async function goToConnections(page: Page, tab: 'Connected' | 'MCP library'): Promise<void> {
+  await goTo(page, 'MCP connections');
+  const tabs = page.getByRole('navigation', { name: 'MCP connections' });
+  const link = tabs.getByRole('link', { name: new RegExp(`^${tab}( \\d+)?$`) });
+  await link.click();
+  await expect(link).toHaveAttribute('aria-current', 'page');
 }
 
 /** Open one section of Settings (M9 PR9): on a phone the section list comes first. */

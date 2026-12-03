@@ -11,7 +11,6 @@ import { type BrainInfo } from '../brains/api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
 import { BRAIN, DISPLAY_DEFAULTS, jsonResponse, routedFetch, SESSION, withoutBrainPrefix } from '../test-utils';
-import { channel } from '../overview/fixtures';
 import { setTheme } from '../ui/theme';
 import { AppShell } from './AppShell';
 
@@ -91,6 +90,8 @@ beforeEach(async () => {
     'GET /api/jobs': () => jsonResponse(200, [JOB]),
     'POST /api/jobs': () => jsonResponse(201, JOB),
     'GET /api/webhooks': () => jsonResponse(200, []),
+    'GET /api/mcp/servers': () => jsonResponse(200, []),
+    'GET /api/mcp/catalog': () => jsonResponse(200, []),
     'POST /api/webhooks': () =>
       jsonResponse(201, {
         endpoint: {
@@ -240,7 +241,9 @@ describe('AppShell', () => {
       'Dự án',
       'Nhiệm vụ',
       'Tự học',
-      'Kết nối',
+      'Kết nối MCP',
+      'Kênh nhắn tin',
+      'Webhook',
     ]);
     // Nothing that is not built yet is in the menu (G5).
     expect(within(navEl).queryByText('Sắp có')).toBeNull();
@@ -250,38 +253,42 @@ describe('AppShell', () => {
     await user.click(group);
     expect(group).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('eve.nav.closed')).toBe('["learn"]');
-    expect(within(navEl).queryByRole('link', { name: 'Kết nối' })).toBeNull();
+    expect(within(navEl).queryByRole('link', { name: 'Kết nối MCP' })).toBeNull();
     await user.click(group);
-    expect(nav('Kết nối')).toBeInTheDocument();
+    expect(nav('Kết nối MCP')).toBeInTheDocument();
   });
 
-  it('shows MCP, channels and webhooks as three tabs of "Kết nối", old addresses included (G2)', async () => {
+  it('gives channels and webhooks screens of their own; "Kết nối MCP" has two tabs (M12 03/12)', async () => {
     const user = userEvent.setup();
-    renderShell('/webhooks');
-    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
-    expect(nav('Kết nối')).toHaveAttribute('aria-current', 'page');
-    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
-    expect(tabs.getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
-      ['MCP', '/connections'],
-      ['Kênh nhắn tin', '/connections/channels'],
-      ['Webhook', '/connections/webhooks'],
-    ]);
-    expect(tabs.getByRole('link', { name: 'Webhook' })).toHaveAttribute('aria-current', 'page');
-    await user.click(tabs.getByRole('link', { name: 'MCP' }));
-    expect(tabs.getByRole('link', { name: 'MCP' })).toHaveAttribute('aria-current', 'page');
-    expect(tabs.getByRole('link', { name: 'Webhook' })).not.toHaveAttribute('aria-current');
+    renderShell('/connections/webhooks');
+    // The old tab address lands on the new screen.
+    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
+    expect(nav('Webhook')).toHaveAttribute('aria-current', 'page');
+    expect(nav('Kết nối MCP')).not.toHaveAttribute('aria-current');
+    await user.click(nav('Kênh nhắn tin'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kênh nhắn tin' })).toBeInTheDocument();
+    await user.click(nav('Kết nối MCP'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối MCP' })).toBeInTheDocument();
+    const tabs = within(screen.getByRole('navigation', { name: 'Kết nối MCP' }));
+    expect(tabs.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/connections', '/connections/library']);
+    expect(await tabs.findByRole('link', { name: 'Đang kết nối 0' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Đang kết nối' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Thư viện MCP' })).toBeNull();
+    await user.click(tabs.getByRole('link', { name: 'Thư viện MCP' }));
+    expect(tabs.getByRole('link', { name: 'Thư viện MCP' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Thư viện MCP' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Đang kết nối' })).toBeNull();
+    expect(nav('Kết nối MCP')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('puts a red dot on a "Kết nối" tab whose connections need a look', async () => {
-    api.queue('GET /api/channels', jsonResponse(200, [channel('telegram', 'Telegram', { poll_failures: 5 })]));
-    api.queue('GET /api/mcp/servers', jsonResponse(200, []));
-    renderShell('/connections/webhooks');
-    const tabs = within(screen.getByRole('navigation', { name: 'Các loại kết nối' }));
-    expect(await tabs.findByRole('link', { name: 'Kênh nhắn tin (cần xem)' })).toHaveAttribute('href', '/connections/channels');
-    expect(tabs.getByRole('link', { name: 'MCP' })).toBeInTheDocument();
-    // Read in the background: the server does not count it as the owner's activity.
-    const call = api.fn.mock.calls.find((c) => withoutBrainPrefix(String(c[0])) === '/api/channels');
-    expect((call?.[1]?.headers as Record<string, string>)['X-Eve-Background']).toBe('1');
+  it('puts a red dot on "Đang kết nối" when an enabled MCP server failed', async () => {
+    api.queue(
+      'GET /api/mcp/servers',
+      jsonResponse(200, [{ id: 'gh', name: 'GitHub', enabled: true, last_error: 'boom', transport: 'http', url: 'https://x', default_level: 'readonly', trust_annotations: false, secrets: [], tools: [] }]),
+    );
+    renderShell('/connections/library');
+    const tabs = within(screen.getByRole('navigation', { name: 'Kết nối MCP' }));
+    expect(await tabs.findByRole('link', { name: 'Đang kết nối (cần xem)' })).toHaveAttribute('href', '/connections');
   });
 
   it('opens the admin screens as sections of Settings, from their old addresses too (G3, G5)', async () => {
@@ -499,12 +506,11 @@ describe('AppShell', () => {
     });
   });
 
-  it('makes a webhook on the Webhook tab and shows the secret once', async () => {
+  it('makes a webhook on the Webhook screen and shows the secret once', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(nav('Kết nối'));
-    await user.click(within(screen.getByRole('navigation', { name: 'Các loại kết nối' })).getByRole('link', { name: 'Webhook' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kết nối' })).toBeInTheDocument();
+    await user.click(nav('Webhook'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
     await user.type(await screen.findByLabelText('Tên'), 'Grafana');
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();

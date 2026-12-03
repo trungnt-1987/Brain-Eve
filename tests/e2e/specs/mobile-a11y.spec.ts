@@ -36,7 +36,7 @@ test('phone keyboard: the menu keeps the focus, nothing focused hides under the 
   test.setTimeout(120_000);
   await openEnglish(page);
   // A focused control is never left under the bottom bar (WCAG 2.2, 2.4.11; review PR10b, L1).
-  for (const path of ['/connections/channels', '/connections', '/settings/account']) {
+  for (const path of ['/channels', '/connections', '/settings/account']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');

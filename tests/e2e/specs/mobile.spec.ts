@@ -15,7 +15,7 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const screen of ['Tasks', 'Connections', 'Work with Eve', 'Second Brain', 'Self-learning', 'Projects']) {
+  for (const screen of ['Tasks', 'MCP connections', 'Messaging channels', 'Webhooks', 'Work with Eve', 'Second Brain', 'Self-learning', 'Projects']) {
     await goTo(page, screen);
     await noHorizontalScroll(page);
   }
