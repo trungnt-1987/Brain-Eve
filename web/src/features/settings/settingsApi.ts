@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Calls of Cài đặt > Tài khoản và bảo mật and Giới thiệu (M9 PR9, round 12 S3 to S7).
-import { ApiError, brainPath, request, setCsrfToken, type SessionInfo } from '../../api';
+import { ApiError, brainPath, request, requestBytes, setCsrfToken, type SessionInfo } from '../../api';
 
 export interface PasswordResult extends SessionInfo {
   sessions_ended: number;
@@ -17,6 +17,21 @@ export async function changePassword(current: string, next: string, totp: string
   });
   setCsrfToken(result.csrf_token);
   return result;
+}
+
+/** Save the name shown for the account; empty goes back to the sign-in name (M12 D2-31). */
+export function saveProfile(displayName: string): Promise<SessionInfo> {
+  return request<SessionInfo>('PUT', '/api/auth/profile', { display_name: displayName });
+}
+
+/** Store a new profile picture: a square PNG made in the browser (avatarImage.ts). */
+export function uploadAvatar(png: Blob): Promise<SessionInfo> {
+  return requestBytes<SessionInfo>('PUT', '/api/auth/avatar', png, undefined, 'image/png');
+}
+
+/** Go back to the letter avatar. */
+export function removeAvatar(): Promise<SessionInfo> {
+  return request<SessionInfo>('DELETE', '/api/auth/avatar');
 }
 
 export type DeviceKind = 'phone' | 'tablet' | 'desktop' | 'unknown';

@@ -4,7 +4,7 @@
 // M12 (owner, 02/12): "Ẩn nội dung" is gone; light/dark, language and lock are icon buttons, and
 // "Đăng xuất" sits on the version line. M12 (owner, 03/12): "Cài đặt hệ thống" opens Settings
 // straight away (no menu), and who is signed in (avatar + name) shares a row with the icon
-// buttons, right above the version line.
+// buttons, right above the version line. M12 D2-31: the uploaded picture and display name.
 import { Lock, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -12,6 +12,7 @@ import { Link } from 'react-router';
 import type { SessionInfo } from '../api';
 import { LANGUAGES, type Language } from '../i18n';
 import { changeDisplay } from '../ui/display';
+import { shownName, UserAvatar } from './UserAvatar';
 
 interface Props {
   /** Settings is the screen on show. */
@@ -25,14 +26,12 @@ interface Props {
 export function SignedInAs({ session }: { session: SessionInfo }) {
   const { t } = useTranslation();
   const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
-  const initial = session.username.slice(0, 1).toLocaleUpperCase() || '?';
+  const name = shownName(session);
   return (
-    <div className="am-me" title={`${session.username} · ${role}`}>
-      <span className="am-avatar" aria-hidden="true">
-        {initial}
-      </span>
+    <div className="am-me" title={`${name} · ${role}`}>
+      <UserAvatar session={session} className="am-avatar" />
       <span className="am-who">
-        <span className="am-name">{session.username}</span>
+        <span className="am-name">{name}</span>
         <span className="visually-hidden"> · {role}</span>
       </span>
     </div>

@@ -19,6 +19,7 @@ import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import ColumnElement, CursorResult, delete, func, or_, select, update
@@ -27,6 +28,7 @@ from sqlalchemy.orm import Session
 from eve.auth import devices, passwords, totp
 from eve.auth import display as ui_display
 from eve.auth import layout as ui_layout
+from eve.auth.avatar import AvatarStore, clean_name
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
 from eve.core import notify
@@ -204,6 +206,10 @@ class SessionInfo:
     lock_minutes: int = 15
     pin_unlock: bool = False
     quick_unlock_days: int = 0
+    #: Name shown for the account; empty means "show the sign-in name" (M12 D2-31).
+    display_name: str = ""
+    #: File name of the profile picture, empty when the letter avatar is shown.
+    avatar: str = ""
 
     def csrf_matches(self, presented: str | None) -> bool:
         """Constant-time comparison of the ``X-CSRF-Token`` header."""
@@ -765,6 +771,8 @@ class AuthService:
             lock_minutes=_minutes(self.lock_after(user)),
             pin_unlock=self._pin_unlock(row, utcnow()),
             quick_unlock_days=self._settings.session_quick_unlock_days,
+            display_name=user.display_name or "",
+            avatar=user.avatar or "",
         )
 
     def _live_row(self, session: Session, token: str | None, now: datetime) -> AuthSession:
@@ -1033,6 +1041,61 @@ class AuthService:
         self._audit.record(
             "auth.lock_minutes", "success", actor=name, ip=ip, details={"minutes": minutes}
         )
+
+    # ---- profile: display name and picture (M12 D2-31) ---------------------------------
+
+    @property
+    def avatars(self) -> AvatarStore:
+        """The folder of profile pictures, ``<data_dir>/avatars``."""
+        return AvatarStore(self._settings.data_dir / "avatars")
+
+    def set_display_name(self, user_id: int, value: str | None, *, ip: str | None = None) -> None:
+        """Save the name shown for the account; empty goes back to the sign-in name."""
+        name = clean_name(value)
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            user.display_name = name
+            actor = user.username
+        self._audit.record(
+            "account.display_name", "success", actor=actor, ip=ip, details={"set": name is not None}
+        )
+
+    def set_avatar(self, user_id: int, data: bytes | None, *, ip: str | None = None) -> None:
+        """Store a new profile picture (``None`` removes it) and delete the old file."""
+        store = self.avatars
+        new = store.save(user_id, data) if data is not None else None
+        try:
+            with self._db.session() as session:
+                user = session.get(User, user_id)
+                if user is None:
+                    raise AuthenticationError("not signed in")
+                old, user.avatar = user.avatar, new
+                actor = user.username
+        except BaseException:
+            store.remove(new)
+            raise
+        if old != new:
+            store.remove(old)
+        with self._db.session() as session:
+            used = {n for n in session.scalars(select(User.avatar)) if n}
+        store.sweep(used)
+        self._audit.record(
+            "account.avatar",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"action": "set" if new else "remove", "bytes": len(data) if data else 0},
+        )
+
+    def avatar_file(self, name: str) -> Path | None:
+        """The picture file ``name`` when it is the current picture of a local account.
+
+        v0 has one owner, so any signed-in session may see it (the sidebar of every device)."""
+        with self._db.session() as session:
+            owner = session.scalar(select(User.id).where(User.avatar == name).limit(1))
+        return self.avatars.path(name) if owner is not None else None
 
     def get_layout(self, user_id: int) -> ui_layout.UiLayout:
         """The owner's saved screen layout (M9 PR3)."""

@@ -12,12 +12,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
+from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
+from eve.auth.avatar import InvalidAvatarError
 from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
 from eve.auth.layout import UiLayout
 from eve.auth.service import SessionInfo, SessionView, UnlockResult, hash_token
 from eve.core.db import utcnow
-from eve.core.errors import EveError, PermissionDeniedError, RateLimitedError
+from eve.core.errors import EveError, NotFoundError, PermissionDeniedError, RateLimitedError
 from eve.core.notify import NotifyChange, NotifyPrefs
 from eve.security import audit_view
 from eve.security.web import SAFE_METHODS, client_ip
@@ -55,6 +57,10 @@ class SessionResponse(BaseModel):
     pin_unlock: bool
     lock_minutes: int
     quick_unlock_days: int
+    #: Name shown for the account (M12 D2-31); empty means "show the sign-in name".
+    display_name: str = ""
+    #: Where the profile picture is served, or None for the letter avatar.
+    avatar_url: str | None = None
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -67,6 +73,8 @@ class SessionResponse(BaseModel):
             pin_unlock=info.pin_unlock,
             lock_minutes=info.lock_minutes,
             quick_unlock_days=info.quick_unlock_days,
+            display_name=info.display_name,
+            avatar_url=f"/api/auth/avatar/{info.avatar}" if info.avatar else None,
         )
 
 
@@ -315,6 +323,92 @@ def preferences(
     )
     token = request.cookies.get(cookie_name(state.settings.secure_cookies))
     return SessionResponse.of(state.auth.validate(token))
+
+
+# ---- Hồ sơ: tên hiển thị và ảnh đại diện (M12 D2-31) ----------------------------------------
+
+
+def _fresh(request: Request, state: AppState) -> SessionResponse:
+    token = request.cookies.get(cookie_name(state.settings.secure_cookies))
+    return SessionResponse.of(state.auth.validate(token))
+
+
+class ProfileRequest(BaseModel):
+    """The name shown for the account; empty or null goes back to the sign-in name."""
+
+    display_name: str | None = Field(default=None, max_length=200)
+
+
+@router.put("/profile")
+def save_profile(
+    body: ProfileRequest, request: Request, state: StateDep, info: SessionDep
+) -> SessionResponse:
+    """Save the display name (Cài đặt > Tài khoản, "Sửa thông tin")."""
+    state.auth.set_display_name(
+        info.user_id,
+        body.display_name,
+        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+    )
+    return _fresh(request, state)
+
+
+@router.put("/avatar")
+async def upload_avatar(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
+    """Store a new profile picture: the raw bytes of a square PNG the web app made."""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "image/png":
+        raise InvalidAvatarError("picture must be a PNG file")
+    declared = request.headers.get("content-length", "")
+    if declared.isascii() and declared.isdigit() and int(declared) > AVATAR_MAX_BYTES:
+        raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > AVATAR_MAX_BYTES:
+            raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
+        chunks.append(chunk)
+    state.auth.set_avatar(
+        info.user_id,
+        b"".join(chunks),
+        ip=client_ip(request.scope, state.settings.trusted_proxy_header),
+    )
+    return _fresh(request, state)
+
+
+@router.delete("/avatar")
+def remove_avatar(request: Request, state: StateDep, info: SessionDep) -> SessionResponse:
+    """Go back to the letter avatar."""
+    state.auth.set_avatar(
+        info.user_id, None, ip=client_ip(request.scope, state.settings.trusted_proxy_header)
+    )
+    return _fresh(request, state)
+
+
+@router.get("/avatar/{name}")
+def get_avatar(
+    state: StateDep,
+    info: BackgroundSessionDep,
+    name: Annotated[str, Path(max_length=40)],
+) -> Response:
+    """The profile picture. Its name changes with every upload; it is kept in the browser
+    cache for a day only, so a shared computer does not hold it long after sign-out."""
+    path = state.auth.avatar_file(name)
+    try:
+        data = path.read_bytes() if path is not None else None
+    except OSError:
+        data = None  # removed between the lookup and the read
+    if data is None:
+        raise NotFoundError("no such picture")
+    return Response(
+        data,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 # ---- Tài khoản và bảo mật (M9 PR9, round 12 S3 to S5) --------------------------------------

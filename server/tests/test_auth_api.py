@@ -52,6 +52,8 @@ def test_login_session_logout(client: TestClient, owner_secret: str, clock: Cloc
         "pin_unlock": False,
         "lock_minutes": 15,
         "quick_unlock_days": 7,
+        "display_name": "",
+        "avatar_url": None,
     }
     assert client.post("/api/auth/logout").status_code == 403  # no CSRF token
     assert client.post("/api/auth/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403

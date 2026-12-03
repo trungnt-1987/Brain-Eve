@@ -7,7 +7,8 @@
 // M12 (owner, 02/12): "Đổi mật khẩu" moved into the account card in place of "Khoá ngay" (lock
 // stays in the sidebar foot and the top bar) and opens a dialog; auto-lock is a row of choices
 // with an on/off switch at the end (off = never lock; owner 03/12: no code, no warning, on
-// again starts from 15 minutes); every card takes the full width.
+// again starts from 15 minutes); every card takes the full width. M12 D2-31 (owner 03/12):
+// picture and display name (ProfileEditor.tsx), "Sửa thông tin" before "Đổi mật khẩu".
 import { KeyRound, LogOut } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,7 @@ import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, set
 import { Segmented } from './parts';
 import { DeviceList } from './DeviceList';
 import { PasswordForm } from './PasswordForm';
+import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './ProfileEditor';
 import { SecurityLog } from './SecurityLog';
 import './i18n';
 
@@ -36,28 +38,46 @@ function errorKey(err: unknown): string {
 
 export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
   const { t } = useTranslation();
-  const role = t(`shell.role.${session.role === 'owner' ? 'owner' : 'other'}`);
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<ProfileStatus>(null);
   return (
     <>
       <h2 className="visually-hidden">{t('settings.sections.account')}</h2>
       <section className="panel" aria-labelledby="acct-who">
         <div className="acct-card">
-          <span className="acct-avatar" aria-hidden="true">
-            {session.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="acct-name">
-            <b id="acct-who">{session.username}</b>
-            <small>{role}</small>
-          </div>
+          {/* M12 D2-31: picture and name open the profile menu; the role line is gone. */}
+          <ProfileWho session={session} onSessionChange={onSessionChange} onStatus={setStatus} onEdit={() => setEditing(true)} />
           <div className="acct-card-actions">
+            <ProfileButton
+              onEdit={() => {
+                setStatus(null);
+                setEditing(true);
+              }}
+            />
             <PasswordForm username={session.username} />
             <button type="button" className="btn-soft" onClick={onSignOut}>
               <LogOut aria-hidden="true" />
               {t('home.logout')}
             </button>
           </div>
+          {status && (
+            <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
+              {status.text}
+            </p>
+          )}
         </div>
       </section>
+      {editing && (
+        <ProfileDialog
+          session={session}
+          onClose={() => setEditing(false)}
+          onSaved={(next, text) => {
+            setEditing(false);
+            onSessionChange(next);
+            setStatus({ ok: true, text });
+          }}
+        />
+      )}
       <LockTime session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
       <DeviceList />

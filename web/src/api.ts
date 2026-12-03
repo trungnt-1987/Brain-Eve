@@ -18,6 +18,10 @@ export interface SessionInfo {
   lock_minutes: number;
   /** Days after a full sign-in during which the PIN works; 0 = PIN unlock is off. */
   quick_unlock_days: number;
+  /** Name shown for the account; empty = the sign-in name (M12 D2-31). */
+  display_name?: string;
+  /** Where the profile picture is served; null = the letter avatar. */
+  avatar_url?: string | null;
 }
 
 /** What the server said about the session on some request: it locked, or it is gone. */
@@ -169,10 +173,16 @@ export async function request<T>(
 }
 
 /** Send raw bytes (a piece of a file) as the request body; the answer is JSON. */
-export async function requestBytes<T>(method: string, path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+export async function requestBytes<T>(
+  method: string,
+  path: string,
+  body: Blob,
+  signal?: AbortSignal,
+  contentType = 'application/octet-stream',
+): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'Content-Type': 'application/octet-stream',
+    'Content-Type': contentType,
   };
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   lastActivitySent = Date.now();
