@@ -58,13 +58,20 @@ updates:
     cooldown:
 
       default-days: 7
-    directories: [/server, /web]
+    directories: [/server, /web, /sidecars/zalo-personal]
     schedule:
       interval: weekly
       day: monday
       timezone: Asia/Ho_Chi_Minh
     target-branch: eve-dev
     labels: [dependencies, docker]
+    # Node: only even (LTS) releases. Odd ones live 6 months and are never LTS (M12a D13, 03/12).
+    # nginx: only even (stable) branches; odd ones are mainline.
+    ignore:
+      - dependency-name: node
+        versions: ["23.x", "25.x", "27.x", "29.x", "31.x"]
+      - dependency-name: nginxinc/nginx-unprivileged
+        versions: ["1.29.x", "1.31.x", "1.33.x", "1.35.x"]
     commit-message:
       prefix: "deps"
 

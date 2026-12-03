@@ -60,6 +60,17 @@
 - **Ảnh Docker không còn phụ thuộc quyền tệp lúc lấy mã** (D2, M12a): kho lấy về với `umask 077` (như trên VPS) làm `nginx.conf`, tệp web và `server-entrypoint.sh` thành 600/700, nginx báo 403 hoặc container không đọc được, nên VPS phải sửa tay `COPY --chown/--chmod` sau mỗi lần lấy mã. Nay Dockerfile tự đặt quyền: `nginx.conf` 644, thư mục web 755 và tệp 644, `eve-entrypoint` 755, mã sidecar Zalo đọc được bởi user `node`; tất cả vẫn thuộc root nên container không sửa được. Bỏ được phần sửa tay trên VPS, điều kiện để trình cập nhật chạy (kho phải sạch).
 - **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest và icon không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền), còn icon của app (192, 512, maskable) và icon màn hình chính iPhone được nhúng sẵn vào manifest và `index.html` lúc build (data URL), nên không phải tải riêng và **không cần mở thêm gì trên Access**. Icon tab trình duyệt chuyển vào `/app-icons/`; thêm icon cỡ 192 và 512 cho shortcut tạo khi trình duyệt không đọc được manifest. App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
 
+### Phụ thuộc (D13, M12a, anh chọn 03/12)
+
+- **Gộp 15 PR Dependabot** (#25–#31, #65, #67, #76–#81), đã chạy lại test máy chủ, web, e2e và sidecar Zalo:
+  - **Node.js 26 LTS** cho image web, sidecar Zalo và CI (thay Node 22; không lấy Node 25 vì hết hỗ trợ 06/2026).
+  - **nginx 1.30** (nhánh ổn định) cho image web, thay 1.28 đã ngừng vá; không lấy 1.31 (mainline).
+  - **React 19** (react, react-dom và @types), @testing-library/jest-dom 8, typescript-eslint 8.74, lucide-react, i18next, react-i18next.
+  - **TypeScript giữ 5.9**: typescript-eslint chưa hỗ trợ TypeScript 7, sẽ nâng thẳng khi có.
+  - pypdf cho phép bản 7, zca-js 2.4.0, Playwright 1.65.1, axe-core 4.14.1.
+  - GitHub Actions lên v7 (checkout, setup-node, setup-python, upload-artifact), vẫn ghim theo SHA.
+- **Dependabot bỏ qua bản Node lẻ và nginx mainline**, và theo dõi thêm Dockerfile của sidecar Zalo.
+
 ### Tính năng
 
 - **MCP: thêm Composio và Meta Ads vào danh mục.** Composio (cổng hơn 500 app, khoá `ck_...` trong header `x-consumer-api-key`) và Meta Ads (máy chủ MCP chính thức của Meta, access token). Cả hai mặc định Toàn quyền, không tin nhãn của máy chủ: Eve hỏi anh trước mỗi lần gọi; thêm cần mật khẩu hoặc mã PIN.

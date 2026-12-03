@@ -3,7 +3,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Eve web: static React build served by unprivileged nginx, which also proxies /api.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY web/ ./
 # gave 0600 files and nginx answered 403): directories 755, files 644, owned by root.
 RUN npm run build && chmod -R u=rwX,go=rX dist
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine
+FROM nginxinc/nginx-unprivileged:1.30-alpine
 LABEL org.opencontainers.image.title="Eve One web" \
       org.opencontainers.image.licenses="MIT"
 COPY --chmod=0644 deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf

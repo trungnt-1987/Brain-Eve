@@ -4,7 +4,7 @@
 # Eve sidecar for a Zalo personal account (EVE-051). Started only with the
 # "zalo-personal" Compose profile.
 
-FROM node:22-alpine
+FROM node:26-alpine
 LABEL org.opencontainers.image.title="Eve One Zalo personal sidecar" \
       org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production
