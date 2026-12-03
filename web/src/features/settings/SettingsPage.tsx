@@ -55,8 +55,10 @@ export const SECTIONS: readonly Section[] = [
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
   { id: 'shortcuts', icon: Keyboard },
-  { id: 'account', icon: ShieldCheck },
 ];
+
+/** "Tài khoản và bảo mật" is the last row of the whole list, below "Hệ thống" (owner, M12 03/12). */
+export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
@@ -170,6 +172,11 @@ function SectionNav({
           />
         ))}
       </ul>
+      <ul className="set-nav-end">
+        {LAST.map((section) => (
+          <SectionLink key={section.id} section={section} current={current} />
+        ))}
+      </ul>
     </nav>
   );
 }
@@ -207,7 +214,7 @@ export function SettingsPage(props: Props) {
   const { section } = useParams();
   const owner = props.session.role === 'owner';
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
-  const known = [...SECTIONS, ...system].find((s) => s.id === section)?.id ?? null;
+  const known = [...SECTIONS, ...system, ...LAST].find((s) => s.id === section)?.id ?? null;
 
   // "Giới thiệu" was dropped (M12, owner 03/12, keep/remove G5); old links land on Cập nhật.
   if (section === 'about') return <Navigate to={owner ? '/settings/update' : '/settings/display'} replace />;

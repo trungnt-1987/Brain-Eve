@@ -79,12 +79,13 @@ describe('Settings frame', () => {
       'Hiển thị',
       'Thông báo',
       'Phím tắt',
-      'Tài khoản và bảo mật',
       'Bộ não',
       'Models',
       'Sao lưu',
       'Công cụ',
       'Cập nhật',
+      // The last row of the whole list (owner, M12 03/12).
+      'Tài khoản và bảo mật',
     ]);
     expect(within(list).getByRole('link', { name: 'Hiển thị' })).toHaveAttribute('aria-current', 'page');
     // M9.2 UI review G3: the admin screens are sections; all of them are built now (M10, M11, PR11).
