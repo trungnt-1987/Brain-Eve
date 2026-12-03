@@ -72,13 +72,15 @@ from eve.security.web import RateLimiter
 
 logger = logging.getLogger("eve.channels")
 
+# Tab order on Kênh nhắn tin (Trung 03/12): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot,
+# Messenger, WhatsApp.
 CHANNELS: tuple[type[ChannelAdapter], ...] = (
     TelegramAdapter,
-    ZaloBotAdapter,
+    ZaloPersonalAdapter,
     ZaloOaAdapter,
+    ZaloBotAdapter,
     MessengerAdapter,
     WhatsAppAdapter,
-    ZaloPersonalAdapter,
 )
 
 

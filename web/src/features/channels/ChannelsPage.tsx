@@ -194,50 +194,52 @@ export function ChannelsPage() {
           {error}
         </p>
       )}
-      <div className="tabs ch-tabs" role="tablist" aria-label={t("channels.title")}>
-        {(channels ?? []).map((ch, index) => {
-          const on = ch.id === current;
-          return (
-            <button
-              key={ch.id}
-              ref={(el) => {
-                tabs.current[ch.id] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`ch-tab-${ch.id}`}
-              aria-controls="ch-panel"
-              aria-selected={on}
-              tabIndex={on ? 0 : -1}
-              className="ch-tab"
-              onClick={() => select(ch.id, false)}
-              onKeyDown={(e) => onKey(e, index)}
-            >
-              <ChannelLogo id={ch.id} />
-              <span>{ch.label}</span>
-              <i
-                className={`ch-dot ch-dot-${STATUS_CLASS[statusOf(ch)]}`}
-                aria-hidden="true"
-              />
-            </button>
-          );
-        })}
+      <div className="ch-frame">
+        <div className="tabs ch-tabs" role="tablist" aria-label={t("channels.title")}>
+          {(channels ?? []).map((ch, index) => {
+            const on = ch.id === current;
+            return (
+              <button
+                key={ch.id}
+                ref={(el) => {
+                  tabs.current[ch.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`ch-tab-${ch.id}`}
+                aria-controls="ch-panel"
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                className="ch-tab"
+                onClick={() => select(ch.id, false)}
+                onKeyDown={(e) => onKey(e, index)}
+              >
+                <ChannelLogo id={ch.id} />
+                <span>{ch.label}</span>
+                <i
+                  className={`ch-dot ch-dot-${STATUS_CLASS[statusOf(ch)]}`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+        {shown && (
+          <section
+            id="ch-panel"
+            role="tabpanel"
+            aria-labelledby={`ch-tab-${shown.id}`}
+            className="ch-panel"
+          >
+            <ChannelPanel
+              key={shown.id}
+              channel={shown}
+              secrets={secrets}
+              onChanged={load}
+            />
+          </section>
+        )}
       </div>
-      {shown && (
-        <section
-          id="ch-panel"
-          role="tabpanel"
-          aria-labelledby={`ch-tab-${shown.id}`}
-          className="ch-panel"
-        >
-          <ChannelPanel
-            key={shown.id}
-            channel={shown}
-            secrets={secrets}
-            onChanged={load}
-          />
-        </section>
-      )}
     </section>
   );
 }

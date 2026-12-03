@@ -16,7 +16,7 @@ An toàn, Toàn quyền); đổi mức hoặc tắt từng công cụ ở Cài �
 
 ## Kênh nhắn tin
 
-Trò chuyện với Eve qua Telegram, Zalo Bot, Zalo OA, Messenger, WhatsApp và Zalo cá nhân. Mỗi kênh
+Trò chuyện với Eve qua Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger và WhatsApp. Mỗi kênh
 một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
 
 | Phần trong thẻ kênh | Dùng để |

@@ -6,8 +6,10 @@
 /* Tab bar: scrolls sideways on a phone instead of wrapping. */
 .ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
 .ch-tab svg.ch-logo { width: 18px; height: 18px; }
-/* Zalo's mark is a wide wordmark in a bubble: drawn larger so it reads at tab size. */
-svg.ch-logo.ch-logo-zalo, .ch-tab svg.ch-logo.ch-logo-zalo { width: 26px; height: 26px; margin: -4px -2px; }
+/* The tab bar and the panel share one width: the width of the tabs (Trung 03/12). The panel's
+   own content never widens it (contain: inline-size); on a narrow screen both take the page. */
+.ch-frame { display: grid; gap: 12px; width: fit-content; max-width: 100%; min-width: 0; }
+.ch-frame > .ch-panel { contain: inline-size; min-width: 0; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }
