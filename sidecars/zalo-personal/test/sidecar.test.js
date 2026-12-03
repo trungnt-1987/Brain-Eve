@@ -506,7 +506,8 @@ test('history: encrypted on disk, read after a restart, 30-day retention (Z7)', 
   const files = (await readdir(dir)).sort();
   assert.deepEqual(files, ['2026-11-01.log', '2026-11-20.log']);
   const raw = await readFile(join(dir, files[0]), 'utf8');
-  assert.ok(!raw.includes('đơn hàng') && !raw.includes('42'), 'no plain text on disk');
+  // Random base64 may hold any short digit run, so check for JSON and the text, not for '42'.
+  assert.ok(!raw.includes('đơn hàng') && !raw.includes('thread_id'), 'no plain text on disk');
   assert.equal((await stat(join(dir, files[0]))).mode & 0o777, 0o600);
 
   const again = new MessageHistory(dir, SECRET, { days: 30, now: () => now });
