@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Glue between the Zalo client (zca-js) and Eve. Safeguards for an unofficial API (risk R02):
-// - only private 1:1 text is forwarded; groups, own messages and attachments are not read;
-// - Eve can reply only to accounts that wrote to us in the last 24 hours (no cold outreach,
-//   no bulk messaging, even if Eve were compromised);
+// - only private 1:1 text goes to Eve's chat channel; own messages and attachments are not read;
+// - the channel can reply only to accounts that wrote to us in the last 24 hours;
+// - Eve's Zalo tools (owner confirms each send in Eve) can message only friends of the account
+//   and chats that wrote to it in the last 24 hours, at most 20 tool messages an hour per
+//   account; these limits live here, so they hold even if Eve were compromised;
 // - outgoing messages are paced by SendLimiter;
 // - login data is kept only encrypted (CredentialStore).
 // Several accounts (M12a, Trung 03/12): one Bridge per Zalo account (AccountManager). Only the
 // account marked for chat talks to Eve as a channel; every account keeps a short buffer of the
-// text it received, which Eve's Zalo tools read, and can send when the owner allows the tool.
+// text it received (private and group chats, 2 hours), and an encrypted history on disk (30 days,
+// MessageHistory) that Eve's Zalo tools read.
 
 import { log } from './log.js';
 
@@ -26,6 +29,8 @@ const QR_MAX_CHARS = 200_000;
 const MAX_RECENT = 10_000;
 const BUFFER_MAX = 500;
 const BUFFER_AGE_MS = 2 * 3_600_000;
+const TOOL_MAX_PER_HOUR = 20;
+const FRIENDS_TTL_MS = 10 * 60_000;
 
 export class SidecarError extends Error {
   constructor(code, message) {
@@ -41,10 +46,11 @@ function qrDataUrl(image) {
 }
 
 export class Bridge {
-  constructor({ createZalo, store, eve, limiter, now = () => Date.now(), id = 'main', chat = true, onChange = () => {} }) {
+  constructor({ createZalo, store, eve, limiter, now = () => Date.now(), id = 'main', chat = true, onChange = () => {}, history = null }) {
     this.id = id;
     this.chat = chat;
     this.onChange = onChange;
+    this.history = history;
     this.qr = null;
     this.reason = null;
     this.displayName = null;
@@ -60,7 +66,10 @@ export class Bridge {
     this.state = 'logged_out';
     this.loginRunning = false;
     this.loginGeneration = 0;
-    this.recent = new Map();
+    this.recent = new Map(); // 1:1 senders, for the channel's reply window
+    this.contacts = new Map(); // thread id -> { type, at }: chats that wrote in the last 24 h
+    this.friends = null; // { at, list } cached friend list
+    this.toolSent = []; // times of tool sends in the last hour
   }
 
   async report(state, extra = {}) {
@@ -78,18 +87,29 @@ export class Bridge {
 
   /** Log in with saved credentials, if any. */
   async start() {
-    const credentials = await this.store.load();
-    if (!credentials) {
-      await this.report('logged_out');
-      return;
-    }
+    if (this.loginRunning || this.api) return;
+    // Counts as a running login, so a QR login or a cancel cannot race it (security review L4).
+    this.loginRunning = true;
+    const generation = ++this.loginGeneration;
     try {
-      this.attach(await this.createZalo().login(credentials));
+      const credentials = await this.store.load();
+      if (!credentials) {
+        await this.report('logged_out');
+        return;
+      }
+      const api = await this.createZalo().login(credentials);
+      if (generation !== this.loginGeneration) {
+        api?.listener?.stop?.(); // logged out meanwhile: do not keep this login
+        return;
+      }
+      this.attach(api);
       await this.learnSelf();
       await this.report('logged_in');
     } catch (error) {
       log('warning', 'saved login rejected', { error: error?.name });
-      await this.report('logged_out', { reason: 'session_expired' });
+      if (generation === this.loginGeneration) await this.report('logged_out', { reason: 'session_expired' });
+    } finally {
+      if (generation === this.loginGeneration) this.loginRunning = false;
     }
   }
 
@@ -190,8 +210,9 @@ export class Bridge {
   async reject(reason) {
     this.api?.listener?.stop?.();
     this.api = null;
-    this.buffer = [];
+    this.forget();
     await this.store.clear();
+    await this.history?.clear();
     await this.report('error', { reason });
   }
 
@@ -210,10 +231,10 @@ export class Bridge {
   }
 
   async onMessage(message) {
-    if (!message || message.isSelf) return;
+    if (!message || message.isSelf || !this.api) return; // nothing after logout
     const data = message.data ?? {};
     const text = typeof data.content === 'string' ? data.content : null;
-    if (text) this.keep(message, data, text);
+    if (text) await this.keep(message, data, text);
     if (!this.chat || message.type !== ThreadType.User) return;
     this.remember(String(message.threadId));
     await this.eve.event({
@@ -226,26 +247,65 @@ export class Bridge {
     });
   }
 
-  /** Keep received text for the Zalo tools: at most 500 messages, none older than 2 hours. */
+  /** Keep received text for the Zalo tools: in memory (500 messages, 2 hours) and in the
+   * encrypted history. A seq grows with time, so cursors stay valid after a restart. */
   keep(message, data, text) {
     const now = this.now();
-    this.buffer.push({
-      seq: ++this.seq,
+    this.seq = Math.max(this.seq + 1, now * 1000);
+    const entry = {
+      seq: this.seq,
       at: new Date(now).toISOString(),
       thread_id: String(message.threadId),
       thread_type: message.type === ThreadType.Group ? 'group' : 'user',
       sender_id: String(data.uidFrom ?? message.threadId),
       sender_name: String(data.dName ?? '').slice(0, 100),
       text: text.slice(0, 4000),
-    });
-    const oldest = now - BUFFER_AGE_MS;
+    };
+    this.buffer.push(entry);
+    note(this.contacts, String(message.threadId), { type: message.type === ThreadType.Group ? 'group' : 'user', at: now }, now);
+    this.prune();
+    return this.history?.append(entry); // never rejects: a failed write is logged
+  }
+
+  /** Drop buffered messages older than 2 hours or beyond 500 (also on reads: a quiet account). */
+  prune() {
+    const oldest = this.now() - BUFFER_AGE_MS;
     while (this.buffer.length > BUFFER_MAX || (this.buffer[0] && Date.parse(this.buffer[0].at) < oldest)) {
       this.buffer.shift();
     }
   }
 
-  /** Buffered messages after ``since`` (a seq), newest last; one thread when given. */
-  messages({ threadId = null, since = 0, limit = 50 } = {}) {
+  /** Forget what this login saw (logout, refused login). */
+  forget() {
+    this.recent.clear();
+    this.contacts.clear();
+    this.friends = null;
+    this.buffer = [];
+  }
+
+  /** The account's friends, asked from Zalo at most every 10 minutes. */
+  async friendList() {
+    if (this.friends && this.friends.at > this.now() - FRIENDS_TTL_MS) return this.friends.list;
+    const api = this.api;
+    const raw = (await api.getAllFriends?.()) ?? [];
+    const list = [];
+    for (const f of Array.isArray(raw) ? raw : []) {
+      const id = String(f?.userId ?? '');
+      if (/^[0-9]{1,40}$/.test(id)) list.push({ id, name: String(f.displayName || f.zaloName || '').slice(0, 100) });
+    }
+    if (this.api === api) this.friends = { at: this.now(), list };
+    return list;
+  }
+
+  /** Messages after ``since`` (a seq), newest last; one thread when given. From the history
+   * (30 days) when it is on, else from memory (2 hours). */
+  async messages({ threadId = null, since = 0, limit = 50 } = {}) {
+    this.prune();
+    if (this.history?.enabled) {
+      const messages = await this.history.read({ threadId, since, limit });
+      const last = messages.at(-1)?.seq ?? 0;
+      return { messages, cursor: Math.max(this.seq, last, Number(since) || 0) };
+    }
     const max = Math.max(1, Math.min(Number(limit) || 50, 100));
     const picked = this.buffer.filter(
       (m) => m.seq > (Number(since) || 0) && (!threadId || m.thread_id === String(threadId)),
@@ -258,6 +318,7 @@ export class Bridge {
     if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
     const fold = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
     const wanted = fold(query).trim();
+    this.prune();
     const seen = new Map();
     for (const m of [...this.buffer].reverse()) {
       if (!seen.has(m.thread_id)) {
@@ -265,11 +326,7 @@ export class Bridge {
       }
     }
     try {
-      const friends = (await this.api.getAllFriends?.()) ?? [];
-      for (const f of Array.isArray(friends) ? friends : []) {
-        const id = String(f?.userId ?? '');
-        if (!id) continue;
-        const name = String(f.displayName || f.zaloName || '').slice(0, 100);
+      for (const { id, name } of await this.friendList()) {
         const known = seen.get(id);
         if (known) known.name ||= name;
         else seen.set(id, { thread_id: id, thread_type: 'user', name, last_at: null });
@@ -281,29 +338,44 @@ export class Bridge {
     return { threads: all.slice(0, 50) };
   }
 
-  /** Send for a Zalo tool. Eve asks the owner first (the tool is at Toàn quyền); pacing and the
-   * hourly cap still apply. */
+  /** Send for a Zalo tool. Eve asks the owner for every message; here, whatever Eve says, only
+   * friends and chats that wrote in the last 24 hours, at most 20 an hour, paced (review M1). */
   async sendTo(threadId, text, threadType = 'user') {
     if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
-    if (!/^[0-9]{1,40}$/.test(String(threadId ?? ''))) throw new SidecarError('invalid_text', 'bad thread id');
+    const id = String(threadId ?? '');
+    if (!/^[0-9]{1,40}$/.test(id)) throw new SidecarError('invalid_text', 'bad thread id');
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
     }
+    const kind = threadType === 'group' ? 'group' : 'user';
+    const now = this.now();
+    const contact = this.contacts.get(id);
+    let known = Boolean(contact && contact.type === kind && contact.at >= now - REPLY_WINDOW_MS);
+    if (!known && kind === 'user') {
+      try {
+        known = (await this.friendList()).some((f) => f.id === id);
+      } catch (error) {
+        log('warning', 'friend list failed', { error: error?.name });
+      }
+    }
+    if (!known) {
+      throw new SidecarError('not_allowed', 'only friends and chats that wrote in the last 24 hours');
+    }
+    this.toolSent = this.toolSent.filter((t) => t > now - 3_600_000);
+    if (this.toolSent.length >= TOOL_MAX_PER_HOUR) {
+      throw new SidecarError('hourly_limit', `at most ${TOOL_MAX_PER_HOUR} tool messages an hour`);
+    }
+    this.toolSent.push(now);
     const api = this.api;
-    const type = threadType === 'group' ? ThreadType.Group : ThreadType.User;
-    await this.limiter.schedule(() => api.sendMessage({ msg: text }, String(threadId), type));
+    const type = kind === 'group' ? ThreadType.Group : ThreadType.User;
+    await this.limiter.schedule(() => api.sendMessage({ msg: text }, id, type));
     return { status: 'sent' };
   }
 
   /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */
   remember(threadId) {
     const now = this.now();
-    this.recent.delete(threadId);
-    this.recent.set(threadId, now);
-    for (const [id, seen] of this.recent) {
-      if (seen >= now - REPLY_WINDOW_MS && this.recent.size <= MAX_RECENT) break;
-      this.recent.delete(id); // Map keeps insertion order: oldest first
-    }
+    note(this.recent, threadId, now, now);
   }
 
   async send(threadId, text) {
@@ -328,10 +400,20 @@ export class Bridge {
     this.abortLogin = null;
     this.api?.listener?.stop?.();
     this.api = null;
-    this.recent.clear();
-    this.buffer = [];
+    this.forget();
     await this.store.clear();
     await this.report('logged_out', { reason: 'logout' });
     return { status: 'logged_out' };
+  }
+}
+
+/** Put ``key`` last in ``map`` (newest); drop entries older than 24 hours or beyond 10,000. */
+function note(map, key, value, now) {
+  map.delete(key);
+  map.set(key, value);
+  for (const [id, seen] of map) {
+    const at = typeof seen === 'number' ? seen : seen.at;
+    if (at >= now - REPLY_WINDOW_MS && map.size <= MAX_RECENT) break;
+    map.delete(id); // Map keeps insertion order: oldest first
   }
 }

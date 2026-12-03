@@ -213,7 +213,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
 
     async def _command(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """An account command. Unlike :meth:`_call`, the sidecar's error code reaches the
-        owner (e.g. ``too_many``, ``busy``), so the web UI can say what went wrong."""
+        owner (e.g. ``busy``, ``not_allowed``), so the web UI can say what went wrong."""
         if not self.available:
             raise ChannelError(self.unavailable_reason)
         body, headers = self._signed(path, payload)

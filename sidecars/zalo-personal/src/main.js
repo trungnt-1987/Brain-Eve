@@ -37,6 +37,8 @@ async function main() {
       webhookPath: setting('EVE_WEBHOOK_PATH', ''),
       secret,
     }),
+    // Message history for the Zalo tools, encrypted, in days (0 = memory only, 2 hours).
+    historyDays: Number(setting('ZALO_HISTORY_DAYS', '30')),
     // Pacing and the hourly cap are per Zalo account.
     limiterFor: (id) => {
       if (!limiters.has(id)) {
@@ -55,6 +57,8 @@ async function main() {
   const port = Number(setting('PORT', '3000'));
   buildServer({ accounts, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
   await accounts.start();
+  await accounts.pruneHistory();
+  setInterval(() => void accounts.pruneHistory(), 3_600_000).unref();
   const stop = () => {
     for (const { bridge } of accounts.accounts.values()) bridge.api?.listener?.stop?.();
     process.exit(0);

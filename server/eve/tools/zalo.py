@@ -6,10 +6,11 @@ Every logged-in Zalo personal account in the sidecar can serve these tools:
 
 * ``zalo_accounts`` (readonly): the accounts, their nicknames and login state;
 * ``zalo_threads`` (readonly): friends and recent conversations, searchable by name;
-* ``zalo_messages`` (readonly): messages received since the account logged in (the sidecar
-  keeps them in memory for 2 hours, at most 500 per account; nothing is written to disk);
-* ``zalo_send`` (full): send a text. ``full`` means the owner confirms every message in the
-  web chat, and channel turns (which are at most ``readonly``) can never send.
+* ``zalo_messages`` (readonly): messages the account received (the sidecar keeps them
+  encrypted for 30 days by default, ``ZALO_HISTORY_DAYS``; Trung's choice Z7, 03/12);
+* ``zalo_send`` (full): send a text. The owner confirms every message in the web chat (no
+  timed grant), and channel turns (which are at most ``readonly``) can never send. The sidecar
+  also allows only friends and chats that wrote in the last 24 hours, 20 an hour per account.
 
 Message text and names come from other people, so results are marked untrusted (SR-01) and
 ``zalo_send`` counts as egress. The tools exist only while the sidecar is deployed
@@ -61,14 +62,15 @@ class ZaloTools:
             raise ToolError(exc.message) from None
         text = str(wanted or "").strip().casefold()
         if text:
-            for account in accounts:
-                names = {
-                    account["id"],
-                    account["nickname"].casefold(),
-                    account["zalo_name"].casefold(),
-                }
-                if text in names:
-                    return account
+            by_id = [a for a in accounts if a["id"] == text]
+            found = by_id or [
+                a for a in accounts if text in {a["nickname"].casefold(), a["zalo_name"].casefold()}
+            ]
+            if len(found) == 1:
+                return found[0]
+            if found:
+                # Two accounts answer to that name: never guess which one sends (review L3).
+                raise ToolError("several Zalo accounts have that name; pass the account id")
             raise ToolError("no Zalo account with that id or nickname; call zalo_accounts")
         live = [a for a in accounts if a["state"] == "logged_in"]
         chat = [a for a in live if a["chat"]]
@@ -155,7 +157,7 @@ class ZaloTools:
             ),
             tool(
                 "zalo_messages",
-                "Read Zalo messages one account received since it logged in (kept for 2 hours). "
+                "Read Zalo messages one account received (kept 30 days). "
                 "Pass the returned cursor as since to get only newer messages.",
                 {
                     "account": _ACCOUNT,
@@ -181,5 +183,6 @@ class ZaloTools:
                 level=Level.FULL,
                 handler=send,
                 egress=True,
+                confirm_each=True,
             ),
         ]

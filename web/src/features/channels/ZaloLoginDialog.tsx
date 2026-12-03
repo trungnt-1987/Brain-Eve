@@ -26,6 +26,11 @@ const CLOSE_AFTER_MS = 1800;
 
 type Step = 'intro' | 'booting' | 'qr' | 'scanned' | 'done' | 'error';
 
+/** Only a PNG data URL is shown (the server checks it too; defence in depth). */
+function isQrImage(qr: string | null): qr is string {
+  return typeof qr === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(qr);
+}
+
 /** The words for a sidecar error code or a login that ended (qr_expired, duplicate...). */
 export function zaloReason(reason: string | null | undefined, t: TFunction): string {
   return t(`channels.zalo.reasons.${reason ?? 'other'}`, {
@@ -44,7 +49,7 @@ export function zaloError(err: unknown, t: TFunction): string {
 
 function stepOf(account: ZaloAccount): Step {
   if (account.state === 'logged_in') return 'done';
-  if (account.state === 'qr' && account.qr) return 'qr';
+  if (account.state === 'qr' && isQrImage(account.qr)) return 'qr';
   if (account.state === 'scanned') return 'scanned';
   if (account.state === 'error') return 'error';
   if (account.state === 'logged_out' && !account.login_running) return 'error';
@@ -212,7 +217,7 @@ export function ZaloLoginDialog({
               {t('channels.zalo.dialog.booting')}
             </p>
           )}
-          {step === 'qr' && current?.qr && (
+          {step === 'qr' && current && isQrImage(current.qr) && (
             <figure className="za-qr">
               <img src={current.qr} alt={t('channels.zalo.qrAlt')} width={240} height={240} />
               <figcaption>{t('channels.zalo.dialog.howto')}</figcaption>

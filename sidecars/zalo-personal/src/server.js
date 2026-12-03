@@ -48,7 +48,6 @@ const STATUS = {
   hourly_limit: 429,
   too_large: 413,
   not_found: 404,
-  too_many: 409,
 };
 
 /** Account commands (M12a): one function per signed endpoint, each gets the parsed body. */

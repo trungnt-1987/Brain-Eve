@@ -312,7 +312,8 @@ class McpHub:
         guarded_egress = tool.egress and await asyncio.to_thread(self.tainted, ctx)
         # A guarded egress call is asked every time and never granted for minutes: the
         # owner approves one address, not the tool (SR-01 re-test, bypass 2).
-        if guarded_egress or (tool.level is Level.FULL and not self._granted(ctx, tool.name)):
+        ask_each = guarded_egress or tool.confirm_each
+        if ask_each or (tool.level is Level.FULL and not self._granted(ctx, tool.name)):
             decision = await self._ask(tool, call, confirm, untrusted=guarded_egress)
             if not decision.approved:
                 if guarded_egress and confirm is None:
@@ -322,7 +323,7 @@ class McpHub:
                         "content, so it needs the owner's confirmation in the Eve web app.",
                     )
                 return finish("denied", "The owner did not approve this action.")
-            if not guarded_egress:
+            if not ask_each:
                 self.grant(ctx, tool.name, decision.minutes)
         try:
             raw = await asyncio.wait_for(tool.handler(call.arguments, ctx), self.timeout)
@@ -362,7 +363,7 @@ class McpHub:
             level=tool.level,
             source=tool.source,
             arguments=preview_arguments(call.arguments),
-            max_grant_minutes=0 if untrusted else self.grant_max_minutes,  # no timed grant
+            max_grant_minutes=0 if untrusted or tool.confirm_each else self.grant_max_minutes,
         )
         try:
             return await asyncio.wait_for(confirm(request), self.confirm_timeout)

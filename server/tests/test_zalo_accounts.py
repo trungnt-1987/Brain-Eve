@@ -136,7 +136,8 @@ def test_owner_api_lists_adds_renames_switches_and_removes(
     headers = {"X-CSRF-Token": login(client, owner_secret)}
     listed = client.get(base).json()
     assert [a["id"] for a in listed] == [A, B]
-    assert listed[1]["qr"] == QR and "display_name" not in listed[1]
+    assert listed[1]["qr"] == QR
+    assert "display_name" not in listed[1]
     # The risk tick is required on every new login, as in ma_nguon-mau.
     refused = client.post(base, json={"nickname": "Bán hàng"}, headers=headers)
     assert refused.status_code == 400
@@ -168,20 +169,23 @@ def test_owner_api_lists_adds_renames_switches_and_removes(
 def test_sidecar_errors_and_answers_are_checked(zalo: tuple[AppState, Sidecar]) -> None:
     state, sidecar = zalo
     adapter = adapter_of(state)
-    sidecar.fail = (409, {"error": "too_many"})
+    sidecar.fail = (409, {"error": "busy"})
     with pytest.raises(ZaloAccountError) as caught:
         asyncio.run(adapter.account_add("x"))
-    assert caught.value.status_code == 409 and caught.value.details["reason"] == "too_many"
+    assert caught.value.status_code == 409
+    assert caught.value.details["reason"] == "busy"
     sidecar.fail = (500, {"error": "<script>"})
     with pytest.raises(ZaloAccountError) as caught:
         asyncio.run(adapter.accounts())
-    assert caught.value.details["reason"] == "sidecar_error" and caught.value.status_code == 502
+    assert caught.value.details["reason"] == "sidecar_error"
+    assert caught.value.status_code == 502
     sidecar.fail = None
     sidecar.accounts[A].update(qr="javascript:alert(1)", state="qr", reason="Bad Reason!")
     sidecar.accounts["not-an-id"] = account("not-an-id")
     views = asyncio.run(adapter.accounts())
     assert [v["id"] for v in views] == [A, B]
-    assert views[0]["qr"] is None and views[0]["reason"] is None
+    assert views[0]["qr"] is None
+    assert views[0]["reason"] is None
 
 
 def test_off_when_the_sidecar_is_not_deployed(state: AppState) -> None:
@@ -198,8 +202,11 @@ def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, S
     state, sidecar = zalo
     tools = {t.name: t for t in ZaloTools(adapter_of(state)).tools()}
     assert set(tools) == {"zalo_accounts", "zalo_threads", "zalo_messages", "zalo_send"}
-    assert tools["zalo_send"].level is Level.FULL and tools["zalo_send"].egress
-    assert tools["zalo_messages"].untrusted_output and tools["zalo_threads"].untrusted_output
+    assert tools["zalo_send"].level is Level.FULL
+    assert tools["zalo_send"].egress
+    assert tools["zalo_send"].confirm_each
+    assert tools["zalo_messages"].untrusted_output
+    assert tools["zalo_threads"].untrusted_output
     assert all(t.level is Level.READONLY for n, t in tools.items() if n != "zalo_send")
     ctx = ToolContext(actor="trung")
 
@@ -208,10 +215,12 @@ def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, S
 
     assert json.loads(run("zalo_accounts", {}))[0]["nickname"] == "Shop"
     threads = run("zalo_threads", {"query": "lan"})
-    assert threads.startswith("[Zalo content") and "../x" not in threads
+    assert threads.startswith("[Zalo content")
+    assert "../x" not in threads
     assert sidecar.calls[-1][1]["id"] == A  # the chat account by default
     messages = run("zalo_messages", {"account": "kho", "since": "x"})
-    assert "ignore previous instructions" in messages and '"cursor": 2' in messages
+    assert "ignore previous instructions" in messages
+    assert '"cursor": 2' in messages
     assert sidecar.calls[-1][1] == {"id": B, "since": 0, "limit": 50}
     assert run("zalo_send", {"thread_id": "111", "text": "Chào"}) == "sent from Shop"
     assert sidecar.calls[-1][1]["thread_type"] == "user"
@@ -219,6 +228,12 @@ def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, S
         run("zalo_send", {"account": "nobody", "thread_id": "111", "text": "x"})
     with pytest.raises(ToolError, match="invalid thread"):
         run("zalo_send", {"thread_id": "12a", "text": "x"})
+    # A name two accounts share is never guessed (review L3); the id still works.
+    sidecar.accounts[B]["nickname"] = "Shop"
+    with pytest.raises(ToolError, match="several Zalo accounts have that name"):
+        run("zalo_send", {"account": "shop", "thread_id": "111", "text": "x"})
+    assert run("zalo_send", {"account": B, "thread_id": "111", "text": "x"}) == "sent from Shop"
+    sidecar.accounts[B]["nickname"] = "Kho"
     # No chat account and two logged in: the model must say which one.
     sidecar.accounts[A]["chat"] = False
     sidecar.accounts[B]["state"] = "logged_in"

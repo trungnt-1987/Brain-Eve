@@ -127,6 +127,23 @@ def test_grant_for_minutes(hub: McpHub) -> None:
     assert not hub._granted(CTX, "full_x")
 
 
+def test_confirm_each_is_never_granted(hub: McpHub) -> None:
+    """A tool that messages people for the owner asks every time (M12a review, zalo_send)."""
+    tool = make_tool("send_x", Level.FULL, "sent")
+    hub.register(Tool(**{**tool.__dict__, "confirm_each": True}))
+    seen: list[ConfirmRequest] = []
+
+    async def yes(request: ConfirmRequest) -> ConfirmDecision:
+        seen.append(request)
+        return ConfirmDecision(approved=True, minutes=10)
+
+    assert run(hub, "send_x", Mode.FULL, yes).status == "ok"
+    assert run(hub, "send_x", Mode.FULL, yes).status == "ok"
+    assert len(seen) == 2
+    assert seen[0].max_grant_minutes == 0
+    assert not hub._granted(CTX, "send_x")
+
+
 def test_confirmation_timeout(hub: McpHub) -> None:
     hub.confirm_timeout = 0.05
 

@@ -40,7 +40,10 @@ Zalo**:
 | Đổi tên gợi nhớ | **Đổi tên** trên dòng tài khoản |
 | Chọn tài khoản trả lời anh | **Dùng để chat với Eve** (nhãn **Chat với Eve**) |
 | Đăng nhập lại khi phiên hết hạn | **Đăng nhập** trên dòng tài khoản |
-| Bỏ tài khoản | **Xoá** (hỏi lại; dữ liệu đăng nhập bị xoá hẳn) |
+| Bỏ tài khoản | **Xoá** (hỏi lại; dữ liệu đăng nhập và lịch sử tin bị xoá hẳn) |
+
+Eve đọc được tin nhắn của các tài khoản trong 30 ngày gần nhất (lưu mã hoá, tự xoá sau 30 ngày) và chỉ
+gửi được tới bạn bè hoặc người vừa nhắn trong 24 giờ; mỗi tin Eve gửi đều chờ anh bấm đồng ý.
 
 API Zalo Eve dùng là không chính thức: tuyệt đối không dùng để spam hay làm điều điều khoản Zalo
 không cho phép; nên dùng tài khoản phụ. Chi tiết: [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md).

@@ -16,8 +16,6 @@ import {
 } from './api';
 import { ZaloLoginDialog, zaloError, zaloReason } from './ZaloLoginDialog';
 
-const MAX_ACCOUNTS = 5;
-
 const DOT: Record<string, string> = {
   logged_in: 'ok',
   qr: 'signin',
@@ -73,7 +71,6 @@ export function ZaloAccounts({ onChanged }: { onChanged?: () => void }) {
   }
 
   const title = (a: ZaloAccount) => a.nickname || a.zalo_name || t('channels.zalo.noName');
-  const full = (accounts?.length ?? 0) >= MAX_ACCOUNTS;
 
   return (
     <section className="za-list" aria-labelledby="za-title">
@@ -82,8 +79,7 @@ export function ZaloAccounts({ onChanged }: { onChanged?: () => void }) {
         <button
           type="button"
           className="btn-primary ch-small"
-          disabled={busy || accounts === null || full}
-          title={full ? zaloReason('too_many', t) : undefined}
+          disabled={busy || accounts === null}
           onClick={() => setDialog({})}
         >
           <Plus aria-hidden="true" /> {t('channels.zalo.add')}

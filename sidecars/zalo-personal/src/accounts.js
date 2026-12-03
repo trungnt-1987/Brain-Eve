@@ -10,17 +10,19 @@
 // - the nickname the owner typed is kept; the Zalo name is stored beside it;
 // - closing the dialog cancels a login that was not scanned;
 // - a second login of an account already here is refused (Zalo keeps one socket per account).
+// No cap on the number of accounts (Z2, Trung 03/12): each one is a separate Zalo login the
+// owner scans, and the send limits are per account.
 
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Bridge, SidecarError } from './bridge.js';
 import { log } from './log.js';
+import { MessageHistory } from './history.js';
 import { CredentialStore } from './store.js';
 
 const REGISTRY = 'accounts.json';
-const MAX_ACCOUNTS = 5;
 const ID = /^[a-f0-9]{12}$/;
 
 export function cleanNickname(value) {
@@ -32,14 +34,16 @@ export function cleanNickname(value) {
 }
 
 export class AccountManager {
-  constructor({ dir, secret, createZalo, eve, limiterFor, now = () => Date.now() }) {
+  constructor({ dir, secret, createZalo, eve, limiterFor, now = () => Date.now(), historyDays = 30 }) {
     this.dir = dir;
     this.secret = secret;
     this.createZalo = createZalo;
     this.eve = eve;
     this.limiterFor = limiterFor;
     this.now = now;
+    this.historyDays = historyDays;
     this.accounts = new Map(); // id -> { meta, bridge }
+    this.saving = Promise.resolve();
   }
 
   get registryPath() {
@@ -60,26 +64,52 @@ export class AccountManager {
       limiter: this.limiterFor(meta.id),
       now: this.now,
       onChange: (bridge) => this.learned(bridge),
+      history: new MessageHistory(join(this.dir, 'accounts', meta.id, 'history'), this.secret, {
+        days: this.historyDays,
+        now: this.now,
+        label: meta.id,
+      }),
     });
   }
 
-  async save() {
-    const list = [...this.accounts.values()].map(({ meta }) => meta);
-    await mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const tmp = `${this.registryPath}.tmp`;
-    await writeFile(tmp, JSON.stringify({ v: 1, accounts: list }), { mode: 0o600 });
-    await chmod(tmp, 0o600);
-    await rename(tmp, this.registryPath);
+  /** Write the list, one save after another, so two saves never mix (security review L2). */
+  save() {
+    const write = async () => {
+      const list = [...this.accounts.values()].map(({ meta }) => meta);
+      await mkdir(this.dir, { recursive: true, mode: 0o700 });
+      const tmp = `${this.registryPath}.${randomBytes(4).toString('hex')}.tmp`;
+      await writeFile(tmp, JSON.stringify({ v: 1, accounts: list }), { mode: 0o600 });
+      await chmod(tmp, 0o600);
+      await rename(tmp, this.registryPath);
+    };
+    const result = this.saving.then(write, write);
+    this.saving = result.catch(() => undefined);
+    return result;
   }
 
-  /** Read the list; a sidecar from before M12a (one credentials.enc) becomes one chat account. */
+  /** Read the list; a sidecar from before M12a (one credentials.enc) becomes one chat account.
+   * A list that cannot be read is kept aside and rebuilt from the account folders, so no
+   * saved login is forgotten. */
   async load() {
     let list = [];
+    let text = null;
     try {
-      const data = JSON.parse(await readFile(this.registryPath, 'utf8'));
-      list = Array.isArray(data?.accounts) ? data.accounts : [];
-    } catch {
-      list = [];
+      text = await readFile(this.registryPath, 'utf8');
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+    if (text !== null) {
+      try {
+        const data = JSON.parse(text);
+        if (!Array.isArray(data?.accounts)) throw new Error('no account list');
+        list = data.accounts;
+      } catch {
+        const aside = `${this.registryPath}.bad-${this.now()}`;
+        await rename(this.registryPath, aside);
+        list = await this.rebuild();
+        log('warning', 'account list unreadable: kept aside and rebuilt from the folders', { accounts: list.length });
+      }
+    } else {
       const legacy = join(this.dir, 'credentials.enc');
       if (await exists(legacy)) {
         const id = newId();
@@ -89,7 +119,7 @@ export class AccountManager {
         log('info', 'moved the single login into accounts/', { id });
       }
     }
-    for (const raw of list.slice(0, MAX_ACCOUNTS)) {
+    for (const raw of list) {
       if (!ID.test(String(raw?.id ?? ''))) continue;
       const meta = {
         id: raw.id,
@@ -101,6 +131,27 @@ export class AccountManager {
       this.accounts.set(meta.id, { meta, bridge: this.bridgeFor(meta) });
     }
     await this.save();
+  }
+
+  /** Accounts from their folders (names are lost; the first becomes the chat account). */
+  async rebuild() {
+    let names = [];
+    try {
+      names = await readdir(join(this.dir, 'accounts'));
+    } catch {
+      return [];
+    }
+    return names
+      .filter((name) => ID.test(name))
+      .sort()
+      .map((id, index) => ({ id, nickname: '', zalo_name: '', own_id: '', chat: index === 0 }));
+  }
+
+  /** Delete history older than the retention, for every account. */
+  async pruneHistory() {
+    for (const { bridge } of this.accounts.values()) {
+      await bridge.history?.prune().catch((error) => log('warning', 'history prune failed', { error: error?.code }));
+    }
   }
 
   /** Log every saved account in again (one at a time: Zalo dislikes bursts). */
@@ -146,7 +197,11 @@ export class AccountManager {
 
   /** A new account and its QR login. The first account is the chat account. */
   async add(nickname) {
-    if (this.accounts.size >= MAX_ACCOUNTS) throw new SidecarError('too_many', `at most ${MAX_ACCOUNTS} accounts`);
+    // No cap on accounts (Z2), but one new QR login at a time (review: a looping client cannot
+    // open many Zalo connections at once).
+    for (const { meta, bridge } of this.accounts.values()) {
+      if (!meta.own_id && bridge.loginRunning) throw new SidecarError('busy', 'another new account is still logging in');
+    }
     const meta = { id: newId(), nickname: cleanNickname(nickname), zalo_name: '', own_id: '', chat: this.chatBridge() === null };
     const entry = { meta, bridge: this.bridgeFor(meta) };
     this.accounts.set(meta.id, entry);
@@ -196,6 +251,7 @@ export class AccountManager {
     entry.bridge.chat = false; // its logout must not tell the channel "logged out" for another
     await entry.bridge.logout();
     this.accounts.delete(entry.meta.id);
+    await entry.bridge.history?.clear(); // waits for a write still queued, so none comes back
     await rm(join(this.dir, 'accounts', entry.meta.id), { recursive: true, force: true });
     if (wasChat) {
       const next = [...this.accounts.values()][0];
@@ -228,6 +284,12 @@ export class AccountManager {
         twin.bridge.start().catch((error) => log('warning', 'restart failed', { error: error?.name }));
       }, 3000).unref?.();
       return false;
+    }
+    if (entry.meta.own_id && bridge.ownId && entry.meta.own_id !== bridge.ownId) {
+      // Another Zalo account logged in here: the old one's messages must not show under it.
+      bridge.buffer = [];
+      bridge.contacts.clear();
+      await bridge.history?.clear();
     }
     entry.meta.own_id = bridge.ownId ?? entry.meta.own_id;
     entry.meta.zalo_name = bridge.displayName ?? entry.meta.zalo_name;

@@ -11,14 +11,23 @@
 
 Làm theo mục "Zalo Agent MCP" của ma_nguon-mau, anh chọn phương án "Cả hai":
 
-- **Nhiều tài khoản** (tối đa 5): mỗi tài khoản có **tên gợi nhớ** anh đặt (đổi được), tên Zalo
-  và dữ liệu đăng nhập mã hoá riêng (`/data/accounts/<id>/credentials.enc`).
+- **Nhiều tài khoản** (không giới hạn số lượng, anh chọn Z2 ngày 03/12): mỗi tài khoản có **tên
+  gợi nhớ** anh đặt (đổi được), tên Zalo và dữ liệu đăng nhập mã hoá riêng
+  (`/data/accounts/<id>/credentials.enc`).
+- **Lịch sử tin 30 ngày, mã hoá** (anh chọn Z7 ngày 03/12, giống javis-zalo): mỗi tài khoản một
+  thư mục `/data/accounts/<id>/history/`, mỗi ngày một tệp, mỗi tin mã hoá AES-256-GCM riêng.
+  Tin cũ hơn 30 ngày tự xoá mỗi giờ. Phiên hết hạn hay đăng xuất thì lịch sử vẫn giữ; xoá tài
+  khoản, hoặc đăng nhập lại bằng một tài khoản Zalo khác, là xoá lịch sử. Mỗi ngày tối đa 16 MB
+  một tài khoản (quá thì tin trong ngày chỉ giữ trong bộ nhớ). Đổi số ngày bằng
+  `ZALO_HISTORY_DAYS` trong `zalo-personal.env` (0 = chỉ giữ trong bộ nhớ 2 giờ). Mỗi lúc chỉ
+  một tài khoản mới đang chờ quét mã QR.
 - **Đăng nhập trong hộp thoại** nền mờ: cảnh báo, ô "Tên gợi nhớ (tuỳ chọn)", nút "Tôi hiểu rủi
   ro, hiện mã QR", rồi mã QR, "Đã quét", "Đã kết nối". Đóng hộp thoại là huỷ lần đăng nhập
   chưa xong; tài khoản chưa từng đăng nhập không được giữ lại.
 - **Công cụ của Eve** (màn hình Công cụ, tắt được từng cái): `zalo_accounts`, `zalo_threads`,
   `zalo_messages` (chỉ đọc) và `zalo_send` (toàn quyền: **anh xác nhận từng tin** trong khung
-  chat web; kênh nhắn tin không bao giờ gửi được vì chỉ có quyền chỉ đọc).
+  chat web, không có "cho phép trong N phút"; kênh nhắn tin không bao giờ gửi được vì chỉ có
+  quyền chỉ đọc). Gọi tài khoản bằng tên mà hai tài khoản trùng tên thì Eve phải dùng mã tài khoản.
 - **Chat với Eve qua Zalo** vẫn giữ: một tài khoản mang nhãn **"Chat với Eve"** (mặc định tài
   khoản đầu tiên, đổi bằng nút "Dùng để chat với Eve"). Mục **Tài khoản chủ** (`/pair`) vẫn cần
   để Eve biết trả lời ai.
@@ -50,8 +59,8 @@ ngay khi quét (không báo "đã kết nối" rồi mới gỡ).
 | Mặc định tắt | Cần `EVE_ZALO_PERSONAL_ENABLED=true` và chạy profile `zalo-personal`; mỗi lần bật kênh phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI). `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3, 26/11/2026) | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
 | Chỉ chủ | Ghép bằng `/pair <mã>` như các kênh khác | Người lạ nhắn không được trả lời |
-| Chỉ đọc tin chữ | Kênh chat chỉ nhận tin chữ 1:1; công cụ đọc thêm tin chữ trong nhóm. Bỏ qua ảnh, sticker, tin của chính mình. Tin giữ trong bộ nhớ sidecar 2 giờ (tối đa 500), không ghi đĩa | Giảm hoạt động bất thường và dữ liệu lưu lại |
-| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ `zalo_send` gửi được tới bạn bè hoặc nhóm, nhưng là mức toàn quyền: anh xác nhận từng tin | Không thể dùng để gửi hàng loạt, kể cả khi Eve bị chiếm |
+| Chỉ đọc tin chữ | Kênh chat chỉ nhận tin chữ 1:1; công cụ đọc thêm tin chữ trong nhóm. Bỏ qua ảnh, sticker, tin của chính mình. Lịch sử cho công cụ lưu mã hoá 30 ngày rồi tự xoá | Giảm hoạt động bất thường; dữ liệu của người khác có hạn xoá rõ ràng |
+| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ `zalo_send`: anh xác nhận từng tin trong Eve; ngoài ra sidecar tự chặn, kể cả khi Eve bị chiếm: chỉ gửi tới bạn bè của tài khoản hoặc người/nhóm đã nhắn tới trong 24 giờ, tối đa 20 tin công cụ mỗi giờ mỗi tài khoản | Không nhắn người lạ, không gửi hàng loạt |
 | Giới hạn tần suất | Tối thiểu 3 giây giữa 2 tin (+ ngẫu nhiên tới 1,5 giây), tối đa 60 tin/giờ | Giống người thật, tránh bị đánh dấu spam |
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |

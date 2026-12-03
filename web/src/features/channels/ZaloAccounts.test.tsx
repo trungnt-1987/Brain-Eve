@@ -136,12 +136,12 @@ describe('ZaloAccounts', () => {
     const user = userEvent.setup();
     api.queue(
       `POST ${BASE}`,
-      jsonResponse(409, { error: { code: 'zalo_account', message: 'x', details: { reason: 'too_many' } } }),
+      jsonResponse(409, { error: { code: 'zalo_account', message: 'x', details: { reason: 'busy' } } }),
     );
     render(<ZaloAccounts />);
     await screen.findAllByRole('listitem');
     await user.click(screen.getByRole('button', { name: 'Thêm tài khoản' }));
     await user.click(screen.getByRole('button', { name: 'Tôi hiểu rủi ro, hiện mã QR' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Eve nhận tối đa 5 tài khoản Zalo.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đang có một lần đăng nhập khác.');
   });
 });
