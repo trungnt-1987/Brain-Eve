@@ -1,0 +1,52 @@
+# Kết nối MCP và Kênh nhắn tin
+
+## Kết nối MCP
+
+Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu (GitHub, Google Drive, Notion...). Màn hình có
+hai thẻ:
+
+| Thẻ | Nội dung |
+|---|---|
+| **Đang kết nối** | Các máy chủ đã thêm, trạng thái **sẵn sàng**, **chưa kết nối**, **đang tắt**, **lỗi kết nối**, **cần đăng nhập**; **Kết nối**, **Đăng nhập**, **Sửa**, **Xoá** |
+| **Thư viện MCP** | Danh mục dựng sẵn theo nhóm (Tài liệu, Lập trình, Hạ tầng, Văn phòng...), mỗi mục có cách đăng nhập: **Không cần đăng nhập**, **Nhập token key** hoặc **Đăng nhập OAuth**; **Tự thêm máy chủ** cho máy chủ ngoài danh mục |
+
+Thêm kết nối có token cần mật khẩu hoặc PIN. Mỗi công cụ của máy chủ MCP có mức quyền (Chỉ đọc,
+An toàn, Toàn quyền); đổi mức hoặc tắt từng công cụ ở Cài đặt > Công cụ. Chi tiết:
+[tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md).
+
+## Kênh nhắn tin
+
+Trò chuyện với Eve qua Telegram, Zalo Bot, Zalo OA, Messenger, WhatsApp và Zalo cá nhân. Mỗi kênh
+một thẻ; chấm màu cạnh tên kênh cho biết trạng thái.
+
+| Phần trong thẻ kênh | Dùng để |
+|---|---|
+| Công tắc **Bật kênh** | Bật/tắt kênh; Zalo cá nhân phải đánh dấu "Tôi hiểu rủi ro" |
+| Dòng trạng thái | Việc cần làm tiếp (nhập token, ghép tài khoản chủ...) hoặc tin cuối lúc nào |
+| **Hướng dẫn thiết lập** | Các bước lấy token trên nền tảng |
+| Ô token (Mã bot, App Secret...) | Chỉ ghi, không đọc lại được; chỉ hiện 4 ký tự cuối. Lưu hoặc xoá cần mật khẩu hoặc PIN |
+| **Tài khoản chủ** | **Lấy mã ghép**, rồi gửi `/pair <mã>` từ tài khoản của anh tới bot trong 10 phút. Eve chỉ trả lời tài khoản đã ghép |
+| **Webhook (nâng cao)** | Kênh cần địa chỉ công khai (Messenger, Zalo OA, WhatsApp): địa chỉ webhook, **Đổi đường dẫn** |
+| **Kiểm tra token**, **Gửi tin thử** | Xem bot thuộc tài khoản nào; gửi một tin tới tài khoản chủ |
+
+### Zalo cá nhân
+
+Khác các kênh khác: không có ô token và webhook (lệnh cài sidecar tự đặt), mà có khung **Tài khoản
+Zalo**:
+
+| Việc | Cách làm |
+|---|---|
+| Thêm tài khoản | **Thêm tài khoản** > đọc cảnh báo > **Tên gợi nhớ (tuỳ chọn)** > **Tôi hiểu rủi ro, hiện mã QR** > quét bằng Zalo trên điện thoại (biểu tượng QR góc trên) > xác nhận |
+| Đổi tên gợi nhớ | **Đổi tên** trên dòng tài khoản |
+| Chọn tài khoản trả lời anh | **Dùng để chat với Eve** (nhãn **Chat với Eve**) |
+| Đăng nhập lại khi phiên hết hạn | **Đăng nhập** trên dòng tài khoản |
+| Bỏ tài khoản | **Xoá** (hỏi lại; dữ liệu đăng nhập bị xoá hẳn) |
+
+API Zalo Eve dùng là không chính thức: tuyệt đối không dùng để spam hay làm điều điều khoản Zalo
+không cho phép; nên dùng tài khoản phụ. Chi tiết: [channels/zalo-ca-nhan.md](../channels/zalo-ca-nhan.md).
+Các kênh khác: [channels/huong-dan-kenh.md](../channels/huong-dan-kenh.md).
+
+## Lưu ý an toàn
+
+- Qua kênh nhắn tin, Eve chỉ dùng công cụ ở mức Chỉ đọc (không có hộp xác nhận trên ứng dụng chat).
+- Người lạ nhắn tới bot không được trả lời và bị đếm; nhiều tin lạ thì kiểm tra lại token đã lộ chưa.

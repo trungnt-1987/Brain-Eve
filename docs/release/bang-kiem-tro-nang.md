@@ -8,7 +8,7 @@ có bằng chứng kiểm thử theo ISO/IEC 27001:2022 A.8.29 (kiểm thử tro
 
 | Kiểm tra | Ở đâu | Đạt khi |
 |---|---|---|
-| axe-core, WCAG 2.0/2.1 mức A và AA, 19 màn hình, nền sáng và nền tối | `tests/e2e/specs/11-a11y.spec.ts` (máy tính), `mobile-a11y.spec.ts` (điện thoại) | Không có lỗi nào |
+| axe-core, WCAG 2.0/2.1 mức A và AA, 21 màn hình, nền sáng và nền tối; thêm danh sách tài khoản và hộp đăng nhập Zalo cá nhân (`14-zalo.spec.ts`) | `tests/e2e/specs/11-a11y.spec.ts` (máy tính), `mobile-a11y.spec.ts` (điện thoại) | Không có lỗi nào |
 | Vùng chạm tối thiểu 44 × 44 px trên điện thoại, mọi màn hình, menu và hộp chuông | `mobile-a11y.spec.ts` | Không có nút, liên kết hay ô nhập nào nhỏ hơn |
 | Thanh dưới trên điện thoại: mỗi mục cao ít nhất 44 px, "Thêm" đưa con trỏ vào menu, Esc trả con trỏ về | `mobile.spec.ts` | Đạt |
 | Không cuộn ngang trên điện thoại | `mobile.spec.ts` | Đạt |
@@ -28,7 +28,7 @@ Mở Eve bằng Chrome hoặc Edge, bấm vào thanh địa chỉ rồi chỉ d�
 | K3 | `Shift` + `Tab` | Đi ngược lại đúng thứ tự của K2 |
 | K4 | Mở và đi qua menu bên trái | Tới được mọi mục; `Enter` mở đúng màn hình |
 | K5 | Bấm `?` khi không gõ chữ | Mở hộp "Phím tắt"; `Esc` đóng; con trỏ về chỗ cũ |
-| K6 | Mở mọi hộp thoại (xác nhận xoá, duyệt tự học, chọn Brain, chuông thông báo) và menu "Thêm" trên điện thoại | Con trỏ vào trong hộp; `Tab` không tới được phần phía sau (qua mục cuối thì ra thanh địa chỉ của trình duyệt rồi quay lại); `Esc` đóng; con trỏ về nút đã mở hộp |
+| K6 | Mở mọi hộp thoại (xác nhận xoá, duyệt tự học, chọn Brain, chuông thông báo, đổi mật khẩu, kết nối Zalo cá nhân) và menu "Thêm" trên điện thoại | Con trỏ vào trong hộp; `Tab` không tới được phần phía sau (qua mục cuối thì ra thanh địa chỉ của trình duyệt rồi quay lại); `Esc` đóng; con trỏ về nút đã mở hộp |
 | K7 | Cài đặt: đi qua các mục con | Mỗi mục có địa chỉ riêng; nút gạt bật/tắt được bằng `Space` |
 | K8 | Trò chuyện: gõ và gửi | `Enter` gửi, `Shift` + `Enter` xuống dòng, `Alt` + `N` mở cuộc mới |
 | K9 | Second Brain: tìm và chọn ghi chú | `/` vào ô tìm; `↑` `↓` chọn; `Enter` mở |

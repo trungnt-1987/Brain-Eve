@@ -7,6 +7,7 @@
 // and the account list, and saves screenshots for the owner's review.
 import { expect, test, type Page, type Route } from '@playwright/test';
 
+import { axeProblems } from './a11y';
 import { goTo, openVietnamese, watchErrors } from './helpers';
 
 const SHOTS = 'screenshots/zalo';
@@ -92,6 +93,7 @@ test('zalo personal: several accounts, QR dialog over the dimmed page', async ({
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByText('Chat với Eve', { exact: true })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/1-danh-sach.png`, fullPage: true });
+  expect(await axeProblems(page, 'zalo accounts')).toEqual([]);
 
   // Rename in place.
   await list.getByRole('button', { name: 'Đổi tên Kho' }).click();
@@ -107,10 +109,12 @@ test('zalo personal: several accounts, QR dialog over the dimmed page', async ({
   await expect(dialog.getByText(/Tuyệt đối không sử dụng/)).toBeVisible();
   await dialog.getByLabel('Tên gợi nhớ (tuỳ chọn)').fill('Zalo CSKH');
   await page.screenshot({ path: `${SHOTS}/3-hop-them.png` });
+  expect(await axeProblems(page, 'zalo dialog')).toEqual([]);
   await dialog.getByRole('button', { name: 'Tôi hiểu rủi ro, hiện mã QR' }).click();
   await expect(dialog.getByRole('img', { name: 'Mã QR đăng nhập Zalo' })).toBeVisible();
   await expect(dialog.getByText(/biểu tượng QR góc trên/)).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/4-ma-qr.png` });
+  expect(await axeProblems(page, 'zalo QR')).toEqual([]);
   await expect(dialog.getByText(/Đã quét/)).toBeVisible({ timeout: 10_000 });
   await expect(dialog.getByText('Đã kết nối Zalo CSKH.')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: `${SHOTS}/5-da-ket-noi.png` });

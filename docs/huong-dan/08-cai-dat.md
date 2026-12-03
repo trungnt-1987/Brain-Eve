@@ -1,0 +1,38 @@
+# Cài đặt
+
+Mở bằng thanh bên > **Cài đặt hệ thống**, hoặc menu tài khoản > **Cài đặt chung**. Mỗi mục có địa
+chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
+
+## Cài đặt chung
+
+| Mục | Có gì | Lưu ở đâu |
+|---|---|---|
+| **Hiển thị** | **Chế độ màu** (Sáng, Tối, Hệ thống, Theo giờ), **Bảng màu** (6 bảng), **Cỡ chữ**, **Ngôn ngữ**, **Định dạng ngày**, **Định dạng giờ**, **Múi giờ** | Mỗi dòng ghi rõ "Trình duyệt này" hay "Mọi thiết bị" |
+| **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử** | Từng trình duyệt |
+| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mã xác thực 6 số), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Nhật ký bảo mật** | Máy chủ |
+| **Phím tắt** | Danh sách phím theo màn hình (cũng mở bằng `?`) | |
+
+## Hệ thống
+
+| Mục | Có gì |
+|---|---|
+| **Bộ não** | Tạo, đổi tên, sắp xếp, **Đặt mặc định**, **Tạm dừng** / **Chạy lại**, **Xuất** (**Chỉ tri thức (.zip)** hoặc **Toàn bộ (.eve-brain, mã hoá)**: cần mật khẩu tệp và mã xác thực, tệp tự xoá khỏi máy chủ sau 30 phút), nhập, **Xoá** (vào Thùng rác 30 ngày) |
+| **Models AI** | Model chính (MAIN) và Model dự phòng theo **Thứ tự dùng**, khoá API, đăng nhập gói (Claude, ChatGPT), Ollama, Model cho việc nền. Xem [models/huong-dan-models.md](../models/huong-dan-models.md) |
+| **Công cụ** | Mọi công cụ Eve được dùng: mức quyền (Chỉ đọc, An toàn, Toàn quyền), bật/tắt từng công cụ, plugin trên máy chủ. Xem [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
+| **Sao lưu** | Trạng thái, lịch, các bản sao lưu đã có (giữ tối đa N bản), nơi lưu. Xem [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
+| **Cập nhật** | Bản đang chạy, bản mới và ghi chú phát hành, **Cập nhật ngay**, quay lại bản trước; cuối trang có **Giới thiệu và giấy phép**. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
+
+## Việc hay làm
+
+| Việc | Cách làm |
+|---|---|
+| Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
+| Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
+| Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |
+| Đổi giao diện tối theo giờ | Hiển thị > **Chế độ màu** > Theo giờ > **Sáng từ**, **Tối từ** |
+
+## Lưu ý an toàn
+
+- Chỉ tắt **Tự động khoá** trên máy riêng; quản trị có thể cấm tắt bằng `EVE_SESSION_ALLOW_NO_LOCK=false`.
+- Tệp xuất **Toàn bộ** chứa khoá của bộ não (đã mã hoá bằng mật khẩu tệp): cất nơi an toàn, không
+  gửi qua chat hay email.

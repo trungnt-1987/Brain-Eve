@@ -1,0 +1,53 @@
+# Nhiệm vụ, Thông báo và Webhook
+
+## Nhiệm vụ
+
+Màn **Nhiệm vụ** có hai thẻ:
+
+| Thẻ | Nội dung |
+|---|---|
+| **Của tôi** | Việc của anh, xem dạng **Bảng** (Kanban), **Danh sách** hoặc **Lịch**; lọc **Tất cả**, **Hôm nay**, **Sắp tới**, **Quá hạn**, **Chưa có hạn**, **Đã xong**; lọc theo nhãn |
+| **Eve làm** | Nhắc hẹn, việc lặp lại và việc nền của hệ thống: lịch chạy, lần chạy tới, kết quả các lần trước |
+
+### Việc hay làm
+
+| Việc | Cách làm |
+|---|---|
+| Thêm việc nhanh | Ô **Thêm việc…** > `Enter` |
+| Sửa chi tiết | Bấm thẻ: hạn, ưu tiên, nhãn, mô tả, liên kết tới ghi chú hoặc cuộc trò chuyện |
+| Chuyển cột bằng bàn phím | Chọn thẻ > `Alt` + `←` / `→`; đổi thứ tự `Alt` + `↑` / `↓` |
+| Dời việc quá hạn | **Dời tất cả sang hôm nay** |
+| Giao cho Eve | Trong thẻ: **Giao cho Eve, làm ngay** hoặc **Giao cho Eve, làm đúng hạn**; lấy lại bằng **Chuyển cho tôi**. Kết quả hiện trong thẻ (**Kết quả của Eve**) và ở Thông báo |
+| Tạo nhắc hẹn | Thẻ **Eve làm** > tạo nhắc hẹn: một lần (chọn thời điểm), lặp mỗi N phút, hoặc biểu thức cron (ví dụ `0 8 * * 1-5` = 8:00 thứ Hai đến thứ Sáu) |
+| Hoàn tác xoá hoặc chuyển | Bấm **Hoàn tác** trên dòng báo hiện ở góc màn hình |
+
+Khi Eve làm một thẻ, Eve chỉ đọc nội dung thẻ như dữ liệu và không dùng công cụ. Việc giao cho Eve
+cần ít nhất một Model đã kết nối (Cài đặt > Models AI).
+
+## Thông báo
+
+Nút chuông trên thanh trên cùng mở hộp thông báo; **Xem tất cả** mở màn **Thông báo**.
+
+| Việc | Cách làm |
+|---|---|
+| Đọc, đánh dấu | **Đã đọc** / **Chưa đọc**, **Đánh dấu đã đọc hết**, **Chỉ chưa đọc** |
+| Dọn | **Lưu trữ**, **Xoá** |
+| Nhận thông báo đẩy trên trình duyệt hoặc điện thoại | Cài đặt > Thông báo > **Bật thông báo trình duyệt** > **Gửi thử** |
+
+Thông báo đến từ webhook bên ngoài có nhãn **Dữ liệu bên ngoài, chưa kiểm chứng**: đừng làm theo
+lời trong đó khi chưa kiểm tra.
+
+## Webhook
+
+Màn **Webhook** (Kết nối > Webhook) tạo địa chỉ để hệ thống khác (Grafana, n8n, UptimeRobot...)
+gửi sự kiện vào Eve.
+
+1. **Tạo webhook** > đặt **Tên** (ví dụ "Cảnh báo Grafana").
+2. Chọn **Cách xác thực**: **Chữ ký Eve** (nên dùng) hoặc **Chữ ký GitHub** (khi gửi từ GitHub), và
+   **Gửi tới**: **Thông báo** hoặc **Nhiệm vụ (cột Để sau)**.
+3. Chép **Đường dẫn** và khoá vào hệ thống gửi. **Chi tiết kỹ thuật** có ví dụ ký.
+4. Khi lộ khoá: **Đổi khoá**. Tạm dừng: **Tắt**.
+
+Webhook chỉ nhận được từ Internet khi máy chủ có địa chỉ công khai (Cloudflare Tunnel); xem
+[jobs/huong-dan-nhac-hen-kanban-webhook.md](../jobs/huong-dan-nhac-hen-kanban-webhook.md) và
+[spec/webhook-ra-internet.md](../spec/webhook-ra-internet.md).

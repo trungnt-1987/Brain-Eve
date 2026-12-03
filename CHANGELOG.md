@@ -82,6 +82,11 @@
 - **Ẩn Sidecar secret và Webhook (nâng cao)** của Zalo cá nhân: lệnh cài sidecar tự đặt cả hai; đổi đường dẫn webhook trên giao diện từng làm sidecar mất kết nối.
 - API mới (chủ, có CSRF, ghi nhật ký `channel.zalo_account.*`): `/api/channels/zalo_personal/accounts`. Lệnh ký HMAC mới tới sidecar: `/accounts/*`.
 
+### Tài liệu và kiểm thử giao diện (D12, M12a)
+
+- **Hướng dẫn sử dụng từng màn hình** (EVE-090): `docs/huong-dan/` gồm Tổng quan, Trò chuyện, Dự án, Nhiệm vụ (kèm Thông báo, Webhook), Second Brain và bộ não, Tự học, Kết nối MCP và Kênh nhắn tin, Cài đặt; tên nút đúng như giao diện tiếng Việt.
+- **Kiểm thử giao diện**: axe-core (WCAG 2.1 A/AA) chạy thêm trên danh sách tài khoản và hộp đăng nhập Zalo cá nhân; bảng kiểm trợ năng cập nhật. Bộ E2E 42/42 đạt (máy tính, điện thoại, trợ năng, ảnh mọi màn hình).
+
 ### Phụ thuộc (D13, M12a, anh chọn 03/12)
 
 - **Gộp 15 PR Dependabot** (#25–#31, #65, #67, #76–#81), đã chạy lại test máy chủ, web, e2e và sidecar Zalo:
