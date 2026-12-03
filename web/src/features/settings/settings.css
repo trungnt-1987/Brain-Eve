@@ -336,3 +336,9 @@ kbd {
 @media (pointer: coarse) {
   .seg-item, .pal-card, .log-filters label.log-only { min-height: 44px; }
 }
+
+/* Section icons take the palette colour on hover and on the open section (M12, owner 03/12). */
+.set-nav a[aria-current='page'] svg { color: var(--brand); }
+@media (hover: hover) {
+  .set-nav a:hover svg { color: var(--brand); }
+}

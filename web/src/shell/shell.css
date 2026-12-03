@@ -578,3 +578,19 @@
 @media (max-width: 720px) {
   .brain-pop.bp { position: fixed; left: 12px; right: 12px; top: 56px; width: auto; }
 }
+
+/* Icons take the palette colour on hover and while their item is the open one (M12, owner 03/12).
+   Only the icon changes; labels keep their colour. Hover rules sit behind (hover: hover) so a tap
+   on a phone does not leave an icon coloured. */
+.nav-link[aria-current='page'] svg,
+.am-btn[aria-current='page'] .am-icon,
+.side-foot .icon-btn[aria-pressed='true'],
+.bb-item[aria-expanded='true'] svg { color: var(--brand); }
+@media (hover: hover) {
+  .nav-link:hover svg,
+  .nav-grp-btn:hover svg,
+  .am-btn:hover .am-icon,
+  .side-foot .icon-btn:hover,
+  .topbar .icon-btn:hover,
+  .bb-item:hover svg { color: var(--brand); }
+}
