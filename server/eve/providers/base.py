@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from dataclasses import dataclass, field, replace
@@ -21,6 +22,8 @@ import httpx
 
 from eve.core.errors import EveError
 from eve.providers.tokens import estimate_messages_tokens, estimate_tokens
+
+logger = logging.getLogger("eve.providers")
 
 
 class Role(StrEnum):
@@ -191,6 +194,9 @@ class ProviderError(EveError):
     code = "provider_error"
     #: The start of the provider's error body, for code that must read it. Never shown.
     body: str = ""
+    #: The provider's own reason in a few words (``reason_from_body``: masked, capped), shown
+    #: to the owner under the failed answer so "lỗi" says why (M12). Empty when unknown.
+    detail: str = ""
 
     def __init__(
         self,
@@ -335,11 +341,18 @@ class Provider(ABC):
         except EveError:
             raise
         except (httpx.TransportError, OSError, TimeoutError) as exc:
-            raise ProviderError(
-                f"could not reach {self.label}", provider=self.id, kind="down"
-            ) from exc
+            failure = ProviderError(f"could not reach {self.label}", provider=self.id, kind="down")
+            failure.detail = f"{self.label}: {type(exc).__name__}"
+            raise failure from exc
         except Exception as exc:
-            raise ProviderError(f"{self.label} request failed", provider=self.id) from exc
+            # A bug or an answer Eve did not expect: the log keeps the trace, the owner sees
+            # the kind of failure instead of a bare "lỗi" (M12).
+            logger.warning(
+                "provider failed unexpectedly", extra={"provider": self.id}, exc_info=True
+            )
+            failure = ProviderError(f"{self.label} request failed", provider=self.id)
+            failure.detail = f"{self.label}: {type(exc).__name__}"
+            raise failure from exc
         finally:
             cancel_task.cancel()
             with contextlib.suppress(BaseException):

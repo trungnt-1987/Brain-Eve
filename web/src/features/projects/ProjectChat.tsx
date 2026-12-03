@@ -18,7 +18,7 @@ import { Link } from 'react-router';
 
 import { type ChatMessage, type Conversation, currentCsrfToken, listMessages } from '../../api';
 import { Markdown } from '../../chat/Markdown';
-import { MessageError, MessageFooter } from '../../chat/MessageFooter';
+import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
   chatsOutsideProjects,
@@ -190,7 +190,11 @@ export function ProjectChat({
         case 'error':
           setPending(null);
           setConfirming(null);
-          setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
+          setError(
+            [errorText(t, event.code, event.kind, event.message), errorReason(t, event.detail, event.status)]
+              .filter(Boolean)
+              .join(' '),
+          );
           if (activeRef.current) showMessages(activeRef.current);
           refreshChats();
           break;

@@ -201,10 +201,15 @@ class ConversationPatch(BaseModel):
 
 
 @router.get("/api/models")
-def list_providers(state: StateDep, _: SessionDep) -> ModelsOut:
-    """Cards and whether each is connected, MAIN and the order of use. Never a key."""
+async def list_providers(state: StateDep, _: SessionDep) -> ModelsOut:
+    """Cards and whether each is connected, MAIN and the order of use. Never a key.
+
+    A connected ChatGPT card reads its account's model list once (kept five minutes), so the
+    picker and the default follow the account (M12)."""
     registry = state.chat.registry
-    infos = registry.available()
+    for card_id in await asyncio.to_thread(registry.connected):
+        await registry.models.warm(card_id)
+    infos = await asyncio.to_thread(registry.available)
     order = registry.order()
     return ModelsOut(
         default=order[0] if order else state.settings.models_default,

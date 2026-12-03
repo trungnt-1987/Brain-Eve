@@ -306,6 +306,19 @@
       "pickSearch": "Tìm theo tên hoặc nội dung ghi chú",
       "pickNone": "Không có ghi chú nào khớp.",
       "pickFailed": "Không tải được danh sách ghi chú."
+    },
+    "errorKind": {
+      "limit": "Model đã hết lượt dùng (giới hạn của gói hoặc của khoá). Thử lại sau hoặc chọn Model khác.",
+      "auth": "Model từ chối đăng nhập hoặc khoá. Vào Cài đặt → Models để đăng nhập lại hoặc kiểm tra khoá.",
+      "down": "Không kết nối được tới Model (mạng hoặc máy chủ của nhà cung cấp). Thử lại sau.",
+      "model": "Tài khoản này không được dùng Model đã chọn. Chọn Model khác.",
+      "request": "Model từ chối yêu cầu. Xem lý do bên dưới, thử lại hoặc chọn Model khác.",
+      "other": "Model báo lỗi. Thử lại hoặc chọn Model khác."
+    },
+    "errorReason": {
+      "plain": "Lý do: {{detail}}",
+      "status": "Lý do (HTTP {{status}}): {{detail}}",
+      "statusOnly": "Lý do: Model trả về HTTP {{status}}"
     }
   },
   "tools": {

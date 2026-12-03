@@ -194,6 +194,10 @@ class Settings(BaseSettings):
         default=True, description="Server-side refusal fallback for models that support it."
     )
     claude_code_model: str = "claude-opus-5-5"
+    #: The Codex version the ChatGPT card says it is when it asks for the account's models
+    #: (``client_version``, required by OpenAI; newer models are only listed for newer
+    #: versions). Raise it when OpenAI's Codex moves on (M12, as Codex CLI 0.173.0 does).
+    chatgpt_client_version: str = Field(default="0.173.0", pattern=r"^\d{1,3}\.\d{1,4}\.\d{1,4}$")
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"

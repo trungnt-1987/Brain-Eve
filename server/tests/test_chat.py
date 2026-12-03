@@ -109,10 +109,15 @@ def test_reply_validation(state: AppState, owner_id: int, fake: FakeProvider) ->
 def test_provider_error_is_stored_and_audited(state: AppState, owner_id: int) -> None:
     state.chat.registry.override("fake", lambda: FakeProvider(chunks=["part"], fail=True))
     events = reply(state, owner_id, "hello", provider="fake")
-    assert events[-1] == {"type": "error", "code": "provider_error", "message": "fake failure"}
+    assert events[-1] == {
+        "type": "error",
+        "code": "provider_error",
+        "message": "fake failure",
+        "kind": "other",
+    }
     msgs = state.chat.messages(owner_id, events[0]["conversation_id"])
     assert (msgs[-1].status, msgs[-1].content) == ("error", "part")
-    assert msgs[-1].meta == {"error": "provider_error"}
+    assert msgs[-1].meta == {"error": "provider_error", "error_kind": "other"}
     with state.core.db.engine.connect() as conn:
         actions = [r[0] for r in conn.exec_driver_sql("SELECT action FROM audit_events")]
     assert "chat.provider_error" in actions
@@ -450,3 +455,39 @@ def test_ws_connect_while_locked(client: TestClient, owner_secret: str) -> None:
     ):
         ws.receive_json()
     assert info.value.code == 4423
+
+
+def test_provider_error_keeps_the_providers_reason(state: AppState, owner_id: int) -> None:
+    """M12: a failed answer says why (kind, HTTP status, the provider's words), not a bare "lỗi"."""
+    from eve.providers.base import ProviderError
+
+    class Refusing(FakeProvider):
+        async def _stream(self, request):  # type: ignore[no-untyped-def]
+            error = ProviderError("ChatGPT returned HTTP 400", status=400, kind="model")
+            error.detail = "The 'gpt-5.4' model is not supported when using Codex"
+            raise error
+            yield  # pragma: no cover
+
+    state.chat.registry.override("fake", lambda: Refusing(chunks=[]))
+    events = reply(state, owner_id, "hello", provider="fake")
+    assert events[-1]["kind"] == "model"
+    assert events[-1]["status"] == 400
+    assert events[-1]["detail"].startswith("The 'gpt-5.4' model")
+    msgs = state.chat.messages(owner_id, events[0]["conversation_id"])
+    assert msgs[-1].meta == {
+        "error": "provider_error",
+        "error_kind": "model",
+        "error_status": 400,
+        "error_detail": "The 'gpt-5.4' model is not supported when using Codex",
+    }
+    with state.core.db.engine.connect() as conn:
+        rows = [
+            r[0]
+            for r in conn.exec_driver_sql(
+                "SELECT details FROM audit_events WHERE action = 'chat.provider_error'"
+            )
+        ]
+    # The audit keeps the kind and the status, never the provider's words.
+    assert rows
+    assert "gpt-5.4" not in rows[-1]
+    assert "model" in rows[-1]

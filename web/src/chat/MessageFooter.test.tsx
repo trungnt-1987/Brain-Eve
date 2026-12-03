@@ -42,6 +42,30 @@ describe('MessageFooter and MessageError', () => {
     expect(container.querySelector('footer')).toHaveTextContent(/^lỗi$/);
   });
 
+  it('says why a card failed and shows the provider reason instead of a bare "lỗi" (M12)', () => {
+    const { container } = both({
+      ...BASE,
+      provider: 'chatgpt',
+      meta: {
+        error: 'provider_error',
+        error_kind: 'model',
+        error_status: 400,
+        error_detail: "The 'gpt-5.4' model is not supported when using Codex with a ChatGPT account.",
+      },
+    });
+    expect(screen.getByRole('note')).toHaveTextContent('Tài khoản này không được dùng Model đã chọn');
+    expect(screen.getByTestId('msg-reason-detail')).toHaveTextContent(
+      "Lý do (HTTP 400): The 'gpt-5.4' model is not supported",
+    );
+    expect(container.querySelector('footer')).toBeNull();
+  });
+
+  it('shows the HTTP status alone when the provider gave no words, and ignores a strange kind', () => {
+    both({ ...BASE, meta: { error: 'provider_error', error_kind: 'weird', error_status: 503 } });
+    expect(screen.getByRole('note')).toHaveTextContent('Model báo lỗi');
+    expect(screen.getByTestId('msg-reason-detail')).toHaveTextContent('Lý do: Model trả về HTTP 503');
+  });
+
   it('falls back to a general reason for failures saved before the code was kept', () => {
     both(BASE);
     expect(screen.getByRole('note')).toHaveTextContent('Model báo lỗi');

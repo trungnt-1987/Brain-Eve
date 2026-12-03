@@ -63,7 +63,16 @@ export type ServerEvent =
       usage: { input_tokens: number; output_tokens: number; estimated: boolean };
     }
   /** ``local``: the chat's local card did not answer; it is never left by itself (B2). */
-  | { type: 'error'; code: string; message: string; local?: string };
+  | {
+      type: 'error';
+      code: string;
+      message: string;
+      local?: string;
+      /** A card's failure (M12): its kind, the provider's own reason (masked), the HTTP status. */
+      kind?: string;
+      detail?: string;
+      status?: number;
+    };
 
 export type ToolLevel = 'readonly' | 'safe' | 'full';
 export type ToolMode = 'off' | ToolLevel;

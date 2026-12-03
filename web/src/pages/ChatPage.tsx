@@ -40,6 +40,7 @@ import { ComposerPlus } from '../chat/ComposerPlus';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
+import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
@@ -354,7 +355,11 @@ export function ChatPage() {
         case 'error':
           setPending(null);
           setConfirming(null);
-          setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
+          setError(
+            [errorText(t, event.code, event.kind, event.message), errorReason(t, event.detail, event.status)]
+              .filter(Boolean)
+              .join(' '),
+          );
           // The local card is now marked down: the chat asks before going to the cloud (B2).
           if (event.local) void refreshProviders();
           if (activeRef.current) {

@@ -83,6 +83,9 @@ ROUTING = "routing"
 LIST_TTL_S = 300
 #: A list that could not be read is asked for again after this.
 LIST_ERROR_TTL_S = 60
+#: How long the chat page waits for a signed-in plan's model list before it shows the built-in
+#: one (the read goes on in the background).
+WARM_WAIT_S = 3.0
 #: Automatic background picks: look at MAIN's list again after a day, retry a failure after
 #: an hour, and do not rank a marketplace (OpenRouter lists hundreds).
 AUTO_RECHECK_S = 24 * 3600
@@ -350,6 +353,8 @@ class ModelsService:
         self._lock = threading.RLock()
         self._memory: RoutingDoc | None = None
         self._lists: dict[str, ModelList] = {}
+        #: A live-list read started for the chat page (``warm``), one per card.
+        self._warming: dict[str, asyncio.Future[None]] = {}
         #: Answers in a row from each local card marked down.
         self._answers: dict[str, int] = {}
         #: Called with a local card once it answers again (each Brain tells its chats, B2).
@@ -468,8 +473,7 @@ class ModelsService:
         pick or the card's default."""
         if model:
             return model
-        doc = doc if doc is not None else self.doc()
-        return card_setting(doc, provider).model or catalog.default_model(self._settings, provider)
+        return self.default_for(provider, doc)
 
     def _rest_until(self, provider: str, account: str | None, model: str) -> float:
         rest = self.rest.resting(provider, account or "-", model)
@@ -597,7 +601,11 @@ class ModelsService:
         model: str | None = None,
         workspace: Path | None = None,
     ) -> Provider:
-        """A provider for one account of a card."""
+        """A provider for one account of a card. A signed-in plan (ChatGPT) with nothing picked
+        runs the account's own default from its live list, not a built-in name (M12)."""
+        spec = catalog.card(provider)
+        if not model and spec is not None and spec.oauth:
+            model = self.default_for(provider) or None
         return build_provider(
             self._settings,
             provider,
@@ -671,6 +679,55 @@ class ModelsService:
                 rows.append({"id": model, "description": ""})
                 ids.add(model)
         return rows
+
+    def live_models(self, provider: str) -> list[str] | None:
+        """The card's models as its provider last listed them (the account's own default
+        first), or None when no live list was read yet. Never asks the provider."""
+        cached = self._lists.get(provider)
+        if cached is None or not cached.live or not cached.models:
+            return None
+        return [row["id"] for row in cached.models]
+
+    def default_for(self, provider: str, doc: RoutingDoc | None = None) -> str:
+        """The model a card runs when nothing is picked: the owner's pick on the card, else for
+        a signed-in plan (ChatGPT) the account's own first model from the live list (M12: a
+        Free account may not use the built-in default), else the built-in default."""
+        doc = doc if doc is not None else self.doc()
+        mine = card_setting(doc, provider).model
+        if mine:
+            return mine
+        spec = catalog.card(provider)
+        if spec is not None and spec.oauth:
+            live = self.live_models(provider)
+            if live:
+                return live[0]
+        return catalog.default_model(self._settings, provider)
+
+    async def warm(self, provider: str) -> None:
+        """Read a signed-in plan's live list once if none is held yet (the chat page asks, so
+        its model picker and default follow the account after a restart). Never raises."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.oauth or not spec.live_list:
+            return
+        cached = self._lists.get(provider)
+        if cached is not None:
+            ttl = LIST_TTL_S if cached.error is None else LIST_ERROR_TTL_S
+            if self._clock() - cached.fetched_at < ttl:
+                return
+        # One read at a time per card; the page waits at most WARM_WAIT_S for it and gets the
+        # built-in list meanwhile, while the read goes on and fills the copy for the next load.
+        task = self._warming.get(provider)
+        if task is None or task.done():
+            task = asyncio.ensure_future(self._warm_read(provider))
+            self._warming[provider] = task
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(asyncio.shield(task), WARM_WAIT_S)
+
+    async def _warm_read(self, provider: str) -> None:
+        try:
+            await self.models(provider)
+        except Exception:  # the built-in list stays; the Models page says why
+            logger.warning("model list could not be read", extra={"provider": provider})
 
     def _builtin(self, provider: str) -> list[dict[str, str]]:
         return [
@@ -785,7 +842,7 @@ class ModelsService:
                         f"{spec.label} did not answer with a model list", kind="other"
                     ) from exc
         chosen = model or (self.doc().profiles.get(provider) or Profile()).model
-        chosen = chosen or catalog.default_model(self._settings, provider) or None
+        chosen = chosen or self.default_for(provider) or None
         if spec.kind == catalog.GATEWAY and not chosen:
             raise KeyTestFailedError(
                 "this gateway has no model list: type the name of a model first", kind="request"
@@ -1574,9 +1631,7 @@ class ModelsService:
             return kept
         picks = Picks(sig=sig, checked=now)
         if 1 < len(rows) <= AUTO_MAX_MODELS:
-            main_model = (doc.profiles.get(main) or Profile()).model or catalog.default_model(
-                self._settings, main
-            )
+            main_model = self.default_for(main, doc)
             answer = await self._ask_main(
                 main, auto_prompt(self.spec(main).label, rows, main_model), view
             )

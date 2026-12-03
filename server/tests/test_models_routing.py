@@ -1057,3 +1057,106 @@ def test_failed_key_tests_are_not_kept_and_bodies_refuse_unknown_fields(
     assert "sk-bad" not in json.dumps(refused.json())
     extra = api.put("/api/models/order", json={"ids": [], "sneaky": True})
     assert extra.status_code == 422
+
+
+def test_chatgpt_default_and_picker_follow_the_account_live_list(state: AppState) -> None:
+    """M12: a Free ChatGPT account may not use the built-in names (gpt-5.4, gpt-5.5); once its
+    live list is read, the card's default and the chat picker are that list, first one first."""
+    from eve.providers.service import ModelList
+
+    service = state.core.models
+    registry = state.chat.registry
+    assert service.default_for("chatgpt") == catalog.default_model(state.settings, "chatgpt")
+    service._lists["chatgpt"] = ModelList(
+        [{"id": "gpt-6-luna", "description": ""}, {"id": "gpt-5.6-luna", "description": ""}],
+        live=True,
+        fetched_at=0.0,
+    )
+    assert service.default_for("chatgpt") == "gpt-6-luna"
+    assert registry.default_model("chatgpt") == "gpt-6-luna"
+    assert registry.models_of("chatgpt") == ("gpt-6-luna", "gpt-5.6-luna")
+    # A failed read keeps the built-in names: nothing better is known.
+    service._lists["chatgpt"] = ModelList([{"id": "gpt-5.5", "description": ""}], live=False)
+    assert service.default_for("chatgpt") == catalog.default_model(state.settings, "chatgpt")
+    # API-key cards keep their built-in picker list.
+    service._lists["openai"] = ModelList([{"id": "x-live", "description": ""}], live=True)
+    assert "x-live" not in registry.models_of("openai")
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            '{"error": {"message": "The model is  not\\nsupported", "code": "x"}}',
+            "The model is not supported",
+        ),
+        ('{"error": "plain words"}', "plain words"),
+        ('{"detail": {"message": "inner"}}', "inner"),
+        ('{"detail": "Field required"}', "Field required"),
+        ("<html><body>blocked</body></html>", ""),
+        ("short text", "short text"),
+        ("", ""),
+        ('{"error": {"message": "key sk-abcdefghijklmnopqrstuv here"}}', "key [REDACTED] here"),
+    ],
+)
+def test_a_provider_reason_is_short_plain_and_masked(body: str, reason: str) -> None:
+    from eve.providers.failover import REASON_MAX, reason_from_body
+
+    assert reason_from_body(body) == reason
+    assert len(reason_from_body('{"error": "' + "x" * 900 + '"}')) == REASON_MAX
+
+
+def test_the_chat_page_waits_little_for_a_slow_model_list(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review M12: a slow ChatGPT list never holds the chat page more than WARM_WAIT_S; one
+    read runs at a time and fills the copy for the next load."""
+    from eve.providers import service as service_mod
+    from eve.providers.service import ModelList
+
+    models = state.core.models
+    calls: list[int] = []
+
+    async def slow(self: ModelsService, provider: str, **_: Any) -> ModelList:
+        calls.append(1)
+        await asyncio.sleep(0.3)
+        listed = ModelList([{"id": "gpt-6-luna", "description": ""}], live=True)
+        self._lists[provider] = listed
+        return listed
+
+    monkeypatch.setattr(service_mod, "WARM_WAIT_S", 0.05)
+    monkeypatch.setattr(ModelsService, "models", slow)
+
+    async def run() -> None:
+        await asyncio.gather(models.warm("chatgpt"), models.warm("chatgpt"))
+        assert models.live_models("chatgpt") is None  # the page did not wait for it
+        await asyncio.sleep(0.4)
+        assert models.live_models("chatgpt") == ["gpt-6-luna"]
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    asyncio.run(models.warm("openai"))  # API-key cards are never read here
+    assert len(calls) == 1
+
+
+def test_follow_the_order_runs_the_chatgpt_account_default(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M12 (Trung 03/12): with nothing picked ("Theo thứ tự Models") the ChatGPT card ran the
+    built-in gpt-5.5, which a Free account may not use. It runs the account's first model."""
+    from eve.providers import service as service_mod
+    from eve.providers.service import ModelList
+
+    seen: list[str | None] = []
+    monkeypatch.setattr(
+        service_mod, "build_provider", lambda *a, **kw: seen.append(kw.get("model")) or object()
+    )
+    models = state.core.models
+    monkeypatch.setattr(ModelsService, "credential", lambda self, provider, account: None)
+    models._lists["chatgpt"] = ModelList(
+        [{"id": "gpt-6-luna", "description": ""}], live=True, fetched_at=0.0
+    )
+    models.build("chatgpt", "main")
+    models.build("chatgpt", "main", model="gpt-5.6-luna")  # a pick is kept
+    models.build("openai", "main")  # API-key cards keep their own default
+    assert seen == ["gpt-6-luna", "gpt-5.6-luna", None]

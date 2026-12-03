@@ -19,7 +19,12 @@ import httpx
 from eve.core.errors import ConfigurationError
 from eve.core.log import redact_text
 from eve.providers.base import ProviderError
-from eve.providers.failover import kind_from_status, kind_from_text, retry_after_from
+from eve.providers.failover import (
+    kind_from_status,
+    kind_from_text,
+    reason_from_body,
+    retry_after_from,
+)
 
 logger = logging.getLogger("eve.providers")
 
@@ -82,6 +87,7 @@ async def raise_for_status(response: httpx.Response, provider: str) -> None:
     retry = retry or retry_after_from(body)
     error = ProviderError(reason, provider=provider, status=status, kind=kind, retry_after=retry)
     error.body = body
+    error.detail = reason_from_body(body)
     raise error
 
 
