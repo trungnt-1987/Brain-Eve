@@ -152,6 +152,12 @@
 
 /* "Kết nối Claude" (part (c)): the link, then the code claude.ai shows. */
 .md-signin { display: grid; gap: 8px; min-width: 0; }
+.md-way { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.md-way legend { padding: 0; margin-bottom: 2px; font-size: 0.85rem; color: var(--muted); }
+.md-way-option { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; min-width: 0; }
+.md-way-option input { margin-top: 3px; }
+.md-way-option > span { display: grid; gap: 2px; min-width: 0; }
+.md-paste { width: 100%; }
 /* "Kết nối Claude" in two steps (M12 D2-17). */
 .md-steps { display: grid; gap: 8px; min-width: 0; }
 .md-step-done { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ok); font-weight: 600; overflow-wrap: anywhere; }

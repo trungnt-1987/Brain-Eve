@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import secrets
@@ -33,6 +34,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
 
@@ -50,6 +52,15 @@ TOKEN_URL = f"{AUTH_BASE}/oauth/token"
 REDIRECT_URI = f"{AUTH_BASE}/deviceauth/callback"
 #: Where the owner types the code.
 VERIFY_URL = f"{AUTH_BASE}/codex/device"
+#: The browser sign-in (M12 D2-39, as in ma_nguon-mau 0.692.0): OpenAI's sign-in page, which
+#: sends the browser on to the address Codex CLI registered. Nothing listens there: the owner
+#: copies that address (the page does not load) and pastes it into Eve.
+AUTHORIZE_URL = f"{AUTH_BASE}/oauth/authorize"
+BROWSER_REDIRECT_URI = "http://localhost:1455/auth/callback"
+#: The scopes Codex CLI asks for itself.
+BROWSER_SCOPE = "openid profile email offline_access api.connectors.read api.connectors.invoke"
+#: The longest pasted address Eve reads.
+MAX_PASTE = 4096
 USER_AGENT = "Eve-One (self-hosted assistant)"
 #: The claim of the ID token that holds the ChatGPT account and plan.
 AUTH_CLAIM = "https://api.openai.com/auth"
@@ -326,6 +337,9 @@ class ChatGPTSignInState:
     account: str | None = None
     reason: str = ""
     run: str = ""
+    #: "device" (a code to type at ``link``) or "browser" (sign in at ``link``, paste back the
+    #: address it ends on).
+    way: str = "device"
 
 
 @dataclass
@@ -342,6 +356,11 @@ class _Run:
     reason: str = ""
     #: The account the finished sign-in was saved as.
     saved: str | None = None
+    way: str = "device"
+    #: Browser sign-in: the PKCE verifier and the state, never shown; the page to open.
+    verifier: str = ""
+    state_token: str = ""
+    link: str = ""
 
 
 @dataclass(frozen=True)
@@ -388,11 +407,12 @@ class ChatGPTSignIn:
         shown = "waiting" if current.state == "saving" else current.state
         return ChatGPTSignInState(
             state=shown,
-            link=VERIFY_URL if current.state == "waiting" else "",
+            link=(current.link or VERIFY_URL) if current.state == "waiting" else "",
             user_code=current.user_code if current.state == "waiting" else "",
             account=current.saved or current.account,
             reason=current.reason,
             run=current.run,
+            way=current.way,
         )
 
     async def start(self, *, account: str | None, label: str) -> ChatGPTSignInState:
@@ -446,13 +466,101 @@ class ChatGPTSignIn:
         )
         return self.state(self._run.run)
 
+    def start_browser(self, *, account: str | None, label: str) -> ChatGPTSignInState:
+        """The browser sign-in: the link to OpenAI's sign-in page (PKCE S256 and a random
+        state, as Codex CLI builds it); a sign-in already running is dropped."""
+        verifier = base64.urlsafe_b64encode(secrets.token_bytes(64)).rstrip(b"=").decode()
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        state_token = secrets.token_urlsafe(24)
+        query = urlencode(
+            {
+                "response_type": "code",
+                "client_id": CLIENT_ID,
+                "redirect_uri": BROWSER_REDIRECT_URI,
+                "scope": BROWSER_SCOPE,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "id_token_add_organizations": "true",
+                "codex_cli_simplified_flow": "true",
+                "state": state_token,
+                "originator": "codex_cli_rs",
+            }
+        )
+        self._run = _Run(
+            run=secrets.token_urlsafe(16),
+            device_id="",
+            user_code="",
+            interval=0.0,
+            started=self._clock(),
+            account=account,
+            label=label,
+            way="browser",
+            verifier=verifier,
+            state_token=state_token,
+            link=f"{AUTHORIZE_URL}?{query}",
+        )
+        return self.state(self._run.run)
+
+    async def finish_browser(self, run: str, pasted: str) -> SignInResult:
+        """The address the browser ended on (or the bare code in it): its code is exchanged for
+        tokens once. A wrong state, an error from OpenAI or a refused exchange ends the run."""
+        async with self._lock:
+            current = self._current(run)
+            if current is None or current.way != "browser":
+                raise ChatGPTSignInError("no browser sign-in is waiting", reason="expired")
+            if current.state != "waiting":
+                raise ChatGPTSignInError(
+                    "this sign-in has ended", reason=current.reason or "expired"
+                )
+            code = _code_from(pasted.strip()[:MAX_PASTE], current.state_token)
+            if code is None:
+                # A paste that is not the address asked for: say so, let the owner try again.
+                raise ChatGPTSignInError(
+                    "paste the whole address the browser went to after signing in",
+                    reason="paste",
+                )
+            if code == "":
+                current.state, current.reason = "ended", "refused"
+                raise ChatGPTSignInError("the sign-in was refused", reason="refused")
+            try:
+                async with _client(self._transport) as client:
+                    exchanged = await client.post(
+                        TOKEN_URL,
+                        data={
+                            "grant_type": "authorization_code",
+                            "code": code,
+                            "redirect_uri": BROWSER_REDIRECT_URI,
+                            "client_id": CLIENT_ID,
+                            "code_verifier": current.verifier,
+                        },
+                    )
+            except httpx.HTTPError as exc:
+                raise ChatGPTSignInError("could not reach OpenAI", reason="unreachable") from exc
+            if exchanged.status_code != 200:
+                logger.warning(
+                    "chatgpt browser exchange refused", extra={"status": exchanged.status_code}
+                )
+                current.state, current.reason = "ended", "refused"
+                raise ChatGPTSignInError("OpenAI refused the code", reason="refused")
+            try:
+                tokens = tokens_from(await _json(exchanged), self._wall())
+            except ProviderError as exc:
+                current.state, current.reason = "ended", "refused"
+                raise ChatGPTSignInError("OpenAI gave no tokens", reason="refused") from exc
+            current.state = "saving"
+            return SignInResult(tokens=tokens, account=current.account, label=current.label)
+
     async def poll(self, run: str) -> SignInResult | None:
         """Ask OpenAI once whether the owner typed the code (at most once per interval).
         Returns the tokens once, when the sign-in is done; the run then waits for
         :meth:`finish`."""
         async with self._lock:
             current = self._current(run)
-            if current is None or current.state != "waiting":
+            if current is None or current.state != "waiting" or current.way != "device":
                 return None
             now = self._clock()
             if now - current.last_poll < current.interval:
@@ -526,7 +634,37 @@ class ChatGPTSignIn:
             self._run = None
 
 
+def _code_from(pasted: str, expected_state: str) -> str | None:
+    """The authorization code in what the owner pasted. ``None``: not a usable paste (try
+    again); ``""``: OpenAI said no (``error=`` in the address). An address must carry the
+    state Eve made; a bare code is accepted as in ma_nguon-mau (the PKCE verifier still binds
+    it to this sign-in)."""
+    if not pasted or any(ch.isspace() for ch in pasted):
+        return None
+    if pasted.startswith(("http://", "https://")):
+        try:
+            query = parse_qs(urlparse(pasted).query)
+        except ValueError:
+            return None
+        state = (query.get("state") or [""])[0]
+        # Only an address of this sign-in (its state) can end it, an error one included.
+        if not secrets.compare_digest(state.encode(), expected_state.encode()):
+            return None
+        if query.get("error"):
+            return ""
+        code = (query.get("code") or [""])[0]
+        if not code:
+            return None
+    else:
+        code = pasted
+    if not 8 <= len(code) <= 2048 or not all(ch.isalnum() or ch in "-_.~" for ch in code):
+        return None
+    return code
+
+
 __all__ = [
+    "AUTHORIZE_URL",
+    "BROWSER_REDIRECT_URI",
     "CLIENT_ID",
     "VERIFY_URL",
     "ChatGPTSignIn",

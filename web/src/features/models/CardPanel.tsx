@@ -433,7 +433,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
         </form>
       )}
       {mode === 'signin' && card.oauth && (
-        <ChatGPTSignIn card={card} run={run} account={account} autoStart onDone={() => setMode(null)} onCancel={() => setMode(null)} />
+        <ChatGPTSignIn card={card} run={run} account={account} onDone={() => setMode(null)} onCancel={() => setMode(null)} />
       )}
       {mode === 'login' && claude && (
         <ClaudeSignIn

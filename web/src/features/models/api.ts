@@ -184,6 +184,8 @@ export interface SignInState {
   user_code?: string;
   /** ChatGPT: why the sign-in ended. */
   reason?: string;
+  /** ChatGPT: ``device`` (type ``user_code`` at ``link``) or ``browser`` (sign in at ``link``). */
+  way?: 'device' | 'browser';
 }
 
 /** Run ``claude setup-token`` on the server; with ``account`` its token replaces that one's. */
@@ -194,6 +196,16 @@ export function startSignin(id: string, body: { account?: string; label?: string
 /** The code claude.ai showed: the token is tested and saved, never sent back. */
 export function sendSigninCode(id: string, code: string, run: string): Promise<ModelsAccount> {
   return request<ModelsAccount>('POST', `${card(id)}/signin/code`, { code, run });
+}
+
+/** ChatGPT "qua trình duyệt" (M12 D2-39): the link to OpenAI's own sign-in page. */
+export function startBrowserSignin(id: string, body: { account?: string; label?: string }): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/signin/browser`, body);
+}
+
+/** The address the browser ended on (localhost:1455/auth/callback?code=…): the server saves the account. */
+export function sendSigninCallback(id: string, url: string, run: string): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/signin/callback`, { url, run });
 }
 
 export function signinState(id: string, run: string): Promise<SignInState> {

@@ -772,14 +772,18 @@ class ModelsService:
                 return list(listed)
             except ProviderError as exc:
                 no_list = spec.kind == catalog.GATEWAY and exc.details.get("status") in {404, 405}
+                # ChatGPT (as in ma_nguon-mau): a model list that fails for any reason but a
+                # refused sign-in is not a failed test; one short answer decides instead.
+                no_list = no_list or (spec.oauth and exc.kind != "auth")
                 if not no_list:
                     raise KeyTestFailedError(exc.message, kind=exc.kind) from exc
             except (httpx.HTTPError, OSError) as exc:
                 raise KeyTestFailedError(f"could not reach {spec.label}", kind="down") from exc
             except ValueError as exc:
-                raise KeyTestFailedError(
-                    f"{spec.label} did not answer with a model list", kind="other"
-                ) from exc
+                if not spec.oauth:
+                    raise KeyTestFailedError(
+                        f"{spec.label} did not answer with a model list", kind="other"
+                    ) from exc
         chosen = model or (self.doc().profiles.get(provider) or Profile()).model
         chosen = chosen or catalog.default_model(self._settings, provider) or None
         if spec.kind == catalog.GATEWAY and not chosen:
@@ -1224,6 +1228,42 @@ class ModelsService:
         self._lists.pop(provider, None)
         self._record("models.key_change", actor, provider, account=account)
         return account
+
+    async def chatgpt_browser_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> ChatGPTSignInState:
+        """The browser sign-in (M12 D2-39): the link to OpenAI's sign-in page."""
+        self._oauth_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        started = self.chatgpt_signin.start_browser(account=account, label=label)
+        self._record("models.signin_start", actor, provider, account=account or "new")
+        return started
+
+    async def chatgpt_browser_finish(
+        self, provider: str, run: str, pasted: str, *, actor: str | None = None
+    ) -> ChatGPTSignInState:
+        """The address the browser ended on: the tokens are saved like a typed code's."""
+        self._oauth_card(provider)
+        result = await self.chatgpt_signin.finish_browser(run, pasted)
+        if self.chatgpt_signin.saving(run):
+            saved: str | None = None
+            try:
+                saved = await asyncio.to_thread(self._save_chatgpt, provider, result, actor)
+            except Exception:
+                logger.warning("a ChatGPT sign-in could not be saved", exc_info=True)
+            finally:
+                self.chatgpt_signin.finish(run, saved, reason="" if saved else "failed")
+        return self.chatgpt_signin.state(run)
 
     def chatgpt_stop(self, provider: str, run: str | None = None) -> None:
         self._oauth_card(provider)
