@@ -40,6 +40,9 @@ from eve.providers.failover import kind_from_text, retry_after_from
 
 QueryFn = Callable[..., AsyncIterator[Any]]
 
+#: The variable Claude Code reads a long-lived token from (a name, not a secret).
+_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105  # nosec B105
+
 #: Sessions Claude refused, by folder: the stamp of the session file then. A new sign-in or a
 #: refresh writes the file again, which lifts the mark.
 _LOST: dict[str, tuple[int, int] | None] = {}
@@ -138,19 +141,18 @@ class ClaudeCodeProvider(Provider):
         self._session = session_dir
         self._query = query_fn
 
+    @staticmethod
+    def _session_env(folder: Path) -> dict[str, str]:
+        """The session's own folder, and no token: the CLI reads a token before its own
+        sign-in, so the variable is passed empty instead."""
+        return {_TOKEN_ENV: "", "CLAUDE_CONFIG_DIR": str(folder)}
+
     def _attempts(self) -> list[tuple[dict[str, str], Path | None]]:
         """The ways this account runs, in order: (environment, session folder)."""
         token = {k: v for k, v in self._env.items() if v}
         ways: list[tuple[dict[str, str], Path | None]] = []
         if self._session is not None and not session_lost(self._session):
-            # The session's own folder, and no token in the environment: the CLI reads a
-            # token before its own sign-in, so an empty one is passed instead.
-            ways.append(
-                (
-                    {"CLAUDE_CODE_OAUTH_TOKEN": "", "CLAUDE_CONFIG_DIR": str(self._session)},
-                    self._session,
-                )
-            )
+            ways.append((self._session_env(self._session), self._session))
         if token:
             ways.append(
                 # Keep Claude Code's own state inside the sandbox (the image root is read-only).
@@ -158,12 +160,7 @@ class ClaudeCodeProvider(Provider):
             )
         if not ways and self._session is not None:
             # The session was refused before and there is no token: try it once more.
-            ways.append(
-                (
-                    {"CLAUDE_CODE_OAUTH_TOKEN": "", "CLAUDE_CONFIG_DIR": str(self._session)},
-                    self._session,
-                )
-            )
+            ways.append((self._session_env(self._session), self._session))
         return ways
 
     def _load(self) -> tuple[QueryFn, Any]:
