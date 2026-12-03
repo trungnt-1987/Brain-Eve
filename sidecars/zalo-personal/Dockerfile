@@ -12,7 +12,9 @@ WORKDIR /app
 COPY sidecars/zalo-personal/package.json sidecars/zalo-personal/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY sidecars/zalo-personal/src ./src
-RUN mkdir -p /data && chown node:node /data
+# Readable by the node user whatever the host umask was at checkout; still owned by root.
+RUN chmod -R u=rwX,go=rX /app/src \
+ && mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

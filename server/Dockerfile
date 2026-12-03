@@ -41,7 +41,9 @@ COPY --from=build /opt/eve /opt/eve
 ARG EVE_COMMIT=""
 RUN date -u +%Y-%m-%dT%H:%M:%SZ > /opt/eve/BUILD_DATE \
  && printf '%s' "$EVE_COMMIT" > /opt/eve/BUILD_COMMIT
-COPY deploy/docker/server-entrypoint.sh /usr/local/bin/eve-entrypoint
+# --chmod: runnable and readable by the eve user whatever the host umask was at checkout; it stays
+# owned by root so the eve user cannot change it.
+COPY --chmod=0755 deploy/docker/server-entrypoint.sh /usr/local/bin/eve-entrypoint
 USER eve
 WORKDIR /var/lib/eve
 EXPOSE 8000
