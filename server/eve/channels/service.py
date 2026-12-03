@@ -49,6 +49,7 @@ from eve.channels.base import (
 from eve.channels.messenger import MessengerAdapter
 from eve.channels.models import ChannelState
 from eve.channels.telegram import TelegramAdapter
+from eve.channels.whatsapp import WhatsAppAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
 from eve.channels.zalo_personal import ZaloPersonalAdapter
@@ -76,6 +77,7 @@ CHANNELS: tuple[type[ChannelAdapter], ...] = (
     ZaloBotAdapter,
     ZaloOaAdapter,
     MessengerAdapter,
+    WhatsAppAdapter,
     ZaloPersonalAdapter,
 )
 

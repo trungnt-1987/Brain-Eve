@@ -1,11 +1,11 @@
 # Hướng dẫn bật kênh nhắn tin (EVE-046..051)
 
-Eve trả lời **chỉ anh** qua Telegram, Zalo Bot, Zalo OA và Messenger. Mỗi kênh gắn với đúng một
+Eve trả lời **chỉ anh** qua Telegram, Zalo Bot, Zalo OA, Messenger và WhatsApp. Mỗi kênh gắn với đúng một
 tài khoản của anh bằng mã ghép. Người khác nhắn bot sẽ không nhận được trả lời.
 
 **Cách nhanh nhất (từ M11, EVE-105):** màn hình **Kết nối > Kênh nhắn tin** có một thẻ cho
 mỗi kênh với hướng dẫn từng bước, ô đặt token (chỉ ghi, cần mã TOTP, chỉ hiện 4 ký tự cuối), nút
-Kiểm tra token (Telegram, Zalo Bot), Đăng ký webhook, Lấy mã ghép và bật/tắt. Các lệnh CLI bên
+Kiểm tra token (Telegram, Zalo Bot, WhatsApp), Đăng ký webhook, Lấy mã ghép và bật/tắt. Các lệnh CLI bên
 dưới vẫn dùng được, ví dụ khi chưa vào được giao diện.
 
 Lệnh dưới đây chạy trên VM, trong thư mục `deploy`. Viết tắt:
@@ -104,6 +104,27 @@ Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger**
 Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App nhắn được: đủ cho Eve vì
 Eve chỉ phục vụ anh. [Nhận định] Có thể không cần App Review nếu chỉ anh dùng; xác nhận khi làm
 EVE-067.
+
+## 4b. WhatsApp (M12 D2-19, API chính thức WhatsApp Business Cloud của Meta)
+
+Cần: Meta App (loại Business) có sản phẩm **WhatsApp** và một số điện thoại WhatsApp Business
+(số thử nghiệm Meta cấp cũng được). Eve dùng API chính thức, không dùng thư viện WhatsApp Web
+không chính thức.
+
+1. Tạo verify token ngẫu nhiên: `openssl rand -hex 24` →
+   `eve secret set channel.whatsapp.verify_token`
+2. WhatsApp > **API Setup**: chép **Phone number ID** (dãy số dài, không phải số điện thoại) →
+   `eve secret set channel.whatsapp.phone_number_id`
+3. Business Settings > **System users**: tạo token vĩnh viễn có quyền `whatsapp_business_messaging`
+   (token tạm ở API Setup chỉ sống 24 giờ) → `eve secret set channel.whatsapp.access_token`
+4. **App settings > Basic** > **App Secret** → `eve secret set channel.whatsapp.app_secret`
+5. `eve channel enable whatsapp`, bấm **Kiểm tra token** trên màn hình (hiện tên và số WhatsApp).
+6. WhatsApp > **Configuration** > Webhook: Callback URL = `eve channel url whatsapp`, Verify token =
+   chuỗi ở bước 1 > **Verify and save**. Đăng ký trường **messages**.
+7. `eve channel pair whatsapp`, nhắn `/pair <mã>` tới số WhatsApp đó.
+
+Giới hạn: chỉ đọc tin chữ trong chat riêng (không nhóm); WhatsApp chỉ cho doanh nghiệp nhắn tự do
+trong 24 giờ sau tin cuối của anh, nên câu trả lời quá 24 giờ sẽ bị từ chối. Tin tối đa 4096 ký tự.
 
 ## 5. Zalo cá nhân (EVE-051, việc của anh: EVE-070)
 
