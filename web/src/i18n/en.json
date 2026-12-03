@@ -306,6 +306,19 @@
       "pickSearch": "Search note titles or text",
       "pickNone": "No note matches.",
       "pickFailed": "Could not load the notes."
+    },
+    "errorKind": {
+      "limit": "The model's usage limit was reached (plan or key). Try again later or pick another model.",
+      "auth": "The model refused the sign-in or key. Go to Settings → Models to sign in again or check the key.",
+      "down": "Could not reach the model (network or the provider's server). Try again later.",
+      "model": "This account may not use the chosen model. Pick another model.",
+      "request": "The model refused the request. See the reason below, try again or pick another model.",
+      "other": "The model returned an error. Try again or pick another model."
+    },
+    "errorReason": {
+      "plain": "Reason: {{detail}}",
+      "status": "Reason (HTTP {{status}}): {{detail}}",
+      "statusOnly": "Reason: the model returned HTTP {{status}}"
     }
   },
   "tools": {

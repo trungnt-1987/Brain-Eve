@@ -15,6 +15,7 @@ code copied.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from collections.abc import AsyncGenerator, Callable
@@ -22,6 +23,7 @@ from typing import Any
 
 import httpx
 
+from eve.core.log import redact_text
 from eve.providers.base import (
     Done,
     Provider,
@@ -35,8 +37,15 @@ from eve.providers.base import (
 )
 from eve.providers.chatgpt_auth import ChatGPTTokens, TokenStore, valid_tokens
 from eve.providers.effort import chatgpt_effort
-from eve.providers.failover import kind_from_status, kind_from_text, retry_after_from
+from eve.providers.failover import (
+    kind_from_status,
+    kind_from_text,
+    reason_from_body,
+    retry_after_from,
+)
 from eve.providers.http import make_client
+
+logger = logging.getLogger("eve.providers")
 
 RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
 #: The models this ChatGPT account may use through Codex (M12 D2-39, as in ma_nguon-mau 0.692.0:
@@ -45,6 +54,12 @@ MODELS_URL = "https://chatgpt.com/backend-api/codex/models"
 #: A model id from the list: letters, digits, dot, dash, underscore (it reaches the page and
 #: the next request, so nothing else).
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+#: ``client_version`` of the model list (required: without it OpenAI answers 400). The models a
+#: version may see depend on it, as for Codex itself (M12; Settings.chatgpt_client_version).
+CLIENT_VERSION = "0.173.0"
+#: Words of a 400 that mean "this account may not use this model" (OpenAI: model_not_found,
+#: "not supported when using Codex with a ChatGPT account").
+_NOT_THIS_MODEL = ("model_not_found", "model_not_in_accessible_catalog", "is not supported when")
 #: Sent when the conversation has no system prompt (the backend wants instructions).
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
 #: Private-use markers the backend puts around citations; never shown.
@@ -101,6 +116,7 @@ class ChatGPTProvider(Provider):
         tokens: ChatGPTTokens,
         store: TokenStore | None,
         default_model: str,
+        client_version: str = CLIENT_VERSION,
         context_window: int,
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -111,6 +127,7 @@ class ChatGPTProvider(Provider):
         )
         self._tokens = tokens
         self._store = store
+        self._client_version = client_version
         self._transport = transport
         self._clock = clock
 
@@ -140,6 +157,8 @@ class ChatGPTProvider(Provider):
         kind = kind_from_status(status)
         if kind in {"request", "other"} and kind_from_text(body) == "limit":
             kind = "limit"
+        elif status == 400 and any(word in body for word in _NOT_THIS_MODEL):
+            kind = "model"  # another model of this account (or another card) may answer
         header = response.headers.get("retry-after")
         retry: float | None = None
         if header:
@@ -147,24 +166,34 @@ class ChatGPTProvider(Provider):
                 retry = max(1.0, float(header))
             except ValueError:
                 retry = None
-        return ProviderError(
-            _REASONS.get(status, f"ChatGPT returned HTTP {status}"),
+        logger.warning(
+            "provider http error",
+            extra={"provider": self.id, "status": status, "body": redact_text(body)},
+        )
+        error = ProviderError(
+            _REASONS.get(status if kind != "model" else 404, f"ChatGPT returned HTTP {status}"),
             provider=self.id,
             status=status,
             kind=kind,
             retry_after=retry or retry_after_from(body),
         )
+        error.body = body
+        error.detail = reason_from_body(body)
+        return error
 
     async def list_models(self) -> list[dict[str, str]]:
-        """The account's models, live from OpenAI: ``[{id, description}]``. "-pro" models are
-        left out, as in ma_nguon-mau (they are not offered through Codex)."""
+        """The account's models, live from OpenAI: ``[{id, description}]``, the account's own
+        default first. As Codex's picker: only models listed for the picker (``visibility``
+        "list"), by ``priority``; "-pro" models are left out, as in ma_nguon-mau."""
         tokens = await self._valid()
         async with make_client(min(self.timeout, 20.0), self._transport) as client:
             for attempt in range(2):
                 headers = self._headers(tokens)
                 headers["Accept"] = "application/json"
                 headers.pop("Content-Type", None)
-                response = await client.get(MODELS_URL, headers=headers)
+                response = await client.get(
+                    MODELS_URL, params={"client_version": self._client_version}, headers=headers
+                )
                 if response.status_code == 401 and attempt == 0:
                     tokens = await self._valid(force=True)
                     continue
@@ -177,7 +206,7 @@ class ChatGPTProvider(Provider):
             rows = data.get("models") if data.get("models") is not None else data.get("data")
         out: list[dict[str, str]] = []
         seen: set[str] = set()
-        for row in rows if isinstance(rows, list) else []:
+        for row in _picker_order(rows if isinstance(rows, list) else []):
             if isinstance(row, str):
                 model_id, about = row, ""
             elif isinstance(row, dict):
@@ -233,6 +262,28 @@ class ChatGPTProvider(Provider):
         yield Done(stop_reason="end_turn", usage=usage or Usage(), model=str(request.model))
 
 
+def _picker_order(rows: list[object]) -> list[object]:
+    """The rows Codex's own picker shows, in its order: a row marked ``visibility`` other than
+    "list" (hidden, internal) is left out, then rows are sorted by ``priority`` (lowest
+    first; a row without one keeps its place after those that have one)."""
+    shown: list[object] = []
+    for row in rows:
+        if isinstance(row, dict):
+            visibility = row.get("visibility")
+            if isinstance(visibility, str) and visibility.lower() != "list":
+                continue
+        shown.append(row)
+
+    def rank(item: tuple[int, object]) -> tuple[int, int, int]:
+        index, row = item
+        priority = row.get("priority") if isinstance(row, dict) else None
+        if isinstance(priority, int) and not isinstance(priority, bool):
+            return (0, priority, index)
+        return (1, 0, index)
+
+    return [row for _, row in sorted(enumerate(shown), key=rank)]
+
+
 async def _events(response: httpx.Response) -> AsyncGenerator[dict[str, Any], None]:
     async for line in response.aiter_lines():
         line = line.strip()
@@ -270,12 +321,25 @@ def _usage(event: dict[str, Any]) -> Usage | None:
 
 
 def _stream_error(event: dict[str, Any]) -> ProviderError:
-    """An error event inside the stream. Its text is read for the kind, never shown."""
+    """An error event inside the stream: its kind, and its words for the owner (masked)."""
     error = _dict(event.get("response")).get("error") or event.get("error") or {}
-    text = str(error.get("message") or error.get("code") or "") if isinstance(error, dict) else ""
+    if isinstance(error, dict):
+        text = str(error.get("message") or error.get("code") or "")
+    else:
+        text = str(error)
     kind = kind_from_text(text)
+    if kind == "other" and any(word in text for word in _NOT_THIS_MODEL):
+        kind = "model"
     reason = {
         "limit": "the ChatGPT plan has reached its usage limit; try again later",
         "auth": "the ChatGPT sign-in was refused: sign in again on the Models page",
+        "model": "ChatGPT does not offer this model to this account",
     }.get(kind, "ChatGPT stopped with an error")
-    return ProviderError(reason, provider="chatgpt", kind=kind, retry_after=retry_after_from(text))
+    logger.warning(
+        "provider stream error", extra={"provider": "chatgpt", "error": redact_text(text[:500])}
+    )
+    failure = ProviderError(
+        reason, provider="chatgpt", kind=kind, retry_after=retry_after_from(text)
+    )
+    failure.detail = reason_from_body(json.dumps({"error": text}))
+    return failure

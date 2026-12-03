@@ -410,6 +410,12 @@ export interface ChatMessage {
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
     /** Failed answers: the error code, e.g. "provider_unavailable". */
     error?: string;
+    /** Failed answers on a card: its kind of failure (limit, auth, down, model, request, other). */
+    error_kind?: string;
+    /** Failed answers on a card: the provider's own reason, masked and short (M12). */
+    error_detail?: string;
+    /** Failed answers on a card: the provider's HTTP status, when it answered with one. */
+    error_status?: number;
     /** Second Brain notes the answer was given (M9 PR4). */
     context?: ContextNote[];
     /** Tools the answer used: names and outcomes only (M9 PR4). */

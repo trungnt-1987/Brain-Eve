@@ -468,8 +468,7 @@ class ModelsService:
         pick or the card's default."""
         if model:
             return model
-        doc = doc if doc is not None else self.doc()
-        return card_setting(doc, provider).model or catalog.default_model(self._settings, provider)
+        return self.default_for(provider, doc)
 
     def _rest_until(self, provider: str, account: str | None, model: str) -> float:
         rest = self.rest.resting(provider, account or "-", model)
@@ -672,6 +671,40 @@ class ModelsService:
                 ids.add(model)
         return rows
 
+    def live_models(self, provider: str) -> list[str] | None:
+        """The card's models as its provider last listed them (the account's own default
+        first), or None when no live list was read yet. Never asks the provider."""
+        cached = self._lists.get(provider)
+        if cached is None or not cached.live or not cached.models:
+            return None
+        return [row["id"] for row in cached.models]
+
+    def default_for(self, provider: str, doc: RoutingDoc | None = None) -> str:
+        """The model a card runs when nothing is picked: the owner's pick on the card, else for
+        a signed-in plan (ChatGPT) the account's own first model from the live list (M12: a
+        Free account may not use the built-in default), else the built-in default."""
+        doc = doc if doc is not None else self.doc()
+        mine = card_setting(doc, provider).model
+        if mine:
+            return mine
+        spec = catalog.card(provider)
+        if spec is not None and spec.oauth:
+            live = self.live_models(provider)
+            if live:
+                return live[0]
+        return catalog.default_model(self._settings, provider)
+
+    async def warm(self, provider: str) -> None:
+        """Read a signed-in plan's live list once if none is held yet (the chat page asks, so
+        its model picker and default follow the account after a restart). Never raises."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.oauth or not spec.live_list:
+            return  # models() keeps its copy five minutes (a failed read less), so this is cheap
+        try:
+            await self.models(provider)
+        except Exception:  # the built-in list stays; the Models page says why
+            logger.warning("model list could not be read", extra={"provider": provider})
+
     def _builtin(self, provider: str) -> list[dict[str, str]]:
         return [
             {"id": m, "description": ""} for m in catalog.builtin_models(self._settings, provider)
@@ -785,7 +818,7 @@ class ModelsService:
                         f"{spec.label} did not answer with a model list", kind="other"
                     ) from exc
         chosen = model or (self.doc().profiles.get(provider) or Profile()).model
-        chosen = chosen or catalog.default_model(self._settings, provider) or None
+        chosen = chosen or self.default_for(provider) or None
         if spec.kind == catalog.GATEWAY and not chosen:
             raise KeyTestFailedError(
                 "this gateway has no model list: type the name of a model first", kind="request"

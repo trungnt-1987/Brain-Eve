@@ -37,6 +37,9 @@ _SENSITIVE_VALUE = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     re.compile(r"\bgsk_[A-Za-z0-9]{20,}"),  # Groq key shape
     re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),  # Google (Gemini) key shape
+    re.compile(
+        r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*"
+    ),  # a JWT (OAuth tokens)
     re.compile(r"(?i)\b(password|passwd|secret|token|api_key)=([^\s&]+)"),
 ]
 _RESERVED = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__.keys()) | {

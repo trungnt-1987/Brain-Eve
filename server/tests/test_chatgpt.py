@@ -344,8 +344,68 @@ def test_the_model_list_is_live_from_the_account(  # M12 D2-39
         {"id": "gpt-5.5-codex", "description": ""},
     ]
     sent = seen[0]
-    assert str(sent.url) == "https://chatgpt.com/backend-api/codex/models"
+    # OpenAI requires client_version (M12: without it the list is a 400 and Eve fell back to
+    # names a Free account may not use).
+    assert str(sent.url) == "https://chatgpt.com/backend-api/codex/models?client_version=0.173.0"
     assert sent.headers["chatgpt-account-id"] == "acc-123"
+
+
+def test_the_model_list_is_codex_s_picker_hidden_rows_out_by_priority() -> None:  # M12
+    """As OpenAI answered a Free account on 03/12: only "list" rows, lowest priority first."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["client_version"] == "0.173.0"
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"slug": "gpt-reserve", "visibility": "hide", "priority": 1},
+                    {"slug": "gpt-5.6-luna", "visibility": "list", "priority": 4},
+                    {"slug": "gpt-6-luna", "visibility": "list", "priority": 2},
+                    {"slug": "gpt-5.6-terra", "visibility": "hide", "priority": 3},
+                    {"slug": "codex-auto-review", "visibility": "hide", "priority": 5},
+                    {"slug": "no-field"},
+                ]
+            },
+        )
+
+    listed = asyncio.run(provider(handle).list_models())
+    assert [m["id"] for m in listed] == ["gpt-6-luna", "gpt-5.6-luna", "no-field"]
+
+
+def test_a_model_the_account_may_not_use_says_so_with_openai_s_words() -> None:  # M12
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "The 'gpt-5.4' model is not supported when using Codex with a "
+                    "ChatGPT account.",
+                    "type": "invalid_request_error",
+                    "code": "model_not_found",
+                }
+            },
+        )
+
+    with pytest.raises(ProviderError) as caught:
+        ask(provider(handle))
+    assert caught.value.kind == "model"
+    assert caught.value.details["status"] == 400
+    assert caught.value.detail.startswith("The 'gpt-5.4' model is not supported")
+    assert "gpt-5.4" not in caught.value.message  # the message stays Eve's own words
+
+
+def test_a_reason_never_carries_a_token() -> None:  # M12
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eHh4eHh4eCJ9.c2lnbmF0dXJlc2lnbmF0dXJl"
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": f"bad token {jwt} \u202e x"}})
+
+    with pytest.raises(ProviderError) as caught:
+        ask(provider(handle))
+    assert jwt not in caught.value.detail
+    assert "\u202e" not in caught.value.detail
+    assert "[REDACTED]" in caught.value.detail
 
 
 def test_an_empty_or_refused_model_list_fails() -> None:
@@ -411,6 +471,7 @@ def test_an_error_inside_the_stream_and_an_empty_answer_fail() -> None:
     with pytest.raises(ProviderError) as caught:
         ask(provider(failed))
     assert caught.value.kind == "limit"
+    assert caught.value.detail == "usage limit reached"  # shown to the owner (M12)
 
     def empty(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=sse({"type": "response.completed", "response": {}}))

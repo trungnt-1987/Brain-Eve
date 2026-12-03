@@ -100,6 +100,7 @@ def build_provider(
         return ChatGPTProvider(
             tokens=tokens,
             store=token_store,
+            client_version=settings.chatgpt_client_version,
             default_model=default,
             context_window=context,
             timeout=timeout,

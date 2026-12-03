@@ -1057,3 +1057,50 @@ def test_failed_key_tests_are_not_kept_and_bodies_refuse_unknown_fields(
     assert "sk-bad" not in json.dumps(refused.json())
     extra = api.put("/api/models/order", json={"ids": [], "sneaky": True})
     assert extra.status_code == 422
+
+
+def test_chatgpt_default_and_picker_follow_the_account_live_list(state: AppState) -> None:
+    """M12: a Free ChatGPT account may not use the built-in names (gpt-5.4, gpt-5.5); once its
+    live list is read, the card's default and the chat picker are that list, first one first."""
+    from eve.providers.service import ModelList
+
+    service = state.core.models
+    registry = state.chat.registry
+    assert service.default_for("chatgpt") == catalog.default_model(state.settings, "chatgpt")
+    service._lists["chatgpt"] = ModelList(
+        [{"id": "gpt-6-luna", "description": ""}, {"id": "gpt-5.6-luna", "description": ""}],
+        live=True,
+        fetched_at=0.0,
+    )
+    assert service.default_for("chatgpt") == "gpt-6-luna"
+    assert registry.default_model("chatgpt") == "gpt-6-luna"
+    assert registry.models_of("chatgpt") == ("gpt-6-luna", "gpt-5.6-luna")
+    # A failed read keeps the built-in names: nothing better is known.
+    service._lists["chatgpt"] = ModelList([{"id": "gpt-5.5", "description": ""}], live=False)
+    assert service.default_for("chatgpt") == catalog.default_model(state.settings, "chatgpt")
+    # API-key cards keep their built-in picker list.
+    service._lists["openai"] = ModelList([{"id": "x-live", "description": ""}], live=True)
+    assert "x-live" not in registry.models_of("openai")
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            '{"error": {"message": "The model is  not\\nsupported", "code": "x"}}',
+            "The model is not supported",
+        ),
+        ('{"error": "plain words"}', "plain words"),
+        ('{"detail": {"message": "inner"}}', "inner"),
+        ('{"detail": "Field required"}', "Field required"),
+        ("<html><body>blocked</body></html>", ""),
+        ("short text", "short text"),
+        ("", ""),
+        ('{"error": {"message": "key sk-abcdefghijklmnopqrstuv here"}}', "key [REDACTED] here"),
+    ],
+)
+def test_a_provider_reason_is_short_plain_and_masked(body: str, reason: str) -> None:
+    from eve.providers.failover import REASON_MAX, reason_from_body
+
+    assert reason_from_body(body) == reason
+    assert len(reason_from_body('{"error": "' + "x" * 900 + '"}')) == REASON_MAX

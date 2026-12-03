@@ -9,6 +9,7 @@ support it. A refusal is shown to the owner as a short notice, not as an error.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 
@@ -29,7 +30,7 @@ from eve.providers.base import (
     UsageEvent,
 )
 from eve.providers.effort import claude_effort
-from eve.providers.failover import kind_from_status, kind_from_text
+from eve.providers.failover import kind_from_status, kind_from_text, reason_from_body
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -200,6 +201,8 @@ def _status_error(exc: anthropic.APIStatusError, provider: str) -> ProviderError
             retry = None
     error = ProviderError(reason, provider=provider, status=status, kind=kind, retry_after=retry)
     error.body = text[:2000]
+    raw = exc.body
+    error.detail = reason_from_body(json.dumps(raw) if isinstance(raw, dict) else text)
     return error
 
 
