@@ -20,6 +20,13 @@ export interface ModelsAccount {
   /** The account rests until then after a limit, a sign-in error or an outage. */
   resting_until: string | null;
   resting_kind: RestKind | null;
+  /** Claude Code (M12 D2-17): signed in to claude.ai with a full session; its token is the backup. */
+  session?: boolean;
+  /** The claude.ai account and plan of that session. */
+  email?: string;
+  plan?: string;
+  /** Claude refused the session: runs use the backup token until the next sign-in. */
+  session_lost?: boolean;
 }
 
 export interface ModelsCard {
@@ -215,4 +222,22 @@ export function removeEndpoint(id: string): Promise<void> {
 /** Models pulled on the Ollama host (names only). */
 export function listOllamaModels(): Promise<string[]> {
   return request<string[]>('GET', '/api/models/ollama/models');
+}
+
+/** "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai sign-in (``claude auth login``). */
+export function startLogin(id: string, body: { account?: string; label?: string }): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/login`, body);
+}
+
+/** The code claude.ai showed: the session is saved and the account comes back. */
+export function sendLoginCode(id: string, code: string, run: string): Promise<ModelsAccount> {
+  return request<ModelsAccount>('POST', `${card(id)}/login/code`, { code, run });
+}
+
+export function loginState(id: string, run: string): Promise<SignInState> {
+  return request<SignInState>('GET', `${card(id)}/login?run=${encodeURIComponent(run)}`, undefined, { background: true });
+}
+
+export function stopLogin(id: string, run: string): Promise<undefined> {
+  return request<undefined>('DELETE', `${card(id)}/login?run=${encodeURIComponent(run)}`);
 }

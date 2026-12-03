@@ -10,10 +10,16 @@ calls wait for the owner's confirmation.
 Credentials: a token from ``claude setup-token`` (one per account on the Models page). It is
 passed only in the child process environment, never on disk. Since EVE-100 Claude Code no
 longer borrows the Anthropic API key: that is its own card, as in ma_nguon-mau.
+
+Since M12 D2-17 an account can also hold a full claude.ai session (a folder the CLI keeps, see
+:mod:`eve.providers.claude_login`). A run then uses the session first; when Claude refuses it
+(signed out, expired) before any text came, the same question runs again on the token, and the
+session is skipped until the CLI writes it again (a new sign-in), as in ma_nguon-mau.
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
@@ -33,6 +39,39 @@ from eve.providers.effort import claude_effort
 from eve.providers.failover import kind_from_text, retry_after_from
 
 QueryFn = Callable[..., AsyncIterator[Any]]
+
+#: The variable Claude Code reads a long-lived token from (a name, not a secret).
+_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105  # nosec B105
+
+#: Sessions Claude refused, by folder: the stamp of the session file then. A new sign-in or a
+#: refresh writes the file again, which lifts the mark.
+_LOST: dict[str, tuple[int, int] | None] = {}
+_LOST_LOCK = threading.Lock()
+
+
+def _stamp(folder: Path) -> tuple[int, int] | None:
+    try:
+        info = (folder / ".credentials.json").stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size)
+
+
+def session_lost(folder: Path) -> bool:
+    """Whether Claude refused this session and it was not written again since."""
+    with _LOST_LOCK:
+        if str(folder) not in _LOST:
+            return False
+        if _LOST[str(folder)] != _stamp(folder):
+            del _LOST[str(folder)]
+            return False
+        return True
+
+
+def mark_session_lost(folder: Path) -> None:
+    with _LOST_LOCK:
+        _LOST[str(folder)] = _stamp(folder)
+
 
 #: ``AssistantMessage.error`` values of the agent SDK and the kind each one is.
 _SDK_ERRORS = {
@@ -91,6 +130,7 @@ class ClaudeCodeProvider(Provider):
         context_window: int,
         timeout: float,
         workspace: Path,
+        session_dir: Path | None = None,
         query_fn: QueryFn | None = None,
     ) -> None:
         super().__init__(
@@ -98,7 +138,30 @@ class ClaudeCodeProvider(Provider):
         )
         self._env = credential_env
         self._workspace = workspace
+        self._session = session_dir
         self._query = query_fn
+
+    @staticmethod
+    def _session_env(folder: Path) -> dict[str, str]:
+        """The session's own folder, and no token: the CLI reads a token before its own
+        sign-in, so the variable is passed empty instead."""
+        return {_TOKEN_ENV: "", "CLAUDE_CONFIG_DIR": str(folder)}
+
+    def _attempts(self) -> list[tuple[dict[str, str], Path | None]]:
+        """The ways this account runs, in order: (environment, session folder)."""
+        token = {k: v for k, v in self._env.items() if v}
+        ways: list[tuple[dict[str, str], Path | None]] = []
+        if self._session is not None and not session_lost(self._session):
+            ways.append((self._session_env(self._session), self._session))
+        if token:
+            ways.append(
+                # Keep Claude Code's own state inside the sandbox (the image root is read-only).
+                ({**token, "CLAUDE_CONFIG_DIR": str(self._workspace / ".claude")}, None)
+            )
+        if not ways and self._session is not None:
+            # The session was refused before and there is no token: try it once more.
+            ways.append((self._session_env(self._session), self._session))
+        return ways
 
     def _load(self) -> tuple[QueryFn, Any]:
         try:
@@ -110,6 +173,26 @@ class ClaudeCodeProvider(Provider):
         return (self._query or query), ClaudeAgentOptions
 
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        ways = self._attempts()
+        if not ways:
+            raise ProviderError("Claude Code has no sign-in", provider="claude_code", kind="auth")
+        for index, (env, session) in enumerate(ways):
+            last = index == len(ways) - 1
+            sent = False
+            try:
+                async for event in self._run(request, env):
+                    sent = True
+                    yield event
+                return
+            except ProviderError as exc:
+                if session is not None and exc.kind == "auth":
+                    mark_session_lost(session)
+                if sent or last or exc.kind != "auth":
+                    raise
+
+    async def _run(
+        self, request: ProviderRequest, env: dict[str, str]
+    ) -> AsyncGenerator[ProviderEvent, None]:
         query, options_cls = self._load()
         self._workspace.mkdir(parents=True, exist_ok=True)
         extra: dict[str, Any] = {}
@@ -125,11 +208,7 @@ class ClaudeCodeProvider(Provider):
             max_turns=1,
             include_partial_messages=True,
             cwd=str(self._workspace),
-            env={
-                **self._env,
-                # Keep Claude Code's own state inside the sandbox (the image root is read-only).
-                "CLAUDE_CONFIG_DIR": str(self._workspace / ".claude"),
-            },
+            env=env,
             **extra,
         )
         streamed = False

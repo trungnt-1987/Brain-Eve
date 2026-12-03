@@ -77,6 +77,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
                 await task
         # A "Kết nối Claude" left open stops with the server.
         core.models.signin.stop()
+        core.models.login.stop()
         # A "Back up now" still running gets a few seconds; if it is cut off, the next run
         # removes its half-written file (EVE-106 review L2).
         await core.backup.wait(timeout=8)

@@ -28,7 +28,7 @@ const vi = {
     waysLong: {
       bell: 'Chuông trên web',
       push: 'Thông báo trên điện thoại và trình duyệt',
-      channel: 'Telegram, Zalo, Messenger đã ghép đôi',
+      channel: 'Telegram, Zalo, Messenger, WhatsApp đã ghép đôi',
     },
     views: { unread: 'Chưa đọc', all: 'Tất cả', archived: 'Đã lưu trữ' },
     bell: {
@@ -135,7 +135,7 @@ const en: typeof vi = {
     waysLong: {
       bell: 'The bell on the web',
       push: 'Notifications on phones and browsers',
-      channel: 'Paired Telegram, Zalo, Messenger',
+      channel: 'Paired Telegram, Zalo, Messenger, WhatsApp',
     },
     views: { unread: 'Unread', all: 'All', archived: 'Archived' },
     bell: {

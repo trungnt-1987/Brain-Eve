@@ -54,6 +54,8 @@ from eve.providers.chatgpt_auth import (
     SignInResult,
     TokenStore,
 )
+from eve.providers.claude_code import session_lost
+from eve.providers.claude_login import ClaudeLogin, ClaudeSessions, LoginResult, LoginState
 from eve.providers.claude_signin import ClaudeSignIn, SignInState
 from eve.providers.failover import RestBook, rest_seconds
 from eve.providers.http import check_base_url
@@ -143,6 +145,12 @@ class AccountView:
     expires_at: date | None
     resting_until: float | None
     resting_kind: str | None
+    #: Claude Code (M12 D2-17): signed in to claude.ai with a full session, its email and plan,
+    #: and whether Claude refused that session (runs then use the token).
+    session: bool = False
+    email: str = ""
+    plan: str = ""
+    session_lost: bool = False
 
 
 @dataclass(frozen=True)
@@ -323,6 +331,7 @@ class ModelsService:
         clock: Callable[[], float] = time.time,
         signin: ClaudeSignIn | None = None,
         chatgpt_signin: ChatGPTSignIn | None = None,
+        login: ClaudeLogin | None = None,
     ) -> None:
         self._settings = settings
         self._secrets = secrets
@@ -341,6 +350,13 @@ class ModelsService:
         self.on_local_back: Callable[[str], None] | None = None
         #: "Kết nối Claude": ``claude setup-token`` run for the Claude Code card (part (c)).
         self.signin = signin or ClaudeSignIn()
+        #: "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai session of each account.
+        self.sessions = (
+            login.sessions if login else ClaudeSessions(settings.data_dir / "claude-sessions")
+        )
+        self.login = login or ClaudeLogin(self.sessions)
+        with contextlib.suppress(OSError):
+            self.sessions.clean()
         #: "Đăng nhập ChatGPT": the device-code sign-in of the ChatGPT card (M12 D2-11).
         self.chatgpt_signin = chatgpt_signin or ChatGPTSignIn()
         #: Called with the card, the account's name and the day a plan token runs out, once a
@@ -474,8 +490,27 @@ class ModelsService:
         return [
             (a.id, self._rest_until(provider, a.id, key))
             for a in self.accounts(provider, doc, names)
-            if a.enabled and spec.secret_for(a.id) in names
+            if a.enabled and (spec.secret_for(a.id) in names or self._signed_in(spec, a))
         ]
+
+    def _signed_in(self, spec: catalog.CardSpec, account: Account) -> bool:
+        """A Claude Code account with its claude.ai session on disk (M12 D2-17)."""
+        return (
+            account.session
+            and spec.kind == catalog.PLAN
+            and not spec.oauth
+            and self.sessions.has(account.id)
+        )
+
+    def session_dir(self, provider: str, account: str | None) -> Path | None:
+        """The claude.ai session folder of a Claude Code account, None when it has none."""
+        if account is None:
+            return None
+        spec = self.spec(provider)
+        for a in self.accounts(provider):
+            if a.id == account and self._signed_in(spec, a):
+                return self.sessions.folder(account)
+        return None
 
     def connected(self, doc: RoutingDoc | None = None, names: set[str] | None = None) -> list[str]:
         """Cards that can answer now, in catalog order."""
@@ -506,7 +541,13 @@ class ModelsService:
         """The key or token of an account (None for keyless cards)."""
         if account is None:
             return None
-        return self._secrets.get(self.spec(provider).secret_for(account))
+        try:
+            return self._secrets.get(self.spec(provider).secret_for(account))
+        except NotFoundError:
+            # A Claude Code account signed in with its session only has no token yet.
+            if self.session_dir(provider, account) is not None:
+                return None
+            raise
 
     def account_views(self, provider: str) -> list[AccountView]:
         """Accounts of a card for the page: hint of the value, rest state."""
@@ -520,6 +561,7 @@ class ModelsService:
                 with contextlib.suppress(Exception):
                     hint = _hint(self._secrets.get(secret))
             rest = self.rest.resting(provider, account.id)
+            signed = self._signed_in(spec, account)
             out.append(
                 AccountView(
                     id=account.id,
@@ -530,6 +572,10 @@ class ModelsService:
                     expires_at=account.expires_at,
                     resting_until=rest.until if rest else None,
                     resting_kind=rest.kind if rest else None,
+                    session=signed,
+                    email=account.email if signed else "",
+                    plan=account.plan if signed else "",
+                    session_lost=signed and session_lost(self.sessions.folder(account.id)),
                 )
             )
         return out
@@ -551,6 +597,7 @@ class ModelsService:
             workspace=workspace or self.workspace,
             model=model,
             token_store=self.token_store(provider, account),
+            session_dir=self.session_dir(provider, account),
         )
 
     def token_store(self, provider: str, account: str | None) -> TokenStore | None:
@@ -670,6 +717,7 @@ class ModelsService:
         model: str | None = None,
         actor: str | None = None,
         account: str | None = None,
+        session_dir: Path | None = None,
     ) -> list[dict[str, str]]:
         """Test a key, token or address without saving it; returns the model list when the
         provider has one. Raises :class:`KeyTestFailedError` with the reason. A failed test is
@@ -682,6 +730,7 @@ class ModelsService:
             endpoint=endpoint,
             model=model,
             token_store=self.token_store(provider, account),
+            session_dir=session_dir,
         )
 
     async def _check(
@@ -692,6 +741,7 @@ class ModelsService:
         endpoint: str | None,
         model: str | None = None,
         token_store: TokenStore | None = None,
+        session_dir: Path | None = None,
     ) -> list[dict[str, str]]:
         spec = self.spec(provider)
         try:
@@ -703,6 +753,7 @@ class ModelsService:
                 workspace=self.workspace,
                 model=model,
                 token_store=token_store,
+                session_dir=session_dir,
             )
         except ProviderUnavailableError as exc:
             raise KeyTestFailedError(exc.message, kind="request") from exc
@@ -910,6 +961,7 @@ class ModelsService:
             secret = spec.secret_for(account)
             if secret in self._names():
                 self._secrets.delete(secret, actor=actor)
+            self.sessions.remove(account)
             doc.accounts[provider] = [a for a in accounts if a.id != account]
             if not self.usable(provider, doc):
                 doc.order = [p for p in doc.order if p != provider]
@@ -935,6 +987,7 @@ class ModelsService:
                 secret = spec.secret_for(account.id)
                 if secret in names:
                     self._secrets.delete(secret, actor=actor)
+                self.sessions.remove(account.id)
             doc.accounts.pop(provider, None)
             doc.order = [p for p in doc.order if p != provider]
 
@@ -999,6 +1052,101 @@ class ModelsService:
     def signin_stop(self, provider: str, run: str | None = None) -> None:
         self._plan_card(provider)
         self.signin.stop(run)
+
+    # -- Kết nối Claude, step 1: the full claude.ai session (M12 D2-17) ----------------------
+
+    async def login_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> tuple[str, str]:
+        """Run ``claude auth login --claudeai`` and return the sign-in's id and its claude.ai
+        link. With ``account`` the session it gives replaces that account's ("Đổi tài khoản
+        claude.ai"); without, it adds an account."""
+        self._plan_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        run, link = await asyncio.to_thread(self.login.start, account=account, label=label)
+        self._record("models.login_start", actor, provider, account=account or "new")
+        return run, link
+
+    async def login_code(
+        self, provider: str, code: str, run: str, *, actor: str | None = None
+    ) -> AccountView:
+        """Type the code claude.ai showed into the sign-in; once the session is saved and
+        answers a short test, it becomes the account's (a new one, or the one signed in
+        again). The page then runs step 2 (the backup token) for that account."""
+        self._plan_card(provider)
+        result = await asyncio.to_thread(self.login.send_code, code, run)
+        try:
+            await self.check(
+                provider, credential=None, endpoint=None, actor=actor, session_dir=result.folder
+            )
+            account = await asyncio.to_thread(self._save_session, provider, result, actor)
+        except BaseException:
+            await asyncio.to_thread(self.login.drop, result)
+            raise
+        return next(a for a in self.account_views(provider) if a.id == account)
+
+    def _save_session(self, provider: str, result: LoginResult, actor: str | None) -> str:
+        spec = self.spec(provider)
+
+        def save(doc: RoutingDoc) -> str:
+            names = self._names()
+            accounts = self.accounts(provider, doc, names)
+            if result.account is None:
+                account_id = self._new_account_id(accounts, names, spec)
+                accounts.append(
+                    Account(
+                        id=account_id,
+                        label=result.label,
+                        added_at=utcnow(),
+                        session=True,
+                        email=result.email,
+                        plan=result.plan,
+                    )
+                )
+            else:
+                account_id = result.account
+                if not any(a.id == account_id for a in accounts):
+                    raise NotFoundError("unknown account")
+                signed = {"session": True, "email": result.email, "plan": result.plan}
+                accounts = [
+                    a.model_copy(update=signed) if a.id == account_id else a for a in accounts
+                ]
+            doc.accounts[provider] = accounts
+            if provider not in doc.order:
+                doc.order.append(provider)
+            return account_id
+
+        account_id = self._change(save, actor)
+        # Moved only once the page is saved, so a failed save leaves no session behind.
+        self.sessions.adopt(result.folder, account_id)
+        self.rest.wake(provider, account_id)
+        self._lists.pop(provider, None)
+        self._record(
+            "models.login" if result.account else "models.connect",
+            actor,
+            provider,
+            account=account_id,
+            via="claude.ai",
+        )
+        return account_id
+
+    def login_state(self, provider: str, run: str | None = None) -> LoginState:
+        self._plan_card(provider)
+        return self.login.state(run)
+
+    def login_stop(self, provider: str, run: str | None = None) -> None:
+        self._plan_card(provider)
+        self.login.stop(run)
 
     # -- Đăng nhập ChatGPT (M12 D2-11) -------------------------------------------------------
 

@@ -118,6 +118,13 @@ const vi = {
         'Messenger API Settings > Configure webhooks: dán Địa chỉ webhook (mục Webhook (nâng cao) bên dưới) và Verify token > Verify and save, đăng ký trường messages.',
         'Bấm Lấy mã ghép và gửi /pair <mã> cho Page.',
       ],
+      whatsapp: [
+        'Ở ô Verify token bấm Tạo chuỗi ngẫu nhiên và chép chuỗi đó lại.',
+        'developers.facebook.com > ứng dụng có WhatsApp > WhatsApp > API Setup: chép Phone number ID (dãy số dài, không phải số điện thoại). Tạo access token vĩnh viễn bằng System User trong Business Settings (token tạm chỉ sống 24 giờ). App settings > Basic > App Secret.',
+        'Dán 4 giá trị đó (cả Verify token), bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN. Bấm Kiểm tra token để thấy tên và số WhatsApp.',
+        'WhatsApp > Configuration > Webhook: dán Địa chỉ webhook (mục Webhook (nâng cao) bên dưới) và Verify token > Verify and save, đăng ký trường messages.',
+        'Bấm Lấy mã ghép và nhắn /pair <mã> tới số WhatsApp đó. Eve chỉ đọc tin chữ trong chat riêng và chỉ trả lời trong 24 giờ sau tin của anh (luật của WhatsApp).',
+      ],
       zalo_personal: [
         'Dùng tài khoản Zalo phụ, không dùng tài khoản chính.',
         'Dán vào ô Sidecar secret đúng chuỗi trong tệp secret của container zalo-personal, bấm Lưu thay đổi.',
@@ -257,6 +264,13 @@ const en = {
         'Meta App > App settings > Basic > App Secret; Messenger API Settings > Generate access token for the Page. Paste both, press Save and turn on.',
         'Messenger API Settings > Configure webhooks: paste the Webhook URL (under Webhook (advanced) below) and the Verify token > Verify and save, subscribe to messages.',
         'Press Get pairing code and send /pair <code> to the Page.',
+      ],
+      whatsapp: [
+        'In Verify token press Generate a random string and copy it.',
+        'developers.facebook.com > the app with WhatsApp > WhatsApp > API Setup: copy the Phone number ID (a long id, not the phone number). Make a permanent access token with a System User in Business Settings (the temporary one lasts 24 hours). App settings > Basic > App Secret.',
+        'Paste the four values (including the verify token), press Save and turn on, enter your password or PIN. Press Check token to see the WhatsApp name and number.',
+        'WhatsApp > Configuration > Webhook: paste the Webhook URL (under Webhook (advanced) below) and the Verify token > Verify and save, subscribe to messages.',
+        'Press Get pairing code and send /pair <code> to that WhatsApp number. Eve reads text in private chats only and answers within 24 hours of your message (a WhatsApp rule).',
       ],
       zalo_personal: [
         'Use a secondary Zalo account, never your main one.',

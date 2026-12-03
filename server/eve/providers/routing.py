@@ -58,6 +58,12 @@ class Account(BaseModel):
     added_at: datetime | None = None
     #: When a Claude plan token runs out (``claude setup-token`` gives one year).
     expires_at: date | None = None
+    #: Claude Code (M12 D2-17): the account is signed in to claude.ai with a full session
+    #: (``data/claude-sessions/<id>``); its token, when there is one, is the backup.
+    session: bool = False
+    #: The claude.ai account and plan of that session, as ``claude auth status`` named them.
+    email: str = Field(default="", max_length=260)
+    plan: str = Field(default="", max_length=40)
 
 
 class Profile(BaseModel):

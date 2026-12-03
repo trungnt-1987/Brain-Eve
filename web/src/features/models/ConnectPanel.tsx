@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
-import { ClaudeSignIn } from './ClaudeSignIn';
+import { ClaudeConnect } from './ClaudeConnect';
 import { ProviderLogo } from './ProviderLogo';
 
 interface Props {
@@ -122,31 +122,32 @@ function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardA
 
   return (
     <>
-      {card.kind === 'plan' && (
+      {card.kind === 'plan' && card.oauth && (
         <p className="md-tos small" role="note">
-          {card.oauth ? t('models.chatgpt.warn') : t('models.claudeCode.tos')}
+          {t('models.chatgpt.warn')}
         </p>
       )}
-      <p className="md-sub">{t('models.connect.ways')}</p>
-      {ways.length > 1 && (
-        <div className="md-ways" role="group" aria-label={t('models.connect.ways')}>
+      {ways.length > 1 ? (
+        // M12 D2-33: real radio buttons on the same line as the "Cách kết nối" heading.
+        <fieldset className="md-ways">
+          <legend className="md-sub md-ways-title">{t('models.connect.ways')}</legend>
           {ways.map((w) => (
-            <button key={w} type="button" className={`md-way${w === way ? ' on' : ''}`} aria-pressed={w === way} onClick={() => setWay(w)}>
+            <label key={w} className="md-way">
+              <input type="radio" name={`way-${card.id}`} value={w} checked={w === way} onChange={() => setWay(w)} />
               {t(`models.connect.way.${w}`)}
-            </button>
+            </label>
           ))}
+        </fieldset>
+      ) : (
+        <div className="md-ways">
+          <p className="md-sub md-ways-title">{t('models.connect.ways')}</p>
+          <p className="md-way-one">{t(`models.connect.way.${way}`)}</p>
         </div>
       )}
-      {ways.length === 1 && <p className="md-way-one">{t(`models.connect.way.${way}`)}</p>}
       <p className="muted small">{t(`models.connect.wayHelp.${way}`)}</p>
       {way === 'address' && <EndpointForm card={card} run={run} busy={busy} onDone={onDone} />}
       {way === 'login' && card.oauth && <ChatGPTSignIn card={card} run={run} onDone={onDone} />}
-      {way === 'login' && !card.oauth && (
-        <>
-          <p className="muted small">{t('models.signin.help')}</p>
-          <ClaudeSignIn card={card} run={run} onDone={onDone} />
-        </>
-      )}
+      {way === 'login' && !card.oauth && <ClaudeConnect card={card} run={run} onDone={onDone} />}
       {(way === 'key' || way === 'token') && (
         <KeyForm
           card={card}

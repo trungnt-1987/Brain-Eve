@@ -38,7 +38,7 @@ def test_full_cli_flow(
     )
     assert cli.main(["db", "current"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "core: c0005_models_settings"
+    assert lines[0] == "core: c0006_profile"
     brain_id, rest = lines[1].split(" ", 1)
     assert rest == "Brain chính: 0017_chat_left_local"
     # A Brain key alone, then every key (ADR 0012 section 5).

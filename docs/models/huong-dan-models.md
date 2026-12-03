@@ -49,31 +49,48 @@ echo 'EVE_EXTRAS=claude-code' >> .env
 docker compose build eve-server && docker compose up -d
 ```
 
-### Kết nối Claude trên trang Models (EVE-100 phần (c), như mẫu)
+### Kết nối Claude trên trang Models: 2 bước (M12 D2-17, như bản mẫu mới nhất)
 
-Cách chính, không cần terminal:
+Cách chính, không cần terminal. **Bước 1** đăng nhập đầy đủ claude.ai (phiên đăng nhập, Eve dùng
+trước). **Bước 2** lấy token dài hạn làm dự phòng (dùng khi phiên claude.ai hết hạn hoặc bị từ
+chối). Một lần đăng nhập không cho được cả hai, vì token của `claude setup-token` chỉ có quyền gọi
+model.
 
-1. Trang **Models** → thẻ **Claude Code** → **Kết nối Claude**. Thêm tài khoản thứ hai: **Thêm
-   tài khoản**. Thay token của một tài khoản: menu **⋯** của tài khoản đó → **Lấy token mới**.
-2. Eve chạy `claude setup-token` trên máy chủ và hiện nút **Mở trang đăng nhập claude.ai**. Đăng
-   nhập tài khoản Claude (Pro/Max) rồi bấm **Authorize**; trang hiện một mã.
-3. Chép mã đó vào ô **Dán mã trang claude.ai đưa**, bấm **Lấy token**. Token được lưu mã hoá
-   (tên bí mật như bảng mục 1), dùng 1 năm; trang không bao giờ hiện token.
+1. Trang **Models** → thẻ **Claude Code** → cách **Đăng nhập tài khoản** → **Đăng nhập claude.ai**.
+   Thêm tài khoản thứ hai: **Thêm tài khoản**.
+2. Eve chạy `claude auth login --claudeai` trên máy chủ và hiện nút **Mở trang đăng nhập
+   claude.ai**. Đăng nhập tài khoản Claude (Pro/Max) rồi bấm **Authorize**; trang hiện một mã.
+   Chép mã vào ô **Dán mã trang claude.ai đưa**, bấm **Đăng nhập**. Eve hỏi lại
+   `claude auth status`, chạy thử một câu ngắn rồi mới lưu tài khoản; thẻ hiện email và gói.
+3. Bước 2 tự mở ngay: Eve chạy `claude setup-token`, claude.ai đã đăng nhập sẵn nên anh chỉ bấm
+   **Authorize**, chép mã, bấm **Lấy token**. Token lưu mã hoá, dùng 1 năm; trang không bao giờ
+   hiện token. Bấm **Để sau** thì bước 1 vẫn dùng được; dòng tài khoản báo "Chưa có token dự
+   phòng" và menu **⋯** có **Lấy token dự phòng**.
 
-Link dùng được 15 phút. Claude không nhận mã (mã sai hoặc đã hết hạn) thì phiên dừng: bấm
-**Kết nối Claude** để lấy link mới. Mỗi lúc chỉ một phiên đăng nhập: bấm Kết nối Claude ở chỗ
-khác thì phiên cũ dừng và hộp cũ báo "Phiên đăng nhập đã kết thúc". Như mẫu, rời trang khi
-link còn mở thì lệnh vẫn chờ tới lần Kết nối Claude sau hoặc tới khi Eve khởi động lại.
+Bước 1 không được (ví dụ máy chủ không lưu được phiên): bấm **Dùng token thay** để kết nối chỉ
+bằng token như trước. Menu **⋯** của tài khoản: **Đổi tài khoản claude.ai** (đăng nhập lại bước
+1; phiên cũ chỉ bị thay khi phiên mới đã lưu xong), **Lấy token mới** (thay token).
+
+Phiên claude.ai nằm ở `data/claude-sessions/<mã tài khoản>/` trong volume dữ liệu (quyền 700,
+chỉ tiến trình Eve đọc được), là tệp của chính Claude Code, **Eve không mã hoá** (anh chấp nhận
+ngày 03/12/2026). Bản sao lưu của Eve không chứa thư mục này. Xoá tài khoản hoặc **Ngắt kết nối**
+thẻ thì thư mục bị xoá. Khi Claude từ chối phiên, Eve chạy lại câu đó bằng token dự phòng và dùng
+token cho các lần sau tới khi anh đăng nhập lại; dòng tài khoản báo việc này.
+
+Link dùng được 15 phút. Claude không nhận mã (mã sai hoặc đã hết hạn) thì phiên dừng: bấm lại
+nút để lấy link mới. Mỗi bước chỉ một phiên đăng nhập một lúc: bấm ở chỗ khác thì phiên cũ dừng
+và hộp cũ báo "Phiên đăng nhập đã kết thúc".
 
 Nhắc hạn: từ 7 ngày trước khi token hết hạn, chuông của Brain mặc định báo mỗi ngày một lần cho
 từng tài khoản (ghi tên tài khoản và ngày hết hạn); bấm vào thông báo thì mở trang Models.
 
 Điều kiện: ảnh có Claude Code (`EVE_EXTRAS=claude-code` ở trên), máy chủ Linux (Docker), và máy
-chủ ra được Internet tới claude.ai. Lệnh chạy với thư mục cấu hình Claude tạm (xoá khi xong) và
-không nhận biến `EVE_*` hay khoá nào của Eve (rủi ro R95). Máy chủ chưa có Claude Code thì nút
+chủ ra được Internet tới claude.ai. `claude setup-token` chạy với thư mục cấu hình Claude tạm (xoá
+khi xong), `claude auth login` với thư mục riêng của tài khoản; cả hai không nhận biến `EVE_*` hay
+khoá nào của Eve (rủi ro R95, R96). Máy chủ chưa có Claude Code thì nút
 báo "chưa cài Claude Code"; khi đó dùng cách dưới.
 
-### Dán token làm ở máy khác (cứu hộ)
+### Nhập token key làm ở máy khác (cứu hộ)
 
 Trên máy có Claude Code, chạy `claude setup-token`, đăng nhập trên trình duyệt, rồi dán token in
 ra vào **Hoặc dán token làm ở máy khác** trên thẻ Claude Code, hoặc đặt bằng lệnh (dán vào lệnh,
