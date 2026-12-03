@@ -31,6 +31,9 @@
 - **Trang Models, "Cách kết nối"** (anh yêu cầu 03/12): các cách kết nối là **nút radio** nằm cùng hàng với chữ "CÁCH KẾT NỐI" (chữ này lớn hơn 0,5 px); "Dán token" đổi thành **"Nhập token key"**.
 - **Thẻ Claude Code:** bỏ dòng "Chỉ dùng cho cá nhân chủ máy…" (anh yêu cầu 03/12: cách kết nối này dành cho mọi người dùng Eve, mỗi người dùng gói Claude của chính mình).
 - **Icon app (cài Eve lên máy):** hai icon chính 192 px và 512 px có **nền trong suốt** (trước là nền sáng #F5F9FF); icon "maskable" cho Android và icon iPhone vẫn giữ nền vì hệ điều hành tự cắt hình. Windows chỉ đổi icon lối tắt khi gỡ app rồi cài lại.
+- **Thanh bên:** rê chuột lên ảnh và tên ở chân thanh bên không còn hiện ô gợi ý (bỏ hẳn chữ "Chủ sở hữu"); anh yêu cầu 03/12.
+- **Kết nối MCP:** "Dán token" đổi thành **"Nhập token key"** cho đồng bộ với trang Models.
+- **Claude Code chưa có token dự phòng:** ngoài dòng cảnh báo trên thẻ, Eve gửi **một thông báo chuông** 15 phút sau khi đăng nhập claude.ai mà vẫn chưa có token dự phòng, như bản mẫu (bảng giữ/bỏ E2, anh chọn 03/12). Mỗi tài khoản chỉ báo một lần; lượt kiểm tra nhắc token chạy 5 phút một lần (trước 1 giờ).
 - **Ô nhập tin nhắn (Trò chuyện cùng Eve)** theo bản mẫu: nút "+", ô nhập và nút Gửi tròn nền màu chủ đề nằm cùng một hàng trong khung bo tròn; Model, Effort và vòng ngữ cảnh ở hàng dưới, căn phải. Khi ô trống, nút Gửi mờ đi thay vì chuyển xám.
 - **Bảng chọn bộ não, chân bảng** (anh yêu cầu 03/12): bốn nút **Tạo bộ não**, **Tải lên bộ não (.zip)**, **Mở thư mục ngoài**, **Quản lý** xếp thành khối 2 x 2 bằng nhau, thấp hơn khoảng 10% (38 px); rê chuột thì icon đổi sang màu chủ đề. Khung nhập của nút đang mở hiện ngay dưới khối. "Mở thư mục ngoài" báo "Chưa bật" là đúng khi máy chủ chưa đặt `EVE_BRAIN_OPEN_ROOTS` (sổ tay vận hành mục 4.4).
 - **Bảng chọn bộ não, chế độ Sắp xếp:** mũi tên lên/xuống màu xanh lá đậm khi bấm được (mũi tên không bấm được vẫn mờ).

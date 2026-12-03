@@ -794,7 +794,7 @@
     "needsTotp": "cần mật khẩu hoặc PIN",
     "auth": {
       "none": "Không cần đăng nhập",
-      "token": "Dán token",
+      "token": "Nhập token key",
       "oauth": "Đăng nhập OAuth"
     },
     "categories": {
@@ -890,7 +890,7 @@
     "disconnectAsk": "Ngắt kết nối \"{{name}}\"? Eve ngừng dùng công cụ của máy chủ này cho đến khi anh bấm Kết nối lại. Đăng nhập OAuth (nếu có) bị xoá; token và cấu hình vẫn giữ.",
     "totpConnect": "Máy chủ này dùng mức Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ. Bật lại cần mật khẩu hoặc mã PIN.",
     "rekeyTitle": "Đăng nhập lại {{name}}",
-    "rekeyHelp": "Dán token mới. Ô để trống giữ nguyên giá trị cũ.",
+    "rekeyHelp": "Nhập token key mới. Ô để trống giữ nguyên giá trị cũ.",
     "rekeyEmpty": "Anh nhập ít nhất một giá trị mới.",
     "changedMeanwhile": "Máy chủ vừa được sửa trong lúc kết nối. Anh xem lại rồi bấm Kết nối lại."
   },

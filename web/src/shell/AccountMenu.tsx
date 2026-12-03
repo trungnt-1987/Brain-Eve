@@ -21,18 +21,15 @@ interface Props {
   updateDot?: boolean;
 }
 
-/** Avatar letter and name of the signed-in account: information, not a choice. The role is in
- * the tooltip and in the spoken text. */
+/** Avatar and name of the signed-in account: information, not a choice. No tooltip and no role
+ * (owner 03/12: "Chủ sở hữu" is not shown anywhere). */
 export function SignedInAs({ session }: { session: SessionInfo }) {
-  const { t } = useTranslation();
-  const role = t(session.role === 'owner' ? 'shell.role.owner' : 'shell.role.other');
   const name = shownName(session);
   return (
-    <div className="am-me" title={`${name} · ${role}`}>
+    <div className="am-me">
       <UserAvatar session={session} className="am-avatar" />
       <span className="am-who">
         <span className="am-name">{name}</span>
-        <span className="visually-hidden"> · {role}</span>
       </span>
     </div>
   );
