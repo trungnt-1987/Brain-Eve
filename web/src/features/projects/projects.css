@@ -240,7 +240,13 @@
   .proj-chat-list { min-height: 0; overflow: auto; }
   .proj-messages { flex: 1; min-height: 0; max-height: none; overflow: auto; }
   .proj-side { position: static; max-height: none; min-height: 0; }
+  /* Hướng dẫn fills the tab, so its count and "Lưu hướng dẫn" sit level with the chat box and
+     "Gửi" next to it (owner, M12 03/12). */
+  .proj-tabpanel { display: flex; flex-direction: column; }
+  .proj-instr-pane { flex: 1; min-height: 0; grid-template-rows: auto minmax(220px, 1fr) auto; padding-bottom: 0; }
+  .proj-instr-pane .proj-instructions { height: 100%; resize: none; }
 }
+.proj-instr-foot button { min-height: 44px; }
 
 @media (max-width: 1100px) {
   .proj-body { grid-template-columns: 1fr; }

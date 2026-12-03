@@ -79,7 +79,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
   const changed = saved !== null && body !== saved.body;
 
   return (
-    <form className="proj-pane" onSubmit={(e) => void save(e)}>
+    <form className="proj-pane proj-instr-pane" onSubmit={(e) => void save(e)}>
       <p className="muted">{t('projects.instructions.help')}</p>
       <label className="visually-hidden" htmlFor="proj-instructions">
         {t('projects.tabs.instructions')}
@@ -96,7 +96,7 @@ export function InstructionsPanel({ project }: { project: Project }) {
           setStatus(null);
         }}
       />
-      <div className="proj-row">
+      <div className="proj-row proj-instr-foot">
         <span className="muted">
           {t('projects.instructions.chars', { count: body.length, max: MAX_INSTRUCTION_CHARS })}
         </span>
