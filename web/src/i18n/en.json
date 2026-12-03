@@ -686,7 +686,7 @@
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
-    "channels": "Talk with Eve on Telegram, Zalo, Messenger",
+    "channels": "Talk with Eve on Telegram, Zalo, Messenger, WhatsApp",
     "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve"

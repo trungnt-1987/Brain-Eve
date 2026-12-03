@@ -79,6 +79,8 @@
 .md-exp { font-size: 0.8rem; color: var(--muted); }
 .md-exp-soon { color: var(--warn); font-weight: 600; }
 .md-exp-expired { color: var(--err); font-weight: 600; }
+/* Claude Code signed in to claude.ai (M12 D2-17): the account's email and plan. */
+.md-session { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
 .md-menu, .md-row-actions, .md-card-actions, .md-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .md-form-actions { justify-content: flex-end; }
 .md-card-menu, .md-card-confirm { flex-basis: 100%; }
@@ -150,6 +152,10 @@
 
 /* "Kết nối Claude" (part (c)): the link, then the code claude.ai shows. */
 .md-signin { display: grid; gap: 8px; min-width: 0; }
+/* "Kết nối Claude" in two steps (M12 D2-17). */
+.md-steps { display: grid; gap: 8px; min-width: 0; }
+.md-step-done { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ok); font-weight: 600; overflow-wrap: anywhere; }
+.md-step-done svg { width: 18px; height: 18px; flex: none; }
 .md-signin-steps { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
 .md-signin-steps ol { display: grid; gap: 10px; margin: 0; padding-left: 20px; }
 .md-signin-steps li { min-width: 0; padding-left: 2px; }

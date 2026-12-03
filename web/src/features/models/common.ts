@@ -58,7 +58,7 @@ export function accountStates(card: ModelsCard, now = Date.now()): Record<string
   let used = false;
   for (const account of card.accounts) {
     if (!account.enabled) out[account.id] = 'off';
-    else if (!account.has_key && !card.key_optional) out[account.id] = 'noKey';
+    else if (!account.has_key && !account.session && !card.key_optional) out[account.id] = 'noKey';
     else if (resting(account, now)) out[account.id] = 'resting';
     else {
       out[account.id] = used ? 'ready' : 'using';
@@ -102,6 +102,7 @@ export function inOneYear(now = new Date()): string {
 /** Name of an account for its buttons: its label, or "Key ••••1234". */
 export function accountName(account: ModelsAccount, t: TFunction, plan: boolean): string {
   if (account.label) return account.label;
+  if (account.session && account.email) return account.email;
   const base = plan ? t('models.account.tokenLabel') : t('models.account.keyLabel');
   return account.hint ? `${base} ••••${account.hint}` : base;
 }

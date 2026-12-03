@@ -5,20 +5,40 @@
 // it prints, and the owner pastes back the code the sign-in page shows. The token goes straight
 // into the encrypted store on the server and is never shown here. "Lấy token mới" on an account
 // does the same and replaces that account's token. Written for Eve, no code copied.
+// M12 D2-17: with ``step="login"`` the same box runs step 1, the full claude.ai sign-in
+// (`claude auth login`): the session is saved on the server and the account comes back to the
+// caller (``onSaved``), which then runs step 2 (the backup token) for it.
 import { ExternalLink, KeyRound, Plug } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { formatDate } from '../../ui/datetime';
-import { type ModelsAccount, type ModelsCard, sendSigninCode, signinState, startSignin, stopSignin } from './api';
+import {
+  loginState,
+  type ModelsAccount,
+  type ModelsCard,
+  sendLoginCode,
+  sendSigninCode,
+  signinState,
+  startLogin,
+  startSignin,
+  stopLogin,
+  stopSignin,
+} from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
 
 /** The server ends a sign-in after 15 minutes; the box looks every 10 seconds meanwhile. */
 const LOOK_MS = 10_000;
 /** Reasons after which the server has stopped the command: a new link is the retry. */
-const OVER = new Set(['refused', 'timeout', 'ended', 'no_session', 'no_link']);
+const OVER = new Set(['refused', 'timeout', 'ended', 'no_session', 'no_link', 'not_saved']);
+
+/** The calls of each step: step 1 the claude.ai session, step 2 (and "token only") the token. */
+const CALLS = {
+  token: { start: startSignin, code: sendSigninCode, look: signinState, stop: stopSignin },
+  login: { start: startLogin, code: sendLoginCode, look: loginState, stop: stopLogin },
+};
 
 interface Props {
   card: ModelsCard;
@@ -31,10 +51,28 @@ interface Props {
   autoStart?: boolean;
   onDone: () => void;
   onCancel?: () => void;
+  /** ``login``: step 1, the claude.ai session; ``token`` (default): the long-lived token. */
+  step?: 'login' | 'token';
+  /** Step 1: the saved account goes here instead of reloading the page (step 2 follows). */
+  onSaved?: (account: ModelsAccount) => void;
+  /** Called when the sign-in fails, so the caller can offer another way. */
+  onFailed?: () => void;
 }
 
-export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart = false, onDone, onCancel }: Props) {
+export function ClaudeSignIn({
+  card,
+  run,
+  account,
+  askLabel = false,
+  autoStart = false,
+  onDone,
+  onCancel,
+  step = 'token',
+  onSaved,
+  onFailed,
+}: Props) {
   const { t } = useTranslation();
+  const calls = CALLS[step];
   const [link, setLink] = useState('');
   // The id of this box's sign-in: every look, code and cancel names it, so another tab or
   // account row never acts on it (security review of part (c)).
@@ -49,16 +87,17 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
     setBusy(true);
     setError('');
     try {
-      const now = await startSignin(card.id, account ? { account: account.id } : { label: label.trim() });
+      const now = await calls.start(card.id, account ? { account: account.id } : { label: label.trim() });
       setSession(now.run);
       setLink(now.link);
       setCode('');
     } catch (err) {
       setError(modelsError(err, t));
+      onFailed?.();
     } finally {
       setBusy(false);
     }
-  }, [account, card.id, label, t]);
+  }, [account, calls, card.id, label, onFailed, t]);
 
   useEffect(() => {
     if (!autoStart || started.current) return;
@@ -71,7 +110,8 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
   useEffect(() => {
     if (!link || !session) return undefined;
     const timer = window.setInterval(() => {
-      void signinState(card.id, session)
+      void calls
+        .look(card.id, session)
         .then((now) => {
           if (now.state !== 'waiting') {
             setLink('');
@@ -82,7 +122,7 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
         .catch(() => undefined);
     }, LOOK_MS);
     return () => window.clearInterval(timer);
-  }, [card.id, link, session, t]);
+  }, [calls, card.id, link, session, t]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -90,10 +130,14 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
     setBusy(true);
     setError('');
     try {
-      const saved = await sendSigninCode(card.id, code, session);
+      const saved = await calls.code(card.id, code, session);
       setLink('');
       setSession('');
       setCode('');
+      if (onSaved) {
+        onSaved(saved);
+        return;
+      }
       const day = saved.expires_at ? formatDate(saved.expires_at) : '';
       // The page reloads and says it in the shared line under the tabs.
       await run(async () => saved, t('models.signin.done', { name: card.label, date: day }));
@@ -103,6 +147,7 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
       if (err instanceof ApiError && OVER.has(String(err.details.reason))) {
         setLink('');
         setSession('');
+        onFailed?.();
       }
     } finally {
       setBusy(false);
@@ -110,7 +155,7 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
   }
 
   function cancel() {
-    if (session) void stopSignin(card.id, session).catch(() => undefined);
+    if (session) void calls.stop(card.id, session).catch(() => undefined);
     setSession('');
     setLink('');
     setCode('');
@@ -130,7 +175,17 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
         <div className="md-row-actions">
           <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>
             <Plug aria-hidden="true" />
-            {busy ? t('models.signin.starting') : account ? t('models.signin.renew') : t('models.claudeCode.connect')}
+            {busy
+              ? t('models.signin.starting')
+              : step === 'login'
+                ? account
+                  ? t('models.login.change')
+                  : t('models.login.start')
+                : account
+                  ? account.has_key
+                    ? t('models.signin.renew')
+                    : t('models.login.getBackup')
+                  : t('models.claudeCode.connect')}
           </button>
           {onCancel && (
             <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
@@ -168,13 +223,13 @@ export function ClaudeSignIn({ card, run, account, askLabel = false, autoStart =
           <div className="md-row-actions">
             <button type="submit" className="btn-primary" disabled={busy || !code.trim()}>
               <KeyRound aria-hidden="true" />
-              {busy ? t('models.signin.saving') : t('models.signin.save')}
+              {busy ? t('models.signin.saving') : step === 'login' ? t('models.login.save') : t('models.signin.save')}
             </button>
             <button type="button" className="btn-soft" disabled={busy} onClick={cancel}>
               {t('models.cancel')}
             </button>
           </div>
-          <p className="muted small">{t('models.signin.expiry')}</p>
+          <p className="muted small">{step === 'login' ? t('models.login.expiry') : t('models.signin.expiry')}</p>
         </form>
       )}
       {error && (

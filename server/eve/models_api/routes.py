@@ -16,6 +16,9 @@
 * ``POST /api/models/{card}/signin`` ``{account?, label?}``, ``POST .../signin/code`` ``{code}``,
   ``GET`` and ``DELETE .../signin``: "Kết nối Claude" (part (c)): Eve runs ``claude setup-token``,
   the page shows its claude.ai link and sends back the code; the token is saved, never shown.
+* ``POST /api/models/{card}/login`` ``{account?, label?}``, ``POST .../login/code`` ``{code, run}``,
+  ``GET`` and ``DELETE .../login``: "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai
+  sign-in (``claude auth login --claudeai``); the session stays in the account's folder.
 * ``PUT``/``DELETE /api/models/{card}/endpoint``: address of Ollama or a gateway.
 * ``GET /api/models/ollama/recommendation`` and ``/ollama/models``.
 
@@ -61,6 +64,12 @@ class AccountOut(BaseModel):
     expires_at: date | None
     resting_until: datetime | None
     resting_kind: str | None
+    #: Claude Code: signed in to claude.ai with a full session (its email and plan), and
+    #: whether Claude refused that session (runs then use the backup token).
+    session: bool = False
+    email: str = ""
+    plan: str = ""
+    session_lost: bool = False
 
     @classmethod
     def of(cls, view: AccountView) -> AccountOut:
@@ -469,6 +478,53 @@ def signin_stop(
     _models(state).signin_stop(card, run)
 
 
+@router.post("/api/models/{card}/login")
+async def login_start(card: CardId, body: SignInIn, state: StateDep, info: SessionDep) -> SignInOut:
+    """Start "Kết nối Claude" step 1: the claude.ai link of ``claude auth login --claudeai``.
+    With ``account`` the new session replaces that account's ("Đổi tài khoản claude.ai")."""
+    run, link = await _models(state).login_start(
+        card, account=body.account, label=body.label, actor=info.username
+    )
+    return SignInOut(state="waiting", link=link, account=body.account, run=run)
+
+
+@router.post("/api/models/{card}/login/code", status_code=201)
+async def login_code(card: CardId, body: CodeIn, state: StateDep, info: SessionDep) -> AccountOut:
+    """The code claude.ai showed: the session is saved and tested; the account comes back."""
+    view = await _models(state).login_code(card, body.code, body.run, actor=info.username)
+    return AccountOut.of(view)
+
+
+@router.get("/api/models/{card}/login")
+def login_state(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> SignInOut:
+    """Whether the claude.ai sign-in (``run``: that one) is waiting for its code."""
+    service = _models(state)
+    now = service.login_state(card, run)
+    return SignInOut(
+        state=now.state,
+        link=now.link,
+        account=now.account,
+        available=service.login.available(),
+        run=now.run if run else "",
+    )
+
+
+@router.delete("/api/models/{card}/login", status_code=204)
+def login_stop(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> None:
+    """Cancel the claude.ai sign-in (``run``: only that one); its folder is removed."""
+    _models(state).login_stop(card, run)
+
+
 def _oauth(card: str) -> bool:
     spec = catalog.card(card)
     return bool(spec and spec.oauth)
@@ -500,6 +556,7 @@ async def retest_card(card: CardId, state: StateDep, info: SessionDep) -> TestOu
         endpoint=service.endpoint(card),
         actor=info.username,
         account=account,
+        session_dir=await asyncio.to_thread(service.session_dir, card, account),
     )
     service.rest.wake(card, account)
     return TestOut(ok=True, models=len(listed))

@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
-import { ClaudeSignIn } from './ClaudeSignIn';
+import { ClaudeConnect } from './ClaudeConnect';
 import { ProviderLogo } from './ProviderLogo';
 
 interface Props {
@@ -141,12 +141,7 @@ function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardA
       <p className="muted small">{t(`models.connect.wayHelp.${way}`)}</p>
       {way === 'address' && <EndpointForm card={card} run={run} busy={busy} onDone={onDone} />}
       {way === 'login' && card.oauth && <ChatGPTSignIn card={card} run={run} onDone={onDone} />}
-      {way === 'login' && !card.oauth && (
-        <>
-          <p className="muted small">{t('models.signin.help')}</p>
-          <ClaudeSignIn card={card} run={run} onDone={onDone} />
-        </>
-      )}
+      {way === 'login' && !card.oauth && <ClaudeConnect card={card} run={run} onDone={onDone} />}
       {(way === 'key' || way === 'token') && (
         <KeyForm
           card={card}
