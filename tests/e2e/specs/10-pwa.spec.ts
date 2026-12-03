@@ -23,12 +23,26 @@ test('install: the manifest names Eve One, its icons load and the build id is pu
     '512x512 maskable',
   ]);
   for (const icon of body.icons) {
+    // One folder a sign-in proxy can let through (M12, Cloudflare Access).
+    expect(icon.src).toMatch(/^\/app-icons\//);
     const file = await request.get(icon.src);
     expect(file.headers()['content-type']).toBe('image/png');
   }
 
   await page.goto('/');
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+  // Fetched with the sign-in cookie, so a proxy such as Cloudflare Access does not answer it.
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('crossorigin', 'use-credentials');
+  // Large icons for shortcuts made without the manifest; every one of them loads.
+  const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href') ?? ''),
+  );
+  expect(icons).toEqual(expect.arrayContaining(['/app-icons/android-chrome-192x192.png', '/app-icons/icon-512.png']));
+  for (const href of icons) {
+    const file = await request.get(href);
+    expect(file.ok()).toBe(true);
+    expect(file.headers()['content-type']).toMatch(/^image\//);
+  }
   const running = await page.locator('meta[name="eve-build"]').getAttribute('content');
   expect(running).toMatch(/^[0-9a-f]{16}$/);
   const published = (await (await request.get('/version.json')).json()) as { build: string };

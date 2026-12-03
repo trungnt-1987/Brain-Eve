@@ -19,6 +19,10 @@
 - **Sao lưu:** ô "Lần chạy tới" đổi màu và nói rõ khi lần chạy theo lịch bị lỡ (thường do `eve-backup.timer` chưa cài); thêm dòng cho biết đang có bao nhiêu bản và Eve tự xoá bản cũ hơn bản thứ `EVE_BACKUP_KEEP` sau mỗi lần sao lưu. **`EVE_BACKUP_KEEP` mặc định 10** (trước là 14); máy đã ghi 14 trong `.env` thì sửa tay.
 - **Bớt mã TOTP (anh chọn 03/12).** Chỉ cần **mật khẩu hoặc mã PIN** thay cho mã TOTP khi: lưu/thay/xoá khoá bí mật ở trang Kết nối, bật công cụ ở mức Toàn quyền, thêm/sửa máy chủ MCP stdio hoặc làm máy chủ MCP rộng quyền hơn (kể cả thêm từ danh mục và kết nối lại). Nhập sai được tính vào số lần sai của tài khoản. Mã lỗi mới `secret_required`, `wrong_secret` (thay `totp_required`, `wrong_totp` ở các API này). **Không cần mã nữa:** bật plugin (vẫn phải tích ô xác nhận), xoá vĩnh viễn bộ não trong thùng rác, tải về bản sao lưu (vẫn có link một lần 60 giây và giới hạn số lần), mở khoá màn hình bằng mật khẩu (chỉ mật khẩu), tắt mã PIN. Vẫn cần TOTP: đăng nhập, đổi mật khẩu, đặt/đổi PIN, đăng xuất thiết bị khác, xuất bộ não đầy đủ, chuyển bộ não hoặc dự án vào thùng rác, quay lại bản trước.
 
+### Sửa lỗi (M12, 03/12)
+
+- **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền). Icon chuyển vào một thư mục `/app-icons/` để mở riêng bằng một application **Bypass** trên Access (`docs/deploy/cloudflare-tunnel.md` mục 5 bước 4). Thêm icon cỡ 192 và 512 trong thẻ icon của trang, dùng khi trình duyệt không đọc được manifest (ví dụ VM chạy http). App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
+
 ### Tính năng
 
 - **MCP: thêm Composio và Meta Ads vào danh mục.** Composio (cổng hơn 500 app, khoá `ck_...` trong header `x-consumer-api-key`) và Meta Ads (máy chủ MCP chính thức của Meta, access token). Cả hai mặc định Toàn quyền, không tin nhãn của máy chủ: Eve hỏi anh trước mỗi lần gọi; thêm cần mật khẩu hoặc mã PIN.

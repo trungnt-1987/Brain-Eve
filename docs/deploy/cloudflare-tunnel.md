@@ -126,9 +126,15 @@ Webhook phải mở cho nền tảng gọi, nhưng giao diện web chỉ anh dù
    = email của anh.
 3. Tạo application thứ hai cho cùng domain, path `webhooks/`, policy **Bypass**, Include:
    **Everyone**.
+4. Tạo application thứ ba cho cùng domain, path `app-icons/`, policy **Bypass**, Include:
+   **Everyone**. Thư mục này chỉ chứa ảnh logo của Eve (không có dữ liệu). Điện thoại và Chrome
+   tải icon khi "Cài Eve lên máy" mà không kèm cookie đăng nhập của Access; thiếu bước này thì
+   icon ứng dụng có thể là một chữ cái thay cho logo. Manifest đã tự gửi kèm cookie
+   (`crossorigin="use-credentials"`, M12) nên không cần mở.
 
 Kiểm tra: mở `https://eve.example.com` trong cửa sổ ẩn danh phải thấy trang đăng nhập của
-Cloudflare; `curl -X POST https://eve.example.com/webhooks/ch/telegram/x` phải trả `401` của Eve
+Cloudflare; `curl -sI https://eve.example.com/app-icons/icon-512.png` phải trả `200` và
+`Content-Type: image/png`; `curl -X POST https://eve.example.com/webhooks/ch/telegram/x` phải trả `401` của Eve
 (không phải trang Cloudflare).
 
 ## 6. Rollback
