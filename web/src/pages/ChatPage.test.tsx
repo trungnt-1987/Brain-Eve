@@ -205,7 +205,7 @@ describe('ChatPage', () => {
   it('asks before a full tool runs and shows tool results', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Quyền công cụ'), 'full');
+    await user.selectOptions(await screen.findByLabelText('Quyền công cụ'), 'full');
     await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Dọn thư mục{Enter}');
     expect(ws.sent[1]).toMatchObject({ type: 'send', tool_mode: 'full' });
     act(() => {
