@@ -149,7 +149,7 @@ describe('AppShell', () => {
     expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Eve Brain' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
-    expect(document.title).toBe('Tổng quan · Eve');
+    expect(document.title).toBe('Tổng quan · Eve Brain');
     const bell = await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' });
     expect(within(bell).getByText('1')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).queryByRole('link', { name: /Thông báo/ })).toBeNull();
