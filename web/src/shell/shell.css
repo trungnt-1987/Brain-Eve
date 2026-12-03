@@ -568,13 +568,17 @@
 .bp-form input:not([type='radio']):not([type='checkbox']) { width: 100%; }
 .bp-status { margin: 0; padding: 0 6px; font-size: 0.85rem; }
 .bp-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.bp-foot-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem; cursor: pointer; }
-.bp-foot-btn svg { width: 17px; height: 17px; }
+/* D2-12 (owner 03/12): four equal buttons, two per row; height 42px -> 38px (about 10% less). */
+.bp-foot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
+.bp-foot-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 38px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.84rem; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+.bp-foot-btn svg { flex: none; width: 16px; height: 16px; color: var(--muted); transition: color 0.12s; }
 .bp-foot-btn:hover:not(:disabled), .bp-foot-btn[aria-expanded='true'] { background: var(--surface-2); border-color: var(--brand); }
+.bp-foot-btn:hover:not(:disabled) svg, .bp-foot-btn[aria-expanded='true'] svg, .bp-foot-btn:focus-visible svg { color: var(--brand); }
+.bp-foot-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .bp-foot-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.bp-manage { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; color: var(--muted); font-size: 0.82rem; text-decoration: none; }
-.bp-manage svg { width: 14px; height: 14px; }
-.bp-manage:hover { color: var(--brand); }
+/* D2-13 (owner 03/12): the reorder arrows are dark green while they can be used. */
+.bp-move .bp-act:not(:disabled) { color: var(--ok); }
+.bp-move .bp-act:hover:not(:disabled) { color: var(--ok); background: var(--surface); }
 @media (max-width: 720px) {
   .brain-pop.bp { position: fixed; left: 12px; right: 12px; top: 56px; width: auto; }
 }

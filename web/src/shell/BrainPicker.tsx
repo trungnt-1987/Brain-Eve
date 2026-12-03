@@ -9,7 +9,8 @@
 // - each row: a letter tile in the Brain's colour, the name, "N Node · M Link" on one line, and,
 //   on the open row or while pointed at, Tải về (.zip), Đổi tên, the default star and Xoá, done
 //   right under the row (export and delete reuse the Brains screen's forms, TOTP included);
-// - the foot: "Tạo bộ não", "Tải lên bộ não (.zip)" and "Mở thư mục ngoài".
+// - the foot: "Tạo bộ não", "Tải lên bộ não (.zip)", "Mở thư mục ngoài" and "Quản lý", two
+//   equal buttons per row (D2-12, owner 03/12); the chosen form opens under the four.
 // Counts come from each Brain's graph, asked one Brain at a time when the panel opens and kept
 // for a minute.
 import {
@@ -487,10 +488,24 @@ export function BrainPicker() {
           )}
           {!reorder && (
             <div className="bp-foot">
-              <button type="button" className="bp-foot-btn" aria-expanded={foot === 'create'} disabled={full} onClick={() => toggleFoot('create')}>
-                <Plus aria-hidden="true" />
-                {t('brain.picker.create')}
-              </button>
+              <div className="bp-foot-grid">
+                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'create'} disabled={full} onClick={() => toggleFoot('create')}>
+                  <Plus aria-hidden="true" />
+                  <span>{t('brain.picker.create')}</span>
+                </button>
+                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'import'} disabled={full} onClick={() => toggleFoot('import')}>
+                  <Upload aria-hidden="true" />
+                  <span>{t('brain.picker.upload')}</span>
+                </button>
+                <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
+                  <FolderOpen aria-hidden="true" />
+                  <span>{t('brain.picker.folder')}</span>
+                </button>
+                <Link to="/settings/brains" className="bp-foot-btn bp-manage" onClick={close}>
+                  <Settings2 aria-hidden="true" />
+                  <span>{t('brain.picker.manage')}</span>
+                </Link>
+              </div>
               {foot === 'create' && (
                 <form className="bp-form" onSubmit={(e) => void create(e)} noValidate>
                   <label>
@@ -507,19 +522,11 @@ export function BrainPicker() {
                   </div>
                 </form>
               )}
-              <button type="button" className="bp-foot-btn" aria-expanded={foot === 'import'} disabled={full} onClick={() => toggleFoot('import')}>
-                <Upload aria-hidden="true" />
-                {t('brain.picker.upload')}
-              </button>
               {foot === 'import' && (
                 <div className="bp-form">
                   <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
                 </div>
               )}
-              <button type="button" className="bp-foot-btn" aria-expanded={foot === 'folder'} disabled={full} onClick={() => toggleFoot('folder')}>
-                <FolderOpen aria-hidden="true" />
-                {t('brain.picker.folder')}
-              </button>
               {foot === 'folder' && (
                 <div className="bp-form">
                   <OpenFolder
@@ -534,10 +541,6 @@ export function BrainPicker() {
                 </div>
               )}
               {full && <p className="brain-note">{t('brain.picker.limit', { max: maxBrains })}</p>}
-              <Link to="/settings/brains" className="bp-manage" onClick={close}>
-                <Settings2 aria-hidden="true" />
-                {t('brain.picker.manage')}
-              </Link>
             </div>
           )}
           {reorder && (
