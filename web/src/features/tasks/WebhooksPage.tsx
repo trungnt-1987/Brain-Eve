@@ -77,7 +77,7 @@ export function WebhooksPage() {
           value={scheme}
           onChange={(e) => setScheme(e.target.value as Webhook['scheme'])}
         >
-          <option value="eve">Eve One (HMAC + timestamp)</option>
+          <option value="eve">Eve (HMAC + timestamp)</option>
           <option value="github">GitHub</option>
         </select>
         <select

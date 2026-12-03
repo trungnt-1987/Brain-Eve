@@ -1110,9 +1110,17 @@ export function ChatPage() {
               </button>
             </p>
           )}
-          {/* One compact box as in ma_nguon-mau (owner, M12 02/12): the text grows from one line,
-              and the "+" menu, Model, Effort and Send share the row under it. */}
+          {/* As in ma_nguon-mau (owner, M12 03/12): "+", the text and Send on one row inside the
+              rounded box; Model, Effort and the context ring on a row under it, on the right. */}
           <div className="cx-composer-box">
+            <ComposerPlus
+              started={Boolean(activeId)}
+              disabled={busy}
+              onAttachNote={(note) => {
+                setAttached({ kind: 'note', path: note.path, title: note.title });
+                composer.current?.focus();
+              }}
+            />
             <label className="visually-hidden" htmlFor="chat-input">
               {t('chat.input')}
             </label>
@@ -1126,53 +1134,45 @@ export function ChatPage() {
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onKey}
             />
-            <div className="cx-composer-bar">
-              <ComposerPlus
-                started={Boolean(activeId)}
-                disabled={busy}
-                onAttachNote={(note) => {
-                  setAttached({ kind: 'note', path: note.path, title: note.title });
-                  composer.current?.focus();
-                }}
-              />
-              <ComposerTools
-                providers={providers}
-                defaultProvider={defaultProvider}
-                provider={pick.provider}
-                model={pick.model}
-                onPick={(id, chosen) => {
-                  setProvider(id);
-                  setModel(chosen);
-                }}
-                effort={effort}
-                baseEffort={projectEffort}
-                onEffort={setEffort}
-                used={contextTokens(messages)}
-                disabled={busy}
-                locale={locale}
-              />
-              {pending ? (
-                <button
-                  type="button"
-                  className="cx-send cx-send-stop"
-                  onClick={() => socket.current?.cancel()}
-                  aria-label={t('chat.stop')}
-                  title={t('chat.stop')}
-                >
-                  <Square aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="cx-send"
-                  disabled={!draft.trim() || connection !== 'open'}
-                  aria-label={t('chat.send')}
-                  title={`${t('chat.send')} (Enter)`}
-                >
-                  <Send aria-hidden="true" />
-                </button>
-              )}
-            </div>
+            {pending ? (
+              <button
+                type="button"
+                className="cx-send cx-send-stop"
+                onClick={() => socket.current?.cancel()}
+                aria-label={t('chat.stop')}
+                title={t('chat.stop')}
+              >
+                <Square aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="cx-send"
+                disabled={!draft.trim() || connection !== 'open'}
+                aria-label={t('chat.send')}
+                title={`${t('chat.send')} (Enter)`}
+              >
+                <Send aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="cx-composer-bar">
+            <ComposerTools
+              providers={providers}
+              defaultProvider={defaultProvider}
+              provider={pick.provider}
+              model={pick.model}
+              onPick={(id, chosen) => {
+                setProvider(id);
+                setModel(chosen);
+              }}
+              effort={effort}
+              baseEffort={projectEffort}
+              onEffort={setEffort}
+              used={contextTokens(messages)}
+              disabled={busy}
+              locale={locale}
+            />
           </div>
         </form>
       </section>

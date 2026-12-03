@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Kết nối MCP" screen (EVE-104, round 6: C1-C3). The owner's connected MCP servers, a small
 // catalog of official servers to add in one step, and a form to add or edit any other server.
+// Since M12 (owner 03/12) the two lists are two tabs: "Đang kết nối" and "Thư viện MCP".
 // Secrets are write-only: the screen shows which keys are set, never their values (C2). Adding or
 // editing a stdio server, or widening a server's levels, needs a fresh TOTP code (C3); the server
 // enforces it with 400 totp_required and the prompt opens either way.
@@ -68,9 +69,23 @@ function errorText(err: unknown, t: TFunction): string {
   return err.message;
 }
 
-export function ConnectionsPage() {
+interface PageProps {
+  /** Which list the tab shows: the servers added, or the library of official servers. */
+  view?: 'mine' | 'library';
+  /** Told every time the list of servers is read, for the tab's count and red dot. */
+  onServers?: (servers: ServerInfo[]) => void;
+}
+
+export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const { t } = useTranslation();
-  const [servers, setServers] = useState<ServerInfo[] | null>(null);
+  const [servers, setServersState] = useState<ServerInfo[] | null>(null);
+  const setServers = useCallback(
+    (rows: ServerInfo[]) => {
+      setServersState(rows);
+      onServers?.(rows);
+    },
+    [onServers],
+  );
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +94,7 @@ export function ConnectionsPage() {
 
   const load = useCallback(async () => {
     setServers(await listServers());
-  }, []);
+  }, [setServers]);
 
   useEffect(() => {
     let active = true;
@@ -95,7 +110,7 @@ export function ConnectionsPage() {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setServers]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -150,10 +165,8 @@ export function ConnectionsPage() {
         />
       )}
 
-      <section aria-labelledby="conn-mine">
-        <h2 id="conn-mine" className="conn-title">
-          {t('connections.mine')} {servers && <span className="seg-count">{servers.length}</span>}
-        </h2>
+      {view === 'mine' && (
+      <section aria-label={t('connections.mine')}>
         {servers && servers.length === 0 && <p className="muted">{t('connections.none')}</p>}
         <ul className="conn-grid">
           {(servers ?? []).map((server) => (
@@ -171,11 +184,10 @@ export function ConnectionsPage() {
           ))}
         </ul>
       </section>
+      )}
 
-      <section aria-labelledby="conn-catalog">
-        <h2 id="conn-catalog" className="conn-title">
-          {t('connections.catalogTitle')}
-        </h2>
+      {view === 'library' && (
+      <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
         <ul className="conn-grid">
           {catalog.map((entry) => (
@@ -194,6 +206,7 @@ export function ConnectionsPage() {
           ))}
         </ul>
       </section>
+      )}
     </section>
   );
 }

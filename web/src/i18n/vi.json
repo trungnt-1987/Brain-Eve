@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Eve One",
+    "name": "Eve",
     "tagline": "Trợ lý AI và bộ não thứ hai của anh"
   },
   "login": {
@@ -35,7 +35,7 @@
     "cancel": "Huỷ"
   },
   "chat": {
-    "title": "Làm việc cùng Eve",
+    "title": "Trò chuyện cùng Eve",
     "new": "Cuộc trò chuyện mới",
     "search": "Tìm trong lịch sử",
     "results": "Kết quả tìm kiếm",
@@ -44,7 +44,7 @@
     "untitled": "(chưa đặt tên)",
     "provider": "Model",
     "notConfigured": "chưa cấu hình",
-    "empty": "Hãy gửi câu hỏi đầu tiên cho Eve One.",
+    "empty": "Hãy gửi câu hỏi đầu tiên cho Eve.",
     "input": "Nhắn cho Eve (Enter để gửi, Shift+Enter xuống dòng)",
     "send": "Gửi",
     "stop": "Dừng",
@@ -63,7 +63,7 @@
       "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
       "provider_error": "Model báo lỗi. Thử lại hoặc chọn Model khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
-      "busy": "Eve One đang trả lời. Bấm Dừng trước khi gửi tiếp.",
+      "busy": "Eve đang trả lời. Bấm Dừng trước khi gửi tiếp.",
       "unauthenticated": "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
       "invalid_chat": "Tin nhắn không hợp lệ (trống hoặc quá dài)."
     },
@@ -84,7 +84,7 @@
       "cancelled": "đã huỷ"
     },
     "confirm": {
-      "title": "Cho phép Eve One chạy \"{{name}}\"?",
+      "title": "Cho phép Eve chạy \"{{name}}\"?",
       "once": "Cho phép lần này",
       "minutes": "Cho phép {{count}} phút",
       "deny": "Từ chối"
@@ -121,7 +121,7 @@
     "code": "Mã",
     "copyCode": "Chép đoạn mã",
     "image": "Hình ảnh",
-    "imageBlocked": "Eve One không tải hình ảnh từ bên ngoài để bảo vệ quyền riêng tư.",
+    "imageBlocked": "Eve không tải hình ảnh từ bên ngoài để bảo vệ quyền riêng tư.",
     "edit": "Sửa",
     "editLabel": "Sửa câu hỏi",
     "editNote": "Gửi lại sẽ xoá câu trả lời và các tin nhắn sau câu hỏi này.",
@@ -145,7 +145,7 @@
       "skills": "Kỹ năng đang dùng",
       "tools": "Công cụ",
       "modeHelp": {
-        "off": "Eve One chỉ trả lời, không chạy công cụ nào.",
+        "off": "Eve chỉ trả lời, không chạy công cụ nào.",
         "readonly": "Chỉ cho công cụ đọc dữ liệu, không thay đổi gì.",
         "safe": "Cho công cụ an toàn; công cụ rủi ro cao sẽ hỏi anh trước.",
         "full": "Cho mọi công cụ đang bật; mỗi lần chạy công cụ rủi ro cao vẫn hỏi anh."
@@ -230,7 +230,7 @@
       "renameLabel": "Tên mới cho \"{{title}}\"",
       "save": "Lưu",
       "export": "Xuất ra file .md",
-      "exportedAt": "Xuất từ Eve One lúc {{when}}",
+      "exportedAt": "Xuất từ Eve lúc {{when}}",
       "exportEmpty": "Cuộc trò chuyện này chưa có tin nhắn để xuất.",
       "exportFailed": "Không xuất được cuộc trò chuyện. Vui lòng thử lại.",
       "unread": "Đánh dấu chưa đọc",
@@ -331,7 +331,7 @@
       "enable": "Bật",
       "approve": "Duyệt lại và bật",
       "disable": "Tắt",
-      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve One. Chỉ bật plugin anh tự viết hoặc đã đọc mã.",
+      "warn": "Plugin \"{{id}}\" chạy mã Python trên máy chủ Eve. Chỉ bật plugin anh tự viết hoặc đã đọc mã.",
       "status": {
         "off": "đang tắt",
         "on": "đang bật",
@@ -339,7 +339,7 @@
         "invalid": "lỗi cấu hình"
       },
       "help": "Plugin là mã Python đặt trong thư mục plugins trên máy chủ. Thêm hoặc sửa plugin ở máy chủ rồi bấm \"Quét lại\". Bật hoặc duyệt lại plugin cần đánh dấu ô xác nhận.",
-      "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve One.",
+      "ack": "Tôi đã đọc mã plugin này và cho phép nó chạy trên máy chủ Eve.",
       "ackHint": "Anh đánh dấu ô xác nhận ở trên thì nút mới bật được.",
       "totpEnable": "Bật plugin \"{{name}}\"",
       "totpApprove": "Duyệt mã mới của plugin \"{{name}}\"",
@@ -432,7 +432,7 @@
   },
   "nav": {
     "overview": "Tổng quan",
-    "chat": "Làm việc cùng Eve",
+    "chat": "Trò chuyện cùng Eve",
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
@@ -440,12 +440,12 @@
     "notifications": "Thông báo",
     "projects": "Dự án",
     "tools": "Công cụ",
-    "connections": "Kết nối",
+    "connections": "Kết nối MCP",
     "channels": "Kênh nhắn tin",
     "webhooks": "Webhook",
     "group": {
-      "work": "Công việc",
-      "learn": "Học và kết nối"
+      "work": "Công việc & học tập",
+      "learn": "Kết nối"
     },
     "update": "Cập nhật",
     "short": {
@@ -499,7 +499,7 @@
     },
     "ask": {
       "label": "Hỏi nhanh Eve",
-      "placeholder": "Hỏi nhanh Eve… (Enter để mở Làm việc cùng Eve)",
+      "placeholder": "Hỏi nhanh Eve… (Enter để mở Trò chuyện cùng Eve)",
       "send": "Hỏi"
     },
     "strip": {
@@ -685,7 +685,9 @@
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
     "tasks": "Việc của anh, lời nhắc và việc Eve làm",
-    "connections": "MCP, kênh nhắn tin và webhook: nối Eve với hệ thống bên ngoài",
+    "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
+    "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger",
+    "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve"
   },
@@ -753,11 +755,11 @@
     "wrongSecret": "Mật khẩu hoặc PIN không đúng."
   },
   "connections": {
-    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ danh mục chính thức, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
+    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu. Thêm từ Thư viện MCP, hoặc tự thêm máy chủ riêng. Token và biến bí mật chỉ ghi, không hiện lại.",
     "addCustom": "Tự thêm máy chủ",
-    "mine": "Kết nối của anh",
-    "none": "Chưa có kết nối nào. Anh chọn một máy chủ trong danh mục bên dưới.",
-    "catalogTitle": "Danh mục máy chủ chính thức",
+    "mine": "Đang kết nối",
+    "none": "Chưa có kết nối nào. Anh chọn một máy chủ ở tab Thư viện MCP.",
+    "catalogTitle": "Thư viện MCP",
     "catalogHelp": "Địa chỉ và mức quyền do Eve cài sẵn theo tài liệu của nhà cung cấp; anh chỉ cần dán token hoặc đăng nhập.",
     "loadFailed": "Không tải được danh sách kết nối.",
     "failed": "Không lưu được. Anh thử lại.",
@@ -819,8 +821,8 @@
     "enabled": "Đang bật",
     "save": "Lưu",
     "editTitle": "Sửa kết nối {{name}}",
-    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve One, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mật khẩu hoặc mã PIN.",
-    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve One. Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
+    "stdioWarn": "Máy chủ stdio chạy lệnh ngay trên máy chủ Eve, với quyền của Eve. Image Docker hiện chưa có Node.js hay uv nên lệnh npx/uvx chưa chạy được. Thêm hoặc sửa máy chủ stdio cần mật khẩu hoặc mã PIN.",
+    "totpStdio": "Lệnh stdio chạy trên máy chủ Eve. Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpAdd": "Thêm kết nối \"{{name}}\"",
     "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của anh (Eve vẫn hỏi trước mỗi lần chạy). Anh nhập mật khẩu hoặc mã PIN để xác nhận.",
@@ -1209,11 +1211,10 @@
     }
   },
   "connect": {
-    "tabs": "Các loại kết nối",
+    "tabs": "Kết nối MCP",
     "tab": {
-      "mcp": "MCP",
-      "channels": "Kênh nhắn tin",
-      "webhooks": "Webhook"
+      "mine": "Đang kết nối",
+      "library": "Thư viện MCP"
     },
     "attention": "cần xem"
   }

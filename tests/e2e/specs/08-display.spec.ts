@@ -16,6 +16,44 @@ async function pickDateFormat(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('combobox', { name: 'Date format' })).toHaveText(new RegExp(`${name}$`));
 }
 
+/** The palette colour as the browser computes it (rgb()). */
+async function brandColour(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--brand)';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+}
+
+/** Icons take the palette colour on hover and on the open item (M12, owner 03/12). */
+async function expectIconsFollowPalette(page: Page): Promise<void> {
+  const brand = await brandColour(page);
+  const svgColour = (owner: ReturnType<Page['locator']>) =>
+    owner.locator('svg').first().evaluate((svg) => getComputedStyle(svg).color);
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  expect(await svgColour(sections.locator('a[aria-current="page"]'))).toBe(brand);
+  const other = sections.getByRole('link').filter({ hasNot: page.locator('[aria-current]') }).last();
+  await page.mouse.move(0, 0);
+  expect(await svgColour(other)).not.toBe(brand);
+  await other.hover();
+  expect(await svgColour(other)).toBe(brand);
+
+  const main = page.getByRole('navigation', { name: 'Main navigation' });
+  const overview = main.getByRole('link', { name: 'Overview' });
+  await page.mouse.move(0, 0);
+  expect(await svgColour(overview)).not.toBe(brand);
+  await overview.hover();
+  expect(await svgColour(overview)).toBe(brand);
+
+  const lock = page.getByRole('banner').getByRole('button', { name: 'Lock screen' });
+  await lock.hover();
+  expect(await svgColour(lock)).toBe(brand);
+  await page.mouse.move(0, 0);
+}
+
 test('display: palette and date format are saved for the account, font size in the browser', async ({
   page,
 }) => {
@@ -28,6 +66,7 @@ test('display: palette and date format are saved for the account, font size in t
   await page.getByRole('radio', { name: 'Forest' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' }).first()).toBeVisible();
+  await expectIconsFollowPalette(page);
   await pickDateFormat(page, 'year-month-day');
   await page.getByRole('radio', { name: 'Large' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-font-size', 'large');

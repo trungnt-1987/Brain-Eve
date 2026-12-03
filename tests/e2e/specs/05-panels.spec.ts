@@ -52,11 +52,11 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
   done();
 });
 
-test('tools in Settings, MCP connections and channels as tabs of Connections', async ({ page }) => {
+test('tools in Settings, MCP connections in two tabs, channels on their own screen', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Work with Eve');
-  const chat = page.getByRole('region', { name: 'Work with Eve' });
+  await goTo(page, 'Chat with Eve');
+  const chat = page.getByRole('region', { name: 'Chat with Eve' });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
   // Tool calls in chat are off on the server, so the chat panel has no Tools section.
   await expect(
@@ -70,22 +70,24 @@ test('tools in Settings, MCP connections and channels as tabs of Connections', a
   await page.getByRole('tab', { name: /Plugins/ }).click();
   await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();
   await expectAccessibleBasics(page);
-  // MCP, channels and webhooks are the tabs of "Connections" (M9.2 UI review G2).
-  await goTo(page, 'Connections');
-  await expect(page.getByRole('heading', { name: 'Official server catalog' })).toBeVisible();
+  // "MCP connections" has two tabs, channels and webhooks are screens of their own (M12 03/12).
+  await goToConnections(page, 'MCP library');
+  await expect(page.getByRole('region', { name: 'MCP library' })).toBeVisible();
   // A read-only catalog server is added in one step (no token, no TOTP); nothing is contacted
   // until "Connect" is pressed.
   const learn = page.getByRole('listitem').filter({ hasText: 'Microsoft Learn' }).last();
   await learn.getByRole('button', { name: 'Add' }).click();
   await page.getByRole('form', { name: 'Add Microsoft Learn' }).getByRole('button', { name: 'Add' }).click();
-  const mine = page.getByRole('region', { name: /Your connections/ });
+  await expect(learn.getByText('added', { exact: true })).toBeVisible();
+  await goToConnections(page, 'Connected');
+  const mine = page.getByRole('region', { name: 'Connected' });
   await expect(mine.getByText('Microsoft Learn')).toBeVisible();
   await expect(mine.getByText('Default: Read only')).toBeVisible();
   await expectAccessibleBasics(page);
   await mine.getByRole('button', { name: 'Delete Microsoft Learn' }).click();
   await mine.getByRole('group').getByRole('button', { name: 'Delete' }).click();
   await expect(mine.getByText('No connections yet', { exact: false })).toBeVisible();
-  await goToConnections(page, 'Messaging channels');
+  await goTo(page, 'Messaging channels');
   // One tab per channel (layout like ma_nguon-mau, 26/11).
   await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
   const telegram = page.getByRole('tabpanel');

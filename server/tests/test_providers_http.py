@@ -135,7 +135,7 @@ def test_openrouter_base_and_title() -> None:
     events = run(provider, ProviderRequest(messages=[Message(Role.USER, "hi")]))
     assert texts(events) == "ok"
     assert captured["url"].startswith("https://openrouter.ai/api/v1/")
-    assert captured["headers"]["x-title"] == "Eve One"
+    assert captured["headers"]["x-title"] == "Eve"
     done = events[-1]
     assert isinstance(done, Done)
     assert done.usage.estimated

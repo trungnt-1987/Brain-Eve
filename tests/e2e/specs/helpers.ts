@@ -47,22 +47,11 @@ export function wrongTotp(secret: string): string {
 }
 
 /** Open the drawer on a phone (it holds the whole menu, behind "More" in the bottom bar). */
-async function openDrawer(page: Page): Promise<void> {
+export async function openDrawer(page: Page): Promise<void> {
   const more = page
     .getByRole('navigation', { name: /^(Quick navigation|Điều hướng nhanh)$/ })
     .getByRole('button', { name: /^(More, open the full menu|Thêm, mở toàn bộ menu)$/ });
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
-}
-
-/** Open the account menu at the foot of the sidebar (M9.2 UI review G1): Settings, light/dark,
- * hide, language, lock, sign out. */
-export async function openAccountMenu(page: Page): Promise<Locator> {
-  await openDrawer(page);
-  const menu = page.getByRole('group', { name: /^(Account menu|Menu tài khoản)$/ });
-  if (!(await menu.isVisible()))
-    await page.getByRole('button', { name: /(open the account menu|mở menu tài khoản)$/ }).click();
-  await expect(menu).toBeVisible();
-  return menu;
 }
 
 /** Switch the UI language and wait until the page shows it. */
@@ -86,14 +75,11 @@ export function watchErrors(page: Page): () => void {
 }
 
 /** Follow a sidebar link; on a phone the sidebar is a drawer behind "More" in the bottom bar.
- * Settings is in the account menu (M9.2 UI review G1). */
+ * Settings is "System settings" / "Cài đặt hệ thống" at the foot (a plain link since M12 03/12). */
 export async function goTo(page: Page, name: string): Promise<void> {
   if (name === 'Settings' || name === 'Cài đặt') {
-    const menu = await openAccountMenu(page);
-    // The menu item says "General settings" / "Cài đặt chung" (Trung 30/11); the page is "Settings".
-    await menu
-      .getByRole('link', { name: name === 'Settings' ? 'General settings' : 'Cài đặt chung', exact: true })
-      .click();
+    await openDrawer(page);
+    await page.getByRole('link', { name: /^(System settings|Cài đặt hệ thống)( \((new version|có bản mới)\))?$/ }).click();
   } else {
     await openDrawer(page);
     await page
@@ -104,12 +90,14 @@ export async function goTo(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
 
-/** Open one tab of "Connections": MCP, Messaging channels or Webhooks (M9.2 UI review G2). */
-export async function goToConnections(page: Page, tab: string): Promise<void> {
-  await goTo(page, 'Connections');
-  const tabs = page.getByRole('navigation', { name: 'Kinds of connection' });
-  await tabs.getByRole('link', { name: tab, exact: true }).click();
-  await expect(tabs.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page');
+/** Open one tab of "MCP connections": "Connected" or "MCP library" (M12, owner 03/12). The first
+ * tab's name ends with the number of servers. */
+export async function goToConnections(page: Page, tab: 'Connected' | 'MCP library'): Promise<void> {
+  await goTo(page, 'MCP connections');
+  const tabs = page.getByRole('navigation', { name: 'MCP connections' });
+  const link = tabs.getByRole('link', { name: new RegExp(`^${tab}( \\d+)?$`) });
+  await link.click();
+  await expect(link).toHaveAttribute('aria-current', 'page');
 }
 
 /** Open one section of Settings (M9 PR9): on a phone the section list comes first. */

@@ -7,7 +7,7 @@
 // M9.2 UI review (owner, 30/11, G1/G4): Settings moved from the top bar into the account menu.
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
-import { ChevronRight, Lock, PanelLeft, X } from 'lucide-react';
+import { ChevronRight, Lock, Moon, PanelLeft, Sun, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -23,7 +23,9 @@ import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
 import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
 import { TasksPage } from '../features/tasks/TasksPage';
+import { WebhooksPage } from '../features/tasks/WebhooksPage';
 import { useInboxStream } from '../features/tasks/useInboxStream';
+import { ChannelsPage } from '../features/channels/ChannelsPage';
 import { ConnectPage } from '../features/connect/ConnectPage';
 import { ProjectPage } from '../features/projects/ProjectPage';
 import { ProjectsPage } from '../features/projects/ProjectsPage';
@@ -43,10 +45,10 @@ import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
 import { useIsDark, useTheme } from '../ui/theme';
-import { AccountMenu, FootTools, SignOutButton } from './AccountMenu';
+import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
 import { BrainPicker } from './BrainPicker';
-import { EveLockup } from './Logo';
+import { BRAND_NAME, EveLockup } from './Logo';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
@@ -114,6 +116,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const mainRef = useRef<HTMLElement>(null);
   const [, changeTheme] = useTheme();
   const dark = useIsDark();
+  const themeLabel = t('shell.toggleTheme', { mode: t(`shell.themes.${dark ? 'light' : 'dark'}`) });
 
   // Display choices of this account (M9.2): the cached palette paints before the first frame,
   // the server's answer follows; signing out goes back to Eve blue for the sign-in screen.
@@ -325,7 +328,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         }}
       >
         <div className="side-head">
-          <NavLink to={HOME_PATH} className="side-brand" aria-label={t('app.name')}>
+          <NavLink to={HOME_PATH} className="side-brand" aria-label={BRAND_NAME}>
             <EveLockup />
           </NavLink>
           <button
@@ -344,8 +347,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         </nav>
         <div className="side-foot">
           <InstallButton compact={collapsed} onIos={() => setIosHint(true)} />
-          <AccountMenu session={session} inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
-          <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+          <SystemSettingsLink inSettings={screen?.id === 'settings'} updateDot={updateBrief.available} />
+          <div className="foot-row">
+            <SignedInAs session={session} />
+            <FootTools dark={dark} onTheme={() => changeTheme(dark ? 'light' : 'dark')} onLock={onLock} />
+          </div>
           <div className="side-meta">
             <button
               type="button"
@@ -375,6 +381,16 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               onChanged={refresh}
               current={screen?.id === 'notifications'}
             />
+            {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={themeLabel}
+              title={themeLabel}
+              onClick={() => changeTheme(dark ? 'light' : 'dark')}
+            >
+              {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
             <button type="button" className="icon-btn" aria-label={t('shell.lock')} title={t('shell.lock')} onClick={onLock}>
               <Lock aria-hidden="true" />
             </button>
@@ -385,7 +401,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {ScreenIcon && <ScreenIcon className="page-head-icon" aria-hidden="true" />}
             <div>
               <h1>{title}</h1>
-              {/* "Làm việc cùng Eve" has no line under its title (owner, M12 02/12). */}
+              {/* "Trò chuyện cùng Eve" has no line under its title (owner, M12 02/12). */}
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
@@ -409,6 +425,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             {['connections', 'connections/:tab'].map((path) => (
               <Route key={path} path={path} element={<ConnectPage />} />
             ))}
+            {/* Own screens since M12 (owner 03/12), were tabs of "Kết nối". */}
+            <Route path="channels" element={<ChannelsPage />} />
+            <Route path="webhooks" element={<WebhooksPage />} />
             {['settings', 'settings/:section'].map((path) => (
               <Route
                 key={path}

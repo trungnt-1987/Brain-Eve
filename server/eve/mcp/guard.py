@@ -147,7 +147,7 @@ class SecretGuard:
                 return f"'{system}' is a protected system folder"
         for protected in self._protected:
             if resolved == protected or protected in resolved.parents:
-                return "Eve One's own data and key folders are protected"
+                return "Eve's own data and key folders are protected"
         return None
 
     def check_arguments(

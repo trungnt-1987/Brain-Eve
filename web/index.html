@@ -5,16 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- Installable as an app (round 12 P1). The bar colour follows the light or dark mode. -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The manifest icons and the apple-touch-icon below are written into the build as data:
+         URLs (vite.config.ts, inlineAppIcons), so installing works behind a sign-in proxy. -->
+    <link rel="icon" href="/app-icons/favicon-32x32.png" type="image/png" sizes="32x32" />
+    <!-- Large icons too: when Chrome cannot use the manifest (plain http, a proxy in the way) it
+         builds the shortcut from these; with only small ones it may draw a letter instead. -->
+    <link rel="icon" href="/app-icons/android-chrome-192x192.png" type="image/png" sizes="192x192" />
+    <link rel="icon" href="/app-icons/icon-512.png" type="image/png" sizes="512x512" />
+    <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png" />
+    <!-- Installable as an app (round 12 P1). The bar colour follows the light or dark mode.
+         use-credentials: browsers fetch the manifest without cookies by default, so behind a
+         sign-in proxy (Cloudflare Access) it got the login page and the app lost its name and
+         logo (M12, 03/12). Same origin only, so the cookie never leaves this site. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0d1626" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Eve" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>Eve One</title>
+    <title>Eve</title>
   </head>
   <body>
     <div id="root"></div>

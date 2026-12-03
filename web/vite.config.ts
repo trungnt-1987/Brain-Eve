@@ -28,6 +28,55 @@ function buildStamp(): Plugin {
   };
 }
 
+/** The app's name and icons for "Cài Eve lên máy" (M12, 03/12). Behind a sign-in proxy such as
+ * Cloudflare Access, browsers and the Android/Windows installers fetch icons without the
+ * sign-in cookie and get the login page, so the app showed a letter instead of the logo. The
+ * icons therefore travel inside the manifest (and the iOS home-screen icon inside index.html)
+ * as data: URLs: nothing to fetch, nothing to let through the proxy. The manifest itself is
+ * fetched with the cookie (crossorigin="use-credentials" in index.html). */
+function inlineAppIcons(): Plugin {
+  const MANIFEST = 'src/pwa/manifest.webmanifest';
+  const TOUCH_ICON = '/app-icons/apple-touch-icon.png';
+  let root = '';
+  let manifest = '';
+  let touchIcon = '';
+  const dataUrl = (bytes: Uint8Array) => {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return `data:image/png;base64,${btoa(binary)}`;
+  };
+  return {
+    name: 'eve-inline-app-icons',
+    apply: 'build',
+    configResolved(config) {
+      root = config.root;
+    },
+    async buildStart() {
+      const read = (path: string) => this.fs.readFile(`${root}/${path}`);
+      const source = JSON.parse(new TextDecoder().decode(await read(MANIFEST))) as {
+        icons: { src: string; type: string }[];
+      };
+      for (const icon of source.icons) {
+        if (icon.type !== 'image/png' || !icon.src.startsWith('/app-icons/')) {
+          throw new Error(`manifest icon must be a PNG under /app-icons/: ${icon.src}`);
+        }
+        icon.src = dataUrl(await read(`public${icon.src}`));
+      }
+      manifest = `${JSON.stringify(source, null, 2)}\n`;
+      touchIcon = dataUrl(await read(`public${TOUCH_ICON}`));
+    },
+    transformIndexHtml(html) {
+      if (!html.includes(`href="${TOUCH_ICON}"`)) throw new Error('index.html lost its apple-touch-icon');
+      return html.replace(`href="${TOUCH_ICON}"`, `href="${touchIcon}"`);
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: manifest });
+    },
+  };
+}
+
 /** 16 hex digits: two FNV-1a hashes. Not for security, only to tell builds apart. */
 function shortHash(text: string): string {
   let a = 0x811c9dc5;
@@ -42,7 +91,7 @@ function shortHash(text: string): string {
 
 // The dev server proxies /api to the local Eve server so cookies stay same-origin.
 export default defineConfig({
-  plugins: [react(), buildStamp()],
+  plugins: [react(), buildStamp(), inlineAppIcons()],
   server: {
     host: '127.0.0.1',
     port: 5173,

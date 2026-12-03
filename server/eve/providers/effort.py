@@ -72,6 +72,13 @@ def openai_effort(model: str | None, level: str | None) -> dict[str, object]:
     return {"reasoning_effort": _API[str(level)]}
 
 
+def chatgpt_effort(level: str | None) -> str | None:
+    """``reasoning.effort`` for the ChatGPT card (M12 D2-11), or None to send nothing."""
+    if not _on(level):
+        return None
+    return _API[str(level)]
+
+
 def openrouter_effort(level: str | None) -> dict[str, object]:
     """Body fields for OpenRouter, which passes ``reasoning.effort`` on to models that think."""
     if not _on(level):

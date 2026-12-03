@@ -478,7 +478,7 @@ async def oauth_start(server_id: str, state: StateDep, info: SessionDep) -> OAut
 
 
 _PAGE = (
-    "<!doctype html><meta charset='utf-8'><title>Eve One</title>"
+    "<!doctype html><meta charset='utf-8'><title>Eve</title>"
     "<body style='font-family:sans-serif;padding:2rem'><p>{}</p></body>"
 )
 

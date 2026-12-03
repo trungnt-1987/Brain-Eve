@@ -77,8 +77,8 @@ test('second brain: graph, new note, autosave, wiki link, search, history, ask E
 
   // Ask Eve: a new chat with the note attached to the first question (round 9, N7).
   await page.getByRole('button', { name: 'Ask Eve about this note' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Work with Eve', exact: true })).toBeVisible();
-  const chat = page.getByRole('region', { name: 'Work with Eve' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat with Eve', exact: true })).toBeVisible();
+  const chat = page.getByRole('region', { name: 'Chat with Eve' });
   await expect(chat.getByText('Asking about the note: E2E nguồn')).toBeVisible();
   const side = page.getByRole('complementary', { name: 'About this chat' });
   await expect(side.getByRole('heading', { name: 'Attached note' })).toBeVisible();

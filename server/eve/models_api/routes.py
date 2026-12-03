@@ -37,6 +37,7 @@ from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import EveError
 from eve.providers import catalog
 from eve.providers.base import ProviderUnavailableError
+from eve.providers.chatgpt_auth import ChatGPTSignInState
 from eve.providers.ollama import recommend_hardware, suggested_url
 from eve.providers.routing import effective_order
 from eve.providers.service import AccountView, ModelsService, ModelsSettingError
@@ -84,6 +85,8 @@ class CardOut(BaseModel):
     supports_tools: bool
     effort_supported: bool
     live_list: bool
+    #: Signs in with the account in a browser (ChatGPT): no key to paste.
+    oauth: bool = False
     notice: str | None
     notice_acked: bool
     model: str | None
@@ -177,6 +180,10 @@ class SignInOut(BaseModel):
     available: bool = True
     #: The sign-in's id, to send back with the code, the look and the cancel.
     run: str = ""
+    #: ChatGPT only: the code to type at ``link`` (auth.openai.com/codex/device).
+    user_code: str = ""
+    #: ChatGPT only, once ``state`` is ``done``: why a sign-in ended without an account.
+    reason: str = ""
 
 
 class AccountPatch(_In):
@@ -236,6 +243,7 @@ def _page(state: StateDep) -> PageOut:
                 supports_tools=spec.supports_tools,
                 effort_supported=spec.effort,
                 live_list=spec.live_list,
+                oauth=spec.oauth,
                 notice=spec.notice,
                 notice_acked=spec.id in doc.acks,
                 model=mine.model if mine else None,
@@ -402,7 +410,13 @@ def wake_card(card: CardId, state: StateDep, info: SessionDep) -> PageOut:
 async def signin_start(
     card: CardId, body: SignInIn, state: StateDep, info: SessionDep
 ) -> SignInOut:
-    """Start "Kết nối Claude": the claude.ai sign-in link of ``claude setup-token``."""
+    """Start "Kết nối Claude" (the claude.ai sign-in link of ``claude setup-token``) or, on the
+    ChatGPT card, "Đăng nhập ChatGPT" (a code to type at auth.openai.com)."""
+    if _oauth(card):
+        now = await _models(state).chatgpt_start(
+            card, account=body.account, label=body.label, actor=info.username
+        )
+        return _chatgpt_out(now)
     run, link = await _models(state).signin_start(
         card, account=body.account, label=body.label, actor=info.username
     )
@@ -417,15 +431,19 @@ async def signin_code(card: CardId, body: CodeIn, state: StateDep, info: Session
 
 
 @router.get("/api/models/{card}/signin")
-def signin_state(
+async def signin_state(
     card: CardId,
     state: StateDep,
-    _: SessionDep,
+    info: SessionDep,
     run: Annotated[str | None, Query(pattern=_RUN)] = None,
 ) -> SignInOut:
     """Whether a sign-in (``run``: that one) is waiting for its code; it ends by itself after
-    15 minutes."""
+    15 minutes. On the ChatGPT card this also asks OpenAI whether the code was typed, and saves
+    the account once it was (``state`` is then ``done``)."""
     service = _models(state)
+    if _oauth(card):
+        signed = await service.chatgpt_state(card, run, actor=info.username)
+        return _chatgpt_out(signed, run=run is not None)
     now = service.signin_state(card, run)
     return SignInOut(
         state=now.state,
@@ -445,7 +463,26 @@ def signin_stop(
 ) -> None:
     """Cancel the sign-in (``run``: only that one); the command stops and its output is
     forgotten."""
+    if _oauth(card):
+        _models(state).chatgpt_stop(card, run)
+        return
     _models(state).signin_stop(card, run)
+
+
+def _oauth(card: str) -> bool:
+    spec = catalog.card(card)
+    return bool(spec and spec.oauth)
+
+
+def _chatgpt_out(now: ChatGPTSignInState, *, run: bool = True) -> SignInOut:
+    return SignInOut(
+        state=now.state,
+        link=now.link,
+        account=now.account,
+        run=now.run if run else "",
+        user_code=now.user_code,
+        reason=now.reason,
+    )
 
 
 @router.post("/api/models/{card}/test")
@@ -458,7 +495,11 @@ async def retest_card(card: CardId, state: StateDep, info: SessionDep) -> TestOu
     account = accounts[0][0]
     credential = await asyncio.to_thread(service.credential, card, account)
     listed = await service.check(
-        card, credential=credential, endpoint=service.endpoint(card), actor=info.username
+        card,
+        credential=credential,
+        endpoint=service.endpoint(card),
+        actor=info.username,
+        account=account,
     )
     service.rest.wake(card, account)
     return TestOut(ok=True, models=len(listed))

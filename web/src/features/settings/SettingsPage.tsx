@@ -52,16 +52,19 @@ interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
+  // "Models AI" heads the list (owner, M12 03/12); it is still an admin screen (SystemSection).
+  { id: 'models', icon: Cpu },
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
   { id: 'shortcuts', icon: Keyboard },
-  { id: 'account', icon: ShieldCheck },
 ];
+
+/** "Tài khoản và bảo mật" is the last row of the whole list, below "Hệ thống" (owner, M12 03/12). */
+export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
   { id: 'brains', icon: Brain },
-  { id: 'models', icon: Cpu },
   { id: 'backup', icon: Archive },
   { id: 'tools', icon: Toolbox },
   // "Cập nhật" comes last, as in the System group before (owner, 28/11; M9 PR11a).
@@ -170,6 +173,11 @@ function SectionNav({
           />
         ))}
       </ul>
+      <ul className="set-nav-end">
+        {LAST.map((section) => (
+          <SectionLink key={section.id} section={section} current={current} />
+        ))}
+      </ul>
     </nav>
   );
 }
@@ -177,7 +185,7 @@ function SectionNav({
 /** An admin screen inside the frame: its name as the section title, then the screen itself. */
 function SystemSection({ id }: { id: SystemId }) {
   const { t } = useTranslation();
-  const planned = SYSTEM.find((s) => s.id === id)?.planned === true;
+  const planned = [...SECTIONS, ...SYSTEM].find((s) => s.id === id)?.planned === true;
   return (
     <section className="set-section set-embed" aria-labelledby={`set-${id}`}>
       <div className="set-embed-head">
@@ -207,7 +215,7 @@ export function SettingsPage(props: Props) {
   const { section } = useParams();
   const owner = props.session.role === 'owner';
   const system = SYSTEM.filter((s) => owner || !s.ownerOnly);
-  const known = [...SECTIONS, ...system].find((s) => s.id === section)?.id ?? null;
+  const known = [...SECTIONS, ...system, ...LAST].find((s) => s.id === section)?.id ?? null;
 
   // "Giới thiệu" was dropped (M12, owner 03/12, keep/remove G5); old links land on Cập nhật.
   if (section === 'about') return <Navigate to={owner ? '/settings/update' : '/settings/display'} replace />;
@@ -236,7 +244,7 @@ export function SettingsPage(props: Props) {
             />
           )}
           {known === 'shortcuts' && <ShortcutsSection />}
-          {system.some((s) => s.id === known) && <SystemSection id={known as SystemId} />}
+          {(known === 'models' || system.some((s) => s.id === known)) && <SystemSection id={known as SystemId} />}
         </div>
       )}
     </div>

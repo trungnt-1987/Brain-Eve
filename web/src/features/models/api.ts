@@ -36,6 +36,8 @@ export interface ModelsCard {
   supports_tools: boolean;
   effort_supported: boolean;
   live_list: boolean;
+  /** Signs in with the account in a browser (ChatGPT, M12 D2-11): no key to paste. */
+  oauth?: boolean;
   /** Where the data goes (DeepSeek): shown before connecting, needs "Tôi đã hiểu". */
   notice: string | null;
   notice_acked: boolean;
@@ -163,14 +165,18 @@ export function setEndpoint(
 
 /** "Kết nối Claude" (part (c)): where the running ``claude setup-token`` is. */
 export interface SignInState {
-  /** ``idle``, ``waiting`` (the link is open) or ``ended``. */
-  state: 'idle' | 'waiting' | 'ended';
+  /** ``idle``, ``waiting`` (the link is open), ``ended`` or (ChatGPT) ``done``. */
+  state: 'idle' | 'waiting' | 'ended' | 'done';
   link: string;
   account: string | null;
   /** Whether the server can run ``claude setup-token`` (else the owner pastes a token). */
   available: boolean;
   /** The sign-in's id: the box sends it back, so it only ever acts on its own sign-in. */
   run: string;
+  /** ChatGPT: the code to type at ``link``. */
+  user_code?: string;
+  /** ChatGPT: why the sign-in ended. */
+  reason?: string;
 }
 
 /** Run ``claude setup-token`` on the server; with ``account`` its token replaces that one's. */
@@ -184,7 +190,8 @@ export function sendSigninCode(id: string, code: string, run: string): Promise<M
 }
 
 export function signinState(id: string, run: string): Promise<SignInState> {
-  return request<SignInState>('GET', `${card(id)}/signin?run=${encodeURIComponent(run)}`);
+  // A look every few seconds is not the owner at work: it must not hold off the auto-lock.
+  return request<SignInState>('GET', `${card(id)}/signin?run=${encodeURIComponent(run)}`, undefined, { background: true });
 }
 
 export function stopSignin(id: string, run: string): Promise<undefined> {

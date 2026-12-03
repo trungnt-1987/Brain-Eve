@@ -40,7 +40,7 @@ class FileTools:
             candidate = self.roots[0] / candidate
         resolved = candidate.resolve()
         if not any(resolved == r or r in resolved.parents for r in self.roots):
-            raise ToolError("path is outside the folders Eve One may read")
+            raise ToolError("path is outside the folders Eve may read")
         reason = self.guard.check_path(str(resolved))
         if reason:
             raise ToolError(f"blocked by the secret guard: {reason}")

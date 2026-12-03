@@ -106,12 +106,31 @@
 .md-fold { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 4px 0; background: none; color: var(--brand-strong); font-weight: 600; }
 .md-fold svg { width: 18px; height: 18px; }
 .md-connect-body { display: grid; gap: 10px; }
-.md-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-.md-pick-btn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: left; }
-.md-pick-btn:hover { border-color: var(--brand); }
-.md-pick-btn.on { border-color: var(--brand); background: var(--brand-soft); }
-.md-pick-name { font-weight: 600; }
-.md-connect-form { display: grid; gap: 10px; padding-top: 6px; }
+/* M12 D2-10: the providers as tiles (logo + name), all in one row; scrolls sideways when narrow. */
+.md-tiles { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.md-tile { flex: 1 1 0; min-width: 72px; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; }
+.md-tile:hover { border-color: var(--brand); }
+.md-tile.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand) inset; }
+.md-tile-name { font-size: 0.7rem; font-weight: 600; line-height: 1.2; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.md-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 9px; background: #fff; border: 1px solid var(--line); }
+.md-logo-md { width: 36px; height: 36px; }
+.md-logo-sm { width: 24px; height: 24px; border-radius: 6px; }
+.md-logo svg { width: 60%; height: 60%; }
+.md-logo.md-logo-dark { background: #000; border-color: #000; }
+.md-logo-letters { font-weight: 800; font-size: 0.8rem; letter-spacing: -0.02em; }
+.md-logo-sm .md-logo-letters { font-size: 0.62rem; }
+.md-connect-head { display: flex; align-items: center; gap: 10px; }
+.md-connect-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-connect-status { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; }
+.md-connect-status svg { width: 12px; height: 12px; }
+.md-ways { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-way { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; }
+.md-way:hover { border-color: var(--brand); }
+.md-way.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.md-way-one { margin: 0; font-weight: 600; }
+.md-connect-order { border-top: 1px dashed var(--line); padding-top: 8px; margin: 0; }
+.md-user-code { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.12em; padding: 4px 10px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--ink); user-select: all; }
+.md-connect-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--brand); border-radius: var(--r); background: var(--surface); }
 
 /* Background model and Ollama. */
 .md-bg, .md-ollama { display: grid; gap: 10px; }

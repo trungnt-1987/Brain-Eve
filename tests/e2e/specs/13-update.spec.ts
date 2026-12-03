@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { openAccountMenu, openEnglish, watchErrors } from './helpers';
+import { openDrawer, openEnglish, watchErrors } from './helpers';
 
 const UPDATER = fileURLToPath(new URL('../.e2e/updater/', import.meta.url));
 // The server runs the code's own version; the fixture's new release is the next patch
@@ -23,11 +23,11 @@ const NEXT = `${RUNNING[0]}.${RUNNING[1]}.${Number(RUNNING[2]) + 1}`;
 test('update: red dot, the new version and check again', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  // Since the menu regroup (M9.2) the dot is on "System settings" and its menu offers "Updates";
-  // the page is the Settings section System > Updates.
-  await expect(page.getByRole('button', { name: /^System settings \(new version\), open the account menu$/ })).toBeVisible();
-  const menu = await openAccountMenu(page);
-  await menu.getByRole('link', { name: 'Updates (new version)' }).click();
+  // The dot is on "System settings" (M9.2), a plain link to Settings since M12 (03/12); there the
+  // section "Updates" carries it too.
+  await openDrawer(page);
+  await page.getByRole('link', { name: 'System settings (new version)' }).click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Updates (new version)' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/settings\/update$/);
   await expect(

@@ -41,6 +41,7 @@
 }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 12px; }
 .side-brand { display: inline-flex; color: var(--ink); text-decoration: none; border-radius: var(--r-sm); }
+@media (pointer: coarse) { .side-brand { min-height: 44px; align-items: center; } }
 
 .eve-lockup { display: inline-flex; align-items: center; gap: 10px; }
 .eve-symbol { display: block; object-fit: contain; flex: none; }
@@ -53,6 +54,8 @@
   -webkit-mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
   mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
 }
+.eve-name { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.eve-name-brain { font-size: 1.42rem; font-weight: 700; line-height: 1; letter-spacing: -0.01em; color: currentColor; }
 
 .side-nav { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -66,20 +69,24 @@
   padding: 6px 10px;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--ink);
+  /* Same size as the rows under it (.nav-grp-items .nav-link), bold, so the group reads as a
+     heading (owner 03/12); a bit under 1rem so "CÔNG VIỆC & HỌC TẬP" stays on one line. */
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
   text-transform: uppercase;
   text-align: left;
 }
 .nav-grp-btn:hover { background: var(--surface-2); color: var(--ink); }
-.nav-grp-btn svg { width: 16px; height: 16px; flex: none; }
+.nav-grp-btn svg { width: 18px; height: 18px; flex: none; }
 .nav-grp-chev { margin-left: auto; transition: transform 0.15s ease; }
 .nav-group:not(.closed) .nav-grp-chev { transform: rotate(90deg); }
 .nav-group.closed.has-active .nav-grp-btn { color: var(--brand-strong); }
 .nav-grp-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-left: 8px; }
 .nav-grp-items[hidden] { display: none; }
+.nav-grp-items .nav-link { font-size: 0.92rem; }
 .nav-link {
   position: relative;
   display: flex;
@@ -121,7 +128,7 @@
 /* ---- sidebar foot: install, system settings button, lock, collapse + version ---- */
 .side-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 
-/* Account button and its menu (M9.2 UI review G1/G4): the menu opens upwards over the sidebar. */
+/* "Cài đặt hệ thống": a link straight to Settings (M12, owner 03/12). */
 .am { position: relative; }
 .am-btn {
   display: flex;
@@ -135,15 +142,16 @@
   color: var(--ink);
   text-align: left;
 }
+.am-btn { text-decoration: none; }
 .am-btn:hover,
-.am-btn[aria-expanded='true'] { background: var(--surface-2); }
+.am-btn[aria-current='page'] { background: var(--surface-2); }
 .am-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .am-icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .am-btn { position: relative; }
 .am-btn .am-dot { margin-left: auto; }
-.am-btn:has(.am-dot) .am-chev { margin-left: 0; }
-/* Who is signed in, inside the menu under the language: information, not a choice. */
-.am-me { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; }
+/* Who is signed in, then the icon tools on the right (M12, owner 03/12). */
+.foot-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.am-me { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; min-height: 40px; padding: 0 4px 0 8px; }
 .am-avatar {
   display: inline-grid;
   place-items: center;
@@ -159,46 +167,10 @@
 .am-who { display: grid; min-width: 0; line-height: 1.2; }
 .am-name { font-weight: 600; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-who small { color: var(--muted); font-size: 0.74rem; }
-.am-chev { margin-left: auto; width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 0.15s ease; }
-.am-btn[aria-expanded='true'] .am-chev { transform: rotate(180deg); }
-.am-panel {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 40;
-  display: grid;
-  gap: 2px;
-  width: max(100%, 248px);
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
-.am-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.9rem;
-  text-align: left;
-  text-decoration: none;
-}
-.am-item > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
-button.am-item:hover,
-a.am-item:hover,
-a.am-item[aria-current='page'] { background: var(--surface-2); }
-.am-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .side-meta { display: flex; align-items: center; gap: 8px; }
 .side-ver { color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Lock, language and light/dark in one row (M12). */
-.foot-tools { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
+.foot-tools { display: flex; align-items: center; gap: 2px; padding: 2px 0; flex: none; margin-left: auto; }
 .foot-tool { width: 40px; height: 40px; }
 .foot-lang span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; }
 .foot-signout {
@@ -222,12 +194,13 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 
 @media (min-width: 721px) {
   .collapsed .eve-wordmark,
+  .collapsed .eve-name,
   .collapsed .nav-label,
   .collapsed .nav-soon,
   .collapsed .nav-grp-btn,
   /* On the rail the name stays for screen readers only. */
+  .collapsed .am-me .am-who,
   .collapsed .am-btn .am-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
   .collapsed .am-btn { justify-content: center; padding-inline: 0; }
   .collapsed .am-btn .am-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
@@ -237,7 +210,9 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .nav-grp-items .nav-link[aria-current='page']::before { left: -10px; }
   .collapsed .side-head { justify-content: center; padding-inline: 0; }
   .collapsed .side-meta { justify-content: center; flex-direction: column; }
-  .collapsed .foot-tools { flex-direction: column; padding: 0; }
+  .collapsed .foot-row { flex-direction: column; }
+  .collapsed .am-me { flex: none; padding: 0; justify-content: center; }
+  .collapsed .foot-tools { flex-direction: column; padding: 0; margin-left: 0; }
   .collapsed .foot-signout { margin-left: 0; padding: 6px; border-color: transparent; }
 }
 
@@ -479,7 +454,6 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 
 @media (prefers-reduced-motion: reduce) {
   .side { transition: none; }
-  .am-chev { transition: none; }
 }
 
 /* A screen that failed to draw (ScreenBoundary) */
@@ -602,13 +576,33 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 .bp-form input:not([type='radio']):not([type='checkbox']) { width: 100%; }
 .bp-status { margin: 0; padding: 0 6px; font-size: 0.85rem; }
 .bp-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.bp-foot-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem; cursor: pointer; }
-.bp-foot-btn svg { width: 17px; height: 17px; }
+/* D2-12 (owner 03/12): four equal buttons, two per row; height 42px -> 38px (about 10% less). */
+.bp-foot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
+.bp-foot-btn { display: flex; align-items: center; justify-content: flex-start; gap: 7px; width: 100%; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.84rem; line-height: 1.2; text-align: left; text-decoration: none; cursor: pointer; }
+.bp-foot-btn svg { flex: none; width: 16px; height: 16px; color: var(--muted); transition: color 0.12s; }
 .bp-foot-btn:hover:not(:disabled), .bp-foot-btn[aria-expanded='true'] { background: var(--surface-2); border-color: var(--brand); }
+.bp-foot-btn:hover:not(:disabled) svg, .bp-foot-btn[aria-expanded='true'] svg, .bp-foot-btn:focus-visible svg { color: var(--brand); }
+.bp-foot-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .bp-foot-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.bp-manage { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; color: var(--muted); font-size: 0.82rem; text-decoration: none; }
-.bp-manage svg { width: 14px; height: 14px; }
-.bp-manage:hover { color: var(--brand); }
+/* D2-13 (owner 03/12): the reorder arrows are dark green while they can be used. */
+.bp-move .bp-act:not(:disabled) { color: var(--ok); }
+.bp-move .bp-act:hover:not(:disabled) { color: var(--ok); background: var(--surface); }
 @media (max-width: 720px) {
   .brain-pop.bp { position: fixed; left: 12px; right: 12px; top: 56px; width: auto; }
+}
+
+/* Icons take the palette colour on hover and while their item is the open one (M12, owner 03/12).
+   Only the icon changes; labels keep their colour. Hover rules sit behind (hover: hover) so a tap
+   on a phone does not leave an icon coloured. */
+.nav-link[aria-current='page'] svg,
+.am-btn[aria-current='page'] .am-icon,
+.side-foot .icon-btn[aria-pressed='true'],
+.bb-item[aria-expanded='true'] svg { color: var(--brand); }
+@media (hover: hover) {
+  .nav-link:hover svg,
+  .nav-grp-btn:hover svg,
+  .am-btn:hover .am-icon,
+  .side-foot .icon-btn:hover,
+  .topbar .icon-btn:hover,
+  .bb-item:hover svg { color: var(--brand); }
 }

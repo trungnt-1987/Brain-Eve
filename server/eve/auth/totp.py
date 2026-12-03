@@ -8,7 +8,7 @@ import time
 
 import pyotp
 
-ISSUER = "Eve One"
+ISSUER = "Eve"
 PERIOD = 30
 DIGITS = 6
 VALID_WINDOW = 1  # accept the previous and next 30 s step for clock drift

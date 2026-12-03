@@ -35,7 +35,7 @@ DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 #: Models that accept ``fallbacks: "default"``.
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-fable-5", "claude-sonnet-5-5")
-REFUSAL_NOTICE = "\n\n[Eve One: the model declined to answer this request.]"
+REFUSAL_NOTICE = "\n\n[Eve: the model declined to answer this request.]"
 
 
 def to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:

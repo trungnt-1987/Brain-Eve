@@ -8,19 +8,26 @@
 // admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
 // account button at the foot. Screens that are not built yet are not in the menu.
 // M12 (owner, 02/12): Dự án and Nhiệm vụ fold into a group "Công việc" above "Học và kết nối".
+// M12 (owner, 03/12): "Kết nối" splits into three screens of that group: Kết nối MCP, Kênh nhắn tin
+// and Webhook; the old tab addresses /connections/channels and /connections/webhooks send there.
+// Then Tự học moves into "Công việc & học tập" and the group below is just "Kết nối" (its id stays
+// 'learn' so a folded group is remembered).
+// Icons (owner, 03/12): Second Brain takes the brain of the Brain picker, Dự án an open folder (no
+// longer a kanban like Nhiệm vụ), Kênh nhắn tin two speech bubbles.
 import {
   Bell,
-  BookOpenCheck,
+  Brain,
   BriefcaseBusiness,
-  FolderKanban,
+  FolderOpen,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
-  Network,
+  MessagesSquare,
   Plug,
   Settings,
   Sparkles,
   SquareKanban,
+  Webhook,
 } from 'lucide-react';
 
 export type ScreenId =
@@ -31,6 +38,8 @@ export type ScreenId =
   | 'learning'
   | 'tasks'
   | 'connections'
+  | 'channels'
+  | 'webhooks'
   | 'settings'
   | 'notifications';
 
@@ -43,11 +52,13 @@ export interface Screen {
 export const SCREENS: readonly Screen[] = [
   { id: 'overview', path: '/overview', icon: LayoutDashboard },
   { id: 'chat', path: '/chat', icon: MessageCircle },
-  { id: 'projects', path: '/projects', icon: FolderKanban },
+  { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
-  { id: 'brain', path: '/brain', icon: Network },
+  { id: 'brain', path: '/brain', icon: Brain },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'connections', path: '/connections', icon: Plug },
+  { id: 'channels', path: '/channels', icon: MessagesSquare },
+  { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },
 ];
@@ -68,15 +79,15 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks] },
-  { id: 'learn', icon: BookOpenCheck, items: [BY_ID.learning, BY_ID.connections] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning] },
+  { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 
 /** Addresses from before the regrouping, and where they go now (G2, G3): saved links, bell
  * notices and other screens keep working. */
 export const MOVED: readonly { from: string; to: string }[] = [
-  { from: '/channels', to: '/connections/channels' },
-  { from: '/webhooks', to: '/connections/webhooks' },
+  { from: '/connections/channels', to: '/channels' },
+  { from: '/connections/webhooks', to: '/webhooks' },
   { from: '/brains', to: '/settings/brains' },
   { from: '/tools', to: '/settings/tools' },
   { from: '/models', to: '/settings/models' },

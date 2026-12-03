@@ -3,7 +3,16 @@
 // The middle of a project page: the project's chats, and one chat with sources under each
 // answer and "Eve đã ghi nhớ: …" with Undo when Eve saves a project memory (round 5, Y3).
 import { ArrowLeft, FileText, FolderInput, LogOut, MessageSquarePlus, NotebookText, Undo2 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -68,6 +77,16 @@ export function ProjectChat({
   const activeRef = useRef<string | null>(activeId);
   const onOpenRef = useRef(onOpen);
   const bottom = useRef<HTMLDivElement | null>(null);
+  const input = useRef<HTMLTextAreaElement | null>(null);
+
+  // One line, as tall as "Gửi" (owner, M12 03/12); it grows with the text up to about six
+  // lines, then scrolls.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
+  }, [draft]);
 
   useEffect(() => {
     activeRef.current = activeId;
@@ -473,7 +492,8 @@ export function ProjectChat({
         </label>
         <textarea
           id="proj-chat-input"
-          rows={3}
+          ref={input}
+          rows={1}
           value={draft}
           maxLength={32000}
           placeholder={t('projects.chat.placeholder')}

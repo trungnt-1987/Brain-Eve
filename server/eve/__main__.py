@@ -449,7 +449,7 @@ def cmd_brains(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
-    parser = argparse.ArgumentParser(prog="eve", description="Eve One")
+    parser = argparse.ArgumentParser(prog="eve", description="Eve")
     parser.add_argument("--version", action="version", version=f"eve {__version__}")
     sub = parser.add_subparsers(dest="command")
 

@@ -229,7 +229,7 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     });
     await user.click(within(drawer).getByRole('button', { name: 'Giao cho Eve, làm ngay' }));
     expect(
-      await within(drawer).findByText('Chưa có Model nào. Kết nối một Model ở trang Models (mục Hệ thống) trước khi giao việc cho Eve.'),
+      await within(drawer).findByText('Chưa có Model nào. Kết nối một Model ở trang Models AI (Cài đặt) trước khi giao việc cho Eve.'),
     ).toBeInTheDocument();
     expect(bodyOf(callsTo('POST /api/kanban/cards/k1/delegate')[0] as number)).toEqual({ when: 'now' });
   });

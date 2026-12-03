@@ -48,6 +48,12 @@ from eve.providers.base import (
     Role,
 )
 from eve.providers.build import build_provider
+from eve.providers.chatgpt_auth import (
+    ChatGPTSignIn,
+    ChatGPTSignInState,
+    SignInResult,
+    TokenStore,
+)
 from eve.providers.claude_signin import ClaudeSignIn, SignInState
 from eve.providers.failover import RestBook, rest_seconds
 from eve.providers.http import check_base_url
@@ -240,7 +246,7 @@ def auto_prompt(label: str, models: Sequence[dict[str, str]], main_model: str | 
             line += f" | {m['description']}"
         lines.append(line)
     return (
-        "Eve One is a self-hosted assistant. Besides chat it runs background work: turning a "
+        "Eve is a self-hosted assistant. Besides chat it runs background work: turning a "
         "chat into memory notes, summaries, scheduled jobs that may use tools.\n"
         f'These are the models the provider "{label}" lists for this account, with the '
         "provider's own descriptions where it gives them.\n"
@@ -316,6 +322,7 @@ class ModelsService:
         workspace: Path | None = None,
         clock: Callable[[], float] = time.time,
         signin: ClaudeSignIn | None = None,
+        chatgpt_signin: ChatGPTSignIn | None = None,
     ) -> None:
         self._settings = settings
         self._secrets = secrets
@@ -334,6 +341,8 @@ class ModelsService:
         self.on_local_back: Callable[[str], None] | None = None
         #: "Kết nối Claude": ``claude setup-token`` run for the Claude Code card (part (c)).
         self.signin = signin or ClaudeSignIn()
+        #: "Đăng nhập ChatGPT": the device-code sign-in of the ChatGPT card (M12 D2-11).
+        self.chatgpt_signin = chatgpt_signin or ChatGPTSignIn()
         #: Called with the card, the account's name and the day a plan token runs out, once a
         #: day from :data:`TOKEN_REMIND_DAYS` before (the default Brain's bell).
         self.on_token_soon: Callable[[str, str, date], None] | None = None
@@ -507,7 +516,7 @@ class ModelsService:
         for account in self.accounts(provider, names=names):
             secret = spec.secret_for(account.id)
             hint = None
-            if secret in names:
+            if secret in names and not spec.oauth:
                 with contextlib.suppress(Exception):
                     hint = _hint(self._secrets.get(secret))
             rest = self.rest.resting(provider, account.id)
@@ -541,7 +550,37 @@ class ModelsService:
             endpoint=self.endpoint(provider),
             workspace=workspace or self.workspace,
             model=model,
+            token_store=self.token_store(provider, account),
         )
+
+    def token_store(self, provider: str, account: str | None) -> TokenStore | None:
+        """Where a ChatGPT sign-in saves the tokens it refreshes (None for other cards).
+
+        A refreshed pair is written only while the account still exists, so an account removed
+        during a call is not brought back."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.oauth or account is None:
+            return None
+        name = spec.secret_for(account)
+
+        def read() -> str | None:
+            try:
+                return self._secrets.get(name)
+            except NotFoundError:
+                return None
+
+        def write(value: str, expected: str | None) -> bool:
+            # Under the page's lock, like a sign-in saved again (_save_chatgpt): compare, then
+            # swap, so an older chain never replaces a newer sign-in or a removed account.
+            with self._lock:
+                if expected is None or name not in self._names():
+                    return False
+                if self._secrets.get(name) != expected:
+                    return False
+                self._secrets.set(name, value, actor="eve")
+                return True
+
+        return TokenStore(key=name, read=read, write=write)
 
     def note_failure(
         self,
@@ -630,12 +669,20 @@ class ModelsService:
         endpoint: str | None,
         model: str | None = None,
         actor: str | None = None,
+        account: str | None = None,
     ) -> list[dict[str, str]]:
         """Test a key, token or address without saving it; returns the model list when the
         provider has one. Raises :class:`KeyTestFailedError` with the reason. A failed test is
-        not logged, as in ma_nguon-mau (Trung, table (a) A2)."""
+        not logged, as in ma_nguon-mau (Trung, table (a) A2). ``account``: the saved account
+        being tested again, so a ChatGPT sign-in can keep the tokens it refreshes."""
         del actor  # kept for the callers; nothing is recorded for a test
-        return await self._check(provider, credential=credential, endpoint=endpoint, model=model)
+        return await self._check(
+            provider,
+            credential=credential,
+            endpoint=endpoint,
+            model=model,
+            token_store=self.token_store(provider, account),
+        )
 
     async def _check(
         self,
@@ -644,6 +691,7 @@ class ModelsService:
         credential: str | None,
         endpoint: str | None,
         model: str | None = None,
+        token_store: TokenStore | None = None,
     ) -> list[dict[str, str]]:
         spec = self.spec(provider)
         try:
@@ -654,6 +702,7 @@ class ModelsService:
                 endpoint=endpoint,
                 workspace=self.workspace,
                 model=model,
+                token_store=token_store,
             )
         except ProviderUnavailableError as exc:
             raise KeyTestFailedError(exc.message, kind="request") from exc
@@ -719,6 +768,8 @@ class ModelsService:
         spec = self.spec(provider)
         if spec.id == "ollama":
             raise ModelsSettingError("Ollama has no key: set its address instead")
+        if spec.oauth:
+            raise ModelsSettingError(f"{spec.label} has no key: sign in with the account instead")
         if not _LABEL.fullmatch(label):
             raise ModelsSettingError("the name is too long or has control characters")
         value = _clean_key(value)
@@ -788,6 +839,8 @@ class ModelsService:
         notice that was never acknowledged (its key came from ``eve secret set``) needs ``ack``
         here too, as when connecting it."""
         spec = self.spec(provider)
+        if spec.oauth:
+            raise ModelsSettingError(f"{spec.label} has no key: sign in with the account again")
         value = _clean_key(value)
         doc = await asyncio.to_thread(self.doc)
         if not any(a.id == account for a in await asyncio.to_thread(self.accounts, provider, doc)):
@@ -901,7 +954,7 @@ class ModelsService:
 
     def _plan_card(self, provider: str) -> catalog.CardSpec:
         spec = self.spec(provider)
-        if spec.kind != "plan":
+        if spec.kind != "plan" or spec.oauth:
             raise ModelsSettingError("only the Claude Code card signs in to Claude")
         return spec
 
@@ -946,6 +999,78 @@ class ModelsService:
     def signin_stop(self, provider: str, run: str | None = None) -> None:
         self._plan_card(provider)
         self.signin.stop(run)
+
+    # -- Đăng nhập ChatGPT (M12 D2-11) -------------------------------------------------------
+
+    def _oauth_card(self, provider: str) -> catalog.CardSpec:
+        spec = self.spec(provider)
+        if not spec.oauth:
+            raise ModelsSettingError("only the ChatGPT card signs in to ChatGPT")
+        return spec
+
+    async def chatgpt_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> ChatGPTSignInState:
+        """Ask OpenAI for a sign-in code. With ``account`` the sign-in replaces that account's
+        tokens ("Đăng nhập lại"); without, it adds an account."""
+        self._oauth_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        started = await self.chatgpt_signin.start(account=account, label=label)
+        self._record("models.signin_start", actor, provider, account=account or "new")
+        return started
+
+    async def chatgpt_state(
+        self, provider: str, run: str | None = None, *, actor: str | None = None
+    ) -> ChatGPTSignInState:
+        """Look whether the owner typed the code; once they did, the tokens are saved (as a
+        new account, or over the account being signed in again) and the state is ``done``."""
+        self._oauth_card(provider)
+        if run is not None:
+            result = await self.chatgpt_signin.poll(run)
+            if result is not None and self.chatgpt_signin.saving(run):
+                saved: str | None = None
+                try:
+                    saved = await asyncio.to_thread(self._save_chatgpt, provider, result, actor)
+                except Exception:
+                    logger.warning("a ChatGPT sign-in could not be saved", exc_info=True)
+                finally:
+                    self.chatgpt_signin.finish(run, saved, reason="" if saved else "failed")
+        return self.chatgpt_signin.state(run)
+
+    def _save_chatgpt(self, provider: str, result: SignInResult, actor: str | None) -> str:
+        spec = self.spec(provider)
+        value = result.tokens.dumps()
+        if result.account is None:
+            label = result.label or result.tokens.label()
+            if not _LABEL.fullmatch(label):
+                label = spec.label
+            return self._save_account(provider, value, label, None, False, actor).id
+        account = result.account
+
+        def replace(doc: RoutingDoc) -> None:
+            if not any(a.id == account for a in self.accounts(provider, doc)):
+                raise NotFoundError("unknown account")
+            self._secrets.set(spec.secret_for(account), value, actor=actor)
+
+        self._change(replace, actor)
+        self.rest.wake(provider, account)
+        self._lists.pop(provider, None)
+        self._record("models.key_change", actor, provider, account=account)
+        return account
+
+    def chatgpt_stop(self, provider: str, run: str | None = None) -> None:
+        self._oauth_card(provider)
+        self.chatgpt_signin.stop(run)
 
     def remind_tokens(self, today: date | None = None) -> list[tuple[str, str]]:
         """Remind about plan tokens that run out within :data:`TOKEN_REMIND_DAYS` days, once a

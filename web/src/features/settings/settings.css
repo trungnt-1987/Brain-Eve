@@ -208,6 +208,7 @@
 .set-embed > .page { max-width: none; }
 .set-planned { display: grid; gap: 8px; justify-items: start; }
 .set-planned p { margin: 0; }
+.set-nav-end { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .set-nav-head { margin: 10px 10px 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .set-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--brand); text-decoration: none; font-weight: 600; }
 .set-back svg { width: 18px; height: 18px; }
@@ -335,4 +336,10 @@ kbd {
    hidden input, so the label is what a finger touches. */
 @media (pointer: coarse) {
   .seg-item, .pal-card, .log-filters label.log-only { min-height: 44px; }
+}
+
+/* Section icons take the palette colour on hover and on the open section (M12, owner 03/12). */
+.set-nav a[aria-current='page'] svg { color: var(--brand); }
+@media (hover: hover) {
+  .set-nav a:hover svg { color: var(--brand); }
 }

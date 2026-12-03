@@ -22,7 +22,7 @@ _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 # Only the repository's own config is read (no system or global config); for a folder opened
 # in place that repository lives outside the folder (PR 2b-2, security review M1).
 _IDENTITY = (
-    *("-c", "user.name=Eve One", "-c", "user.email=eve@localhost"),
+    *("-c", "user.name=Eve", "-c", "user.email=eve@localhost"),
     *("-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"),
     *("-c", "core.fsmonitor=false"),
 )

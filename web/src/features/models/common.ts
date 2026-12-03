@@ -34,6 +34,10 @@ export function modelsError(err: unknown, t: TFunction): string {
     const said = typeof err.details.said === 'string' && err.details.said ? ` (${err.details.said})` : '';
     return t(`models.signin.failed.${reason}`, { defaultValue: t('models.signin.failed.ended') }) + said;
   }
+  if (err.code === 'chatgpt_signin_failed') {
+    const reason = typeof err.details.reason === 'string' ? err.details.reason : 'ended';
+    return t(`models.chatgpt.failed.${reason}`, { defaultValue: t('models.chatgpt.failed.ended') });
+  }
   return t('models.error.failed');
 }
 

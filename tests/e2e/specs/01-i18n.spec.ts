@@ -18,7 +18,7 @@ test('language: Vietnamese by default, English on request, choice survives reloa
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /i })).toBeVisible();
   await expect(
-    page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Work with Eve', exact: true }),
+    page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Chat with Eve', exact: true }),
   ).toBeVisible();
 
   await page.reload();

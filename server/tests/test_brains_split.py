@@ -430,7 +430,7 @@ def test_the_first_start_splits_once(
     capsys.readouterr()
     assert cli.main(["db", "upgrade"]) == 0  # what the container runs before "eve serve"
     out = capsys.readouterr().out
-    assert "eve.db of Eve One v0.0.x found" in out
+    assert "eve.db of Eve v0.0.x found" in out
     assert "split of eve.db: split" in out
     assert "* users: 1" in out
     assert "server-wide secrets -> core.db: models.anthropic.api_key, push.vapid_private_key" in out

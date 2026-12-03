@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Move the single database of v0.0.x into ``core.db`` and "Brain chính" (ADR 0012 section 7).
 
-It runs by itself the first time Eve One starts on a data folder that still has ``eve.db``:
+It runs by itself the first time Eve starts on a data folder that still has ``eve.db``:
 ``eve serve`` and ``eve db upgrade`` (which the container runs first) call
 :func:`split_on_start` before anything opens the data (owner's choice S1, 27/11). It:
 
@@ -614,7 +614,7 @@ def split(settings: Settings, *, actor: str | None = "system") -> SplitReport:
 
 
 def split_on_start(settings: Settings) -> None:
-    """Split ``eve.db`` of v0.0.x the first time Eve One starts on it.
+    """Split ``eve.db`` of v0.0.x the first time Eve starts on it.
 
     Called by ``eve serve`` and ``eve db upgrade`` before the core database is opened. Does
     nothing when there is no ``eve.db``. Raises :class:`LegacyLayoutError` (the CLI exits 78)
@@ -622,7 +622,7 @@ def split_on_start(settings: Settings) -> None:
     """
     if not settings.legacy_database_path.exists():
         return
-    print("eve.db of Eve One v0.0.x found: backing it up and splitting it (ADR 0012)", flush=True)
+    print("eve.db of Eve v0.0.x found: backing it up and splitting it (ADR 0012)", flush=True)
     report = split(settings)
     print_report(report)
     if not report.ok:

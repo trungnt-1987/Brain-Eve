@@ -149,7 +149,7 @@ export function NotifySettings() {
             <li>{t('notify.settings.pushNeeds')}</li>
             <li>
               {t('notify.settings.channelNeeds')}{' '}
-              {inRouter && <Link to="/connections/channels">{t('notify.settings.channelsLink')}</Link>}
+              {inRouter && <Link to="/channels">{t('notify.settings.channelsLink')}</Link>}
             </li>
             <li>{t('notify.settings.external')}</li>
           </ul>

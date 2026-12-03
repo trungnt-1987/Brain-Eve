@@ -39,7 +39,7 @@ describe('translations', () => {
     expect(document.documentElement.lang).toBe(i18n.language);
   });
 
-  it('never mention any brand other than Eve One', () => {
+  it('never mention any brand other than Eve', () => {
     expect(JSON.stringify([vi, en]).toLowerCase()).not.toMatch(/javis|jarvis/);
   });
 });

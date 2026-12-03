@@ -53,7 +53,7 @@ const vi = {
         job_running: 'Việc đang chạy, chờ xong rồi thử lại.',
         job_not_running: 'Việc không còn chạy nữa.',
         cannot_skip: 'Chỉ bỏ qua được lần tới của việc lặp đang bật.',
-        no_provider: 'Chưa có Model nào. Kết nối một Model ở trang Models (mục Hệ thống) trước khi giao việc cho Eve.',
+        no_provider: 'Chưa có Model nào. Kết nối một Model ở trang Models AI (Cài đặt) trước khi giao việc cho Eve.',
         no_due_date: 'Việc cần có hạn ở tương lai để Eve làm đúng hạn.',
         bad_link: 'Ghi chú hoặc cuộc trò chuyện này không còn.',
         too_many_links: 'Mỗi việc có tối đa {{max}} liên kết.',
@@ -63,7 +63,7 @@ const vi = {
     },
     webhooks: {
       title: 'Webhook nhận vào',
-      intro: 'Hệ thống khác (Grafana, Synology, GitHub…) gửi sự kiện vào Eve One. Mỗi webhook có khoá HMAC riêng.',
+      intro: 'Hệ thống khác (Grafana, Synology, GitHub…) gửi sự kiện vào Eve. Mỗi webhook có khoá HMAC riêng.',
       name: 'Tên',
       scheme: 'Kiểu ký',
       action: 'Đưa vào',
@@ -190,7 +190,7 @@ const vi = {
       delegateNow: 'Giao cho Eve, làm ngay',
       delegateDue: 'Giao cho Eve, làm đúng hạn',
       takeBack: 'Chuyển cho tôi',
-      noProvider: 'Chưa có Model nào. Kết nối một Model ở trang Models (mục Hệ thống) trước khi giao việc cho Eve.',
+      noProvider: 'Chưa có Model nào. Kết nối một Model ở trang Models AI (Cài đặt) trước khi giao việc cho Eve.',
       noDue: 'Việc cần có hạn ở tương lai để Eve làm đúng hạn.',
       state: {
         queued: 'Eve sẽ làm lúc {{when}}.',
@@ -379,7 +379,7 @@ const en: typeof vi = {
         job_running: 'The job is running; try again when it ends.',
         job_not_running: 'The job is not running any more.',
         cannot_skip: 'Only an enabled repeating job can skip its next run.',
-        no_provider: 'No model yet. Connect one on the Models page (System) before handing tasks to Eve.',
+        no_provider: 'No model yet. Connect one on the AI Models page (Settings) before handing tasks to Eve.',
         no_due_date: 'The task needs a due date in the future for Eve to do it on time.',
         bad_link: 'That note or chat is gone.',
         too_many_links: 'A task has at most {{max}} links.',
@@ -389,7 +389,7 @@ const en: typeof vi = {
     },
     webhooks: {
       title: 'Incoming webhooks',
-      intro: 'Other systems (Grafana, Synology, GitHub…) send events to Eve One. Each webhook has its own HMAC key.',
+      intro: 'Other systems (Grafana, Synology, GitHub…) send events to Eve. Each webhook has its own HMAC key.',
       name: 'Name',
       scheme: 'Signature',
       action: 'Deliver to',
@@ -516,7 +516,7 @@ const en: typeof vi = {
       delegateNow: 'Hand to Eve, now',
       delegateDue: 'Hand to Eve, at the due time',
       takeBack: 'Give it back to me',
-      noProvider: 'No model yet. Connect one on the Models page (System) before handing tasks to Eve.',
+      noProvider: 'No model yet. Connect one on the AI Models page (Settings) before handing tasks to Eve.',
       noDue: 'The task needs a due date in the future for Eve to do it on time.',
       state: {
         queued: 'Eve will do it at {{when}}.',

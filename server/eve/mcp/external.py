@@ -569,7 +569,7 @@ class ExternalServers:
 
         metadata = OAuthClientMetadata.model_validate(
             {
-                "client_name": "Eve One",
+                "client_name": "Eve",
                 "redirect_uris": [self.oauth_redirect_url],
                 "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"],

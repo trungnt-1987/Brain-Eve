@@ -32,6 +32,7 @@ def test_nothing_configured(state: AppState) -> None:
     infos = {i.id: i for i in registry.available()}
     assert list(infos) == [
         "claude_code",
+        "chatgpt",
         "anthropic",
         "openai",
         "openrouter",

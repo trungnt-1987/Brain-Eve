@@ -138,7 +138,7 @@ def repos(tmp_path: Path) -> dict[str, Path]:
             "server/eve/migrations/versions/__init__.py": "",
         },
     )
-    _git(work, "tag", "-a", "eve-v0.0.1", "-m", "Eve One v0.0.1")
+    _git(work, "tag", "-a", "eve-v0.0.1", "-m", "Eve v0.0.1")
     _git(work, "tag", "eve-v0.0.2-rc1")
     _git(work, "tag", "v9.9.9")
     _git(work, "push", "-q", "origin", "eve", "--tags")
