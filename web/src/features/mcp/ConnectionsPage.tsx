@@ -58,7 +58,7 @@ export function needsServerTotp(old: Shape | null, next: Shape): boolean {
 
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('connections.failed');
-  if (err.code === 'wrong_code') return t('totp.wrong');
+  if (err.code === 'wrong_secret') return t('totp.wrongSecret');
   if (err.code === 'account_locked') return t('totp.locked');
   if (err.code === 'conflict') return t('connections.idTaken');
   const again = /^enter the value of (.+) again$/.exec(err.message);
@@ -245,7 +245,7 @@ function ServerCard({
       setMode(null);
       await onChanged();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setMode('connect');
+      if (err instanceof ApiError && err.code === 'secret_required') setMode('connect');
       else if (err instanceof ApiError && err.code === 'conflict') {
         // The server was edited while connecting (review F1): show the new state, decide again.
         setMode(null);
@@ -300,6 +300,7 @@ function ServerCard({
   } else if (mode === 'connect') {
     body = (
       <TotpPrompt
+        mode="secret"
         title={t('connections.reconnectOf', { name: server.name })}
         help={stdio ? t('connections.totpStdio') : t('connections.totpConnect')}
         confirmLabel={t('connections.reconnect')}
@@ -490,7 +491,7 @@ function RekeyForm({
       );
       await onDone();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -511,6 +512,7 @@ function RekeyForm({
   if (asking) {
     return (
       <TotpPrompt
+        mode="secret"
         title={title}
         help={t('connections.totpStdio')}
         confirmLabel={t('connections.save')}
@@ -590,7 +592,7 @@ function CatalogCard({
       setAsking(false);
       await onAdded();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -631,6 +633,7 @@ function CatalogCard({
         </div>
       ) : asking ? (
         <TotpPrompt
+          mode="secret"
           title={t('connections.totpAdd', { name: entry.name })}
           help={t('connections.totpHelp')}
           confirmLabel={t('connections.add')}
@@ -760,7 +763,7 @@ function ServerForm({
       else await createServer(body(), code);
       await onDone();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -780,6 +783,7 @@ function ServerForm({
     return (
       <div>
         <TotpPrompt
+          mode="secret"
           title={title}
           help={transport === 'stdio' ? t('connections.totpStdio') : t('connections.totpWiden')}
           confirmLabel={t('connections.save')}

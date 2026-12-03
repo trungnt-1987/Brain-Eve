@@ -26,7 +26,6 @@ export const SHORTCUTS: readonly { group: Group; items: readonly Shortcut[] }[] 
     items: [
       { id: 'help', keys: [['?']] },
       { id: 'escape', keys: [['Esc']] },
-      { id: 'hide', keys: [['Ctrl', 'Shift', 'H']] },
       { id: 'tab', keys: [['Tab'], ['Shift', 'Tab']] },
     ],
   },

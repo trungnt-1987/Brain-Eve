@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Fresh TOTP confirmation for actions that widen what Eve may do (M11, round 6)."""
+"""Fresh confirmation for actions that widen what Eve may do: TOTP (M11, round 6), or the
+password or PIN (M12, owner 03/12)."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import Request
 
-from eve.auth.service import TotpRequiredError
+from eve.auth.service import SecretRequiredError, TotpRequiredError
 from eve.security.web import client_ip
 
 if TYPE_CHECKING:
@@ -27,3 +28,19 @@ def confirm_with_totp(
         raise TotpRequiredError("this change needs a TOTP code")
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
     state.auth.confirm_totp(user_id, code.strip(), ip=ip)
+
+
+def confirm_with_secret(
+    state: AppState | CoreState, request: Request, user_id: int, secret: str | None
+) -> None:
+    """Re-check the owner with the account password or the PIN (M12, owner 03/12: these
+    actions no longer ask for a TOTP code).
+
+    A missing value is refused with ``secret_required`` without touching the lockout counter;
+    a wrong one goes through :meth:`AuthService.confirm_secret` (400 ``wrong_secret``,
+    counted).
+    """
+    if not secret or not secret.strip():
+        raise SecretRequiredError("this change needs the password or PIN")
+    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
+    state.auth.confirm_secret(user_id, secret, ip=ip)

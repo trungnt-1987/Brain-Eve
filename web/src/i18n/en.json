@@ -35,7 +35,7 @@
     "cancel": "Cancel"
   },
   "chat": {
-    "title": "Chat",
+    "title": "Work with Eve",
     "new": "New chat",
     "search": "Search history",
     "results": "Search results",
@@ -45,7 +45,7 @@
     "provider": "Model",
     "notConfigured": "not configured",
     "empty": "Send Eve One your first question.",
-    "input": "Type a message (Enter to send, Shift+Enter for a new line)",
+    "input": "Message Eve (Enter to send, Shift+Enter for a new line)",
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
@@ -274,6 +274,38 @@
       "back": "{{name}} is connected again.",
       "goBack": "Back to {{name}}",
       "later": "Later"
+    },
+    "plus": {
+      "open": "Add to the message",
+      "menu": "Add to the message",
+      "close": "Close",
+      "items": {
+        "attach": "Attach a file or image",
+        "folder": "Pin a working folder",
+        "github": "GitHub repository",
+        "undo": "Undo Eve’s changes",
+        "note": "Pick a note from the Brain",
+        "commands": "Commands and skills",
+        "connect": "Connections",
+        "assistant": "Call an assistant or workflow",
+        "suggest": "Suggest the next question",
+        "plan": "Plan for long work"
+      },
+      "soon": {
+        "attach": "Send a file or image for Eve to read",
+        "folder": "Let Eve work inside a folder",
+        "github": "Read code from a repository",
+        "undo": "Roll back what Eve changed",
+        "commands": "Type / to pick a command or skill",
+        "assistant": "Hand work to an assistant or workflow",
+        "suggest": "Eve suggests what to ask next",
+        "plan": "Split long work into steps"
+      },
+      "noteNewOnly": "A note can only be attached when starting a new chat",
+      "pickTitle": "Pick a note from the Brain",
+      "pickSearch": "Search note titles or text",
+      "pickNone": "No note matches.",
+      "pickFailed": "Could not load the notes."
     }
   },
   "tools": {
@@ -306,7 +338,7 @@
         "changed": "code changed, needs approval",
         "invalid": "invalid"
       },
-      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs your TOTP code.",
+      "help": "Plugins are Python code in the server's plugins folder. Add or change a plugin on the server, then press \"Rescan\". Enabling or re-approving a plugin needs the confirm box ticked.",
       "ack": "I have read this plugin's code and allow it to run on the Eve One server.",
       "ackHint": "Tick the box above to enable the button.",
       "totpEnable": "Enable plugin \"{{name}}\"",
@@ -332,7 +364,7 @@
     },
     "totp": {
       "title": "Allow \"{{name}}\" to run at Full",
-      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your TOTP code to confirm.",
+      "help": "At this level Eve may use the tool to write, change or delete data (it still asks you before each run). Enter your password or PIN to confirm.",
       "confirm": "Confirm"
     }
   },
@@ -351,8 +383,16 @@
       "cancel": "Cancel",
       "manage": "Manage",
       "limit": "{{max}} brains already (EVE_MAX_BRAINS).",
-      "upload": "Upload a brain (.zip)",
-      "later": "Comes in a later update (2b-2)"
+      "upload": "Upload a Brain (.zip)",
+      "graph": "{{nodes}} Nodes · {{links}} Links",
+      "sort": "Sort",
+      "done": "Done",
+      "export": "Download {{name}} (.zip)",
+      "rename": "Rename {{name}}",
+      "makeDefault": "Make {{name}} the default Brain",
+      "noDeleteDefault": "The default Brain cannot be deleted. Star another Brain first.",
+      "delete": "Delete {{name}}",
+      "folder": "Open an outside folder"
     }
   },
   "learning": {
@@ -392,7 +432,7 @@
   },
   "nav": {
     "overview": "Overview",
-    "chat": "Chat",
+    "chat": "Work with Eve",
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
@@ -404,9 +444,13 @@
     "channels": "Messaging channels",
     "webhooks": "Webhooks",
     "group": {
+      "work": "Work",
       "learn": "Learning and connections"
     },
-    "update": "Updates"
+    "update": "Updates",
+    "short": {
+      "chat": "Work"
+    }
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -434,9 +478,6 @@
     "bellUnread": "Notifications, {{count}} unread",
     "soon": "Soon",
     "lock": "Lock screen",
-    "hide": "Hide content",
-    "veiled": "Content is hidden",
-    "show": "Show content",
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
@@ -446,7 +487,9 @@
     "accountMenu": "Account menu",
     "versionTitle": "Running version: v{{version}}",
     "versionCommit": "Commit: {{commit}}",
-    "versionBuilt": "Built: {{when}}"
+    "versionBuilt": "Built: {{when}}",
+    "langSwitch": "Language: {{current}}. Press to switch to {{next}}",
+    "quickTools": "Lock, language and light or dark mode"
   },
   "overview": {
     "greet": {
@@ -637,7 +680,6 @@
     }
   },
   "sub": {
-    "chat": "Talk with Eve, conversation history",
     "projects": "Instructions, documents and chats per project",
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
@@ -649,16 +691,15 @@
   },
   "account": {
     "later": "Password change and device management come in a later step.",
-    "lockNow": "Lock now",
     "lockTitle": "Auto-lock",
-    "lockLead": "Eve locks itself when you have not used it for this long. While locked, the server refuses every request of the session until it is opened again. Applies to every device.",
+    "lockLead": "Eve locks itself when you have not used it for this long. Once locked, the server refuses every request of the session until it is opened again. Applies to every device. Switch it off to never lock.",
     "lockAfter": "Lock after",
     "minutes": "{{count}} min",
     "saved": "Saved.",
     "pinTitle": "Quick-unlock PIN",
     "pinOn": "A PIN is set.",
     "pinOff": "No PIN set.",
-    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, password and code are needed. Too many wrong PINs end the session. Setting, changing or removing the PIN needs a fresh two-factor code.",
+    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not.",
     "pinServerOff": "PIN unlock is switched off on the server (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
     "setPin": "Set PIN",
     "changePin": "Change PIN",
@@ -677,23 +718,26 @@
       "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "generic": "Could not save. Please try again."
-    }
+    },
+    "lockOn": "On",
+    "lockOff": "Off",
+    "lockOffSaved": "Auto-lock switched off."
   },
   "lock": {
     "title": "Eve is locked",
     "hello": "Hello, {{name}}",
     "leadPin": "Enter your PIN to open it again.",
-    "leadPassword": "Enter your password and code to open it again.",
+    "leadPassword": "Enter your password to open it again.",
     "pin": "6-digit PIN",
     "delete": "Delete last digit",
     "unlock": "Unlock",
     "unlocking": "Unlocking…",
-    "usePassword": "Use password and code",
+    "usePassword": "Use password",
     "usePin": "Use PIN",
     "noPin": "No PIN set. Set one under Account to unlock faster next time.",
     "error": {
       "wrong_pin": "Wrong PIN. Tries left: {{count}}.",
-      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password and code.",
+      "pin_unavailable": "The PIN was switched off after too many wrong tries. Use your password.",
       "ended": "Too many wrong PINs, so the session has ended. Please sign in again.",
       "generic": "Could not unlock. Please try again."
     }
@@ -703,7 +747,10 @@
     "label": "TOTP code (6 digits from your authenticator app)",
     "cancel": "Cancel",
     "wrong": "The TOTP code is wrong or already used. Wait for a new code and try again.",
-    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes."
+    "locked": "The account is locked for a while after too many wrong codes. Try again in a few minutes.",
+    "confirmTitle": "Confirm",
+    "secretLabel": "Password or PIN",
+    "wrongSecret": "The password or PIN is wrong."
   },
   "connections": {
     "help": "MCP servers give Eve more tools and data sources. Add one from the official catalog, or add your own. Tokens and secret variables are write-only and never shown again.",
@@ -742,7 +789,7 @@
     "add": "Add",
     "addOf": "Add {{name}}",
     "docs": "Documentation",
-    "needsTotp": "needs a TOTP code",
+    "needsTotp": "needs password or PIN",
     "auth": {
       "none": "No sign-in",
       "token": "Paste a token",
@@ -752,7 +799,9 @@
       "docs": "Documentation",
       "dev": "Development",
       "infra": "Infrastructure",
-      "office": "Office"
+      "office": "Office",
+      "apps": "App hub",
+      "marketing": "Advertising"
     },
     "id": "Connection id (lowercase, digits, _)",
     "idHint": "An internal name you choose to tell connections apart, not a code from the provider. Keep it unless you add a second connection of this kind.",
@@ -765,16 +814,16 @@
     "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
     "useOauth": "Sign in with OAuth 2.1",
     "defaultLevel": "Default level for its tools",
-    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs a TOTP code.",
+    "levelHelp": "Full: Eve always asks before running. Choosing Full, or trusting the server's hints, needs your password or PIN.",
     "trust": "Trust the server's readOnly/destructive hints",
     "enabled": "On",
     "save": "Save",
     "editTitle": "Edit connection {{name}}",
-    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs a TOTP code.",
-    "totpStdio": "The stdio command runs on the Eve One server. Enter a TOTP code to confirm.",
-    "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter a TOTP code to confirm.",
+    "stdioWarn": "A stdio server runs a command on the Eve One server with Eve's rights. The Docker image has no Node.js or uv yet, so npx/uvx commands cannot run. Adding or editing a stdio server needs your password or PIN.",
+    "totpStdio": "The stdio command runs on the Eve One server. Enter your password or PIN to confirm.",
+    "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
-    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter a TOTP code to confirm.",
+    "totpHelp": "This connection lets Eve use tools that can change your data (Eve still asks before each run). Enter your password or PIN to confirm.",
     "oauthLater": "After adding, press Sign in on the connection card. OAuth needs EVE_MCP_OAUTH_REDIRECT_URL to point at an Eve address your browser can open.",
     "catalog": {
       "mslearn": {
@@ -807,6 +856,26 @@
           "Press Add, then Sign in on the Notion card.",
           "Choose the workspace and pages Eve may access, then allow."
         ]
+      },
+      "composio": {
+        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve always asks you before each call.",
+        "steps": [
+          "Sign in to Composio, open Connect my agent and choose an MCP client.",
+          "Copy the consumer key that starts with ck_... (not a Project API key ak_...).",
+          "Paste the key below. Connect each app (Gmail, Calendar...) under Connect Apps in Composio."
+        ],
+        "setup": "Open Composio",
+        "token": "Consumer API key (ck_...)"
+      },
+      "meta_ads": {
+        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve always asks you before each call.",
+        "steps": [
+          "Open Meta's Graph API Explorer and pick your app (a Meta app with Ads access).",
+          "Grant ads_read; add ads_management only if Eve should change campaigns. Click Generate Access Token.",
+          "Copy the access token and paste it below. Short-lived tokens expire after a few hours; use a Business Manager System User token for long-term use."
+        ],
+        "setup": "Open Graph API Explorer",
+        "token": "Access token (Meta)"
       }
     },
     "secretSet": "Token set",
@@ -817,7 +886,7 @@
     "reconnectOf": "Connect {{name}} again",
     "disconnectTitle": "Confirm disconnecting {{name}}",
     "disconnectAsk": "Disconnect \"{{name}}\"? Eve stops using this server's tools until you press Connect again. Its OAuth sign-in (if any) is removed; tokens and settings stay.",
-    "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs a TOTP code.",
+    "totpConnect": "This server runs at Full or trusts the server's read-only labels. Switching it back on needs your password or PIN.",
     "rekeyTitle": "Sign in to {{name}} again",
     "rekeyHelp": "Paste the new token. A blank field keeps the stored value.",
     "rekeyEmpty": "Enter at least one new value.",

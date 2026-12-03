@@ -36,12 +36,11 @@ test('lock: the server refuses a locked session until the PIN or password opens 
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   expect((await page.request.get('/api/inbox')).status()).toBe(200);
 
-  // Password and code work too, with a code newer than the one used for the PIN.
-  while (Math.floor(Date.now() / 30_000) < step) await page.waitForTimeout(1_000);
+  // The password alone works too (no two-factor code since M12, Trung 03/12).
   await page.getByRole('banner').getByRole('button', { name: 'Lock screen' }).click();
-  await page.getByRole('button', { name: 'Use password and code' }).click();
+  await page.getByRole('button', { name: 'Use password' }).click();
   await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByLabel(/Two-factor code/).fill(totp(totp_secret, step + 1));
+  await expect(page.getByLabel(/Two-factor code/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   // Unlocking issues a new session cookie; the next spec starts from it.
@@ -52,7 +51,7 @@ test('sign out ends the session on the server, not only in the browser', async (
   await openEnglish(page);
   const cookies = await page.context().cookies();
   await goToSettings(page, 'Account and security');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
   // Replaying the old cookie must not work any more.

@@ -38,13 +38,15 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
   await card.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('Proposal undone.')).toBeVisible();
 
-  // H6: pause, then back on, so the rest of the suite learns as before.
-  await page.getByRole('tab', { name: 'Activity' }).click();
-  const pause = page.getByRole('switch', { name: 'Pause learning' });
-  await pause.check();
-  await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+  // H6, M12: switch off next to the status, then back on, so the rest of the suite learns as before.
+  const learning = page.getByRole('switch', { name: 'Self-learning' });
+  // The switch follows the server's answer, so click and wait rather than uncheck()/check().
+  await learning.click();
+  await expect(learning).not.toBeChecked();
+  await expect(page.getByText('Off', { exact: true })).toBeVisible();
   await expectAccessibleBasics(page);
-  await pause.uncheck();
+  await learning.click();
+  await expect(learning).toBeChecked();
   await expect(page.getByText('On', { exact: true })).toBeVisible();
   await goTo(page, 'Overview');
   done();
@@ -53,8 +55,8 @@ test('learning page: three tabs, a proposal tested, approved in the dialog and u
 test('tools in Settings, MCP connections and channels as tabs of Connections', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Chat');
-  const chat = page.getByRole('region', { name: 'Chat' });
+  await goTo(page, 'Work with Eve');
+  const chat = page.getByRole('region', { name: 'Work with Eve' });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
   // Tool calls in chat are off on the server, so the chat panel has no Tools section.
   await expect(
@@ -89,10 +91,12 @@ test('tools in Settings, MCP connections and channels as tabs of Connections', a
   const telegram = page.getByRole('tabpanel');
   await expect(telegram.getByText('not set up')).toBeVisible();
   await expect(telegram.getByRole('switch', { name: 'Turn Telegram on or off' })).toBeDisabled();
-  // A token is write-only and needs a TOTP code: the form never sends it without one.
+  // A token is write-only and needs the password or PIN (no TOTP since M12): never sent without it.
   await telegram.getByLabel('Bot token').fill('123:fake-token');
   await telegram.getByRole('button', { name: 'Save and turn on' }).click();
-  await expect(telegram.getByRole('form', { name: 'Confirm with a TOTP code' })).toBeVisible();
+  const confirm = telegram.getByRole('form', { name: 'Confirm' });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByLabel('Password or PIN')).toBeVisible();
   await expectAccessibleBasics(page);
   await telegram.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('tab', { name: 'Messenger' }).click();

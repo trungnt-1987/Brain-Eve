@@ -95,6 +95,21 @@ class TotpRequiredError(EveError):
     code = "totp_required"
 
 
+class SecretRequiredError(EveError):
+    """The action needs the owner's password or PIN (M12, owner 03/12: in place of TOTP).
+
+    Raised before anything is checked, so asking never counts towards the lockout.
+    """
+
+    code = "secret_required"
+
+
+class WrongSecretError(EveError):
+    """The password or PIN given to confirm an action is wrong (400, not 401)."""
+
+    code = "wrong_secret"
+
+
 class WeakPinError(EveError):
     """The PIN is not 6 digits, or is too easy to guess."""
 
@@ -219,6 +234,11 @@ class SessionView:
 
 PIN_PATTERN = re.compile(r"\d{6}")
 LOCK_MINUTES_RANGE = (5, 60)
+
+
+def _minutes(after: timedelta | None) -> int:
+    """Lock time as whole minutes for the web app; 0 means auto-lock is off."""
+    return 0 if after is None else int(after.total_seconds() // 60)
 
 
 def check_pin(pin: str) -> None:
@@ -522,6 +542,41 @@ class AuthService:
             raise WrongCodeError("the code is not valid")
         self._audit.record("auth.totp_confirm", "success", actor=user.username, ip=ip)
 
+    def confirm_secret(self, user_id: int, secret: str, *, ip: str | None = None) -> None:
+        """Re-check the owner before an action that widens what Eve may do: the account
+        password, or the PIN when one is set (M12, owner 03/12: replaces TOTP for these).
+
+        A wrong value counts towards the login lockout like a wrong TOTP code, so the PIN's
+        million values cannot be walked through here.
+        """
+        now = utcnow()
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active:
+            passwords.burn_time(secret)
+            raise WrongSecretError("the password or PIN is not valid")
+        if user.locked_until and user.locked_until > now:
+            passwords.burn_time(secret)
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        by_pin = bool(user.pin_hash) and len(secret) == 6 and secret.isdigit()
+        ok = (by_pin and passwords.verify_password(user.pin_hash or "", secret)) or (
+            passwords.verify_password(user.password_hash, secret)
+        )
+        if not ok:
+            locked = self._register_account_failure(user.id, now)
+            self._audit.record(
+                "auth.secret_confirm",
+                "failure",
+                actor=user.username,
+                ip=ip,
+                details={"account_locked": locked},
+            )
+            raise WrongSecretError("the password or PIN is not valid")
+        self._audit.record("auth.secret_confirm", "success", actor=user.username, ip=ip)
+
     def _register_account_failure(self, user_id: int, now: datetime) -> bool:
         """Atomically count an account-wide failure. Returns True if the account got locked."""
         limit = self._settings.login_account_max_failures
@@ -675,10 +730,21 @@ class AuthService:
             return now
         return newest + timedelta(microseconds=1)
 
-    def lock_after(self, user: User) -> timedelta:
-        """Idle time before a session locks: the owner's choice, capped by the server."""
+    def lock_after(self, user: User) -> timedelta | None:
+        """Idle time before a session locks: the owner's choice, capped by the server.
+
+        ``None`` when the owner switched auto-lock off (``lock_minutes`` 0, M12): the session
+        then stays open until it expires or the owner locks it.
+        """
+        if user.lock_minutes == 0:
+            return None
         minutes = user.lock_minutes or self._settings.session_lock_minutes_default
         return timedelta(minutes=min(minutes, self._settings.session_idle_minutes))
+
+    def _idle_locked(self, row: AuthSession, now: datetime) -> bool:
+        """The session has been idle for longer than its owner's lock time."""
+        after = self.lock_after(row.user)
+        return after is not None and now - row.last_seen_at >= after
 
     def _pin_unlock(self, row: AuthSession, now: datetime) -> bool:
         """The PIN opens this session: set, switched on, and the last full sign-in is recent."""
@@ -696,7 +762,7 @@ class AuthService:
             user.role,
             locked=row.locked_at is not None,
             pin_set=bool(user.pin_hash),
-            lock_minutes=int(self.lock_after(user).total_seconds() // 60),
+            lock_minutes=_minutes(self.lock_after(user)),
             pin_unlock=self._pin_unlock(row, utcnow()),
             quick_unlock_days=self._settings.session_quick_unlock_days,
         )
@@ -728,7 +794,7 @@ class AuthService:
         with self._db.session() as session:
             row = self._live_row(session, token, now)
             newly_locked = False
-            if row.locked_at is None and now - row.last_seen_at >= self.lock_after(row.user):
+            if row.locked_at is None and self._idle_locked(row, now):
                 row.locked_at = now
                 newly_locked = True
             elif row.locked_at is None and touch and now - row.last_seen_at >= TOUCH_INTERVAL:
@@ -875,12 +941,13 @@ class AuthService:
         raise WrongPinError("wrong PIN", remaining=session_limit - tries)
 
     def unlock_with_password(
-        self, session_id: str, password: str, code: str, *, ip: str | None = None
+        self, session_id: str, password: str, *, ip: str | None = None
     ) -> UnlockResult:
-        """Open a locked session with password and TOTP, under the same lockout as login.
+        """Open a locked session with the password alone, under the same lockout as login
+        (M12, owner 03/12: no TOTP code here).
 
-        This is a full sign-in: the session gets a new cookie value, CSRF token, lifetime
-        and PIN window.
+        Not a full sign-in: the session keeps its lifetime and PIN window, so a session that
+        ends still needs password and TOTP at the next sign-in. The counters reset.
         """
         now = utcnow()
         with self._db.session() as session:
@@ -888,17 +955,38 @@ class AuthService:
             if row is None or row.revoked_at is not None or row.expires_at <= now:
                 raise AuthenticationError("session expired")
             name = row.user.username
-        user, step = self._authenticate(name, password, code, ip, now, "auth.unlock")
+        wait = self.throttle.wait_seconds(ip or "unknown", now)
+        if wait:
+            passwords.burn_time(password)
+            raise AccountLockedError("too many failed attempts", retry_after=wait)
+        with self._db.session() as session:
+            user = session.scalar(select(User).where(User.username == name))
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active:
+            passwords.burn_time(password)
+            raise AuthenticationError("session expired")
+        if user.locked_until and user.locked_until > now:
+            passwords.burn_time(password)
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        if not passwords.verify_password(user.password_hash, password):
+            self._fail(user.id, name, ip, "bad_password", now, "auth.unlock")
+            raise AuthenticationError(GENERIC_LOGIN_ERROR)
         result: UnlockResult | None = None
         with self._db.session() as session:
-            claimed = self._claim_step(session, user, step, password, now)
+            session.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(failed_logins=0, lockouts=0, locked_until=None, pin_failed=0)
+                .execution_options(synchronize_session=False)
+            )
             row = session.get(AuthSession, session_id)
-            if claimed and row is not None and row.revoked_at is None:
-                token, fresh = self._reissue(session, row, now, ip, full=True)
+            if row is not None and row.revoked_at is None:
+                token, fresh = self._reissue(session, row, now, ip, full=False)
                 result = UnlockResult(self._info(fresh), token, fresh.expires_at)
         if result is None:
-            self._fail(user.id, name, ip, "totp_replay", now, "auth.unlock")
-            raise AuthenticationError(GENERIC_LOGIN_ERROR)
+            raise AuthenticationError("session expired")
         self.throttle.success(ip or "unknown")
         self._audit.record("auth.unlock", "success", actor=name, ip=ip, details={"by": "password"})
         return result
@@ -919,9 +1007,8 @@ class AuthService:
             "auth.pin_change" if had_pin else "auth.pin_set", "success", actor=name, ip=ip
         )
 
-    def remove_pin(self, user_id: int, code: str, *, ip: str | None = None) -> None:
-        """Switch PIN unlock off. Needs a fresh TOTP code."""
-        self.confirm_totp(user_id, code, ip=ip)
+    def remove_pin(self, user_id: int, *, ip: str | None = None) -> None:
+        """Switch PIN unlock off. No code (M12, owner 03/12): it only removes a way in."""
         with self._db.session() as session:
             user = session.get(User, user_id)
             if user is None:
@@ -932,9 +1019,10 @@ class AuthService:
         self._audit.record("auth.pin_remove", "success", actor=name, ip=ip)
 
     def set_lock_minutes(self, user_id: int, minutes: int, *, ip: str | None = None) -> None:
-        """Owner's auto-lock time, 5 to 60 minutes."""
+        """Owner's auto-lock time, 5 to 60 minutes, or 0 to switch auto-lock off (M12; owner
+        03/12 kept it without a TOTP code or a server switch, keep/remove B1 and B5)."""
         low, high = LOCK_MINUTES_RANGE
-        if not low <= minutes <= high:
+        if minutes != 0 and not low <= minutes <= high:
             raise EveError(f"lock time must be {low} to {high} minutes")
         with self._db.session() as session:
             user = session.get(User, user_id)
@@ -1126,8 +1214,7 @@ class AuthService:
                     authenticated_at=row.authenticated_at,
                     last_seen_at=row.last_seen_at,
                     expires_at=row.expires_at,
-                    locked=row.locked_at is not None
-                    or now - row.last_seen_at >= self.lock_after(row.user),
+                    locked=row.locked_at is not None or self._idle_locked(row, now),
                     needs_code=row.id != current_id and (mine is None or _signed_in(row) >= mine),
                 )
                 for row in rows

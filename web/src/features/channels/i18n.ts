@@ -7,7 +7,7 @@ import i18n from '../../i18n';
 const vi = {
   channels: {
     title: 'Kênh nhắn tin',
-    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mã TOTP.',
+    help: 'Eve One chỉ trả lời tài khoản đã ghép với mỗi kênh. Token chỉ ghi: nhập xong không xem lại được, chỉ hiện 4 ký tự cuối. Lưu hoặc xoá token cần mật khẩu hoặc mã PIN.',
     loadFailed: 'Không tải được danh sách kênh.',
     failed: 'Không thực hiện được. Anh thử lại sau.',
     noPublicUrl:
@@ -57,7 +57,7 @@ const vi = {
     generated:
       'Chép chuỗi này vào ô Verify token trên Meta trước khi lưu: sau khi lưu sẽ không xem lại được.',
     totpRemove: 'Xoá {{label}} của {{channel}}',
-    totpHelp: 'Token cho phép điều khiển bot thay anh, nên cần mã TOTP mới.',
+    totpHelp: 'Token cho phép điều khiển bot thay anh, nên anh nhập mật khẩu hoặc mã PIN để xác nhận.',
     tokenChanged: 'Đã lưu token nhưng chưa đăng ký được webhook: bấm Đăng ký webhook để bot mới gửi tin về Eve One.',
     check: 'Kiểm tra token',
     checkOk: 'Token đúng, bot: {{account}}',
@@ -85,7 +85,7 @@ const vi = {
     riskTitle: 'Bật Zalo cá nhân',
     riskAccept: 'Tôi hiểu rủi ro: tài khoản Zalo có thể bị khoá. Tôi chỉ dùng tài khoản Zalo phụ.',
     riskNeeded: 'Đánh dấu ô "Tôi hiểu rủi ro" để bật kênh.',
-    unavailableHelp: 'Kênh này cần container zalo-personal và cờ EVE_ZALO_PERSONAL_ENABLED=true trên máy chủ (xem docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'Kênh này cần container zalo-personal và cờ EVE_ZALO_PERSONAL_ENABLED=true trên máy chủ. Cách nhanh: trong thư mục deploy chạy bash zalo-personal-setup.sh (xem docs/channels/zalo-ca-nhan.md).',
     err: {
       publicUrl: 'Chưa đặt EVE_PUBLIC_URL nên chưa đăng ký webhook được.',
       refused: 'Nền tảng từ chối: token sai, hết hạn hoặc đã bị thu hồi.',
@@ -98,18 +98,18 @@ const vi = {
     guides: {
       telegram: [
         'Trên Telegram, chat với @BotFather > /newbot > đặt tên > nhận token. Nên chọn /setjoingroups > Disable.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP.',
+        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
         'Bấm Lấy mã ghép và gửi đúng dòng /pair cho bot trong 10 phút.',
       ],
       zalo_bot: [
         'Trong ứng dụng Zalo, tìm Zalo Bot Manager > tạo bot > nhận Bot Token.',
-        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mã TOTP.',
+        'Dán token vào ô Bot token, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
         'Bấm Lấy mã ghép và gửi /pair <mã> cho bot.',
       ],
       zalo_oa: [
         'developers.zalo.me > ứng dụng liên kết OA > Webhook: dán Địa chỉ webhook (mở mục Webhook (nâng cao) bên dưới), bật sự kiện user_send_text, chép OA Secret Key.',
         'Lấy App ID, App Secret (Thông tin ứng dụng) và cấp quyền OA để có Access Token, Refresh Token (API Explorer).',
-        'Điền đủ 5 ô, bấm Lưu và bật kênh, nhập mã TOTP.',
+        'Điền đủ 5 ô, bấm Lưu và bật kênh, nhập mật khẩu hoặc mã PIN.',
         'Bấm Lấy mã ghép và nhắn /pair <mã> vào OA. Eve One tự làm mới access token khi hết hạn.',
       ],
       messenger: [
@@ -148,7 +148,7 @@ const vi = {
 const en = {
   channels: {
     title: 'Messaging channels',
-    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs a TOTP code.',
+    help: 'Eve One answers only the account paired with each channel. Tokens are write-only: once saved they cannot be read back, only the last 4 characters show. Saving or removing a token needs your password or PIN.',
     loadFailed: 'Could not load channels.',
     failed: 'That did not work. Please try again later.',
     noPublicUrl:
@@ -197,7 +197,7 @@ const en = {
     generate: 'Generate a random string',
     generated: 'Copy this string into the Verify token field on Meta before saving: it cannot be read back later.',
     totpRemove: 'Remove {{label}} of {{channel}}',
-    totpHelp: 'A token lets someone control the bot as you, so a fresh TOTP code is needed.',
+    totpHelp: 'A token lets someone control the bot as you, so enter your password or PIN to confirm.',
     tokenChanged: 'Token saved but the webhook is not registered yet: press Register webhook so the new bot sends messages to Eve One.',
     check: 'Check token',
     checkOk: 'Token works, bot: {{account}}',
@@ -225,7 +225,7 @@ const en = {
     riskTitle: 'Turn on Zalo personal',
     riskAccept: 'I understand the risk: the Zalo account can be locked. I use a secondary Zalo account only.',
     riskNeeded: 'Tick "I understand the risk" to turn the channel on.',
-    unavailableHelp: 'This channel needs the zalo-personal container and EVE_ZALO_PERSONAL_ENABLED=true on the server (see docs/channels/zalo-ca-nhan.md).',
+    unavailableHelp: 'This channel needs the zalo-personal container and EVE_ZALO_PERSONAL_ENABLED=true on the server. Quick way: in the deploy folder run bash zalo-personal-setup.sh (see docs/channels/zalo-ca-nhan.md).',
     err: {
       publicUrl: 'EVE_PUBLIC_URL is not set, so the webhook cannot be registered yet.',
       refused: 'The platform refused: the token is wrong, expired or revoked.',
@@ -238,18 +238,18 @@ const en = {
     guides: {
       telegram: [
         'In Telegram, chat with @BotFather > /newbot > pick a name > get the token. Also choose /setjoingroups > Disable.',
-        'Paste the token into Bot token, press Save and turn on, enter a TOTP code.',
+        'Paste the token into Bot token, press Save and turn on, enter your password or PIN.',
         'Press Get pairing code and send the /pair line to the bot within 10 minutes.',
       ],
       zalo_bot: [
         'In the Zalo app, find Zalo Bot Manager > create a bot > get the Bot Token.',
-        'Paste the token into Bot token, press Save and turn on, enter a TOTP code.',
+        'Paste the token into Bot token, press Save and turn on, enter your password or PIN.',
         'Press Get pairing code and send /pair <code> to the bot.',
       ],
       zalo_oa: [
         'developers.zalo.me > the app linked to the OA > Webhook: paste the Webhook URL (open Webhook (advanced) below), enable user_send_text, copy the OA Secret Key.',
         'Get the App ID and App Secret (App info) and authorise the OA for an Access Token and Refresh Token (API Explorer).',
-        'Fill in all 5 fields, press Save and turn on, enter a TOTP code.',
+        'Fill in all 5 fields, press Save and turn on, enter your password or PIN.',
         'Press Get pairing code and send /pair <code> to the OA. Eve One refreshes the access token when it expires.',
       ],
       messenger: [

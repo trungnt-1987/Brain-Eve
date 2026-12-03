@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
 } from '../api';
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
+import { ComposerPlus } from '../chat/ComposerPlus';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
@@ -144,6 +146,14 @@ export function ChatPage() {
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+
+  // The box grows with the text from one line up to about ten, then scrolls (M12).
+  useLayoutEffect(() => {
+    const box = composer.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 260)}px`;
+  }, [draft]);
 
   // A draft handed over from the Overview: put the cursor at its end and forget the hand-over,
   // so a reload does not fill the box again.
@@ -1100,6 +1110,8 @@ export function ChatPage() {
               </button>
             </p>
           )}
+          {/* One compact box as in ma_nguon-mau (owner, M12 02/12): the text grows from one line,
+              and the "+" menu, Model, Effort and Send share the row under it. */}
           <div className="cx-composer-box">
             <label className="visually-hidden" htmlFor="chat-input">
               {t('chat.input')}
@@ -1107,51 +1119,61 @@ export function ChatPage() {
             <textarea
               ref={composer}
               id="chat-input"
-              rows={3}
+              rows={1}
               value={draft}
               maxLength={32000}
               placeholder={t('chat.input')}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onKey}
             />
-            {pending ? (
-              <button
-                type="button"
-                className="cx-send cx-send-stop"
-                onClick={() => socket.current?.cancel()}
-                aria-label={t('chat.stop')}
-                title={t('chat.stop')}
-              >
-                <Square aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="cx-send"
-                disabled={!draft.trim() || connection !== 'open'}
-                aria-label={t('chat.send')}
-                title={`${t('chat.send')} (Enter)`}
-              >
-                <Send aria-hidden="true" />
-              </button>
-            )}
+            <div className="cx-composer-bar">
+              <ComposerPlus
+                started={Boolean(activeId)}
+                disabled={busy}
+                onAttachNote={(note) => {
+                  setAttached({ kind: 'note', path: note.path, title: note.title });
+                  composer.current?.focus();
+                }}
+              />
+              <ComposerTools
+                providers={providers}
+                defaultProvider={defaultProvider}
+                provider={pick.provider}
+                model={pick.model}
+                onPick={(id, chosen) => {
+                  setProvider(id);
+                  setModel(chosen);
+                }}
+                effort={effort}
+                baseEffort={projectEffort}
+                onEffort={setEffort}
+                used={contextTokens(messages)}
+                disabled={busy}
+                locale={locale}
+              />
+              {pending ? (
+                <button
+                  type="button"
+                  className="cx-send cx-send-stop"
+                  onClick={() => socket.current?.cancel()}
+                  aria-label={t('chat.stop')}
+                  title={t('chat.stop')}
+                >
+                  <Square aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="cx-send"
+                  disabled={!draft.trim() || connection !== 'open'}
+                  aria-label={t('chat.send')}
+                  title={`${t('chat.send')} (Enter)`}
+                >
+                  <Send aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
-          <ComposerTools
-            providers={providers}
-            defaultProvider={defaultProvider}
-            provider={pick.provider}
-            model={pick.model}
-            onPick={(id, chosen) => {
-              setProvider(id);
-              setModel(chosen);
-            }}
-            effort={effort}
-            baseEffort={projectEffort}
-            onEffort={setEffort}
-            used={contextTokens(messages)}
-            disabled={busy}
-            locale={locale}
-          />
         </form>
       </section>
 

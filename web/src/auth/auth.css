@@ -101,15 +101,3 @@
 .pin-del { display: grid; place-items: center; border-color: transparent; background: none; }
 .pin-del svg { width: 20px; height: 20px; }
 
-/* "Hide content": covers the app with an opaque layer until the owner asks to see it again.
-   Above every overlay, dialogs drawn outside the app frame included (M9.2 review). */
-.veil {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  background: var(--bg);
-}
-.veil-box { display: grid; justify-items: center; gap: 12px; text-align: center; color: var(--ink); }
-.veil-box p { margin: 0; font-weight: 600; }

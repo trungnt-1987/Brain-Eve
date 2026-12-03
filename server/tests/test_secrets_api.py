@@ -5,19 +5,17 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.channels.base import ChannelError
 from eve.channels.service import ChannelService
 from eve.core import secrets_registry
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import PASSWORD, login
 
 TOKEN = "123456789:AAH-telegram-token-abcd"  # fake
 
@@ -29,8 +27,8 @@ def api(client: TestClient, owner_secret: str) -> TestClient:
 
 
 def code(secret: str, step: int = 1) -> str:
-    # The login used the current step; each confirm in a test needs a later one.
-    return totp.current_code(secret, time.time() + 30 * step)
+    """The owner's password: these actions take the password or PIN since M12 (owner 03/12)."""
+    return PASSWORD
 
 
 def err(response: Any) -> str:
@@ -82,9 +80,9 @@ def test_set_needs_a_code_and_never_returns_the_value(
 ) -> None:
     url = "/api/secrets/channel.telegram.bot_token"
     missing = api.put(url, json={"value": TOKEN})
-    assert (missing.status_code, err(missing)) == (400, "totp_required")
+    assert (missing.status_code, err(missing)) == (400, "secret_required")
     wrong = api.put(url, json={"value": TOKEN, "code": "000000"})
-    assert (wrong.status_code, err(wrong)) == (400, "wrong_code")
+    assert (wrong.status_code, err(wrong)) == (400, "wrong_secret")
     # The missing code did not count; the wrong one did, but one miss does not lock.
     assert api.get("/api/auth/session").status_code == 200
     ok = api.put(url, json={"value": f"  {TOKEN}\n", "code": code(owner_secret)})
@@ -98,12 +96,21 @@ def test_set_needs_a_code_and_never_returns_the_value(
     assert all(TOKEN not in str(e.details) for e in state.audit.recent(10))
 
 
-def test_set_replay_of_the_same_code_is_refused(api: TestClient, owner_secret: str) -> None:
+def test_set_takes_the_password_or_the_pin(api: TestClient, state: AppState) -> None:
+    """M12 (owner 03/12): the password or the PIN confirms, not a TOTP code."""
+    from eve.auth import passwords
+    from eve.auth.models import User
+
     url = "/api/secrets/channel.zalo_bot.bot_token"
-    one = code(owner_secret)
-    assert api.put(url, json={"value": "zalo-bot-token-0001", "code": one}).status_code == 200
-    again = api.put(url, json={"value": "zalo-bot-token-0002", "code": one})
-    assert (again.status_code, err(again)) == (400, "wrong_code")
+    assert api.put(url, json={"value": "zalo-bot-token-0001", "code": PASSWORD}).status_code == 200
+    # The same password works again: unlike a TOTP code it is not used up.
+    assert api.put(url, json={"value": "zalo-bot-token-0002", "code": PASSWORD}).status_code == 200
+    no_pin = api.put(url, json={"value": "zalo-bot-token-0003", "code": "482916"})
+    assert (no_pin.status_code, err(no_pin)) == (400, "wrong_secret")
+    with state.core.db.session() as session:
+        session.query(User).one().pin_hash = passwords.hash_password("482916")
+    assert api.put(url, json={"value": "zalo-bot-token-0003", "code": "482916"}).status_code == 200
+    assert state.secrets.get("channel.zalo_bot.bot_token") == "zalo-bot-token-0003"
 
 
 @pytest.mark.parametrize(
@@ -168,7 +175,7 @@ def test_delete_needs_a_code(api: TestClient, state: AppState, owner_secret: str
     state.secrets.set("channel.telegram.webhook_secret", "old-bot-webhook-secret")
     url = "/api/secrets/channel.telegram.bot_token"
     missing = api.request("DELETE", url, json={})
-    assert (missing.status_code, err(missing)) == (400, "totp_required")
+    assert (missing.status_code, err(missing)) == (400, "secret_required")
     ok = api.request("DELETE", url, json={"code": code(owner_secret)})
     assert ok.status_code == 200
     assert ok.json()["set"] is False
@@ -298,7 +305,7 @@ def test_batch_sets_several_with_one_code(
 ) -> None:
     names = ("channel.messenger.page_token", "channel.messenger.app_secret")
     missing = api.put("/api/secrets", json={"values": dict.fromkeys(names, "v-1234567890abcdef")})
-    assert err(missing) == "totp_required"
+    assert err(missing) == "secret_required"
     done = api.put(
         "/api/secrets",
         json={"values": dict.fromkeys(names, "v-1234567890abcdef"), "code": code(owner_secret)},
@@ -398,10 +405,9 @@ def test_batch_wrong_code_too_many_and_no_csrf(
 ) -> None:
     one = {"channel.telegram.bot_token": TOKEN}
     wrong = api.put("/api/secrets", json={"values": one, "code": "000000"})
-    assert err(wrong) == "wrong_code"
+    assert err(wrong) == "wrong_secret"
     good = code(owner_secret)
     assert api.put("/api/secrets", json={"values": one, "code": good}).status_code == 200
-    assert err(api.put("/api/secrets", json={"values": one, "code": good})) == "wrong_code"
     nine = {f"channel.x{i}.token": "v" for i in range(9)}
     assert api.put("/api/secrets", json={"values": nine}).status_code == 422
     del client.headers["X-CSRF-Token"]

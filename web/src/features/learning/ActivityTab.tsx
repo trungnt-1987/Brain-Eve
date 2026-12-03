@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "Hoạt động" (round 11, H6): the "Tạm dừng tự học" switch and three numbers for this Brain
-// (each can go back to the server default), the recent runs, and the technical details.
+// "Hoạt động" (round 11, H6): three numbers for this Brain (each can go back to the server
+// default), the learning log, and the technical details. M12 (owner, 02/12): the on/off switch
+// moved to the summary line of the page; the tab is two cards (settings, "Nhật ký học gần
+// đây") and the log is a table: time, chat, result.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -90,23 +92,25 @@ function RunRow({ run }: { run: Run }) {
       ? t('learn.activity.runGone')
       : run.conversation_title || t('learn.activity.runUntitled');
   return (
-    <li className="lrn-run">
-      <span className={`lrn-badge lrn-run-${run.status}`}>
-        {t(`learn.activity.runStatus.${run.status}`, { defaultValue: run.status })}
-      </span>
-      {run.conversation_title === null ? (
-        <span>{title}</span>
-      ) : (
-        <Link to={`/chat?c=${encodeURIComponent(run.conversation_id)}`} title={t('learn.activity.runOpen')}>
-          {title}
-        </Link>
-      )}
-      <span className="lrn-meta">
-        {formatDateTime(run.started_at)}
-        {run.written > 0 && ` · ${t('learn.activity.runWritten', { count: run.written })}`}
-        {run.error && ` · ${run.error}`}
-      </span>
-    </li>
+    <tr>
+      <td className="lrn-log-when">{formatDateTime(run.started_at)}</td>
+      <td className="lrn-log-chat">
+        {run.conversation_title === null ? (
+          <span className="lrn-meta">{title}</span>
+        ) : (
+          <Link to={`/chat?c=${encodeURIComponent(run.conversation_id)}`} title={t('learn.activity.runOpen')}>
+            {title}
+          </Link>
+        )}
+        {run.error && <small className="lrn-log-error">{run.error}</small>}
+      </td>
+      <td className="lrn-log-result">
+        <span className={`lrn-badge lrn-run-${run.status}`}>
+          {t(`learn.activity.runStatus.${run.status}`, { defaultValue: run.status })}
+        </span>
+        {run.written > 0 && <small className="lrn-meta">{t('learn.activity.runWritten', { count: run.written })}</small>}
+      </td>
+    </tr>
   );
 }
 
@@ -142,8 +146,6 @@ export function ActivityTab({ status, onSettings }: Props) {
     const before = settings;
     setSaving(true);
     setNote(null);
-    // The switch moves at once; a refused change puts it back.
-    if (before && next.paused !== undefined) setSettings({ ...before, paused: next.paused });
     try {
       const saved = await patchSettings(next);
       setSettings(saved);
@@ -163,24 +165,11 @@ export function ActivityTab({ status, onSettings }: Props) {
   return (
     <div className="lrn-activity">
       {settings && (
-        <section className="lrn-part" aria-labelledby="lrn-set-title">
-          <label className="lrn-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={settings.paused}
-              disabled={saving}
-              aria-describedby="lrn-pause-hint"
-              onChange={(e) => void change({ paused: e.target.checked })}
-            />
-            <span>{t('learn.activity.pause')}</span>
-          </label>
-          <p id="lrn-pause-hint" className="lrn-meta">
-            {t('learn.activity.pauseHint')}
-          </p>
-          {!status.enabled && <p className="lrn-warn">{t('learn.activity.offHint')}</p>}
-          <h3 id="lrn-set-title">{t('learn.activity.settings')}</h3>
-          <p className="lrn-meta">{t('learn.activity.settingsHint')}</p>
+        <section className="lrn-card" aria-labelledby="lrn-set-title">
+          <div className="lrn-card-head">
+            <h3 id="lrn-set-title">{t('learn.activity.settings')}</h3>
+            <p className="lrn-meta">{t('learn.activity.settingsHint')}</p>
+          </div>
           <div className="lrn-settings">
             {(['idle_minutes', 'min_confidence', 'max_per_run'] as Field[]).map((field) => (
               <NumberField
@@ -199,15 +188,29 @@ export function ActivityTab({ status, onSettings }: Props) {
           {note.text}
         </p>
       )}
-      <section className="lrn-part" aria-labelledby="lrn-runs-title">
-        <h3 id="lrn-runs-title">{t('learn.activity.runs')}</h3>
+      <section className="lrn-card" aria-labelledby="lrn-runs-title">
+        <div className="lrn-card-head">
+          <h3 id="lrn-runs-title">{t('learn.activity.runs')}</h3>
+          {runs && runs.length > 0 && <span className="lrn-meta">{t('learn.activity.runsCount', { count: runs.length })}</span>}
+        </div>
         {runs && runs.length === 0 && <p className="lrn-empty">{t('learn.activity.noRuns')}</p>}
         {runs && runs.length > 0 && (
-          <ul className="lrn-runs">
-            {runs.map((run) => (
-              <RunRow key={run.id} run={run} />
-            ))}
-          </ul>
+          <div className="lrn-log-wrap">
+            <table className="lrn-log">
+              <thead>
+                <tr>
+                  <th scope="col">{t('learn.activity.colWhen')}</th>
+                  <th scope="col">{t('learn.activity.colChat')}</th>
+                  <th scope="col">{t('learn.activity.colResult')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((run) => (
+                  <RunRow key={run.id} run={run} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
       <details className="lrn-tech">

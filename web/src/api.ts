@@ -219,8 +219,9 @@ export async function unlockWithPin(pin: string): Promise<SessionInfo> {
   return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { pin }));
 }
 
-export async function unlockWithPassword(password: string, totp: string): Promise<SessionInfo> {
-  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password, totp }));
+/** Open a locked session with the password alone (M12, owner 03/12: no TOTP code). */
+export async function unlockWithPassword(password: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password }));
 }
 
 /** Tell the server the owner is using the page, when no other request did lately. */
@@ -232,10 +233,12 @@ export function setPin(pin: string, totp: string): Promise<void> {
   return request<undefined>('PUT', '/api/auth/pin', { pin, totp });
 }
 
-export function removePin(totp: string): Promise<void> {
-  return request<undefined>('POST', '/api/auth/pin/remove', { totp });
+/** Switch PIN unlock off; no code (M12, owner 03/12). */
+export function removePin(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/pin/remove', {});
 }
 
+/** Save the auto-lock time; 0 switches it off (M12). */
 export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
   return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
 }

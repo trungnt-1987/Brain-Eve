@@ -3,12 +3,16 @@
 // "Đổi mật khẩu" (round 12 S3): current password and a fresh two-factor code; the new one at
 // least 12 characters, with a strength bar, and the server refuses common passwords. Every
 // other device is signed out; other tabs of this browser pick up the new CSRF token.
-import { KeyRound } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+// M12 (owner, 02/12): the button sits in the account card; the form opens in its own dialog
+// over a blurred page.
+import { KeyRound, X } from 'lucide-react';
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../api';
+import { useDialogKeys } from '../learning/dialog';
 import { postSession } from '../../auth/sessionChannel';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
@@ -29,10 +33,56 @@ function errorText(err: unknown, t: TFunction): string {
   return t('settings.password.error.generic');
 }
 
+/** "Đổi mật khẩu" in the account card, and the dialog it opens. */
 export function PasswordForm({ username }: { username: string }) {
   const { t } = useTranslation();
-  const id = useId();
   const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-soft"
+        onClick={() => {
+          setDone(null);
+          setOpen(true);
+        }}
+      >
+        <KeyRound aria-hidden="true" />
+        {t('settings.password.open')}
+      </button>
+      {done && (
+        <p role="status" className="acct-ok acct-card-status">
+          {done}
+        </p>
+      )}
+      {open && (
+        <PasswordDialog
+          username={username}
+          onClose={() => setOpen(false)}
+          onDone={(text) => {
+            setOpen(false);
+            setDone(text);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function PasswordDialog({
+  username,
+  onClose,
+  onDone,
+}: {
+  username: string;
+  onClose: () => void;
+  onDone: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -41,14 +91,10 @@ export function PasswordForm({ username }: { username: string }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function reset(nextOpen: boolean) {
-    setOpen(nextOpen);
-    setCurrent('');
-    setNext('');
-    setAgain('');
-    setTotp('');
-    setShow(false);
-  }
+  // Esc closes (not while saving), Tab stays inside, the focus goes back to the button.
+  useDialogKeys(box, first, () => {
+    if (!busy) onClose();
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -62,14 +108,12 @@ export function PasswordForm({ username }: { username: string }) {
       const result = await changePassword(current, next, totp);
       // Other tabs of this browser share the new cookie but not the new CSRF token.
       postSession({ type: 'unlocked' });
-      reset(false);
-      setStatus({
-        ok: true,
-        text:
-          result.sessions_ended > 0
-            ? t('settings.password.done', { count: result.sessions_ended })
-            : t('settings.password.doneAlone'),
-      });
+      onDone(
+        result.sessions_ended > 0
+          ? t('settings.password.done', { count: result.sessions_ended })
+          : t('settings.password.doneAlone'),
+      );
+      return;
     } catch (err) {
       setStatus({ ok: false, text: errorText(err, t) });
       setTotp('');
@@ -82,31 +126,33 @@ export function PasswordForm({ username }: { username: string }) {
   const ready = current.length > 0 && next.length >= 12 && again.length > 0 && totp.length === 6;
   const kind = show ? 'text' : 'password';
 
-  return (
-    <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>{t('settings.password.title')}</h2>
-      <p className="muted">{t('settings.password.lead')}</p>
-      {!open ? (
-        <div className="acct-actions">
-          <button
-            type="button"
-            className="btn-soft"
-            onClick={() => {
-              setStatus(null);
-              reset(true);
-            }}
-          >
+  return createPortal(
+    <div
+      className="key-scrim pw-scrim"
+      onPointerDown={(event) => {
+        // A press on the blurred page (not in the dialog) closes it, unless it is saving.
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="key-dialog pw-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-lead`} ref={box} tabIndex={-1}>
+        <div className="key-dialog-head">
+          <h2 id={`${id}-t`}>
             <KeyRound aria-hidden="true" />
             {t('settings.password.open')}
+          </h2>
+          <button type="button" className="icon-btn" onClick={onClose} disabled={busy} aria-label={t('settings.password.cancel')}>
+            <X aria-hidden="true" />
           </button>
         </div>
-      ) : (
+        <div className="key-dialog-body pw-body">
+        <p className="muted" id={`${id}-lead`}>{t('settings.password.lead')}</p>
         <form className="acct-form pw-form" onSubmit={submit} noValidate>
           {/* Lets password managers file the new password under the right account. */}
           <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
           <label>
             {t('settings.password.current')}
             <input
+              ref={first}
               type={kind}
               autoComplete="current-password"
               maxLength={256}
@@ -164,17 +210,19 @@ export function PasswordForm({ username }: { username: string }) {
             <button type="submit" disabled={busy || !ready}>
               {busy ? t('settings.password.saving') : t('settings.password.save')}
             </button>
-            <button type="button" className="btn-soft" onClick={() => reset(false)} disabled={busy}>
+            <button type="button" className="btn-soft" onClick={onClose} disabled={busy}>
               {t('settings.password.cancel')}
             </button>
           </div>
         </form>
-      )}
-      {status && (
-        <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok' : 'error'}>
-          {status.text}
-        </p>
-      )}
-    </section>
+        {status && (
+          <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok' : 'error'}>
+            {status.text}
+          </p>
+        )}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

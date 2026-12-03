@@ -31,7 +31,25 @@
 | Đăng nhập mã hoá | `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi đăng xuất | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
 
-## Các bước bật (trên VM, thư mục `deploy`)
+## Cách nhanh: một lệnh (M12, 02/12/2026)
+
+Trong thư mục `deploy`, chạy:
+
+```bash
+bash zalo-personal-setup.sh            # Brain mặc định; Brain khác: --brain <ID>
+```
+
+Lệnh làm thay bước 1 đến 4 bên dưới: sao lưu `.env` rồi bật cờ, tạo bí mật dùng chung và lưu
+vào Eve (qua đường ống, không hiện trên dòng lệnh), ghi `zalo-personal.env` (chmod 600), tạo thư
+mục dữ liệu, build và chạy container. Chạy lại không đổi bí mật đã có. Sau đó làm bước 4b, 5 và 6.
+
+**Bước 4b. Bật kênh trên giao diện:** Kết nối > Kênh nhắn tin > Zalo cá nhân > bật, đánh dấu
+"Tôi hiểu rủi ro".
+
+**Hoàn tác:** đặt `EVE_ZALO_PERSONAL_ENABLED=false` trong `.env`, rồi
+`docker compose --profile zalo-personal stop zalo-personal && docker compose up -d eve-server`.
+
+## Các bước bật bằng tay (trên VM, thư mục `deploy`)
 
 **Bước 1. Tạo bí mật dùng chung**
 

@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from eve.auth.devices import Kind
 from eve.auth.display import DisplayPrefs
@@ -71,7 +71,7 @@ class SessionResponse(BaseModel):
 
 
 class UnlockRequest(BaseModel):
-    """Either the PIN, or password and TOTP code."""
+    """Either the PIN, or the password (``totp`` is ignored since M12)."""
 
     pin: str | None = Field(default=None, min_length=1, max_length=16)
     password: str | None = Field(default=None, min_length=1, max_length=256)
@@ -85,12 +85,6 @@ class PinRequest(BaseModel):
     totp: str = Field(min_length=6, max_length=8)
 
 
-class TotpRequest(BaseModel):
-    """A fresh TOTP code."""
-
-    totp: str = Field(min_length=6, max_length=8)
-
-
 class DisplayResponse(DisplayPrefs):
     """The saved display choices plus the server's own time zone (``EVE_TIMEZONE``),
     which applies while no time zone is chosen."""
@@ -101,7 +95,15 @@ class DisplayResponse(DisplayPrefs):
 class PreferencesRequest(BaseModel):
     """Account preferences kept on the server, shared by every device."""
 
-    lock_minutes: int = Field(ge=5, le=60)
+    #: 5 to 60, or 0 to switch auto-lock off (M12).
+    lock_minutes: int = Field(ge=0, le=60)
+
+    @field_validator("lock_minutes")
+    @classmethod
+    def _off_or_range(cls, value: int) -> int:
+        if 0 < value < 5:
+            raise ValueError("lock time must be 0 (off) or 5 to 60 minutes")
+        return value
 
 
 StateDep = Annotated[AppState, Depends(get_state)]
@@ -218,7 +220,7 @@ def unlock(
     state: StateDep,
     info: AnySessionDep,
 ) -> SessionResponse:
-    """Open a locked session with the PIN, or with password and TOTP."""
+    """Open a locked session with the PIN, or with the password (no TOTP since M12)."""
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
     wait = state.login_limiter.hit(f"unlock:{ip}")
     if wait:
@@ -227,10 +229,10 @@ def unlock(
         result: UnlockResult | SessionInfo = state.auth.unlock_with_pin(
             info.session_id, body.pin, ip=ip
         )
-    elif body.password is not None and body.totp is not None:
-        result = state.auth.unlock_with_password(info.session_id, body.password, body.totp, ip=ip)
+    elif body.password is not None:
+        result = state.auth.unlock_with_password(info.session_id, body.password, ip=ip)
     else:
-        raise EveError("send the PIN, or the password and code")
+        raise EveError("send the PIN or the password")
     if isinstance(result, UnlockResult):
         _set_cookie(response, state, result.token, result.expires_at)
         return SessionResponse.of(result.info)
@@ -248,13 +250,11 @@ def set_pin(body: PinRequest, request: Request, state: StateDep, info: SessionDe
 
 
 @router.post("/pin/remove", status_code=204)
-def remove_pin(body: TotpRequest, request: Request, state: StateDep, info: SessionDep) -> None:
-    """Switch PIN unlock off."""
-    ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    wait = state.login_limiter.hit(f"pin:{ip}")
-    if wait:
-        raise RateLimitedError("too many attempts", retry_after=wait)
-    state.auth.remove_pin(info.user_id, body.totp, ip=ip)
+def remove_pin(request: Request, state: StateDep, info: SessionDep) -> None:
+    """Switch PIN unlock off (no code since M12, owner 03/12)."""
+    state.auth.remove_pin(
+        info.user_id, ip=client_ip(request.scope, state.settings.trusted_proxy_header)
+    )
 
 
 @router.get("/layout")
@@ -307,7 +307,7 @@ def patch_notify(
 def preferences(
     body: PreferencesRequest, request: Request, state: StateDep, info: SessionDep
 ) -> SessionResponse:
-    """Save the auto-lock time."""
+    """Save the auto-lock time (0 switches it off)."""
     state.auth.set_lock_minutes(
         info.user_id,
         body.lock_minutes,

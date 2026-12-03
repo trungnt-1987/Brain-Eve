@@ -81,16 +81,8 @@ test('phone keyboard: the menu keeps the focus, nothing focused hides under the 
     });
     expect(focused, 'a closed menu takes no focus').toBe('');
   }
-  // Behind the veil the bar cannot be reached and its unread number is not exposed (review N1).
-  // Hide is in the account menu now, and Ctrl+Shift+H hides from anywhere (M9.2 UI review G4).
+  // M12: no "Hide content" any more; Ctrl+Shift+H does nothing.
   await page.keyboard.press('Control+Shift+H');
-  await expect(page.getByRole('button', { name: 'Show content' })).toBeFocused();
-  expect(await page.evaluate(() => {
-    const item = document.querySelector<HTMLElement>('.bottombar button');
-    item?.focus();
-    return document.activeElement === item;
-  })).toBe(false);
-  await expect(page.getByRole('link', { name: /unread/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show content' }).click();
+  await expect(page.getByRole('button', { name: 'Show content' })).toHaveCount(0);
   await expect(more).toBeVisible();
 });

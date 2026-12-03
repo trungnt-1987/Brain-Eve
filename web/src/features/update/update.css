@@ -86,3 +86,13 @@
 .upd-hist-row.reverted .upd-badge, .upd-hist-row.failed .upd-badge, .upd-hist-row.refused .upd-badge { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .upd-hist-row.revert_failed .upd-badge, .upd-hist-row.interrupted .upd-badge { background: var(--err); color: #fff; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
+
+/* M12: the running version and the last check side by side, the same height. */
+.upd-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: stretch; }
+.upd-pair > .panel { align-content: start; }
+.upd-about > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.upd-about > summary::-webkit-details-marker { display: none; }
+.upd-about > summary::before { content: '▸'; color: var(--muted); transition: transform 0.15s ease; }
+.upd-about[open] > summary::before { transform: rotate(90deg); }
+.upd-about[open] { gap: 12px; }
+.upd-about h3 { margin-top: 8px; }

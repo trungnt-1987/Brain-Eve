@@ -195,13 +195,30 @@ button.am-item:hover,
 a.am-item:hover,
 a.am-item[aria-current='page'] { background: var(--surface-2); }
 .am-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.am-kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: inherit; font-size: 0.72rem; white-space: nowrap; }
-.am-lang .lang { flex: 1; min-width: 0; }
-.am-lang select { width: 100%; }
-.am-sep { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .side-meta { display: flex; align-items: center; gap: 8px; }
 .side-ver { color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-commit { font-family: var(--f-mono); }
+/* Lock, language and light/dark in one row (M12). */
+.foot-tools { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
+.foot-tool { width: 40px; height: 40px; }
+.foot-lang span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; }
+.foot-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.foot-signout svg { width: 15px; height: 15px; flex: none; }
+.foot-signout:hover { color: var(--err); border-color: currentColor; }
+.foot-signout:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 @media (min-width: 721px) {
   .collapsed .eve-wordmark,
@@ -219,7 +236,9 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .nav-link { justify-content: center; }
   .collapsed .nav-grp-items .nav-link[aria-current='page']::before { left: -10px; }
   .collapsed .side-head { justify-content: center; padding-inline: 0; }
-  .collapsed .side-meta { justify-content: center; }
+  .collapsed .side-meta { justify-content: center; flex-direction: column; }
+  .collapsed .foot-tools { flex-direction: column; padding: 0; }
+  .collapsed .foot-signout { margin-left: 0; padding: 6px; border-color: transparent; }
 }
 
 /* ---- account page ---- */
@@ -238,9 +257,24 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 .acct-name { display: grid; min-width: 0; line-height: 1.3; }
 .acct-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-name small { color: var(--muted); font-size: 0.8rem; }
-.acct-out { margin-left: auto; }
 .acct-card { margin-bottom: 0; }
-.acct-sec { display: grid; gap: 10px; max-width: 640px; }
+/* Đổi mật khẩu and Đăng xuất at the right end of the account card (M12). */
+.acct-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.acct-card-status { flex-basis: 100%; order: 3; text-align: right; }
+/* Every card of the section takes the same full width (M12: "ô dài ô ngắn"). */
+.acct-sec { display: grid; gap: 10px; }
+.acct-sec .acct-form { max-width: 360px; }
+.acct-lock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.acct-lock-label { color: var(--ink); }
+.acct-lock-switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 600; cursor: pointer; }
+@media (pointer: coarse) { .acct-lock-switch { min-height: 44px; } } /* touch target, WCAG 2.5.5 */
+.acct-lock-row.off .acct-lock-label { color: var(--muted); }
+.acct-warn { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: 0.88rem; }
+/* Password dialog over a blurred page (M12). */
+.pw-scrim { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.pw-dialog { width: min(460px, 100%); }
+.pw-body { display: grid; gap: 12px; padding: 12px 16px 16px; }
+.pw-body .acct-form { max-width: none; }
 .acct-sec h2 { margin: 0; font-size: 1.05rem; }
 .acct-sec .muted { margin: 0; }
 .acct-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
@@ -528,4 +562,53 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .brain-btn { padding: 0 8px; gap: 6px; }
   .bell { min-width: 44px; justify-content: center; }
   .nav-link { min-height: 44px; }
+}
+
+/* ---- brain picker panel as in ma_nguon-mau (M12) ---- */
+.brain-btn-count { flex: none; color: var(--muted); font-size: 0.8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.brain-pop.bp { width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 80px)); overflow-y: auto; gap: 6px; padding: 12px; }
+.bp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; }
+.bp-head h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+.bp-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; font-size: 0.85rem; }
+.bp-head-btn svg { width: 15px; height: 15px; }
+.bp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bp-item { border-radius: var(--r); }
+.bp-item.current { background: var(--brand-soft); }
+.bp-item:not(.current):hover, .bp-item:not(.current):focus-within { background: var(--surface-2); }
+.bp-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.bp-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bp-open:disabled { cursor: default; }
+.bp-open:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.bp-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; color: #fff; font-weight: 700; font-size: 0.95rem; }
+.bp-item:not(.current) .bp-tile { background: var(--surface-2) !important; color: var(--muted); border: 1px solid var(--line); }
+.bp-name { display: grid; min-width: 0; line-height: 1.3; }
+.bp-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-name small { color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Row buttons show on the open Brain, and on a row being pointed at or in focus (as in the sample);
+   always on touch screens. Hidden ones are not in the Tab order. */
+.bp-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; visibility: hidden; }
+.bp-item.current .bp-acts, .bp-item:hover .bp-acts, .bp-item:focus-within .bp-acts, .bp-item.editing .bp-acts, .bp-acts.bp-move { visibility: visible; }
+@media (hover: none) { .bp-acts { visibility: visible; } }
+.bp-act { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.bp-act svg { width: 17px; height: 17px; }
+.bp-act:hover:not(:disabled), .bp-act[aria-expanded='true'] { background: var(--surface); color: var(--ink); }
+.bp-act:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.bp-act:disabled { opacity: 0.4; cursor: not-allowed; }
+.bp-star.on { color: var(--warn); cursor: default; }
+.bp-star.on svg { fill: currentColor; }
+.bp-del:hover:not(:disabled) { color: var(--err); }
+.bp-form { display: grid; gap: 8px; padding: 4px 10px 12px; }
+.bp-form label { display: grid; gap: 4px; font-size: 0.85rem; }
+.bp-form input:not([type='radio']):not([type='checkbox']) { width: 100%; }
+.bp-status { margin: 0; padding: 0 6px; font-size: 0.85rem; }
+.bp-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.bp-foot-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.bp-foot-btn svg { width: 17px; height: 17px; }
+.bp-foot-btn:hover:not(:disabled), .bp-foot-btn[aria-expanded='true'] { background: var(--surface-2); border-color: var(--brand); }
+.bp-foot-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.bp-manage { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; color: var(--muted); font-size: 0.82rem; text-decoration: none; }
+.bp-manage svg { width: 14px; height: 14px; }
+.bp-manage:hover { color: var(--brand); }
+@media (max-width: 720px) {
+  .brain-pop.bp { position: fixed; left: 12px; right: 12px; top: 56px; width: auto; }
 }

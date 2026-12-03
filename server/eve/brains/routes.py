@@ -241,12 +241,10 @@ async def restore_brain(brain_id: BrainId, core: CoreDep, session: SessionDep) -
 
 
 @router.post("/trash/{brain_id}/purge", status_code=204)
-async def purge_brain(
-    brain_id: BrainId, body: TotpBody, request: Request, core: CoreDep, session: SessionDep
-) -> None:
-    """Delete a Brain in the trash for good now (round 8 X3). Needs a fresh TOTP code."""
+async def purge_brain(brain_id: BrainId, core: CoreDep, session: SessionDep) -> None:
+    """Delete a Brain in the trash for good now (round 8 X3). No code (M12, owner 03/12): it
+    is already in the trash, which took a TOTP code."""
     core.registry.trashed_one(brain_id)
-    confirm_with_totp(core, request, session.user_id, body.code)
     await asyncio.to_thread(core.brains.purge, brain_id, actor=session.username)
 
 

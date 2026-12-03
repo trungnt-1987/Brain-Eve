@@ -28,7 +28,7 @@ export const BottomBar = forwardRef<HTMLButtonElement, Props>(function BottomBar
       {LINKS.map(({ id, path, icon: Icon }) => (
         <NavLink key={id} to={path} className="bb-item">
           <Icon aria-hidden="true" />
-          <span>{t(`nav.${id}`)}</span>
+          <span>{t(`nav.short.${id}`, { defaultValue: t(`nav.${id}`) })}</span>
         </NavLink>
       ))}
       {/* The word comes first in the markup and the icon is moved above it by CSS (order), so

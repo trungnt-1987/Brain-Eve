@@ -105,7 +105,7 @@ describe('ChatPage', () => {
     const user = userEvent.setup();
     expect(await screen.findByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Xin chào{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Xin chào{Enter}');
     // Nothing picked: no card goes out, so the chat follows the order of the Models page and
     // the card runs its own Effort (EVE-100).
     expect(ws.sent[1]).toEqual({
@@ -148,7 +148,7 @@ describe('ChatPage', () => {
   it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
     await user.click(screen.getByRole('button', { name: 'Dừng' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'cancel' });
     act(() => ws.emit({ type: 'error', code: 'provider_unavailable', message: 'x' }));
@@ -206,7 +206,7 @@ describe('ChatPage', () => {
     const ws = await connected();
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText('Quyền công cụ'), 'full');
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Dọn thư mục{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Dọn thư mục{Enter}');
     expect(ws.sent[1]).toMatchObject({ type: 'send', tool_mode: 'full' });
     act(() => {
       ws.emit({
@@ -500,7 +500,7 @@ describe('ChatPage', () => {
   it('fills the panel from the live context event', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
     act(() =>
       ws.emit({
         type: 'context',
@@ -534,12 +534,57 @@ describe('ChatPage', () => {
       '/brain?note=notes%2Fmang%2Fvlan.md',
     );
     // The box stays empty for the owner to type the question.
-    const box = screen.getByLabelText(/Nhập tin nhắn/);
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
     expect(box).toHaveValue('');
     const user = userEvent.setup();
     await user.type(box, 'Tóm tắt giúp anh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp anh', note: 'notes/mang/vlan.md' });
     expect(screen.queryByText('Hỏi về ghi chú: VLAN kế toán')).not.toBeInTheDocument();
+  });
+
+  it('the "+" menu lists what can be added, greys what is not built, and attaches a note from the Brain (M12)', async () => {
+    fetchApi.queue(
+      'GET /api/brain/notes',
+      jsonResponse(200, [
+        { path: 'notes/mang/vlan.md', title: 'VLAN kế toán', folder: 'notes', tags: [] },
+        { path: 'notes/may-chu/ad.md', title: 'Active Directory', folder: 'notes', tags: [] },
+      ]),
+    );
+    render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    const user = userEvent.setup();
+    const plus = screen.getByRole('button', { name: 'Thêm vào tin nhắn' });
+    await user.click(plus);
+    const menu = screen.getByRole('menu', { name: 'Thêm vào tin nhắn' });
+    const rows = within(menu).getAllByRole('menuitem');
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toHaveFocus();
+    // Only the note picker and "Kết nối" work today; the rest say "Sắp có".
+    expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
+      'Chọn ghi chú trong bộ não',
+      'Kết nối',
+    ]);
+    await user.keyboard('{End}');
+    expect(rows[9]).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(plus).toHaveFocus();
+
+    await user.click(plus);
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Chọn ghi chú trong bộ não/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Chọn ghi chú trong bộ não' }));
+    await user.type(dialog.getByRole('searchbox', { name: 'Tìm theo tên hoặc nội dung ghi chú' }), 'vlan');
+    expect(dialog.queryByText('Active Directory')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: /VLAN kế toán/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveFocus();
   });
 
   it('drops the attached note when the owner removes it', async () => {
@@ -557,7 +602,7 @@ describe('ChatPage', () => {
     act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Bỏ ghi chú khỏi câu hỏi' }));
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Chào{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('note');
   });
 
@@ -706,7 +751,7 @@ describe('ChatPage', () => {
     await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' }));
     fireEvent.change(screen.getByRole('slider', { name: 'Mức suy nghĩ' }), { target: { value: '4' } });
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Extra' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi nhanh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({
       type: 'send',
       provider: 'anthropic',
@@ -722,7 +767,7 @@ describe('ChatPage', () => {
     expect(screen.getByRole('button', { name: /^Model: Opus 5.5, ghim/ })).toBeInTheDocument();
     // Opening another chat drops the level picked for the last one.
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('model');
   });
   it('hides the tools section when the server turned tool calls in chat off', async () => {
@@ -783,7 +828,7 @@ describe('ChatPage', () => {
     expect(screen.getByText(/Cuộc trò chuyện mới sẽ thuộc dự án WebSite-OutOffice/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mở trang dự án WebSite-OutOffice/ })).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Lên sitemap{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Lên sitemap{Enter}');
     // the project's own tool setting applies on the server, so no tool_mode is sent
     expect(ws.sent[1]).toEqual({
       type: 'send',
@@ -800,12 +845,12 @@ describe('ChatPage', () => {
     const ws = await connected();
     const user = userEvent.setup();
     expect(await screen.findByRole('button', { name: /^Model: .*qwen.*ghim/i })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tóm tắt tài liệu{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tóm tắt tài liệu{Enter}');
     expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Tóm tắt tài liệu', project_id: local.id });
 
     act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
     fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Câu khác{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Câu khác{Enter}');
     expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Câu khác', project_id: local.id });
     expect(ws.sent.at(-1)).not.toHaveProperty('provider');
 
@@ -814,7 +859,7 @@ describe('ChatPage', () => {
     fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
     await user.click(screen.getByRole('button', { name: /^Model: / }));
     await user.click(screen.getByRole('button', { name: /Theo thứ tự Models/ }));
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Theo thứ tự{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Theo thứ tự{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({ type: 'send', project_id: local.id, provider: '' });
   });
 

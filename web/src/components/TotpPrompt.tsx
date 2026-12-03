@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Inline TOTP confirmation for actions that widen what Eve may do (round 6: raise a tool to
-// full, turn a plugin on). The server checks the code; this only collects it.
+// Inline confirmation for actions that widen what Eve may do (round 6: raise a tool to full).
+// The server checks the value; this only collects it. ``mode`` picks what is asked (M12, owner
+// 03/12): a TOTP code (default), the password or PIN ("secret"), or nothing but the button
+// ("none", for actions that only keep the confirm box, such as turning a plugin on).
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import './totp.css';
 
+export type ConfirmMode = 'totp' | 'secret' | 'none';
+
 export interface TotpPromptProps {
+  mode?: ConfirmMode;
   title: ReactNode;
   /** One or two sentences on what the change allows. */
   help?: ReactNode;
@@ -16,7 +21,7 @@ export interface TotpPromptProps {
   confirmLabel: string;
   busy?: boolean;
   error?: string | null;
-  /** Further condition for the confirm button besides a 6-digit code. */
+  /** Further condition for the confirm button besides the code. */
   ready?: boolean;
   /** Shown while ``ready`` is false, so a greyed-out button says what is missing. */
   notReadyHint?: string;
@@ -25,6 +30,7 @@ export interface TotpPromptProps {
 }
 
 export function TotpPrompt({
+  mode = 'totp',
   title,
   help,
   children,
@@ -39,31 +45,49 @@ export function TotpPrompt({
   const { t } = useTranslation();
   const [code, setCode] = useState('');
 
+  const filled = mode === 'none' || (mode === 'secret' ? code.length > 0 : code.length === 6);
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (code.length === 6 && ready) onConfirm(code);
+    if (filled && ready) onConfirm(code);
   }
 
   return (
-    <form className="totp-box" onSubmit={submit} aria-label={t('totp.title')}>
+    <form className="totp-box" onSubmit={submit} aria-label={t(mode === 'totp' ? 'totp.title' : 'totp.confirmTitle')}>
       <p className="totp-title">
         <strong>{title}</strong>
       </p>
       {help && <p className="totp-help">{help}</p>}
       {children}
-      <label className="totp-field">
-        <span>{t('totp.label')}</span>
-        <input
-          autoFocus
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          required
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-        />
-      </label>
+      {mode === 'totp' && (
+        <label className="totp-field">
+          <span>{t('totp.label')}</span>
+          <input
+            autoFocus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          />
+        </label>
+      )}
+      {mode === 'secret' && (
+        <label className="totp-field">
+          <span>{t('totp.secretLabel')}</span>
+          <input
+            autoFocus
+            type="password"
+            autoComplete="current-password"
+            maxLength={256}
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </label>
+      )}
       {!ready && notReadyHint && <p className="totp-hint">{notReadyHint}</p>}
       {error && (
         <p className="error" role="alert">
@@ -74,7 +98,7 @@ export function TotpPrompt({
         <button type="button" className="btn-soft" onClick={onCancel}>
           {t('totp.cancel')}
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || code.length !== 6 || !ready}>
+        <button type="submit" className="btn-primary" disabled={busy || !filled || !ready}>
           {confirmLabel}
         </button>
       </div>

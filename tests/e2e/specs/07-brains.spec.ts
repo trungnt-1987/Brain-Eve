@@ -43,7 +43,7 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
 
   // Switching opens Second Brain of the other Brain, which does not see the note.
   await picker.click();
-  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /Brain chính/ }).click();
+  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /^Brain chính/ }).click();
   await expect(page).toHaveURL(new RegExp(`/b/${main}/brain$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Second Brain' })).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();

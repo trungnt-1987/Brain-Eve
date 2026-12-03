@@ -122,7 +122,10 @@ class Settings(BaseSettings):
         default=60,
         ge=5,
         le=24 * 60,
-        description="Longest idle time before a session locks, whatever the owner picks.",
+        description=(
+            "Longest idle time before a session locks, whatever lock time the owner picks."
+            " Switching auto-lock off (lock time 0) is not capped by it."
+        ),
     )
     session_absolute_hours: int = Field(
         default=12,
@@ -400,7 +403,7 @@ class Settings(BaseSettings):
         default=None,
         description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
     )
-    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
+    backup_keep: int = Field(default=10, ge=1, le=365, description="Local archives to keep.")
     backup_remotes: Annotated[list[str], NoDecode] = Field(
         default_factory=list,
         description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",

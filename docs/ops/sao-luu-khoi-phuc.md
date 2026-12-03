@@ -8,7 +8,7 @@
 | Bản | Nơi | Tần suất | Giữ | Mã hoá |
 |---|---|---|---|---|
 | 1. Dữ liệu gốc | `volumes/data` trên máy chủ Eve | - | - | Bí mật trong CSDL đã mã hoá Fernet |
-| 2. Bản tại chỗ | `volumes/backups` | Hằng ngày 02:30 (giờ Việt Nam) | 14 bản mới nhất | Quyền 600, thư mục 700 |
+| 2. Bản tại chỗ | `volumes/backups` | Hằng ngày 02:30 (giờ Việt Nam) | 10 bản mới nhất (`EVE_BACKUP_KEEP`) | Quyền 600, thư mục 700 |
 | 3. Bản ngoài site | Remote rclone **crypt**: một đích **chính** và một đích **dự phòng** (Google Drive, OneDrive) | Sau mỗi lần sao lưu | 90 ngày | rclone crypt (XSalsa20-Poly1305) trước khi rời máy |
 
 **Synology: Đang phát triển, chưa kiểm thử** (quyết định của anh Trung 26/11/2026, chưa có thiết

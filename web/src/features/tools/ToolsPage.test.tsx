@@ -105,29 +105,29 @@ describe('ToolsPage', () => {
     await user.click(await screen.findByLabelText('Bật web_fetch'));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(1));
     expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
-    expect(screen.queryByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Xác nhận' })).toBeNull();
   });
 
-  it('asks for a TOTP code before raising a tool to full', async () => {
+  it('asks for the password or PIN before raising a tool to full (M12)', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.selectOptions(await screen.findByLabelText('Mức quyền của web_fetch'), 'full');
     expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(0);
-    const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
+    const form = screen.getByRole('form', { name: 'Xác nhận' });
     expect(within(form).getByText(/Cho phép "web_fetch" chạy ở mức Toàn quyền/)).toBeInTheDocument();
     const confirm = within(form).getByRole('button', { name: 'Xác nhận' });
     expect(confirm).toBeDisabled();
     api.queue(
       'PATCH /api/mcp/tools/web_fetch',
-      jsonResponse(400, { error: { code: 'wrong_code', message: 'the code is not valid' } }),
+      jsonResponse(400, { error: { code: 'wrong_secret', message: 'the code is not valid' } }),
     );
-    await user.type(within(form).getByLabelText(/Mã TOTP/), '12a3456');
+    await user.type(within(form).getByLabelText(/Mật khẩu hoặc mã PIN/), 'mat-khau-cua-anh');
     await user.click(confirm);
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Mã TOTP không đúng');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Mật khẩu hoặc PIN không đúng');
     await user.click(within(form).getByRole('button', { name: 'Xác nhận' }));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));
-    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'full', code: '123456' });
-    await waitFor(() => expect(screen.queryByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeNull());
+    expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'full', code: 'mat-khau-cua-anh' });
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Xác nhận' })).toBeNull());
   });
 
   it('opens the prompt when the server says a code is needed', async () => {
@@ -135,23 +135,23 @@ describe('ToolsPage', () => {
     renderPage();
     api.queue(
       'PATCH /api/mcp/tools/gh__create_issue',
-      jsonResponse(400, { error: { code: 'totp_required', message: 'needs code' } }),
+      jsonResponse(400, { error: { code: 'secret_required', message: 'needs code' } }),
     );
     // Locally this looks harmless (lowering), but the server is the authority.
     await user.selectOptions(await screen.findByLabelText('Mức quyền của gh__create_issue'), 'safe');
-    expect(await screen.findByRole('form', { name: 'Xác nhận bằng mã TOTP' })).toBeInTheDocument();
+    expect(await screen.findByRole('form', { name: 'Xác nhận' })).toBeInTheDocument();
   });
 
-  it('enables a plugin only with the acknowledgement and a code', async () => {
+  it('enables a plugin with the acknowledgement and no code (M12, owner 03/12)', async () => {
     const user = userEvent.setup();
     renderPage('/tools?tab=plugins');
     expect(await screen.findByText('Hello')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Plugin/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText(/SHA-256 abcdef012345/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Bật' }));
-    const form = screen.getByRole('form', { name: 'Xác nhận bằng mã TOTP' });
+    const form = screen.getByRole('form', { name: 'Xác nhận' });
     expect(within(form).getByText(/chạy mã Python/)).toBeInTheDocument();
-    await user.type(within(form).getByLabelText(/Mã TOTP/), '654321');
+    expect(within(form).queryByLabelText(/Mật khẩu hoặc mã PIN|Mã TOTP/)).toBeNull();
     const confirm = within(form).getByRole('button', { name: 'Bật' });
     expect(confirm).toBeDisabled();
     expect(within(form).getByText(/đánh dấu ô xác nhận/)).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('ToolsPage', () => {
     expect(within(form).queryByText(/đánh dấu ô xác nhận/)).toBeNull();
     await user.click(confirm);
     await waitFor(() => expect(calls('POST /api/plugins/hello/enable')).toHaveLength(1));
-    expect(body('POST /api/plugins/hello/enable')).toEqual({ acknowledge_code: true, code: '654321' });
+    expect(body('POST /api/plugins/hello/enable')).toEqual({ acknowledge_code: true });
   });
 
   it('rescans the plugin folder', async () => {

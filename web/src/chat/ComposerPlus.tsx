@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The "+" button at the left of the chat box (M12, owner 02/12: "như mã nguồn mẫu"): one menu
+// with what can be added to a message. The rows follow the order of ma_nguon-mau's menu; what
+// Eve can already do works, the rest is greyed with "Sắp có" and one line on what it will do,
+// as Settings shows sections that are not built yet (M9.2 G5).
+//
+// Working today: "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
+// the Second Brain, so only for a new chat) and "Kết nối" (opens the Kết nối screen).
+import {
+  Bot,
+  BookOpen,
+  FileText,
+  FolderOpen,
+  GitBranch,
+  type LucideIcon,
+  ListChecks,
+  Paperclip,
+  Plug,
+  Plus,
+  Search,
+  SquareSlash,
+  Undo2,
+  Lightbulb,
+  X,
+} from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+
+import { listNotes, type NoteSummary, searchNotes } from '../brainApi';
+import { useDialogKeys } from '../features/learning/dialog';
+
+type ItemId =
+  | 'attach'
+  | 'folder'
+  | 'github'
+  | 'undo'
+  | 'note'
+  | 'commands'
+  | 'connect'
+  | 'assistant'
+  | 'suggest'
+  | 'plan';
+
+interface Item {
+  id: ItemId;
+  icon: LucideIcon;
+  /** Built in this version; the others show "Sắp có". */
+  ready?: boolean;
+  /** Key shown on the right, as in the sample ("Ctrl+U", "/"). */
+  keys?: string;
+}
+
+/** Same order as the sample's menu. */
+export const PLUS_ITEMS: readonly Item[] = [
+  { id: 'attach', icon: Paperclip, keys: 'Ctrl+U' },
+  { id: 'folder', icon: FolderOpen },
+  { id: 'github', icon: GitBranch },
+  { id: 'undo', icon: Undo2 },
+  { id: 'note', icon: BookOpen, ready: true },
+  { id: 'commands', icon: SquareSlash, keys: '/' },
+  { id: 'connect', icon: Plug, ready: true },
+  { id: 'assistant', icon: Bot },
+  { id: 'suggest', icon: Lightbulb },
+  { id: 'plan', icon: ListChecks },
+];
+
+interface Props {
+  /** A chat is open: a note can only go with the first message of a new chat. */
+  started: boolean;
+  disabled: boolean;
+  onAttachNote: (note: { path: string; title: string }) => void;
+}
+
+export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  // The menu: focus on the first row; arrows, Home and End move; Esc or a click outside closes.
+  useEffect(() => {
+    if (!open) return;
+    const rows = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    rows()[0]?.focus();
+    const onDown = (event: PointerEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!box.current?.contains(document.activeElement)) return;
+      const list = rows();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        button.current?.focus();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        list[(at + step + list.length) % list.length]?.focus();
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        list[event.key === 'Home' ? 0 : list.length - 1]?.focus();
+      } else if (event.key === 'Tab') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function choose(id: ItemId) {
+    setOpen(false);
+    if (id === 'note') setPicker(true);
+    else if (id === 'connect') void navigate('/connections');
+  }
+
+  return (
+    <div className="cx-plus" ref={box}>
+      <button
+        type="button"
+        ref={button}
+        className="cx-icon cx-plus-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={t('chat.plus.open')}
+        title={t('chat.plus.open')}
+        disabled={disabled}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Plus aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
+          {PLUS_ITEMS.map(({ id, icon: Icon, ready, keys }) => {
+            const blocked = id === 'note' && started;
+            const off = !ready || blocked;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                className={off ? 'cx-plus-item off' : 'cx-plus-item'}
+                aria-disabled={off || undefined}
+                title={blocked ? t('chat.plus.noteNewOnly') : !ready ? t(`chat.plus.soon.${id}`) : undefined}
+                onClick={() => {
+                  if (!off) choose(id);
+                }}
+              >
+                <Icon aria-hidden="true" />
+                <span className="cx-plus-text">
+                  <span>{t(`chat.plus.items.${id}`)}</span>
+                  {!ready && <small>{t(`chat.plus.soon.${id}`)}</small>}
+                  {blocked && <small>{t('chat.plus.noteNewOnly')}</small>}
+                </span>
+                {!ready ? (
+                  <span className="nav-soon">{t('shell.soon')}</span>
+                ) : (
+                  keys && (
+                    <kbd className="cx-plus-kbd" aria-hidden="true">
+                      {keys}
+                    </kbd>
+                  )
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {picker && (
+        <NotePicker
+          onClose={() => setPicker(false)}
+          onPick={(note) => {
+            setPicker(false);
+            onAttachNote(note);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Find a note of this Brain by its title or words, and attach it. */
+function NotePicker({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void;
+  onPick: (note: { path: string; title: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [all, setAll] = useState<NoteSummary[] | null>(null);
+  /** Server hits, with the words they answer (older answers are ignored). */
+  const [hits, setHits] = useState<{ words: string; rows: { path: string; title: string }[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useDialogKeys(dialog, input, onClose);
+
+  useEffect(() => {
+    let live = true;
+    listNotes()
+      .then((notes) => live && setAll(notes))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Words inside the notes are searched on the server, after a short pause in typing.
+  useEffect(() => {
+    const words = query.trim();
+    if (words.length < 2) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      searchNotes(words)
+        .then((found) => live && setHits({ words, rows: found.map((h) => ({ path: h.path, title: h.title || h.path })) }))
+        .catch(() => live && setHits({ words, rows: [] }));
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  const lower = query.trim().toLocaleLowerCase();
+  const byTitle = (all ?? [])
+    .filter((n) => !lower || `${n.title} ${n.path}`.toLocaleLowerCase().includes(lower))
+    .slice(0, 50)
+    .map((n) => ({ path: n.path, title: n.title || n.path }));
+  const seen = new Set(byTitle.map((n) => n.path));
+  const found = hits && hits.words === query.trim() ? hits.rows : [];
+  const rows = [...byTitle, ...found.filter((h) => !seen.has(h.path))].slice(0, 60);
+
+  return createPortal(
+    <div className="key-scrim pw-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="key-dialog cx-note-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog} tabIndex={-1}>
+        <div className="key-dialog-head">
+          <h2 id={titleId}>
+            <BookOpen aria-hidden="true" />
+            {t('chat.plus.pickTitle')}
+          </h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('chat.plus.close')}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div className="key-dialog-body cx-note-body">
+          <label className="cx-note-search">
+            <Search aria-hidden="true" />
+            <span className="visually-hidden">{t('chat.plus.pickSearch')}</span>
+            <input
+              ref={input}
+              type="search"
+              value={query}
+              maxLength={200}
+              placeholder={t('chat.plus.pickSearch')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          {failed && (
+            <p className="error" role="alert">
+              {t('chat.plus.pickFailed')}
+            </p>
+          )}
+          {!failed && all === null && (
+            <p className="muted" role="status">
+              {t('common.loading')}
+            </p>
+          )}
+          {all !== null && rows.length === 0 && <p className="muted">{t('chat.plus.pickNone')}</p>}
+          {rows.length > 0 && (
+            <ul className="cx-note-list">
+              {rows.map((note) => (
+                <li key={note.path}>
+                  <button type="button" onClick={() => onPick(note)}>
+                    <FileText aria-hidden="true" />
+                    <span>
+                      <b>{note.title}</b>
+                      {note.title !== note.path && <small>{note.path}</small>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

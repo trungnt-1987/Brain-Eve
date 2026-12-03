@@ -56,3 +56,7 @@
   .bk-dl-text { display: none; }
   .bk-small { padding: 6px 8px; }
 }
+
+/* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
+.bk-tile.bk-warn { border-color: var(--warn); }
+.bk-keep { margin: 0 0 8px; font-size: 0.88rem; }

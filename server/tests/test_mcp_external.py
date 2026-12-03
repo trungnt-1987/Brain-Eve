@@ -288,9 +288,9 @@ def test_api(
 ) -> None:
     csrf = login(client, owner_secret)
     headers = {"X-CSRF-Token": csrf}
-    # stdio servers need TOTP (round 6, C3); the code check itself is covered in
+    # stdio servers need the password or PIN (C3); the check itself is covered in
     # test_mcp_servers_totp.py, here every code is accepted.
-    monkeypatch.setattr(state.auth, "confirm_totp", lambda *a, **k: None)
+    monkeypatch.setattr(state.auth, "confirm_secret", lambda *a, **k: None)
     body = {**STDIO.model_dump(mode="json"), "code": "123456"}
     assert client.post("/api/mcp/servers", json=body).status_code == 403  # CSRF
     created = client.post("/api/mcp/servers", json=body, headers=headers)

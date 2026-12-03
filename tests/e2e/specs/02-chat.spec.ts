@@ -9,8 +9,8 @@ import { expectAccessibleBasics, goTo, openEnglish, watchErrors } from './helper
 test('chat: stream, edit, pin, export, save as note, search, archive and delete', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
-  await goTo(page, 'Chat');
-  const chat = page.getByRole('region', { name: 'Chat' });
+  await goTo(page, 'Work with Eve');
+  const chat = page.getByRole('region', { name: 'Work with Eve' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
   // Model button like ma_nguon-mau: a searchable list grouped by provider, the current model ticked.
   const modelButton = chat.getByRole('button', { name: 'Model: Qwen3 4b' });
@@ -34,7 +34,7 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
   await page.keyboard.press('Escape');
   await expectAccessibleBasics(page);
 
-  const box = chat.getByRole('textbox', { name: /Type a message/ });
+  const box = chat.getByRole('textbox', { name: /Message Eve/ });
   await box.fill('Xin chào Eve, kiểm thử E2E số một');
   await box.press('Enter');
   await expect(chat.locator('.cx-msg-user')).toContainText('kiểm thử E2E số một');
@@ -119,10 +119,10 @@ test('chat: stream, edit, pin, export, save as note, search, archive and delete'
 
 test('chat: reload keeps the conversation (stored server-side)', async ({ page }) => {
   await openEnglish(page);
-  await goTo(page, 'Chat');
-  const chat = page.getByRole('region', { name: 'Chat' });
+  await goTo(page, 'Work with Eve');
+  const chat = page.getByRole('region', { name: 'Work with Eve' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  const box = chat.getByRole('textbox', { name: /Type a message/ });
+  const box = chat.getByRole('textbox', { name: /Message Eve/ });
   await box.fill('Persist me');
   await box.press('Enter');
   await expect(chat.locator('.cx-msg-assistant').last()).toContainText('Eve E2E: Persist me');

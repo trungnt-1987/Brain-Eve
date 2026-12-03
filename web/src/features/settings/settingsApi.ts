@@ -124,18 +124,3 @@ export async function downloadSecurityLog(filter: LogFilter): Promise<void> {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-export interface AboutInfo {
-  version: string;
-  commit: string | null;
-  built_at: string | null;
-  python: string;
-  server_timezone: string;
-  core_revision: string | null;
-  brains: { id: string; label: string; revision: string | null }[];
-  packages: { name: string; version: string; license: string | null }[];
-}
-
-export function getAbout(): Promise<AboutInfo> {
-  return request<AboutInfo>('GET', '/api/system/about');
-}

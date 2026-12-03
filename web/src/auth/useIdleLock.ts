@@ -4,7 +4,8 @@
 // hook makes the page agree with it. Typing, clicking, scrolling or moving the pointer in
 // any tab counts as use. When the owner is using the page without calling the API, one
 // small "activity" request a minute keeps the server's clock in step. After `minutes`
-// without use the page locks itself at once instead of waiting for a 423.
+// without use the page locks itself at once instead of waiting for a 423. `minutes` 0 means the
+// owner switched auto-lock off (M12).
 import { useEffect, useRef } from 'react';
 
 import { lastActivity, reportActivity } from '../api';
@@ -22,7 +23,9 @@ export function useIdleLock(minutes: number, onIdle: () => void): void {
   });
 
   useEffect(() => {
-    const limit = Math.max(1, minutes) * 60_000;
+    // Auto-lock switched off (M12): nothing to watch; the server does not lock either.
+    if (minutes <= 0) return;
+    const limit = minutes * 60_000;
     const start = Date.now();
     let lastUse = start; // any tab
     let lastLocalUse = start; // this tab

@@ -80,11 +80,11 @@ test('XSS: chat and notes render untrusted HTML as text', async ({ page }) => {
     void d.dismiss();
   });
   await openEnglish(page);
-  await goTo(page, 'Chat');
+  await goTo(page, 'Work with Eve');
   const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
-  const chat = page.getByRole('region', { name: 'Chat' });
+  const chat = page.getByRole('region', { name: 'Work with Eve' });
   await expect(chat.getByRole('status')).toHaveText('Connected');
-  const box = chat.getByRole('textbox', { name: /Type a message/ });
+  const box = chat.getByRole('textbox', { name: /Message Eve/ });
   await box.fill(payload);
   await box.press('Enter');
   await expect(chat.locator('.cx-msg-assistant').last()).toContainText('Eve E2E: <img src=x');

@@ -2,7 +2,8 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Tools screen (EVE-103, round 6: B1-B3). Two tabs: every tool the MCP Hub offers, with its level
 // and on/off switch, and the Python plugins in the server's plugins folder. Raising a tool to
-// full, or turning a plugin on, needs a fresh TOTP code; the server enforces it (totp_required).
+// full needs the password or PIN (M12; TOTP before), turning a plugin on only the confirm box;
+// the server enforces it (secret_required).
 import { RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +45,7 @@ export function needsTotp(tool: ToolInfo, patch: ToolPatch): boolean {
 
 function errorText(err: unknown, fallback: string, t: (k: string) => string): string {
   if (err instanceof ApiError) {
-    if (err.code === 'wrong_code') return t('totp.wrong');
+    if (err.code === 'wrong_secret') return t('totp.wrongSecret');
     if (err.code === 'account_locked') return t('totp.locked');
     return err.message;
   }
@@ -159,7 +160,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
       setPending(null);
       setTotpError(null);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') {
+      if (err instanceof ApiError && err.code === 'secret_required') {
         setPending({ tool, patch });
       } else if (code) {
         setTotpError(errorText(err, t('tools.saveFailed'), t));
@@ -237,6 +238,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
 
       {pending && (
         <TotpPrompt
+          mode="secret"
           key={`${pending.tool.name}-${String(pending.patch.level)}-${String(pending.patch.enabled)}`}
           title={t('tools.totp.title', { name: pending.tool.name })}
           help={t('tools.totp.help')}
@@ -364,11 +366,11 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
     }
   }
 
-  async function confirmEnable(plugin: PluginInfo, code: string) {
+  async function confirmEnable(plugin: PluginInfo) {
     setBusy(true);
     setTotpError(null);
     try {
-      await enablePlugin(plugin.id, code);
+      await enablePlugin(plugin.id);
       setEnabling(null);
       setAck(false);
       await load();
@@ -428,6 +430,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
             )}
             {enabling?.id === plugin.id ? (
               <TotpPrompt
+                mode="none"
                 title={t(
                   plugin.status === 'changed' ? 'tools.plugins.totpApprove' : 'tools.plugins.totpEnable',
                   { name: plugin.name ?? plugin.id },
@@ -438,7 +441,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
                 error={totpError}
                 ready={ack}
                 notReadyHint={t('tools.plugins.ackHint')}
-                onConfirm={(code) => void confirmEnable(plugin, code)}
+                onConfirm={() => void confirmEnable(plugin)}
                 onCancel={() => {
                   setEnabling(null);
                   setAck(false);
