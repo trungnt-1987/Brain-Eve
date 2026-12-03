@@ -59,7 +59,11 @@ _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 CLIENT_VERSION = "0.173.0"
 #: Words of a 400 that mean "this account may not use this model" (OpenAI: model_not_found,
 #: "not supported when using Codex with a ChatGPT account").
-_NOT_THIS_MODEL = ("model_not_found", "model_not_in_accessible_catalog", "is not supported when")
+_NOT_THIS_MODEL = (
+    "model_not_found",
+    "model_not_in_accessible_catalog",
+    "model is not supported when using Codex",
+)
 #: Sent when the conversation has no system prompt (the backend wants instructions).
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
 #: Private-use markers the backend puts around citations; never shown.
@@ -168,7 +172,7 @@ class ChatGPTProvider(Provider):
                 retry = None
         logger.warning(
             "provider http error",
-            extra={"provider": self.id, "status": status, "body": redact_text(body)},
+            extra={"provider": self.id, "status": status, "body": redact_text(body[:300])},
         )
         error = ProviderError(
             _REASONS.get(status if kind != "model" else 404, f"ChatGPT returned HTTP {status}"),

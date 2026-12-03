@@ -1104,3 +1104,36 @@ def test_a_provider_reason_is_short_plain_and_masked(body: str, reason: str) -> 
 
     assert reason_from_body(body) == reason
     assert len(reason_from_body('{"error": "' + "x" * 900 + '"}')) == REASON_MAX
+
+
+def test_the_chat_page_waits_little_for_a_slow_model_list(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review M12: a slow ChatGPT list never holds the chat page more than WARM_WAIT_S; one
+    read runs at a time and fills the copy for the next load."""
+    from eve.providers import service as service_mod
+    from eve.providers.service import ModelList
+
+    models = state.core.models
+    calls: list[int] = []
+
+    async def slow(self: ModelsService, provider: str, **_: Any) -> ModelList:
+        calls.append(1)
+        await asyncio.sleep(0.3)
+        listed = ModelList([{"id": "gpt-6-luna", "description": ""}], live=True)
+        self._lists[provider] = listed
+        return listed
+
+    monkeypatch.setattr(service_mod, "WARM_WAIT_S", 0.05)
+    monkeypatch.setattr(ModelsService, "models", slow)
+
+    async def run() -> None:
+        await asyncio.gather(models.warm("chatgpt"), models.warm("chatgpt"))
+        assert models.live_models("chatgpt") is None  # the page did not wait for it
+        await asyncio.sleep(0.4)
+        assert models.live_models("chatgpt") == ["gpt-6-luna"]
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    asyncio.run(models.warm("openai"))  # API-key cards are never read here
+    assert len(calls) == 1

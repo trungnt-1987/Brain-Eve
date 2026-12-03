@@ -791,3 +791,22 @@ def test_a_failed_model_list_falls_back_to_one_answer(
     monkeypatch.setattr(ChatGPTProvider, "list_models", refused)
     with pytest.raises(EveError, match="refused"):
         asyncio.run(service.check("chatgpt", credential=tokens(1).dumps(), endpoint=None))
+
+
+def test_another_400_about_a_parameter_is_not_a_missing_model() -> None:  # review M12
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400, json={"error": {"message": "reasoning.summary is not supported when x"}}
+        )
+
+    with pytest.raises(ProviderError) as caught:
+        ask(provider(handle))
+    assert caught.value.kind == "request"
+
+
+def test_a_jwt_glued_to_a_word_is_still_masked() -> None:  # review M12
+    from eve.core.log import redact_text
+
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4eHh4eHh4eCJ9.c2lnbmF0dXJl"
+    assert jwt not in redact_text(f"token_{jwt}")
+    assert "rt_" not in redact_text("refresh rt_abcdefghijklmnopqrstuvwx1234 end")

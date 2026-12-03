@@ -104,7 +104,7 @@ def retry_after_from(text: str) -> float | None:
 REASON_MAX = 240
 _SPACES = re.compile(r"\s+")
 _CONTROL = re.compile(
-    r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ue000-\uf8ff]"
+    r"[\x00-\x08\x0b-\x1f\x7f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2066-\u2069\ue000-\uf8ff]"
 )
 
 

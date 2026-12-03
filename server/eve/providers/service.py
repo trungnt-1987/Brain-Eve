@@ -83,6 +83,9 @@ ROUTING = "routing"
 LIST_TTL_S = 300
 #: A list that could not be read is asked for again after this.
 LIST_ERROR_TTL_S = 60
+#: How long the chat page waits for a signed-in plan's model list before it shows the built-in
+#: one (the read goes on in the background).
+WARM_WAIT_S = 3.0
 #: Automatic background picks: look at MAIN's list again after a day, retry a failure after
 #: an hour, and do not rank a marketplace (OpenRouter lists hundreds).
 AUTO_RECHECK_S = 24 * 3600
@@ -350,6 +353,8 @@ class ModelsService:
         self._lock = threading.RLock()
         self._memory: RoutingDoc | None = None
         self._lists: dict[str, ModelList] = {}
+        #: A live-list read started for the chat page (``warm``), one per card.
+        self._warming: dict[str, asyncio.Future[None]] = {}
         #: Answers in a row from each local card marked down.
         self._answers: dict[str, int] = {}
         #: Called with a local card once it answers again (each Brain tells its chats, B2).
@@ -699,7 +704,22 @@ class ModelsService:
         its model picker and default follow the account after a restart). Never raises."""
         spec = catalog.card(provider)
         if spec is None or not spec.oauth or not spec.live_list:
-            return  # models() keeps its copy five minutes (a failed read less), so this is cheap
+            return
+        cached = self._lists.get(provider)
+        if cached is not None:
+            ttl = LIST_TTL_S if cached.error is None else LIST_ERROR_TTL_S
+            if self._clock() - cached.fetched_at < ttl:
+                return
+        # One read at a time per card; the page waits at most WARM_WAIT_S for it and gets the
+        # built-in list meanwhile, while the read goes on and fills the copy for the next load.
+        task = self._warming.get(provider)
+        if task is None or task.done():
+            task = asyncio.ensure_future(self._warm_read(provider))
+            self._warming[provider] = task
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(asyncio.shield(task), WARM_WAIT_S)
+
+    async def _warm_read(self, provider: str) -> None:
         try:
             await self.models(provider)
         except Exception:  # the built-in list stays; the Models page says why
