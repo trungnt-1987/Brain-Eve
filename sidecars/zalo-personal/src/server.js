@@ -39,9 +39,44 @@ function readBody(req) {
   });
 }
 
-const STATUS = { not_logged_in: 409, not_allowed: 403, invalid_text: 400, busy: 409, logged_in: 409, hourly_limit: 429, too_large: 413 };
+const STATUS = {
+  not_logged_in: 409,
+  not_allowed: 403,
+  invalid_text: 400,
+  busy: 409,
+  logged_in: 409,
+  hourly_limit: 429,
+  too_large: 413,
+  not_found: 404,
+  too_many: 409,
+};
 
-export function buildServer({ bridge, secret, now = () => Date.now() }) {
+/** Account commands (M12a): one function per signed endpoint, each gets the parsed body. */
+function accountRoutes(accounts) {
+  return {
+    '/accounts': () => accounts.list(),
+    '/accounts/add': (input) => accounts.add(input.nickname),
+    '/accounts/status': (input) => accounts.status(input.id),
+    '/accounts/login': (input) => accounts.relogin(input.id),
+    '/accounts/cancel': (input) => accounts.cancel(input.id),
+    '/accounts/rename': (input) => accounts.rename(input.id, input.nickname),
+    '/accounts/chat': (input) => accounts.setChat(input.id),
+    '/accounts/remove': (input) => accounts.remove(input.id),
+    '/accounts/threads': (input) => accounts.entry(input.id).bridge.threads(input.query),
+    '/accounts/messages': (input) =>
+      accounts.entry(input.id).bridge.messages({ threadId: input.thread_id, since: input.since, limit: input.limit }),
+    '/accounts/send': (input) =>
+      accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type),
+  };
+}
+
+/** The chat account's bridge for the channel's own commands; a login makes the first account. */
+function chatOf(accounts, bridge) {
+  return accounts ? accounts.chatBridge() : bridge;
+}
+
+export function buildServer({ bridge = null, accounts = null, secret, now = () => Date.now() }) {
+  const routes = accounts ? accountRoutes(accounts) : {};
   const replay = new ReplayGuard();
   return createServer(async (req, res) => {
     try {
@@ -73,14 +108,19 @@ export function buildServer({ bridge, secret, now = () => Date.now() }) {
         reply(res, 400, { error: 'op_mismatch' });
         return;
       }
-      if (req.url === '/send') {
-        reply(res, 200, await bridge.send(input.thread_id, input.text));
+      const chat = chatOf(accounts, bridge);
+      if (Object.hasOwn(routes, req.url)) {
+        reply(res, 200, await routes[req.url](input ?? {}));
+      } else if (req.url === '/send') {
+        if (!chat) throw Object.assign(new Error('no account'), { code: 'not_logged_in' });
+        reply(res, 200, await chat.send(input.thread_id, input.text));
       } else if (req.url === '/login') {
-        reply(res, 202, await bridge.loginQR());
+        if (chat) reply(res, 202, await chat.loginQR());
+        else reply(res, 202, { state: 'starting', id: (await accounts.add('')).id });
       } else if (req.url === '/logout') {
-        reply(res, 200, await bridge.logout());
+        reply(res, 200, chat ? await chat.logout() : { status: 'logged_out' });
       } else if (req.url === '/status') {
-        reply(res, 200, { state: bridge.state, login_running: bridge.loginRunning });
+        reply(res, 200, chat ? { state: chat.state, login_running: chat.loginRunning } : { state: 'logged_out', login_running: false });
       } else {
         reply(res, 404, { error: 'not_found' });
       }

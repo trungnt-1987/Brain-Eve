@@ -4,12 +4,11 @@
 
 import { readFileSync } from 'node:fs';
 
-import { Bridge } from './bridge.js';
+import { AccountManager } from './accounts.js';
 import { EveClient } from './eve-client.js';
 import { SendLimiter } from './limiter.js';
 import { log } from './log.js';
 import { buildServer } from './server.js';
-import { CredentialStore } from './store.js';
 
 function setting(name, fallback) {
   const value = process.env[name];
@@ -28,24 +27,36 @@ function readSecret() {
 async function main() {
   const secret = readSecret();
   const { Zalo } = await import('zca-js');
-  const bridge = new Bridge({
+  const limiters = new Map();
+  const accounts = new AccountManager({
+    dir: setting('DATA_DIR', '/data'),
+    secret,
     createZalo: () => new Zalo({ selfListen: false, checkUpdate: false, logging: false }),
-    store: new CredentialStore(setting('DATA_DIR', '/data'), secret),
     eve: new EveClient({
       baseUrl: setting('EVE_URL', 'http://eve-server:8000'),
       webhookPath: setting('EVE_WEBHOOK_PATH', ''),
       secret,
     }),
-    limiter: new SendLimiter({
-      minIntervalMs: Number(setting('SEND_MIN_INTERVAL_MS', '3000')),
-      maxPerHour: Number(setting('SEND_MAX_PER_HOUR', '60')),
-    }),
+    // Pacing and the hourly cap are per Zalo account.
+    limiterFor: (id) => {
+      if (!limiters.has(id)) {
+        limiters.set(
+          id,
+          new SendLimiter({
+            minIntervalMs: Number(setting('SEND_MIN_INTERVAL_MS', '3000')),
+            maxPerHour: Number(setting('SEND_MAX_PER_HOUR', '60')),
+          }),
+        );
+      }
+      return limiters.get(id);
+    },
   });
+  await accounts.load();
   const port = Number(setting('PORT', '3000'));
-  buildServer({ bridge, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
-  await bridge.start();
+  buildServer({ accounts, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
+  await accounts.start();
   const stop = () => {
-    bridge.api?.listener?.stop?.();
+    for (const { bridge } of accounts.accounts.values()) bridge.api?.listener?.stop?.();
     process.exit(0);
   };
   process.on('SIGTERM', stop);

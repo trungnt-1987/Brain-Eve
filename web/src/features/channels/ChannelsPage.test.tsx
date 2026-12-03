@@ -106,7 +106,7 @@ beforeEach(async () => {
     'POST /api/channels/messenger/rotate-path': () => jsonResponse(200, MESSENGER),
     'POST /api/channels/telegram/webhook': () => jsonResponse(200, { ...BASE, webhook_set: true }),
     'POST /api/channels/telegram/test': () => new Response(null, { status: 204 }),
-    'GET /api/channels/zalo_personal/session': () => jsonResponse(200, { state: 'logged_out', updated_at: null }),
+    'GET /api/channels/zalo_personal/accounts': () => jsonResponse(200, []),
   });
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
@@ -173,13 +173,15 @@ describe('ChannelsPage', () => {
     expect(within(messenger).getByRole('switch')).toBeDisabled();
     await user.click(screen.getByRole('tab', { name: 'Zalo cá nhân' }));
     const zalo = screen.getByRole('tabpanel');
-    // The sidecar path sits folded under Webhook (nâng cao).
-    const adv = within(zalo).getByText('Webhook (nâng cao)');
-    expect(adv.closest('details')).not.toHaveAttribute('open');
-    await user.click(adv);
-    expect(adv.closest('details')).toHaveAttribute('open');
-    expect(within(zalo).getByText(ZALO.webhook_path)).toBeVisible();
-    expect(within(zalo).getByText(/chỉ dùng tài khoản Zalo phụ/)).toBeInTheDocument();
+    // The sidecar's secret and webhook path are set by its setup script: neither is shown
+    // (M12a, as in ma_nguon-mau). The owner field and the account list are.
+    expect(within(zalo).queryByText('Webhook (nâng cao)')).toBeNull();
+    expect(within(zalo).queryByLabelText('Sidecar secret')).toBeNull();
+    expect(within(zalo).queryByText(ZALO.webhook_path)).toBeNull();
+    expect(within(zalo).queryByRole('button', { name: /Lưu và bật kênh|Lưu thay đổi/ })).toBeNull();
+    expect(within(zalo).getByText('Tài khoản chủ')).toBeInTheDocument();
+    expect(await within(zalo).findByText(/Chưa có tài khoản Zalo nào/)).toBeInTheDocument();
+    expect(within(zalo).getByText(/Tuyệt đối không sử dụng với mục đích Spam/)).toBeInTheDocument();
   });
 
   it('saves the typed tokens together with one TOTP code, then turns the channel on', async () => {

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 
+import { AccountManager } from '../src/accounts.js';
 import { Bridge, QrEvent, ThreadType } from '../src/bridge.js';
 import { EveClient } from '../src/eve-client.js';
 import { SendLimiter } from '../src/limiter.js';
@@ -344,4 +345,117 @@ test('qr event failures are contained and the reply window is bounded', async ()
   now = 25 * 3_600_000;
   bridge.remember('new');
   assert.deepEqual([...bridge.recent.keys()], ['new'], 'senders older than 24 h are dropped');
+});
+
+// ---- Several accounts (M12a) ------------------------------------------------------------
+
+async function tempDir() {
+  return mkdtemp(join(tmpdir(), 'zpa-'));
+}
+
+function qrZalo(api, { ownId = '111', name = 'Trung phụ' } = {}) {
+  return () => ({
+    async loginQR(_opts, cb) {
+      await cb({ type: QrEvent.Generated, data: { image: 'iVBORw0KGgo=' } });
+      await cb({ type: QrEvent.Scanned, data: { display_name: name } });
+      await cb({ type: QrEvent.GotLoginInfo, data: { cookie: [], imei: 'im', userAgent: 'ua' } });
+      api.getOwnId = () => ownId;
+      return api;
+    },
+  });
+}
+
+test('accounts: add with a nickname, the first is the chat account, rename, chat, remove', async () => {
+  const dir = await tempDir();
+  const eve = fakeEve();
+  let zalo = qrZalo(fakeApi(), { ownId: '111', name: 'Zalo A' });
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => zalo(),
+    eve,
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  const first = await accounts.add('  Bán hàng <b> ');
+  await accounts.entry(first.id).bridge.pending;
+  let view = accounts.status(first.id);
+  assert.equal(view.nickname, 'Bán hàng b');
+  assert.equal(view.state, 'logged_in');
+  assert.equal(view.zalo_name, 'Zalo A', 'the Zalo name is kept beside the nickname');
+  assert.equal(view.chat, true);
+  assert.ok(eve.events.some((e) => e.state === 'logged_in'), 'the chat account reports to Eve');
+
+  zalo = qrZalo(fakeApi(), { ownId: '222', name: 'Zalo B' });
+  const second = await accounts.add('Cá nhân');
+  await accounts.entry(second.id).bridge.pending;
+  assert.equal(accounts.status(second.id).chat, false);
+  assert.equal(accounts.list().accounts.length, 2);
+
+  await accounts.rename(second.id, 'Nhà');
+  await accounts.setChat(second.id);
+  assert.equal(accounts.status(second.id).chat, true);
+  assert.equal(accounts.status(first.id).chat, false);
+  const saved = JSON.parse(await readFile(join(dir, 'accounts.json'), 'utf8'));
+  assert.deepEqual(saved.accounts.map((a) => [a.nickname, a.chat]), [['Bán hàng b', false], ['Nhà', true]]);
+  assert.ok(!JSON.stringify(saved).includes('imei'), 'the registry holds no login data');
+
+  // The same Zalo account twice is refused.
+  zalo = qrZalo(fakeApi(), { ownId: '111', name: 'Zalo A' });
+  const twin = await accounts.add('');
+  await accounts.entry(twin.id).bridge.pending;
+  assert.equal(accounts.status(twin.id).state, 'error', 'never shown as logged in');
+  assert.equal(accounts.status(twin.id).reason, 'duplicate');
+  assert.equal(accounts.entry(twin.id).bridge.api, null);
+  await accounts.cancel(twin.id);
+  assert.equal(accounts.list().accounts.length, 2, 'a cancelled account that never logged in is gone');
+
+  await accounts.remove(second.id);
+  assert.equal(accounts.status(first.id).chat, true, 'the chat role moves to the next account');
+  await assert.rejects(async () => accounts.status(second.id), { code: 'not_found' });
+});
+
+test('accounts: a pre-M12a login becomes the chat account; tools read, list and send', async () => {
+  const dir = await tempDir();
+  await new CredentialStore(dir, SECRET).save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  const api = fakeApi();
+  api.getAllFriends = async () => [{ userId: '42', displayName: 'Chị Hà' }];
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => ({ login: async () => api }),
+    eve: fakeEve(),
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  await accounts.start();
+  const [only] = accounts.list().accounts;
+  assert.equal(only.chat, true);
+  assert.equal(only.state, 'logged_in');
+  const bridge = accounts.entry(only.id).bridge;
+  await bridge.onMessage({ type: ThreadType.Group, threadId: '9', isSelf: false, data: { uidFrom: '5', dName: 'An', content: 'họp lúc 3h' } });
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: true, data: { content: 'mine' } });
+  const read = bridge.messages({});
+  assert.equal(read.messages.length, 1);
+  assert.equal(read.messages[0].thread_type, 'group');
+  assert.equal(bridge.messages({ since: read.cursor }).messages.length, 0);
+  const found = await bridge.threads('ha');
+  assert.deepEqual(found.threads.map((t) => t.thread_id), ['42']);
+  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent' });
+  await assert.rejects(bridge.sendTo('../x', 'hi'), { code: 'invalid_text' });
+
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const call = async (path, payload) => {
+    const body = Buffer.from(JSON.stringify({ ...payload, op: path }));
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    return [res.status, await res.json()];
+  };
+  const [status, list] = await call('/accounts', {});
+  assert.equal(status, 200);
+  assert.equal(list.accounts[0].id, only.id);
+  assert.equal((await call('/accounts/status', { id: 'ffffffffffff' }))[0], 404);
+  assert.equal((await call('/status', {}))[1].state, 'logged_in');
+  server.close();
 });

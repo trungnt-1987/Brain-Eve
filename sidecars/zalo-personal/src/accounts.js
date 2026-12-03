@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Several Zalo accounts in one sidecar (M12a, Trung 03/12/2026, like the sample's "Zalo Agent
+// MCP"): each account has its own folder with its own encrypted login, a nickname the owner
+// chooses, and the Zalo name it reports. One account at most is the "chat" account: the one
+// Eve's Zalo personal channel talks through. The others only serve Eve's Zalo tools.
+//
+// Differences from the sample, on purpose (security review of the sample, M12a):
+// - the login is encrypted at rest (CredentialStore), never plain JSON;
+// - the nickname the owner typed is kept; the Zalo name is stored beside it;
+// - closing the dialog cancels a login that was not scanned;
+// - a second login of an account already here is refused (Zalo keeps one socket per account).
+
+import { randomBytes } from 'node:crypto';
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { Bridge, SidecarError } from './bridge.js';
+import { log } from './log.js';
+import { CredentialStore } from './store.js';
+
+const REGISTRY = 'accounts.json';
+const MAX_ACCOUNTS = 5;
+const ID = /^[a-f0-9]{12}$/;
+
+export function cleanNickname(value) {
+  // Letters, digits, spaces and common punctuation; no control or markup characters.
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .trim()
+    .slice(0, 60);
+}
+
+export class AccountManager {
+  constructor({ dir, secret, createZalo, eve, limiterFor, now = () => Date.now() }) {
+    this.dir = dir;
+    this.secret = secret;
+    this.createZalo = createZalo;
+    this.eve = eve;
+    this.limiterFor = limiterFor;
+    this.now = now;
+    this.accounts = new Map(); // id -> { meta, bridge }
+  }
+
+  get registryPath() {
+    return join(this.dir, REGISTRY);
+  }
+
+  storeFor(id) {
+    return new CredentialStore(join(this.dir, 'accounts', id), this.secret);
+  }
+
+  bridgeFor(meta) {
+    return new Bridge({
+      id: meta.id,
+      chat: meta.chat,
+      createZalo: this.createZalo,
+      store: this.storeFor(meta.id),
+      eve: this.eve,
+      limiter: this.limiterFor(meta.id),
+      now: this.now,
+      onChange: (bridge) => this.learned(bridge),
+    });
+  }
+
+  async save() {
+    const list = [...this.accounts.values()].map(({ meta }) => meta);
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const tmp = `${this.registryPath}.tmp`;
+    await writeFile(tmp, JSON.stringify({ v: 1, accounts: list }), { mode: 0o600 });
+    await chmod(tmp, 0o600);
+    await rename(tmp, this.registryPath);
+  }
+
+  /** Read the list; a sidecar from before M12a (one credentials.enc) becomes one chat account. */
+  async load() {
+    let list = [];
+    try {
+      const data = JSON.parse(await readFile(this.registryPath, 'utf8'));
+      list = Array.isArray(data?.accounts) ? data.accounts : [];
+    } catch {
+      list = [];
+      const legacy = join(this.dir, 'credentials.enc');
+      if (await exists(legacy)) {
+        const id = newId();
+        await mkdir(join(this.dir, 'accounts', id), { recursive: true, mode: 0o700 });
+        await rename(legacy, join(this.dir, 'accounts', id, 'credentials.enc'));
+        list = [{ id, nickname: '', zalo_name: '', own_id: '', chat: true }];
+        log('info', 'moved the single login into accounts/', { id });
+      }
+    }
+    for (const raw of list.slice(0, MAX_ACCOUNTS)) {
+      if (!ID.test(String(raw?.id ?? ''))) continue;
+      const meta = {
+        id: raw.id,
+        nickname: cleanNickname(raw.nickname),
+        zalo_name: String(raw.zalo_name ?? '').slice(0, 100),
+        own_id: String(raw.own_id ?? '').slice(0, 40),
+        chat: raw.chat === true,
+      };
+      this.accounts.set(meta.id, { meta, bridge: this.bridgeFor(meta) });
+    }
+    await this.save();
+  }
+
+  /** Log every saved account in again (one at a time: Zalo dislikes bursts). */
+  async start() {
+    for (const { bridge } of this.accounts.values()) {
+      await bridge.start();
+    }
+  }
+
+  entry(id) {
+    const found = this.accounts.get(String(id ?? ''));
+    if (!found) throw new SidecarError('not_found', 'no such account');
+    return found;
+  }
+
+  view({ meta, bridge }) {
+    return {
+      id: meta.id,
+      nickname: meta.nickname,
+      zalo_name: meta.zalo_name,
+      chat: meta.chat,
+      state: bridge.state,
+      login_running: bridge.loginRunning,
+      qr: bridge.state === 'qr' ? bridge.qr : null,
+      reason: bridge.reason,
+      display_name: bridge.displayName,
+    };
+  }
+
+  list() {
+    return { accounts: [...this.accounts.values()].map((entry) => this.view(entry)) };
+  }
+
+  status(id) {
+    return this.view(this.entry(id));
+  }
+
+  /** The account the channel talks through, if any. */
+  chatBridge() {
+    for (const { meta, bridge } of this.accounts.values()) if (meta.chat) return bridge;
+    return null;
+  }
+
+  /** A new account and its QR login. The first account is the chat account. */
+  async add(nickname) {
+    if (this.accounts.size >= MAX_ACCOUNTS) throw new SidecarError('too_many', `at most ${MAX_ACCOUNTS} accounts`);
+    const meta = { id: newId(), nickname: cleanNickname(nickname), zalo_name: '', own_id: '', chat: this.chatBridge() === null };
+    const entry = { meta, bridge: this.bridgeFor(meta) };
+    this.accounts.set(meta.id, entry);
+    await this.save();
+    await entry.bridge.loginQR();
+    return this.view(entry);
+  }
+
+  /** Log in again with a QR code (an account whose session ended). */
+  async relogin(id) {
+    const entry = this.entry(id);
+    await entry.bridge.loginQR();
+    return this.view(entry);
+  }
+
+  /** Close the dialog: stop a login still waiting; an account that never logged in goes away. */
+  async cancel(id) {
+    const entry = this.entry(id);
+    if (entry.bridge.api) return this.view(entry);
+    if (!entry.meta.own_id) return this.remove(id);
+    await entry.bridge.logout();
+    return this.view(entry);
+  }
+
+  async rename(id, nickname) {
+    const entry = this.entry(id);
+    entry.meta.nickname = cleanNickname(nickname);
+    await this.save();
+    return this.view(entry);
+  }
+
+  async setChat(id) {
+    const chosen = this.entry(id);
+    for (const { meta, bridge } of this.accounts.values()) {
+      meta.chat = meta.id === chosen.meta.id;
+      bridge.chat = meta.chat;
+    }
+    await this.save();
+    await chosen.bridge.report(chosen.bridge.state);
+    return this.view(chosen);
+  }
+
+  /** Log out, delete the saved login and forget the account. */
+  async remove(id) {
+    const entry = this.entry(id);
+    const wasChat = entry.meta.chat;
+    entry.bridge.chat = false; // its logout must not tell the channel "logged out" for another
+    await entry.bridge.logout();
+    this.accounts.delete(entry.meta.id);
+    await rm(join(this.dir, 'accounts', entry.meta.id), { recursive: true, force: true });
+    if (wasChat) {
+      const next = [...this.accounts.values()][0];
+      if (next) {
+        next.meta.chat = true;
+        next.bridge.chat = true;
+      }
+    }
+    await this.save();
+    if (wasChat) {
+      const next = this.chatBridge();
+      if (next) await next.report(next.state);
+      else await this.eve.event({ type: 'status', state: 'logged_out', reason: 'logout' }).catch(() => undefined);
+    }
+    return { status: 'removed' };
+  }
+
+  /** After a login: keep the Zalo name, and refuse an account that is already here (false). */
+  async learned(bridge) {
+    const entry = this.accounts.get(bridge.id);
+    if (!entry) return true;
+    const twin = bridge.ownId
+      ? [...this.accounts.values()].find((other) => other.meta.id !== bridge.id && other.meta.own_id === bridge.ownId)
+      : null;
+    if (twin) {
+      log('warning', 'account already added', { id: bridge.id });
+      // Zalo may close the first login's socket for the new one: open it again if so.
+      setTimeout(() => {
+        if (twin.bridge.api || twin.bridge.loginRunning || !this.accounts.has(twin.meta.id)) return;
+        twin.bridge.start().catch((error) => log('warning', 'restart failed', { error: error?.name }));
+      }, 3000).unref?.();
+      return false;
+    }
+    entry.meta.own_id = bridge.ownId ?? entry.meta.own_id;
+    entry.meta.zalo_name = bridge.displayName ?? entry.meta.zalo_name;
+    await this.save();
+    return true;
+  }
+}
+
+function newId() {
+  return randomBytes(6).toString('hex');
+}
+
+async function exists(path) {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}

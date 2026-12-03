@@ -72,6 +72,16 @@
 - **Cấp tiêu đề trong Cài đặt:** thẻ bên trong mỗi mục là tiêu đề cấp 3 dưới tiêu đề mục, đúng thứ tự cho trình đọc màn hình.
 - Kênh Telegram/Zalo Bot khi máy chủ tắt tự lấy tin (`EVE_CHANNEL_POLLING=false`) nay nói đúng lý do, không còn câu "Telegram không cần" mâu thuẫn.
 
+### Zalo cá nhân nhiều tài khoản (M12a, anh chọn "Cả hai" 03/12)
+
+- **Nhiều tài khoản Zalo cá nhân** (tối đa 5), làm theo "Zalo Agent MCP" của ma_nguon-mau: mỗi tài khoản có tên gợi nhớ (đổi được), tên Zalo, trạng thái đăng nhập và dữ liệu đăng nhập mã hoá riêng. Bản cài cũ (một tài khoản) tự chuyển thành tài khoản "Chat với Eve".
+- **Đăng nhập trong hộp thoại nền mờ**: cảnh báo, "Tên gợi nhớ (tuỳ chọn)", "Tôi hiểu rủi ro, hiện mã QR", mã QR, "Đã quét", "Đã kết nối" rồi tự đóng. Đóng hộp thoại là huỷ đăng nhập chưa xong; quét trùng một tài khoản đã có thì bị chặn ngay.
+- **4 công cụ Zalo cho Eve**: `zalo_accounts`, `zalo_threads`, `zalo_messages` (chỉ đọc, nội dung đánh dấu không tin cậy) và `zalo_send` (toàn quyền: anh xác nhận từng tin; kênh nhắn tin không gửi được).
+- **Chat với Eve qua Zalo** vẫn giữ: một tài khoản mang nhãn "Chat với Eve", đổi bằng nút "Dùng để chat với Eve"; mục Tài khoản chủ (`/pair`) giữ nguyên.
+- **Cảnh báo mới** theo đúng lời anh: "API Zalo hiện Eve đang sử dụng hiện tại là không chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép."
+- **Ẩn Sidecar secret và Webhook (nâng cao)** của Zalo cá nhân: lệnh cài sidecar tự đặt cả hai; đổi đường dẫn webhook trên giao diện từng làm sidecar mất kết nối.
+- API mới (chủ, có CSRF, ghi nhật ký `channel.zalo_account.*`): `/api/channels/zalo_personal/accounts`. Lệnh ký HMAC mới tới sidecar: `/accounts/*`.
+
 ### Phụ thuộc (D13, M12a, anh chọn 03/12)
 
 - **Gộp 15 PR Dependabot** (#25–#31, #65, #67, #76–#81), đã chạy lại test máy chủ, web, e2e và sidecar Zalo:

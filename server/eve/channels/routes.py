@@ -18,7 +18,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.channels.base import ascii_int
@@ -161,6 +161,85 @@ async def channel_login(channel_id: str, state: StateDep, info: SessionDep) -> d
 @router.post("/api/channels/{channel_id}/logout")
 async def channel_logout(channel_id: str, state: StateDep, info: SessionDep) -> dict[str, object]:
     return await state.channels.logout(channel_id, actor=info.username)
+
+
+# -- Zalo personal accounts (M12a) ----------------------------------------------------------
+
+ZALO = "/api/channels/zalo_personal/accounts"
+
+
+class ZaloAddIn(BaseModel):
+    """A new Zalo account: an optional nickname and the "I understand the risk" tick."""
+
+    nickname: str = Field("", max_length=200)
+    accept_risk: bool = False
+
+
+class ZaloNameIn(BaseModel):
+    nickname: str = Field("", max_length=200)
+
+
+class ZaloAccountOut(BaseModel):
+    """One Zalo account. ``qr`` is a PNG data URL only while it waits for a scan."""
+
+    id: str
+    nickname: str
+    zalo_name: str
+    chat: bool
+    state: str
+    login_running: bool
+    qr: str | None
+    reason: str | None
+
+
+@router.get(ZALO)
+async def zalo_accounts(state: StateDep, _: SessionDep) -> list[ZaloAccountOut]:
+    return [ZaloAccountOut(**view) for view in await state.channels.zalo_accounts()]
+
+
+@router.post(ZALO, status_code=201)
+async def zalo_add(body: ZaloAddIn, state: StateDep, info: SessionDep) -> ZaloAccountOut:
+    view = await state.channels.zalo_add(
+        body.nickname, accept_risk=body.accept_risk, actor=info.username
+    )
+    return ZaloAccountOut(**view)
+
+
+@router.get(ZALO + "/{account_id}")
+async def zalo_status(account_id: str, state: StateDep, _: SessionDep) -> ZaloAccountOut:
+    return ZaloAccountOut(**await state.channels.zalo_account(account_id))
+
+
+@router.post(ZALO + "/{account_id}/login")
+async def zalo_login(account_id: str, state: StateDep, info: SessionDep) -> ZaloAccountOut:
+    return ZaloAccountOut(**await state.channels.zalo_login(account_id, actor=info.username))
+
+
+@router.post(ZALO + "/{account_id}/cancel")
+async def zalo_cancel(account_id: str, state: StateDep, info: SessionDep) -> ZaloAccountOut | None:
+    """Close the QR dialog: stop the login; an account that never logged in goes away."""
+    view = await state.channels.zalo_cancel(account_id, actor=info.username)
+    return ZaloAccountOut(**view) if view else None
+
+
+@router.put(ZALO + "/{account_id}/name")
+async def zalo_rename(
+    account_id: str, body: ZaloNameIn, state: StateDep, info: SessionDep
+) -> ZaloAccountOut:
+    view = await state.channels.zalo_rename(account_id, body.nickname, actor=info.username)
+    return ZaloAccountOut(**view)
+
+
+@router.post(ZALO + "/{account_id}/chat")
+async def zalo_set_chat(account_id: str, state: StateDep, info: SessionDep) -> ZaloAccountOut:
+    """Talk with Eve through this account from now on."""
+    return ZaloAccountOut(**await state.channels.zalo_set_chat(account_id, actor=info.username))
+
+
+@router.delete(ZALO + "/{account_id}", status_code=204)
+async def zalo_remove(account_id: str, state: StateDep, info: SessionDep) -> None:
+    """Log out, delete the saved login in the sidecar and forget the account."""
+    await state.channels.zalo_remove(account_id, actor=info.username)
 
 
 # -- public webhooks -------------------------------------------------------------------------

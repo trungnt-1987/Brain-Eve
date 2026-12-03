@@ -42,7 +42,7 @@ import {
   unpairChannel,
 } from "./api";
 import { ChannelLogo } from "./ChannelLogo";
-import { ZaloSession } from "./ZaloSession";
+import { ZaloAccounts } from "./ZaloAccounts";
 import "../mcp/connections.css";
 import "./channels.css";
 import "./i18n";
@@ -375,9 +375,10 @@ function ChannelPanel({
       );
   }
 
-  // The sidecar posts on the private Docker network, so Zalo personal needs only the path.
+  // Zalo personal: the sidecar's secret and webhook path are set by its setup script and the
+  // sidecar posts on the private Docker network, so neither is shown (M12a, as ma_nguon-mau).
   const internal = ch.id === "zalo_personal";
-  const where = internal ? ch.webhook_path : ch.webhook_url;
+  const where = ch.webhook_url;
 
   async function copyUrl() {
     if (!where) return;
@@ -483,8 +484,9 @@ function ChannelPanel({
         {line}
       </p>
 
-      {ch.id === "zalo_personal" && (
-        <p className="conn-warn">{t("channels.zalo.warn")}</p>
+      {internal && <p className="conn-warn">{t("channels.zalo.warn")}</p>}
+      {internal && ch.available && ch.missing_secrets.length > 0 && (
+        <p className="conn-warn">{t("channels.zalo.setupMissing")}</p>
       )}
       {/* Telegram and Zalo Bot poll without a public address unless the server turned polling
           off (EVE_CHANNEL_POLLING=false); say which one it is instead of "they do not need it". */}
@@ -552,11 +554,13 @@ function ChannelPanel({
             </details>
           )}
 
+          {internal && <ZaloAccounts onChanged={() => void onChanged()} />}
+
           {/* One section: the tokens and the owner account share one grid, two columns on a
               wide screen (owner feedback 26/11: no numbered steps). */}
           <div className="ch-body">
             <div className="ch-fields">
-              {ch.secrets.map((name) => {
+              {!internal && ch.secrets.map((name) => {
                 const info = secrets[name];
                 const key = name.split(".").pop() ?? name;
                 const id = `ch-${ch.id}-${key}`;
@@ -712,16 +716,14 @@ function ChannelPanel({
             )}
             {/* Telegram and Zalo Bot register their webhook themselves, so they show nothing here
                 (owner feedback 26/11); path rotation stays in the CLI for them. */}
-            {!ch.auto_webhook && (
+            {!ch.auto_webhook && !internal && (
               <details className="ch-guide ch-adv">
                 <summary>{t("channels.webhookAdv")}</summary>
                 <div className="ch-hook">
                   {where && (
                     <>
                       <span className="ch-field-label">
-                        {internal
-                          ? t("channels.webhookPath")
-                          : t("channels.webhookUrl")}
+                        {t("channels.webhookUrl")}
                       </span>
                       <p className="conn-where">
                         <code>{where}</code>
@@ -744,9 +746,7 @@ function ChannelPanel({
                         </button>
                       </p>
                       <span className="muted ch-hint">
-                        {internal
-                          ? t("channels.webhookSidecar")
-                          : t("channels.webhookManual")}
+                        {t("channels.webhookManual")}
                       </span>
                     </>
                   )}
@@ -765,9 +765,6 @@ function ChannelPanel({
               </details>
             )}
 
-            {ch.id === "zalo_personal" && (
-              <ZaloSession channelId={ch.id} enabled={ch.enabled} />
-            )}
           </div>
 
           {mode === "save" && (
@@ -852,14 +849,16 @@ function ChannelPanel({
             >
               {t("channels.test")}
             </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy || mode === "save"}
-              onClick={save}
-            >
-              {saveTurnsOn ? t("channels.saveOff") : t("channels.saveOn")}
-            </button>
+            {!internal && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy || mode === "save"}
+                onClick={save}
+              >
+                {saveTurnsOn ? t("channels.saveOff") : t("channels.saveOn")}
+              </button>
+            )}
           </div>
         </>
       )}

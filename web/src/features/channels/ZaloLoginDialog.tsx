@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// QR login of one Zalo personal account in a dialog over the dimmed page (M12a, like
+// ma_nguon-mau's "Zalo Agent MCP"): the warning and an optional nickname first, then the QR
+// code, polled every 1.5 s until the phone confirms. Closing the dialog cancels a login that
+// was not finished, and an account that never logged in is not kept.
+import { CheckCircle2, LoaderCircle, QrCode, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+
+import { ApiError } from '../../api';
+import { useDialogKeys } from '../learning/dialog';
+import {
+  type ZaloAccount,
+  addZaloAccount,
+  cancelZaloAccount,
+  getZaloAccount,
+  loginZaloAccount,
+} from './api';
+
+const POLL_MS = 1500;
+const MAX_POLLS = 160; // 4 minutes; a Zalo QR code expires sooner
+const CLOSE_AFTER_MS = 1800;
+
+type Step = 'intro' | 'booting' | 'qr' | 'scanned' | 'done' | 'error';
+
+/** The words for a sidecar error code or a login that ended (qr_expired, duplicate...). */
+export function zaloReason(reason: string | null | undefined, t: TFunction): string {
+  return t(`channels.zalo.reasons.${reason ?? 'other'}`, {
+    defaultValue: t('channels.zalo.reasons.other'),
+  });
+}
+
+export function zaloError(err: unknown, t: TFunction): string {
+  if (err instanceof ApiError) {
+    const reason = typeof err.details.reason === 'string' ? err.details.reason : null;
+    if (reason) return zaloReason(reason, t);
+    return err.message;
+  }
+  return zaloReason(null, t);
+}
+
+function stepOf(account: ZaloAccount): Step {
+  if (account.state === 'logged_in') return 'done';
+  if (account.state === 'qr' && account.qr) return 'qr';
+  if (account.state === 'scanned') return 'scanned';
+  if (account.state === 'error') return 'error';
+  if (account.state === 'logged_out' && !account.login_running) return 'error';
+  return 'booting';
+}
+
+/** `account`: log in again an account already in the list; none: add a new one. */
+export function ZaloLoginDialog({
+  account,
+  onClose,
+}: {
+  account?: ZaloAccount;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLInputElement & HTMLButtonElement>(null);
+  const [nickname, setNickname] = useState('');
+  const [step, setStep] = useState<Step>('intro');
+  const [current, setCurrent] = useState<ZaloAccount | null>(account ?? null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const closing = useRef(false);
+
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const target = current;
+    // A login that has not finished is cancelled; the list reloads after either way.
+    if (target && step !== 'done') {
+      void cancelZaloAccount(target.id)
+        .catch(() => undefined)
+        .finally(onClose);
+    } else {
+      onClose();
+    }
+  }, [current, step, onClose]);
+
+  useDialogKeys(box, first, close);
+
+  const show = useCallback((next: ZaloAccount) => {
+    setCurrent(next);
+    const nextStep = stepOf(next);
+    setStep(nextStep);
+    if (nextStep === 'error') setMessage(zaloReason(next.reason ?? 'login_failed', t));
+  }, [t]);
+
+  async function start() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const next = current ? await loginZaloAccount(current.id) : await addZaloAccount(nickname);
+      setCurrent(next);
+      setStep('booting');
+    } catch (err) {
+      setStep('error');
+      setMessage(zaloError(err, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Poll while the login runs.
+  const polling = step === 'booting' || step === 'qr' || step === 'scanned';
+  const currentId = current?.id;
+  useEffect(() => {
+    if (!polling || !currentId) return undefined;
+    let polls = 0;
+    const timer = window.setInterval(() => {
+      polls += 1;
+      if (polls > MAX_POLLS) {
+        window.clearInterval(timer);
+        setStep('error');
+        setMessage(zaloReason('timeout', t));
+        return;
+      }
+      getZaloAccount(currentId, true)
+        .then(show)
+        .catch((err: unknown) => {
+          window.clearInterval(timer);
+          setStep('error');
+          setMessage(zaloError(err, t));
+        });
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [polling, currentId, show, t]);
+
+  // Logged in: show it for a moment, then close by itself.
+  useEffect(() => {
+    if (step !== 'done') return undefined;
+    const timer = window.setTimeout(close, CLOSE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [step, close]);
+
+  const name = current?.nickname || current?.zalo_name || nickname.trim();
+  return createPortal(
+    <div
+      className="za-scrim"
+      onPointerDown={(event) => {
+        // A press on the dimmed page (not in the dialog) closes it, as the close button does.
+        if (event.target === event.currentTarget && !busy) close();
+      }}
+    >
+      <div
+        className="za-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-t`}
+        ref={box}
+        tabIndex={-1}
+      >
+        <div className="za-dialog-head">
+          <h2 id={`${id}-t`}>
+            <QrCode aria-hidden="true" />
+            {t('channels.zalo.dialog.title')}
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={close}
+            disabled={busy}
+            aria-label={t('channels.zalo.dialog.close')}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div className="za-dialog-body">
+          {step === 'intro' && (
+            <>
+              <div className="za-box za-box-warn" role="note">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  <p>{t('channels.zalo.warn')}</p>
+                  <p className="muted">{t('channels.zalo.dialog.risk')}</p>
+                </div>
+              </div>
+              <p className="za-box za-box-info">{t('channels.zalo.dialog.info')}</p>
+              {account ? (
+                <p className="za-who">
+                  {t('channels.zalo.dialog.again', { name: name || t('channels.zalo.noName') })}
+                </p>
+              ) : (
+                <label className="za-field">
+                  <span>{t('channels.zalo.dialog.nickname')}</span>
+                  <input
+                    ref={first}
+                    type="text"
+                    maxLength={60}
+                    autoComplete="off"
+                    placeholder={t('channels.zalo.dialog.nicknamePh')}
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !busy) void start();
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          )}
+          {step === 'booting' && (
+            <p className="za-wait" role="status">
+              <LoaderCircle className="za-spin" aria-hidden="true" />
+              {t('channels.zalo.dialog.booting')}
+            </p>
+          )}
+          {step === 'qr' && current?.qr && (
+            <figure className="za-qr">
+              <img src={current.qr} alt={t('channels.zalo.qrAlt')} width={240} height={240} />
+              <figcaption>{t('channels.zalo.dialog.howto')}</figcaption>
+            </figure>
+          )}
+          {step === 'scanned' && (
+            <p className="za-wait" role="status">
+              <LoaderCircle className="za-spin" aria-hidden="true" />
+              {t('channels.zalo.dialog.scanned')}
+            </p>
+          )}
+          {step === 'done' && (
+            <p className="za-done" role="status">
+              <CheckCircle2 aria-hidden="true" />
+              {t('channels.zalo.dialog.done', { name: name || 'Zalo' })}
+            </p>
+          )}
+          {step === 'error' && (
+            <p className="error za-error" role="alert">
+              {message}
+            </p>
+          )}
+        </div>
+        <div className="za-dialog-foot">
+          <button type="button" className="btn-soft" onClick={close} disabled={busy}>
+            {t('channels.zalo.dialog.close')}
+          </button>
+          {step === 'intro' && (
+            <button
+              ref={account ? first : undefined}
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void start()}
+            >
+              {t('channels.zalo.dialog.start')}
+            </button>
+          )}
+          {step === 'error' && current && (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void start()}
+            >
+              {t('channels.zalo.dialog.retry')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
