@@ -142,7 +142,7 @@ const vi = {
       pasteHelp: 'Token tạo bằng lệnh claude setup-token, dùng được 1 năm. Không dán token vào khung chat.',
     },
     chatgpt: {
-      warn: 'Cách đăng nhập này KHÔNG CHÍNH THỨC: Eve dùng cách đăng nhập OpenAI làm cho ứng dụng Codex của họ, như bản mẫu. OpenAI có thể đổi hoặc chặn bất cứ lúc nào, và có thể khoá tài khoản dùng sai điều khoản. Chỉ dùng cho cá nhân chủ máy, với gói ChatGPT của chính anh. Không dùng được công cụ (MCP) trên thẻ này.',
+      warn: 'Đăng nhập bằng tài khoản ChatGPT của anh. Không dùng được công cụ (MCP) trên thẻ này.',
       start: 'Đăng nhập ChatGPT',
       again: 'Đăng nhập lại',
       starting: 'Đang xin mã đăng nhập…',
@@ -397,7 +397,7 @@ const en = {
       pasteHelp: 'A token made with claude setup-token, valid for 1 year. Never paste a token into the chat.',
     },
     chatgpt: {
-      warn: 'This sign-in is NOT OFFICIAL: Eve uses the sign-in OpenAI made for its Codex apps, as the sample does. OpenAI may change or block it at any time, and may lock an account used against its terms. For the machine owner only, with your own ChatGPT plan. Tools (MCP) are not available on this card.',
+      warn: 'Sign in with your ChatGPT account. Tools (MCP) are not available on this card.',
       start: 'Sign in to ChatGPT',
       again: 'Sign in again',
       starting: 'Asking for a sign-in code…',
