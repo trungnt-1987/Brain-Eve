@@ -161,7 +161,8 @@ describe('ProjectPage', () => {
   async function openProject(path = `/projects/${PID}`) {
     renderAt(path);
     expect(await screen.findByRole('heading', { name: 'Mạng văn phòng' })).toBeInTheDocument();
-    const ws = FakeWebSocket.last();
+    // The chat socket may open a tick after the heading (memory and settings tabs): wait for it.
+    const ws = await waitFor(() => FakeWebSocket.last());
     act(() => ws.open());
     act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     return ws;

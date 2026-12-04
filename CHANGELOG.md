@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Phụ thuộc (EVE-120, 04/12)
+
+- Gộp các PR Dependabot #93 (`@axe-core/playwright` 4.14.1), #95 (`highlight.js` 11.12.0), #96 (`react-router` 8.5.3, không cần sửa mã) và phần `vite` 8.4.0, `vitest` 5.1.2 của #94.
+- Giữ TypeScript 5.9: TypeScript 7 chưa hợp với `typescript-eslint` (cần <6.1). Dependabot bỏ qua bản lớn của TypeScript cho đến khi `typescript-eslint` hỗ trợ.
+- Sửa test Dự án chập chờn ("no socket"): chờ kết nối chat mở xong rồi mới dùng.
+
 ## [0.0.2] - 2026-12-04
 
 Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (giao diện Đợt 3, Zalo cá nhân nhiều tài khoản, cập nhật phụ thuộc). Chi tiết phát hành: `docs/release/v0.0.2.md`.
