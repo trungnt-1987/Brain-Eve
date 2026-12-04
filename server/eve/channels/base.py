@@ -249,7 +249,7 @@ class ChannelAdapter(ABC):
 
     async def check(self) -> str:
         """Ask the platform which account the stored token belongs to (only if ``can_check``)."""
-        raise ChannelError(f"{self.label}: the token cannot be checked from Eve One")
+        raise ChannelError(f"{self.label}: the token cannot be checked from Eve")
 
     async def start_polling(self, *, fresh: bool = True) -> None:
         """Remove the platform webhook so long polling works (only if ``can_poll``).

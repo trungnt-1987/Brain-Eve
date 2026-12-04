@@ -67,9 +67,8 @@
 
 /* ---- list ---- */
 .proj-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); padding: 3px; background: var(--surface); gap: 2px; }
-.seg button { background: transparent; color: var(--ink); padding: 6px 14px; border-radius: var(--r-sm); font-size: 0.9rem; }
-.seg button.seg-on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+.proj-toolbar > .tabs { flex: 1 1 260px; }
+.proj-toolbar > .spacer { display: none; }
 .proj-empty { padding: 24px 0; }
 .proj-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .proj-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
@@ -133,6 +132,13 @@
 .proj-chat-row svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .proj-chat-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-messages { max-height: 62vh; }
+/* The box is one line, as tall as the Send button next to it (owner, M12 03/12). */
+.proj-chat .composer { align-items: end; }
+.proj-chat .composer textarea {
+  box-sizing: border-box; min-height: 44px; max-height: 160px; padding: 10px 12px;
+  line-height: 1.5; resize: none; overflow-y: auto;
+}
+.proj-chat .composer button { min-height: 44px; }
 .proj-picker { border: 1px solid var(--line); border-radius: var(--r); padding: 12px; background: var(--surface-2); display: grid; gap: 8px; }
 .proj-picker p { margin: 0; }
 .proj-picker ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
@@ -221,6 +227,25 @@
 .proj-label:hover { color: var(--brand); border-color: var(--brand); }
 .proj-filter { display: flex; align-items: center; gap: 8px; }
 .proj-filter select { padding: 6px 10px; }
+
+/* On a wide screen both columns reach the bottom of the window (owner, M12 03/12): the page
+   takes the height under the top bar, and only the messages and the side tab scroll. */
+@media (min-width: 1101px) {
+  .main:has(.proj-page) { height: calc(100dvh - var(--bottom-bar, 0px)); }
+  .content:has(> .proj-page) { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+  .proj-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .proj-body { flex: 1; min-height: 420px; align-items: stretch; }
+  .proj-chat { min-height: 0; }
+  .proj-chat-list { min-height: 0; overflow: auto; }
+  .proj-messages { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+  .proj-side { position: static; max-height: none; min-height: 0; }
+  /* Hướng dẫn fills the tab, so its count and "Lưu hướng dẫn" sit level with the chat box and
+     "Gửi" next to it (owner, M12 03/12). */
+  .proj-tabpanel { display: flex; flex-direction: column; }
+  .proj-instr-pane { flex: 1; min-height: 0; grid-template-rows: auto minmax(220px, 1fr) auto; padding-bottom: 0; }
+  .proj-instr-pane .proj-instructions { height: 100%; resize: none; }
+}
+.proj-instr-foot button { min-height: 44px; }
 
 @media (max-width: 1100px) {
   .proj-body { grid-template-columns: 1fr; }

@@ -20,6 +20,13 @@ export interface ModelsAccount {
   /** The account rests until then after a limit, a sign-in error or an outage. */
   resting_until: string | null;
   resting_kind: RestKind | null;
+  /** Claude Code (M12 D2-17): signed in to claude.ai with a full session; its token is the backup. */
+  session?: boolean;
+  /** The claude.ai account and plan of that session. */
+  email?: string;
+  plan?: string;
+  /** Claude refused the session: runs use the backup token until the next sign-in. */
+  session_lost?: boolean;
 }
 
 export interface ModelsCard {
@@ -36,6 +43,8 @@ export interface ModelsCard {
   supports_tools: boolean;
   effort_supported: boolean;
   live_list: boolean;
+  /** Signs in with the account in a browser (ChatGPT, M12 D2-11): no key to paste. */
+  oauth?: boolean;
   /** Where the data goes (DeepSeek): shown before connecting, needs "Tôi đã hiểu". */
   notice: string | null;
   notice_acked: boolean;
@@ -163,14 +172,20 @@ export function setEndpoint(
 
 /** "Kết nối Claude" (part (c)): where the running ``claude setup-token`` is. */
 export interface SignInState {
-  /** ``idle``, ``waiting`` (the link is open) or ``ended``. */
-  state: 'idle' | 'waiting' | 'ended';
+  /** ``idle``, ``waiting`` (the link is open), ``ended`` or (ChatGPT) ``done``. */
+  state: 'idle' | 'waiting' | 'ended' | 'done';
   link: string;
   account: string | null;
   /** Whether the server can run ``claude setup-token`` (else the owner pastes a token). */
   available: boolean;
   /** The sign-in's id: the box sends it back, so it only ever acts on its own sign-in. */
   run: string;
+  /** ChatGPT: the code to type at ``link``. */
+  user_code?: string;
+  /** ChatGPT: why the sign-in ended. */
+  reason?: string;
+  /** ChatGPT: ``device`` (type ``user_code`` at ``link``) or ``browser`` (sign in at ``link``). */
+  way?: 'device' | 'browser';
 }
 
 /** Run ``claude setup-token`` on the server; with ``account`` its token replaces that one's. */
@@ -183,8 +198,19 @@ export function sendSigninCode(id: string, code: string, run: string): Promise<M
   return request<ModelsAccount>('POST', `${card(id)}/signin/code`, { code, run });
 }
 
+/** ChatGPT "qua trình duyệt" (M12 D2-39): the link to OpenAI's own sign-in page. */
+export function startBrowserSignin(id: string, body: { account?: string; label?: string }): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/signin/browser`, body);
+}
+
+/** The address the browser ended on (localhost:1455/auth/callback?code=…): the server saves the account. */
+export function sendSigninCallback(id: string, url: string, run: string): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/signin/callback`, { url, run });
+}
+
 export function signinState(id: string, run: string): Promise<SignInState> {
-  return request<SignInState>('GET', `${card(id)}/signin?run=${encodeURIComponent(run)}`);
+  // A look every few seconds is not the owner at work: it must not hold off the auto-lock.
+  return request<SignInState>('GET', `${card(id)}/signin?run=${encodeURIComponent(run)}`, undefined, { background: true });
 }
 
 export function stopSignin(id: string, run: string): Promise<undefined> {
@@ -208,4 +234,22 @@ export function removeEndpoint(id: string): Promise<void> {
 /** Models pulled on the Ollama host (names only). */
 export function listOllamaModels(): Promise<string[]> {
   return request<string[]>('GET', '/api/models/ollama/models');
+}
+
+/** "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai sign-in (``claude auth login``). */
+export function startLogin(id: string, body: { account?: string; label?: string }): Promise<SignInState> {
+  return request<SignInState>('POST', `${card(id)}/login`, body);
+}
+
+/** The code claude.ai showed: the session is saved and the account comes back. */
+export function sendLoginCode(id: string, code: string, run: string): Promise<ModelsAccount> {
+  return request<ModelsAccount>('POST', `${card(id)}/login/code`, { code, run });
+}
+
+export function loginState(id: string, run: string): Promise<SignInState> {
+  return request<SignInState>('GET', `${card(id)}/login?run=${encodeURIComponent(run)}`, undefined, { background: true });
+}
+
+export function stopLogin(id: string, run: string): Promise<undefined> {
+  return request<undefined>('DELETE', `${card(id)}/login?run=${encodeURIComponent(run)}`);
 }

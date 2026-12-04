@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// "+ Kết nối thêm nhà cung cấp (N)" (round 14 A1-A5, B1, B3, B5): the cards not connected yet,
-// each opening its own form. API cards take a key, tested before it is saved; DeepSeek shows
-// where the data goes and needs "Tôi đã hiểu"; gateways take an address, a key and model names;
-// Claude Code takes a pasted token ("Kết nối Claude" in the container comes in part c).
-// Written for Eve.
-import { ChevronDown, ChevronRight } from 'lucide-react';
+// "+ Kết nối thêm nhà cung cấp (N)" (round 14 A1-A5, B1, B3, B5; laid out again in M12 D2-10 as
+// Trung asked 03/12, after ma_nguon-mau): the providers not connected yet are tiles with
+// their logo and name, all in one row (it scrolls sideways on a narrow screen). Picking one opens
+// the box below it with the provider's ways to connect: sign in with the account (Claude, ChatGPT),
+// paste a token (Claude), an API key (tested before it is saved; DeepSeek first shows where the
+// data goes and needs "Tôi đã hiểu"), or a gateway's address. Written for Eve.
+import { ChevronDown, ChevronRight, Circle } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { addAccount, type ModelsCard, setEndpoint } from './api';
 import { type CardActions, KeyForm } from './CardPanel';
-import { ClaudeSignIn } from './ClaudeSignIn';
+import { ChatGPTSignIn } from './ChatGPTSignIn';
+import { ClaudeConnect } from './ClaudeConnect';
+import { ProviderLogo } from './ProviderLogo';
 
 interface Props {
   cards: ModelsCard[];
@@ -21,8 +24,39 @@ interface Props {
   startOpen?: boolean;
 }
 
-export function ConnectPanel({ cards, run, busy, startOpen = false }: Props) {
+type Way = 'login' | 'token' | 'key' | 'address';
+
+/** The ways a card connects, the usual one first. */
+export function waysOf(card: ModelsCard): Way[] {
+  if (card.kind === 'gateway') return ['address'];
+  if (card.oauth) return ['login'];
+  if (card.kind === 'plan') return ['login', 'token'];
+  return ['key'];
+}
+
+/** The order of the tiles (owner, 03/12); a card not listed goes after these. Only the tiles:
+ * the order of use is the owner's own list. */
+const TILE_ORDER = [
+  'claude_code',
+  'chatgpt',
+  'gemini',
+  'deepseek',
+  'anthropic',
+  'openai',
+  'openrouter',
+  'groq',
+  'anthropic_compat',
+  'openai_compat',
+];
+
+function tileRank(id: string): number {
+  const at = TILE_ORDER.indexOf(id);
+  return at === -1 ? TILE_ORDER.length : at;
+}
+
+export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Props) {
   const { t } = useTranslation();
+  const cards = [...given].sort((a, b) => tileRank(a.id) - tileRank(b.id));
   const [open, setOpen] = useState(startOpen);
   const [chosen, setChosen] = useState<string | null>(null);
   const card = cards.find((c) => c.id === chosen) ?? null;
@@ -40,17 +74,18 @@ export function ConnectPanel({ cards, run, busy, startOpen = false }: Props) {
           ) : (
             <>
               <p className="muted">{t('models.connect.help')}</p>
-              <div className="md-pick" role="group" aria-label={t('models.connect.title', { count: cards.length })}>
+              <div className="md-tiles" role="group" aria-label={t('models.connect.pick')}>
                 {cards.map((c) => (
                   <button
                     key={c.id}
                     type="button"
-                    className={`md-pick-btn${c.id === chosen ? ' on' : ''}`}
+                    className={`md-tile${c.id === chosen ? ' on' : ''}`}
                     aria-pressed={c.id === chosen}
+                    title={`${c.label} · ${t(`models.kind.${c.kind}`)}`}
                     onClick={() => setChosen(c.id === chosen ? null : c.id)}
                   >
-                    <span className="md-pick-name">{c.label}</span>
-                    <span className="md-kind">{t(`models.kind.${c.kind}`)}</span>
+                    <ProviderLogo id={c.id} />
+                    <span className="md-tile-name">{c.label}</span>
                   </button>
                 ))}
               </div>
@@ -58,8 +93,20 @@ export function ConnectPanel({ cards, run, busy, startOpen = false }: Props) {
           )}
           {card && (
             <div className="md-connect-form" aria-label={t('models.connect.open', { name: card.label })} role="group">
-              <h3>{t('models.connect.open', { name: card.label })}</h3>
+              <div className="md-connect-head">
+                <ProviderLogo id={card.id} />
+                <div>
+                  <h4>
+                    {card.label} <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
+                  </h4>
+                  <p className="muted small md-connect-status">
+                    <Circle aria-hidden="true" />
+                    {t('models.connect.status')}
+                  </p>
+                </div>
+              </div>
               <ConnectForm key={card.id} card={card} run={run} busy={busy} onDone={() => setChosen(null)} />
+              <p className="muted small md-connect-order">{t('models.connect.order')}</p>
             </div>
           )}
         </div>
@@ -70,30 +117,49 @@ export function ConnectPanel({ cards, run, busy, startOpen = false }: Props) {
 
 function ConnectForm({ card, run, busy, onDone }: { card: ModelsCard; run: CardActions['run']; busy: boolean; onDone: () => void }) {
   const { t } = useTranslation();
-  if (card.kind === 'gateway') {
-    return <EndpointForm card={card} run={run} busy={busy} onDone={onDone} />;
-  }
+  const ways = waysOf(card);
+  const [way, setWay] = useState<Way>(ways[0] ?? 'key');
+
   return (
     <>
-      {card.kind === 'plan' && (
-        <>
-          <p className="md-tos small">{t('models.claudeCode.tos')}</p>
-          <p className="md-sub">{t('models.signin.title')}</p>
-          <p className="muted small">{t('models.signin.help')}</p>
-          <ClaudeSignIn card={card} run={run} onDone={onDone} />
-          <p className="md-sub">{t('models.signin.orPaste')}</p>
-        </>
+      {card.kind === 'plan' && card.oauth && (
+        <p className="md-tos small" role="note">
+          {t('models.chatgpt.warn')}
+        </p>
       )}
-      <KeyForm
-        card={card}
-        notice
-        onCancel={onDone}
-        onSubmit={async (value, label, expires, ack) => {
-          const ok = await run(() => addAccount(card.id, { value, label, expires_at: expires, ack }), t('models.account.added'));
-          if (ok) onDone();
-          return ok;
-        }}
-      />
+      {ways.length > 1 ? (
+        // M12 D2-33: real radio buttons on the same line as the "Cách kết nối" heading.
+        <fieldset className="md-ways">
+          <legend className="md-sub md-ways-title">{t('models.connect.ways')}</legend>
+          {ways.map((w) => (
+            <label key={w} className="md-way">
+              <input type="radio" name={`way-${card.id}`} value={w} checked={w === way} onChange={() => setWay(w)} />
+              {t(`models.connect.way.${w}`)}
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <div className="md-ways">
+          <p className="md-sub md-ways-title">{t('models.connect.ways')}</p>
+          <p className="md-way-one">{t(`models.connect.way.${way}`)}</p>
+        </div>
+      )}
+      <p className="muted small">{t(`models.connect.wayHelp.${way}`)}</p>
+      {way === 'address' && <EndpointForm card={card} run={run} busy={busy} onDone={onDone} />}
+      {way === 'login' && card.oauth && <ChatGPTSignIn card={card} run={run} onDone={onDone} />}
+      {way === 'login' && !card.oauth && <ClaudeConnect card={card} run={run} onDone={onDone} />}
+      {(way === 'key' || way === 'token') && (
+        <KeyForm
+          card={card}
+          notice
+          onCancel={onDone}
+          onSubmit={async (value, label, expires, ack) => {
+            const ok = await run(() => addAccount(card.id, { value, label, expires_at: expires, ack }), t('models.account.added'));
+            if (ok) onDone();
+            return ok;
+          }}
+        />
+      )}
     </>
   );
 }

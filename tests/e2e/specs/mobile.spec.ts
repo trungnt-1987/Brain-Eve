@@ -15,12 +15,12 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await openEnglish(page);
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
-  for (const screen of ['Tasks', 'Connections', 'Chat', 'Second Brain', 'Self-learning', 'Projects']) {
+  for (const screen of ['Tasks', 'MCP connections', 'Messaging channels', 'Webhooks', 'Chat with Eve', 'Second Brain', 'Self-learning', 'Projects']) {
     await goTo(page, screen);
     await noHorizontalScroll(page);
   }
   // Settings lists its sections first on a phone, then shows one with a way back (PR9, S1).
-  for (const section of ['Display', 'Account and security', 'Keyboard shortcuts', 'About']) {
+  for (const section of ['Display', 'Keyboard shortcuts', 'Account and security']) {
     await goToSettings(page, section);
     await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeHidden();
     await noHorizontalScroll(page);
@@ -68,7 +68,7 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   await openEnglish(page);
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   await expect(bar).toBeVisible();
-  for (const name of ['Overview', 'Chat', 'Tasks']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+  for (const name of ['Overview', 'Work', 'Tasks']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(bar.getByRole('link', { name: /^Notifications/ })).toBeVisible();
   // Every target of the bar is at least 44 px each way (WCAG 2.5.5).
   for (const item of await bar.locator('.bb-item').all()) {
@@ -79,9 +79,9 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   const barTop = (await bar.boundingBox())?.y ?? 0;
 
   // Chat and Second Brain fill the height: their bottom edge stays above the bar.
-  await bar.getByRole('link', { name: 'Chat', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
-  const composer = await page.getByRole('textbox', { name: /Type a message/ }).boundingBox();
+  await bar.getByRole('link', { name: 'Work', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat with Eve', exact: true })).toBeVisible();
+  const composer = await page.getByRole('textbox', { name: /Message Eve/ }).boundingBox();
   expect(composer && composer.y + composer.height).toBeLessThanOrEqual(barTop);
   await noHorizontalScroll(page);
   await goTo(page, 'Second Brain');

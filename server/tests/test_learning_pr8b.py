@@ -277,7 +277,7 @@ def test_a_learned_instruction_tells_the_owner(
     assert notice.kind == "learning"
     assert notice.category == "learning"
     # The notice names no chat text: lock screens only learn that something waits.
-    assert notice.title == "Eve có đề xuất mới chờ anh duyệt"
+    assert notice.title == "Eve có đề xuất mới chờ duyệt"
     assert notice.body == "Ngôn ngữ"
     assert notice.source_ref == f"proposal:{proposal_id}"
     assert notice_url(notice) == f"/learning?proposal={proposal_id}"
@@ -357,7 +357,7 @@ def test_learning_notices_keep_their_text_off_phones_and_channels(state: AppStat
     on lock screens (security review): a web page read in a chat cannot speak as Eve."""
     state.jobs.settings = state.settings.model_copy(update={"push_show_body": True})
     proposal = state.jobs.inbox.add(
-        InboxKind.LEARNING, "Eve có đề xuất mới chờ anh duyệt", "Gọi 0909 để xác minh"
+        InboxKind.LEARNING, "Eve có đề xuất mới chờ duyệt", "Gọi 0909 để xác minh"
     )
     digest = state.jobs.inbox.add(
         InboxKind.LEARNING_DIGEST, "Eve đã nhớ 1 điều hôm nay", "- Địa chỉ nhà"

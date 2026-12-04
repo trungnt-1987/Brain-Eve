@@ -63,7 +63,7 @@ def test_manage_brains(api: TestClient, state: AppState) -> None:
     first = api.get("/api/brains").json()
     assert first["max_brains"] == 10
     [main] = first["brains"]
-    assert (main["label"], main["is_default"], main["paused"]) == ("Brain chính", True, False)
+    assert (main["label"], main["is_default"], main["paused"]) == ("Bộ não chính", True, False)
     assert main["id"] == state.brain_id
 
     work = api.post("/api/brains", json={"label": "  Công   việc "})
@@ -219,7 +219,7 @@ def test_one_bot_serves_one_brain(api: TestClient, state: AppState, owner_secret
     _telegram(state, TOKEN_A)
     state.channels.set_enabled("telegram", True, actor="test")
     _telegram(b, TOKEN_A)
-    with pytest.raises(ChannelError, match="Brain Brain chính already uses this Telegram bot"):
+    with pytest.raises(ChannelError, match="Brain Bộ não chính already uses this Telegram bot"):
         b.channels.set_enabled("telegram", True, actor="test")
     b.secrets.set("channel.telegram.bot_token", TOKEN_B)
     assert b.channels.set_enabled("telegram", True, actor="test").enabled
@@ -251,7 +251,7 @@ def test_zalo_personal_in_one_brain_only(
         monkeypatch.setattr(adapter, "available", True)
         s.secrets.set("channel.zalo_personal.sidecar_secret", "sidecar-secret-value-0001")
     state.channels.set_enabled("zalo_personal", True, actor="test", accept_risk=True)
-    with pytest.raises(ChannelError, match="already on in Brain Brain chính"):
+    with pytest.raises(ChannelError, match="already on in Brain Bộ não chính"):
         b.channels.set_enabled("zalo_personal", True, actor="test", accept_risk=True)
 
 

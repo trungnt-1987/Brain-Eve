@@ -122,7 +122,10 @@ class Settings(BaseSettings):
         default=60,
         ge=5,
         le=24 * 60,
-        description="Longest idle time before a session locks, whatever the owner picks.",
+        description=(
+            "Longest idle time before a session locks, whatever lock time the owner picks."
+            " Switching auto-lock off (lock time 0) is not capped by it."
+        ),
     )
     session_absolute_hours: int = Field(
         default=12,
@@ -191,6 +194,10 @@ class Settings(BaseSettings):
         default=True, description="Server-side refusal fallback for models that support it."
     )
     claude_code_model: str = "claude-opus-5-5"
+    #: The Codex version the ChatGPT card says it is when it asks for the account's models
+    #: (``client_version``, required by OpenAI; newer models are only listed for newer
+    #: versions). Raise it when OpenAI's Codex moves on (M12, as Codex CLI 0.173.0 does).
+    chatgpt_client_version: str = Field(default="0.173.0", pattern=r"^\d{1,3}\.\d{1,4}\.\d{1,4}$")
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"
@@ -230,7 +237,7 @@ class Settings(BaseSettings):
     chat_sends_per_minute: int = Field(default=20, ge=1)
     chat_system_prompt: str = Field(
         default=(
-            "You are Eve One, a personal assistant for your owner. Answer in the language the "
+            "You are Eve, a personal assistant for your owner. Answer in the language the "
             "owner uses (usually Vietnamese). Be concise and accurate. Say when you are not sure."
         )
     )
@@ -400,7 +407,7 @@ class Settings(BaseSettings):
         default=None,
         description="Local backup folder, e.g. a Synology NFS/SMB mount. Default ../backups.",
     )
-    backup_keep: int = Field(default=14, ge=1, le=365, description="Local archives to keep.")
+    backup_keep: int = Field(default=10, ge=1, le=365, description="Local archives to keep.")
     backup_remotes: Annotated[list[str], NoDecode] = Field(
         default_factory=list,
         description="rclone crypt remotes, e.g. 'nas-crypt:eve,gdrive-crypt:eve'.",

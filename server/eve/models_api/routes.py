@@ -16,6 +16,9 @@
 * ``POST /api/models/{card}/signin`` ``{account?, label?}``, ``POST .../signin/code`` ``{code}``,
   ``GET`` and ``DELETE .../signin``: "Kết nối Claude" (part (c)): Eve runs ``claude setup-token``,
   the page shows its claude.ai link and sends back the code; the token is saved, never shown.
+* ``POST /api/models/{card}/login`` ``{account?, label?}``, ``POST .../login/code`` ``{code, run}``,
+  ``GET`` and ``DELETE .../login``: "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai
+  sign-in (``claude auth login --claudeai``); the session stays in the account's folder.
 * ``PUT``/``DELETE /api/models/{card}/endpoint``: address of Ollama or a gateway.
 * ``GET /api/models/ollama/recommendation`` and ``/ollama/models``.
 
@@ -34,9 +37,10 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import EveError
+from eve.core.errors import EveError, NotFoundError
 from eve.providers import catalog
 from eve.providers.base import ProviderUnavailableError
+from eve.providers.chatgpt_auth import ChatGPTSignInState
 from eve.providers.ollama import recommend_hardware, suggested_url
 from eve.providers.routing import effective_order
 from eve.providers.service import AccountView, ModelsService, ModelsSettingError
@@ -60,6 +64,12 @@ class AccountOut(BaseModel):
     expires_at: date | None
     resting_until: datetime | None
     resting_kind: str | None
+    #: Claude Code: signed in to claude.ai with a full session (its email and plan), and
+    #: whether Claude refused that session (runs then use the backup token).
+    session: bool = False
+    email: str = ""
+    plan: str = ""
+    session_lost: bool = False
 
     @classmethod
     def of(cls, view: AccountView) -> AccountOut:
@@ -84,6 +94,8 @@ class CardOut(BaseModel):
     supports_tools: bool
     effort_supported: bool
     live_list: bool
+    #: Signs in with the account in a browser (ChatGPT): no key to paste.
+    oauth: bool = False
     notice: str | None
     notice_acked: bool
     model: str | None
@@ -168,6 +180,12 @@ class CodeIn(_In):
     run: str = Field(pattern=_RUN)
 
 
+class CallbackIn(_In):
+    #: The address the browser went to after the ChatGPT sign-in (or the bare code in it).
+    url: str = Field(min_length=1, max_length=4096)
+    run: str = Field(pattern=_RUN)
+
+
 class SignInOut(BaseModel):
     #: ``idle``, ``waiting`` (the link is open) or ``ended``.
     state: str
@@ -177,6 +195,13 @@ class SignInOut(BaseModel):
     available: bool = True
     #: The sign-in's id, to send back with the code, the look and the cancel.
     run: str = ""
+    #: ChatGPT only: the code to type at ``link`` (auth.openai.com/codex/device).
+    user_code: str = ""
+    #: ChatGPT only, once ``state`` is ``done``: why a sign-in ended without an account.
+    reason: str = ""
+    #: ChatGPT only: ``device`` (type ``user_code`` at ``link``) or ``browser`` (sign in at
+    #: ``link``, paste back the address the browser ends on).
+    way: str = ""
 
 
 class AccountPatch(_In):
@@ -236,6 +261,7 @@ def _page(state: StateDep) -> PageOut:
                 supports_tools=spec.supports_tools,
                 effort_supported=spec.effort,
                 live_list=spec.live_list,
+                oauth=spec.oauth,
                 notice=spec.notice,
                 notice_acked=spec.id in doc.acks,
                 model=mine.model if mine else None,
@@ -402,11 +428,43 @@ def wake_card(card: CardId, state: StateDep, info: SessionDep) -> PageOut:
 async def signin_start(
     card: CardId, body: SignInIn, state: StateDep, info: SessionDep
 ) -> SignInOut:
-    """Start "Kết nối Claude": the claude.ai sign-in link of ``claude setup-token``."""
+    """Start "Kết nối Claude" (the claude.ai sign-in link of ``claude setup-token``) or, on the
+    ChatGPT card, "Đăng nhập ChatGPT" (a code to type at auth.openai.com)."""
+    if _oauth(card):
+        now = await _models(state).chatgpt_start(
+            card, account=body.account, label=body.label, actor=info.username
+        )
+        return _chatgpt_out(now)
     run, link = await _models(state).signin_start(
         card, account=body.account, label=body.label, actor=info.username
     )
     return SignInOut(state="waiting", link=link, account=body.account, run=run)
+
+
+@router.post("/api/models/{card}/signin/browser")
+async def signin_browser(
+    card: CardId, body: SignInIn, state: StateDep, info: SessionDep
+) -> SignInOut:
+    """ChatGPT only: the link to OpenAI's sign-in page (M12 D2-39, as in ma_nguon-mau)."""
+    if not _oauth(card):
+        raise NotFoundError("this card has no browser sign-in")
+    now = await _models(state).chatgpt_browser_start(
+        card, account=body.account, label=body.label, actor=info.username
+    )
+    return _chatgpt_out(now)
+
+
+@router.post("/api/models/{card}/signin/callback")
+async def signin_callback(
+    card: CardId, body: CallbackIn, state: StateDep, info: SessionDep
+) -> SignInOut:
+    """ChatGPT only: the address the browser went to after signing in. The account is saved
+    and ``state`` is ``done``; a paste that is not that address is refused (422, reason
+    ``paste``) and the sign-in keeps waiting."""
+    if not _oauth(card):
+        raise NotFoundError("this card has no browser sign-in")
+    now = await _models(state).chatgpt_browser_finish(card, body.run, body.url, actor=info.username)
+    return _chatgpt_out(now)
 
 
 @router.post("/api/models/{card}/signin/code", status_code=201)
@@ -417,15 +475,19 @@ async def signin_code(card: CardId, body: CodeIn, state: StateDep, info: Session
 
 
 @router.get("/api/models/{card}/signin")
-def signin_state(
+async def signin_state(
     card: CardId,
     state: StateDep,
-    _: SessionDep,
+    info: SessionDep,
     run: Annotated[str | None, Query(pattern=_RUN)] = None,
 ) -> SignInOut:
     """Whether a sign-in (``run``: that one) is waiting for its code; it ends by itself after
-    15 minutes."""
+    15 minutes. On the ChatGPT card this also asks OpenAI whether the code was typed, and saves
+    the account once it was (``state`` is then ``done``)."""
     service = _models(state)
+    if _oauth(card):
+        signed = await service.chatgpt_state(card, run, actor=info.username)
+        return _chatgpt_out(signed, run=run is not None)
     now = service.signin_state(card, run)
     return SignInOut(
         state=now.state,
@@ -445,7 +507,74 @@ def signin_stop(
 ) -> None:
     """Cancel the sign-in (``run``: only that one); the command stops and its output is
     forgotten."""
+    if _oauth(card):
+        _models(state).chatgpt_stop(card, run)
+        return
     _models(state).signin_stop(card, run)
+
+
+@router.post("/api/models/{card}/login")
+async def login_start(card: CardId, body: SignInIn, state: StateDep, info: SessionDep) -> SignInOut:
+    """Start "Kết nối Claude" step 1: the claude.ai link of ``claude auth login --claudeai``.
+    With ``account`` the new session replaces that account's ("Đổi tài khoản claude.ai")."""
+    run, link = await _models(state).login_start(
+        card, account=body.account, label=body.label, actor=info.username
+    )
+    return SignInOut(state="waiting", link=link, account=body.account, run=run)
+
+
+@router.post("/api/models/{card}/login/code", status_code=201)
+async def login_code(card: CardId, body: CodeIn, state: StateDep, info: SessionDep) -> AccountOut:
+    """The code claude.ai showed: the session is saved and tested; the account comes back."""
+    view = await _models(state).login_code(card, body.code, body.run, actor=info.username)
+    return AccountOut.of(view)
+
+
+@router.get("/api/models/{card}/login")
+def login_state(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> SignInOut:
+    """Whether the claude.ai sign-in (``run``: that one) is waiting for its code."""
+    service = _models(state)
+    now = service.login_state(card, run)
+    return SignInOut(
+        state=now.state,
+        link=now.link,
+        account=now.account,
+        available=service.login.available(),
+        run=now.run if run else "",
+    )
+
+
+@router.delete("/api/models/{card}/login", status_code=204)
+def login_stop(
+    card: CardId,
+    state: StateDep,
+    _: SessionDep,
+    run: Annotated[str | None, Query(pattern=_RUN)] = None,
+) -> None:
+    """Cancel the claude.ai sign-in (``run``: only that one); its folder is removed."""
+    _models(state).login_stop(card, run)
+
+
+def _oauth(card: str) -> bool:
+    spec = catalog.card(card)
+    return bool(spec and spec.oauth)
+
+
+def _chatgpt_out(now: ChatGPTSignInState, *, run: bool = True) -> SignInOut:
+    return SignInOut(
+        state=now.state,
+        link=now.link,
+        account=now.account,
+        run=now.run if run else "",
+        user_code=now.user_code,
+        reason=now.reason,
+        way=now.way,
+    )
 
 
 @router.post("/api/models/{card}/test")
@@ -458,7 +587,12 @@ async def retest_card(card: CardId, state: StateDep, info: SessionDep) -> TestOu
     account = accounts[0][0]
     credential = await asyncio.to_thread(service.credential, card, account)
     listed = await service.check(
-        card, credential=credential, endpoint=service.endpoint(card), actor=info.username
+        card,
+        credential=credential,
+        endpoint=service.endpoint(card),
+        actor=info.username,
+        account=account,
+        session_dir=await asyncio.to_thread(service.session_dir, card, account),
     )
     service.rest.wake(card, account)
     return TestOut(ok=True, models=len(listed))

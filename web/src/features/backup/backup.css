@@ -2,7 +2,7 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* ---- Backup screen (M11, EVE-106) ------------------------------------------------------------ */
 .backup-page { display: grid; gap: 16px; }
-.backup-page h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.backup-page h3 { margin: 0 0 4px; font-size: 1.05rem; }
 .bk-help { margin: 0; max-width: 90ch; }
 
 /* Three tiles: last backup, next run, last restore test. */
@@ -56,3 +56,7 @@
   .bk-dl-text { display: none; }
   .bk-small { padding: 6px 8px; }
 }
+
+/* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
+.bk-tile.bk-warn { border-color: var(--warn); }
+.bk-keep { margin: 0 0 8px; font-size: 0.88rem; }

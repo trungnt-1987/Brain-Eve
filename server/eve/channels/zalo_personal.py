@@ -9,6 +9,10 @@ network. It is the only part that talks to Zalo; Eve never holds the Zalo cookie
   ``/webhooks/ch/zalo_personal/<path token>``: ``{"type": "message", ...}`` for a private text
   and ``{"type": "status", "state": ...}`` for login progress (including the QR image).
 * Eve → sidecar: signed ``POST /send``, ``/login``, ``/logout`` to ``EVE_ZALO_PERSONAL_URL``.
+* Several accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP"): signed ``POST /accounts/*``.
+  Each account has a nickname the owner chooses and its own encrypted login in the sidecar.
+  One of them is the *chat* account, the one this channel talks through; every logged-in
+  account serves Eve's Zalo tools (:mod:`eve.tools.zalo`).
 
 Both directions use the ``eve`` HMAC scheme of M5 webhooks (``X-Eve-Timestamp`` and
 ``X-Eve-Signature: v1=HMAC(secret, "<ts>." + body)``) with secret
@@ -34,8 +38,12 @@ import time
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
+import httpx
+
 from eve.channels.base import (
+    HTTP_TIMEOUT,
     ChannelAdapter,
+    ChannelError,
     ChannelSendError,
     Inbound,
     SeenCache,
@@ -48,12 +56,57 @@ TOLERANCE_SECONDS = 300
 STATES = frozenset({"logged_out", "qr", "scanned", "logged_in", "unknown"})
 _QR = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]{16,200000}$")
 _REASON = re.compile(r"^[a-z0-9_]{1,40}$")
+ACCOUNT_ID = re.compile(r"^[a-f0-9]{12}$")
+ACCOUNT_STATES = STATES | {"error"}
+_THREAD_ID = re.compile(r"^[0-9]{1,40}$")
+_ISO = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.]+Z$")
 
 DISABLED = (
     "Zalo personal is off: deploy the zalo-personal sidecar and set "
     "EVE_ZALO_PERSONAL_ENABLED=true (unofficial API, the account can be locked; "
     "use a secondary account)"
 )
+
+
+class ZaloAccountError(EveError):
+    """The sidecar refused an account command; ``reason`` is its short error code."""
+
+    code = "zalo_account"
+
+    def __init__(self, reason: str, status: int) -> None:
+        super().__init__(f"Zalo cá nhân: {reason.replace('_', ' ')}", reason=reason)
+        self.status_code = status if status in {400, 403, 404, 409, 413, 429} else 502
+
+
+def clean_nickname(value: object) -> str:
+    """Same rule as the sidecar: no control or markup characters, at most 60 characters."""
+    text = re.sub(r"[\x00-\x1f\x7f<>]", "", str(value or ""))
+    return text.strip()[:60]
+
+
+def account_view(raw: object) -> dict[str, Any] | None:
+    """One account as the sidecar reports it, checked field by field (it is another process)."""
+    if not isinstance(raw, dict) or not ACCOUNT_ID.match(str(raw.get("id", ""))):
+        return None
+    state = str(raw.get("state", "unknown"))
+    qr = raw.get("qr")
+    reason = raw.get("reason")
+    name = raw.get("display_name") or raw.get("zalo_name")
+    return {
+        "id": raw["id"],
+        "nickname": clean_nickname(raw.get("nickname")),
+        "zalo_name": str(name)[:100] if isinstance(name, str) else "",
+        "chat": raw.get("chat") is True,
+        "state": state if state in ACCOUNT_STATES else "unknown",
+        "login_running": raw.get("login_running") is True,
+        "qr": qr if state == "qr" and isinstance(qr, str) and _QR.match(qr) else None,
+        "reason": reason if isinstance(reason, str) and _REASON.match(reason) else None,
+    }
+
+
+def _stamp(value: object) -> str | None:
+    """An ISO time from the sidecar, or None."""
+    return value[:40] if isinstance(value, str) and _ISO.match(value) else None
 
 
 def sign_eve(secret: str, timestamp: int, body: bytes) -> str:
@@ -135,23 +188,156 @@ class ZaloPersonalAdapter(ChannelAdapter):
 
     # -- outbound ---------------------------------------------------------------------------
 
-    async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+    def _signed(self, path: str, payload: dict[str, Any]) -> tuple[bytes, dict[str, str]]:
         secret = self.require("sidecar_secret")
         # "op" binds the signed body to one endpoint, so a captured event or command cannot be
         # replayed to another endpoint (the sidecar checks op == path).
         body = json.dumps({**payload, "op": path, "nonce": secrets.token_hex(8)}).encode()
         stamp = int(time.time())
+        headers = {
+            "Content-Type": "application/json",
+            "X-Eve-Timestamp": str(stamp),
+            "X-Eve-Signature": sign_eve(secret, stamp, body),
+        }
+        return body, headers
+
+    async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+        body, headers = self._signed(path, payload)
         return await self.request_json(
             "POST",
             f"{self._settings.zalo_personal_url}{path}",
             content=body,
-            headers={
-                "Content-Type": "application/json",
-                "X-Eve-Timestamp": str(stamp),
-                "X-Eve-Signature": sign_eve(secret, stamp, body),
-            },
+            headers=headers,
             action=action,
         )
+
+    async def _command(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """An account command. Unlike :meth:`_call`, the sidecar's error code reaches the
+        owner (e.g. ``busy``, ``not_allowed``), so the web UI can say what went wrong."""
+        if not self.available:
+            raise ChannelError(self.unavailable_reason)
+        body, headers = self._signed(path, payload)
+        try:
+            async with self.client(HTTP_TIMEOUT) as client:
+                response = await client.post(
+                    f"{self._settings.zalo_personal_url}{path}", content=body, headers=headers
+                )
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
+            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar") from None
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        if response.status_code >= 400:
+            reason = data.get("error") if isinstance(data, dict) else None
+            if not isinstance(reason, str) or not _REASON.match(reason):
+                reason = "sidecar_error"
+            raise ZaloAccountError(reason, response.status_code)
+        if not isinstance(data, dict):
+            raise ChannelSendError("Zalo cá nhân: the sidecar gave no answer")
+        return data
+
+    # -- several accounts (M12a) --------------------------------------------------------------
+
+    @staticmethod
+    def _account_id(value: object) -> str:
+        text = str(value or "")
+        if not ACCOUNT_ID.match(text):
+            raise ZaloAccountError("not_found", 404)
+        return text
+
+    async def accounts(self) -> list[dict[str, Any]]:
+        data = await self._command("/accounts", {})
+        raw = data.get("accounts")
+        views = [account_view(item) for item in raw] if isinstance(raw, list) else []
+        return [view for view in views if view is not None]
+
+    async def _one(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        view = account_view(await self._command(path, payload))
+        if view is None:
+            raise ChannelSendError("Zalo cá nhân: the sidecar gave no answer")
+        return view
+
+    async def account_add(self, nickname: str) -> dict[str, Any]:
+        return await self._one("/accounts/add", {"nickname": clean_nickname(nickname)})
+
+    async def account_status(self, account_id: str) -> dict[str, Any]:
+        return await self._one("/accounts/status", {"id": self._account_id(account_id)})
+
+    async def account_login(self, account_id: str) -> dict[str, Any]:
+        return await self._one("/accounts/login", {"id": self._account_id(account_id)})
+
+    async def account_cancel(self, account_id: str) -> dict[str, Any] | None:
+        data = await self._command("/accounts/cancel", {"id": self._account_id(account_id)})
+        return account_view(data)  # None: an account that never logged in is gone
+
+    async def account_rename(self, account_id: str, nickname: str) -> dict[str, Any]:
+        payload = {"id": self._account_id(account_id), "nickname": clean_nickname(nickname)}
+        return await self._one("/accounts/rename", payload)
+
+    async def account_chat(self, account_id: str) -> dict[str, Any]:
+        return await self._one("/accounts/chat", {"id": self._account_id(account_id)})
+
+    async def account_remove(self, account_id: str) -> None:
+        await self._command("/accounts/remove", {"id": self._account_id(account_id)})
+
+    async def account_threads(self, account_id: str, query: str) -> list[dict[str, Any]]:
+        payload = {"id": self._account_id(account_id), "query": query[:100]}
+        raw = (await self._command("/accounts/threads", payload)).get("threads")
+        out = []
+        for item in raw if isinstance(raw, list) else []:
+            if isinstance(item, dict) and _THREAD_ID.match(str(item.get("thread_id", ""))):
+                out.append(
+                    {
+                        "thread_id": str(item["thread_id"]),
+                        "type": "group" if item.get("thread_type") == "group" else "user",
+                        "name": str(item.get("name") or "")[:100],
+                        "last_at": _stamp(item.get("last_at")),
+                    }
+                )
+        return out[:50]
+
+    async def account_messages(
+        self, account_id: str, thread_id: str | None, since: int, limit: int
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "id": self._account_id(account_id),
+            "since": since,
+            "limit": limit,
+        }
+        if thread_id:
+            payload["thread_id"] = thread_id
+        data = await self._command("/accounts/messages", payload)
+        raw = data.get("messages")
+        messages = []
+        for item in raw if isinstance(raw, list) else []:
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+                continue
+            messages.append(
+                {
+                    "thread_id": str(item.get("thread_id", ""))[:40],
+                    "type": "group" if item.get("thread_type") == "group" else "user",
+                    "sender_id": str(item.get("sender_id", ""))[:40],
+                    "sender_name": str(item.get("sender_name") or "")[:100],
+                    "text": item["text"][:4000],
+                    "at": _stamp(item.get("at")),
+                }
+            )
+        cursor = data.get("cursor")
+        return {"messages": messages, "cursor": cursor if isinstance(cursor, int) else since}
+
+    async def account_send(self, account_id: str, thread_id: str, text: str, kind: str) -> None:
+        if not _THREAD_ID.match(thread_id):
+            raise ZaloAccountError("invalid_thread", 400)
+        payload = {
+            "id": self._account_id(account_id),
+            "thread_id": thread_id,
+            "text": text,
+            "thread_type": "group" if kind == "group" else "user",
+        }
+        result = await self._command("/accounts/send", payload)
+        if result.get("status") != "sent":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
 
     async def send(self, chat_id: str, text: str) -> None:
         result = await self._call("/send", {"thread_id": chat_id, "text": text}, "send")

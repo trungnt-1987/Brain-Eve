@@ -266,7 +266,15 @@ def cmd_secret(args: argparse.Namespace) -> int:
             for name in state.secrets.names():
                 print(name)
         elif args.action == "set":
-            value = getpass.getpass(f"Value for {args.name} (hidden): ").strip()
+            if args.stdin:
+                # For setup scripts (deploy/zalo-personal-setup.sh): the value comes on a pipe,
+                # never on the command line where ``ps`` and shell history would see it.
+                value = sys.stdin.readline().strip()
+            else:
+                value = getpass.getpass(f"Value for {args.name} (hidden): ").strip()
+            if not value:
+                print("empty value, nothing saved", file=sys.stderr)
+                return 1
             state.secrets.set(args.name, value, actor="cli")
             print(f"secret {args.name} saved")
         else:
@@ -441,7 +449,7 @@ def cmd_brains(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser for all commands."""
-    parser = argparse.ArgumentParser(prog="eve", description="Eve One")
+    parser = argparse.ArgumentParser(prog="eve", description="Eve")
     parser.add_argument("--version", action="version", version=f"eve {__version__}")
     sub = parser.add_subparsers(dest="command")
 
@@ -478,6 +486,9 @@ def build_parser() -> argparse.ArgumentParser:
     secret.add_argument("action", choices=["list", "set", "delete"])
     secret.add_argument("name", nargs="?")
     secret.add_argument("--brain", metavar="ID", help="Brain for Brain secrets (default Brain)")
+    secret.add_argument(
+        "--stdin", action="store_true", help="set: read the value from the first line of stdin"
+    )
     secret.set_defaults(func=cmd_secret)
 
     channel = sub.add_parser("channel", help="messaging channels (Telegram, Zalo, Messenger)")

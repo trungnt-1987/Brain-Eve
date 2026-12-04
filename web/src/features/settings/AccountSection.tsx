@@ -4,22 +4,31 @@
 // who is signed in, the password (S3), auto-lock time and the quick-unlock PIN (M9 PR2),
 // the signed-in devices (S4) and the security log (S5). The lock time and the PIN live on
 // the server, so every device follows them (decision round 2: one PIN for all devices).
-import { KeyRound, Lock, LogOut } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+// M12 (owner, 02/12): "Đổi mật khẩu" moved into the account card in place of "Khoá ngay" (lock
+// stays in the sidebar foot and the top bar) and opens a dialog; auto-lock is a row of choices
+// with an on/off switch at the end (off = never lock; owner 03/12: no code, no warning, on
+// again starts from 15 minutes); every card takes the full width. M12 D2-31 (owner 03/12):
+// picture and display name (ProfileEditor.tsx), "Sửa thông tin" before "Đổi mật khẩu".
+import { KeyRound, LogOut } from 'lucide-react';
+import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
+import { Segmented } from './parts';
 import { DeviceList } from './DeviceList';
 import { PasswordForm } from './PasswordForm';
+import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './ProfileEditor';
 import { SecurityLog } from './SecurityLog';
+import { PageIntro } from '../../ui/PageIntro';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
+/** Switching auto-lock on again starts from this time (the server's default). */
+const LOCK_ON_MINUTES = 15;
 
 interface Props {
   session: SessionInfo;
   onSignOut: () => void;
-  onLock: () => void;
   onSessionChange: (session: SessionInfo) => void;
 }
 
@@ -28,32 +37,48 @@ function errorKey(err: unknown): string {
   return ['weak_pin', 'wrong_code', 'account_locked', 'rate_limited'].includes(err.code) ? err.code : 'generic';
 }
 
-export function AccountSection({ session, onSignOut, onLock, onSessionChange }: Props) {
+export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
   const { t } = useTranslation();
-  const role = t(`shell.role.${session.role === 'owner' ? 'owner' : 'other'}`);
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<ProfileStatus>(null);
   return (
     <>
       <h2 className="visually-hidden">{t('settings.sections.account')}</h2>
       <section className="panel" aria-labelledby="acct-who">
         <div className="acct-card">
-          <span className="acct-avatar" aria-hidden="true">
-            {session.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="acct-name">
-            <b id="acct-who">{session.username}</b>
-            <small>{role}</small>
+          {/* M12 D2-31: picture and name open the profile menu; the role line is gone. */}
+          <ProfileWho session={session} onSessionChange={onSessionChange} onStatus={setStatus} onEdit={() => setEditing(true)} />
+          <div className="acct-card-actions">
+            <ProfileButton
+              onEdit={() => {
+                setStatus(null);
+                setEditing(true);
+              }}
+            />
+            <PasswordForm username={session.username} />
+            <button type="button" className="btn-soft" onClick={onSignOut}>
+              <LogOut aria-hidden="true" />
+              {t('home.logout')}
+            </button>
           </div>
-          <button type="button" className="btn-soft acct-out" onClick={onLock}>
-            <Lock aria-hidden="true" />
-            {t('account.lockNow')}
-          </button>
-          <button type="button" className="btn-soft" onClick={onSignOut}>
-            <LogOut aria-hidden="true" />
-            {t('home.logout')}
-          </button>
+          {status && (
+            <p role={status.ok ? 'status' : 'alert'} className={`acct-card-status ${status.ok ? 'acct-ok' : 'error'}`}>
+              {status.text}
+            </p>
+          )}
         </div>
       </section>
-      <PasswordForm username={session.username} />
+      {editing && (
+        <ProfileDialog
+          session={session}
+          onClose={() => setEditing(false)}
+          onSaved={(next, text) => {
+            setEditing(false);
+            onSessionChange(next);
+            setStatus({ ok: true, text });
+          }}
+        />
+      )}
       <LockTime session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
       <DeviceList />
@@ -64,35 +89,58 @@ export function AccountSection({ session, onSignOut, onLock, onSessionChange }: 
 
 function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessionChange'>) {
   const { t } = useTranslation();
+  const id = useId();
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const choices = LOCK_CHOICES.includes(session.lock_minutes)
-    ? LOCK_CHOICES
-    : [...LOCK_CHOICES, session.lock_minutes].sort((a, b) => a - b);
+  const [busy, setBusy] = useState(false);
+  const on = session.lock_minutes > 0;
+  // While off, the row shows (greyed) the time that comes back when switched on.
+  const shown = on ? session.lock_minutes : LOCK_ON_MINUTES;
+  const choices = LOCK_CHOICES.includes(shown) ? LOCK_CHOICES : [...LOCK_CHOICES, shown].sort((a, b) => a - b);
 
   async function change(minutes: number) {
     setStatus(null);
+    setBusy(true);
     try {
       onSessionChange(await saveLockMinutes(minutes));
-      setStatus({ ok: true, text: t('account.saved') });
+      setStatus({ ok: true, text: t(minutes > 0 ? 'account.saved' : 'account.lockOffSaved') });
     } catch {
       setStatus({ ok: false, text: t('account.error.generic') });
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <section className="panel acct-sec" aria-labelledby="acct-lock">
-      <h2 id="acct-lock">{t('account.lockTitle')}</h2>
+    <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
+      <h3 id={`${id}-t`}>{t('account.lockTitle')}</h3>
       <p className="muted">{t('account.lockLead')}</p>
-      <label className="acct-inline">
-        {t('account.lockAfter')}
-        <select value={session.lock_minutes} onChange={(e) => void change(Number(e.target.value))}>
-          {choices.map((m) => (
-            <option key={m} value={m}>
-              {t('account.minutes', { count: m })}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={on ? 'acct-lock-row' : 'acct-lock-row off'}>
+        <span className="acct-lock-label" id={`${id}-l`}>
+          {t('account.lockAfter')}
+        </span>
+        <Segmented
+          name={`${id}-m`}
+          labelId={`${id}-l`}
+          value={String(shown)}
+          disabled={!on || busy}
+          options={choices.map((m) => ({ value: String(m), label: t('account.minutes', { count: m }) }))}
+          onChange={(value) => void change(Number(value))}
+        />
+        <label className="acct-lock-switch">
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t('account.lockTitle')}
+              checked={on}
+              disabled={busy}
+              onChange={(e) => void change(e.target.checked ? LOCK_ON_MINUTES : 0)}
+            />
+            <span aria-hidden="true" />
+          </span>
+          {t(on ? 'account.lockOn' : 'account.lockOff')}
+        </label>
+      </div>
       {status && (
         <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'acct-ok' : 'error'}>
           {status.text}
@@ -104,7 +152,7 @@ function LockTime({ session, onSessionChange }: Pick<Props, 'session' | 'onSessi
 
 function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSessionChange'>) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<'idle' | 'set' | 'remove'>('idle');
+  const [mode, setMode] = useState<'idle' | 'set'>('idle');
   const [pin, setPinValue] = useState('');
   const [again, setAgain] = useState('');
   const [totp, setTotp] = useState('');
@@ -121,18 +169,17 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (mode === 'set' && pin !== again) {
+    if (pin !== again) {
       setStatus({ ok: false, text: t('account.error.mismatch') });
       return;
     }
     setBusy(true);
     setStatus(null);
     try {
-      if (mode === 'set') await setPin(pin, totp);
-      else await removePin(totp);
+      await setPin(pin, totp);
       const fresh = await getSession();
       if (fresh) onSessionChange(fresh);
-      setStatus({ ok: true, text: t(mode === 'set' ? 'account.pinSaved' : 'account.pinRemoved') });
+      setStatus({ ok: true, text: t('account.pinSaved') });
       reset('idle');
     } catch (err) {
       const minutes = Math.max(1, Math.ceil(((err instanceof ApiError && err.retryAfter) || 60) / 60));
@@ -143,16 +190,32 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
     }
   }
 
-  const ready = mode === 'set' ? pin.length === 6 && again.length === 6 && totp.length === 6 : totp.length === 6;
+  const ready = pin.length === 6 && again.length === 6 && totp.length === 6;
+
+  /** Switch the PIN off at once: no code since M12 (owner 03/12), it only removes a way in. */
+  async function removeNow() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await removePin();
+      const fresh = await getSession();
+      if (fresh) onSessionChange(fresh);
+      setStatus({ ok: true, text: t('account.pinRemoved') });
+    } catch (err) {
+      setStatus({ ok: false, text: t(`account.error.${errorKey(err)}`, { minutes: 1 }) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="panel acct-sec" aria-labelledby="acct-pin">
-      <h2 id="acct-pin">{t('account.pinTitle')}</h2>
+      <h3 id="acct-pin">{t('account.pinTitle')}</h3>
       <p className="acct-state">
         <KeyRound aria-hidden="true" />
         {session.pin_set ? t('account.pinOn') : t('account.pinOff')}
       </p>
-      <p className="muted">{t('account.pinLead', { count: session.quick_unlock_days })}</p>
+      <PageIntro text={t('account.pinLead')} more={t('account.pinLeadMore', { count: session.quick_unlock_days })} />
       {session.quick_unlock_days === 0 && <p className="muted">{t('account.pinServerOff')}</p>}
       {mode === 'idle' ? (
         <div className="acct-actions">
@@ -160,7 +223,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
             {session.pin_set ? t('account.changePin') : t('account.setPin')}
           </button>
           {session.pin_set && (
-            <button type="button" className="btn-soft" onClick={() => reset('remove')}>
+            <button type="button" className="btn-soft" disabled={busy} onClick={() => void removeNow()}>
               {t('account.removePin')}
             </button>
           )}
@@ -205,7 +268,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
           </label>
           <div className="acct-actions">
             <button type="submit" disabled={busy || !ready}>
-              {mode === 'set' ? t('account.savePin') : t('account.removePin')}
+              {t('account.savePin')}
             </button>
             <button type="button" className="btn-soft" onClick={() => reset('idle')}>
               {t('account.cancel')}

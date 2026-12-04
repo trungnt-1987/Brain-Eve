@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for /api/secrets (M11 EVE-105, shared with M10 Provider AI). Values are write-only: the
 // server never returns them, at most the last four characters of a long one. Setting or removing
-// a value needs a fresh TOTP code (missing code: 400 totp_required).
+// a value needs the password or PIN (missing: 400 secret_required; TOTP until M12).
 
 import { request } from '../../api';
 

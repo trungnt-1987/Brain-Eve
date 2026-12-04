@@ -77,23 +77,56 @@ export function rotatePath(id: string): Promise<ChannelInfo> {
   return request<ChannelInfo>('POST', `${base(id)}/rotate-path`);
 }
 
-export interface ChannelSession {
-  state: 'unknown' | 'logged_out' | 'qr' | 'scanned' | 'logged_in';
-  qr?: string | null;
-  reason?: string | null;
-  display_name?: string | null;
-  updated_at: string | null;
+// -- Zalo personal accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP") ----------------------
+
+export interface ZaloAccount {
+  id: string;
+  /** The name the owner chose ("Tên gợi nhớ"); may be empty. */
+  nickname: string;
+  /** The name Zalo reports for the account after login. */
+  zalo_name: string;
+  /** The account Eve's Zalo channel talks through. */
+  chat: boolean;
+  state: 'unknown' | 'logged_out' | 'qr' | 'scanned' | 'logged_in' | 'error';
+  login_running: boolean;
+  qr: string | null;
+  reason: string | null;
 }
 
-/** `background`: a poll while the QR login runs, which must not keep Eve from locking. */
-export function getSession(id: string, background = false): Promise<ChannelSession> {
-  return request<ChannelSession>('GET', `${base(id)}/session`, undefined, { background });
+const zalo = '/api/channels/zalo_personal/accounts';
+const one = (id: string) => `${zalo}/${encodeURIComponent(id)}`;
+
+export function listZaloAccounts(): Promise<ZaloAccount[]> {
+  return request<ZaloAccount[]>('GET', zalo);
 }
 
-export function loginChannel(id: string): Promise<ChannelSession> {
-  return request<ChannelSession>('POST', `${base(id)}/login`);
+/** `background`: a poll while the QR dialog is open, which must not keep Eve from locking. */
+export function getZaloAccount(id: string, background = false): Promise<ZaloAccount> {
+  return request<ZaloAccount>('GET', one(id), undefined, { background });
 }
 
-export function logoutChannel(id: string): Promise<ChannelSession> {
-  return request<ChannelSession>('POST', `${base(id)}/logout`);
+/** A new account and its QR login; the owner pressed "Tôi hiểu rủi ro, hiện mã QR". */
+export function addZaloAccount(nickname: string): Promise<ZaloAccount> {
+  return request<ZaloAccount>('POST', zalo, { nickname, accept_risk: true });
+}
+
+export function loginZaloAccount(id: string): Promise<ZaloAccount> {
+  return request<ZaloAccount>('POST', `${one(id)}/login`);
+}
+
+/** Close the dialog: stop the login; an account that never logged in goes away (null). */
+export function cancelZaloAccount(id: string): Promise<ZaloAccount | null> {
+  return request<ZaloAccount | null>('POST', `${one(id)}/cancel`);
+}
+
+export function renameZaloAccount(id: string, nickname: string): Promise<ZaloAccount> {
+  return request<ZaloAccount>('PUT', `${one(id)}/name`, { nickname });
+}
+
+export function chatWithZaloAccount(id: string): Promise<ZaloAccount> {
+  return request<ZaloAccount>('POST', `${one(id)}/chat`);
+}
+
+export function removeZaloAccount(id: string): Promise<null> {
+  return request<null>('DELETE', one(id));
 }

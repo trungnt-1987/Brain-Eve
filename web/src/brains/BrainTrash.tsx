@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
 import { formatDate } from '../ui/datetime';
+import { EmptyState } from '../ui/EmptyState';
 import { listTrash, purgeBrain, restoreBrain, type TrashList } from './api';
 import { brainError } from './errors';
 
@@ -62,11 +63,11 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
     }
   }
 
-  async function purge(id: string, name: string, code: string) {
+  async function purge(id: string, name: string) {
     setBusy(true);
     setPromptError(null);
     try {
-      await purgeBrain(id, code);
+      await purgeBrain(id);
       setPurging(null);
       load();
       setStatus({ ok: true, text: t('brains.trash.purged', { name }) });
@@ -80,10 +81,10 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
   if (trash === null) return null;
   return (
     <section className="panel acct-sec brains-sec" aria-labelledby="brains-trash">
-      <h2 id="brains-trash">
+      <h3 id="brains-trash">
         <Trash2 aria-hidden="true" className="brains-h-icon" />
         {t('brains.trash.title')}
-      </h2>
+      </h3>
       <p className="muted">{t('brains.trash.lead', { days: trash.days })}</p>
       {loadError ? (
         <p role="alert" className="error">
@@ -93,7 +94,7 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
           </button>
         </p>
       ) : trash.brains.length === 0 ? (
-        <p className="muted">{t('brains.trash.empty')}</p>
+        <EmptyState icon={Trash2} title={t('brains.trash.empty')} />
       ) : (
         <ul className="brains-rows">
           {trash.brains.map((b) => (
@@ -135,12 +136,13 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
               {purging === b.id && (
                 <div className="brains-row-box">
                   <TotpPrompt
+                    mode="none"
                     title={t('brains.trash.purgeTitle', { name: b.label })}
                     help={b.external_folder ? t('brains.trash.purgeHelpFolder') : t('brains.trash.purgeHelp')}
                     confirmLabel={t('brains.trash.purgeConfirm')}
                     busy={busy}
                     error={promptError}
-                    onConfirm={(code) => void purge(b.id, b.label, code)}
+                    onConfirm={() => void purge(b.id, b.label)}
                     onCancel={() => setPurging(null)}
                   />
                 </div>

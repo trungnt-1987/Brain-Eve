@@ -32,7 +32,7 @@ MAX_NOTE_BYTES = 1_000_000
 EDIT_SESSION_SECONDS = 600
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
 
-_README = """# Eve One vault
+_README = """# Eve vault
 
 Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi do Eve ghi là một commit git.
 

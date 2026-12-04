@@ -4,12 +4,12 @@
 .channels-page { display: grid; gap: 12px; }
 
 /* Tab bar: scrolls sideways on a phone instead of wrapping. */
-.ch-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.ch-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 7px 12px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ch-tab svg { width: 17px; height: 17px; color: var(--brand); flex: none; }
-.ch-tab:hover { background: var(--surface-2); }
-.ch-tab[aria-selected='true'] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-strong); }
-.ch-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ch-tab svg.ch-logo { width: 18px; height: 18px; }
+/* The tab bar and the panel share one width: the width of the tabs (Trung 03/12). The panel's
+   own content never widens it (contain: inline-size); on a narrow screen both take the page. */
+.ch-frame { display: grid; gap: 12px; width: fit-content; max-width: 100%; min-width: 0; }
+.ch-frame > .ch-panel { contain: inline-size; min-width: 0; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .ch-dot-ok { background: var(--ok); }
 .ch-dot-signin { background: var(--warn); }
@@ -88,3 +88,57 @@
 /* Webhook details stay folded; only a missing registration is shown (owner feedback 26/11). */
 .ch-warn-text { font-size: 0.85rem; color: var(--warn); font-weight: 600; }
 .ch-adv .ch-hook { margin-top: 8px; }
+
+/* ---- Zalo personal accounts (M12a, like ma_nguon-mau's "Zalo Agent MCP") -------------------- */
+.za-list { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.za-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+@media (max-width: 760px) { .za-top { grid-template-columns: minmax(0, 1fr); } }
+.za-add { display: grid; justify-items: start; gap: 8px; padding-top: 22px; }
+.za-add .btn-primary svg { width: 16px; height: 16px; vertical-align: -3px; }
+.za-list .ch-hint { margin: 0; }
+.za-empty { margin: 0; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 0.9rem; }
+.za-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.za-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.za-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-weight: 700; }
+.za-main { min-width: 0; display: grid; gap: 2px; }
+.za-name, .za-meta { margin: 0; overflow-wrap: anywhere; }
+.za-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.85rem; color: var(--muted); }
+.za-meta .ch-dot-off { background: var(--line); }
+.za-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.za-badge svg { width: 13px; height: 13px; }
+.za-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.za-actions svg { width: 15px; height: 15px; vertical-align: -3px; }
+.za-confirm, .za-rename { grid-column: 1 / -1; }
+.za-main .za-rename { grid-column: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.za-rename input { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 560px) {
+  .za-item { grid-template-columns: auto minmax(0, 1fr); }
+  .za-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* The QR dialog over the dimmed, blurred page. */
+.za-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: var(--scrim); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.za-dialog { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(460px, 100%); max-height: min(720px, calc(100dvh - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-pop); }
+.za-dialog:focus { outline: none; }
+.za-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.za-dialog-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.95rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.za-dialog-head h2 svg { width: 20px; height: 20px; color: var(--brand); }
+.za-dialog-body { display: grid; gap: 12px; overflow: auto; padding: 14px 16px; }
+.za-dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.za-box { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); font-size: 0.88rem; }
+.za-box p { margin: 0; }
+.za-box p + p { margin-top: 4px; }
+.za-box-warn { display: flex; gap: 10px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--ink); }
+.za-box-warn svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
+.za-field { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.za-who { margin: 0; }
+.za-qr { display: grid; justify-items: center; gap: 10px; margin: 0; }
+.za-qr img { width: 240px; height: 240px; max-width: 100%; padding: 8px; border-radius: var(--r-sm); background: #fff; image-rendering: pixelated; }
+.za-qr figcaption { text-align: center; font-size: 0.9rem; }
+.za-wait, .za-done { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 24px 8px; text-align: center; }
+.za-wait svg, .za-done svg { flex: none; width: 22px; height: 22px; }
+.za-done svg { color: var(--ok); }
+.za-spin { animation: za-spin 1s linear infinite; color: var(--brand); }
+@keyframes za-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .za-spin { animation: none; } }
+.za-error { margin: 0; }

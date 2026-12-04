@@ -896,7 +896,7 @@ def push_unsubscribe(body: UnsubscribeIn, state: StateDep, _: SessionDep) -> Res
 @router.post("/api/push/test")
 async def push_test(state: StateDep, _: SessionDep) -> Count:
     """Send a test notification to every registered browser."""
-    sent = await state.jobs.push.send_all(PushMessage("Eve One: thử thông báo", tag="eve-test"))
+    sent = await state.jobs.push.send_all(PushMessage("Eve: thử thông báo", tag="eve-test"))
     return Count(count=sent)
 
 

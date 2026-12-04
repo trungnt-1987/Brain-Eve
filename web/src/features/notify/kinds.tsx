@@ -24,6 +24,12 @@ export function CategoryIcon({ category }: { category: Category }) {
   return <Icon className={`nt-icon nt-icon-${category}`} aria-hidden="true" />;
 }
 
+/** The name of a kind of notice; one this web does not know yet reads "Khác", never a key (F12). */
+export function categoryLabel(category: string | undefined, t: TFunction): string {
+  const other = t('notify.categories.other');
+  return category ? t(`notify.categories.${category}`, { defaultValue: other }) : other;
+}
+
 /** Text from outside Eve never pops up under Eve's name: a toast says only that one came (G8). */
 export function toastTitle(item: InboxItem, t: TFunction): string {
   return item.untrusted ? t('notify.toast.external') : item.title;

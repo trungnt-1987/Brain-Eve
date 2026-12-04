@@ -7,18 +7,46 @@ import { useTranslation } from 'react-i18next';
 
 import type { ChatMessage } from '../api';
 
-/** Why an answer failed, from the error code the server stored with it. */
+const KINDS = new Set(['limit', 'auth', 'down', 'model', 'request', 'other']);
+
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** The line that says why an answer failed: by the card's kind of failure when the server
+ * knows it (M12: a refused sign-in, a limit, a model the account may not use...), else by code. */
+export function errorText(t: Translate, code?: string, kind?: string, fallback?: string): string {
+  if ((!code || code === 'provider_error') && kind && KINDS.has(kind)) return t(`chat.errorKind.${kind}`);
+  return code
+    ? t(`chat.error.${code}`, { defaultValue: fallback || t('chat.error.provider_error') })
+    : t('chat.error.provider_error');
+}
+
+/** The provider's own reason (already masked and cut short by the server), or null. */
+export function errorReason(t: Translate, detail?: string, status?: number): string | null {
+  const text = (detail ?? '').trim();
+  const code = typeof status === 'number' && status >= 100 && status < 600 ? status : null;
+  if (text && code) return t('chat.errorReason.status', { detail: text, status: code });
+  if (text) return t('chat.errorReason.plain', { detail: text });
+  if (code) return t('chat.errorReason.statusOnly', { status: code });
+  return null;
+}
+
+/** Why an answer failed, from what the server stored with it. */
 export function MessageError({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   if (message.status !== 'error') return null;
-  const code = message.meta?.error;
-  const text = code
-    ? t(`chat.error.${code}`, { defaultValue: t('chat.error.provider_error') })
-    : t('chat.error.provider_error');
+  const meta = message.meta;
+  const reason = errorReason(t, meta?.error_detail, meta?.error_status);
   return (
-    <p className="msg-reason" role="note">
-      {text}
-    </p>
+    <>
+      <p className="msg-reason" role="note">
+        {errorText(t, meta?.error, meta?.error_kind)}
+      </p>
+      {reason && (
+        <p className="msg-reason-detail muted" data-testid="msg-reason-detail">
+          {reason}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -48,5 +76,7 @@ export function MessageReroute({ message, labels = {} }: { message: ChatMessage;
 export function MessageFooter({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   if (message.status === 'complete') return null;
+  // A failed answer already says why above (MessageError); a bare "lỗi" adds nothing.
+  if (message.status === 'error' && (message.meta?.error_detail || message.meta?.error_status)) return null;
   return <footer className="muted">{t(`chat.status.${message.status}`)}</footer>;
 }

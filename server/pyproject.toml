@@ -35,7 +35,7 @@ dependencies = [
   "apscheduler>=3.11,<4",
   "tzdata>=2024.1",
   # Project documents (EVE-095): PDF text and safe XML parsing for .docx/.xlsx.
-  "pypdf>=6.1,<7",
+  "pypdf>=6.1,<8",
   "defusedxml>=0.7.1,<1",
 ]
 

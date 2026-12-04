@@ -4,7 +4,7 @@
 // - status of the last backup, the next run and the last restore test;
 // - "Back up now" and "Restore test" (one job at a time, each once per 10 minutes, no TOTP);
 // - cloud targets: a primary and a standby (Google Drive, OneDrive); Synology "in development";
-// - the archives on the server, each downloadable after a fresh TOTP code.
+// - the archives on the server, each downloadable after a confirm (no code since M12).
 // Schedule and retention are only shown (E2). Restoring stays a server command.
 import { Archive as ArchiveIcon, Cloud, Download, HardDrive, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -112,11 +112,11 @@ export function BackupPage() {
     }
   }
 
-  async function download(name: string, code: string) {
+  async function download(name: string) {
     setBusy(true);
     setAskError(null);
     try {
-      const offer = await offerDownload(name, code);
+      const offer = await offerDownload(name);
       setAsking(null);
       setNotice(t('backup.downloadStarted'));
       const link = document.createElement('a');
@@ -185,10 +185,12 @@ export function BackupPage() {
               <strong>{t('backup.never')}</strong>
             )}
           </div>
-          <div className="bk-tile">
+          {/* While the daily run is overdue the next time is only what the timer would do: say
+              so, rather than promise a run that may never come (M12, VPS without the timer). */}
+          <div className={`bk-tile${data.stale ? ' bk-warn' : ''}`}>
             <span className="bk-label">{t('backup.next')}</span>
             <strong>{when(data.next_run)}</strong>
-            <span className="bk-sub">{t('backup.nextHint')}</span>
+            <span className="bk-sub">{data.stale ? t('backup.nextStale') : t('backup.nextHint')}</span>
           </div>
           <div className={`bk-tile ${test ? (test.ok ? 'bk-ok' : 'bk-bad') : ''}`}>
             <span className="bk-label">{t('backup.test')}</span>
@@ -226,7 +228,7 @@ export function BackupPage() {
       </section>
 
       <section className="panel bk-targets">
-        <h2>{t('backup.targets')}</h2>
+        <h3>{t('backup.targets')}</h3>
         <p className="muted">{t('backup.targetsHelp')}</p>
         {data.targets.length === 0 ? (
           <div className="bk-empty">
@@ -275,7 +277,9 @@ export function BackupPage() {
       </section>
 
       <section className="panel bk-archives">
-        <h2>{t('backup.archives')}</h2>
+        <h3>{t('backup.archives')}</h3>
+        {/* Where the clean-up of old archives shows (M12: the owner could not find it). */}
+        <p className="muted bk-keep">{t('backup.keepLine', { count: data.archives.length, keep: data.keep })}</p>
         {data.archives.length === 0 ? (
           <p className="muted">{t('backup.archivesEmpty')}</p>
         ) : (
@@ -330,6 +334,7 @@ export function BackupPage() {
         )}
         {asking && (
           <TotpPrompt
+            mode="none"
             title={t('backup.downloadAsk', {
               time: when(data.archives.find((a) => a.name === asking)?.created ?? ''),
             })}
@@ -337,7 +342,7 @@ export function BackupPage() {
             confirmLabel={t('backup.download')}
             busy={busy}
             error={askError}
-            onConfirm={(code) => void download(asking, code)}
+            onConfirm={() => void download(asking)}
             onCancel={() => setAsking(null)}
           />
         )}

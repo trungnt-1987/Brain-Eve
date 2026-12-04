@@ -47,6 +47,12 @@ def _set_pin(client: TestClient, csrf: str, secret: str, clock: Clock, pin: str 
     return int(client.put("/api/auth/pin", json=body, headers=_h(csrf)).status_code)
 
 
+def _lock_off(client: TestClient, csrf: str) -> int:
+    """Switch auto-lock off (M12): no TOTP code, as the owner chose (keep/remove B5)."""
+    body = {"lock_minutes": 0}
+    return int(client.put("/api/auth/preferences", json=body, headers=_h(csrf)).status_code)
+
+
 @pytest.fixture
 def at(monkeypatch: pytest.MonkeyPatch) -> Callable[[timedelta], None]:
     start = utcnow()
@@ -150,22 +156,23 @@ def test_account_wide_pin_limit_switches_pin_off(
     assert client.get("/api/auth/session").json()["pin_set"] is False
 
 
-def test_unlock_with_password_and_totp(client: TestClient, owner_secret: str, clock: Clock) -> None:
+def test_unlock_with_the_password_alone(
+    client: TestClient, owner_secret: str, clock: Clock
+) -> None:
+    """M12 (owner 03/12): the password opens a locked session, no TOTP code."""
     csrf = login(client, owner_secret)
     client.post("/api/auth/lock", headers=_h(csrf))
     no_pin = client.post("/api/auth/unlock", json={"pin": PIN}, headers=_h(csrf))
     assert no_pin.json()["error"]["code"] == "pin_unavailable"
-    replay = {"password": PASSWORD, "totp": totp.current_code(owner_secret)}
-    assert client.post("/api/auth/unlock", json=replay, headers=_h(csrf)).status_code == 401
-    bad = {"password": "wrong-password!", "totp": "000000"}
+    bad = {"password": "wrong-password!"}
     assert client.post("/api/auth/unlock", json=bad, headers=_h(csrf)).status_code == 401
-    clock.now += 30
-    good = {"password": PASSWORD, "totp": totp.current_code(owner_secret)}
-    response = client.post("/api/auth/unlock", json=good, headers=_h(csrf))
+    before = client.get("/api/auth/session").json()
+    response = client.post("/api/auth/unlock", json={"password": PASSWORD}, headers=_h(csrf))
     assert response.status_code == 200
     assert response.json()["locked"] is False
     fresh = response.json()["csrf_token"]
-    assert fresh != csrf  # a full sign-in issues a new CSRF token and cookie
+    assert fresh != csrf  # a new CSRF token and cookie, as with the PIN
+    assert response.json()["pin_unlock"] == before["pin_unlock"]  # not a full sign-in
     assert client.post("/api/auth/unlock", json={}, headers=_h(fresh)).status_code == 400
 
 
@@ -229,13 +236,10 @@ def test_quick_unlock_off_disables_pin(
 
 
 def test_remove_pin(client: TestClient, owner_secret: str, clock: Clock) -> None:
+    """M12 (owner 03/12): switching the PIN off takes no code."""
     csrf = login(client, owner_secret)
     _set_pin(client, csrf, owner_secret, clock)
-    body = {"totp": totp.current_code(owner_secret)}  # step already used by _set_pin
-    assert client.post("/api/auth/pin/remove", json=body, headers=_h(csrf)).status_code == 400
-    clock.now += 30
-    body = {"totp": totp.current_code(owner_secret)}
-    assert client.post("/api/auth/pin/remove", json=body, headers=_h(csrf)).status_code == 204
+    assert client.post("/api/auth/pin/remove", json={}, headers=_h(csrf)).status_code == 204
     assert client.get("/api/auth/session").json()["pin_set"] is False
 
 
@@ -340,3 +344,21 @@ def test_pin_success_keeps_the_account_counter(
     with state.core.db.session() as session:
         user = session.query(User).one()
         assert user.pin_failed == 2  # one wrong, one right: both counted, only sign-in clears
+
+
+def test_lock_off_keeps_session_open(
+    client: TestClient, owner_secret: str, clock: Clock, at: Callable[[timedelta], None]
+) -> None:
+    """M12: 0 switches auto-lock off; the session stays open however long it is idle."""
+    csrf = login(client, owner_secret)
+    for bad in (1, 4):
+        body = {"lock_minutes": bad}
+        assert client.put("/api/auth/preferences", json=body, headers=_h(csrf)).status_code == 422
+    assert _lock_off(client, csrf) == 200
+    at(timedelta(hours=5))
+    body = client.get("/api/auth/session").json()
+    assert body["locked"] is False
+    assert body["lock_minutes"] == 0
+    # Locking by hand still works.
+    assert client.post("/api/auth/lock", headers=_h(csrf)).status_code == 204
+    assert client.get("/api/auth/session").json()["locked"] is True

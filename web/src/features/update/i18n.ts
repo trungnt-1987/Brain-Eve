@@ -34,7 +34,7 @@ const vi = {
     apply: {
       confirmTitle: "Cập nhật Eve từ v{{from}} lên v{{to}}?",
       confirmHelp:
-        "Trình cập nhật trên máy chủ kiểm tra lại bản này (chữ ký của anh trên tag, là bản mới nhất) rồi mới làm.",
+        "Trình cập nhật trên máy chủ kiểm tra lại bản này (chữ ký trên tag, là bản mới nhất) rồi mới làm.",
       confirmBackup:
         "Trước khi chạy bản mới, dữ liệu và khoá của Eve được sao lưu trên máy chủ (giữ 3 bản gần nhất, chỉ root đọc được).",
       confirmDowntime:
@@ -44,7 +44,7 @@ const vi = {
         "Có {{count}} thay đổi cơ sở dữ liệu (migration).",
       confirmNoMigrations: "Không có thay đổi cơ sở dữ liệu.",
       confirmReturn:
-        "Nếu bản mới không chạy ổn trong 3 phút, Eve tự quay lại bản cũ cùng dữ liệu cũ. Sau khi xong, anh vẫn quay lại bản trước được trong 7 ngày.",
+        "Nếu bản mới không chạy ổn trong 3 phút, Eve tự quay lại bản cũ cùng dữ liệu cũ. Sau khi xong, bạn vẫn quay lại bản trước được trong 7 ngày.",
       until: "(đến {{time}})",
       sendFailed: "Không gửi được yêu cầu cập nhật.",
       blocked: {
@@ -67,7 +67,7 @@ const vi = {
           "Bản này chưa có chữ ký hợp lệ bằng khoá đã ghim trên máy chủ, nên không được cập nhật tự động.",
         running: "Đang có một lần cập nhật chạy.",
         pending: "Đã gửi yêu cầu, đang chờ trình cập nhật nhận.",
-        cooldown: "Vừa có một lần cập nhật xong, anh chờ 5 phút rồi làm tiếp.",
+        cooldown: "Vừa có một lần cập nhật xong, bạn chờ 5 phút rồi làm tiếp.",
         not_latest:
           "Bản này không còn là bản mới nhất. Tải lại trang rồi thử lại.",
         no_rollback: "Không còn quay lại được bản trước.",
@@ -112,7 +112,7 @@ const vi = {
       pending: "Đã gửi yêu cầu, trình cập nhật sẽ nhận trong giây lát.",
       starting: "Đang chờ trình cập nhật bắt đầu...",
       going:
-        "Trình cập nhật đang làm. Anh có thể để trang này mở, nó tự theo dõi.",
+        "Trình cập nhật đang làm. Bạn có thể để trang này mở, nó tự theo dõi.",
       offline: "Eve đang khởi động lại, trang tự kết nối lại khi Eve chạy.",
       notTaken:
         "Trình cập nhật chưa nhận yêu cầu. Kiểm tra eve-updater-apply.path trên máy chủ.",
@@ -188,7 +188,7 @@ const vi = {
       waiting: 'Đang chờ trình cập nhật kiểm tra...',
       slow: 'Trình cập nhật chưa trả lời. Kiểm tra dịch vụ eve-updater-check trên máy chủ.',
       done: 'Đã kiểm tra xong.',
-      busy: 'Vừa kiểm tra xong, anh thử lại sau ít giây.',
+      busy: 'Vừa kiểm tra xong, vui lòng thử lại sau ít giây.',
       failed: 'Không gửi được yêu cầu kiểm tra.',
       full: 'Trình cập nhật không nhận yêu cầu (thư mục yêu cầu đã đầy). Kiểm tra eve-updater-check.path trên máy chủ.',
       stale: 'Đã hơn hai ngày chưa kiểm tra. Bộ hẹn giờ eve-updater-check trên máy chủ có thể đã dừng.',
@@ -204,7 +204,7 @@ const vi = {
     },
     missing: {
       title: 'Trình cập nhật chưa được cài',
-      body: 'Eve vẫn chạy bình thường. Trình cập nhật là một dịch vụ riêng chạy trên máy chủ: nó kiểm tra bản mới và cập nhật Eve khi anh bấm "Cập nhật ngay". Container Eve không có quyền gì trên máy chủ.',
+      body: 'Eve vẫn chạy bình thường. Trình cập nhật là một dịch vụ riêng chạy trên máy chủ: nó kiểm tra bản mới và cập nhật Eve khi bấm "Cập nhật ngay". Container Eve không có quyền gì trên máy chủ.',
       guide: 'Hướng dẫn cài: docs/ops/trinh-cap-nhat.md',
       unreadable: 'Không đọc được tệp trạng thái của trình cập nhật. Chạy lại việc kiểm tra trên máy chủ: sudo systemctl start eve-updater-check',
     },

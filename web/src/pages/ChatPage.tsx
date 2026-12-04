@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,9 +36,11 @@ import {
 } from '../api';
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
+import { ComposerPlus } from '../chat/ComposerPlus';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
+import { errorReason, errorText } from '../chat/MessageFooter';
 import { exportChat } from '../chat/export';
 import { type ChatScope, ProjectScope } from '../chat/ProjectScope';
 import { latestContext, notePathFor, toolsUsed } from '../chat/groups';
@@ -144,6 +147,14 @@ export function ChatPage() {
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+
+  // The box grows with the text from one line up to about ten, then scrolls (M12).
+  useLayoutEffect(() => {
+    const box = composer.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 260)}px`;
+  }, [draft]);
 
   // A draft handed over from the Overview: put the cursor at its end and forget the hand-over,
   // so a reload does not fill the box again.
@@ -344,7 +355,11 @@ export function ChatPage() {
         case 'error':
           setPending(null);
           setConfirming(null);
-          setError(t(`chat.error.${event.code}`, { defaultValue: event.message }));
+          setError(
+            [errorText(t, event.code, event.kind, event.message), errorReason(t, event.detail, event.status)]
+              .filter(Boolean)
+              .join(' '),
+          );
           // The local card is now marked down: the chat asks before going to the cloud (B2).
           if (event.local) void refreshProviders();
           if (activeRef.current) {
@@ -1100,14 +1115,24 @@ export function ChatPage() {
               </button>
             </p>
           )}
+          {/* As in ma_nguon-mau (owner, M12 03/12): "+", the text and Send on one row inside the
+              rounded box; Model, Effort and the context ring on a row under it, on the right. */}
           <div className="cx-composer-box">
+            <ComposerPlus
+              started={Boolean(activeId)}
+              disabled={busy}
+              onAttachNote={(note) => {
+                setAttached({ kind: 'note', path: note.path, title: note.title });
+                composer.current?.focus();
+              }}
+            />
             <label className="visually-hidden" htmlFor="chat-input">
               {t('chat.input')}
             </label>
             <textarea
               ref={composer}
               id="chat-input"
-              rows={3}
+              rows={1}
               value={draft}
               maxLength={32000}
               placeholder={t('chat.input')}
@@ -1136,22 +1161,24 @@ export function ChatPage() {
               </button>
             )}
           </div>
-          <ComposerTools
-            providers={providers}
-            defaultProvider={defaultProvider}
-            provider={pick.provider}
-            model={pick.model}
-            onPick={(id, chosen) => {
-              setProvider(id);
-              setModel(chosen);
-            }}
-            effort={effort}
-            baseEffort={projectEffort}
-            onEffort={setEffort}
-            used={contextTokens(messages)}
-            disabled={busy}
-            locale={locale}
-          />
+          <div className="cx-composer-bar">
+            <ComposerTools
+              providers={providers}
+              defaultProvider={defaultProvider}
+              provider={pick.provider}
+              model={pick.model}
+              onPick={(id, chosen) => {
+                setProvider(id);
+                setModel(chosen);
+              }}
+              effort={effort}
+              baseEffort={projectEffort}
+              onEffort={setEffort}
+              used={contextTokens(messages)}
+              disabled={busy}
+              locale={locale}
+            />
+          </div>
         </form>
       </section>
 

@@ -27,7 +27,7 @@ def test_full_cli_flow(
     monkeypatch.setattr("getpass.getpass", lambda _: "correct horse battery staple")
     assert cli.main(["owner", "create", "trung"]) == 0
     out = capsys.readouterr().out
-    assert "otpauth://totp/Eve%20One:trung" in out
+    assert "otpauth://totp/Eve:trung" in out
     assert cli.main(["owner", "create", "other"]) == 1
     assert cli.main(["owner", "unlock", "trung"]) == 0
     assert cli.main(["owner", "reset-totp", "trung"]) == 0
@@ -38,9 +38,9 @@ def test_full_cli_flow(
     )
     assert cli.main(["db", "current"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "core: c0005_models_settings"
+    assert lines[0] == "core: c0006_profile"
     brain_id, rest = lines[1].split(" ", 1)
-    assert rest == "Brain chính: 0017_chat_left_local"
+    assert rest == "Bộ não chính: 0017_chat_left_local"
     # A Brain key alone, then every key (ADR 0012 section 5).
     assert cli.main(["keys", "rotate", "--brain", brain_id]) == 0
     out = capsys.readouterr().out
@@ -107,6 +107,21 @@ def test_secret_commands(
     assert cli.main(["secret", "delete", "models.anthropic.api_key"]) == 1
     with pytest.raises(SystemExit):
         cli.main(["secret", "set"])
+
+
+def test_secret_set_from_stdin(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Setup scripts pipe the value in; only the first line counts and blank is refused."""
+    import io
+
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n"))
+    assert cli.main(["secret", "set", "channel.zalo_personal.sidecar_secret", "--stdin"]) == 1
+    monkeypatch.setattr("sys.stdin", io.StringIO("abc123secret\nsecond line\n"))
+    assert cli.main(["secret", "set", "channel.zalo_personal.sidecar_secret", "--stdin"]) == 0
+    assert "abc123secret" not in capsys.readouterr().out
 
 
 def test_learn_commands(env: Settings, capsys: pytest.CaptureFixture[str]) -> None:

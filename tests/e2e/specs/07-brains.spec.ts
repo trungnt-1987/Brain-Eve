@@ -19,7 +19,7 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
   await openEnglish(page);
   const main = brainOf(page.url());
   const picker = page.getByRole('button', { name: /^Brain in use: / });
-  await expect(picker).toHaveAccessibleName('Brain in use: Brain chính. Open the list');
+  await expect(picker).toHaveAccessibleName('Brain in use: Bộ não chính. Open the list');
 
   // A new Brain opens empty, on Overview, with its id in the address.
   await picker.click();
@@ -43,7 +43,7 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
 
   // Switching opens Second Brain of the other Brain, which does not see the note.
   await picker.click();
-  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /Brain chính/ }).click();
+  await page.getByRole('dialog', { name: 'Choose a brain' }).getByRole('button', { name: /^Bộ não chính/ }).click();
   await expect(page).toHaveURL(new RegExp(`/b/${main}/brain$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Second Brain' })).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();
@@ -64,7 +64,7 @@ test('brains: create from the picker, notes stay apart, switch keeps the screen'
   await row.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('status')).toHaveText('"E2E work" paused.');
   await expect(row.getByText('Paused', { exact: true })).toBeVisible();
-  await expect(page.locator('.brains-row', { hasText: 'Brain chính' }).getByText('Default')).toBeVisible();
+  await expect(page.locator('.brains-row', { hasText: 'Bộ não chính' }).getByText('Default')).toBeVisible();
   await expectAccessibleBasics(page);
   done();
 });

@@ -4,15 +4,16 @@
 
 * ``GET /api/secrets``: every registered secret with ``set``, ``hint`` and ``updated_at``. Never
   a value.
-* ``PUT /api/secrets/{name}`` ``{value, code}``: create or replace. Needs a fresh TOTP code.
-* ``DELETE /api/secrets/{name}`` ``{code}``: remove. Needs a fresh TOTP code.
-* ``PUT /api/secrets`` ``{values: {name: value}, code}``: set several at once with one TOTP code
-  (a channel tab saves all its fields together). All names are checked before anything is
+* ``PUT /api/secrets/{name}`` ``{value, code}``: create or replace. ``code`` is the owner's
+  password or PIN (M12, owner 03/12; a TOTP code before).
+* ``DELETE /api/secrets/{name}`` ``{code}``: remove. Needs the password or PIN.
+* ``PUT /api/secrets`` ``{values: {name: value}, code}``: set several at once with one password
+  or PIN (a channel tab saves all its fields together). All names are checked before anything is
   written, so a bad entry changes nothing.
 
 Only names in :mod:`eve.core.secrets_registry` are accepted, so the UI can never overwrite a
-generated or internal secret. A missing code is refused with ``totp_required`` (not counted); a
-wrong one is ``wrong_code`` and counts towards the login lockout. Audit events carry the name
+generated or internal secret. A missing code is refused with ``secret_required`` (not counted);
+a wrong one is ``wrong_secret`` and counts towards the login lockout. Audit events carry the name
 only (``secret.set``, ``secret.delete``).
 """
 
@@ -26,7 +27,7 @@ from typing import Annotated
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from eve.auth.confirm import confirm_with_totp
+from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.core import secrets_registry
 from eve.core.errors import NotFoundError, RateLimitedError
@@ -52,7 +53,7 @@ class SecretOut(BaseModel):
 
 class SecretIn(BaseModel):
     value: str = Field(max_length=MAX_VALUE_LENGTH)
-    code: str | None = Field(default=None, max_length=16)
+    code: str | None = Field(default=None, max_length=256)
 
 
 MAX_BATCH = 8
@@ -62,11 +63,11 @@ class BatchIn(BaseModel):
     values: dict[str, Annotated[str, Field(max_length=MAX_VALUE_LENGTH)]] = Field(
         min_length=1, max_length=MAX_BATCH
     )
-    code: str | None = Field(default=None, max_length=16)
+    code: str | None = Field(default=None, max_length=256)
 
 
 class CodeIn(BaseModel):
-    code: str | None = Field(default=None, max_length=16)
+    code: str | None = Field(default=None, max_length=256)
 
 
 def _spec(name: str) -> secrets_registry.SecretSpec:
@@ -131,7 +132,7 @@ def set_secret(
     spec = _spec(name)
     value = _clean(body.value)
     _limit(request, state)
-    confirm_with_totp(state, request, info.user_id, body.code)
+    confirm_with_secret(state, request, info.user_id, body.code)
     state.channels.check_secret(spec.name, value)  # one bot serves one Brain (ADR 0012)
     state.secrets.set(spec.name, value, actor=info.username)
     for other in spec.clears:
@@ -146,7 +147,7 @@ def set_secrets(
     specs = [_spec(name) for name in body.values]
     values = [_clean(body.values[spec.name]) for spec in specs]
     _limit(request, state)
-    confirm_with_totp(state, request, info.user_id, body.code)
+    confirm_with_secret(state, request, info.user_id, body.code)
     for spec, value in zip(specs, values, strict=True):
         state.channels.check_secret(spec.name, value)
     # One transaction: a storage error half way leaves every old value in place.
@@ -164,7 +165,7 @@ def delete_secret(
 ) -> SecretOut:
     spec = _spec(name)
     _limit(request, state)
-    confirm_with_totp(state, request, info.user_id, body.code)
+    confirm_with_secret(state, request, info.user_id, body.code)
     _forget(state, spec.name, actor=info.username)
     for other in spec.clears:
         _forget(state, other, actor=info.username)

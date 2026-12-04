@@ -26,7 +26,6 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
   const [mode, setMode] = useState<'pin' | 'password'>(session.pin_unlock ? 'pin' : 'password');
   const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
-  const [totp, setTotp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<HTMLInputElement>(null);
@@ -94,10 +93,9 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
     setBusy(true);
     setError(null);
     try {
-      onUnlocked(await unlockWithPassword(password, totp));
+      onUnlocked(await unlockWithPassword(password));
     } catch (err) {
       setPassword('');
-      setTotp('');
       explain(err);
     } finally {
       setBusy(false);
@@ -171,19 +169,7 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
               required
             />
           </label>
-          <label>
-            {t('login.totp')}
-            <input
-              name="totp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
-              required
-            />
-          </label>
-          <button type="submit" disabled={busy || !password || totp.length !== 6}>
+          <button type="submit" disabled={busy || !password}>
             {busy ? t('lock.unlocking') : t('lock.unlock')}
           </button>
           {!session.pin_set && <p className="muted">{t('lock.noPin')}</p>}

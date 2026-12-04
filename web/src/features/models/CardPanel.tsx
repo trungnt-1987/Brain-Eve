@@ -25,9 +25,12 @@ import {
   wakeCard,
 } from './api';
 import { formatTime } from '../../ui/datetime';
+import { ChatGPTSignIn } from './ChatGPTSignIn';
+import { ClaudeConnect } from './ClaudeConnect';
 import { ClaudeSignIn } from './ClaudeSignIn';
 import { accountName, accountStates, expiryLine, inOneYear, moved, restLine, roleName } from './common';
 import { EffortSelect, ModelChip } from './ModelChip';
+import { ProviderLogo } from './ProviderLogo';
 
 export interface CardActions {
   /** Run a change; the page reloads after it and shows its error or its line. */
@@ -98,7 +101,8 @@ export function CardPanel({
           <GripVertical />
         </span>
         <span className={`md-role${position === 0 ? ' md-role-main' : ''}`}>{role}</span>
-        <h3>{card.label}</h3>
+        <ProviderLogo id={card.id} size="sm" />
+        <h4>{card.label}</h4>
         <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
         <span className="spacer" />
         <button type="button" className="md-icon" aria-label={t('models.order.up', { name: card.label })} disabled={busy || position === 0} onClick={() => onMove(-1)}>
@@ -125,7 +129,7 @@ export function CardPanel({
         )}
       </div>
 
-      {plan && <p className="md-tos small">{t('models.claudeCode.tos')}</p>}
+      {plan && card.oauth && <p className="md-tos small">{t('models.chatgpt.warn')}</p>}
       {card.notice && card.notice_acked && (
         <p className="md-acked small">
           <ShieldCheck aria-hidden="true" />
@@ -159,13 +163,18 @@ export function CardPanel({
         </div>
       )}
 
-      {adding && plan && (
+      {adding && card.oauth && (
         <div className="md-signin-add">
-          <ClaudeSignIn card={card} run={run} askLabel onDone={() => setAdding(false)} />
+          <ChatGPTSignIn card={card} run={run} askLabel onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+        </div>
+      )}
+      {adding && plan && !card.oauth && (
+        <div className="md-signin-add">
+          <ClaudeConnect card={card} run={run} askLabel onDone={() => setAdding(false)} />
           <p className="md-sub">{t('models.signin.orPaste')}</p>
         </div>
       )}
-      {adding && (
+      {adding && !card.oauth && (
         <KeyForm
           card={card}
           onCancel={() => setAdding(false)}
@@ -313,9 +322,10 @@ interface RowProps extends CardActions {
 function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
-  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | null>(null);
+  const [mode, setMode] = useState<'key' | 'rename' | 'remove' | 'signin' | 'login' | null>(null);
   const [label, setLabel] = useState(account.label);
   const plan = card.kind === 'plan';
+  const claude = plan && !card.oauth;
   const name = accountName(account, t, plan);
   const expiry = expiryLine(account, t);
   const stateText =
@@ -340,6 +350,14 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
         {account.hint && account.label && <span className="md-hint">••••{account.hint}</span>}
         <span className="md-acc-state">{stateText}</span>
         {expiry && <span className={`md-exp md-exp-${expiry.level}`}>{expiry.text}</span>}
+        {account.session && (
+          <span className="md-session">
+            {t('models.login.who', {
+              email: account.label ? (account.email ?? '') : 'claude.ai',
+              plan: account.plan || t('models.login.noPlan'),
+            })}
+          </span>
+        )}
         <span className="spacer" />
         {card.multi && card.accounts.length > 1 && (
           <>
@@ -362,6 +380,12 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           <MoreHorizontal aria-hidden="true" />
         </button>
       </div>
+      {account.session && account.session_lost && (
+        <p className="warn-text small">{account.has_key ? t('models.login.lostToken') : t('models.login.lost')}</p>
+      )}
+      {account.session && !account.session_lost && !account.has_key && (
+        <p className="warn-text small">{t('models.login.noBackup')}</p>
+      )}
       {menu && (
         <div className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
           <button
@@ -377,14 +401,21 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           <button type="button" className="btn-soft" onClick={() => pickMode('rename')}>
             {t('models.account.rename')}
           </button>
-          {plan && (
-            <button type="button" className="btn-soft" onClick={() => pickMode('signin')}>
-              {t('models.signin.renew')}
+          {claude && (
+            <button type="button" className="btn-soft" onClick={() => pickMode('login')}>
+              {account.session ? t('models.login.change') : t('models.login.start')}
             </button>
           )}
-          <button type="button" className="btn-soft" onClick={() => pickMode('key')}>
-            {plan ? t('models.account.changeToken') : t('models.account.changeKey')}
-          </button>
+          {plan && (
+            <button type="button" className="btn-soft" onClick={() => pickMode('signin')}>
+              {card.oauth ? t('models.chatgpt.again') : account.has_key ? t('models.signin.renew') : t('models.login.getBackup')}
+            </button>
+          )}
+          {!card.oauth && (
+            <button type="button" className="btn-soft" onClick={() => pickMode('key')}>
+              {plan ? t('models.account.changeToken') : t('models.account.changeKey')}
+            </button>
+          )}
           <button type="button" className="btn-soft" onClick={() => pickMode('remove')}>
             {t('models.account.remove')}
           </button>
@@ -401,7 +432,24 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           </button>
         </form>
       )}
-      {mode === 'signin' && (
+      {mode === 'signin' && card.oauth && (
+        <ChatGPTSignIn card={card} run={run} account={account} onDone={() => setMode(null)} onCancel={() => setMode(null)} />
+      )}
+      {mode === 'login' && claude && (
+        <ClaudeSignIn
+          card={card}
+          run={run}
+          account={account}
+          step="login"
+          autoStart
+          onDone={() => setMode(null)}
+          onCancel={() => setMode(null)}
+          onSaved={(saved) => {
+            void run(async () => saved, t('models.login.changed', { email: saved.email ?? '' })).then(() => setMode(null));
+          }}
+        />
+      )}
+      {mode === 'signin' && !card.oauth && (
         <ClaudeSignIn card={card} run={run} account={account} autoStart onDone={() => setMode(null)} onCancel={() => setMode(null)} />
       )}
       {mode === 'key' && (

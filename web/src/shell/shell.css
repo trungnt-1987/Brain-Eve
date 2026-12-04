@@ -41,6 +41,7 @@
 }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 12px; }
 .side-brand { display: inline-flex; color: var(--ink); text-decoration: none; border-radius: var(--r-sm); }
+@media (pointer: coarse) { .side-brand { min-height: 44px; align-items: center; } }
 
 .eve-lockup { display: inline-flex; align-items: center; gap: 10px; }
 .eve-symbol { display: block; object-fit: contain; flex: none; }
@@ -53,6 +54,14 @@
   -webkit-mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
   mask: url('../assets/brand/eve-wordmark.png') left center / contain no-repeat;
 }
+/* "Eve" (mask, no text) and "Brain" sit on one baseline (owner 03/12): the mask has no text baseline,
+   so flexbox uses its bottom edge, which is the foot of "Eve" (the PNG has no descenders). The
+   negative bottom margin on "Brain" keeps its descent space out of the box, so "Eve" stays centred
+   on the symbol as before. */
+.eve-name { display: inline-flex; align-items: baseline; gap: 7px; flex: none; }
+/* "Brain" in the Electric Blue of the ECore symbol (brand kit V1.3), the same in every theme and
+   palette: it is part of the logo, not of the UI palette (owner 03/12). Large bold text, 3.2:1 on white. */
+.eve-name-brain { font-size: 1.42rem; font-weight: 700; line-height: 1; letter-spacing: -0.01em; color: #0a93f0; margin-bottom: -0.2em; }
 
 .side-nav { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -66,20 +75,24 @@
   padding: 6px 10px;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--ink);
+  /* Same size as the rows under it (.nav-grp-items .nav-link), bold, so the group reads as a
+     heading (owner 03/12); a bit under 1rem so "CÔNG VIỆC & HỌC TẬP" stays on one line. */
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
   text-transform: uppercase;
   text-align: left;
 }
 .nav-grp-btn:hover { background: var(--surface-2); color: var(--ink); }
-.nav-grp-btn svg { width: 16px; height: 16px; flex: none; }
+.nav-grp-btn svg { width: 18px; height: 18px; flex: none; }
 .nav-grp-chev { margin-left: auto; transition: transform 0.15s ease; }
 .nav-group:not(.closed) .nav-grp-chev { transform: rotate(90deg); }
 .nav-group.closed.has-active .nav-grp-btn { color: var(--brand-strong); }
 .nav-grp-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-left: 8px; }
 .nav-grp-items[hidden] { display: none; }
+.nav-grp-items .nav-link { font-size: 0.92rem; }
 .nav-link {
   position: relative;
   display: flex;
@@ -121,7 +134,7 @@
 /* ---- sidebar foot: install, system settings button, lock, collapse + version ---- */
 .side-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 
-/* Account button and its menu (M9.2 UI review G1/G4): the menu opens upwards over the sidebar. */
+/* "Cài đặt hệ thống": a link straight to Settings (M12, owner 03/12). */
 .am { position: relative; }
 .am-btn {
   display: flex;
@@ -135,15 +148,16 @@
   color: var(--ink);
   text-align: left;
 }
+.am-btn { text-decoration: none; }
 .am-btn:hover,
-.am-btn[aria-expanded='true'] { background: var(--surface-2); }
+.am-btn[aria-current='page'] { background: var(--surface-2); }
 .am-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .am-icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
 .am-btn { position: relative; }
 .am-btn .am-dot { margin-left: auto; }
-.am-btn:has(.am-dot) .am-chev { margin-left: 0; }
-/* Who is signed in, inside the menu under the language: information, not a choice. */
-.am-me { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; }
+/* Who is signed in, then the icon tools on the right (M12, owner 03/12). */
+.foot-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.am-me { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; min-height: 40px; padding: 0 4px 0 8px; }
 .am-avatar {
   display: inline-grid;
   place-items: center;
@@ -159,58 +173,40 @@
 .am-who { display: grid; min-width: 0; line-height: 1.2; }
 .am-name { font-weight: 600; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-who small { color: var(--muted); font-size: 0.74rem; }
-.am-chev { margin-left: auto; width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform 0.15s ease; }
-.am-btn[aria-expanded='true'] .am-chev { transform: rotate(180deg); }
-.am-panel {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 40;
-  display: grid;
-  gap: 2px;
-  width: max(100%, 248px);
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
-.am-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.9rem;
-  text-align: left;
-  text-decoration: none;
-}
-.am-item > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
-button.am-item:hover,
-a.am-item:hover,
-a.am-item[aria-current='page'] { background: var(--surface-2); }
-.am-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.am-kbd { margin-left: auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font: inherit; font-size: 0.72rem; white-space: nowrap; }
-.am-lang .lang { flex: 1; min-width: 0; }
-.am-lang select { width: 100%; }
-.am-sep { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .side-meta { display: flex; align-items: center; gap: 8px; }
 .side-ver { color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-commit { font-family: var(--f-mono); }
+/* Lock, language and light/dark in one row (M12). */
+.foot-tools { display: flex; align-items: center; gap: 2px; padding: 2px 0; flex: none; margin-left: auto; }
+.foot-tool { width: 40px; height: 40px; }
+.foot-lang span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; }
+.foot-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.foot-signout svg { width: 15px; height: 15px; flex: none; }
+.foot-signout:hover { color: var(--err); border-color: currentColor; }
+.foot-signout:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 @media (min-width: 721px) {
   .collapsed .eve-wordmark,
+  .collapsed .eve-name,
   .collapsed .nav-label,
   .collapsed .nav-soon,
   .collapsed .nav-grp-btn,
   /* On the rail the name stays for screen readers only. */
+  .collapsed .am-me .am-who,
   .collapsed .am-btn .am-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .collapsed .am-chev,
   .collapsed .side-ver { display: none; }
   .collapsed .am-btn { justify-content: center; padding-inline: 0; }
   .collapsed .am-btn .am-dot { position: absolute; top: 6px; right: 6px; margin: 0; }
@@ -219,7 +215,11 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .collapsed .nav-link { justify-content: center; }
   .collapsed .nav-grp-items .nav-link[aria-current='page']::before { left: -10px; }
   .collapsed .side-head { justify-content: center; padding-inline: 0; }
-  .collapsed .side-meta { justify-content: center; }
+  .collapsed .side-meta { justify-content: center; flex-direction: column; }
+  .collapsed .foot-row { flex-direction: column; }
+  .collapsed .am-me { flex: none; padding: 0; justify-content: center; }
+  .collapsed .foot-tools { flex-direction: column; padding: 0; margin-left: 0; }
+  .collapsed .foot-signout { margin-left: 0; padding: 6px; border-color: transparent; }
 }
 
 /* ---- account page ---- */
@@ -238,10 +238,26 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 .acct-name { display: grid; min-width: 0; line-height: 1.3; }
 .acct-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-name small { color: var(--muted); font-size: 0.8rem; }
-.acct-out { margin-left: auto; }
 .acct-card { margin-bottom: 0; }
-.acct-sec { display: grid; gap: 10px; max-width: 640px; }
-.acct-sec h2 { margin: 0; font-size: 1.05rem; }
+/* Đổi mật khẩu and Đăng xuất at the right end of the account card (M12). */
+.acct-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.acct-card-status { flex-basis: 100%; order: 3; text-align: right; }
+/* Every card of the section takes the same full width (M12: "ô dài ô ngắn"). */
+.acct-sec { display: grid; gap: 10px; }
+.acct-sec .acct-form { max-width: 360px; }
+.acct-lock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.acct-lock-label { color: var(--ink); }
+.acct-lock-switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 600; cursor: pointer; }
+@media (pointer: coarse) { .acct-lock-switch { min-height: 44px; } } /* touch target, WCAG 2.5.5 */
+.acct-lock-row.off .acct-lock-label { color: var(--muted); }
+.acct-warn { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: 0.88rem; }
+/* Password dialog over a blurred page (M12). */
+.pw-scrim { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.pw-dialog { width: min(460px, 100%); }
+.pw-body { display: grid; gap: 12px; padding: 12px 16px 16px; }
+.pw-body .acct-form { max-width: none; }
+/* Cards inside a Settings section are h3 under the section's h2 (D1, M12a). */
+.acct-sec h2, .acct-sec h3 { margin: 0; font-size: 1.05rem; }
 .acct-sec .muted { margin: 0; }
 .acct-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
 .acct-state svg { width: 18px; height: 18px; color: var(--brand); }
@@ -360,17 +376,39 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
 .bell:hover,
 .bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .bell-count {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   display: inline-grid;
   place-items: center;
-  border-radius: 999px;
-  background: var(--err);
-  color: #ffffff;
-  font-size: 0.72rem;
-  font-weight: 600;
+  border-radius: 9px;
+  background: var(--notice);
+  color: var(--notice-ink);
+  box-shadow: 0 0 8px var(--notice-glow);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+/* Unread notices (M12 D2-35, as in ma_nguon-mau): the bell lights up and a ring spreads out
+   from it now and then. Without unread notices, or with "Ẩn nội dung" on, it stays plain. */
+.bell { position: relative; }
+.bell.has-unread { border-color: var(--notice); background: var(--brand-soft); box-shadow: 0 0 10px var(--notice-glow); }
+.bell.has-unread::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--notice);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: bell-ring 2.2s ease-out infinite;
+}
+@keyframes bell-ring {
+  0% { opacity: 0.7; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.18, 1.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell.has-unread::after { animation: none; opacity: 0; }
 }
 .icon-btn {
   display: inline-grid;
@@ -441,11 +479,12 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .content { padding: 16px; }
   .bell { padding: 0 10px; }
   .bell-text { display: none; }
+  /* The count floats on the top right corner of the bell, as in ma_nguon-mau. */
+  .bell-count { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .side { transition: none; }
-  .am-chev { transition: none; }
 }
 
 /* A screen that failed to draw (ScreenBoundary) */
@@ -510,11 +549,12 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
     padding: 0 5px;
     display: inline-grid;
     place-items: center;
-    border-radius: 999px;
-    background: var(--err);
-    color: #ffffff;
-    font-size: 0.66rem;
-    font-weight: 600;
+    border-radius: 9px;
+    background: var(--notice);
+    color: var(--notice-ink);
+    box-shadow: 0 0 8px var(--notice-glow);
+    font-size: 10px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
   /* Room under the content, toasts and cards for the bar. */
@@ -529,3 +569,85 @@ a.am-item[aria-current='page'] { background: var(--surface-2); }
   .bell { min-width: 44px; justify-content: center; }
   .nav-link { min-height: 44px; }
 }
+
+/* ---- brain picker panel as in ma_nguon-mau (M12) ---- */
+.brain-btn-count { flex: none; color: var(--muted); font-size: 0.8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.brain-pop.bp { width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 80px)); overflow-y: auto; gap: 6px; padding: 12px; }
+.bp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; }
+.bp-head h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+.bp-head-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; font-size: 0.85rem; }
+.bp-head-btn svg { width: 15px; height: 15px; }
+.bp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bp-item { border-radius: var(--r); }
+.bp-item.current { background: var(--brand-soft); }
+.bp-item:not(.current):hover, .bp-item:not(.current):focus-within { background: var(--surface-2); }
+.bp-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.bp-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bp-open:disabled { cursor: default; }
+.bp-open:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.bp-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; color: #fff; font-weight: 700; font-size: 0.95rem; }
+.bp-item:not(.current) .bp-tile { background: var(--surface-2) !important; color: var(--muted); border: 1px solid var(--line); }
+.bp-name { display: grid; min-width: 0; line-height: 1.3; }
+.bp-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-name small { color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Row buttons show on the open Brain, and on a row being pointed at or in focus (as in the sample);
+   always on touch screens. Hidden ones are not in the Tab order. */
+.bp-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; visibility: hidden; }
+.bp-item.current .bp-acts, .bp-item:hover .bp-acts, .bp-item:focus-within .bp-acts, .bp-item.editing .bp-acts, .bp-acts.bp-move { visibility: visible; }
+@media (hover: none) { .bp-acts { visibility: visible; } }
+.bp-act { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.bp-act svg { width: 17px; height: 17px; }
+.bp-act:hover:not(:disabled), .bp-act[aria-expanded='true'] { background: var(--surface); color: var(--ink); }
+.bp-act:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.bp-act:disabled { opacity: 0.4; cursor: not-allowed; }
+.bp-star.on { color: var(--warn); cursor: default; }
+.bp-star.on svg { fill: currentColor; }
+.bp-del:hover:not(:disabled) { color: var(--err); }
+.bp-form { display: grid; gap: 8px; padding: 4px 10px 12px; }
+.bp-form label { display: grid; gap: 4px; font-size: 0.85rem; }
+.bp-form input:not([type='radio']):not([type='checkbox']) { width: 100%; }
+.bp-status { margin: 0; padding: 0 6px; font-size: 0.85rem; }
+.bp-foot { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* D2-12 (owner 03/12): four equal buttons, two per row; height 42px -> 38px (about 10% less). */
+.bp-foot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
+.bp-foot-btn { display: flex; align-items: center; justify-content: flex-start; gap: 7px; width: 100%; min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.84rem; line-height: 1.2; text-align: left; text-decoration: none; cursor: pointer; }
+.bp-foot-btn svg { flex: none; width: 16px; height: 16px; color: var(--muted); transition: color 0.12s; }
+.bp-foot-btn:hover:not(:disabled), .bp-foot-btn[aria-expanded='true'] { background: var(--surface-2); border-color: var(--brand); }
+.bp-foot-btn:hover:not(:disabled) svg, .bp-foot-btn[aria-expanded='true'] svg, .bp-foot-btn:focus-visible svg { color: var(--brand); }
+.bp-foot-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.bp-foot-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* D2-13 (owner 03/12): the reorder arrows are dark green while they can be used. */
+.bp-move .bp-act:not(:disabled) { color: var(--ok); }
+.bp-move .bp-act:hover:not(:disabled) { color: var(--ok); background: var(--surface); }
+@media (max-width: 720px) {
+  .brain-pop.bp { position: fixed; left: 12px; right: 12px; top: 56px; width: auto; }
+}
+
+/* Icons take the palette colour on hover and while their item is the open one (M12, owner 03/12).
+   Only the icon changes; labels keep their colour. Hover rules sit behind (hover: hover) so a tap
+   on a phone does not leave an icon coloured. */
+.nav-link[aria-current='page'] svg,
+.am-btn[aria-current='page'] .am-icon,
+.side-foot .icon-btn[aria-pressed='true'],
+.bb-item[aria-expanded='true'] svg { color: var(--brand); }
+@media (hover: hover) {
+  .nav-link:hover svg,
+  .nav-grp-btn:hover svg,
+  .am-btn:hover .am-icon,
+  .side-foot .icon-btn:hover,
+  .topbar .icon-btn:hover,
+  .bb-item:hover svg { color: var(--brand); }
+}
+/* Picture and name open the profile menu (M12 D2-31). */
+.acct-who { position: relative; min-width: 0; }
+.acct-who-btn { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 4px 8px 4px 4px; border: 1px solid transparent; border-radius: var(--r-md, 12px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.acct-who-btn:hover { border-color: var(--line); background: var(--surface-2, var(--brand-soft)); }
+.acct-who-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.acct-avatar.has-img, .am-avatar.has-img { overflow: hidden; background: none; padding: 0; }
+.acct-avatar img, .am-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+.acct-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: grid; min-width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--surface); box-shadow: var(--shadow, 0 8px 24px rgb(0 0 0 / 0.16)); }
+.acct-menu [role="menuitem"] { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.acct-menu [role="menuitem"]:hover, .acct-menu [role="menuitem"]:focus-visible { background: var(--brand-soft); outline: none; }
+.acct-menu svg { width: 16px; height: 16px; }
+.prof-pic { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.prof-avatar { width: 64px; height: 64px; font-size: 1.5rem; }

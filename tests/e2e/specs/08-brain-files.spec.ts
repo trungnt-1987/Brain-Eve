@@ -20,11 +20,11 @@ test('brain files: export, import, trash and restore, open a folder', async ({ p
   await goToSettings(page, 'Brains');
 
   // Export "Knowledge only" of the default Brain and download it.
-  const main = page.locator('.brains-row', { hasText: 'Brain chính' }).first();
+  const main = page.locator('.brains-row', { hasText: 'Bộ não chính' }).first();
   await main.getByRole('button', { name: 'Export' }).click();
   await expect(main.getByLabel(/Knowledge only/)).toBeChecked();
   await main.getByRole('button', { name: 'Make file' }).click();
-  const link = main.getByRole('link', { name: /^Download brain-chinh-tri-thuc-\d{8}-\d{4}\.zip/ });
+  const link = main.getByRole('link', { name: /^Download bo-nao-chinh-tri-thuc-\d{8}-\d{4}\.zip/ });
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
   const file = info.outputPath(download.suggestedFilename());
   await download.saveAs(file);

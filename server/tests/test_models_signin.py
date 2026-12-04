@@ -152,6 +152,9 @@ def test_connect_claude_adds_an_account_for_one_year(
         "account": None,
         "available": True,
         "run": run,
+        "user_code": "",
+        "reason": "",
+        "way": "",
     }
     assert len(run) >= 16
     look = api.get("/api/models/claude_code/signin", params={"run": run}).json()

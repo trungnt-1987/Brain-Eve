@@ -34,6 +34,10 @@ export function modelsError(err: unknown, t: TFunction): string {
     const said = typeof err.details.said === 'string' && err.details.said ? ` (${err.details.said})` : '';
     return t(`models.signin.failed.${reason}`, { defaultValue: t('models.signin.failed.ended') }) + said;
   }
+  if (err.code === 'chatgpt_signin_failed') {
+    const reason = typeof err.details.reason === 'string' ? err.details.reason : 'ended';
+    return t(`models.chatgpt.failed.${reason}`, { defaultValue: t('models.chatgpt.failed.ended') });
+  }
   return t('models.error.failed');
 }
 
@@ -54,7 +58,7 @@ export function accountStates(card: ModelsCard, now = Date.now()): Record<string
   let used = false;
   for (const account of card.accounts) {
     if (!account.enabled) out[account.id] = 'off';
-    else if (!account.has_key && !card.key_optional) out[account.id] = 'noKey';
+    else if (!account.has_key && !account.session && !card.key_optional) out[account.id] = 'noKey';
     else if (resting(account, now)) out[account.id] = 'resting';
     else {
       out[account.id] = used ? 'ready' : 'using';
@@ -98,6 +102,7 @@ export function inOneYear(now = new Date()): string {
 /** Name of an account for its buttons: its label, or "Key ••••1234". */
 export function accountName(account: ModelsAccount, t: TFunction, plan: boolean): string {
   if (account.label) return account.label;
+  if (account.session && account.email) return account.email;
   const base = plan ? t('models.account.tokenLabel') : t('models.account.keyLabel');
   return account.hint ? `${base} ••••${account.hint}` : base;
 }

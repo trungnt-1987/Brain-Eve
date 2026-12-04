@@ -37,10 +37,10 @@ function releaseDate(date: string | null): string {
   return date ? formatDate(`${date}T12:00:00Z`) : '';
 }
 
-function Changes({ release, headingLevel }: { release: Release; headingLevel: 3 | 4 }) {
+function Changes({ release, headingLevel }: { release: Release; headingLevel: 4 | 5 }) {
   const { t } = useTranslation();
   const sections = release.sections.filter((s) => s.kind !== 'notes' && s.items.length > 0);
-  const Heading = headingLevel === 3 ? 'h3' : 'h4';
+  const Heading = headingLevel === 4 ? 'h4' : 'h5';
   if (sections.length === 0) return <p className="muted">{t('update.news.empty')}</p>;
   const ordered = [...sections].sort(
     (a, b) => SHOWN_KINDS.indexOf(a.kind as (typeof SHOWN_KINDS)[number]) - SHOWN_KINDS.indexOf(b.kind as (typeof SHOWN_KINDS)[number]),
@@ -287,7 +287,7 @@ export function UpdatePage() {
         <section className="panel upd-callout" aria-labelledby={`${id}-m`}>
           <Info aria-hidden="true" />
           <div>
-            <h2 id={`${id}-m`}>{t('update.missing.title')}</h2>
+            <h3 id={`${id}-m`}>{t('update.missing.title')}</h3>
             <p>{t('update.missing.body')}</p>
             <p className="muted">{t('update.missing.guide')}</p>
           </div>
@@ -309,9 +309,12 @@ export function UpdatePage() {
         />
       )}
 
+      {/* "Bản đang chạy" and "Kiểm tra bản mới" side by side (owner, M12 02/12); one column on
+          a narrow screen. */}
+      <div className="upd-pair">
       <section className="panel upd-running" aria-labelledby={`${id}-r`}>
         <div className="upd-head">
-          <h2 id={`${id}-r`}>{t('update.running.title')}</h2>
+          <h3 id={`${id}-r`}>{t('update.running.title')}</h3>
           {info.installed && !info.problem && (
             <span className={`upd-state${info.available ? ' new' : ''}`}>
               {info.available ? <CloudDownload aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
@@ -342,59 +345,9 @@ export function UpdatePage() {
         </dl>
       </section>
 
-      {latest && (
-        <section className="panel upd-news" aria-labelledby={`${id}-n`}>
-          <div className="upd-head">
-            <h2 id={`${id}-n`}>{t('update.news.title', { version: latest.version })}</h2>
-            {latest.date && <span className="muted">{t('update.news.released', { date: releaseDate(latest.date) })}</span>}
-          </div>
-          {newer.length > 1 && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
-
-          <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
-            <h3 id={`${id}-b`}>{t('update.news.before')}</h3>
-            <ul>
-              {migrations !== null && (
-                <li>
-                  <Info aria-hidden="true" />
-                  <span>
-                    {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
-                  </span>
-                </li>
-              )}
-              <li>
-                <Info aria-hidden="true" />
-                <span>{t('update.news.downtime')}</span>
-              </li>
-              {info.more_newer && (
-                <li>
-                  <TriangleAlert aria-hidden="true" />
-                  <span>{t('update.news.cut', { count: newer.length })}</span>
-                </li>
-              )}
-              <Notes releases={newer} />
-            </ul>
-          </div>
-
-          <h3 className="upd-sub">{t('update.news.changes')}</h3>
-          <Changes release={latest} headingLevel={4} />
-          {newer.slice(1).map((release) => (
-            <details key={release.tag} className="upd-release">
-              <summary>
-                v{release.version}
-                {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
-              </summary>
-              <Changes release={release} headingLevel={4} />
-            </details>
-          ))}
-
-          <UpdateNow latest={latest} running={running.version} apply={info.apply} following={following} onAsked={followRun} />
-        </section>
-      )}
-
-      {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
       <section className="panel upd-check" aria-labelledby={`${id}-c`}>
-        <h2 id={`${id}-c`}>{t('update.check.title')}</h2>
+        <h3 id={`${id}-c`}>{t('update.check.title')}</h3>
         <p className="muted">{t('update.check.lead')}</p>
         <dl className="upd-facts">
           <div>
@@ -438,14 +391,66 @@ export function UpdatePage() {
           </p>
         </div>
       </section>
+      </div>
+
+      {latest && (
+        <section className="panel upd-news" aria-labelledby={`${id}-n`}>
+          <div className="upd-head">
+            <h3 id={`${id}-n`}>{t('update.news.title', { version: latest.version })}</h3>
+            {latest.date && <span className="muted">{t('update.news.released', { date: releaseDate(latest.date) })}</span>}
+          </div>
+          {newer.length > 1 && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
+
+          <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
+            <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
+            <ul>
+              {migrations !== null && (
+                <li>
+                  <Info aria-hidden="true" />
+                  <span>
+                    {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
+                  </span>
+                </li>
+              )}
+              <li>
+                <Info aria-hidden="true" />
+                <span>{t('update.news.downtime')}</span>
+              </li>
+              {info.more_newer && (
+                <li>
+                  <TriangleAlert aria-hidden="true" />
+                  <span>{t('update.news.cut', { count: newer.length })}</span>
+                </li>
+              )}
+              <Notes releases={newer} />
+            </ul>
+          </div>
+
+          <h4 className="upd-sub">{t('update.news.changes')}</h4>
+          <Changes release={latest} headingLevel={5} />
+          {newer.slice(1).map((release) => (
+            <details key={release.tag} className="upd-release">
+              <summary>
+                v{release.version}
+                {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
+              </summary>
+              <Changes release={release} headingLevel={5} />
+            </details>
+          ))}
+
+          <UpdateNow latest={latest} running={running.version} apply={info.apply} following={following} onAsked={followRun} />
+        </section>
+      )}
+
+      {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
       {info.apply.installed && <UpdateHistory history={info.apply.history} />}
 
       <section className="panel upd-earlier" aria-labelledby={`${id}-e`}>
-        <h2 id={`${id}-e`}>
+        <h3 id={`${id}-e`}>
           <History aria-hidden="true" />
           {t('update.earlier.title')}
-        </h2>
+        </h3>
         <p className="muted">{t('update.earlier.lead')}</p>
         {earlier.length === 0 ? (
           <p className="muted">{t('update.earlier.none')}</p>
@@ -457,7 +462,7 @@ export function UpdatePage() {
                 {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
                 {release.tag === running.tag && <span className="upd-current">{t('update.earlier.current')}</span>}
               </summary>
-              <Changes release={release} headingLevel={3} />
+              <Changes release={release} headingLevel={4} />
             </details>
           ))
         )}

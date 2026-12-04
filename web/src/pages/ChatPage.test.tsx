@@ -69,7 +69,7 @@ beforeEach(async () => {
     ...CHAT_DEFAULTS,
     'GET /api/chat/conversations': () => jsonResponse(200, [CONV]),
     'GET /api/chat/conversations/c1/messages': () =>
-      jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào anh')]),
+      jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào bạn')]),
   });
   vi.stubGlobal('fetch', fetchApi.fn);
   vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -105,7 +105,7 @@ describe('ChatPage', () => {
     const user = userEvent.setup();
     expect(await screen.findByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Xin chào{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Xin chào{Enter}');
     // Nothing picked: no card goes out, so the chat follows the order of the Models page and
     // the card runs its own Effort (EVE-100).
     expect(ws.sent[1]).toEqual({
@@ -125,9 +125,9 @@ describe('ChatPage', () => {
         model: null,
       });
       ws.emit({ type: 'delta', text: 'Chào ' });
-      ws.emit({ type: 'delta', text: 'anh' });
+      ws.emit({ type: 'delta', text: 'bạn' });
     });
-    expect(screen.getByText('Chào anh')).toBeInTheDocument();
+    expect(screen.getByText('Chào bạn')).toBeInTheDocument();
 
     act(() =>
       ws.emit({
@@ -148,7 +148,7 @@ describe('ChatPage', () => {
   it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
     await user.click(screen.getByRole('button', { name: 'Dừng' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'cancel' });
     act(() => ws.emit({ type: 'error', code: 'provider_unavailable', message: 'x' }));
@@ -159,7 +159,7 @@ describe('ChatPage', () => {
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
 
     fetchApi.queue(
       'GET /api/chat/search',
@@ -205,8 +205,8 @@ describe('ChatPage', () => {
   it('asks before a full tool runs and shows tool results', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Quyền công cụ'), 'full');
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Dọn thư mục{Enter}');
+    await user.selectOptions(await screen.findByLabelText('Quyền công cụ'), 'full');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Dọn thư mục{Enter}');
     expect(ws.sent[1]).toMatchObject({ type: 'send', tool_mode: 'full' });
     act(() => {
       ws.emit({
@@ -233,7 +233,7 @@ describe('ChatPage', () => {
       });
     });
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Cho phép Eve One chạy "m__fs__delete"?');
+    expect(dialog).toHaveTextContent('Cho phép Eve chạy "m__fs__delete"?');
     expect(dialog).toHaveTextContent('/tmp/x');
     await user.click(within(dialog).getByRole('button', { name: 'Cho phép 15 phút' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q1', approve: true, minutes: 15 });
@@ -266,7 +266,7 @@ describe('ChatPage', () => {
     const ws = await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Sửa' }));
     const box = screen.getByLabelText('Sửa câu hỏi');
@@ -284,7 +284,7 @@ describe('ChatPage', () => {
       tool_mode: 'safe',
       replace_from: 1,
     });
-    expect(screen.queryByText('Chào anh')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
   });
 
@@ -389,7 +389,7 @@ describe('ChatPage', () => {
     await user.click(row);
     expect(screen.getByText('Đang xem cuộc trò chuyện đã lưu trữ')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Kế hoạch backup/ }));
-    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
     const head = screen.getByText('Đã lưu trữ', { selector: '.cx-arch-chip span' }).parentElement as HTMLElement;
     expect(within(head).getByRole('button', { name: 'Đưa trở lại danh sách' })).toBeInTheDocument();
 
@@ -431,7 +431,7 @@ describe('ChatPage', () => {
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
     fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, unread: true }));
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [{ ...CONV, unread: true }]));
     await user.click(screen.getByRole('button', { name: 'Thêm thao tác cho "Kế hoạch backup"' }));
@@ -458,8 +458,8 @@ describe('ChatPage', () => {
     expect(read).toBeDefined();
     const text = await saved[0]?.text();
     expect(text).toMatch(/^# Kế hoạch backup\n/);
-    expect(text).toContain('## Anh · ');
-    expect(text).toContain('Chào anh');
+    expect(text).toContain('## Bạn · ');
+    expect(text).toContain('Chào bạn');
     click.mockRestore();
   });
 
@@ -500,7 +500,7 @@ describe('ChatPage', () => {
   it('fills the panel from the live context event', async () => {
     const ws = await connected();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
     act(() =>
       ws.emit({
         type: 'context',
@@ -528,18 +528,63 @@ describe('ChatPage', () => {
     act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
     const side = screen.getByRole('complementary', { name: 'Thông tin cuộc trò chuyện' });
-    expect(within(side).getByRole('heading', { name: 'Ghi chú anh gắn' })).toBeInTheDocument();
+    expect(within(side).getByRole('heading', { name: 'Ghi chú đã gắn' })).toBeInTheDocument();
     expect(within(side).getByRole('link', { name: 'VLAN kế toán' })).toHaveAttribute(
       'href',
       '/brain?note=notes%2Fmang%2Fvlan.md',
     );
     // The box stays empty for the owner to type the question.
-    const box = screen.getByLabelText(/Nhập tin nhắn/);
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
     expect(box).toHaveValue('');
     const user = userEvent.setup();
-    await user.type(box, 'Tóm tắt giúp anh{Enter}');
-    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp anh', note: 'notes/mang/vlan.md' });
+    await user.type(box, 'Tóm tắt giúp bạn{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp bạn', note: 'notes/mang/vlan.md' });
     expect(screen.queryByText('Hỏi về ghi chú: VLAN kế toán')).not.toBeInTheDocument();
+  });
+
+  it('the "+" menu lists what can be added, greys what is not built, and attaches a note from the Brain (M12)', async () => {
+    fetchApi.queue(
+      'GET /api/brain/notes',
+      jsonResponse(200, [
+        { path: 'notes/mang/vlan.md', title: 'VLAN kế toán', folder: 'notes', tags: [] },
+        { path: 'notes/may-chu/ad.md', title: 'Active Directory', folder: 'notes', tags: [] },
+      ]),
+    );
+    render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    const ws = FakeWebSocket.last();
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    const user = userEvent.setup();
+    const plus = screen.getByRole('button', { name: 'Thêm vào tin nhắn' });
+    await user.click(plus);
+    const menu = screen.getByRole('menu', { name: 'Thêm vào tin nhắn' });
+    const rows = within(menu).getAllByRole('menuitem');
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toHaveFocus();
+    // Only the note picker and "Kết nối" work today; the rest say "Sắp có".
+    expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
+      'Chọn ghi chú trong bộ não',
+      'Kết nối',
+    ]);
+    await user.keyboard('{End}');
+    expect(rows[9]).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(plus).toHaveFocus();
+
+    await user.click(plus);
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Chọn ghi chú trong bộ não/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Chọn ghi chú trong bộ não' }));
+    await user.type(dialog.getByRole('searchbox', { name: 'Tìm theo tên hoặc nội dung ghi chú' }), 'vlan');
+    expect(dialog.queryByText('Active Directory')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: /VLAN kế toán/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveFocus();
   });
 
   it('drops the attached note when the owner removes it', async () => {
@@ -557,7 +602,7 @@ describe('ChatPage', () => {
     act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Bỏ ghi chú khỏi câu hỏi' }));
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Chào{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('note');
   });
 
@@ -585,7 +630,7 @@ describe('ChatPage', () => {
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    await screen.findByText('Chào anh');
+    await screen.findByText('Chào bạn');
     await user.click(screen.getByRole('button', { name: 'Lưu thành ghi chú' }));
 
     const status = (await screen.findByText(/Đã lưu vào/)).closest('p') as HTMLElement;
@@ -595,7 +640,7 @@ describe('ChatPage', () => {
     expect(put).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(put.mock.calls[0]?.[1]?.body));
     expect(body).toMatchObject({
-      body: 'Chào anh\n',
+      body: 'Chào bạn\n',
       frontmatter: { title: 'Kế hoạch backup', source: 'chat', conversation: 'c1' },
       base_hash: null,
     });
@@ -603,19 +648,19 @@ describe('ChatPage', () => {
   });
 
   it('makes a task from a message with a link back to the chat (round 10, G2)', async () => {
-    fetchApi.queue('POST /api/kanban/cards', jsonResponse(201, { id: 'k9', title: 'Chào anh' }));
+    fetchApi.queue('POST /api/kanban/cards', jsonResponse(201, { id: 'k9', title: 'Chào bạn' }));
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    await screen.findByText('Chào anh');
+    await screen.findByText('Chào bạn');
     const buttons = screen.getAllByRole('button', { name: 'Tạo việc' });
     expect(buttons).toHaveLength(2); // the question and the answer
     await user.click(buttons[1] as HTMLElement);
     expect(await screen.findByRole('link', { name: 'Mở thẻ' })).toHaveAttribute('href', '/tasks?card=k9');
     const call = fetchApi.fn.mock.calls.find((c) => c[1]?.method === 'POST' && String(c[0]).endsWith('/api/kanban/cards'));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
-      title: 'Chào anh',
-      description: 'Chào anh',
+      title: 'Chào bạn',
+      description: 'Chào bạn',
       source: 'chat',
       links: [{ kind: 'chat', target: 'c1' }],
     });
@@ -638,7 +683,7 @@ describe('ChatPage', () => {
     fetchApi.queue(`GET /api/chat/conversations/${id}`, jsonResponse(200, { ...CONV, id, title: 'Từ Tự học' }));
     fetchApi.queue(
       `GET /api/chat/conversations/${id}/messages`,
-      jsonResponse(200, [message(3, 'user', 'Anh dùng Winbox'), message(4, 'assistant', 'Em ghi nhận')]),
+      jsonResponse(200, [message(3, 'user', 'Bạn dùng Winbox'), message(4, 'assistant', 'Em ghi nhận')]),
     );
     const scrolled: Element[] = [];
     const original = Element.prototype.scrollIntoView;
@@ -651,7 +696,7 @@ describe('ChatPage', () => {
           <ChatPage />
         </MemoryRouter>,
       );
-      await screen.findByText('Anh dùng Winbox');
+      await screen.findByText('Bạn dùng Winbox');
       const target = document.getElementById('msg-3');
       await waitFor(() => expect(scrolled).toContain(target));
       expect(target).toHaveClass('cx-msg-focus');
@@ -674,9 +719,9 @@ describe('ChatPage', () => {
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    await screen.findByText('Chào anh');
+    await screen.findByText('Chào bạn');
     await user.keyboard('{Alt>}n{/Alt}');
-    await waitFor(() => expect(screen.queryByText('Chào anh')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument());
   });
 
   it('builds the socket URL from the page scheme', () => {
@@ -706,7 +751,7 @@ describe('ChatPage', () => {
     await user.click(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' }));
     fireEvent.change(screen.getByRole('slider', { name: 'Mức suy nghĩ' }), { target: { value: '4' } });
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Extra' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Hỏi nhanh{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi nhanh{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({
       type: 'send',
       provider: 'anthropic',
@@ -722,7 +767,7 @@ describe('ChatPage', () => {
     expect(screen.getByRole('button', { name: /^Model: Opus 5.5, ghim/ })).toBeInTheDocument();
     // Opening another chat drops the level picked for the last one.
     expect(screen.getByRole('button', { name: 'Mức suy nghĩ: Mặc định' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tiếp{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp{Enter}');
     expect(ws.sent.at(-1)).not.toHaveProperty('model');
   });
   it('hides the tools section when the server turned tool calls in chat off', async () => {
@@ -783,7 +828,7 @@ describe('ChatPage', () => {
     expect(screen.getByText(/Cuộc trò chuyện mới sẽ thuộc dự án WebSite-OutOffice/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mở trang dự án WebSite-OutOffice/ })).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Lên sitemap{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Lên sitemap{Enter}');
     // the project's own tool setting applies on the server, so no tool_mode is sent
     expect(ws.sent[1]).toEqual({
       type: 'send',
@@ -800,12 +845,12 @@ describe('ChatPage', () => {
     const ws = await connected();
     const user = userEvent.setup();
     expect(await screen.findByRole('button', { name: /^Model: .*qwen.*ghim/i })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Tóm tắt tài liệu{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tóm tắt tài liệu{Enter}');
     expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Tóm tắt tài liệu', project_id: local.id });
 
     act(() => ws.emit({ type: 'error', code: 'cancelled', message: 'x' }));
     fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Câu khác{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Câu khác{Enter}');
     expect(ws.sent.at(-1)).toEqual({ type: 'send', text: 'Câu khác', project_id: local.id });
     expect(ws.sent.at(-1)).not.toHaveProperty('provider');
 
@@ -814,7 +859,7 @@ describe('ChatPage', () => {
     fireEvent.keyDown(document, { code: 'KeyN', key: 'n', altKey: true });
     await user.click(screen.getByRole('button', { name: /^Model: / }));
     await user.click(screen.getByRole('button', { name: /Theo thứ tự Models/ }));
-    await user.type(screen.getByLabelText(/Nhập tin nhắn/), 'Theo thứ tự{Enter}');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Theo thứ tự{Enter}');
     expect(ws.sent.at(-1)).toMatchObject({ type: 'send', project_id: local.id, provider: '' });
   });
 
@@ -986,7 +1031,7 @@ describe('ChatPage: a local Model that does not answer (table (a) B2)', () => {
       'GET /api/models': () => models(false),
       'GET /api/chat/conversations': () => jsonResponse(200, [left]),
       'GET /api/chat/conversations/c1/messages': () =>
-        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào anh')]),
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào bạn')]),
     });
     fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, provider: 'ollama', left_local: null }));
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [left]));
@@ -1010,13 +1055,13 @@ describe('ChatPage: a local Model that does not answer (table (a) B2)', () => {
       'GET /api/models': () => models(down),
       'GET /api/chat/conversations': () => jsonResponse(200, [left]),
       'GET /api/chat/conversations/c1/messages': () =>
-        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào anh')]),
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào bạn')]),
     });
     vi.stubGlobal('fetch', fetchApi.fn);
     await connected();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
-    expect(await screen.findByText('Chào anh')).toBeInTheDocument();
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
     expect(screen.queryByText('Ollama đã kết nối lại.')).not.toBeInTheDocument();
 
     // Back on the server: a new chat opened and the cards looked at again.

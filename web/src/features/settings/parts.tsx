@@ -65,21 +65,24 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  disabled = false,
 }: {
   name: string;
   labelId: string;
   value: T;
   options: { value: T; label: string; icon?: ReactNode }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   return (
-    <div className="seg" role="radiogroup" aria-labelledby={labelId}>
+    <div className={disabled ? 'seg off' : 'seg'} role="radiogroup" aria-labelledby={labelId} aria-disabled={disabled || undefined}>
       {options.map((o) => (
         <label key={o.value} className={o.value === value ? 'seg-item on' : 'seg-item'}>
           <input
             type="radio"
             name={name}
             value={o.value}
+            disabled={disabled}
             checked={o.value === value}
             onChange={() => onChange(o.value)}
           />

@@ -2,13 +2,15 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """The cards of the Models page (EVE-100): which providers Eve can use and how each connects.
 
-Ten cards, in the order the page shows them. A card is one provider; it holds one or more
-accounts (API keys, or Claude plan tokens) or, for Ollama and the two gateways, an address.
+Eleven cards, in the order the page shows them. A card is one provider; it holds one or more
+accounts (API keys, Claude plan tokens or ChatGPT sign-ins) or, for Ollama and the two
+gateways, an address.
 
 Secret names: the first account of a card keeps the name it had before EVE-100
 (``models.<card>.api_key``, and ``models.claude_code.oauth_token``), so ``eve secret set`` still
 works as a rescue; any further account is ``models.<card>.key.<id>`` (Claude Code:
-``models.claude_code.token.<id>``). All of them live in the core store (ADR 0012).
+``models.claude_code.token.<id>``; ChatGPT: ``models.chatgpt.oauth_token`` and
+``models.chatgpt.token.<id>``). All of them live in the core store (ADR 0012).
 """
 
 from __future__ import annotations
@@ -48,20 +50,28 @@ class CardSpec:
     notice: str | None = None
     #: Can list its models live (Claude Code cannot: it has a built-in list).
     live_list: bool = True
+    #: Signs in with the owner's account in a browser (ChatGPT, M12 D2-11): the stored value
+    #: is a set of OAuth tokens Eve refreshes itself, never a key typed or pasted.
+    oauth: bool = False
+
+    @property
+    def plan(self) -> bool:
+        """A subscription card (its quota belongs to the account)."""
+        return self.kind == PLAN
 
     @property
     def secret_main(self) -> str:
         """Secret name of the first account."""
-        if self.id == "claude_code":
-            return "models.claude_code.oauth_token"
+        if self.kind == PLAN:
+            return f"models.{self.id}.oauth_token"
         return f"models.{self.id}.api_key"
 
     def secret_for(self, account: str) -> str:
         """Secret name of an account of this card."""
         if account == MAIN_ACCOUNT:
             return self.secret_main
-        if self.id == "claude_code":
-            return f"models.claude_code.token.{account}"
+        if self.kind == PLAN:
+            return f"models.{self.id}.token.{account}"
         return f"models.{self.id}.key.{account}"
 
     @property
@@ -77,6 +87,18 @@ _DEEPSEEK_NOTICE = (
 
 CARDS: tuple[CardSpec, ...] = (
     CardSpec("claude_code", "Claude Code", PLAN, 1_000_000, supports_tools=False, live_list=False),
+    # Signed in with a ChatGPT account through Codex's sign-in (M12 D2-11; not official).
+    CardSpec(
+        "chatgpt",
+        "ChatGPT",
+        PLAN,
+        272_000,
+        default_model="gpt-5.5",
+        # Shown only when OpenAI's live list cannot be read (D2-39: the list is live now).
+        models=("gpt-5.4", "gpt-5.5-codex", "gpt-5.5"),
+        supports_tools=False,
+        oauth=True,
+    ),
     CardSpec("anthropic", "Anthropic API", API, 1_000_000),
     CardSpec("openai", "OpenAI", API, 128_000),
     CardSpec("openrouter", "OpenRouter", API, 128_000),

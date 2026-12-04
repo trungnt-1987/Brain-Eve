@@ -18,12 +18,14 @@ Rest marks live in memory: a restart clears them, which at worst costs one faile
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from eve.core.log import redact_text
 from eve.providers.base import ProviderError
 
 REST_LIMIT_S = 5 * 60
@@ -96,6 +98,55 @@ def retry_after_from(text: str) -> float | None:
         if found:
             return max(1.0, _seconds(found.group(1), found.group(2)))
     return None
+
+
+#: The longest provider reason kept for the owner to read under a failed answer.
+REASON_MAX = 240
+_SPACES = re.compile(r"\s+")
+_CONTROL = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2066-\u2069\ue000-\uf8ff]"
+)
+
+
+def reason_from_body(body: str | None) -> str:
+    """The provider's own words for an error, short and safe to show the owner (M12).
+
+    Read from the usual JSON shapes (``error.message``, ``error`` as text, ``detail``,
+    ``message``); a plain-text body is used as it is, an HTML page (a proxy or a block page)
+    gives nothing. Secrets are masked, control and bidi characters dropped, the length capped.
+    """
+    text = (body or "").strip()
+    if not text:
+        return ""
+    found = ""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        value = None
+        if not text.startswith("<"):
+            found = text
+    if isinstance(value, dict):
+        found = _reason_in(value)
+    elif isinstance(value, str):
+        found = value
+    found = _CONTROL.sub("", _SPACES.sub(" ", found)).strip()
+    found = redact_text(found)
+    if len(found) > REASON_MAX:
+        found = found[: REASON_MAX - 1].rstrip() + "…"
+    return found
+
+
+def _reason_in(value: dict[str, object]) -> str:
+    for key in ("error", "detail", "message", "error_description"):
+        item = value.get(key)
+        if isinstance(item, str) and item.strip():
+            return item
+        if isinstance(item, dict):
+            for inner in ("message", "detail", "code", "type"):
+                got = item.get(inner)
+                if isinstance(got, str) and got.strip():
+                    return got
+    return ""
 
 
 def kind_from_status(status: int) -> str:

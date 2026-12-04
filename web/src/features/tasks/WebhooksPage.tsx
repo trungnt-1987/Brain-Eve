@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { Plus, Webhook as WebhookIcon } from 'lucide-react';
 import { useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,9 +13,13 @@ import {
   type Webhook,
   type WebhookSecret,
 } from './api';
+import { EmptyState } from '../../ui/EmptyState';
 
 /** Incoming webhooks (EVE-040): their own screen in the Kết nối group since round 10 (B3);
- * they used to sit under the reminders. A secret is shown once, when made or rotated. */
+ * they used to sit under the reminders. A secret is shown once, when made or rotated.
+ * D1 (M12a): the list comes first; "Tạo webhook" opens a form with a label and a line of help
+ * per field (F7), an empty list shows a box with that button (F3), and the signature details
+ * sit in a folded "Chi tiết kỹ thuật" (F4). */
 export function WebhooksPage() {
   const { t } = useTranslation();
   const [hooks, setHooks] = useState<Webhook[]>([]);
@@ -23,6 +28,8 @@ export function WebhooksPage() {
   const [action, setAction] = useState<Webhook['action']>('inbox');
   const [secret, setSecret] = useState<WebhookSecret | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const [version, reload] = useReducer((n: number) => n + 1, 0);
 
@@ -30,7 +37,10 @@ export function WebhooksPage() {
     let active = true;
     listWebhooks()
       .then((list) => {
-        if (active) setHooks(list);
+        if (active) {
+          setHooks(list);
+          setLoaded(true);
+        }
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
@@ -50,46 +60,27 @@ export function WebhooksPage() {
     reload();
   }
 
+  function closeForm() {
+    setOpen(false);
+    setName('');
+    setScheme('eve');
+    setAction('inbox');
+  }
+
+  const createButton = (
+    <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+      <Plus aria-hidden="true" />
+      {hooks.length === 0 ? t('tasks.webhooks.createFirst') : t('tasks.webhooks.create')}
+    </button>
+  );
+
   return (
     <section className="tasks-panel webhooks-page">
-      <p className="muted">{t('tasks.webhooks.intro')}</p>
+      <div className="wh-head">
+        <p className="muted">{t('tasks.webhooks.intro')}</p>
+        {loaded && hooks.length > 0 && !open && createButton}
+      </div>
       {error && <p className="error">{t('tasks.error', { message: error })}</p>}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            setSecret(await createWebhook({ name, scheme, action }));
-            setName('');
-          });
-        }}
-      >
-        <input
-          required
-          aria-label={t('tasks.webhooks.name')}
-          placeholder={t('tasks.webhooks.name')}
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <select
-          aria-label={t('tasks.webhooks.scheme')}
-          value={scheme}
-          onChange={(e) => setScheme(e.target.value as Webhook['scheme'])}
-        >
-          <option value="eve">Eve One (HMAC + timestamp)</option>
-          <option value="github">GitHub</option>
-        </select>
-        <select
-          aria-label={t('tasks.webhooks.action')}
-          value={action}
-          onChange={(e) => setAction(e.target.value as Webhook['action'])}
-        >
-          <option value="inbox">{t('tasks.webhooks.actions.inbox')}</option>
-          <option value="kanban">{t('tasks.webhooks.actions.kanban')}</option>
-        </select>
-        <button type="submit">{t('tasks.webhooks.create')}</button>
-      </form>
       {secret && (
         <div className="secret-once" role="alert">
           <p>{t('tasks.webhooks.secretOnce')}</p>
@@ -99,11 +90,82 @@ export function WebhooksPage() {
           </p>
         </div>
       )}
+      {open && (
+        <form
+          className="wh-form panel"
+          aria-labelledby="wh-form-title"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              setSecret(await createWebhook({ name, scheme, action }));
+              closeForm();
+            });
+          }}
+        >
+          <h3 id="wh-form-title">{t('tasks.webhooks.create')}</h3>
+          <div className="wh-field">
+            <label htmlFor="wh-name">{t('tasks.webhooks.name')}</label>
+            <input
+              id="wh-name"
+              required
+              maxLength={100}
+              placeholder={t('tasks.webhooks.namePlaceholder')}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="wh-field">
+            <label htmlFor="wh-scheme">{t('tasks.webhooks.scheme')}</label>
+            <select
+              id="wh-scheme"
+              value={scheme}
+              aria-describedby="wh-scheme-help"
+              onChange={(e) => setScheme(e.target.value as Webhook['scheme'])}
+            >
+              <option value="eve">{t('tasks.webhooks.schemes.eve')}</option>
+              <option value="github">{t('tasks.webhooks.schemes.github')}</option>
+            </select>
+            <small id="wh-scheme-help" className="muted">
+              {t(`tasks.webhooks.schemeHelp.${scheme}`)}
+            </small>
+          </div>
+          <div className="wh-field">
+            <label htmlFor="wh-action">{t('tasks.webhooks.action')}</label>
+            <select
+              id="wh-action"
+              value={action}
+              aria-describedby="wh-action-help"
+              onChange={(e) => setAction(e.target.value as Webhook['action'])}
+            >
+              <option value="inbox">{t('tasks.webhooks.actions.inbox')}</option>
+              <option value="kanban">{t('tasks.webhooks.actions.kanban')}</option>
+            </select>
+            <small id="wh-action-help" className="muted">
+              {t('tasks.webhooks.actionHelp')}
+            </small>
+          </div>
+          <details className="wh-details">
+            <summary>{t('tasks.webhooks.details')}</summary>
+            <p className="muted">{t(`tasks.webhooks.detailsText.${scheme}`)}</p>
+          </details>
+          <div className="wh-actions">
+            <button type="submit" className="btn-primary">
+              {t('tasks.webhooks.create')}
+            </button>
+            <button type="button" className="btn-soft" onClick={closeForm}>
+              {t('tasks.webhooks.cancel')}
+            </button>
+          </div>
+        </form>
+      )}
+      {loaded && hooks.length === 0 && !open && (
+        <EmptyState icon={WebhookIcon} title={t('tasks.webhooks.empty')} action={createButton} />
+      )}
       <ul className="job-list">
         {hooks.map((hook) => (
           <li key={hook.id} className={hook.enabled ? '' : 'disabled'}>
             <div>
-              <strong>{hook.name}</strong> <span className="tag">{hook.scheme}</span>{' '}
+              <strong>{hook.name}</strong> <span className="tag">{t(`tasks.webhooks.schemes.${hook.scheme}`)}</span>{' '}
               <span className="tag">{t(`tasks.webhooks.actions.${hook.action}`)}</span>
             </div>
             <div className="muted">

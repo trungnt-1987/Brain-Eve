@@ -26,6 +26,10 @@
   --warn-soft: #fdf1dc;
   --err: #c2362c;
   --err-soft: #fbe7e5;
+  /* Unread count on the bell, orange as in ma_nguon-mau (M12 D2-35); white on it is over 4.5:1. */
+  --notice: #c2410c;
+  --notice-ink: #ffffff;
+  --notice-glow: rgb(194 65 12 / 45%);
   --shadow: 0 1px 2px rgb(23 41 65 / 6%), 0 2px 8px rgb(23 41 65 / 5%);
   --shadow-pop: 0 16px 40px rgb(2 8 23 / 18%);
   --scrim: rgb(2 8 23 / 45%);
@@ -34,7 +38,7 @@
   --r-sm: 6px;
   --f-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --f-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --side: 256px;
+  --side: 272px; /* 256 -> 272 (M12 03/12) so the bold group names fit on one line */
   --side-rail: 64px;
   color-scheme: light;
 
@@ -71,6 +75,10 @@
     --warn-soft: #3a2c12;
     --err: #ff8a7d;
     --err-soft: #3d1d1a;
+    /* Dark ink on the bright orange: white would be 2.6:1 at 10 px. */
+    --notice: #ff7a3c;
+    --notice-ink: #1f0b00;
+    --notice-glow: rgb(255 122 60 / 55%);
     --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
     --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
     --scroll: #34445f;
@@ -101,6 +109,9 @@
   --warn-soft: #3a2c12;
   --err: #ff8a7d;
   --err-soft: #3d1d1a;
+  --notice: #ff7a3c;
+  --notice-ink: #1f0b00;
+  --notice-glow: rgb(255 122 60 / 55%);
   --shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 4px 14px rgb(0 0 0 / 25%);
   --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
   --scroll: #34445f;

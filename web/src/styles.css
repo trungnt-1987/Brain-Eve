@@ -106,6 +106,39 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   white-space: nowrap;
 }
 
+/* ---- Tabs (D1/F1, M12a): one underline style on every screen ------------------------
+   Projects, Tools, Channels, Models, Tasks and Learning all use it; the selected tab is the
+   one with aria-selected="true" (or the older .on class). Scrolls sideways when it overflows. */
+.tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.tabs > button {
+  display: inline-flex; align-items: center; gap: 8px; flex: none; white-space: nowrap;
+  background: transparent; color: var(--muted); padding: 8px 14px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0;
+  font: inherit; font-size: 0.92rem; cursor: pointer;
+}
+.tabs > button:hover { color: var(--ink); background: var(--surface-2); }
+.tabs > button[aria-selected='true'], .tabs > button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
+.tabs > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media (max-width: 720px) { .tabs > button { padding: 8px 10px; } }
+
+/* ---- Empty lists (D1/F3, M12a): centred box with an icon, a line and the first action ---- */
+.empty-state {
+  display: grid; justify-items: center; gap: 6px; text-align: center;
+  padding: 32px 16px; border: 1px dashed var(--line); border-radius: var(--r); color: var(--muted);
+}
+.empty-state-icon { width: 32px; height: 32px; color: var(--brand); margin-bottom: 4px; }
+.empty-state-title { margin: 0; color: var(--ink); font-weight: 600; }
+.empty-state-text { margin: 0; max-width: 46ch; font-size: 0.92rem; }
+.empty-state > button, .empty-state > a { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; }
+.empty-state > a.btn-primary { padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); text-decoration: none; }
+.empty-state > button svg, .empty-state > a svg { width: 16px; height: 16px; flex: none; }
+
+/* ---- Screen intro (D1/F9, M12a): one line, the rest under "Tìm hiểu thêm" -------------- */
+.page-intro { display: grid; gap: 2px; }
+.page-intro > p { margin: 0; }
+.page-intro summary { cursor: pointer; width: fit-content; color: var(--brand-strong); font-size: 0.88rem; }
+.page-intro details p { margin: 4px 0 0; font-size: 0.9rem; }
+
 /* ---- Home + chat (M2) ---------------------------------------------------------------- */
 
 .shell:has(.home) { max-width: 1200px; }
@@ -267,9 +300,7 @@ button.icon { background: none; color: var(--muted); padding: 4px 8px; }
   align-items: center;
 }
 
-/* Tabs and action rows (M4, still used by other screens) */
-.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-.tabs button[aria-pressed='false'] { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+/* Action rows (M4, still used by other screens); the old .tabs rules went with D1/F1. */
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
 
@@ -348,3 +379,14 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
   /* A "Show more" line opens with a full-height row. */
   summary { padding-block: 12px; }
 }
+
+/* On/off switch (a checkbox with role="switch"), shared by Tools, Account and Learning. */
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background 0.15s; pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); transition: transform 0.15s; }
+.switch input:checked + span { background: var(--brand); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+.switch input:disabled + span { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .switch span, .switch span::after { transition: none; } }

@@ -277,7 +277,7 @@ class OpenRouterProvider(OpenAICompatibleProvider):
     supports_effort = True
 
     def _headers(self) -> dict[str, str]:
-        return {**super()._headers(), "X-Title": "Eve One"}
+        return {**super()._headers(), "X-Title": "Eve"}
 
     def _effort(self, request: ProviderRequest) -> dict[str, Any]:
         return openrouter_effort(request.effort)

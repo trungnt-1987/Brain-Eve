@@ -2,10 +2,12 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Kết nối MCP" screen (EVE-104, round 6: C1-C3). The owner's connected MCP servers, a small
 // catalog of official servers to add in one step, and a form to add or edit any other server.
+// Since M12 (owner 03/12) the two lists are two tabs: "Đang kết nối" and "Thư viện MCP".
 // Secrets are write-only: the screen shows which keys are set, never their values (C2). Adding or
 // editing a stdio server, or widening a server's levels, needs a fresh TOTP code (C3); the server
 // enforces it with 400 totp_required and the prompt opens either way.
-import { BookOpen, ExternalLink, KeyRound, LogIn, Pencil, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
+import { BookOpen, ExternalLink, KeyRound, Library, LogIn, Pencil, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
+import { Link } from 'react-router';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { EmptyState } from '../../ui/EmptyState';
+import { PageIntro } from '../../ui/PageIntro';
 import {
   type CatalogEntry,
   connectServer,
@@ -58,7 +62,7 @@ export function needsServerTotp(old: Shape | null, next: Shape): boolean {
 
 function errorText(err: unknown, t: TFunction): string {
   if (!(err instanceof ApiError)) return t('connections.failed');
-  if (err.code === 'wrong_code') return t('totp.wrong');
+  if (err.code === 'wrong_secret') return t('totp.wrongSecret');
   if (err.code === 'account_locked') return t('totp.locked');
   if (err.code === 'conflict') return t('connections.idTaken');
   const again = /^enter the value of (.+) again$/.exec(err.message);
@@ -68,9 +72,23 @@ function errorText(err: unknown, t: TFunction): string {
   return err.message;
 }
 
-export function ConnectionsPage() {
+interface PageProps {
+  /** Which list the tab shows: the servers added, or the library of official servers. */
+  view?: 'mine' | 'library';
+  /** Told every time the list of servers is read, for the tab's count and red dot. */
+  onServers?: (servers: ServerInfo[]) => void;
+}
+
+export function ConnectionsPage({ view = 'mine', onServers }: PageProps) {
   const { t } = useTranslation();
-  const [servers, setServers] = useState<ServerInfo[] | null>(null);
+  const [servers, setServersState] = useState<ServerInfo[] | null>(null);
+  const setServers = useCallback(
+    (rows: ServerInfo[]) => {
+      setServersState(rows);
+      onServers?.(rows);
+    },
+    [onServers],
+  );
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +97,7 @@ export function ConnectionsPage() {
 
   const load = useCallback(async () => {
     setServers(await listServers());
-  }, []);
+  }, [setServers]);
 
   useEffect(() => {
     let active = true;
@@ -95,7 +113,7 @@ export function ConnectionsPage() {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, setServers]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -122,7 +140,7 @@ export function ConnectionsPage() {
   return (
     <section className="page connections-page">
       <div className="conn-head">
-        <p className="muted">{t('connections.help')}</p>
+        <PageIntro text={t('connections.help')} more={t('connections.helpMore')} />
         <button
           type="button"
           className="btn-soft"
@@ -150,11 +168,20 @@ export function ConnectionsPage() {
         />
       )}
 
-      <section aria-labelledby="conn-mine">
-        <h2 id="conn-mine" className="conn-title">
-          {t('connections.mine')} {servers && <span className="seg-count">{servers.length}</span>}
-        </h2>
-        {servers && servers.length === 0 && <p className="muted">{t('connections.none')}</p>}
+      {view === 'mine' && (
+      <section aria-label={t('connections.mine')}>
+        {servers && servers.length === 0 && (
+          <EmptyState
+            icon={Plug}
+            title={t('connections.none')}
+            action={
+              <Link className="btn-primary" to="/connections/library">
+                <Library aria-hidden="true" />
+                {t('connections.openLibrary')}
+              </Link>
+            }
+          />
+        )}
         <ul className="conn-grid">
           {(servers ?? []).map((server) => (
             <ServerCard
@@ -171,11 +198,10 @@ export function ConnectionsPage() {
           ))}
         </ul>
       </section>
+      )}
 
-      <section aria-labelledby="conn-catalog">
-        <h2 id="conn-catalog" className="conn-title">
-          {t('connections.catalogTitle')}
-        </h2>
+      {view === 'library' && (
+      <section aria-label={t('connections.catalogTitle')}>
         <p className="muted conn-sub">{t('connections.catalogHelp')}</p>
         <ul className="conn-grid">
           {catalog.map((entry) => (
@@ -194,6 +220,7 @@ export function ConnectionsPage() {
           ))}
         </ul>
       </section>
+      )}
     </section>
   );
 }
@@ -245,7 +272,7 @@ function ServerCard({
       setMode(null);
       await onChanged();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setMode('connect');
+      if (err instanceof ApiError && err.code === 'secret_required') setMode('connect');
       else if (err instanceof ApiError && err.code === 'conflict') {
         // The server was edited while connecting (review F1): show the new state, decide again.
         setMode(null);
@@ -300,6 +327,7 @@ function ServerCard({
   } else if (mode === 'connect') {
     body = (
       <TotpPrompt
+        mode="secret"
         title={t('connections.reconnectOf', { name: server.name })}
         help={stdio ? t('connections.totpStdio') : t('connections.totpConnect')}
         confirmLabel={t('connections.reconnect')}
@@ -490,7 +518,7 @@ function RekeyForm({
       );
       await onDone();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -511,6 +539,7 @@ function RekeyForm({
   if (asking) {
     return (
       <TotpPrompt
+        mode="secret"
         title={title}
         help={t('connections.totpStdio')}
         confirmLabel={t('connections.save')}
@@ -590,7 +619,7 @@ function CatalogCard({
       setAsking(false);
       await onAdded();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -631,6 +660,7 @@ function CatalogCard({
         </div>
       ) : asking ? (
         <TotpPrompt
+          mode="secret"
           title={t('connections.totpAdd', { name: entry.name })}
           help={t('connections.totpHelp')}
           confirmLabel={t('connections.add')}
@@ -760,7 +790,7 @@ function ServerForm({
       else await createServer(body(), code);
       await onDone();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'totp_required') setAsking(true);
+      if (err instanceof ApiError && err.code === 'secret_required') setAsking(true);
       else setError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -780,6 +810,7 @@ function ServerForm({
     return (
       <div>
         <TotpPrompt
+          mode="secret"
           title={title}
           help={transport === 'stdio' ? t('connections.totpStdio') : t('connections.totpWiden')}
           confirmLabel={t('connections.save')}

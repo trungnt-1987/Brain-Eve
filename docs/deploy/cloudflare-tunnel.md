@@ -127,6 +127,10 @@ Webhook phải mở cho nền tảng gọi, nhưng giao diện web chỉ anh dù
 3. Tạo application thứ hai cho cùng domain, path `webhooks/`, policy **Bypass**, Include:
    **Everyone**.
 
+"Cài Eve lên máy" (máy tính, điện thoại) chạy được sau Access mà **không cần** application
+Bypass nào khác: manifest được tải kèm cookie đăng nhập (`crossorigin="use-credentials"`) và
+icon nằm sẵn trong manifest, không phải tải riêng (M12, 03/12).
+
 Kiểm tra: mở `https://eve.example.com` trong cửa sổ ẩn danh phải thấy trang đăng nhập của
 Cloudflare; `curl -X POST https://eve.example.com/webhooks/ch/telegram/x` phải trả `401` của Eve
 (không phải trang Cloudflare).

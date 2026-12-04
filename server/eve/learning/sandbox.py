@@ -328,9 +328,9 @@ class ImprovementService:
         view = self.create(
             title=candidate.title,
             rationale=(
-                f"Chỉ dẫn lâu dài Eve One rút từ cuộc trò chuyện {conversation_id} "
+                f"Chỉ dẫn lâu dài Eve rút từ cuộc trò chuyện {conversation_id} "
                 f"(tin nhắn {ids}). "
-                "Eve One chỉ dùng chỉ dẫn sau khi chủ chạy thử và duyệt."
+                "Eve chỉ dùng chỉ dẫn sau khi chủ chạy thử và duyệt."
             ),
             target_path=path,
             action="write",

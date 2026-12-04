@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.brains")
 
-DEFAULT_LABEL = "Brain chính"
+DEFAULT_LABEL = "Bộ não chính"  # F5 (M9.2 review, M12a): one word for one thing
 
 #: ASGI scope keys set by the middleware.
 SCOPE_BRAIN = "eve_brain"
@@ -63,7 +63,7 @@ def legacy_pending(core: CoreState) -> bool:
 
 
 LEGACY_HELP = (
-    "This data folder still has the single database of Eve One v0.0.x (eve.db). "
+    "This data folder still has the single database of Eve v0.0.x (eve.db). "
     "Start Eve once ('eve serve', or 'docker compose up -d'): it backs up eve.db and splits it "
     "by itself (docs/ops/van-hanh.md section 5.4, ADR 0012)."
 )

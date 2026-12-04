@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Tự học (M9 PR8b, round 11): what Eve learned by itself and the changes it proposes.
-// H1: a summary line and three tabs; "Chờ anh duyệt" opens first while proposals wait.
+// H1: a summary line and three tabs; "Chờ duyệt" opens first while proposals wait.
 // Links: ?tab=review|memories|activity, ?proposal=<id> (from a notice, H8).
+// M12 (owner, 02/12): the on/off switch sits on the summary line, after the state, with a green
+// dot while learning is on and a red one while it is off (it was "Tạm dừng tự học" in Hoạt động).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -11,6 +13,7 @@ import {
   getStatus,
   listMemories,
   listProposals,
+  patchSettings,
   type LearnedMemory,
   type LearningSettings,
   type LearningStatus,
@@ -28,20 +31,68 @@ import { isPending, ReviewTab } from './ReviewTab';
 type Tab = 'review' | 'memories' | 'activity';
 const TABS: Tab[] = ['review', 'memories', 'activity'];
 
-function Summary({ status, kept }: { status: LearningStatus; kept: number }) {
+function Summary({
+  status,
+  kept,
+  onSettings,
+}: {
+  status: LearningStatus;
+  kept: number;
+  onSettings: (settings: LearningSettings) => void;
+}) {
   const { t } = useTranslation();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // "paused" is this Brain's switch; "off" is the server's setting, which the switch cannot change.
   const state = !status.enabled ? 'off' : status.paused ? 'paused' : 'on';
+
+  async function flip(on: boolean) {
+    setSaving(true);
+    setFailed(null);
+    try {
+      onSettings(await patchSettings({ paused: !on }));
+    } catch (err) {
+      setFailed(t('learn.activity.failed', { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="lrn-summary">
-      <p>
-        <span className={`lrn-state lrn-state-${state}`}>{t(`learn.summary.${state}`)}</span>
-        <span>
-          {status.last_run_at
-            ? t('learn.summary.lastRun', { when: formatDateTime(status.last_run_at) })
-            : t('learn.summary.never')}
-        </span>
-        <span>{t('learn.summary.kept', { count: kept })}</span>
+      <div className="lrn-summary-row">
+        <p>
+          <span className={`lrn-state lrn-state-${state}`}>{t(`learn.summary.${state}`)}</span>
+          <span>
+            {status.last_run_at
+              ? t('learn.summary.lastRun', { when: formatDateTime(status.last_run_at) })
+              : t('learn.summary.never')}
+          </span>
+          <span>{t('learn.summary.kept', { count: kept })}</span>
+        </p>
+        <label className="lrn-onoff" title={t('learn.summary.switchHint')}>
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={status.enabled && !status.paused}
+              disabled={saving || !status.enabled}
+              aria-describedby="lrn-onoff-hint"
+              onChange={(e) => void flip(e.target.checked)}
+            />
+            <span aria-hidden="true" />
+          </span>
+          {t('learn.summary.switch')}
+        </label>
+      </div>
+      <p id="lrn-onoff-hint" className="lrn-meta">
+        {status.enabled ? t('learn.summary.switchHint') : t('learn.activity.offHint')}
       </p>
+      {failed && (
+        <p className="lrn-note lrn-note-bad" role="alert">
+          {failed}
+        </p>
+      )}
       {!status.vault_is_git && <p className="lrn-warn">{t('learn.summary.noGit')}</p>}
     </div>
   );
@@ -136,8 +187,8 @@ export function LearningPage() {
       <h2 className="visually-hidden" id="lrn-page-title">
         {t('nav.learning')}
       </h2>
-      <Summary status={status} kept={memories.length} />
-      <div className="tk-tabs" role="tablist" aria-label={t('learn.tabs.label')}>
+      <Summary status={status} kept={memories.length} onSettings={adopt} />
+      <div className="tabs" role="tablist" aria-label={t('learn.tabs.label')}>
         {TABS.map((name) => (
           <button
             key={name}

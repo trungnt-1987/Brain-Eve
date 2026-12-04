@@ -289,57 +289,103 @@ describe('ModelsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Key sai, hết hạn hoặc đã bị thu hồi.');
   });
 
-  it('shows the Claude Code terms line and a pasted token with its expiry', async () => {
+  it('shows the Claude Code ways as radios and a token key with its expiry', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
     await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
     const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
-    expect(within(form).getByText(/Chỉ dùng cho cá nhân chủ máy/)).toBeInTheDocument();
-    expect(within(form).getByRole('button', { name: 'Kết nối Claude' })).toBeEnabled();
+    // M12 D2-32: no "owner only" line; D2-33: the ways are radios under "Cách kết nối".
+    expect(within(form).queryByText(/Chỉ dùng cho cá nhân chủ máy/)).not.toBeInTheDocument();
+    expect(within(form).getByRole('group', { name: 'Cách kết nối' })).toBeInTheDocument();
+    expect(within(form).getByRole('radio', { name: 'Đăng nhập tài khoản' })).toBeChecked();
+    expect(within(form).getByText('Bước 1/2: đăng nhập đầy đủ claude.ai')).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Đăng nhập claude.ai' })).toBeEnabled();
+    // Two ways: sign in (first) or paste a token (M12 D2-10).
+    await user.click(within(form).getByRole('radio', { name: 'Nhập token key' }));
+    expect(within(form).getByRole('radio', { name: 'Nhập token key' })).toBeChecked();
     expect(within(form).getByLabelText('Token')).toHaveAttribute('type', 'password');
     // A token lasts a year: the expiry starts a year from today.
     const expiry = within(form).getByLabelText('Ngày hết hạn') as HTMLInputElement;
     expect(expiry.value).toBe(`${new Date().getFullYear() + 1}${new Date().toISOString().slice(4, 10)}`);
   });
 
-  it('connects Claude: the claude.ai link, then the code it gives, never the token', async () => {
+  it('connects Claude in two steps: the claude.ai session first, then the backup token', async () => {
     const link = 'https://claude.ai/oauth/authorize?code=true&state=s1';
-    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link, account: null, available: true, run: 'run-0123456789ab' }));
-    api.queue('POST /api/models/claude_code/signin/code', jsonResponse(201, { ...KEY, id: 'main', hint: null, expires_at: '2027-11-29' }));
+    api.queue('POST /api/models/claude_code/login', jsonResponse(200, { state: 'waiting', link, account: null, available: true, run: 'run-0123456789ab' }));
+    api.queue(
+      'POST /api/models/claude_code/login/code',
+      jsonResponse(201, { ...KEY, id: 'main', hint: null, has_key: false, session: true, email: 'trung@example.com', plan: 'Max' }),
+    );
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link, account: 'main', available: true, run: 'run-abcdef012345' }));
+    api.queue('POST /api/models/claude_code/signin/code', jsonResponse(201, { ...KEY, id: 'main', hint: null, expires_at: '2027-11-29', session: true }));
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
     await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
     const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
-    await user.click(within(form).getByRole('button', { name: 'Kết nối Claude' }));
+    // Step 1: the full sign-in.
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập claude.ai' }));
     const open = await within(form).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' });
     expect(open).toHaveAttribute('href', link);
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(body('POST /api/models/claude_code/signin')).toEqual({ label: '' });
+    expect(body('POST /api/models/claude_code/login')).toEqual({ label: '' });
     await user.type(within(form).getByLabelText('Dán mã trang claude.ai đưa'), 'GoodCode1234#s1');
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập' }));
+    expect(body('POST /api/models/claude_code/login/code')).toEqual({ code: 'GoodCode1234#s1', run: 'run-0123456789ab' });
+    // Step 2 starts by itself for that account.
+    expect(await within(form).findByText('Bước 1 xong: đã đăng nhập trung@example.com (Max).')).toBeInTheDocument();
+    expect(await within(form).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
+    expect(body('POST /api/models/claude_code/signin')).toEqual({ account: 'main' });
+    await user.type(within(form).getByLabelText('Dán mã trang claude.ai đưa'), 'GoodCode5678#s2');
     await user.click(within(form).getByRole('button', { name: 'Lấy token' }));
-    expect(body('POST /api/models/claude_code/signin/code')).toEqual({ code: 'GoodCode1234#s1', run: 'run-0123456789ab' });
+    expect(body('POST /api/models/claude_code/signin/code')).toEqual({ code: 'GoodCode5678#s2', run: 'run-abcdef012345' });
     expect(await screen.findByText('Đã kết nối Claude Code. Token dùng tới 29/11/2027.')).toBeInTheDocument();
   });
 
-  it('says why a code was refused and offers a new link', async () => {
-    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: null, available: true, run: 'run-0123456789ab' }));
+  it('says why a code was refused, offers a new link and the token instead', async () => {
+    api.queue('POST /api/models/claude_code/login', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: null, available: true, run: 'run-0123456789ab' }));
     api.queue(
-      'POST /api/models/claude_code/signin/code',
-      jsonResponse(422, { error: { code: 'models_signin_failed', message: 'x', details: { reason: 'refused', said: "OAuth error: That code wasn't accepted" } } }),
+      'POST /api/models/claude_code/login/code',
+      jsonResponse(422, { error: { code: 'models_signin_failed', message: 'x', details: { reason: 'refused', said: 'OAuth error: Invalid code' } } }),
     );
+    api.queue('POST /api/models/claude_code/signin', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?y=1', account: null, available: true, run: 'run-abcdef012345' }));
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
     await user.click(screen.getByRole('button', { name: /^Claude Code/ }));
     const form = screen.getByRole('group', { name: 'Kết nối Claude Code' });
-    await user.click(within(form).getByRole('button', { name: 'Kết nối Claude' }));
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập claude.ai' }));
     await user.type(await within(form).findByLabelText('Dán mã trang claude.ai đưa'), 'WrongCode99');
-    await user.click(within(form).getByRole('button', { name: 'Lấy token' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent(/Claude không nhận mã này.*wasn't accepted/);
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/Claude không nhận mã này.*Invalid code/);
     expect(within(form).queryByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).not.toBeInTheDocument();
-    expect(within(form).getByRole('button', { name: 'Kết nối Claude' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Đăng nhập claude.ai' })).toBeInTheDocument();
+    // "Dùng token thay": the token alone, as before.
+    await user.click(within(form).getByRole('button', { name: 'Dùng token thay' }));
+    expect(await within(form).findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?y=1');
+    expect(body('POST /api/models/claude_code/signin')).toEqual({ label: '' });
+  });
+
+  it('shows the claude.ai account of a signed-in Claude Code account and a missing backup token', async () => {
+    const plan = card({
+      ...CLAUDE,
+      connected: true,
+      position: 2,
+      accounts: [{ ...KEY, id: 'main', label: '', hint: null, has_key: false, expires_at: null, session: true, email: 'trung@example.com', plan: 'Max' }],
+    });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, order: ['anthropic', 'groq', 'claude_code'], cards: [plan, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/claude_code/login', jsonResponse(200, { state: 'waiting', link: 'https://claude.ai/oauth/authorize?x=1', account: 'main', available: true, run: 'run-0123456789ab' }));
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('trung@example.com')).toBeInTheDocument();
+    expect(screen.getByText('claude.ai · Max')).toBeInTheDocument();
+    expect(screen.getByText(/Chưa có token dự phòng/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tuỳ chọn của trung@example.com' }));
+    expect(screen.getByRole('button', { name: 'Lấy token dự phòng' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đổi tài khoản claude.ai' }));
+    expect(await screen.findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
+    expect(body('POST /api/models/claude_code/login')).toEqual({ account: 'main' });
   });
 
   it('gets a new token for one Claude Code account from its menu', async () => {
@@ -352,6 +398,81 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Lấy token mới' }));
     expect(await screen.findByRole('link', { name: 'Mở trang đăng nhập claude.ai' })).toBeInTheDocument();
     expect(body('POST /api/models/claude_code/signin')).toEqual({ account: 'main' });
+  });
+
+  it('shows the providers as tiles with a logo, in one row, and the ways to connect below', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (3)' }));
+    const tiles = screen.getByRole('group', { name: 'Nhà cung cấp' });
+    expect(within(tiles).getAllByRole('button').map((b) => b.textContent)).toEqual(['Claude Code', 'DeepSeek', 'OpenAI Compatible']);
+    expect(tiles.querySelectorAll('.md-logo')).toHaveLength(3);
+    await user.click(within(tiles).getByRole('button', { name: 'OpenAI Compatible' }));
+    const form = screen.getByRole('group', { name: 'Kết nối OpenAI Compatible' });
+    expect(within(form).getByText('Địa chỉ cổng')).toBeInTheDocument();
+    expect(within(form).getByText(/thẻ được thêm vào cuối Thứ tự dùng/)).toBeInTheDocument();
+  });
+
+  it('signs in to ChatGPT with a code typed at auth.openai.com, never a token', async () => {
+    const chatgpt = card({ id: 'chatgpt', label: 'ChatGPT', kind: 'plan', live_list: false, oauth: true, default_model: 'gpt-5.5' });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [CLAUDE, chatgpt, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/chatgpt/signin', jsonResponse(200, { state: 'waiting', link: 'https://auth.openai.com/codex/device', account: null, available: true, run: 'run-0123456789ab', user_code: 'ABCD-1234', reason: '' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
+    expect(within(form).getByRole('note')).toHaveTextContent(
+      'Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
+    );
+    expect(within(form).queryByLabelText('Token')).not.toBeInTheDocument();
+    expect(within(form).queryByRole('radio', { name: 'Nhập token key' })).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
+    expect(await within(form).findByText('ABCD-1234')).toBeInTheDocument();
+    const open = within(form).getByRole('link', { name: 'Mở auth.openai.com' });
+    expect(open).toHaveAttribute('href', 'https://auth.openai.com/codex/device');
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(body('POST /api/models/chatgpt/signin')).toEqual({ label: '' });
+  });
+
+  it('signs in to ChatGPT in the browser: the pasted address goes to the server once', async () => {
+    const chatgpt = card({ id: 'chatgpt', label: 'ChatGPT', kind: 'plan', live_list: true, oauth: true, default_model: 'gpt-5.5' });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [CLAUDE, chatgpt, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    const link = 'https://auth.openai.com/oauth/authorize?response_type=code&state=s1';
+    api.queue('POST /api/models/chatgpt/signin/browser', jsonResponse(200, { state: 'waiting', link, account: null, available: true, run: 'run-0123456789ab', user_code: '', reason: '', way: 'browser' }));
+    api.queue('POST /api/models/chatgpt/signin/callback', jsonResponse(422, { error: { code: 'chatgpt_signin_failed', message: 'x', details: { reason: 'paste' } } }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
+    await user.click(within(form).getByRole('radio', { name: /^Qua trình duyệt/ }));
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
+    const open = await within(form).findByRole('link', { name: 'Mở trang đăng nhập' });
+    expect(open).toHaveAttribute('href', link);
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(body('POST /api/models/chatgpt/signin/browser')).toEqual({ label: '' });
+    await user.type(within(form).getByLabelText('Địa chỉ trang cuối'), 'nonsense');
+    await user.click(within(form).getByRole('button', { name: 'Hoàn tất đăng nhập' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Đây không phải địa chỉ trang cuối');
+    // A wrong paste keeps the sign-in waiting, so the owner pastes again.
+    expect(within(form).getByLabelText('Địa chỉ trang cuối')).toBeInTheDocument();
+    expect(body('POST /api/models/chatgpt/signin/callback')).toEqual({ url: 'nonsense', run: 'run-0123456789ab' });
+  });
+
+  it("never shows a browser sign-in link that is not OpenAI's page", async () => {
+    const chatgpt = card({ id: 'chatgpt', label: 'ChatGPT', kind: 'plan', live_list: true, oauth: true, default_model: 'gpt-5.5' });
+    api.queue('GET /api/models/page', jsonResponse(200, { ...PAGE, cards: [CLAUDE, chatgpt, ANTHROPIC, GROQ, DEEPSEEK, OLLAMA, GATEWAY] }));
+    api.queue('POST /api/models/chatgpt/signin/browser', jsonResponse(200, { state: 'waiting', link: 'https://evil.example/x', account: null, available: true, run: 'run-0123456789ab', way: 'browser' }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'ChatGPT' }));
+    const form = screen.getByRole('group', { name: 'Kết nối ChatGPT' });
+    await user.click(within(form).getByRole('radio', { name: /^Qua trình duyệt/ }));
+    await user.click(within(form).getByRole('button', { name: 'Đăng nhập ChatGPT' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('OpenAI không nhận lần đăng nhập này');
+    expect(within(form).queryByRole('link', { name: 'Mở trang đăng nhập' })).not.toBeInTheDocument();
   });
 
   it('switches the background model to a fixed card', async () => {

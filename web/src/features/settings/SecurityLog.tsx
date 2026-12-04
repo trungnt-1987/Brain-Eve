@@ -24,6 +24,7 @@ import {
   type LogOutcome,
 } from './settingsApi';
 import { deviceName } from './DeviceList';
+import { PageIntro } from '../../ui/PageIntro';
 import './i18n';
 
 /** Events shown before "Xem thêm". */
@@ -51,7 +52,8 @@ function detailText(details: Record<string, unknown> | null, t: TFunction): stri
   if (details.reason === 'code_needed') parts.push(t('settings.log.codeNeeded'));
   for (const [key, value] of Object.entries(details)) {
     if (WORDED_KEYS.has(key) || value === null || value === undefined || value === '') continue;
-    parts.push(`${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
+    const word = t(`settings.log.detailKeys.${key}`, { defaultValue: key });
+    parts.push(`${word}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
   }
   if (details.with_code === true) parts.push(t('settings.log.withCode'));
   return parts.join(' · ').slice(0, 300);
@@ -114,8 +116,8 @@ export function SecurityLog() {
 
   return (
     <section className="panel acct-sec log-sec" aria-labelledby={`${id}-t`}>
-      <h2 id={`${id}-t`}>{t('settings.log.title')}</h2>
-      <p className="muted">{t('settings.log.lead')}</p>
+      <h3 id={`${id}-t`}>{t('settings.log.title')}</h3>
+      <PageIntro text={t('settings.log.lead')} more={t('settings.log.leadMore')} />
       <div className="log-filters">
         <label>
           {t('settings.log.days')}

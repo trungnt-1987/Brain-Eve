@@ -18,6 +18,10 @@ export interface SessionInfo {
   lock_minutes: number;
   /** Days after a full sign-in during which the PIN works; 0 = PIN unlock is off. */
   quick_unlock_days: number;
+  /** Name shown for the account; empty = the sign-in name (M12 D2-31). */
+  display_name?: string;
+  /** Where the profile picture is served; null = the letter avatar. */
+  avatar_url?: string | null;
 }
 
 /** What the server said about the session on some request: it locked, or it is gone. */
@@ -169,10 +173,16 @@ export async function request<T>(
 }
 
 /** Send raw bytes (a piece of a file) as the request body; the answer is JSON. */
-export async function requestBytes<T>(method: string, path: string, body: Blob, signal?: AbortSignal): Promise<T> {
+export async function requestBytes<T>(
+  method: string,
+  path: string,
+  body: Blob,
+  signal?: AbortSignal,
+  contentType = 'application/octet-stream',
+): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'Content-Type': 'application/octet-stream',
+    'Content-Type': contentType,
   };
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   lastActivitySent = Date.now();
@@ -219,8 +229,9 @@ export async function unlockWithPin(pin: string): Promise<SessionInfo> {
   return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { pin }));
 }
 
-export async function unlockWithPassword(password: string, totp: string): Promise<SessionInfo> {
-  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password, totp }));
+/** Open a locked session with the password alone (M12, owner 03/12: no TOTP code). */
+export async function unlockWithPassword(password: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/unlock', { password }));
 }
 
 /** Tell the server the owner is using the page, when no other request did lately. */
@@ -232,10 +243,12 @@ export function setPin(pin: string, totp: string): Promise<void> {
   return request<undefined>('PUT', '/api/auth/pin', { pin, totp });
 }
 
-export function removePin(totp: string): Promise<void> {
-  return request<undefined>('POST', '/api/auth/pin/remove', { totp });
+/** Switch PIN unlock off; no code (M12, owner 03/12). */
+export function removePin(): Promise<void> {
+  return request<undefined>('POST', '/api/auth/pin/remove', {});
 }
 
+/** Save the auto-lock time; 0 switches it off (M12). */
 export async function saveLockMinutes(minutes: number): Promise<SessionInfo> {
   return keep(await request<SessionInfo>('PUT', '/api/auth/preferences', { lock_minutes: minutes }));
 }
@@ -397,6 +410,12 @@ export interface ChatMessage {
     memories?: { status: 'saved' | 'proposed'; id: string; text: string }[];
     /** Failed answers: the error code, e.g. "provider_unavailable". */
     error?: string;
+    /** Failed answers on a card: its kind of failure (limit, auth, down, model, request, other). */
+    error_kind?: string;
+    /** Failed answers on a card: the provider's own reason, masked and short (M12). */
+    error_detail?: string;
+    /** Failed answers on a card: the provider's HTTP status, when it answered with one. */
+    error_status?: number;
     /** Second Brain notes the answer was given (M9 PR4). */
     context?: ContextNote[];
     /** Tools the answer used: names and outcomes only (M9 PR4). */

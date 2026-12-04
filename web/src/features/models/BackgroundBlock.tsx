@@ -30,7 +30,7 @@ export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) 
 
   return (
     <section className="md-section" aria-labelledby="md-bg-title">
-      <h2 id="md-bg-title">{t('models.background.title')}</h2>
+      <h3 id="md-bg-title">{t('models.background.title')}</h3>
       <p className="muted">{t('models.background.help')}</p>
       {connected.length === 0 ? (
         <p className="muted">{t('models.background.needOne')}</p>

@@ -182,7 +182,7 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         state = core.brains.default()
         assert state.brain_id == brain_id
         info = core.brains.info(brain_id)
-        assert (info.label, info.is_default, info.legacy_webhooks) == ("Brain chính", True, True)
+        assert (info.label, info.is_default, info.legacy_webhooks) == ("Bộ não chính", True, True)
         assert core.brains.legacy() is state
         # Every token opens with the key it now lives under.
         assert (
@@ -430,17 +430,17 @@ def test_the_first_start_splits_once(
     capsys.readouterr()
     assert cli.main(["db", "upgrade"]) == 0  # what the container runs before "eve serve"
     out = capsys.readouterr().out
-    assert "eve.db of Eve One v0.0.x found" in out
+    assert "eve.db of Eve v0.0.x found" in out
     assert "split of eve.db: split" in out
     assert "* users: 1" in out
     assert "server-wide secrets -> core.db: models.anthropic.api_key, push.vapid_private_key" in out
     assert "sk-ant-test" not in out
-    brain_id = re.search(r"Brain chính: ([a-z0-9]{8})", out)
+    brain_id = re.search(r"Bộ não chính: ([a-z0-9]{8})", out)
     assert brain_id is not None
     assert f"NEW KEY {brain_paths(env, brain_id.group(1)).key_file}" in out
     assert "OK" in out
     assert cli.main(["brains", "list"]) == 0
-    assert f"{brain_id.group(1)}  Brain chính  (default)" in capsys.readouterr().out
+    assert f"{brain_id.group(1)}  Bộ não chính  (default)" in capsys.readouterr().out
     assert cli.main(["db", "upgrade"]) == 0
     assert "split of eve.db" not in capsys.readouterr().out  # only once
     assert cli.main(["backup", "create"]) == 0  # after the split: core and every Brain

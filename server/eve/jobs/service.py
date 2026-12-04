@@ -66,7 +66,7 @@ MAX_UPCOMING_AHEAD = timedelta(days=366 * 20)
 ONCE_GRACE = timedelta(hours=24)
 RECURRING_GRACE = timedelta(hours=1)
 PROMPT_SYSTEM = (
-    "You are Eve One, running a scheduled task for your owner. Answer the task directly and "
+    "You are Eve, running a scheduled task for your owner. Answer the task directly and "
     "concisely in the owner's language. You cannot use tools in this mode."
 )
 

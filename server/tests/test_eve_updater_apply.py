@@ -62,7 +62,7 @@ def _sign(work: Path, key: Path, tag: str) -> None:
         "tag",
         "-s",
         "-m",
-        f"Eve One {tag}",
+        f"Eve {tag}",
         tag,
     )
 
@@ -341,7 +341,7 @@ def test_only_an_ssh_signature_counts_whatever_git_is_told(host: dict[str, Any])
     commit = _git(h["work"], "rev-parse", "HEAD")
     body = (
         f"object {commit}\ntype commit\ntag eve-v0.0.2\n"
-        "tagger Someone <someone@example.invalid> 1764000000 +0000\n\nEve One eve-v0.0.2\n"
+        "tagger Someone <someone@example.invalid> 1764000000 +0000\n\nEve eve-v0.0.2\n"
         "-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----\n"
     )
     made = subprocess.run(  # noqa: S603 - test repository only

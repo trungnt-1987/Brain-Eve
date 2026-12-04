@@ -46,5 +46,5 @@ def test_totp_window_and_format() -> None:
 
 def test_provisioning_uri() -> None:
     uri = totp.provisioning_uri(totp.new_secret(), "trung")
-    assert uri.startswith("otpauth://totp/Eve%20One:trung?")
+    assert uri.startswith("otpauth://totp/Eve:trung?")
     assert "issuer=Eve" in uri

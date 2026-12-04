@@ -157,7 +157,7 @@ def test_trash_restore_and_purge(api: TestClient, state: AppState, code: Any) ->
     # Purge now needs a code; files and key go, the row too.
     api.post(f"/api/brains/{other}/trash", json={"code": code()})
     other_paths = state.core.brains.paths(state.core.registry.trashed_one(other))
-    assert err(api.post(f"/api/brains/trash/{other}/purge", json={})) == "totp_required"
+    # No code to delete for good (M12, owner 03/12): moving to the trash took one.
     # A Brain in the trash is still in the backup (EVE-106): no purge while a backup runs.
     with state.core.backup.service.lock():
         busy = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})

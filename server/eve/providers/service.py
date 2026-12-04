@@ -48,6 +48,14 @@ from eve.providers.base import (
     Role,
 )
 from eve.providers.build import build_provider
+from eve.providers.chatgpt_auth import (
+    ChatGPTSignIn,
+    ChatGPTSignInState,
+    SignInResult,
+    TokenStore,
+)
+from eve.providers.claude_code import session_lost
+from eve.providers.claude_login import ClaudeLogin, ClaudeSessions, LoginResult, LoginState
 from eve.providers.claude_signin import ClaudeSignIn, SignInState
 from eve.providers.failover import RestBook, rest_seconds
 from eve.providers.http import check_base_url
@@ -75,6 +83,9 @@ ROUTING = "routing"
 LIST_TTL_S = 300
 #: A list that could not be read is asked for again after this.
 LIST_ERROR_TTL_S = 60
+#: How long the chat page waits for a signed-in plan's model list before it shows the built-in
+#: one (the read goes on in the background).
+WARM_WAIT_S = 3.0
 #: Automatic background picks: look at MAIN's list again after a day, retry a failure after
 #: an hour, and do not rank a marketplace (OpenRouter lists hundreds).
 AUTO_RECHECK_S = 24 * 3600
@@ -91,7 +102,13 @@ LOCAL_BACK_AFTER = 5
 TOKEN_DAYS = 365
 #: From this many days before a plan token runs out, the bell reminds once a day (round 14 B1).
 TOKEN_REMIND_DAYS = 7
-REMIND_EVERY_S = 3600
+#: How often the reminders look (token expiry, a missing backup token). Both send at most once.
+REMIND_EVERY_S = 300
+#: A Claude Code account signed in to claude.ai without a backup token gets one bell notice this
+#: long after the sign-in, as in ma_nguon-mau (keep/remove E2, owner 03/12: card line and bell).
+NO_BACKUP_AFTER_S = 15 * 60
+#: Marks the "no backup token" notice in ``RoutingDoc.reminded`` ("card:account#backup").
+_BACKUP_MARK = "#backup"
 MAX_KEY_LENGTH = 4096
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")
@@ -137,6 +154,12 @@ class AccountView:
     expires_at: date | None
     resting_until: float | None
     resting_kind: str | None
+    #: Claude Code (M12 D2-17): signed in to claude.ai with a full session, its email and plan,
+    #: and whether Claude refused that session (runs then use the token).
+    session: bool = False
+    email: str = ""
+    plan: str = ""
+    session_lost: bool = False
 
 
 @dataclass(frozen=True)
@@ -240,7 +263,7 @@ def auto_prompt(label: str, models: Sequence[dict[str, str]], main_model: str | 
             line += f" | {m['description']}"
         lines.append(line)
     return (
-        "Eve One is a self-hosted assistant. Besides chat it runs background work: turning a "
+        "Eve is a self-hosted assistant. Besides chat it runs background work: turning a "
         "chat into memory notes, summaries, scheduled jobs that may use tools.\n"
         f'These are the models the provider "{label}" lists for this account, with the '
         "provider's own descriptions where it gives them.\n"
@@ -316,6 +339,8 @@ class ModelsService:
         workspace: Path | None = None,
         clock: Callable[[], float] = time.time,
         signin: ClaudeSignIn | None = None,
+        chatgpt_signin: ChatGPTSignIn | None = None,
+        login: ClaudeLogin | None = None,
     ) -> None:
         self._settings = settings
         self._secrets = secrets
@@ -328,15 +353,29 @@ class ModelsService:
         self._lock = threading.RLock()
         self._memory: RoutingDoc | None = None
         self._lists: dict[str, ModelList] = {}
+        #: A live-list read started for the chat page (``warm``), one per card.
+        self._warming: dict[str, asyncio.Future[None]] = {}
         #: Answers in a row from each local card marked down.
         self._answers: dict[str, int] = {}
         #: Called with a local card once it answers again (each Brain tells its chats, B2).
         self.on_local_back: Callable[[str], None] | None = None
         #: "Kết nối Claude": ``claude setup-token`` run for the Claude Code card (part (c)).
         self.signin = signin or ClaudeSignIn()
+        #: "Kết nối Claude" step 1 (M12 D2-17): the full claude.ai session of each account.
+        self.sessions = (
+            login.sessions if login else ClaudeSessions(settings.data_dir / "claude-sessions")
+        )
+        self.login = login or ClaudeLogin(self.sessions)
+        with contextlib.suppress(OSError):
+            self.sessions.clean()
+        #: "Đăng nhập ChatGPT": the device-code sign-in of the ChatGPT card (M12 D2-11).
+        self.chatgpt_signin = chatgpt_signin or ChatGPTSignIn()
         #: Called with the card, the account's name and the day a plan token runs out, once a
         #: day from :data:`TOKEN_REMIND_DAYS` before (the default Brain's bell).
         self.on_token_soon: Callable[[str, str, date], None] | None = None
+        #: Called with the card and the account's name once, when a claude.ai sign-in has had
+        #: no backup token for :data:`NO_BACKUP_AFTER_S` (the default Brain's bell).
+        self.on_no_backup: Callable[[str, str], None] | None = None
 
     # -- the document ------------------------------------------------------------------------
 
@@ -434,8 +473,7 @@ class ModelsService:
         pick or the card's default."""
         if model:
             return model
-        doc = doc if doc is not None else self.doc()
-        return card_setting(doc, provider).model or catalog.default_model(self._settings, provider)
+        return self.default_for(provider, doc)
 
     def _rest_until(self, provider: str, account: str | None, model: str) -> float:
         rest = self.rest.resting(provider, account or "-", model)
@@ -465,8 +503,27 @@ class ModelsService:
         return [
             (a.id, self._rest_until(provider, a.id, key))
             for a in self.accounts(provider, doc, names)
-            if a.enabled and spec.secret_for(a.id) in names
+            if a.enabled and (spec.secret_for(a.id) in names or self._signed_in(spec, a))
         ]
+
+    def _signed_in(self, spec: catalog.CardSpec, account: Account) -> bool:
+        """A Claude Code account with its claude.ai session on disk (M12 D2-17)."""
+        return (
+            account.session
+            and spec.kind == catalog.PLAN
+            and not spec.oauth
+            and self.sessions.has(account.id)
+        )
+
+    def session_dir(self, provider: str, account: str | None) -> Path | None:
+        """The claude.ai session folder of a Claude Code account, None when it has none."""
+        if account is None:
+            return None
+        spec = self.spec(provider)
+        for a in self.accounts(provider):
+            if a.id == account and self._signed_in(spec, a):
+                return self.sessions.folder(account)
+        return None
 
     def connected(self, doc: RoutingDoc | None = None, names: set[str] | None = None) -> list[str]:
         """Cards that can answer now, in catalog order."""
@@ -497,7 +554,13 @@ class ModelsService:
         """The key or token of an account (None for keyless cards)."""
         if account is None:
             return None
-        return self._secrets.get(self.spec(provider).secret_for(account))
+        try:
+            return self._secrets.get(self.spec(provider).secret_for(account))
+        except NotFoundError:
+            # A Claude Code account signed in with its session only has no token yet.
+            if self.session_dir(provider, account) is not None:
+                return None
+            raise
 
     def account_views(self, provider: str) -> list[AccountView]:
         """Accounts of a card for the page: hint of the value, rest state."""
@@ -507,10 +570,11 @@ class ModelsService:
         for account in self.accounts(provider, names=names):
             secret = spec.secret_for(account.id)
             hint = None
-            if secret in names:
+            if secret in names and not spec.oauth:
                 with contextlib.suppress(Exception):
                     hint = _hint(self._secrets.get(secret))
             rest = self.rest.resting(provider, account.id)
+            signed = self._signed_in(spec, account)
             out.append(
                 AccountView(
                     id=account.id,
@@ -521,6 +585,10 @@ class ModelsService:
                     expires_at=account.expires_at,
                     resting_until=rest.until if rest else None,
                     resting_kind=rest.kind if rest else None,
+                    session=signed,
+                    email=account.email if signed else "",
+                    plan=account.plan if signed else "",
+                    session_lost=signed and session_lost(self.sessions.folder(account.id)),
                 )
             )
         return out
@@ -533,7 +601,11 @@ class ModelsService:
         model: str | None = None,
         workspace: Path | None = None,
     ) -> Provider:
-        """A provider for one account of a card."""
+        """A provider for one account of a card. A signed-in plan (ChatGPT) with nothing picked
+        runs the account's own default from its live list, not a built-in name (M12)."""
+        spec = catalog.card(provider)
+        if not model and spec is not None and spec.oauth:
+            model = self.default_for(provider) or None
         return build_provider(
             self._settings,
             provider,
@@ -541,7 +613,38 @@ class ModelsService:
             endpoint=self.endpoint(provider),
             workspace=workspace or self.workspace,
             model=model,
+            token_store=self.token_store(provider, account),
+            session_dir=self.session_dir(provider, account),
         )
+
+    def token_store(self, provider: str, account: str | None) -> TokenStore | None:
+        """Where a ChatGPT sign-in saves the tokens it refreshes (None for other cards).
+
+        A refreshed pair is written only while the account still exists, so an account removed
+        during a call is not brought back."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.oauth or account is None:
+            return None
+        name = spec.secret_for(account)
+
+        def read() -> str | None:
+            try:
+                return self._secrets.get(name)
+            except NotFoundError:
+                return None
+
+        def write(value: str, expected: str | None) -> bool:
+            # Under the page's lock, like a sign-in saved again (_save_chatgpt): compare, then
+            # swap, so an older chain never replaces a newer sign-in or a removed account.
+            with self._lock:
+                if expected is None or name not in self._names():
+                    return False
+                if self._secrets.get(name) != expected:
+                    return False
+                self._secrets.set(name, value, actor="eve")
+                return True
+
+        return TokenStore(key=name, read=read, write=write)
 
     def note_failure(
         self,
@@ -576,6 +679,55 @@ class ModelsService:
                 rows.append({"id": model, "description": ""})
                 ids.add(model)
         return rows
+
+    def live_models(self, provider: str) -> list[str] | None:
+        """The card's models as its provider last listed them (the account's own default
+        first), or None when no live list was read yet. Never asks the provider."""
+        cached = self._lists.get(provider)
+        if cached is None or not cached.live or not cached.models:
+            return None
+        return [row["id"] for row in cached.models]
+
+    def default_for(self, provider: str, doc: RoutingDoc | None = None) -> str:
+        """The model a card runs when nothing is picked: the owner's pick on the card, else for
+        a signed-in plan (ChatGPT) the account's own first model from the live list (M12: a
+        Free account may not use the built-in default), else the built-in default."""
+        doc = doc if doc is not None else self.doc()
+        mine = card_setting(doc, provider).model
+        if mine:
+            return mine
+        spec = catalog.card(provider)
+        if spec is not None and spec.oauth:
+            live = self.live_models(provider)
+            if live:
+                return live[0]
+        return catalog.default_model(self._settings, provider)
+
+    async def warm(self, provider: str) -> None:
+        """Read a signed-in plan's live list once if none is held yet (the chat page asks, so
+        its model picker and default follow the account after a restart). Never raises."""
+        spec = catalog.card(provider)
+        if spec is None or not spec.oauth or not spec.live_list:
+            return
+        cached = self._lists.get(provider)
+        if cached is not None:
+            ttl = LIST_TTL_S if cached.error is None else LIST_ERROR_TTL_S
+            if self._clock() - cached.fetched_at < ttl:
+                return
+        # One read at a time per card; the page waits at most WARM_WAIT_S for it and gets the
+        # built-in list meanwhile, while the read goes on and fills the copy for the next load.
+        task = self._warming.get(provider)
+        if task is None or task.done():
+            task = asyncio.ensure_future(self._warm_read(provider))
+            self._warming[provider] = task
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(asyncio.shield(task), WARM_WAIT_S)
+
+    async def _warm_read(self, provider: str) -> None:
+        try:
+            await self.models(provider)
+        except Exception:  # the built-in list stays; the Models page says why
+            logger.warning("model list could not be read", extra={"provider": provider})
 
     def _builtin(self, provider: str) -> list[dict[str, str]]:
         return [
@@ -630,12 +782,22 @@ class ModelsService:
         endpoint: str | None,
         model: str | None = None,
         actor: str | None = None,
+        account: str | None = None,
+        session_dir: Path | None = None,
     ) -> list[dict[str, str]]:
         """Test a key, token or address without saving it; returns the model list when the
         provider has one. Raises :class:`KeyTestFailedError` with the reason. A failed test is
-        not logged, as in ma_nguon-mau (Trung, table (a) A2)."""
+        not logged, as in ma_nguon-mau (Trung, table (a) A2). ``account``: the saved account
+        being tested again, so a ChatGPT sign-in can keep the tokens it refreshes."""
         del actor  # kept for the callers; nothing is recorded for a test
-        return await self._check(provider, credential=credential, endpoint=endpoint, model=model)
+        return await self._check(
+            provider,
+            credential=credential,
+            endpoint=endpoint,
+            model=model,
+            token_store=self.token_store(provider, account),
+            session_dir=session_dir,
+        )
 
     async def _check(
         self,
@@ -644,6 +806,8 @@ class ModelsService:
         credential: str | None,
         endpoint: str | None,
         model: str | None = None,
+        token_store: TokenStore | None = None,
+        session_dir: Path | None = None,
     ) -> list[dict[str, str]]:
         spec = self.spec(provider)
         try:
@@ -654,6 +818,8 @@ class ModelsService:
                 endpoint=endpoint,
                 workspace=self.workspace,
                 model=model,
+                token_store=token_store,
+                session_dir=session_dir,
             )
         except ProviderUnavailableError as exc:
             raise KeyTestFailedError(exc.message, kind="request") from exc
@@ -663,16 +829,20 @@ class ModelsService:
                 return list(listed)
             except ProviderError as exc:
                 no_list = spec.kind == catalog.GATEWAY and exc.details.get("status") in {404, 405}
+                # ChatGPT (as in ma_nguon-mau): a model list that fails for any reason but a
+                # refused sign-in is not a failed test; one short answer decides instead.
+                no_list = no_list or (spec.oauth and exc.kind != "auth")
                 if not no_list:
                     raise KeyTestFailedError(exc.message, kind=exc.kind) from exc
             except (httpx.HTTPError, OSError) as exc:
                 raise KeyTestFailedError(f"could not reach {spec.label}", kind="down") from exc
             except ValueError as exc:
-                raise KeyTestFailedError(
-                    f"{spec.label} did not answer with a model list", kind="other"
-                ) from exc
+                if not spec.oauth:
+                    raise KeyTestFailedError(
+                        f"{spec.label} did not answer with a model list", kind="other"
+                    ) from exc
         chosen = model or (self.doc().profiles.get(provider) or Profile()).model
-        chosen = chosen or catalog.default_model(self._settings, provider) or None
+        chosen = chosen or self.default_for(provider) or None
         if spec.kind == catalog.GATEWAY and not chosen:
             raise KeyTestFailedError(
                 "this gateway has no model list: type the name of a model first", kind="request"
@@ -719,6 +889,8 @@ class ModelsService:
         spec = self.spec(provider)
         if spec.id == "ollama":
             raise ModelsSettingError("Ollama has no key: set its address instead")
+        if spec.oauth:
+            raise ModelsSettingError(f"{spec.label} has no key: sign in with the account instead")
         if not _LABEL.fullmatch(label):
             raise ModelsSettingError("the name is too long or has control characters")
         value = _clean_key(value)
@@ -788,6 +960,8 @@ class ModelsService:
         notice that was never acknowledged (its key came from ``eve secret set``) needs ``ack``
         here too, as when connecting it."""
         spec = self.spec(provider)
+        if spec.oauth:
+            raise ModelsSettingError(f"{spec.label} has no key: sign in with the account again")
         value = _clean_key(value)
         doc = await asyncio.to_thread(self.doc)
         if not any(a.id == account for a in await asyncio.to_thread(self.accounts, provider, doc)):
@@ -857,6 +1031,7 @@ class ModelsService:
             secret = spec.secret_for(account)
             if secret in self._names():
                 self._secrets.delete(secret, actor=actor)
+            self.sessions.remove(account)
             doc.accounts[provider] = [a for a in accounts if a.id != account]
             if not self.usable(provider, doc):
                 doc.order = [p for p in doc.order if p != provider]
@@ -882,6 +1057,7 @@ class ModelsService:
                 secret = spec.secret_for(account.id)
                 if secret in names:
                     self._secrets.delete(secret, actor=actor)
+                self.sessions.remove(account.id)
             doc.accounts.pop(provider, None)
             doc.order = [p for p in doc.order if p != provider]
 
@@ -901,7 +1077,7 @@ class ModelsService:
 
     def _plan_card(self, provider: str) -> catalog.CardSpec:
         spec = self.spec(provider)
-        if spec.kind != "plan":
+        if spec.kind != "plan" or spec.oauth:
             raise ModelsSettingError("only the Claude Code card signs in to Claude")
         return spec
 
@@ -947,6 +1123,209 @@ class ModelsService:
         self._plan_card(provider)
         self.signin.stop(run)
 
+    # -- Kết nối Claude, step 1: the full claude.ai session (M12 D2-17) ----------------------
+
+    async def login_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> tuple[str, str]:
+        """Run ``claude auth login --claudeai`` and return the sign-in's id and its claude.ai
+        link. With ``account`` the session it gives replaces that account's ("Đổi tài khoản
+        claude.ai"); without, it adds an account."""
+        self._plan_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        run, link = await asyncio.to_thread(self.login.start, account=account, label=label)
+        self._record("models.login_start", actor, provider, account=account or "new")
+        return run, link
+
+    async def login_code(
+        self, provider: str, code: str, run: str, *, actor: str | None = None
+    ) -> AccountView:
+        """Type the code claude.ai showed into the sign-in; once the session is saved and
+        answers a short test, it becomes the account's (a new one, or the one signed in
+        again). The page then runs step 2 (the backup token) for that account."""
+        self._plan_card(provider)
+        result = await asyncio.to_thread(self.login.send_code, code, run)
+        try:
+            await self.check(
+                provider, credential=None, endpoint=None, actor=actor, session_dir=result.folder
+            )
+            account = await asyncio.to_thread(self._save_session, provider, result, actor)
+        except BaseException:
+            await asyncio.to_thread(self.login.drop, result)
+            raise
+        return next(a for a in self.account_views(provider) if a.id == account)
+
+    def _save_session(self, provider: str, result: LoginResult, actor: str | None) -> str:
+        spec = self.spec(provider)
+
+        def save(doc: RoutingDoc) -> str:
+            names = self._names()
+            accounts = self.accounts(provider, doc, names)
+            if result.account is None:
+                account_id = self._new_account_id(accounts, names, spec)
+                accounts.append(
+                    Account(
+                        id=account_id,
+                        label=result.label,
+                        added_at=utcnow(),
+                        session=True,
+                        email=result.email,
+                        plan=result.plan,
+                    )
+                )
+            else:
+                account_id = result.account
+                if not any(a.id == account_id for a in accounts):
+                    raise NotFoundError("unknown account")
+                signed = {"session": True, "email": result.email, "plan": result.plan}
+                accounts = [
+                    a.model_copy(update=signed) if a.id == account_id else a for a in accounts
+                ]
+            doc.accounts[provider] = accounts
+            if provider not in doc.order:
+                doc.order.append(provider)
+            return account_id
+
+        account_id = self._change(save, actor)
+        # Moved only once the page is saved, so a failed save leaves no session behind.
+        self.sessions.adopt(result.folder, account_id)
+        self.rest.wake(provider, account_id)
+        self._lists.pop(provider, None)
+        self._record(
+            "models.login" if result.account else "models.connect",
+            actor,
+            provider,
+            account=account_id,
+            via="claude.ai",
+        )
+        return account_id
+
+    def login_state(self, provider: str, run: str | None = None) -> LoginState:
+        self._plan_card(provider)
+        return self.login.state(run)
+
+    def login_stop(self, provider: str, run: str | None = None) -> None:
+        self._plan_card(provider)
+        self.login.stop(run)
+
+    # -- Đăng nhập ChatGPT (M12 D2-11) -------------------------------------------------------
+
+    def _oauth_card(self, provider: str) -> catalog.CardSpec:
+        spec = self.spec(provider)
+        if not spec.oauth:
+            raise ModelsSettingError("only the ChatGPT card signs in to ChatGPT")
+        return spec
+
+    async def chatgpt_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> ChatGPTSignInState:
+        """Ask OpenAI for a sign-in code. With ``account`` the sign-in replaces that account's
+        tokens ("Đăng nhập lại"); without, it adds an account."""
+        self._oauth_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        started = await self.chatgpt_signin.start(account=account, label=label)
+        self._record("models.signin_start", actor, provider, account=account or "new")
+        return started
+
+    async def chatgpt_state(
+        self, provider: str, run: str | None = None, *, actor: str | None = None
+    ) -> ChatGPTSignInState:
+        """Look whether the owner typed the code; once they did, the tokens are saved (as a
+        new account, or over the account being signed in again) and the state is ``done``."""
+        self._oauth_card(provider)
+        if run is not None:
+            result = await self.chatgpt_signin.poll(run)
+            if result is not None and self.chatgpt_signin.saving(run):
+                saved: str | None = None
+                try:
+                    saved = await asyncio.to_thread(self._save_chatgpt, provider, result, actor)
+                except Exception:
+                    logger.warning("a ChatGPT sign-in could not be saved", exc_info=True)
+                finally:
+                    self.chatgpt_signin.finish(run, saved, reason="" if saved else "failed")
+        return self.chatgpt_signin.state(run)
+
+    def _save_chatgpt(self, provider: str, result: SignInResult, actor: str | None) -> str:
+        spec = self.spec(provider)
+        value = result.tokens.dumps()
+        if result.account is None:
+            label = result.label or result.tokens.label()
+            if not _LABEL.fullmatch(label):
+                label = spec.label
+            return self._save_account(provider, value, label, None, False, actor).id
+        account = result.account
+
+        def replace(doc: RoutingDoc) -> None:
+            if not any(a.id == account for a in self.accounts(provider, doc)):
+                raise NotFoundError("unknown account")
+            self._secrets.set(spec.secret_for(account), value, actor=actor)
+
+        self._change(replace, actor)
+        self.rest.wake(provider, account)
+        self._lists.pop(provider, None)
+        self._record("models.key_change", actor, provider, account=account)
+        return account
+
+    async def chatgpt_browser_start(
+        self,
+        provider: str,
+        *,
+        account: str | None = None,
+        label: str = "",
+        actor: str | None = None,
+    ) -> ChatGPTSignInState:
+        """The browser sign-in (M12 D2-39): the link to OpenAI's sign-in page."""
+        self._oauth_card(provider)
+        if not _LABEL.fullmatch(label):
+            raise ModelsSettingError("the name is too long or has control characters")
+        if account is not None and not any(
+            a.id == account for a in await asyncio.to_thread(self.accounts, provider)
+        ):
+            raise NotFoundError("unknown account")
+        started = self.chatgpt_signin.start_browser(account=account, label=label)
+        self._record("models.signin_start", actor, provider, account=account or "new")
+        return started
+
+    async def chatgpt_browser_finish(
+        self, provider: str, run: str, pasted: str, *, actor: str | None = None
+    ) -> ChatGPTSignInState:
+        """The address the browser ended on: the tokens are saved like a typed code's."""
+        self._oauth_card(provider)
+        result = await self.chatgpt_signin.finish_browser(run, pasted)
+        if self.chatgpt_signin.saving(run):
+            saved: str | None = None
+            try:
+                saved = await asyncio.to_thread(self._save_chatgpt, provider, result, actor)
+            except Exception:
+                logger.warning("a ChatGPT sign-in could not be saved", exc_info=True)
+            finally:
+                self.chatgpt_signin.finish(run, saved, reason="" if saved else "failed")
+        return self.chatgpt_signin.state(run)
+
+    def chatgpt_stop(self, provider: str, run: str | None = None) -> None:
+        self._oauth_card(provider)
+        self.chatgpt_signin.stop(run)
+
     def remind_tokens(self, today: date | None = None) -> list[tuple[str, str]]:
         """Remind about plan tokens that run out within :data:`TOKEN_REMIND_DAYS` days, once a
         day each. Returns the (card, account) pairs reminded about."""
@@ -980,17 +1359,61 @@ class ModelsService:
             for card, account_id in sent:
                 doc.reminded[f"{card}:{account_id}"] = today
             live = {f"{p}:{a.id}" for p, accounts in doc.accounts.items() for a in accounts}
-            doc.reminded = {k: v for k, v in doc.reminded.items() if k in live}
+            doc.reminded = {k: v for k, v in doc.reminded.items() if k.split("#", 1)[0] in live}
+
+        if sent:
+            self._change(mark, None)
+        return sent
+
+    def remind_backup(self, now: float | None = None) -> list[tuple[str, str]]:
+        """Tell the owner once about each claude.ai sign-in that still has no backup token
+        :data:`NO_BACKUP_AFTER_S` after it was made. A new sign-in to the same account, or a
+        backup token added and later removed, does not ring again. Returns the pairs told."""
+        now = time.time() if now is None else now
+        doc = self.doc()
+        names = self._names()
+        due: list[tuple[str, str, str]] = []
+        for spec in catalog.CARDS:
+            if spec.kind != catalog.PLAN or spec.oauth:
+                continue
+            for index, account in enumerate(self.accounts(spec.id, doc), start=1):
+                key = f"{spec.id}:{account.id}{_BACKUP_MARK}"
+                if key in doc.reminded or not self._signed_in(spec, account):
+                    continue
+                if spec.secret_for(account.id) in names:
+                    continue
+                stamp = self.sessions.stamp(account.id)
+                if stamp is None or now - stamp[0] / 1e9 < NO_BACKUP_AFTER_S:
+                    continue
+                name = account.email or account.label or f"tài khoản {index}"
+                due.append((spec.id, account.id, name))
+        if not due or self.on_no_backup is None:
+            return []
+        sent: list[tuple[str, str]] = []
+        for provider, account_id, name in due:
+            try:
+                self.on_no_backup(provider, name)
+            except Exception:
+                logger.warning("a backup-token notice could not be sent", exc_info=True)
+                continue
+            sent.append((provider, account_id))
+        today = utcnow().date()
+
+        def mark(doc: RoutingDoc) -> None:
+            for card, account_id in sent:
+                doc.reminded[f"{card}:{account_id}{_BACKUP_MARK}"] = today
 
         if sent:
             self._change(mark, None)
         return sent
 
     async def remind_loop(self, *, every: float = REMIND_EVERY_S) -> None:
-        """Check plan tokens now and then (one reminder a day at most per account)."""
+        """Check plan tokens now and then (one reminder a day at most per account) and sign-ins
+        without a backup token (one notice each)."""
         while True:
             try:
                 await asyncio.to_thread(self.remind_tokens)
+                await asyncio.to_thread(self.remind_backup)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -1208,9 +1631,7 @@ class ModelsService:
             return kept
         picks = Picks(sig=sig, checked=now)
         if 1 < len(rows) <= AUTO_MAX_MODELS:
-            main_model = (doc.profiles.get(main) or Profile()).model or catalog.default_model(
-                self._settings, main
-            )
+            main_model = self.default_for(main, doc)
             answer = await self._ask_main(
                 main, auto_prompt(self.spec(main).label, rows, main_model), view
             )

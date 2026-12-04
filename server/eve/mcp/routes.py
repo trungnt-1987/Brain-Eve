@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from eve.auth.confirm import confirm_with_totp
+from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp import catalog
@@ -43,13 +43,13 @@ class ToolOut(BaseModel):
 class ToolPatch(BaseModel):
     """Owner override. ``level: null`` goes back to the tool's own level.
 
-    ``code`` is the owner's TOTP code, needed only when the change leaves the tool switched on
-    at level ``full`` while it was not before (round 6, B2).
+    ``code`` is the owner's password or PIN (M12, owner 03/12), needed only when the change
+    leaves the tool switched on at level ``full`` while it was not before (round 6, B2).
     """
 
     level: Level | Literal[""] | None = ""
     enabled: bool | None = None
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
 
 class ServerOut(BaseModel):
@@ -128,12 +128,12 @@ class PluginOut(BaseModel):
 class EnableIn(BaseModel):
     """PLG-03: the owner confirms the plugin runs Python code on the server.
 
-    Turning a plugin on, or approving its changed code, also needs a fresh TOTP ``code``
+    Turning a plugin on, or approving its changed code, needs no ``code`` (M12, owner 03/12)
     (round 6, B2).
     """
 
     acknowledge_code: bool = Field(default=False)
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
 
 # -- tools -----------------------------------------------------------------------------------
@@ -162,7 +162,7 @@ def patch_tool(
     """Change a tool's level or switch it off.
 
     Leaving a tool on at ``full`` when it was not before (raising it, resetting it to a ``full``
-    default, or switching on a ``full`` tool) needs the owner's TOTP code.
+    default, or switching on a ``full`` tool) needs the owner's password or PIN.
     """
     row = next((r for r in state.tooling.hub.catalog() if r[0].name == name), None)
     if row is None:  # fail closed: never write a setting the check above could not see
@@ -177,7 +177,7 @@ def patch_tool(
     target_on = on if body.enabled is None else body.enabled
     was_full = on and effective.level is Level.FULL
     if target_on and target is Level.FULL and not was_full:
-        confirm_with_totp(state, request, info.user_id, body.code)
+        confirm_with_secret(state, request, info.user_id, body.code)
     state.tooling.hub.configure(name, level=body.level, enabled=body.enabled, actor=info.username)
     return list_tools(state, info)
 
@@ -186,9 +186,10 @@ def patch_tool(
 
 
 class ServerIn(ServerInput):
-    """A server definition plus the owner's TOTP ``code`` when the change needs one (C3)."""
+    """A server definition plus the owner's password or PIN (``code``) when the change needs one
+    (C3; TOTP until M12)."""
 
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
     def definition(self) -> ServerInput:
         return ServerInput.model_validate(self.model_dump(exclude={"code"}))
@@ -222,7 +223,7 @@ class FromCatalogIn(BaseModel):
     id: str | None = Field(default=None, pattern=SERVER_ID, max_length=24)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     values: dict[str, str] = Field(default_factory=dict, max_length=8)
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
 
 class _Shape(BaseModel):
@@ -307,7 +308,7 @@ def create_from_catalog(
     if unknown:
         raise McpServerError(f"unknown fields: {', '.join(sorted(unknown))}")
     if server_needs_totp(None, _shape(entry)):
-        confirm_with_totp(state, request, info.user_id, body.code)
+        confirm_with_secret(state, request, info.user_id, body.code)
     data = ServerInput(
         id=body.id or entry.id,
         name=body.name or entry.name,
@@ -327,10 +328,11 @@ def list_servers(state: StateDep, _: SessionDep) -> list[ServerOut]:
 
 @router.post("/api/mcp/servers", status_code=201)
 def create_server(body: ServerIn, request: Request, state: StateDep, info: SessionDep) -> ServerOut:
-    """Add a server by hand. A stdio command runs on the Eve host, so it needs TOTP (C3)."""
+    """Add a server by hand. A stdio command runs on the Eve host, so it needs the password or
+    PIN (C3)."""
     data = body.definition()
     if server_needs_totp(None, _Shape.model_validate(data, from_attributes=True)):
-        confirm_with_totp(state, request, info.user_id, body.code)
+        confirm_with_secret(state, request, info.user_id, body.code)
     return ServerOut.of(state.tooling.servers.create(data, actor=info.username))
 
 
@@ -348,7 +350,8 @@ async def update_server(
 
     Stored values are only carried over while the server stays where it was: a different URL
     origin or stdio command must get its secrets typed again, so an edit can never send a
-    saved token somewhere new. Editing a stdio server, or widening its levels, needs TOTP (C3).
+    saved token somewhere new. Editing a stdio server, or widening its levels, needs the
+    password or PIN (C3).
     """
     data = body.definition()
     if data.id != server_id:
@@ -394,7 +397,7 @@ async def update_server(
         moved=not same_place,
     )
     if server_needs_totp(old_shape, new_shape):
-        confirm_with_totp(state, request, info.user_id, body.code)
+        confirm_with_secret(state, request, info.user_id, body.code)
     data = data.model_copy(update={"config": merged})
     return ServerOut.of(await servers.update(data, actor=info.username, moved=not same_place))
 
@@ -422,9 +425,10 @@ async def refresh_server(server_id: str, state: StateDep, info: SessionDep) -> S
 
 
 class ConnectIn(BaseModel):
-    """``code``: the owner's TOTP code, needed when switching the server on widens Eve's reach."""
+    """``code``: the owner's password or PIN, needed when switching the server on widens Eve's
+    reach."""
 
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
 
 @router.post("/api/mcp/servers/{server_id}/disconnect")
@@ -449,7 +453,7 @@ async def connect_server(
     """Switch a disconnected server back on, then read its tools.
 
     Same rule as an edit that sets ``enabled`` (C3): a stdio server, or one left at level
-    ``full`` or trusting its own hints, needs a fresh TOTP code to come back on. The decision is
+    ``full`` or trusting its own hints, needs the password or PIN to come back on. The decision is
     made on a snapshot and the switch only happens if the server did not change since (F1).
     """
     servers = state.tooling.servers
@@ -463,7 +467,7 @@ async def connect_server(
         )
         new = old.model_copy(update={"enabled": True})
         if server_needs_totp(old, new):
-            confirm_with_totp(state, request, info.user_id, body.code if body else None)
+            confirm_with_secret(state, request, info.user_id, body.code if body else None)
     return ServerOut.of(await servers.connect(server_id, seen=seen, actor=info.username))
 
 
@@ -474,7 +478,7 @@ async def oauth_start(server_id: str, state: StateDep, info: SessionDep) -> OAut
 
 
 _PAGE = (
-    "<!doctype html><meta charset='utf-8'><title>Eve One</title>"
+    "<!doctype html><meta charset='utf-8'><title>Eve</title>"
     "<body style='font-family:sans-serif;padding:2rem'><p>{}</p></body>"
 )
 
@@ -521,12 +525,12 @@ def rescan_plugins(state: StateDep, _: SessionDep) -> list[PluginOut]:
 def enable_plugin(
     plugin_id: str, body: EnableIn, request: Request, state: StateDep, info: SessionDep
 ) -> PluginOut:
-    """Turn a plugin on, or approve its changed code. Needs the owner's TOTP code."""
+    """Turn a plugin on, or approve its changed code. No code (M12, owner 03/12); the
+    "runs Python on the server" box must still be ticked."""
     plugins = state.tooling.plugins
     plugins.get(plugin_id)  # 404 before spending a code
     if not body.acknowledge_code:
         raise EveError("confirm that this plugin runs Python code on the server")
-    confirm_with_totp(state, request, info.user_id, body.code)
     plugin = plugins.enable(plugin_id, acknowledge_code=body.acknowledge_code, actor=info.username)
     return PluginOut.of(plugin)
 

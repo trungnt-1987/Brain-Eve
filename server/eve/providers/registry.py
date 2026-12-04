@@ -136,14 +136,15 @@ class ProviderRegistry:
     def default_model(self, provider_id: str, doc: RoutingDoc | None = None) -> str:
         """The model a card runs when nothing is picked on it."""
         doc = doc if doc is not None else self.models.doc()
-        mine = doc.profiles.get(provider_id)
-        if mine is not None and mine.model:
-            return mine.model
-        return catalog.default_model(self._settings, provider_id)
+        return self.models.default_for(provider_id, doc)
 
     def models_of(self, provider_id: str, doc: RoutingDoc | None = None) -> tuple[str, ...]:
-        """Built-in model list of a card, fastest first (the live list is on the Models API)."""
-        listed = list(catalog.builtin_models(self._settings, provider_id))
+        """Model list of a card for the chat picker: built-in, fastest first (the live list is
+        on the Models API); a signed-in plan (ChatGPT) shows its account's live list once read,
+        since a Free account may not use the built-in names (M12)."""
+        spec = catalog.card(provider_id)
+        live = self.models.live_models(provider_id) if spec is not None and spec.oauth else None
+        listed = list(live or catalog.builtin_models(self._settings, provider_id))
         model = self.default_model(provider_id, doc)
         if model and model not in listed:
             listed.append(model)

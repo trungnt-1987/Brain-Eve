@@ -92,15 +92,15 @@ function body(key: string, index = 0): unknown {
   return JSON.parse(String(calls(key)[index]?.[1]?.body));
 }
 
-function renderPage() {
+function renderPage(view: 'mine' | 'library' = 'mine') {
   return render(
     <MemoryRouter>
-      <ConnectionsPage />
+      <ConnectionsPage view={view} />
     </MemoryRouter>,
   );
 }
 
-const TOTP_FORM = { name: 'Xác nhận bằng mã TOTP' };
+const TOTP_FORM = { name: 'Xác nhận' };
 
 describe('needsServerTotp', () => {
   const http = { transport: 'http' as const, default_level: 'safe' as const, trust_annotations: false };
@@ -120,8 +120,8 @@ describe('needsServerTotp', () => {
 });
 
 describe('ConnectionsPage', () => {
-  it('shows connections with secret keys but no values, and the catalog', async () => {
-    renderPage();
+  it('shows connections with secret keys but no values; the library is its own tab (M12 03/12)', async () => {
+    const { unmount } = renderPage();
     const card = (await screen.findByText('n8n nội bộ')).closest('li') as HTMLElement;
     expect(within(card).getByText('sẵn sàng')).toBeInTheDocument();
     expect(within(card).getByText('Token đã đặt')).toHaveAttribute('title', 'Authorization');
@@ -129,14 +129,20 @@ describe('ConnectionsPage', () => {
     // The address and the tool count stay off the card (VM test feedback, 26/11).
     expect(within(card).queryByText(/192\.168\.116\.20/)).toBeNull();
     expect(within(card).queryByText(/^\d+ công cụ$/)).toBeNull();
-    expect(screen.getByText('Microsoft Learn')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Đang kết nối' })).toBeInTheDocument();
+    expect(screen.queryByText('Microsoft Learn')).toBeNull();
+    unmount();
+    renderPage('library');
+    expect(await screen.findByText('Microsoft Learn')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Thư viện MCP' })).toBeInTheDocument();
+    expect(screen.queryByText('n8n nội bộ')).toBeNull();
     expect(screen.getByText(/Windows Server, Active Directory/)).toBeInTheDocument();
-    expect(screen.getByText('cần mã TOTP')).toBeInTheDocument();
+    expect(screen.getByText('cần mật khẩu hoặc PIN')).toBeInTheDocument();
   });
 
   it('adds a read-only catalog server without a code', async () => {
     const user = userEvent.setup();
-    renderPage();
+    renderPage('library');
     await screen.findByText('Microsoft Learn');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[0] as HTMLElement);
     const form = screen.getByRole('form', { name: 'Thêm Microsoft Learn' });
@@ -148,7 +154,7 @@ describe('ConnectionsPage', () => {
 
   it('adds GitHub with a token and a TOTP code', async () => {
     const user = userEvent.setup();
-    renderPage();
+    renderPage('library');
     await screen.findByText('GitHub');
     await user.click(screen.getAllByRole('button', { name: 'Thêm' })[1] as HTMLElement);
     const form = screen.getByRole('form', { name: 'Thêm GitHub' });
@@ -159,7 +165,7 @@ describe('ConnectionsPage', () => {
     await user.click(add);
     const totp = screen.getByRole('form', TOTP_FORM);
     expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(0);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '123456');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '123456');
     await user.click(within(totp).getByRole('button', { name: 'Thêm' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers/from-catalog')).toHaveLength(1));
     expect(body('POST /api/mcp/servers/from-catalog')).toEqual({
@@ -177,11 +183,11 @@ describe('ConnectionsPage', () => {
     const form = screen.getByRole('form', { name: 'Tự thêm máy chủ' });
     await user.type(within(form).getByLabelText(/Mã kết nối/), 'local');
     await user.selectOptions(within(form).getByLabelText('Kiểu kết nối'), 'stdio');
-    expect(within(form).getByText(/chạy lệnh ngay trên máy chủ Eve One/)).toBeInTheDocument();
+    expect(within(form).getByText(/chạy lệnh ngay trên máy chủ Eve/)).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Lệnh'), '/usr/bin/mcp-local');
     await user.click(within(form).getByRole('button', { name: 'Lưu' }));
     const totp = screen.getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '654321');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '654321');
     await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers')).toHaveLength(1));
     expect(body('POST /api/mcp/servers')).toMatchObject({
@@ -202,7 +208,7 @@ describe('ConnectionsPage', () => {
     const name = within(form).getByLabelText('Tên hiển thị');
     await user.clear(name);
     await user.type(name, 'n8n');
-    api.queue('PUT /api/mcp/servers/n8n', jsonResponse(400, { error: { code: 'totp_required', message: 'x' } }));
+    api.queue('PUT /api/mcp/servers/n8n', jsonResponse(400, { error: { code: 'secret_required', message: 'x' } }));
     await user.click(within(form).getByRole('button', { name: 'Lưu' }));
     expect(await screen.findByRole('form', TOTP_FORM)).toBeInTheDocument();
     expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({
@@ -248,7 +254,7 @@ describe('ConnectionsPage', () => {
     await user.click(within(card).getByRole('button', { name: 'Kết nối lại' }));
     expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(0);
     const totp = within(card).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '135790');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '135790');
     await user.click(within(totp).getByRole('button', { name: 'Kết nối lại' }));
     await waitFor(() => expect(calls('POST /api/mcp/servers/n8n/connect')).toHaveLength(1));
     expect(body('POST /api/mcp/servers/n8n/connect')).toEqual({ code: '135790' });
@@ -307,7 +313,7 @@ describe('ConnectionsPage', () => {
     await user.click(within(form).getByRole('button', { name: 'Lưu' }));
     expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(0);
     const totp = within(card).getByRole('form', TOTP_FORM);
-    await user.type(within(totp).getByLabelText(/Mã TOTP/), '112233');
+    await user.type(within(totp).getByLabelText(/Mật khẩu hoặc mã PIN/), '112233');
     await user.click(within(totp).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(calls('PUT /api/mcp/servers/n8n')).toHaveLength(1));
     expect(body('PUT /api/mcp/servers/n8n')).toMatchObject({ code: '112233', config: { env: { API_KEY: 'k-new' } } });

@@ -30,6 +30,7 @@ import { useBrains } from './BrainsContext';
 import { BrainTrash } from './BrainTrash';
 import { brainError, LABEL_MAX } from './errors';
 import { OpenFolder } from './OpenFolder';
+import { PageIntro } from '../ui/PageIntro';
 import './brains.css';
 
 type Status = { ok: boolean; text: string } | null;
@@ -109,8 +110,8 @@ export function BrainsPage() {
   return (
     <div className="page">
       <section className="panel acct-sec brains-sec" aria-labelledby="brains-list">
-        <h2 id="brains-list">{t('brains.listTitle')}</h2>
-        <p className="muted">{t('brains.lead')}</p>
+        <h3 id="brains-list">{t('brains.listTitle')}</h3>
+        <PageIntro text={t('brains.lead')} more={t('brains.leadMore')} />
         <ol className="brains-rows">
           {brains.map((b, index) => (
             <li key={b.id} className={editing === b.id ? 'brains-row is-editing' : 'brains-row'}>
@@ -257,7 +258,7 @@ export function BrainsPage() {
         )}
       </section>
       <section className="panel acct-sec brains-sec" aria-labelledby="brains-new">
-        <h2 id="brains-new">{t('brains.createTitle')}</h2>
+        <h3 id="brains-new">{t('brains.createTitle')}</h3>
         <p className="muted">{t('brains.createLead', { count: brains.length, max: maxBrains })}</p>
         <form className="brains-create" onSubmit={(e) => void create(e)} noValidate>
           <label>
@@ -278,18 +279,18 @@ export function BrainsPage() {
         {full && <p className="muted">{t('brains.error.brain_limit', { max: maxBrains })}</p>}
       </section>
       <section className="panel acct-sec brains-sec" aria-labelledby="brains-import">
-        <h2 id="brains-import">
+        <h3 id="brains-import">
           <Upload aria-hidden="true" className="brains-h-icon" />
           {t('brains.imp.title')}
-        </h2>
+        </h3>
         <p className="muted">{t('brains.imp.lead')}</p>
         <BrainImport full={full} maxBrains={maxBrains} onCreated={() => void reload()} />
       </section>
       <section className="panel acct-sec brains-sec" aria-labelledby="brains-folder">
-        <h2 id="brains-folder">
+        <h3 id="brains-folder">
           <FolderOpen aria-hidden="true" className="brains-h-icon" />
           {t('brains.fold.title')}
-        </h2>
+        </h3>
         <p className="muted">{t('brains.fold.lead')}</p>
         <OpenFolder full={full} maxBrains={maxBrains} onCreated={created} />
       </section>

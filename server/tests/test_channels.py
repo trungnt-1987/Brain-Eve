@@ -33,6 +33,7 @@ from eve.channels.service import (
     PAIRED_TEXT,
     UNSUPPORTED_TEXT,
 )
+from eve.channels.whatsapp import WhatsAppAdapter, whatsapp_signature
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter, zalo_oa_signature
 from eve.core.config import Settings, get_settings
@@ -396,12 +397,159 @@ def test_messenger_adapter(state: AppState, recorder: Recorder) -> None:
     assert json.loads(request.content)["messaging_type"] == "RESPONSE"
 
 
+# -- WhatsApp (M12 D2-19) --------------------------------------------------------------------
+
+
+def wa_event(*messages: Any, number: str = "1234567890") -> bytes:
+    now = str(int(time.time()))
+    stamped = [{"timestamp": now, **m} if isinstance(m, dict) else m for m in messages]
+    value = {"metadata": {"phone_number_id": number}, "messages": stamped}
+    return json.dumps(
+        {
+            "object": "whatsapp_business_account",
+            "entry": [{"changes": [{"field": "messages", "value": value}]}],
+        }
+    ).encode()
+
+
+def test_whatsapp_adapter(state: AppState, recorder: Recorder) -> None:
+    adapter = state.channels.adapter("whatsapp")
+    assert isinstance(adapter, WhatsAppAdapter)
+    set_secrets(
+        state,
+        "whatsapp",
+        phone_number_id="1234567890",
+        access_token="wa-token",
+        app_secret="wa-secret",
+        verify_token="vt",
+    )
+    body = wa_event(
+        {"from": "84901", "id": "wamid.1", "type": "text", "text": {"body": "xin chào"}},
+        {"from": "84901", "id": "wamid.2", "type": "image", "image": {"id": "x"}},
+        {"id": "wamid.3", "type": "text", "text": {"body": "no sender"}},
+        "junk",
+    )
+    first, second = adapter.parse(body)
+    assert (first.sender_id, first.chat_id, first.message_id, first.text) == (
+        "84901",
+        "84901",
+        "wamid.1",
+        "xin chào",
+    )
+    assert second.text is None
+    # Group messages, messages with no id and messages older than the replay window are dropped.
+    old = str(int(time.time()) - 25 * 3600)
+    dropped = wa_event(
+        {"from": "84901", "id": "g", "group_id": "G1", "type": "text", "text": {"body": "x"}},
+        {"from": "84901", "type": "text", "text": {"body": "no id"}},
+        {"from": "84901", "id": "o", "timestamp": old, "type": "text", "text": {"body": "x"}},
+        {"from": "84901", "id": "t", "timestamp": "soon", "type": "text", "text": {"body": "x"}},
+    )
+    assert adapter.parse(dropped) == []
+    # Bodies whose lists are something else are ignored, not a server error.
+    for odd in ({"entry": 1}, {"entry": [{"changes": 2}]}):
+        raw = json.dumps({"object": "whatsapp_business_account", **odd}).encode()
+        assert adapter.parse(raw) == []
+    bad_messages = {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "field": "messages",
+                        "value": {"metadata": {"phone_number_id": "1234567890"}, "messages": 3},
+                    }
+                ]
+            }
+        ],
+    }
+    assert adapter.parse(json.dumps(bad_messages).encode()) == []
+    # Another number of the same Meta app, status updates and other objects are skipped.
+    assert adapter.parse(wa_event({"from": "1", "id": "a", "type": "text"}, number="999")) == []
+    statuses = {
+        "object": "whatsapp_business_account",
+        "entry": [{"changes": [{"field": "messages", "value": {"statuses": [{"id": "s"}]}}]}],
+    }
+    assert adapter.parse(json.dumps(statuses).encode()) == []
+    assert adapter.parse(json.dumps({"object": "page"}).encode()) == []
+    assert (
+        adapter.parse(json.dumps({"object": "whatsapp_business_account", "entry": [1]}).encode())
+        == []
+    )
+    assert adapter.verify(body, {"x-hub-signature-256": whatsapp_signature("wa-secret", body)}, 0)
+    # Fail closed: with the phone number ID removed, nothing is read.
+    state.secrets.delete("channel.whatsapp.phone_number_id")
+    assert adapter.parse(body) == []
+    set_secrets(state, "whatsapp", phone_number_id="1234567890")
+    assert not adapter.verify(body, {"x-hub-signature-256": whatsapp_signature("x", body)}, 0)
+    assert not adapter.verify(body, {}, 0)
+    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "777"}
+    assert adapter.handshake(ok) == "777"
+    assert adapter.handshake({**ok, "hub.verify_token": "no"}) is None
+    assert adapter.handshake({**ok, "hub.challenge": "<b>"}) is None
+    asyncio.run(adapter.send("84901", "chào anh"))
+    request = recorder.requests[-1]
+    assert request.url.path == "/v23.0/1234567890/messages"
+    assert request.headers["authorization"] == "Bearer wa-token"
+    assert "wa-token" not in str(request.url)
+    sent = json.loads(request.content)
+    assert (sent["messaging_product"], sent["to"], sent["text"]["body"]) == (
+        "whatsapp",
+        "84901",
+        "chào anh",
+    )
+
+
+def test_whatsapp_check_and_bad_number(state: AppState, recorder: Recorder) -> None:
+    adapter = state.channels.adapter("whatsapp")
+    set_secrets(state, "whatsapp", phone_number_id="1234567890", access_token="t")
+    recorder.handler = lambda _: httpx.Response(
+        200, json={"display_phone_number": "+84 90 000 0000", "verified_name": "Eve"}
+    )
+    assert asyncio.run(adapter.check()) == "Eve (+84 90 000 0000)"
+    assert recorder.requests[-1].url.params["fields"] == "display_phone_number,verified_name"
+    recorder.handler = lambda _: httpx.Response(200, json={})
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.check())
+    recorder.handler = lambda _: httpx.Response(401, json={"error": {"code": 190}})
+    with pytest.raises(ChannelSendError):
+        asyncio.run(adapter.send("1", "x"))
+    # The phone number itself instead of its id, or something that could change the path.
+    for wrong in ("+84 90 000 0000", "123/../me", "12"):
+        set_secrets(state, "whatsapp", phone_number_id=wrong)
+        with pytest.raises(ChannelError):
+            asyncio.run(adapter.send("1", "x"))
+
+
+def test_whatsapp_handshake_route(state: AppState, client: TestClient) -> None:
+    set_secrets(
+        state,
+        "whatsapp",
+        phone_number_id="1234567890",
+        access_token="t",
+        app_secret="a",
+        verify_token="vt",
+    )
+    path = state.channels.set_enabled("whatsapp", True, actor="t").webhook_path
+    ok = {"hub.mode": "subscribe", "hub.verify_token": "vt", "hub.challenge": "55"}
+    response = client.get(path, params=ok)
+    assert (response.status_code, response.text) == (200, "55")
+    assert client.get(path, params={**ok, "hub.verify_token": "x"}).status_code == 401
+
+
 # -- service and webhook route ---------------------------------------------------------------
 
 
 def test_channel_list_and_enable_rules(state: AppState) -> None:
     views = {v.id: v for v in state.channels.all()}
-    assert list(views) == ["telegram", "zalo_bot", "zalo_oa", "messenger", "zalo_personal"]
+    assert list(views) == [
+        "telegram",
+        "zalo_personal",
+        "zalo_oa",
+        "zalo_bot",
+        "messenger",
+        "whatsapp",
+    ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
     assert not views["zalo_personal"].available
     assert views["telegram"].webhook_url is None
@@ -555,7 +703,7 @@ def test_owner_rate_limit_and_errors(
     state.channels._owner_limiter.limit = 100
     fake.fail = True
     post_tg(client, telegram, tg_update(4, "ba"))
-    assert recorder.sent_texts()[-1].startswith("Eve One gặp lỗi")
+    assert recorder.sent_texts()[-1].startswith("Eve gặp lỗi")
     # Sending fails: the failure is audited, nothing raises.
     recorder.handler = lambda _: httpx.Response(500, json={})
     fake.fail = False
@@ -566,7 +714,7 @@ def test_owner_rate_limit_and_errors(
 
 def test_reply_timeout_and_no_owner(state: AppState, telegram: str, fake: FakeProvider) -> None:
     answer = asyncio.run(state.channels.ask("telegram", "hi", None))
-    assert answer == "Eve One chưa có tài khoản chủ."
+    assert answer == "Eve chưa có tài khoản chủ."
     state.auth.create_owner("trung", "correct horse battery staple")
     fake.delay = 0.3
     state.channels._settings = state.settings.model_copy(

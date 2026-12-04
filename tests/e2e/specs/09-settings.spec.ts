@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { expectAccessibleBasics, goToSettings, openEnglish, watchErrors } from './helpers';
+import { expectAccessibleBasics, goTo, goToSettings, openEnglish, watchErrors } from './helpers';
 
 test('settings: sections have their own address, Account moved in', async ({ page }) => {
   const done = watchErrors(page);
@@ -17,8 +17,10 @@ test('settings: sections have their own address, Account moved in', async ({ pag
   await expect(page.getByRole('heading', { level: 2, name: 'Account and security' })).toBeAttached();
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('link', { name: 'Account and security' })).toHaveAttribute('aria-current', 'page');
-  await sections.getByRole('link', { name: 'About', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/about$/);
+  // "About" left the list and the app (M12, owner 03/12): its old address opens "Updates".
+  await expect(sections.getByRole('link', { name: 'About', exact: true })).toHaveCount(0);
+  await page.goto(page.url().replace(/\/settings\/account$/, '/settings/about'));
+  await expect(page).toHaveURL(/\/settings\/update$/);
   done();
 });
 
@@ -65,7 +67,7 @@ test('settings: devices and the security log, with a CSV copy', async ({ page })
   done();
 });
 
-test('settings: "?" opens the shortcut list, About tells the version and the server', async ({ page }) => {
+test('settings: "?" opens the shortcut list, Updates has no About block (M12)', async ({ page }) => {
   const done = watchErrors(page);
   await openEnglish(page);
   await page.locator('body').press('?');
@@ -75,10 +77,11 @@ test('settings: "?" opens the shortcut list, About tells the version and the ser
   await page.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
 
-  await goToSettings(page, 'About');
-  await expect(page.getByText('Eve One took ideas from the JAVIS OS project')).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'fastapi', exact: true })).toBeVisible();
-  await expect(page.getByText('Python', { exact: true })).toBeVisible();
+  // The Updates link may carry "(new version)" when the test server offers one.
+  await goTo(page, 'Settings');
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /^Updates/ }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Updates', exact: true })).toBeVisible();
+  await expect(page.getByText('About and licenses', { exact: true })).toHaveCount(0);
   await expectAccessibleBasics(page);
   done();
 });

@@ -57,7 +57,7 @@ async function fillLogin(code = '123456') {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Tên đăng nhập'), 'trung');
   await user.type(screen.getByLabelText('Mật khẩu'), 'correct horse battery');
-  await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), code);
+  await user.type(screen.getByLabelText('Mã xác thực (6 số)'), code);
   return user;
 }
 
@@ -69,7 +69,7 @@ describe('App', () => {
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
 
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe('/api/auth/login');
@@ -79,9 +79,8 @@ describe('App', () => {
       totp: '123456',
     });
 
-    // Sign out from the account menu at the foot of the sidebar (M9.2 UI review G1).
-    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
-    await user.click(within(screen.getByRole('group', { name: 'Menu tài khoản' })).getByRole('button', { name: 'Đăng xuất' }));
+    // Sign out from the version line at the foot of the sidebar (M12).
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     const logoutCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/logout');
     const logoutHeaders = logoutCall?.[1]?.headers as Record<string, string>;
     expect(logoutHeaders['X-CSRF-Token']).toBe('tok');
@@ -105,7 +104,7 @@ describe('App', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(401, {}));
     render(<App />);
     await fillLogin('12ab3');
-    expect(screen.getByLabelText('Mã xác thực 2 lớp (6 số)')).toHaveValue('123');
+    expect(screen.getByLabelText('Mã xác thực (6 số)')).toHaveValue('123');
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled();
   });
 
@@ -114,10 +113,9 @@ describe('App', () => {
       jsonResponse(200, SESSION),
     );
     render(<App />);
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /mở menu tài khoản$/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngôn ngữ' }), 'en');
+    await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem('eve.lang')).toBe('en');
@@ -290,40 +288,36 @@ describe('App update dot', () => {
     });
   }
 
-  it('shows the version and the commit the server was built from at the foot of the sidebar (Hỏi đáp 01/12)', async () => {
+  it('shows only the version at the foot of the sidebar, the commit in its tooltip (Hỏi đáp 01/12, M12)', async () => {
     withBrief(false);
     render(<App />);
-    const commit = await screen.findByText('· 56cf7fe');
-    const line = commit.closest('.side-ver');
-    expect(line).toHaveTextContent('Eve One v0.0.0 · 56cf7fe');
+    const line = await screen.findByText('v0.0.0');
+    expect(line).toHaveClass('side-ver');
+    expect(line).toHaveTextContent(/^v0\.0\.0$/);
     expect(line?.getAttribute('title')).toContain('Bản đang chạy: v0.0.0');
     expect(line?.getAttribute('title')).toContain('Mã commit: 56cf7fe');
     expect(line?.getAttribute('title')).toContain('Build lúc:');
   });
 
-  it('puts the red dot on "Cài đặt hệ thống" and a "Cập nhật" choice in its menu while a newer release is out', async () => {
+  it('puts the red dot on "Cài đặt hệ thống" and on "Cập nhật" in Settings while a newer release is out', async () => {
     withBrief(true);
     render(<App />);
     const user = userEvent.setup();
-    // The update dot of round 13 U8 lives on the menu button since the menu regroup (M9.2).
-    const button = await screen.findByRole('button', { name: 'Cài đặt hệ thống (có bản mới), mở menu tài khoản' });
-    await user.click(button);
-    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
-    expect(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('href', '/b/main0001/settings/update');
-    await user.click(menu.getByRole('link', { name: 'Cập nhật (có bản mới)' }));
+    // The update dot of round 13 U8 lives on "Cài đặt hệ thống" (M9.2); since M12 it is a link.
+    const link = await screen.findByRole('link', { name: 'Cài đặt hệ thống (có bản mới)' });
+    expect(link).toHaveAttribute('href', '/b/main0001/settings');
+    await user.click(link);
     const sections = within(await screen.findByRole('navigation', { name: 'Các mục cài đặt' }));
+    await user.click(sections.getByRole('link', { name: 'Cập nhật (có bản mới)' }));
     expect(sections.getByRole('link', { name: 'Cập nhật (có bản mới)' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows no dot when the server runs the newest release', async () => {
     withBrief(false);
     render(<App />);
-    const user = userEvent.setup();
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/system/update/brief')).toBe(true),
     );
-    await user.click(await screen.findByRole('button', { name: 'Cài đặt hệ thống, mở menu tài khoản' }));
-    const menu = within(screen.getByRole('group', { name: 'Menu tài khoản' }));
-    expect(menu.queryByRole('link', { name: /Cập nhật/ })).toBeNull();
+    expect(await screen.findByRole('link', { name: 'Cài đặt hệ thống' })).toHaveAttribute('href', '/b/main0001/settings');
   });
 });

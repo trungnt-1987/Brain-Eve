@@ -28,6 +28,12 @@ export const INCLUDED: readonly Work[] = [
     by: 'Ivan Sagalaev and contributors',
     text: '/licenses/highlight.js-BSD-3-Clause.txt',
   },
+  {
+    name: 'Simple Icons (5 logos)',
+    license: 'CC0-1.0',
+    by: 'Simple Icons Collaborators',
+    text: '/licenses/simple-icons-CC0-1.0.txt',
+  },
 ];
 
 /** Runtime dependencies of the web app (dependencies in web/package.json), and the d3 parts

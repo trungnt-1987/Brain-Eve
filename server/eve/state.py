@@ -30,6 +30,7 @@ from eve.brains.manager import BrainManager
 from eve.brains.registry import BrainRegistry
 from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
+from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -52,6 +53,7 @@ from eve.security.vault import Vault
 from eve.security.web import RateLimiter
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
+from eve.tools.zalo import ZaloTools
 
 logger = logging.getLogger("eve.brains")
 
@@ -86,6 +88,7 @@ class CoreState:
         self.models.on_local_back = self._local_back
         # A Claude plan token runs out within a week: the default Brain's bell says so (part (c)).
         self.models.on_token_soon = self._token_soon
+        self.models.on_no_backup = self._no_backup
         self.backup = BackupScreen(
             self.settings,
             self.audit,
@@ -105,6 +108,19 @@ class CoreState:
             f"Token của {account} trên thẻ {label} hết hạn ngày {day}. Vào trang Models, thẻ "
             f'{label}, bấm "Lấy token mới" ở {account} (đăng nhập claude.ai một lần) để '
             f"{label} không bị dừng.",
+            level=Level.WARNING,
+            source_ref=f"models:{provider}",
+        )
+
+    def _no_backup(self, provider: str, account: str) -> None:
+        spec = catalog.card(provider)
+        label = spec.label if spec else provider
+        self.brains.default().jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"{label} chưa có token dự phòng",
+            f"{account} đã đăng nhập claude.ai nhưng chưa có token dự phòng. Khi phiên claude.ai "
+            f"hết hạn hoặc bị đăng xuất, {label} sẽ dừng. Vào trang Models, thẻ {label}, bấm "
+            f'"Lấy token dự phòng" ở {account}.',
             level=Level.WARNING,
             source_ref=f"models:{provider}",
         )
@@ -284,7 +300,7 @@ class AppState:
         (``INBOX_ONLY_BODY``), so a web page read in a chat cannot speak there as Eve."""
         self.jobs.inbox.add(
             InboxKind.LEARNING,
-            "Eve có đề xuất mới chờ anh duyệt",
+            "Eve có đề xuất mới chờ duyệt",
             proposal.title,
             source_ref=f"proposal:{proposal.id}",
         )
@@ -370,6 +386,10 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
+        channels = ChannelService(db, secrets, audit, chat, settings, accounts=core.db)
+        zalo = channels.adapters["zalo_personal"]
+        if isinstance(zalo, ZaloPersonalAdapter):
+            tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
         return cls(
             core=core,
             brain_id=paths.id,
@@ -386,7 +406,7 @@ class AppState:
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
             jobs=JobsModule.build(settings, db, secrets, audit, push=core.push),
-            channels=ChannelService(db, secrets, audit, chat, settings, accounts=core.db),
+            channels=channels,
             projects=ProjectService(
                 db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
             ),
