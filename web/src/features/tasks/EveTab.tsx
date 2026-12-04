@@ -4,7 +4,7 @@
 // background work (view only) and the runs that failed in the last 7 days (E1); each job has
 // Chạy ngay, Tạm dừng / Bật lại, Bỏ qua lần tới, Sửa, Nhân bản, Xoá with "Hoàn tác", and Dừng
 // while it runs (E3); Danh sách or Lịch (E5).
-import { MoreHorizontal, Plus } from 'lucide-react';
+import { Bell, CalendarDays, Cpu, MoreHorizontal, Plus, Repeat, TriangleExclamationPoint } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -37,6 +37,7 @@ import { clockText, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { JobDrawer } from './JobDrawer';
 import { describeJob } from './schedule';
+import { PhoneBar, PhoneRow } from './phone';
 import { TasksCalendar } from './TasksCalendar';
 import type { Undo } from './UndoToasts';
 
@@ -56,11 +57,16 @@ interface Props {
   undo: Undo;
   /** Open a card on the "Của tôi" tab. */
   onOpenCard: (id: string) => void;
+  /** A phone: the parts first, one part at a time (04/12). */
+  phone?: boolean;
 }
+
+type Part = 'rem' | 'rec' | 'err' | 'sys' | 'calendar';
+const PARTS: readonly Part[] = ['rem', 'rec', 'err', 'sys', 'calendar'];
 
 type Editing = { job: Job | null } | null;
 
-export function EveTab({ projectId, undo, onOpenCard }: Props) {
+export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
   const { t } = useTranslation();
   useDisplay();
   const timeZone = zoneOrDevice(currentOptions().timeZone);
@@ -83,6 +89,18 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
   // A notice about a job opens its drawer and run history: /tasks?tab=eve&job=<id> (PR8, T2).
   const [params, setParams] = useSearchParams();
   const askedJob = params.get('job');
+  // On a phone one part at a time, from the address: ?tab=eve&list=rem (04/12).
+  const asked = params.get('list');
+  const part: Part | null = phone && (PARTS as readonly string[]).includes(asked ?? '') ? (asked as Part) : null;
+  const home = phone && !part;
+  const shows = (p: Part) => !phone || part === p;
+  const shownView = phone ? (part === 'calendar' ? 'calendar' : 'list') : view;
+  const goPart = (p: Part | null) => {
+    const next = new URLSearchParams(params);
+    if (p) next.set('list', p);
+    else next.delete('list');
+    setParams(next);
+  };
   const menuRef = useRef<HTMLDivElement | null>(null);
   // Set while a reload comes from the poll below, so those reads do not keep the session awake.
   const polled = useRef(false);
@@ -322,14 +340,16 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
   return (
     <div className={editing ? 'tk-mine tk-with-drawer' : 'tk-mine'}>
       <div className="tk-main">
+        {part && <PhoneBar title={t(part === 'calendar' ? 'tasks.page.views.calendar' : `tasks.phone.eve.${part}`)} onBack={() => goPart(null)} />}
         <div className="tk-toolbar">
           <button type="button" className="tk-btn" onClick={() => setEditing({ job: null })}>
             <Plus aria-hidden="true" />
             {t('tasks.eveTab.new')}
           </button>
-          {!projectId && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
+          {!projectId && !phone && <ProjectFilter projects={projects} value={filter} onChange={setFilter} />}
           {meta && !meta.scheduler_running && <span className="error">{t('tasks.jobs.schedulerOff')}</span>}
           <span className="spacer" />
+          {!phone && (
           <div className="tk-seg" role="group" aria-label={t('tasks.page.viewLabel')}>
             {(['list', 'calendar'] as const).map((v) => (
               <button
@@ -349,10 +369,19 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
               </button>
             ))}
           </div>
+          )}
         </div>
         {error && <p className="error">{t('tasks.error', { message: error })}</p>}
 
-        {view === 'calendar' ? (
+        {home ? (
+          <nav className="tk-pcards" aria-label={t('tasks.phone.lists')}>
+            <PhoneRow icon={Bell} tone="today" label={t('tasks.phone.eve.rem')} count={reminders.length} onOpen={() => goPart('rem')} />
+            <PhoneRow icon={Repeat} tone="rep" label={t('tasks.phone.eve.rec')} count={recurring.length} onOpen={() => goPart('rec')} />
+            <PhoneRow icon={TriangleExclamationPoint} tone="err" label={t('tasks.phone.eve.err')} count={failed.length} onOpen={() => goPart('err')} />
+            {!projectId && <PhoneRow icon={Cpu} tone="all" label={t('tasks.phone.eve.sys')} onOpen={() => goPart('sys')} />}
+            <PhoneRow icon={CalendarDays} tone="cal" label={t('tasks.page.views.calendar')} onOpen={() => goPart('calendar')} />
+          </nav>
+        ) : shownView === 'calendar' ? (
           <TasksCalendar
             cards={cards.filter((c) => c.column !== 'done')}
             jobs={visible}
@@ -364,19 +393,23 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
           />
         ) : (
           <>
+            {shows('rem') && (
             <section className="tk-section" aria-labelledby="tk-sec-rem">
               <h3 id="tk-sec-rem">
                 {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
               </h3>
               {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
             </section>
+            )}
+            {shows('rec') && (
             <section className="tk-section" aria-labelledby="tk-sec-rec">
               <h3 id="tk-sec-rec">
                 {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
               </h3>
               {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
             </section>
-            {!projectId && (
+            )}
+            {!projectId && shows('sys') && (
               <section className="tk-section" aria-labelledby="tk-sec-sys">
                 <h3 id="tk-sec-sys">{t('tasks.eveTab.sections.system')}</h3>
                 <p className="tk-hint">{t('tasks.eveTab.system.note')}</p>
@@ -454,6 +487,7 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
                 </ul>
               </section>
             )}
+            {shows('err') && (
             <section className="tk-section" aria-labelledby="tk-sec-err">
               <h3 id="tk-sec-err">
                 {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
@@ -492,6 +526,7 @@ export function EveTab({ projectId, undo, onOpenCard }: Props) {
                 </ul>
               )}
             </section>
+            )}
           </>
         )}
       </div>
