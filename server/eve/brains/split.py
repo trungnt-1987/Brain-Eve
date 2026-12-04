@@ -580,7 +580,7 @@ def split(settings: Settings, *, actor: str | None = "system") -> SplitReport:
         state, brain_id, vault_dir = _state(layout)
         if state == "nothing":
             report.action = "nothing-to-split"
-            report.notes.append("no eve.db: a new install, the server creates Brain chính")
+            report.notes.append("no eve.db: a new install, the server creates " + DEFAULT_LABEL)
         elif state == "done":
             report.action = "already-split"
         elif state == "unfinished":
@@ -655,14 +655,14 @@ def print_report(report: SplitReport) -> None:
         )
     if report.tables:
         print(f"server-wide secrets -> core.db: {', '.join(report.core_secrets) or '(none)'}")
-        print(f"Brain secrets -> Brain chính: {', '.join(report.brain_secrets) or '(none)'}")
+        print(f"Brain secrets -> {DEFAULT_LABEL}: {', '.join(report.brain_secrets) or '(none)'}")
     if report.vault_dir:
         where = "moves into the Brain folder" if report.vault_moves else "stays where it is"
         print(f"notes folder {report.vault_dir}: {where}")
     if report.backup:
         print(f"backup: {report.backup}")
     if report.brain_id:
-        print(f"Brain chính: {report.brain_id}")
+        print(f"{DEFAULT_LABEL}: {report.brain_id}")
     if report.reencrypted:
         done = ", ".join(f"{k} {v}" for k, v in sorted(report.reencrypted.items()))
         print(f"re-encrypted with the Brain key: {done}")

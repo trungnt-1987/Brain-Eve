@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { TotpPrompt } from '../components/TotpPrompt';
 import { formatDate } from '../ui/datetime';
+import { EmptyState } from '../ui/EmptyState';
 import { listTrash, purgeBrain, restoreBrain, type TrashList } from './api';
 import { brainError } from './errors';
 
@@ -80,10 +81,10 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
   if (trash === null) return null;
   return (
     <section className="panel acct-sec brains-sec" aria-labelledby="brains-trash">
-      <h2 id="brains-trash">
+      <h3 id="brains-trash">
         <Trash2 aria-hidden="true" className="brains-h-icon" />
         {t('brains.trash.title')}
-      </h2>
+      </h3>
       <p className="muted">{t('brains.trash.lead', { days: trash.days })}</p>
       {loadError ? (
         <p role="alert" className="error">
@@ -93,7 +94,7 @@ export function BrainTrash({ full, maxBrains, version, onRestored }: BrainTrashP
           </button>
         </p>
       ) : trash.brains.length === 0 ? (
-        <p className="muted">{t('brains.trash.empty')}</p>
+        <EmptyState icon={Trash2} title={t('brains.trash.empty')} />
       ) : (
         <ul className="brains-rows">
           {trash.brains.map((b) => (

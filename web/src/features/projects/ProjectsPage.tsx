@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { ArchiveRestore, Pin, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, FolderOpen, Pin, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -14,6 +14,7 @@ import {
   projectsMeta,
   restoreProject,
 } from './api';
+import { EmptyState } from '../../ui/EmptyState';
 import { formatDay, PROJECT_ICONS, ProjectTile, projectError } from './common';
 import './i18n';
 import './projects.css';
@@ -77,14 +78,14 @@ export function ProjectsPage() {
   return (
     <section className="page projects">
       <div className="proj-toolbar">
-        <div className="seg" role="tablist" aria-label={t('nav.projects')}>
+        <div className="tabs" role="tablist" aria-label={t('nav.projects')}>
           {VIEWS.map((v) => (
             <button
               key={v}
               type="button"
               role="tab"
               aria-selected={view === v}
-              className={view === v ? 'seg-on' : undefined}
+              className={view === v ? 'on' : undefined}
               onClick={() => setView(v)}
             >
               {t(`projects.views.${v}`)}
@@ -104,7 +105,20 @@ export function ProjectsPage() {
         </p>
       )}
 
-      {projects && projects.length === 0 && <p className="muted proj-empty">{emptyText}</p>}
+      {projects && projects.length === 0 && (
+        <EmptyState
+          icon={view === 'active' ? FolderOpen : view === 'archived' ? Archive : Trash2}
+          title={emptyText}
+          action={
+            view === 'active' ? (
+              <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+                <Plus aria-hidden="true" />
+                {t('projects.createFirst')}
+              </button>
+            ) : undefined
+          }
+        />
+      )}
 
       <ul className="proj-grid">
         {(projects ?? []).map((p) => (

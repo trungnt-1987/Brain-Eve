@@ -30,6 +30,7 @@ from eve.brains.manager import BrainManager
 from eve.brains.registry import BrainRegistry
 from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
+from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -52,6 +53,7 @@ from eve.security.vault import Vault
 from eve.security.web import RateLimiter
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
+from eve.tools.zalo import ZaloTools
 
 logger = logging.getLogger("eve.brains")
 
@@ -298,7 +300,7 @@ class AppState:
         (``INBOX_ONLY_BODY``), so a web page read in a chat cannot speak there as Eve."""
         self.jobs.inbox.add(
             InboxKind.LEARNING,
-            "Eve có đề xuất mới chờ anh duyệt",
+            "Eve có đề xuất mới chờ duyệt",
             proposal.title,
             source_ref=f"proposal:{proposal.id}",
         )
@@ -384,6 +386,10 @@ class AppState:
         chat = ChatService(
             db, registry, settings, audit, context_hook=runtime.hook_detailed, hub=tooling.hub
         )
+        channels = ChannelService(db, secrets, audit, chat, settings, accounts=core.db)
+        zalo = channels.adapters["zalo_personal"]
+        if isinstance(zalo, ZaloPersonalAdapter):
+            tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
         return cls(
             core=core,
             brain_id=paths.id,
@@ -400,7 +406,7 @@ class AppState:
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
             jobs=JobsModule.build(settings, db, secrets, audit, push=core.push),
-            channels=ChannelService(db, secrets, audit, chat, settings, accounts=core.db),
+            channels=channels,
             projects=ProjectService(
                 db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
             ),

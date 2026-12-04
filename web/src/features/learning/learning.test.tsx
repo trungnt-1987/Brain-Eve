@@ -30,7 +30,7 @@ function memory(over: Partial<LearnedMemory> = {}): LearnedMemory {
     commit: 'abc1234',
     status: 'active',
     exists: true,
-    body: 'Anh cấu hình MikroTik bằng Winbox.',
+    body: 'Bạn cấu hình MikroTik bằng Winbox.',
     content_hash: 'a'.repeat(64),
     created_at: '2026-11-27T02:00:00Z',
     updated_at: '2026-11-27T02:00:00Z',
@@ -43,7 +43,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
   return {
     id: 'f'.repeat(32),
     title: 'Thêm bước kiểm tra sao lưu',
-    rationale: 'Anh hay quên kiểm tra bản sao lưu.',
+    rationale: 'Bạn hay quên kiểm tra bản sao lưu.',
     action: 'write',
     target_path: 'skills/sao-luu.md',
     status: 'draft',
@@ -219,18 +219,18 @@ describe('memory helpers', () => {
 });
 
 describe('Tự học page', () => {
-  it('opens "Chờ anh duyệt" while a proposal waits, and approves only after a passed test (H1, H4, H5)', async () => {
+  it('opens "Chờ duyệt" while a proposal waits, and approves only after a passed test (H1, H4, H5)', async () => {
     setup([memory()], [proposal()]);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
-    const tab = await screen.findByRole('tab', { name: /Chờ anh duyệt/ });
+    const tab = await screen.findByRole('tab', { name: /Chờ duyệt/ });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(tab).toHaveTextContent('1');
     expect(screen.getByText('Đang bật')).toBeInTheDocument();
     expect(screen.getByText('1 điều đã nhớ')).toBeInTheDocument();
 
     const card = screen.getByRole('article', { name: 'Thêm bước kiểm tra sao lưu' });
-    expect(within(card).getByText('Anh hay quên kiểm tra bản sao lưu.')).toBeInTheDocument();
+    expect(within(card).getByText('Bạn hay quên kiểm tra bản sao lưu.')).toBeInTheDocument();
     expect(within(card).getByText('Eve rút từ trò chuyện', { exact: false })).toBeInTheDocument();
     const added = card.querySelector('.lrn-diff-add');
     expect(added).toHaveTextContent('2. Kiểm tra');
@@ -263,7 +263,7 @@ describe('Tự học page', () => {
     await user.click(screen.getByRole('button', { name: 'Duyệt và áp dụng' }));
     expect(await screen.findByText('Đã áp dụng đề xuất.')).toBeInTheDocument();
     expect(sent.filter((s) => s.url.endsWith('/approve'))).toHaveLength(1);
-    expect(screen.getByText('Không có đề xuất nào chờ anh duyệt.')).toBeInTheDocument();
+    expect(screen.getByText('Không có đề xuất nào chờ duyệt.')).toBeInTheDocument();
     // Handled ones fold away; an applied one can be undone there.
     await user.click(screen.getByText('Đã xử lý (1)'));
     expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeInTheDocument();
@@ -311,7 +311,7 @@ describe('Tự học page', () => {
     setup([memory()], []);
     api.queue(
       'PUT /api/learning/memories/1',
-      jsonResponse(200, { ...memory({ body: 'Anh dùng Winbox 4.', status: 'edited', content_hash: 'b'.repeat(64) }), conversation_title: null }),
+      jsonResponse(200, { ...memory({ body: 'Bạn dùng Winbox 4.', status: 'edited', content_hash: 'b'.repeat(64) }), conversation_title: null }),
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
@@ -319,14 +319,14 @@ describe('Tự học page', () => {
     const drawer = screen.getByRole('complementary', { name: 'Điều Eve đã nhớ' });
     const box = within(drawer).getByLabelText('Nội dung');
     await user.clear(box);
-    await user.type(box, 'Anh dùng Winbox 4.');
+    await user.type(box, 'Bạn dùng Winbox 4.');
     expect(within(drawer).getByText('Chưa lưu')).toBeInTheDocument();
     await act(async () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
     await waitFor(() => expect(within(drawer).getByText('Đã lưu')).toBeInTheDocument());
     const put = sent.find((s) => s.method === 'PUT');
-    expect(put?.body).toEqual({ body: 'Anh dùng Winbox 4.', base_hash: 'a'.repeat(64) });
+    expect(put?.body).toEqual({ body: 'Bạn dùng Winbox 4.', base_hash: 'a'.repeat(64) });
     // The chat title is kept although the edit answer does not carry it.
     expect(within(drawer).getByRole('link', { name: 'Học từ: Cấu hình router' })).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Mở trong Second Brain' })).toHaveAttribute(
@@ -341,10 +341,10 @@ describe('Tự học page', () => {
     page();
     await user.click(await screen.findByRole('button', { name: 'Mở: Winbox' }));
     await user.click(screen.getByRole('button', { name: 'Xoá' }));
-    expect(screen.queryByText('Anh cấu hình MikroTik bằng Winbox.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bạn cấu hình MikroTik bằng Winbox.')).not.toBeInTheDocument();
     expect(screen.getByText('Đã xoá "Winbox". Eve sẽ không học lại đúng điều này.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
-    expect(screen.getByText('Anh cấu hình MikroTik bằng Winbox.')).toBeInTheDocument();
+    expect(screen.getByText('Bạn cấu hình MikroTik bằng Winbox.')).toBeInTheDocument();
     await act(async () => {
       vi.advanceTimersByTime(UNDO_MS + 10);
     });
@@ -382,7 +382,7 @@ describe('Tự học page', () => {
   });
 
   it('undoes a memory as Eve wrote it, and a link can open one (H2, H7)', async () => {
-    setup([memory(), memory({ id: 2, title: 'Trà', body: 'Anh thích trà.' })], []);
+    setup([memory(), memory({ id: 2, title: 'Trà', body: 'Bạn thích trà.' })], []);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page('/learning?memory=2');
     const drawer = await screen.findByRole('complementary', { name: 'Điều Eve đã nhớ' });
@@ -390,14 +390,14 @@ describe('Tự học page', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Hoàn tác' }));
     expect(await screen.findByText('Đã hoàn tác "Trà". Eve sẽ không học lại đúng điều này.')).toBeInTheDocument();
     expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual(['POST /api/b/main0001/learning/memories/2/undo']);
-    expect(screen.queryByText('Anh thích trà.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bạn thích trà.')).not.toBeInTheDocument();
   });
 
   it('marks the proposal a notice opened (H8)', async () => {
     setup([memory()], [proposal({ id: 'e'.repeat(32), status: 'applied' })]);
     page(`/learning?proposal=${'e'.repeat(32)}`);
     const card = await screen.findByRole('article', { name: 'Thêm bước kiểm tra sao lưu' });
-    expect(screen.getByRole('tab', { name: /Chờ anh duyệt/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Chờ duyệt/ })).toHaveAttribute('aria-selected', 'true');
     expect(card).toHaveClass('lrn-focus');
     expect(card.closest('details')).toHaveAttribute('open');
   });
@@ -451,13 +451,13 @@ function preview() {
     status: 'review',
     preview_id: PREVIEW,
     items: [
-      { index: 0, title: 'Lab', category: 'profile', content: 'Lab của anh chạy Proxmox 9.', confidence: 0.9 },
-      { index: 1, title: 'Router', category: 'profile', content: 'Anh dùng MikroTik ở nhà.', confidence: 0.75 },
+      { index: 0, title: 'Lab', category: 'profile', content: 'Lab của bạn chạy Proxmox 9.', confidence: 0.9 },
+      { index: 1, title: 'Router', category: 'profile', content: 'Bạn dùng MikroTik ở nhà.', confidence: 0.75 },
       {
         index: 2,
         title: 'Ngôn ngữ',
         category: 'instruction',
-        content: 'Luôn trả lời anh bằng tiếng Việt.',
+        content: 'Luôn trả lời bạn bằng tiếng Việt.',
         confidence: 0.6,
       },
     ],
@@ -523,12 +523,12 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     const lang = within(dialog).getByRole('checkbox', { name: 'Ngôn ngữ' });
     expect(lab).toHaveFocus();
     expect([lab, router, lang].map((b) => (b as HTMLInputElement).checked)).toEqual([true, true, false]);
-    expect(within(dialog).getByText(/Sẽ chờ anh duyệt ở Tự học/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Sẽ chờ duyệt ở Tự học/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Học thêm từ cuộc này' })).toBeDisabled();
     await user.click(lab);
     await user.click(lang);
     await user.click(within(dialog).getByRole('button', { name: 'Ghi nhớ 2 mục' }));
-    expect(await screen.findByText('Eve nhớ thêm 1 điều. Có 1 đề xuất mới chờ anh duyệt.')).toBeInTheDocument();
+    expect(await screen.findByText('Eve nhớ thêm 1 điều. Có 1 đề xuất mới chờ duyệt.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const kept = sent.find((s) => s.url.endsWith(`/previews/${PREVIEW}`));
     expect(kept?.body).toEqual({ chosen: [1, 2] });
@@ -569,7 +569,7 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
     for (const name of ['Lab', 'Router']) await user.click(within(dialog).getByRole('checkbox', { name }));
     await user.click(within(dialog).getByRole('button', { name: 'Không nhớ gì từ đoạn này' }));
-    expect(await screen.findByText('Danh sách đã hết hạn, anh bấm Học thêm lại.')).toBeInTheDocument();
+    expect(await screen.findByText('Danh sách đã hết hạn, bạn bấm Học thêm lại.')).toBeInTheDocument();
     expect(sent.find((s) => s.url.endsWith(`/previews/${PREVIEW}`) && s.method === 'POST')?.body).toEqual({ chosen: [] });
   });
 
@@ -615,7 +615,7 @@ describe('"Eve đã nhớ" in the chat (H7)', () => {
     await user.click(screen.getByRole('button', { name: 'Học thêm từ cuộc này' }));
     const again = await screen.findByRole('dialog', { name: 'Eve gợi ý ghi nhớ' });
     await user.click(within(again).getByRole('button', { name: 'Ghi nhớ 2 mục' }));
-    expect(await screen.findByText('Eve chưa ghi được, anh bấm Học thêm để thử lại.')).toBeInTheDocument();
+    expect(await screen.findByText('Eve chưa ghi được, bạn bấm Học thêm để thử lại.')).toBeInTheDocument();
   });
 
   it('says project chats are not used for learning', async () => {

@@ -4,7 +4,7 @@
 // and on/off switch, and the Python plugins in the server's plugins folder. Raising a tool to
 // full needs the password or PIN (M12; TOTP before), turning a plugin on only the confirm box;
 // the server enforces it (secret_required).
-import { RefreshCw, Search } from 'lucide-react';
+import { Puzzle, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -12,6 +12,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { EmptyState } from '../../ui/EmptyState';
 import {
   disablePlugin,
   enablePlugin,
@@ -70,7 +71,7 @@ export function ToolsPage() {
   return (
     <section className="page tools-page">
       <div className="tools-toolbar">
-        <div className="seg" role="tablist" aria-label={t('nav.tools')}>
+        <div className="tabs" role="tablist" aria-label={t('nav.tools')}>
           {(['tools', 'plugins'] as const).map((id) => (
             <button
               key={id}
@@ -79,7 +80,7 @@ export function ToolsPage() {
               id={`tools-tab-${id}`}
               aria-selected={tab === id}
               aria-controls={`tools-panel-${id}`}
-              className={tab === id ? 'seg-on' : undefined}
+              className={tab === id ? 'on' : undefined}
               onClick={() => select(id)}
             >
               {t(`tools.tabs.${id}`)}
@@ -396,7 +397,7 @@ function PluginsTab({ onCount }: { onCount: (n: number) => void }) {
         </p>
       )}
       {plugins === null && !error && <p className="muted">{t('common.loading')}</p>}
-      {plugins && plugins.length === 0 && <p className="muted">{t('tools.plugins.none')}</p>}
+      {plugins && plugins.length === 0 && <EmptyState icon={Puzzle} title={t('tools.plugins.none')} />}
       <ul className="plugin-grid">
         {(plugins ?? []).map((plugin) => (
           <li key={plugin.id} className={`plugin-card plugin-${plugin.status}`}>

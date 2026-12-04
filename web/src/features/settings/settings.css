@@ -218,7 +218,7 @@
   .set-nav { position: static; }
 }
 .set-section { display: grid; gap: 8px; }
-.set-section h2 { margin: 0; font-size: 1.05rem; }
+.set-section h2, .set-section h3 { margin: 0; font-size: 1.05rem; }
 .set-section h2.page-title { font-size: 1.25rem; }
 .set-section > .muted, .set-note { margin: 0; }
 .set-link { background: transparent; color: var(--brand); padding: 2px 0; font-size: inherit; text-decoration: underline; }

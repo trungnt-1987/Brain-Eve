@@ -41,7 +41,7 @@ export function TasksPage({ projectId, tabKey = 'tab', compact = false }: Props)
 
   return (
     <div className={compact ? 'tk-page tk-compact' : 'tk-page'}>
-      <div className="tk-tabs" role="tablist" aria-label={t('tasks.page.tabsLabel')}>
+      <div className="tabs" role="tablist" aria-label={t('tasks.page.tabsLabel')}>
         {TABS.map((name) => (
           <button
             key={name}

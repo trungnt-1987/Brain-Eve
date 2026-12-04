@@ -8,7 +8,7 @@ const vi = {
     title: 'Sao lưu',
     help: 'Eve sao lưu cơ sở dữ liệu chung và mọi bộ não (kể cả Second Brain của từng bộ não) mỗi ngày lúc {{time}}, giữ {{keep}} bản trên máy chủ và {{days}} ngày trên đám mây. Bản lên đám mây được mã hoá trước khi rời máy chủ. Lịch và số bản giữ lại đổi trong cấu hình máy chủ.',
     loadFailed: 'Không tải được trạng thái sao lưu.',
-    failed: 'Không thực hiện được. Anh thử lại sau.',
+    failed: 'Không thực hiện được. Vui lòng thử lại sau.',
     last: 'Lần sao lưu gần nhất',
     next: 'Lần chạy tiếp theo',
     test: 'Kiểm tra khôi phục gần nhất',

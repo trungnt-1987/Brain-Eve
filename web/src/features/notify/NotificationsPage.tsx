@@ -28,7 +28,7 @@ import {
   VIEWS,
 } from './api';
 import './i18n';
-import { CategoryIcon, type DayGroup, dayGroup } from './kinds';
+import { CategoryIcon, categoryLabel, type DayGroup, dayGroup } from './kinds';
 import './notify.css';
 
 interface Props {
@@ -312,7 +312,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                       )}
                     </div>
                     <p className="nt-meta">
-                      <span>{t(`notify.categories.${item.category}`)}</span>
+                      <span>{categoryLabel(item.category, t)}</span>
                       <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
                         {group === 'earlier' ? formatDateTime(item.created_at) : formatTime(item.created_at)}
                       </time>

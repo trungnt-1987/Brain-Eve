@@ -101,14 +101,14 @@ const card = (name: string) => screen.getByRole('region', { name });
 describe('OverviewPage', () => {
   it('shows what needs attention, reminders, chatbots and the system', async () => {
     renderPage();
-    const todo = card('Việc cần anh xử lý');
+    const todo = card('Việc cần xử lý');
     expect(await within(todo).findByText('Kênh Zalo Bot cần xử lý')).toBeInTheDocument();
     expect(within(todo).getByText('3 thông báo chưa đọc')).toBeInTheDocument();
     const bots = card('Kết nối chatbot');
     expect(within(bots).getByText('1 cần xử lý')).toBeInTheDocument();
     expect(bots).toHaveClass('alarm');
     expect(within(bots).getByText('Không lấy được tin, 5 lần lỗi liên tiếp')).toBeInTheDocument();
-    expect(within(card('Việc cần anh xử lý')).getByText('Không lấy được tin, 5 lần lỗi liên tiếp')).toBeInTheDocument();
+    expect(within(card('Việc cần xử lý')).getByText('Không lấy được tin, 5 lần lỗi liên tiếp')).toBeInTheDocument();
     expect(within(card('Nhắc hẹn hôm nay')).getByText('Đọc tin bảo mật')).toBeInTheDocument();
     const system = card('Tình trạng hệ thống');
     expect(await within(system).findByText('Eve 0.0.1')).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('OverviewPage', () => {
     const { container } = renderPage();
     await screen.findByText('Eve 0.0.1');
     await user.click(screen.getByRole('button', { name: 'Tuỳ chỉnh bố cục' }));
-    await user.click(screen.getByRole('button', { name: 'Đưa thẻ Việc cần anh xử lý ra sau' }));
+    await user.click(screen.getByRole('button', { name: 'Đưa thẻ Việc cần xử lý ra sau' }));
     // Drag the chatbot card's corner: cells are (1200 - 23 × 12) / 24 = 38.5 px, 50.5 px apart.
     const handle = container.querySelector('[data-card="bots"] .ov-resize') as HTMLElement;
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 300, clientY: 200 });
@@ -235,8 +235,8 @@ describe('OverviewPage', () => {
       }),
     );
     renderPage();
-    await waitFor(() => expect(card('Việc cần anh xử lý').style.getPropertyValue('--rows')).toBe('7'));
-    expect(card('Việc cần anh xử lý').style.getPropertyValue('--span')).toBe('12');
+    await waitFor(() => expect(card('Việc cần xử lý').style.getPropertyValue('--rows')).toBe('7'));
+    expect(card('Việc cần xử lý').style.getPropertyValue('--span')).toBe('12');
     // The other cards get the default height in cells, so every card sits on the cells.
     expect(card('Nhắc hẹn hôm nay').style.getPropertyValue('--rows')).toBe('6');
     expect(screen.queryByLabelText('Hỏi nhanh Eve')).not.toBeInTheDocument();

@@ -57,7 +57,7 @@ async function fillLogin(code = '123456') {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText('Tên đăng nhập'), 'trung');
   await user.type(screen.getByLabelText('Mật khẩu'), 'correct horse battery');
-  await user.type(screen.getByLabelText('Mã xác thực 2 lớp (6 số)'), code);
+  await user.type(screen.getByLabelText('Mã xác thực (6 số)'), code);
   return user;
 }
 
@@ -69,7 +69,7 @@ describe('App', () => {
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
 
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe('/api/auth/login');
@@ -104,7 +104,7 @@ describe('App', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(401, {}));
     render(<App />);
     await fillLogin('12ab3');
-    expect(screen.getByLabelText('Mã xác thực 2 lớp (6 số)')).toHaveValue('123');
+    expect(screen.getByLabelText('Mã xác thực (6 số)')).toHaveValue('123');
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeDisabled();
   });
 
@@ -113,7 +113,7 @@ describe('App', () => {
       jsonResponse(200, SESSION),
     );
     render(<App />);
-    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }));
     await waitFor(() => expect(screen.getByText(/^Good (morning|afternoon|evening), Trung$/)).toBeInTheDocument());

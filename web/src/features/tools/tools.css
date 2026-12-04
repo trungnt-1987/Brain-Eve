@@ -2,11 +2,12 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* ---- Tools screen (M11, EVE-103): tab bar, filters, tool table, plugin cards ------------- */
 .tools-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tools-toolbar > .tabs { flex: 1 1 260px; }
 .seg-count {
   display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px; border-radius: 999px;
   font-size: 0.75rem; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted);
 }
-.seg button.seg-on .seg-count { background: var(--surface); color: var(--brand-strong); }
+.tabs > button.on .seg-count { background: var(--brand-soft); color: var(--brand-strong); }
 
 .tools-tab, .plugins-tab { display: grid; gap: 12px; }
 .tools-help, .tools-summary { margin: 0; font-size: 0.9rem; }

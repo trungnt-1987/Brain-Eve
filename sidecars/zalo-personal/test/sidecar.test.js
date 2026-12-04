@@ -2,14 +2,16 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 
+import { AccountManager } from '../src/accounts.js';
 import { Bridge, QrEvent, ThreadType } from '../src/bridge.js';
 import { EveClient } from '../src/eve-client.js';
+import { MessageHistory } from '../src/history.js';
 import { SendLimiter } from '../src/limiter.js';
 import { buildServer } from '../src/server.js';
 import { ReplayGuard, sign, signedHeaders, verify } from '../src/signing.js';
@@ -344,4 +346,287 @@ test('qr event failures are contained and the reply window is bounded', async ()
   now = 25 * 3_600_000;
   bridge.remember('new');
   assert.deepEqual([...bridge.recent.keys()], ['new'], 'senders older than 24 h are dropped');
+});
+
+// ---- Several accounts (M12a) ------------------------------------------------------------
+
+async function tempDir() {
+  return mkdtemp(join(tmpdir(), 'zpa-'));
+}
+
+function qrZalo(api, { ownId = '111', name = 'Trung phụ' } = {}) {
+  return () => ({
+    async loginQR(_opts, cb) {
+      await cb({ type: QrEvent.Generated, data: { image: 'iVBORw0KGgo=' } });
+      await cb({ type: QrEvent.Scanned, data: { display_name: name } });
+      await cb({ type: QrEvent.GotLoginInfo, data: { cookie: [], imei: 'im', userAgent: 'ua' } });
+      api.getOwnId = () => ownId;
+      return api;
+    },
+  });
+}
+
+test('accounts: add with a nickname, the first is the chat account, rename, chat, remove', async () => {
+  const dir = await tempDir();
+  const eve = fakeEve();
+  let zalo = qrZalo(fakeApi(), { ownId: '111', name: 'Zalo A' });
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => zalo(),
+    eve,
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  const first = await accounts.add('  Bán hàng <b> ');
+  await accounts.entry(first.id).bridge.pending;
+  let view = accounts.status(first.id);
+  assert.equal(view.nickname, 'Bán hàng b');
+  assert.equal(view.state, 'logged_in');
+  assert.equal(view.zalo_name, 'Zalo A', 'the Zalo name is kept beside the nickname');
+  assert.equal(view.chat, true);
+  assert.ok(eve.events.some((e) => e.state === 'logged_in'), 'the chat account reports to Eve');
+
+  zalo = qrZalo(fakeApi(), { ownId: '222', name: 'Zalo B' });
+  const second = await accounts.add('Cá nhân');
+  await accounts.entry(second.id).bridge.pending;
+  assert.equal(accounts.status(second.id).chat, false);
+  assert.equal(accounts.list().accounts.length, 2);
+
+  await accounts.rename(second.id, 'Nhà');
+  await accounts.setChat(second.id);
+  assert.equal(accounts.status(second.id).chat, true);
+  assert.equal(accounts.status(first.id).chat, false);
+  const saved = JSON.parse(await readFile(join(dir, 'accounts.json'), 'utf8'));
+  assert.deepEqual(saved.accounts.map((a) => [a.nickname, a.chat]), [['Bán hàng b', false], ['Nhà', true]]);
+  assert.ok(!JSON.stringify(saved).includes('imei'), 'the registry holds no login data');
+
+  // The same Zalo account twice is refused.
+  zalo = qrZalo(fakeApi(), { ownId: '111', name: 'Zalo A' });
+  const twin = await accounts.add('');
+  await accounts.entry(twin.id).bridge.pending;
+  assert.equal(accounts.status(twin.id).state, 'error', 'never shown as logged in');
+  assert.equal(accounts.status(twin.id).reason, 'duplicate');
+  assert.equal(accounts.entry(twin.id).bridge.api, null);
+  await accounts.cancel(twin.id);
+  assert.equal(accounts.list().accounts.length, 2, 'a cancelled account that never logged in is gone');
+
+  await accounts.remove(second.id);
+  assert.equal(accounts.status(first.id).chat, true, 'the chat role moves to the next account');
+  await assert.rejects(async () => accounts.status(second.id), { code: 'not_found' });
+});
+
+test('accounts: a pre-M12a login becomes the chat account; tools read, list and send', async () => {
+  const dir = await tempDir();
+  await new CredentialStore(dir, SECRET).save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  const api = fakeApi();
+  api.getAllFriends = async () => [{ userId: '42', displayName: 'Chị Hà' }];
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => ({ login: async () => api }),
+    eve: fakeEve(),
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  await accounts.start();
+  const [only] = accounts.list().accounts;
+  assert.equal(only.chat, true);
+  assert.equal(only.state, 'logged_in');
+  const bridge = accounts.entry(only.id).bridge;
+  await bridge.onMessage({ type: ThreadType.Group, threadId: '9', isSelf: false, data: { uidFrom: '5', dName: 'An', content: 'họp lúc 3h' } });
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: true, data: { content: 'mine' } });
+  const read = await bridge.messages({});
+  assert.equal(read.messages.length, 1);
+  assert.equal(read.messages[0].thread_type, 'group');
+  assert.equal((await bridge.messages({ since: read.cursor })).messages.length, 0);
+  const found = await bridge.threads('ha');
+  assert.deepEqual(found.threads.map((t) => t.thread_id), ['42']);
+  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent' });
+  await assert.rejects(bridge.sendTo('../x', 'hi'), { code: 'invalid_text' });
+
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const call = async (path, payload) => {
+    const body = Buffer.from(JSON.stringify({ ...payload, op: path }));
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    return [res.status, await res.json()];
+  };
+  const [status, list] = await call('/accounts', {});
+  assert.equal(status, 200);
+  assert.equal(list.accounts[0].id, only.id);
+  assert.equal((await call('/accounts/status', { id: 'ffffffffffff' }))[0], 404);
+  assert.equal((await call('/status', {}))[1].state, 'logged_in');
+  server.close();
+});
+
+test('tool sends: only friends and chats that wrote in 24 hours, 20 an hour (review M1)', async () => {
+  let now = Date.parse('2026-12-03T08:00:00Z');
+  const api = fakeApi();
+  let friendCalls = 0;
+  api.getAllFriends = async () => {
+    friendCalls += 1;
+    return [{ userId: '42', displayName: 'Chị Hà' }];
+  };
+  const bridge = new Bridge({ store: await tempStore(), eve: fakeEve(), limiter: instantLimiter(), now: () => now, chat: false });
+  bridge.attach(api);
+  await assert.rejects(bridge.sendTo('777', 'chào'), { code: 'not_allowed' }, 'a stranger is refused');
+  await assert.rejects(bridge.sendTo('9', 'chào', 'group'), { code: 'not_allowed' }, 'a group that never wrote is refused');
+  await bridge.onMessage({ type: ThreadType.Group, threadId: '9', isSelf: false, data: { uidFrom: '5', content: 'hi' } });
+  assert.deepEqual(await bridge.sendTo('9', 'chào nhóm', 'group'), { status: 'sent' });
+  await assert.rejects(bridge.sendTo('9', 'x', 'user'), { code: 'not_allowed' }, 'the type must match what wrote');
+  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent' }, 'a friend is allowed');
+  for (let i = 0; i < 18; i += 1) await bridge.sendTo('42', `tin ${i}`);
+  await assert.rejects(bridge.sendTo('42', 'thêm'), { code: 'hourly_limit' });
+  assert.equal(friendCalls, 1, 'the friend list is asked once per 10 minutes');
+  now += 25 * 3_600_000;
+  await assert.rejects(bridge.sendTo('9', 'muộn', 'group'), { code: 'not_allowed' }, 'the 24-hour window closed');
+  assert.deepEqual(await bridge.sendTo('42', 'hôm sau'), { status: 'sent' });
+  assert.equal(friendCalls, 2);
+});
+
+test('memory buffer drops old messages on read too (review L1)', async () => {
+  let now = Date.parse('2026-12-03T08:00:00Z');
+  const bridge = new Bridge({ store: await tempStore(), eve: fakeEve(), limiter: instantLimiter(), now: () => now, chat: false });
+  bridge.attach(fakeApi());
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: false, data: { content: 'cũ' } });
+  assert.equal((await bridge.messages({})).messages.length, 1);
+  now += 3 * 3_600_000;
+  assert.equal((await bridge.messages({})).messages.length, 0, 'nothing older than 2 hours');
+});
+
+test('history: encrypted on disk, read after a restart, 30-day retention (Z7)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'zh-'));
+  let now = Date.parse('2026-11-01T08:00:00Z');
+  const history = new MessageHistory(dir, SECRET, { days: 30, now: () => now });
+  await history.append({ seq: 1, at: new Date(now).toISOString(), thread_id: '42', thread_type: 'user', sender_id: '42', sender_name: 'Hà', text: 'đơn hàng số 7' });
+  now = Date.parse('2026-11-20T08:00:00Z');
+  await history.append({ seq: 2, at: new Date(now).toISOString(), thread_id: '9', thread_type: 'group', sender_id: '5', sender_name: 'An', text: 'họp lúc 3h' });
+  const files = (await readdir(dir)).sort();
+  assert.deepEqual(files, ['2026-11-01.log', '2026-11-20.log']);
+  const raw = await readFile(join(dir, files[0]), 'utf8');
+  // Random base64 may hold any short digit run, so check for JSON and the text, not for '42'.
+  assert.ok(!raw.includes('đơn hàng') && !raw.includes('thread_id'), 'no plain text on disk');
+  assert.equal((await stat(join(dir, files[0]))).mode & 0o777, 0o600);
+
+  const again = new MessageHistory(dir, SECRET, { days: 30, now: () => now });
+  assert.deepEqual((await again.read({})).map((m) => m.text), ['đơn hàng số 7', 'họp lúc 3h']);
+  assert.deepEqual((await again.read({ threadId: '9' })).map((m) => m.seq), [2]);
+  assert.deepEqual((await again.read({ since: 1 })).map((m) => m.seq), [2]);
+  assert.deepEqual(await new MessageHistory(dir, 'y'.repeat(40), { now: () => now }).read({}), [], 'another secret reads nothing');
+
+  now = Date.parse('2026-12-03T08:00:00Z');
+  assert.deepEqual((await again.read({})).map((m) => m.seq), [2], 'older than 30 days is not read');
+  await again.prune();
+  assert.deepEqual(await readdir(dir), ['2026-11-20.log'], 'and is deleted');
+  assert.deepEqual(await new MessageHistory(dir, SECRET, { days: 0 }).read({}), [], 'days 0 is off');
+});
+
+test('accounts: more than five, history per account, unreadable list rebuilt (Z2, L2, L4)', async () => {
+  const dir = await tempDir();
+  let n = 0;
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => qrZalo(fakeApi(), { ownId: String(100 + n++), name: `Zalo ${n}` })(),
+    eve: fakeEve(),
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  const ids = [];
+  for (let i = 0; i < 6; i += 1) {
+    const view = await accounts.add(`TK ${i}`);
+    await accounts.entry(view.id).bridge.pending;
+    ids.push(view.id);
+  }
+  assert.equal(accounts.list().accounts.length, 6, 'no cap of five any more');
+  await Promise.all([accounts.rename(ids[0], 'A'), accounts.rename(ids[1], 'B'), accounts.rename(ids[2], 'C')]);
+  const saved = JSON.parse(await readFile(join(dir, 'accounts.json'), 'utf8'));
+  assert.deepEqual(saved.accounts.slice(0, 3).map((a) => a.nickname), ['A', 'B', 'C'], 'saves never mix');
+
+  const bridge = accounts.entry(ids[1]).bridge;
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: false, data: { content: 'lưu lại' } });
+  await bridge.history.chain;
+  assert.equal((await bridge.messages({})).messages[0].text, 'lưu lại');
+  await accounts.remove(ids[1]);
+  await assert.rejects(stat(join(dir, 'accounts', ids[1])), { code: 'ENOENT' }, 'removing deletes the history');
+
+  await writeFile(join(dir, 'accounts.json'), '{"v":1,"acc');
+  const fresh = new AccountManager({ dir, secret: SECRET, createZalo: () => ({}), eve: fakeEve(), limiterFor: () => instantLimiter() });
+  await fresh.load();
+  assert.equal(fresh.list().accounts.length, 5, 'rebuilt from the account folders');
+  assert.ok((await readdir(dir)).some((name) => name.startsWith('accounts.json.bad-')), 'the bad list is kept aside');
+});
+
+test('a cancel during the startup login wins (review L4)', async () => {
+  const store = await tempStore();
+  await store.save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  let release;
+  const api = fakeApi();
+  const bridge = new Bridge({
+    store,
+    eve: fakeEve(),
+    limiter: instantLimiter(),
+    chat: false,
+    createZalo: () => ({ login: () => new Promise((resolve) => { release = () => resolve(api); }) }),
+  });
+  const starting = bridge.start();
+  while (!release) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(bridge.loginRunning, true);
+  await assert.rejects(bridge.loginQR(), { code: 'busy' });
+  await bridge.logout();
+  release();
+  await starting;
+  assert.equal(bridge.api, null, 'the late login is not kept');
+  assert.equal(api.listener.stopped, true);
+  assert.equal(bridge.state, 'logged_out');
+});
+
+test('history: records bound to their day, a full day stays in memory, scan stops at since (re-review)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'zh-'));
+  let now = Date.parse('2026-12-01T08:00:00Z');
+  const history = new MessageHistory(dir, SECRET, { now: () => now, label: 'a1b2c3d4e5f6' });
+  await history.append({ seq: 1, at: new Date(now).toISOString(), thread_id: '42', text: 'một' });
+  now = Date.parse('2026-12-02T08:00:00Z');
+  await history.append({ seq: 2, at: new Date(now).toISOString(), thread_id: '42', text: 'hai' });
+  // A record copied into another day's file, or read as another account, does not open.
+  const day1 = await readFile(join(dir, '2026-12-01.log'), 'utf8');
+  await writeFile(join(dir, '2026-12-02.log'), day1, { flag: 'a' });
+  assert.deepEqual((await history.read({})).map((m) => m.text), ['một', 'hai']);
+  assert.deepEqual(await new MessageHistory(dir, SECRET, { now: () => now, label: 'ffffffffffff' }).read({}), []);
+  assert.deepEqual((await history.read({ since: 2 })).map((m) => m.seq), []);
+  // A day at the size cap takes no more lines.
+  await writeFile(join(dir, '2026-12-02.log'), 'x'.repeat(16 * 1024 * 1024));
+  await history.append({ seq: 3, at: new Date(now).toISOString(), thread_id: '42', text: 'ba' });
+  assert.equal((await stat(join(dir, '2026-12-02.log'))).size, 16 * 1024 * 1024);
+});
+
+test('accounts: one new QR login at a time; another Zalo identity drops the old history (re-review)', async () => {
+  const dir = await tempDir();
+  let ownId = '111';
+  let hold = true;
+  const accounts = new AccountManager({
+    dir,
+    secret: SECRET,
+    createZalo: () => (hold ? { loginQR: () => new Promise(() => {}) } : qrZalo(fakeApi(), { ownId, name: `Zalo ${ownId}` })()),
+    eve: fakeEve(),
+    limiterFor: () => instantLimiter(),
+  });
+  await accounts.load();
+  const waiting = await accounts.add('đang chờ');
+  await assert.rejects(accounts.add('thêm nữa'), { code: 'busy' });
+  await accounts.cancel(waiting.id);
+  hold = false;
+  const view = await accounts.add('A');
+  const bridge = accounts.entry(view.id).bridge;
+  await bridge.pending;
+  await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: false, data: { content: 'của 111' } });
+  assert.equal((await bridge.messages({})).messages.length, 1);
+  await bridge.logout();
+  ownId = '222';
+  await accounts.relogin(view.id);
+  await bridge.pending;
+  assert.equal(accounts.status(view.id).state, 'logged_in');
+  assert.deepEqual((await bridge.messages({})).messages, [], 'the old identity\'s messages are gone');
 });

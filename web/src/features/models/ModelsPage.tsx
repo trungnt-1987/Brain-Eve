@@ -127,7 +127,7 @@ export function ModelsPage() {
   return (
     <section className="page models-page">
       <p className="muted">{t('models.help')}</p>
-      <div className="md-tabs" role="tablist" aria-label={t('models.tabs.label')} onKeyDown={tabKeys}>
+      <div className="tabs md-tabs" role="tablist" aria-label={t('models.tabs.label')} onKeyDown={tabKeys}>
         {TABS.map((id) => (
           <button
             key={id}
@@ -164,7 +164,7 @@ export function ModelsPage() {
                 as in ma_nguon-mau. */}
             {ordered.length === 0 && <ConnectPanel cards={waiting} run={run} busy={busy} startOpen />}
             <section className="md-section" aria-labelledby="md-order-title">
-              <h2 id="md-order-title">{t('models.order.title')}</h2>
+              <h3 id="md-order-title">{t('models.order.title')}</h3>
               <p className="muted">{t('models.order.help')}</p>
               {ordered.length === 0 ? (
                 <p className="md-empty">{t('models.order.empty')}</p>
@@ -197,9 +197,9 @@ export function ModelsPage() {
               )}
               {editingCard && (
                 <div className="md-connect-form" role="group" aria-label={t('models.gateway.edit')}>
-                  <h3>
+                  <h4>
                     {t('models.gateway.edit')}: {editingCard.label}
-                  </h3>
+                  </h4>
                   <EndpointForm card={editingCard} run={run} busy={busy} onDone={() => setEditing(null)} />
                 </div>
               )}

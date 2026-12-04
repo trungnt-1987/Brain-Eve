@@ -67,9 +67,8 @@
 
 /* ---- list ---- */
 .proj-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); padding: 3px; background: var(--surface); gap: 2px; }
-.seg button { background: transparent; color: var(--ink); padding: 6px 14px; border-radius: var(--r-sm); font-size: 0.9rem; }
-.seg button.seg-on { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
+.proj-toolbar > .tabs { flex: 1 1 260px; }
+.proj-toolbar > .spacer { display: none; }
 .proj-empty { padding: 24px 0; }
 .proj-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .proj-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }

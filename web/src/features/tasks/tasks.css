@@ -22,18 +22,24 @@
 .job-list li.disabled { opacity: 0.6; }
 
 .webhooks-page { max-width: 1280px; }
+/* D1/F7 (M12a): list first, "Tạo webhook" opens a labelled form, one field per row. */
+.wh-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wh-head > p { margin: 0; flex: 1 1 280px; }
+.webhooks-page .btn-primary svg { width: 16px; height: 16px; flex: none; }
+.wh-form { display: grid; gap: 14px; max-width: 560px; padding: 16px; }
+.wh-form h3 { margin: 0; font-size: 1rem; }
+.wh-field { display: grid; gap: 4px; }
+.wh-field > label { font-weight: 600; font-size: 0.92rem; }
+.wh-field small { font-size: 0.84rem; }
+.wh-details summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
+.wh-details p { margin: 6px 0 0; font-size: 0.84rem; overflow-wrap: anywhere; }
+.wh-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .secret-once { border: 1px dashed var(--accent); border-radius: 8px; padding: 8px 12px; }
 .secret-once code { overflow-wrap: anywhere; }
 
 /* ---- Nhiệm vụ (round 10): tabs, filters, board, list, calendar, drawers ---------------- */
 
 .tk-page { display: grid; gap: 12px; max-width: 1280px; min-width: 0; }
-.tk-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
-.tk-tabs button {
-  background: transparent; color: var(--muted); padding: 8px 14px; border-radius: var(--r-sm) var(--r-sm) 0 0;
-  border-bottom: 2px solid transparent; font-size: 0.92rem;
-}
-.tk-tabs button.on { color: var(--brand-strong); border-bottom-color: var(--brand); font-weight: 600; }
 
 .tk-mine { display: grid; gap: 16px; align-items: start; min-width: 0; }
 .tk-mine.tk-with-drawer { grid-template-columns: minmax(0, 1fr) minmax(360px, 460px); }
@@ -301,5 +307,4 @@
   .tk-col { min-height: 0; }
   .tk-cal-large .tk-cal-day { min-height: 56px; padding: 3px; }
   .tk-cal-large .tk-cal-badge { font-size: 0; padding: 0; width: 8px; height: 8px; }
-  .tk-tabs button { padding: 8px 10px; }
 }

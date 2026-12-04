@@ -3,9 +3,9 @@
 /* Hệ thống > Cập nhật (M9 PR11a). */
 .upd-page { display: grid; gap: 16px; max-width: 920px; }
 .upd-page .panel { display: grid; gap: 10px; }
-.upd-page h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
-.upd-page h2 svg { width: 18px; height: 18px; color: var(--muted); }
-.upd-page h3 { margin: 0; font-size: 0.98rem; }
+.upd-page h3 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.upd-page h3 svg { width: 18px; height: 18px; color: var(--muted); }
+.upd-page h4, .upd-page h5 { margin: 0; font-size: 0.98rem; }
 .upd-page p { margin: 0; }
 .upd-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 
@@ -66,8 +66,8 @@
 /* PR11b: update now, progress, rollback, history. */
 .upd-confirm { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
 .upd-run.bad { border-color: var(--warn); }
-.upd-run h2 svg { color: var(--brand-strong); }
-.upd-run.bad h2 svg { color: var(--warn); }
+.upd-run h3 svg { color: var(--brand-strong); }
+.upd-run.bad h3 svg { color: var(--warn); }
 .upd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .upd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: center; }
 .upd-step svg { width: 18px; height: 18px; color: var(--muted); }
@@ -76,7 +76,7 @@
 .upd-step.running span { font-weight: 600; }
 .upd-step.failed svg, .upd-step.failed span { color: var(--err); }
 .upd-step.skipped span { color: var(--muted); }
-.upd-rollback h2 svg { color: var(--muted); }
+.upd-rollback h3 svg { color: var(--muted); }
 .upd-hist { margin: 0; padding: 0; list-style: none; display: grid; }
 .upd-hist-row { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; align-items: start; }
 .upd-hist-row + .upd-hist-row { border-top: 1px solid var(--line); }
@@ -95,4 +95,4 @@
 .upd-about > summary::before { content: '▸'; color: var(--muted); transition: transform 0.15s ease; }
 .upd-about[open] > summary::before { transform: rotate(90deg); }
 .upd-about[open] { gap: 12px; }
-.upd-about h3 { margin-top: 8px; }
+.upd-about h4 { margin-top: 8px; }

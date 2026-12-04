@@ -418,3 +418,13 @@ describe('Settings › Thông báo (T4, T5, T8)', () => {
     expect(screen.getByRole('combobox', { name: 'Xoá tin đã lưu trữ sau' })).toHaveValue('30');
   });
 });
+
+describe('categoryLabel (D1/F12, M12a)', () => {
+  it('names a kind the web does not know "Khác" instead of showing a key', async () => {
+    const { categoryLabel } = await import('./kinds');
+    const t = i18n.getFixedT('vi');
+    expect(categoryLabel('reminder', t)).toBe('Nhắc hẹn');
+    expect(categoryLabel('brand_new_kind', t)).toBe('Khác');
+    expect(categoryLabel(undefined, t)).toBe('Khác');
+  });
+});

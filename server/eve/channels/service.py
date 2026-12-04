@@ -72,13 +72,15 @@ from eve.security.web import RateLimiter
 
 logger = logging.getLogger("eve.channels")
 
+# Tab order on Kênh nhắn tin (Trung 03/12): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot,
+# Messenger, WhatsApp.
 CHANNELS: tuple[type[ChannelAdapter], ...] = (
     TelegramAdapter,
-    ZaloBotAdapter,
+    ZaloPersonalAdapter,
     ZaloOaAdapter,
+    ZaloBotAdapter,
     MessengerAdapter,
     WhatsAppAdapter,
-    ZaloPersonalAdapter,
 )
 
 
@@ -120,14 +122,14 @@ HELP_TEXT = (
     "Eve đang nghe. Gửi tin nhắn để hỏi Eve.\n/new: bắt đầu hội thoại mới\n/help: xem hướng dẫn này"
 )
 UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
-SLOW_DOWN_TEXT = "Anh gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
+SLOW_DOWN_TEXT = "Bạn gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
 TEST_TEXT = "Eve: tin thử từ màn Kênh nhắn tin. Kênh này gửi và nhận tin được."
 
 PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
 # Kept for callers; a wrong code gets no reply so strangers cannot tell pairing is open.
 PAIR_FAILED_TEXT = "Mã ghép không đúng hoặc đã hết hạn."
 NEW_CONVERSATION_TEXT = "Đã bắt đầu hội thoại mới."
-TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Anh thử hỏi ngắn hơn nhé."
+TIMEOUT_TEXT = "Eve trả lời quá lâu nên đã dừng. Bạn thử hỏi ngắn hơn nhé."
 NO_OWNER_TEXT = "Eve chưa có tài khoản chủ."
 
 
@@ -505,6 +507,62 @@ class ChannelService:
             await self._record("channel.test", "failure", actor=actor, target=channel_id)
             raise ChannelError(f"{adapter.label}: the test message could not be sent")
         await self._record("channel.test", "success", actor=actor, target=channel_id)
+
+    # -- Zalo personal accounts (M12a) --------------------------------------------------------
+
+    def zalo(self) -> ZaloPersonalAdapter:
+        """The Zalo personal adapter, or an error when the sidecar is not deployed."""
+        adapter = self.adapters["zalo_personal"]
+        if not isinstance(adapter, ZaloPersonalAdapter) or not adapter.available:
+            raise ChannelError(adapter.unavailable_reason)
+        return adapter
+
+    async def zalo_accounts(self) -> list[dict[str, object]]:
+        return list(await self.zalo().accounts())
+
+    async def zalo_account(self, account_id: str) -> dict[str, object]:
+        return dict(await self.zalo().account_status(account_id))
+
+    async def _zalo_audit(self, action: str, account_id: str | None, actor: str | None) -> None:
+        target = f"zalo_personal:{account_id}" if account_id else "zalo_personal"
+        await self._record(f"channel.zalo_account.{action}", "success", actor=actor, target=target)
+
+    async def zalo_add(
+        self, nickname: str, *, accept_risk: bool, actor: str | None
+    ) -> dict[str, object]:
+        """A new account and its QR login. The owner ticks "I understand the risk" every time,
+        as in ma_nguon-mau (unofficial API: the account can be locked)."""
+        if not accept_risk:
+            raise ChannelError('Zalo cá nhân: tick "I understand the risk" first')
+        view = await self.zalo().account_add(nickname)
+        await self._zalo_audit("add", str(view["id"]), actor)
+        return view
+
+    async def zalo_login(self, account_id: str, *, actor: str | None) -> dict[str, object]:
+        view = await self.zalo().account_login(account_id)
+        await self._zalo_audit("login", account_id, actor)
+        return view
+
+    async def zalo_cancel(self, account_id: str, *, actor: str | None) -> dict[str, object] | None:
+        view = await self.zalo().account_cancel(account_id)
+        await self._zalo_audit("cancel", account_id, actor)
+        return view
+
+    async def zalo_rename(
+        self, account_id: str, nickname: str, *, actor: str | None
+    ) -> dict[str, object]:
+        view = await self.zalo().account_rename(account_id, nickname)
+        await self._zalo_audit("rename", account_id, actor)
+        return view
+
+    async def zalo_set_chat(self, account_id: str, *, actor: str | None) -> dict[str, object]:
+        view = await self.zalo().account_chat(account_id)
+        await self._zalo_audit("chat", account_id, actor)
+        return view
+
+    async def zalo_remove(self, account_id: str, *, actor: str | None) -> None:
+        await self.zalo().account_remove(account_id)
+        await self._zalo_audit("remove", account_id, actor)
 
     async def notify_owner(self, text: str) -> int:
         """Send a notice to the owner on every channel that is on and paired (M9 PR6 C5; every

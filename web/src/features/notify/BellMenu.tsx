@@ -20,7 +20,7 @@ import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { type BrainUnread, brainsUnread, inboxCounts, listNotices, sourcePath } from './api';
 import './i18n';
-import { CategoryIcon } from './kinds';
+import { CategoryIcon, categoryLabel } from './kinds';
 import './notify.css';
 
 /** How many notices the box shows (T1). */
@@ -252,7 +252,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
                     <span className="nt-pop-text">
                       <b>{item.title}</b>
                       <small>
-                        {t(`notify.categories.${item.category}`)}
+                        {categoryLabel(item.category, t)}
                         {item.untrusted && ` · ${t('notify.page.untrusted')}`}
                       </small>
                     </span>

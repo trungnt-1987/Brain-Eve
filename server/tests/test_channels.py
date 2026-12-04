@@ -544,11 +544,11 @@ def test_channel_list_and_enable_rules(state: AppState) -> None:
     views = {v.id: v for v in state.channels.all()}
     assert list(views) == [
         "telegram",
-        "zalo_bot",
+        "zalo_personal",
         "zalo_oa",
+        "zalo_bot",
         "messenger",
         "whatsapp",
-        "zalo_personal",
     ]
     assert views["telegram"].missing_secrets == ["channel.telegram.bot_token"]
     assert not views["zalo_personal"].available

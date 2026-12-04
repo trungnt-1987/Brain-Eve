@@ -146,7 +146,7 @@ describe('AppShell', () => {
   it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
     renderShell('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();
-    expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), anh Trung$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Eve Brain' })).toBeInTheDocument();
     expect(nav('Tổng quan')).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Tổng quan · Eve Brain');
@@ -512,7 +512,12 @@ describe('AppShell', () => {
     renderShell();
     await user.click(nav('Webhook'));
     expect(screen.getByRole('heading', { level: 1, name: 'Webhook' })).toBeInTheDocument();
-    await user.type(await screen.findByLabelText('Tên'), 'Grafana');
+    // D1/F3, F7 (M12a): an empty list shows a box with the button; the form has a label and a
+    // line of help per field, and the signature details stay folded.
+    await user.click(await screen.findByRole('button', { name: 'Tạo webhook đầu tiên' }));
+    expect(screen.getByLabelText('Cách xác thực')).toHaveValue('eve');
+    expect(screen.getByLabelText('Gửi tới')).toHaveAccessibleDescription('Nơi mỗi sự kiện hiện ra trong Eve.');
+    await user.type(screen.getByLabelText('Tên'), 'Grafana');
     await user.click(screen.getByRole('button', { name: 'Tạo webhook' }));
     expect(await screen.findByText('s3cr3t-value')).toBeInTheDocument();
     expect(screen.getByText('/webhooks/in/w1')).toBeInTheDocument();

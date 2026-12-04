@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// The small logo of a provider on the Models page (M12 D2-10, anh Trung 03/12: tiles with the
+// The small logo of a provider on the Models page (M12 D2-10, Trung 03/12: tiles with the
 // name and the logo, so a provider is easy to recognise). Logos come from Simple Icons (CC0);
 // a provider without one gets a lettermark or a plain icon. OpenAI and ChatGPT use OpenAI's mark
 // (D2-16, owner 03/12: "logo ChatGPT đang sai"). Always on a light tile, so dark
@@ -17,7 +17,7 @@ const SIMPLE: Record<string, { key: string; color: string }> = {
   gemini: { key: 'gemini', color: '#8E75B2' },
   openrouter: { key: 'openrouter', color: '#6566F1' },
   openai: { key: 'openai', color: '#000000' },
-  // ChatGPT: OpenAI's mark in dark slate on the light tile, as anh Trung asked (03/12: no black
+  // ChatGPT: OpenAI's mark in dark slate on the light tile, as Trung asked (03/12: no black
   // tile).
   chatgpt: { key: 'openai', color: '#272B36' },
 };

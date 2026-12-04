@@ -56,7 +56,50 @@
 
 ### Sửa lỗi (M12, 03/12)
 
+- **Logo "Eve Brain" cân đối hơn** (anh yêu cầu 03/12, M12a): chữ "Brain" đứng cùng chân chữ với "Eve" (trước bị căn giữa nên cao hơn), "Eve" vẫn ở giữa so với biểu tượng; "Brain" dùng màu Electric Blue của biểu tượng ECore (#0A93F0, bộ nhận diện V1.3), giống nhau ở mọi giao diện và bảng màu.
+- **Ảnh Docker không còn phụ thuộc quyền tệp lúc lấy mã** (D2, M12a): kho lấy về với `umask 077` (như trên VPS) làm `nginx.conf`, tệp web và `server-entrypoint.sh` thành 600/700, nginx báo 403 hoặc container không đọc được, nên VPS phải sửa tay `COPY --chown/--chmod` sau mỗi lần lấy mã. Nay Dockerfile tự đặt quyền: `nginx.conf` 644, thư mục web 755 và tệp 644, `eve-entrypoint` 755, mã sidecar Zalo đọc được bởi user `node`; tất cả vẫn thuộc root nên container không sửa được. Bỏ được phần sửa tay trên VPS, điều kiện để trình cập nhật chạy (kho phải sạch).
 - **Icon ứng dụng thiếu logo Eve khi cài qua tên miền có Cloudflare Access** (máy tính và điện thoại hiện một chữ cái trên nền xám). Trình duyệt tải manifest và icon không kèm cookie đăng nhập nên nhận trang đăng nhập của Access. Manifest nay tải kèm cookie (`crossorigin="use-credentials"`, chỉ cùng tên miền), còn icon của app (192, 512, maskable) và icon màn hình chính iPhone được nhúng sẵn vào manifest và `index.html` lúc build (data URL), nên không phải tải riêng và **không cần mở thêm gì trên Access**. Icon tab trình duyệt chuyển vào `/app-icons/`; thêm icon cỡ 192 và 512 cho shortcut tạo khi trình duyệt không đọc được manifest. App đã cài trước đó phải gỡ và cài lại để lấy icon mới.
+
+### Giao diện Đợt 3 (D1, M12a; anh duyệt 30/11 theo đề xuất rà soát M9.2)
+
+- **Một kiểu thẻ chuyển cho mọi màn (F1):** Dự án, Công cụ, Kênh nhắn tin, Models, Nhiệm vụ và Tự học cùng dùng thẻ gạch chân; bỏ kiểu khung viền và nút viền. Bỏ luôn quy tắc `.seg` của Dự án vốn đè lên hàng chọn tự động khoá trong Cài đặt.
+- **Màn trống có hướng dẫn (F3):** Dự án, Kết nối MCP, Webhook, Tự học, Plugin và Thùng rác bộ não hiện khung giữa trang có biểu tượng, một câu và nút làm ngay ("Tạo dự án đầu tiên", "Mở Thư viện MCP", "Tạo webhook đầu tiên").
+- **Bớt nhãn kỹ thuật (F4):** "Mã bot (token)" thay "Bot token", "Gửi tin thử" thay "Gửi test"; Webhook ghi "Chữ ký Eve"/"Chữ ký GitHub", chi tiết HMAC vào mục "Chi tiết kỹ thuật" thu gọn; Nhật ký bảo mật gọi tên tiếng Việt cho mọi loại sự kiện và các khoá chi tiết hay gặp.
+- **Thuật ngữ thống nhất (F5):** "mã TOTP", "mã xác thực 2 lớp" đều thành "mã xác thực"; bộ não mặc định của bản cài mới tên "Bộ não chính" (bộ não đã có giữ tên cũ, anh đổi tên được ở Cài đặt › Bộ não).
+- **Form tạo webhook rõ ràng (F7):** danh sách ở trên, nút "Tạo webhook" mở form dọc có nhãn và một dòng giải thích cho "Cách xác thực" và "Gửi tới".
+- **Đoạn giới thiệu ngắn (F9):** Kênh nhắn tin, Kết nối MCP, Bộ não, PIN và Nhật ký bảo mật còn một câu, phần còn lại trong "Tìm hiểu thêm".
+- **Loại thông báo lạ hiện "Khác" (F12)**, không bao giờ lộ mã nội bộ.
+- **Cấp tiêu đề trong Cài đặt:** thẻ bên trong mỗi mục là tiêu đề cấp 3 dưới tiêu đề mục, đúng thứ tự cho trình đọc màn hình.
+- Kênh Telegram/Zalo Bot khi máy chủ tắt tự lấy tin (`EVE_CHANNEL_POLLING=false`) nay nói đúng lý do, không còn câu "Telegram không cần" mâu thuẫn.
+
+### Zalo cá nhân nhiều tài khoản (M12a, anh chọn "Cả hai" 03/12)
+
+- **Nhiều tài khoản Zalo cá nhân** (không giới hạn số lượng), làm theo "Zalo Agent MCP" của ma_nguon-mau: mỗi tài khoản có tên gợi nhớ (đổi được), tên Zalo, trạng thái đăng nhập và dữ liệu đăng nhập mã hoá riêng. Bản cài cũ (một tài khoản) tự chuyển thành tài khoản "Chat với Eve".
+- **Đăng nhập trong hộp thoại nền mờ**: cảnh báo, "Tên gợi nhớ (tuỳ chọn)", "Tôi hiểu rủi ro, hiện mã QR", mã QR, "Đã quét", "Đã kết nối" rồi tự đóng. Đóng hộp thoại là huỷ đăng nhập chưa xong; quét trùng một tài khoản đã có thì bị chặn ngay.
+- **4 công cụ Zalo cho Eve**: `zalo_accounts`, `zalo_threads`, `zalo_messages` (chỉ đọc, nội dung đánh dấu không tin cậy) và `zalo_send` (toàn quyền: mỗi tin cần xác nhận; kênh nhắn tin không gửi được).
+- **Chat với Eve qua Zalo** vẫn giữ: một tài khoản mang nhãn "Chat với Eve", đổi bằng nút "Dùng để chat với Eve"; mục Tài khoản chủ (`/pair`) giữ nguyên.
+- **Cảnh báo mới** theo đúng lời anh: "API Zalo hiện Eve đang sử dụng hiện tại là không chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép."
+- **Ẩn Sidecar secret và Webhook (nâng cao)** của Zalo cá nhân: lệnh cài sidecar tự đặt cả hai; đổi đường dẫn webhook trên giao diện từng làm sidecar mất kết nối.
+- API mới (chủ, có CSRF, ghi nhật ký `channel.zalo_account.*`): `/api/channels/zalo_personal/accounts`. Lệnh ký HMAC mới tới sidecar: `/accounts/*`.
+- **Kênh nhắn tin** (anh yêu cầu 03/12): thứ tự tab Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp; icon Zalo mới (ô xanh, bong bóng chat trắng có chữ Z) thay chữ "Zalo"; khung kênh rộng bằng thanh tab, nội dung bên trong co theo.
+- **Lịch sử tin Zalo 30 ngày, mã hoá**: mỗi tài khoản mỗi ngày một tệp, mỗi tin mã hoá AES-256-GCM riêng (khoá dẫn xuất từ bí mật sidecar), tin cũ hơn 30 ngày tự xoá mỗi giờ, xoá tài khoản hoặc đăng nhập lại bằng tài khoản Zalo khác là xoá lịch sử, tối đa 16 MB mỗi ngày mỗi tài khoản. `ZALO_HISTORY_DAYS` đổi số ngày (0 = chỉ bộ nhớ 2 giờ). Mỗi lúc chỉ một tài khoản mới chờ quét QR.
+- **Sửa theo rà soát bảo mật độc lập M12a** (0 Cao, 1 Trung bình, 4 Thấp): sidecar tự chặn `zalo_send` chỉ tới bạn bè hoặc người/nhóm đã nhắn trong 24 giờ, tối đa 20 tin công cụ mỗi giờ mỗi tài khoản (M1, đúng cả khi Eve bị chiếm); `zalo_send` hỏi anh mỗi tin, không có "cho phép N phút" (cờ mới `confirm_each` của công cụ); tin cũ hơn 2 giờ bị bỏ cả khi đọc (L1); lưu danh sách tài khoản tuần tự, danh sách hỏng được cất riêng và dựng lại từ thư mục (L2); tên tài khoản trùng thì công cụ không đoán (L3); huỷ lúc sidecar đang tự đăng nhập lại thì không bị đăng nhập đè (L4); danh sách bạn bè hỏi Zalo tối đa 10 phút một lần.
+
+### Tài liệu và kiểm thử giao diện (D12, M12a)
+
+- **Hướng dẫn sử dụng từng màn hình** (EVE-090): `docs/huong-dan/` gồm Tổng quan, Trò chuyện, Dự án, Nhiệm vụ (kèm Thông báo, Webhook), Second Brain và bộ não, Tự học, Kết nối MCP và Kênh nhắn tin, Cài đặt; tên nút đúng như giao diện tiếng Việt.
+- **Kiểm thử giao diện**: axe-core (WCAG 2.1 A/AA) chạy thêm trên danh sách tài khoản và hộp đăng nhập Zalo cá nhân; bảng kiểm trợ năng cập nhật. Bộ E2E 42/42 đạt (máy tính, điện thoại, trợ năng, ảnh mọi màn hình).
+
+### Phụ thuộc (D13, M12a, anh chọn 03/12)
+
+- **Gộp 15 PR Dependabot** (#25–#31, #65, #67, #76–#81), đã chạy lại test máy chủ, web, e2e và sidecar Zalo:
+  - **Node.js 26 LTS** cho image web, sidecar Zalo và CI (thay Node 22; không lấy Node 25 vì hết hỗ trợ 06/2026).
+  - **nginx 1.30** (nhánh ổn định) cho image web, thay 1.28 đã ngừng vá; không lấy 1.31 (mainline).
+  - **React 19** (react, react-dom và @types), @testing-library/jest-dom 8, typescript-eslint 8.74, lucide-react, i18next, react-i18next.
+  - **TypeScript giữ 5.9**: typescript-eslint chưa hỗ trợ TypeScript 7, sẽ nâng thẳng khi có.
+  - pypdf cho phép bản 7, zca-js 2.4.0, Playwright 1.65.1, axe-core 4.14.1.
+  - GitHub Actions lên v7 (checkout, setup-node, setup-python, upload-artifact), vẫn ghim theo SHA.
+- **Dependabot bỏ qua bản Node lẻ và nginx mainline**, và theo dõi thêm Dockerfile của sidecar Zalo.
 
 ### Tính năng
 
@@ -568,7 +611,7 @@ Ghi chú phát hành: [docs/release/v0.0.1.md](docs/release/v0.0.1.md).
 - Tệp tải lên được đọc trong một tiến trình Python riêng (`python -I`) có giới hạn bộ nhớ, CPU và
   thời gian; kiểm tra nội dung khớp đuôi tệp, từ chối macro VBA, giới hạn số mục và dung lượng
   giải nén của tệp Office, chặn thực thể XML (`defusedxml`). Nội dung tài liệu được rào lại và
-  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần anh xác nhận.
+  đánh dấu là dữ liệu chưa tin cậy (SR-01): công cụ thay đổi dữ liệu cần được xác nhận.
 - Thông tin Eve tự rút ra về anh trong hội thoại dự án không ghi thẳng vào bộ nhớ: thành đề xuất
   chờ duyệt ở trang Tự học.
 - Rà soát bảo mật độc lập M10 (`docs/isms/danh-gia/2026-11-25-ra-soat-m10.md`): hội thoại bị
@@ -627,7 +670,7 @@ người dùng (chủ), tự host bằng Docker Compose. Giấy phép MIT (ADR 0
 ### Bảo mật trong M8 (rà soát độc lập, xem báo cáo EVE-055)
 
 - Sau khi cuộc chat đọc nội dung web/MCP ngoài, hoặc khi chat đến từ kênh nhắn tin, công cụ có
-  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được anh xác nhận từng lần; trên
+  thể gửi dữ liệu ra ngoài (`web_fetch`, MCP ngoài, plugin) phải được xác nhận từng lần; trên
   kênh nhắn tin các công cụ này bị từ chối. Dấu được lưu ở cột mới `conversations.untrusted`
   (migration `0007_chat_untrusted`).
 - Webhook nhận vào: mã lạ không vượt được giới hạn tần suất và không ghi audit; nginx giới hạn

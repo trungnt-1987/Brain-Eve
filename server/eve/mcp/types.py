@@ -82,6 +82,8 @@ class Tool:
     external MCP servers) that may carry instructions aimed at the model. ``egress``: the
     call sends data to an address the model chooses, so it can leak what the model has read.
     Once a chat has seen untrusted output, egress tools need the owner's confirmation (SR-01).
+    ``confirm_each``: the owner is asked for every call, never "allow for N minutes" (a tool
+    that messages people on the owner's behalf).
     """
 
     name: str
@@ -93,6 +95,7 @@ class Tool:
     path_args: tuple[str, ...] = ()
     untrusted_output: bool = False
     egress: bool = False
+    confirm_each: bool = False
 
 
 class ToolProvider(Protocol):

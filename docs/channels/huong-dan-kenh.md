@@ -1,7 +1,7 @@
 # Hướng dẫn bật kênh nhắn tin (EVE-046..051)
 
-Eve trả lời **chỉ anh** qua Telegram, Zalo Bot, Zalo OA, Messenger và WhatsApp. Mỗi kênh gắn với đúng một
-tài khoản của anh bằng mã ghép. Người khác nhắn bot sẽ không nhận được trả lời.
+Eve **chỉ trả lời chủ tài khoản** qua Telegram, Zalo Bot, Zalo OA, Messenger và WhatsApp. Mỗi kênh gắn với đúng một
+tài khoản chủ bằng mã ghép. Người khác nhắn bot sẽ không nhận được trả lời.
 
 **Cách nhanh nhất (từ M11, EVE-105):** màn hình **Kết nối > Kênh nhắn tin** có một thẻ cho
 mỗi kênh với hướng dẫn từng bước, ô đặt token (chỉ ghi, cần mã TOTP, chỉ hiện 4 ký tự cuối), nút
@@ -37,7 +37,7 @@ lên màn hình), Eve lưu mã hoá Fernet:
 eve secret set channel.telegram.bot_token
 ```
 
-## 1. Telegram (EVE-047, việc của anh: EVE-068)
+## 1. Telegram (EVE-047, việc của chủ sở hữu: EVE-068)
 
 1. Trên Telegram, chat với **@BotFather** > `/newbot` > đặt tên > nhận token.
    Nên thêm: `/setjoingroups` > **Disable** (bot không vào nhóm được).
@@ -48,11 +48,11 @@ eve secret set channel.telegram.bot_token
 5. `eve channel pair telegram` → nhận mã, ví dụ `/pair K7M2QX9A`. Trong 10 phút, gửi đúng
    dòng đó cho bot. Bot trả lời "Đã ghép tài khoản này với Eve".
    Gửi sai mã thì bot **im lặng** (để người lạ không biết đang mở ghép); mỗi tài khoản được sai
-   tối đa 5 lần, người lạ thử sai không làm hỏng mã của anh. Không thấy trả lời: kiểm tra lại mã
+   tối đa 5 lần, người lạ thử sai không làm hỏng mã đang dùng. Không thấy trả lời: kiểm tra lại mã
    hoặc tạo mã mới.
 6. Thử: nhắn "Xin chào". `/new` bắt đầu hội thoại mới, `/help` xem hướng dẫn.
 
-## 2. Zalo Bot (EVE-048, việc của anh: EVE-069)
+## 2. Zalo Bot (EVE-048, việc của chủ sở hữu: EVE-069)
 
 1. Tạo bot trên Zalo Bot Platform (ứng dụng Zalo > tìm **Zalo Bot Manager**, hoặc trang
    Zalo Bot Platform), nhận **Bot Token**.
@@ -64,7 +64,7 @@ eve secret set channel.telegram.bot_token
 Nếu bot không trả lời sau bước 4, gửi em kết quả `eve channel list` (cột received/rejected)
 và log `docker compose logs --tail=50 eve-server` (không chứa token).
 
-## 3. Zalo OA (EVE-049, việc của anh: EVE-066)
+## 3. Zalo OA (EVE-049, việc của chủ sở hữu: EVE-066)
 
 Cần: Zalo OA đã xác thực + ứng dụng trên **Zalo for Developers** liên kết với OA.
 
@@ -86,7 +86,7 @@ Cần: Zalo OA đã xác thực + ứng dụng trên **Zalo for Developers** li�
 Eve tự làm mới access token khi hết hạn và lưu ngay refresh token mới (refresh token của Zalo
 chỉ dùng được một lần). Nếu báo "authorize the OA again", làm lại bước 2 và 3.
 
-## 4. Messenger (EVE-050, việc của anh: EVE-067)
+## 4. Messenger (EVE-050, việc của chủ sở hữu: EVE-067)
 
 Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger**.
 
@@ -102,7 +102,7 @@ Cần: Facebook Page + Meta App (loại Business) có sản phẩm **Messenger**
 6. `eve channel pair messenger`, gửi `/pair <mã>` cho Page.
 
 Khi App còn ở chế độ Development, chỉ tài khoản có vai trò trong App nhắn được: đủ cho Eve vì
-Eve chỉ phục vụ anh. [Nhận định] Có thể không cần App Review nếu chỉ anh dùng; xác nhận khi làm
+Eve chỉ phục vụ chủ tài khoản. [Nhận định] Có thể không cần App Review nếu chỉ chủ tài khoản dùng; xác nhận khi làm
 EVE-067.
 
 ## 4b. WhatsApp (M12 D2-19, API chính thức WhatsApp Business Cloud của Meta)
@@ -124,9 +124,9 @@ không chính thức.
 7. `eve channel pair whatsapp`, nhắn `/pair <mã>` tới số WhatsApp đó.
 
 Giới hạn: chỉ đọc tin chữ trong chat riêng (không nhóm); WhatsApp chỉ cho doanh nghiệp nhắn tự do
-trong 24 giờ sau tin cuối của anh, nên câu trả lời quá 24 giờ sẽ bị từ chối. Tin tối đa 4096 ký tự.
+trong 24 giờ sau tin cuối của chủ tài khoản, nên câu trả lời quá 24 giờ sẽ bị từ chối. Tin tối đa 4096 ký tự.
 
-## 5. Zalo cá nhân (EVE-051, việc của anh: EVE-070)
+## 5. Zalo cá nhân (EVE-051, việc của chủ sở hữu: EVE-070)
 
 Dùng API không chính thức, mặc định tắt. Làm theo [zalo-ca-nhan.md](zalo-ca-nhan.md): cần tài
 khoản Zalo phụ, cờ `EVE_ZALO_PERSONAL_ENABLED`, container sidecar, đánh dấu "Tôi hiểu rủi ro" khi

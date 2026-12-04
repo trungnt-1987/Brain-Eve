@@ -21,7 +21,7 @@ function msg(id: number, role: 'user' | 'assistant', content: string): ChatMessa
   };
 }
 
-const LABELS = { untitled: '(chưa đặt tên)', you: 'Anh', exported: (w: string) => `Xuất lúc ${w}` };
+const LABELS = { untitled: '(chưa đặt tên)', you: 'Bạn', exported: (w: string) => `Xuất lúc ${w}` };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,7 +38,7 @@ describe('chat export', () => {
     expect(lines[0]).toBe('# Kế hoạch backup');
     expect(lines[2]).toMatch(/^> Xuất lúc .+ · anthropic \/ claude-opus-5-5$/);
     expect(text.match(/^## /gm)).toHaveLength(2);
-    expect(text).toContain('## Anh · ');
+    expect(text).toContain('## Bạn · ');
     expect(text).toContain('## Eve · ');
     expect(text.endsWith('**2 giờ** sáng.\n')).toBe(true);
   });

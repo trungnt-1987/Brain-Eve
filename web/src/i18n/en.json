@@ -32,7 +32,8 @@
     },
     "loading": "Loading…",
     "language": "Language",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "learnMore": "Learn more"
   },
   "chat": {
     "title": "Chat with Eve",
@@ -714,7 +715,7 @@
     "pinTitle": "Quick-unlock PIN",
     "pinOn": "A PIN is set.",
     "pinOff": "No PIN set.",
-    "pinLead": "One 6-digit PIN for every device. The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not.",
+    "pinLead": "One 6-digit PIN for every device, to open a locked session quickly.",
     "pinServerOff": "PIN unlock is switched off on the server (EVE_SESSION_QUICK_UNLOCK_DAYS=0).",
     "setPin": "Set PIN",
     "changePin": "Change PIN",
@@ -736,7 +737,8 @@
     },
     "lockOn": "On",
     "lockOff": "Off",
-    "lockOffSaved": "Auto-lock switched off."
+    "lockOffSaved": "Auto-lock switched off.",
+    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not."
   },
   "lock": {
     "title": "Eve is locked",
@@ -768,10 +770,11 @@
     "wrongSecret": "The password or PIN is wrong."
   },
   "connections": {
-    "help": "MCP servers give Eve more tools and data sources. Add one from the MCP library, or add your own. Tokens and secret variables are write-only and never shown again.",
+    "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "mine": "Connected",
     "none": "No connections yet. Pick a server in the MCP library tab.",
+    "openLibrary": "Open the MCP library",
     "catalogTitle": "MCP library",
     "catalogHelp": "Address and levels are set by Eve from the vendor's documentation; you only paste a token or sign in.",
     "loadFailed": "Could not load the connections.",
@@ -905,13 +908,14 @@
     "rekeyTitle": "Sign in to {{name}} again",
     "rekeyHelp": "Enter the new token key. A blank field keeps the stored value.",
     "rekeyEmpty": "Enter at least one new value.",
-    "changedMeanwhile": "The server was changed while connecting. Check it and press Connect again."
+    "changedMeanwhile": "The server was changed while connecting. Check it and press Connect again.",
+    "helpMore": "Add one from the MCP library, or add your own. Tokens and secret variables are write-only and never shown again."
   },
   "brains": {
     "loadFailed": "Could not load the list of brains.",
     "retry": "Try again",
     "listTitle": "Brains",
-    "lead": "Each brain has its own notes, chats, projects, tasks, messaging channels and encryption key; brains never see each other's data. The account, PIN, Models and display settings are shared.",
+    "lead": "Each Brain has its own data and encryption key; Brains cannot see each other's data.",
     "current": "In this tab",
     "isDefault": "Default",
     "paused": "Paused",
@@ -1071,7 +1075,8 @@
       "folder_taken": "This folder (or one inside or around it) already holds another brain's notes.",
       "not_found": "Not found. Reload the page.",
       "generic": "Not saved. Try again later."
-    }
+    },
+    "leadMore": "Notes, chats, projects, tasks and messaging channels belong to one Brain. The account, PIN, Models and display settings are shared."
   },
   "sb": {
     "title": "Second Brain",

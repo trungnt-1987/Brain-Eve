@@ -57,7 +57,7 @@ export function OllamaTab({ card, run, setPage, busy, suggested }: Props) {
 
   return (
     <section className="md-section" aria-labelledby="md-ollama-title">
-      <h2 id="md-ollama-title">{t('models.ollama.title')}</h2>
+      <h3 id="md-ollama-title">{t('models.ollama.title')}</h3>
       <p className="muted">{t('models.ollama.help')}</p>
       {card.connected && !editing ? (
         <div className="md-ollama">

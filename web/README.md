@@ -1,6 +1,6 @@
 # Eve web
 
-React 18 + Vite + TypeScript, i18next (vi/en, default vi). Node 22.12+.
+React 19 + Vite + TypeScript, i18next (vi/en, default vi). Node 22.12+.
 
 ```bash
 npm ci

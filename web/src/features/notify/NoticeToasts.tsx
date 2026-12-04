@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { InboxItem } from '../tasks/api';
 import './i18n';
-import { CategoryIcon, toastTitle, wantsToast } from './kinds';
+import { CategoryIcon, categoryLabel, toastTitle, wantsToast } from './kinds';
 import './notify.css';
 
 export const TOAST_MS = 8000;
@@ -119,7 +119,7 @@ export function NoticeToasts({ state, onOpen }: Props) {
           >
             <CategoryIcon category={item.category} />
             <span>
-              <small>{t(`notify.categories.${item.category}`)}</small>
+              <small>{categoryLabel(item.category, t)}</small>
               <b>{toastTitle(item, t)}</b>
             </span>
           </button>

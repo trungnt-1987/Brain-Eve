@@ -102,7 +102,7 @@ export function CardPanel({
         </span>
         <span className={`md-role${position === 0 ? ' md-role-main' : ''}`}>{role}</span>
         <ProviderLogo id={card.id} size="sm" />
-        <h3>{card.label}</h3>
+        <h4>{card.label}</h4>
         <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
         <span className="spacer" />
         <button type="button" className="md-icon" aria-label={t('models.order.up', { name: card.label })} disabled={busy || position === 0} onClick={() => onMove(-1)}>

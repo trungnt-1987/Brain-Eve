@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "+ Kết nối thêm nhà cung cấp (N)" (round 14 A1-A5, B1, B3, B5; laid out again in M12 D2-10 as
-// anh Trung asked 03/12, after ma_nguon-mau): the providers not connected yet are tiles with
+// Trung asked 03/12, after ma_nguon-mau): the providers not connected yet are tiles with
 // their logo and name, all in one row (it scrolls sideways on a narrow screen). Picking one opens
 // the box below it with the provider's ways to connect: sign in with the account (Claude, ChatGPT),
 // paste a token (Claude), an API key (tested before it is saved; DeepSeek first shows where the
@@ -96,9 +96,9 @@ export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Pro
               <div className="md-connect-head">
                 <ProviderLogo id={card.id} />
                 <div>
-                  <h3>
+                  <h4>
                     {card.label} <span className="md-kind">{t(`models.kind.${card.kind}`)}</span>
-                  </h3>
+                  </h4>
                   <p className="muted small md-connect-status">
                     <Circle aria-hidden="true" />
                     {t('models.connect.status')}
