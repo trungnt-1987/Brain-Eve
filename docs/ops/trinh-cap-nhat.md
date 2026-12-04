@@ -86,15 +86,22 @@ Các bước sau cần `sudo` và chạy từ thư mục `/opt/brain-eve/deploy`
 **3.1. Tạo hai thư mục giao tiếp.** Tài khoản của anh làm chủ cả hai. Nhóm 10001 (tài khoản `eve`
 trong container) được ghi vào thư mục yêu cầu, không được ghi vào thư mục trạng thái.
 
+Bước kiểm tra chạy bằng tài khoản sở hữu kho, nên tài khoản đó phải đi qua được thư mục `volumes`
+(chủ 10001, quyền `700` theo hướng dẫn triển khai). Lệnh `chmod 711` chỉ cho đi qua, không cho xem
+danh sách bên trong; `data`, `keys`, `backups` vẫn giữ `700`. Trả lại như cũ: `sudo chmod 700 volumes`
+(trình cập nhật khi đó không ghi được trạng thái).
+
 ```bash
 cd /opt/brain-eve/deploy
+sudo chmod 711 volumes
 sudo install -d -m 755  -o "$USER" -g "$(id -gn)" volumes/updater volumes/updater/state
 sudo install -d -m 2770 -o "$USER" -g 10001   volumes/updater/requests
-ls -ld volumes/updater/state volumes/updater/requests
+sudo ls -ld volumes volumes/data volumes/keys volumes/updater/state volumes/updater/requests
 ```
 
 Kết quả cần có:
 
+- `drwx--x--x 10001 10001 … volumes`, còn `data` và `keys` vẫn là `drwx------`;
 - `drwxr-xr-x <tài khoản> <nhóm của anh> … state`;
 - `drwxrws--- <tài khoản> 10001 … requests`.
 
@@ -342,6 +349,20 @@ Kết quả cần có:
    đặt > Nhật ký bảo mật có `system.update` và `system.update_result`.
 
 Lần đầu, nên thử trên VM thử trước, với một tag thử do anh ký.
+
+### 7.5a. Zalo cá nhân (profile `zalo-personal`)
+
+Trình cập nhật chạy `docker compose` không kèm profile, nên container `zalo-personal` không được
+build lại, dừng hay sao lưu khi cập nhật: nó tiếp tục chạy image cũ, dữ liệu ở
+`volumes/zalo-personal` không bị đụng tới. Khi ghi chú phát hành có thay đổi trong
+`sidecars/zalo-personal`, sau khi cập nhật xong chạy thêm (tài khoản sở hữu kho, trong `deploy`):
+
+```bash
+docker compose --profile zalo-personal build zalo-personal
+docker compose --profile zalo-personal up -d zalo-personal
+```
+
+Kiểm tra: `docker compose --profile zalo-personal ps` thấy `zalo-personal` đang chạy (`Up`).
 
 ### 7.6. Khi một bản mới sửa chính trình cập nhật
 
