@@ -68,8 +68,10 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   await openEnglish(page);
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   await expect(bar).toBeVisible();
-  for (const name of ['Overview', 'Work', 'Tasks']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
-  await expect(bar.getByRole('link', { name: /^Notifications/ })).toBeVisible();
+  for (const name of ['Projects', 'Tasks', 'Work', 'Overview']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+  // Left to right: More, Projects, Tasks, Work, Overview; notifications stay on the top bar bell (owner 04/12).
+  await expect(bar.locator('.bb-item')).toHaveText(['More', 'Projects', 'Tasks', 'Work', 'Overview']);
+  await expect(bar.getByRole('link', { name: /^Notifications/ })).toHaveCount(0);
   // Every target of the bar is at least 44 px each way (WCAG 2.5.5).
   for (const item of await bar.locator('.bb-item').all()) {
     const box = await item.boundingBox();
@@ -97,6 +99,6 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   await page.keyboard.press('Escape');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).toBeFocused();
-  await bar.getByRole('link', { name: /^Notifications/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Notifications', exact: true })).toBeVisible();
+  await bar.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible();
 });

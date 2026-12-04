@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Giao diện điện thoại (04/12)
+
+- Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.
+- Menu trên điện thoại rộng hơn (300 px); tên nhóm dài như "CÔNG VIỆC & HỌC TẬP" xuống dòng thay vì bị cắt chữ.
+
 ### Phụ thuộc (EVE-120, 04/12)
 
 - Gộp các PR Dependabot #93 (`@axe-core/playwright` 4.14.1), #95 (`highlight.js` 11.12.0), #96 (`react-router` 8.5.3, không cần sửa mã) và phần `vite` 8.4.0, `vitest` 5.1.2 của #94.
