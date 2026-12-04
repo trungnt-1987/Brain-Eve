@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### Giao diện điện thoại (04/12)
+
+- Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.
+- Nhiệm vụ trên điện thoại sắp xếp như mã nguồn mẫu: hai thẻ "Của tôi" / "Eve làm" thành một công tắc; mỗi danh sách (Tất cả, Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong, Lịch; bên Eve làm: Lời nhắc, Việc định kỳ, Chạy lỗi, Việc nền của hệ thống, Lịch) là một hàng có số đếm, chạm vào mở riêng danh sách đó với nút quay lại; các dự án đang mở có nhóm "Dự án" riêng. Máy tính giữ nguyên.
+- Menu trên điện thoại rộng hơn (300 px); tên nhóm dài như "CÔNG VIỆC & HỌC TẬP" xuống dòng thay vì bị cắt chữ.
+
+### Phụ thuộc (EVE-120, 04/12)
+
+- Gộp các PR Dependabot #93 (`@axe-core/playwright` 4.14.1), #95 (`highlight.js` 11.12.0), #96 (`react-router` 8.5.3, không cần sửa mã) và phần `vite` 8.4.0, `vitest` 5.1.2 của #94.
+- Giữ TypeScript 5.9: TypeScript 7 chưa hợp với `typescript-eslint` (cần <6.1). Dependabot bỏ qua bản lớn của TypeScript cho đến khi `typescript-eslint` hỗ trợ.
+- Sửa test Dự án chập chờn ("no socket"): chờ kết nối chat mở xong rồi mới dùng.
+
 ## [0.0.2] - 2026-12-04
 
 Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (giao diện Đợt 3, Zalo cá nhân nhiều tài khoản, cập nhật phụ thuộc). Chi tiết phát hành: `docs/release/v0.0.2.md`.

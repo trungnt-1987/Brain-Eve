@@ -42,10 +42,17 @@ test('phone layout: every screen fits the drawer navigation and the screen width
   await noHorizontalScroll(page);
 });
 
-test('phone layout: Tasks opens as a list, the drawer takes the screen, "Eve does" fits', async ({ page }) => {
+test('phone layout: Tasks shows its lists first, one opens under a back bar, the drawer takes the screen, "Eve does" fits', async ({ page }) => {
   await openEnglish(page);
   await goTo(page, 'Tasks');
-  await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Like ma_nguon-mau (04/12): one row per list, no filter chips or Board / List / Calendar switch.
+  const lists = page.getByRole('navigation', { name: 'Task lists' });
+  await expect(lists.getByRole('button')).toHaveText([/^All/, /^Today/, /^Upcoming/, /^Overdue/, /^No due date/, /^Done/, /^Calendar/]);
+  await expect(page.getByRole('group', { name: 'Filter tasks' })).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await expectAccessibleBasics(page);
+  await lists.getByRole('button', { name: /^Today/ }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Today' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Add a task…' }).fill('Phone card');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('button', { name: 'Open task Phone card' }).click();
@@ -58,7 +65,11 @@ test('phone layout: Tasks opens as a list, the drawer takes the screen, "Eve doe
   const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE', { timeout: 15_000 });
   await drawer.getByRole('button', { name: 'Delete task' }).click();
   expect((await deleted).status()).toBe(204);
+  await page.getByRole('button', { name: 'Back to the lists' }).click();
+  await expect(lists).toBeVisible();
   await page.getByRole('tab', { name: 'Eve does' }).click();
+  await page.getByRole('navigation', { name: 'Task lists' }).getByRole('button', { name: /^Reminders/ }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Reminders' })).toBeVisible();
   await page.getByRole('button', { name: 'New job for Eve' }).click();
   await noHorizontalScroll(page);
   await expectAccessibleBasics(page);
@@ -68,8 +79,10 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   await openEnglish(page);
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   await expect(bar).toBeVisible();
-  for (const name of ['Overview', 'Work', 'Tasks']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
-  await expect(bar.getByRole('link', { name: /^Notifications/ })).toBeVisible();
+  for (const name of ['Projects', 'Tasks', 'Work', 'Overview']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+  // Left to right: More, Projects, Tasks, Work, Overview; notifications stay on the top bar bell (owner 04/12).
+  await expect(bar.locator('.bb-item')).toHaveText(['More', 'Projects', 'Tasks', 'Work', 'Overview']);
+  await expect(bar.getByRole('link', { name: /^Notifications/ })).toHaveCount(0);
   // Every target of the bar is at least 44 px each way (WCAG 2.5.5).
   for (const item of await bar.locator('.bb-item').all()) {
     const box = await item.boundingBox();
@@ -97,6 +110,6 @@ test('phone layout: the bottom bar takes its own strip and opens the whole menu 
   await page.keyboard.press('Escape');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).toBeFocused();
-  await bar.getByRole('link', { name: /^Notifications/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Notifications', exact: true })).toBeVisible();
+  await bar.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible();
 });

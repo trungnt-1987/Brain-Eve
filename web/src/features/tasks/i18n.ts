@@ -112,6 +112,12 @@ const vi = {
       movedToday: 'Đã dời {{count}} việc sang hôm nay.',
       doneOlder: 'Thẻ xong quá 14 ngày chỉ hiện ở nút lọc "Đã xong".',
     },
+    phone: {
+      back: 'Quay lại các danh sách',
+      lists: 'Danh sách việc',
+      projects: 'Dự án',
+      eve: { rem: 'Lời nhắc', rec: 'Việc định kỳ', err: 'Chạy lỗi', sys: 'Việc nền của hệ thống' },
+    },
     filters: {
       label: 'Lọc việc',
       all: 'Tất cả',
@@ -452,6 +458,12 @@ const en: typeof vi = {
       moveAllToday: 'Move all to today',
       movedToday: 'Moved {{count}} task(s) to today.',
       doneOlder: 'Cards done more than 14 days ago show only under "Done".',
+    },
+    phone: {
+      back: 'Back to the lists',
+      lists: 'Task lists',
+      projects: 'Projects',
+      eve: { rem: 'Reminders', rec: 'Recurring jobs', err: 'Failed runs', sys: 'System background work' },
     },
     filters: {
       label: 'Filter tasks',

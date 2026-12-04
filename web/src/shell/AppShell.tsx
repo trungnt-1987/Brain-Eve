@@ -452,7 +452,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           </ScreenBoundary>
         </main>
       </div>
-      <BottomBar ref={moreRef} unread={unread} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
+      <BottomBar ref={moreRef} menuOpen={drawer} onMenu={() => setDrawer((open) => !open)} />
       <NoticeToasts state={toasts} onOpen={openNotice} />
       <ShortcutsHotkey />
       <IosInstallHint open={iosHint} onClose={() => setIosHint(false)} />
