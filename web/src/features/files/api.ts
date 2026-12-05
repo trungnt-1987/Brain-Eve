@@ -99,14 +99,15 @@ export function formatSize(bytes: number | null | undefined, locale: string): st
   return `${value.toLocaleString(locale, { maximumFractionDigits: digits })} ${units[unit]}`;
 }
 
-/** Words and characters of a text (a Markdown note counts what shows, not its marks). */
+/** Words and characters of a text (a Markdown note counts what shows, not its marks). The link
+ * patterns are bounded so a crafted text cannot make them run for minutes. */
 export function countText(text: string, markdown: boolean): { words: number; chars: number; noSpace: number } {
   let shown = text;
   if (markdown) {
     shown = shown
       .replace(/^---\n[\s\S]*?\n---\n?/, '')
-      .replace(/!?\[\[([^\]|]*)\|?([^\]]*)\]\]/g, (_m, a: string, b: string) => b || a)
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/!?\[\[([^\]|\n]{0,300})(?:\|([^\]\n]{0,300}))?\]\]/g, (_m, a: string, b?: string) => b || a)
+      .replace(/!?\[([^\]\n]{0,300})\]\([^)\n]{0,2000}\)/g, '$1')
       .replace(/[#*_`>~]/g, '');
   }
   const words = shown.trim() ? shown.trim().split(/\s+/u).length : 0;

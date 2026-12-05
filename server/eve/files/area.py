@@ -440,10 +440,13 @@ class FileArea:
                 for d in dirnames
                 if not d.startswith(".")
                 and d not in SKIP_DIRS
+                and _SEGMENT.match(d)
                 and not (Path(dirpath) / d).is_symlink()
             )
             here = Path(dirpath)
-            visible = [n for n in sorted(filenames) if not n.startswith(".")]
+            # A name Eve would refuse (a "\\" or ":" made outside Eve) is left out: inside a zip it
+            # could unpack outside the chosen folder on Windows.
+            visible = [n for n in sorted(filenames) if not n.startswith(".") and _SEGMENT.match(n)]
             if keep_empty_dirs and here != base and not dirnames and not visible:
                 yield here.relative_to(self.root).as_posix(), here
             for name in visible:

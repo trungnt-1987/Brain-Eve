@@ -156,7 +156,13 @@ export function DataviewBlock({ source, lang, onOpenNote }: { source: string; la
       </div>
     );
   const q = parsed.q as Query;
-  const rows = notes ? run(q, notes, today()) : [];
+  let rows: ReturnType<typeof run> = [];
+  let runError: string | null = null;
+  try {
+    rows = notes ? run(q, notes, today()) : [];
+  } catch (err) {
+    runError = message(err);
+  }
   const groups = new Map<string, { note: IndexNote; tasks: IndexTask[] }>();
   if (q.kind === 'TASK')
     for (const r of rows) {
@@ -178,9 +184,9 @@ export function DataviewBlock({ source, lang, onOpenNote }: { source: string; la
     <div className="dv-block">
       {q.kind === 'TASK' && <AddTask onAdded={refresh} />}
       {q.skipped.length > 0 && <p className="muted">{t('tasks.dv.skipped', { lines: q.skipped.join(' · ') })}</p>}
-      {error && (
+      {(error ?? runError) && (
         <p className="error" role="alert">
-          {error}
+          {error ?? runError}
         </p>
       )}
       {notes === null && !error && <p className="muted">{t('tasks.dv.loading')}</p>}

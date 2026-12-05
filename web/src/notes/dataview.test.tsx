@@ -71,6 +71,11 @@ describe('parseDataview + run', () => {
     expect(() => parseDataview('LIST GROUP BY status')).toThrow(/not supported/);
     expect(() => parseDataview('LIST WHERE eval("x")')).toThrow(/unknown function/);
   });
+
+  it('refuses a query long enough to break the page', () => {
+    expect(() => parseDataview('LIST WHERE x' + ' AND x'.repeat(10000))).toThrow(/too long/);
+    expect(() => parseTasks('not done\n'.repeat(500), TODAY)).toThrow(/too long/);
+  });
 });
 
 describe('parseTasks', () => {

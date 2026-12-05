@@ -186,3 +186,22 @@ def test_routes(client: TestClient, owner_secret: str, state: AppState) -> None:
     assert client.post(
         "/api/brain/tasks/add", json={"text": "x", "path": "a.txt"}, headers=h
     ).status_code in (400, 422)
+
+
+def test_untick_is_fast_on_long_runs_of_spaces(store: BrainStore) -> None:
+    import time
+
+    line = "- [x] a" + " " * 50_000 + "b ✅ 2026-12-01"
+    store.write("notes/dai.md", line + "\n", {}, actor="t")
+    started = time.monotonic()
+    out = tasks.check_task(
+        store, "notes/dai.md", 1, False, expect=line, today=date(2026, 12, 5), actor="t"
+    )
+    assert time.monotonic() - started < 2
+    assert "✅" not in out["raw"]
+
+
+def test_index_caps_tasks_per_note(store: BrainStore) -> None:
+    store.write("notes/nhieu.md", "- [ ] a\n" * (tasks.TASKS_PER_NOTE + 50), {}, actor="t")
+    files, _, _ = tasks.MdIndex(store.root).collect(["notes"])
+    assert len(files[0]["tasks"]) == tasks.TASKS_PER_NOTE

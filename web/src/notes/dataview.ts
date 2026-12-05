@@ -67,6 +67,12 @@ export type Value = string | number | boolean | null | Value[];
 
 export class QueryError extends Error {}
 
+/** A query longer than this is refused: the tree is walked by recursion, and a note (maybe from
+ * a third party) must not be able to break the page with a chain of thousands of ANDs. */
+export const MAX_TOKENS = 400;
+/** Lines of a ```tasks block that are read. */
+export const MAX_TASK_LINES = 60;
+
 // ------------------------------------------------------------------ dates
 function iso(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -267,7 +273,9 @@ class Parser {
 /** Parse a ```dataview block. */
 export function parseDataview(src: string): Query {
   const text = src.replace(/\/\/[^\n]*/g, '').trim();
-  const p = new Parser(tokenize(text));
+  const toks = tokenize(text);
+  if (toks.length > MAX_TOKENS) throw new QueryError('the query is too long');
+  const p = new Parser(toks);
   const head = p.next();
   const kind = head.v.toUpperCase();
   if (head.t !== 'word' || !['TASK', 'LIST', 'TABLE'].includes(kind)) throw new QueryError('start with TASK, LIST or TABLE');
@@ -345,7 +353,9 @@ function and(a: Expr | null, b: Expr): Expr {
 /** Parse a ```tasks block: one filter per line, the lines joined with AND. */
 export function parseTasks(src: string, today: Date): Query {
   const q: Query = { kind: 'TASK', withoutId: false, columns: [], from: null, where: null, sort: [], limit: null, skipped: [] };
-  for (const rawLine of src.split('\n')) {
+  const all = src.split('\n');
+  if (all.filter((l) => l.trim()).length > MAX_TASK_LINES) throw new QueryError('the query is too long');
+  for (const rawLine of all) {
     const line = rawLine.trim();
     const low = line.toLowerCase();
     if (!line) continue;

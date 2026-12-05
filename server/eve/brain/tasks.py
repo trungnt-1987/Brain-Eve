@@ -21,6 +21,7 @@ Line numbers count the note's body (after the frontmatter), from 1, on both side
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import threading
@@ -39,10 +40,17 @@ CREATED = "\u2795"  # heavy plus sign: obsidian-tasks' "created" date
 DATE_KEYS = {"📅": "due", "⏳": "scheduled", "🛫": "start", "✅": "done", CREATED: "created"}
 PRIORITY = {"🔺": 0, "⏫": 1, "🔼": 2, "🔽": 4, "⏬": 5}
 FIELD_RE = re.compile("(📅|⏳|🛫|✅|" + CREATED + r")\s*(\d{4}-\d{2}-\d{2})")
-DONE_RE = re.compile(r"\s*✅\s*\d{4}-\d{2}-\d{2}")
+# Starts only at the first space of a run, so a long run of spaces is not tried at every
+# position (that was quadratic).
+DONE_RE = re.compile(r"(?<![ \t])[ \t]*✅[ \t]*\d{4}-\d{2}-\d{2}")
 #: A task with one of these marks gets "✅ <date>" when ticked (obsidian-tasks).
 DATED = re.compile(r"[📅⏳🛫🔁]")
 INDEX_CAP = 20_000
+#: Tasks read from one note, and in one answer of the index (the rest is left out, "capped").
+TASKS_PER_NOTE = 2_000
+TASKS_TOTAL = 50_000
+#: Frontmatter larger than this (as JSON) is not put in the index.
+FRONTMATTER_MAX = 20_000
 NOTE_MAX_BYTES = 1_000_000
 SKIP_DIRS = {"node_modules", "__pycache__"}
 DASHBOARD_RE = re.compile(r"^(\d+\s*[-_.]\s*)?dashboard$", re.IGNORECASE)
@@ -102,6 +110,8 @@ def scan(text: str) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
     """(frontmatter, tags, tasks) of one note. Lines inside code fences are skipped."""
     meta, body = split_frontmatter(text)
     frontmatter = _plain(meta) if isinstance(meta, dict) else {}
+    if len(json.dumps(frontmatter, ensure_ascii=False, default=str)) > FRONTMATTER_MAX:
+        frontmatter = {}
     tags: set[str] = set()
     raw_tags = frontmatter.get("tags") or frontmatter.get("tag")
     if isinstance(raw_tags, str):
@@ -117,7 +127,7 @@ def scan(text: str) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
         if fence:
             continue
         tags.update("#" + m.group(1) for m in TAG_RE.finditer(line))
-        found = TASK_RE.match(line)
+        found = TASK_RE.match(line) if len(tasks) < TASKS_PER_NOTE else None
         if found:
             raw = found.group(4).rstrip("\r").strip()
             clean, fields = task_fields(raw)
@@ -197,6 +207,7 @@ class MdIndex:
             digest.update(f"\n{rel}\x00{seen[rel][0]!r}\x00{seen[rel][1]}".encode())
         etag = f'"{digest.hexdigest()[:32]}"'
         out: list[dict[str, Any]] = []
+        total = 0
         with self._lock:
             for rel in sorted(seen):
                 mtime, size = seen[rel]
@@ -222,7 +233,12 @@ class MdIndex:
                         },
                     )
                     self._cache[rel] = hit
-                out.append(hit.entry)
+                entry = hit.entry
+                if total + len(entry["tasks"]) > TASKS_TOTAL:
+                    capped = True
+                    entry = {**entry, "tasks": entry["tasks"][: max(0, TASKS_TOTAL - total)]}
+                total += len(entry["tasks"])
+                out.append(entry)
             if not prefixes:  # only a walk of the whole Brain knows which notes are gone
                 for rel in [r for r in self._cache if r not in seen]:
                     self._cache.pop(rel, None)

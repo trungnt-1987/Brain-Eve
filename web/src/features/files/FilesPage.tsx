@@ -598,7 +598,15 @@ export function FilesPage() {
               />
             )}
             {viewing === 'image' && <img className="fl-image" src={rawUrl(filePath)} alt={nameOf(filePath)} />}
-            {viewing === 'pdf' && <iframe className="fl-pdf" src={rawUrl(filePath)} title={nameOf(filePath)} />}
+            {viewing === 'pdf' && (
+              // Eve's pages may never be framed (frame-ancestors 'none'), so a PDF opens in its own tab.
+              <p className="muted">
+                <a href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
+                  {t('files.editor.openPdf')}
+                </a>{' '}
+                · <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
+              </p>
+            )}
             {(viewing === 'other' || binary) && (
               <p className="muted">
                 {t('files.editor.binary')}{' '}

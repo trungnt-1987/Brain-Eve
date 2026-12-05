@@ -89,6 +89,7 @@ const vi = {
       countsHint: '{{count}} ký tự không tính khoảng trắng',
       label: 'Nội dung của {{name}}',
       binary: 'Tệp này không phải tệp chữ hoặc lớn hơn 2 MB. Bấm Tải để lấy về máy.',
+      openPdf: 'Mở PDF trong tab mới',
     },
   },
 };
@@ -179,6 +180,7 @@ const en = {
       countsHint: '{{count}} characters without spaces',
       label: 'Text of {{name}}',
       binary: 'This is not a text file, or it is larger than 2 MB. Use Download to get it.',
+      openPdf: 'Open the PDF in a new tab',
     },
   },
 };

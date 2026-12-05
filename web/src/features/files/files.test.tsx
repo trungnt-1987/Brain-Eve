@@ -125,5 +125,9 @@ describe('Tệp tin', () => {
     expect(openKind('a.zip')).toBe('other');
     expect(countText('# Tiêu đề\n[[Trang|nhãn]] hai', true).words).toBe(4);
     expect(formatSize(1536, 'en')).toBe('1.5 KB');
+    // A crafted text must not freeze the tab (the link patterns are bounded).
+    const started = performance.now();
+    countText('[[a'.repeat(20000), true);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });

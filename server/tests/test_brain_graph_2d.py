@@ -53,3 +53,26 @@ def test_graph_switch_is_a_display_choice() -> None:
     back = display.merge(off, display.DisplayPrefs.model_validate({"graph": None}))
     assert back.graph is None
     assert display.load('{"graph": [1]}').graph is None
+
+
+def test_frontmatter_aliases_are_refused_not_expanded() -> None:
+    from eve.brain.notes import split_frontmatter
+
+    bomb = "---\na: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"{c}: &{c} [*{p}, *{p}, *{p}, *{p}, *{p}, *{p}, *{p}, *{p}, *{p}]\n"
+        for p, c in zip("abcdefgh", "bcdefghi", strict=True)
+    )
+    meta, _ = split_frontmatter(bomb + "---\nBody\n")
+    assert meta == {}
+    assert split_frontmatter("---\ntitle: A\ntags: [x]\n---\nB")[0] == {"title": "A", "tags": ["x"]}
+
+
+def test_git_paths_are_names_not_patterns(tmp_path: Path) -> None:
+    store = BrainStore(tmp_path / "vault")
+    store.init()
+    store.write("notes/Ma.md", "một", {}, actor="t")
+    store.write("notes/M[ab].md", "hai", {}, actor="t")
+    (store.root / "notes" / "Ma.md").write_text("đổi ngoài Eve", encoding="utf-8")
+    store.delete("notes/M[ab].md", actor="t")
+    changed = store.repo.run("show", "--name-only", "--format=", "HEAD").split()
+    assert changed == ["notes/M[ab].md"]

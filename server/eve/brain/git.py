@@ -80,6 +80,8 @@ class GitRepo:
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "LC_ALL": "C.UTF-8",
+            # Paths are names, never patterns: "M[ab].txt" must not also match "Ma.txt".
+            "GIT_LITERAL_PATHSPECS": "1",
         }
         where: tuple[str, ...] = ()
         if self.git_dir is not None:
@@ -184,8 +186,6 @@ class GitRepo:
             "--no-renames",
             "--format=@%ct",
             "--name-only",
-            "--",
-            "*.md",
             check=False,
             errors="replace",
         )
@@ -194,7 +194,7 @@ class GitRepo:
         for line in out.splitlines():
             if line.startswith("@") and line[1:].isdigit():
                 when = int(line[1:])
-            elif line:
+            elif line.lower().endswith(".md"):
                 found.setdefault(line, when)
         return found
 
