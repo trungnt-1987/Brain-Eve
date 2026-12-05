@@ -22,6 +22,8 @@ useradd -m tester
 git config --global user.email t@example.invalid; git config --global user.name t
 git config --global --add safe.directory '*'
 git clone -q /src /srv/work && cd /srv/work && git checkout -q -B eve
+# The working tree as it is now (uncommitted changes too), not only the last commit.
+(cd /src && git ls-files -co --exclude-standard -z | tar --null -T - -cf -) | tar -xf - -C /srv/work
 git add -A && git commit -qm "working tree" --allow-empty
 ssh-keygen -q -t ed25519 -N "" -C test-release -f /root/rel
 printf 'release@eve namespaces="git" %s\n' "$(cat /root/rel.pub)" > /root/allowed
@@ -30,14 +32,24 @@ git tag -s eve-v0.0.9 -m "test release" eve
 FP=$(ssh-keygen -lf /root/rel.pub | awk '{print $2}')
 mkdir -p /out && bash deploy/tao-goi-cai-dat.sh eve-v0.0.9 /out
 cp /out/eve-v0.0.9.run /tmp/ && chmod 644 /tmp/eve-v0.0.9.run
+echo "== signing key checks refuse before anything is pinned"
+ssh-keygen -q -t ed25519 -N "" -C other -f /root/other
+{ cat /root/rel.pub; cat /root/other.pub; } > /root/two.pub
+WRONG="SHA256:$(printf 'A%.0s' $(seq 43))"
+for args in "--khoa-ky /root/two.pub" "--khoa-ky /root/other.pub" "--van-tay $WRONG" "--van-tay SHA256:short"; do
+  # shellcheck disable=SC2086 # split on purpose
+  if SUDO_USER=tester bash /tmp/eve-v0.0.9.run --tu-dong --mang lan $args >/tmp/neg.out 2>&1; then fail "installer accepted $args"; fi
+  [ ! -e /etc/eve-updater/allowed_signers ] || fail "key pinned with $args"
+  echo "refused: $args -> $(grep -a '✗\|phải' /tmp/neg.out | tail -1)"
+done
 echo "== first install from .run (no GitHub), port 8080 busy"
 (python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 1
-SUDO_USER=tester bash /tmp/eve-v0.0.9.run --tu-dong --van-tay "$FP" --mang lan || { tail -25 /var/log/eve-cai-dat.log; exit 1; }
+SUDO_USER=tester bash /tmp/eve-v0.0.9.run --tu-dong --van-tay "$FP" --mang lan || { tail -25 /var/log/eve/eve-cai-dat.log; exit 1; }
 echo "== state"
-stat -c '%a %U %n' /opt/brain-eve /opt/brain-eve/deploy/volumes /opt/brain-eve/deploy/volumes/* /opt/brain-eve/deploy/volumes/updater/* /opt/brain-eve/deploy/.env /etc/eve-updater/allowed_signers /var/log/eve-cai-dat.log /var/lib/eve-goi/eve.bundle
+stat -c '%a %U %n' /opt/brain-eve /opt/brain-eve/deploy/volumes /opt/brain-eve/deploy/volumes/* /opt/brain-eve/deploy/volumes/updater/* /opt/brain-eve/deploy/.env /etc/eve-updater/allowed_signers /var/log/eve/eve-cai-dat.log /var/lib/eve-goi/eve.bundle
 grep -E '^EVE_(WEB_BIND|WEB_PORT|ALLOWED_HOSTS|ALLOWED_ORIGINS)=' /opt/brain-eve/deploy/.env
 runuser -u tester -- git -C /opt/brain-eve describe --tags; runuser -u tester -- git -C /opt/brain-eve remote get-url origin
-! grep -q "K7M2Q" /var/log/eve-cai-dat.log || fail "setup code in the log"
+! grep -q "K7M2Q" /var/log/eve/eve-cai-dat.log || fail "setup code in the log"
 grep -qx 'EVE_WEB_PORT=8081' /opt/brain-eve/deploy/.env || fail "busy port 8080 not replaced"
 [ "$(stat -c %a /opt/brain-eve/deploy/volumes)" = 711 ] || fail "volumes mode"
 [ "$(stat -c '%a %U' /etc/eve-updater/allowed_signers)" = "644 root" ] || fail "signers"

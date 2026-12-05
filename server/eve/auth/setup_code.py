@@ -12,17 +12,22 @@ lets the first visitor create the account; here the form only opens with a valid
 - of no use once an owner exists: the routes check that first.
 
 The state is one JSON file in the data folder (mode 0600), so the CLI container and the server
-share it without a migration.
+share it without a migration. Every read-change-write holds an ``flock`` on a lock file next to
+it (one kernel, so it holds across the two containers too): two wrong tries at once both count,
+and a try that started before ``eve owner setup-code`` cannot write the old code back over the
+new one (security review 05/12, L6).
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import hmac
 import json
 import os
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -30,6 +35,7 @@ from pathlib import Path
 from eve.core.errors import EveError
 
 FILE_NAME = "owner-setup.json"
+LOCK_NAME = ".owner-setup.lock"
 #: No 0/O, 1/I/L: the code is read off a terminal and typed on a phone.
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 LENGTH = 20
@@ -75,6 +81,20 @@ class OwnerSetup:
         self._clock = clock
 
     # ---- file ---------------------------------------------------------------------------
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(
+            self.path.with_name(LOCK_NAME),
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+        )
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
     def _read(self) -> dict[str, object] | None:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -116,7 +136,8 @@ class OwnerSetup:
         """A new code; any earlier one stops working. Returns the code (dashed) and its expiry."""
         code = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
         expires = self._clock() + VALID_FOR
-        self._write({"digest": _digest(code), "expires_at": expires.isoformat(), "tries": 0})
+        with self._locked():
+            self._write({"digest": _digest(code), "expires_at": expires.isoformat(), "tries": 0})
         return format_code(code), expires
 
     def status(self) -> SetupStatus:
@@ -128,15 +149,16 @@ class OwnerSetup:
     def check(self, code: str) -> None:
         """Raise :class:`WrongSetupCodeError` unless ``code`` is the live one. A wrong code counts
         as a try; the fifth wrong try ends the code."""
-        doc = self._live()
-        if doc is None:
-            raise WrongSetupCodeError("the setup code is wrong or no longer valid")
-        given = normalize(code)
-        ok = len(given) == LENGTH and hmac.compare_digest(_digest(given), str(doc["digest"]))
-        if not ok:
-            tries = int(str(doc.get("tries", 0))) + 1
-            if tries >= MAX_TRIES:
-                self.clear()
-            else:
-                self._write({**doc, "tries": tries})
-            raise WrongSetupCodeError("the setup code is wrong or no longer valid")
+        with self._locked():
+            doc = self._live()
+            if doc is None:
+                raise WrongSetupCodeError("the setup code is wrong or no longer valid")
+            given = normalize(code)
+            ok = len(given) == LENGTH and hmac.compare_digest(_digest(given), str(doc["digest"]))
+            if not ok:
+                tries = int(str(doc.get("tries", 0))) + 1
+                if tries >= MAX_TRIES:
+                    self.clear()
+                else:
+                    self._write({**doc, "tries": tries})
+                raise WrongSetupCodeError("the setup code is wrong or no longer valid")

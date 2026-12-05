@@ -15,7 +15,7 @@
 # ký mới nhất (ghim khoá ký sau khi người cài so dấu vân tay, K4), tạo .env, thư mục dữ liệu, build, khoá chủ, CSDL, tự chạy khi khởi động, cài trình cập nhật
 # và in một mã thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2).
 # Chạy lại không hỏng gì: bước nào đã xong thì bỏ qua. `--go` gỡ Eve khỏi máy, giữ dữ liệu.
-# Nhật ký: /var/log/eve-cai-dat.log (K6), không chứa mật khẩu, khoá bí mật hay mã thiết lập.
+# Nhật ký: /var/log/eve/eve-cai-dat.log (K6), không chứa mật khẩu, khoá bí mật hay mã thiết lập.
 # Hướng dẫn: docs/deploy/cai-dat-mot-lenh.md.
 set -Eeuo pipefail
 umask 022
@@ -34,7 +34,8 @@ BRANCH="eve"
 DEFAULT_PORT=8080
 MIN_RAM_MB=1900   # "2 GB": máy 2 GB thường báo khoảng 1.9 GB
 MIN_DISK_GB=10
-LOG=/var/log/eve-cai-dat.log
+LOG_DIR=/var/log/eve
+LOG="$LOG_DIR/eve-cai-dat.log"
 SIGNERS=/etc/eve-updater/allowed_signers
 # Khoá máy chủ SSH của github.com (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
 GITHUB_ED25519_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
@@ -117,9 +118,17 @@ compose() { (cd "$DIR/deploy" && docker compose "$@"); }
 
 # ------------------------------------------------------------------------------- 0. quyền root
 [ "$(id -u)" = 0 ] || { echo "Cần chạy bằng sudo: sudo bash $0" >&2; exit 1; }
+# /var/log cho nhóm syslog ghi được: không theo liên kết nào đã đặt sẵn ở đó (rà soát L5).
+if [ -L "$LOG_DIR" ] || { [ -e "$LOG_DIR" ] && [ ! -d "$LOG_DIR" ]; }; then echo "$LOG_DIR không phải thư mục thường." >&2; exit 1; fi
+install -d -o root -g root -m 700 "$LOG_DIR"
+chown root:root "$LOG_DIR"; chmod 700 "$LOG_DIR"
+if [ -L "$LOG" ] || { [ -e "$LOG" ] && [ ! -f "$LOG" ]; }; then echo "$LOG không phải tệp thường." >&2; exit 1; fi
 (umask 077 && touch "$LOG")
-chmod 600 "$LOG"
+chown root:root "$LOG"; chmod 600 "$LOG"
 case "$NET" in ""|lan|may-nay) ;; *) echo "--mang chỉ nhận lan hoặc may-nay" >&2; exit 2 ;; esac
+valid_port() { [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]; }
+[ -z "$PORT" ] || valid_port "$PORT" || { echo "--cong phải là số từ 1024 đến 65535." >&2; exit 2; }
+[ -z "$EXPECT_FP" ] || [[ "$EXPECT_FP" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { echo "--van-tay phải có dạng SHA256:… (43 ký tự)." >&2; exit 2; }
 log "---- eve-cai-dat.sh $ACTION, thư mục $DIR"
 
 # ------------------------------------------------------------------------------- gỡ cài (--go)
@@ -193,11 +202,16 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || di
 
 docker_ce_repo() {
   install -d -m 755 /etc/apt/keyrings
-  run curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod 644 /etc/apt/keyrings/docker.asc
-  local fp
-  fp="$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | awk -F: '/^fpr:/ {print $10; exit}')"
-  [ "$fp" = "$DOCKER_GPG_FP" ] || { rm -f /etc/apt/keyrings/docker.asc; die "Khoá apt của Docker không khớp dấu vân tay đã biết ($fp)."; }
+  local tmp pubs fp
+  tmp="$(mktemp)"
+  run curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$tmp"
+  # Đúng MỘT khoá chính, và đúng dấu vân tay đã biết; kiểm xong mới đặt vào keyrings (rà soát L4).
+  pubs="$(gpg --show-keys --with-colons "$tmp" 2>/dev/null | grep -c '^pub:' || true)"
+  fp="$(gpg --show-keys --with-colons "$tmp" 2>/dev/null | awk -F: '/^pub:/ {p = 1; next} p && /^fpr:/ {print $10; exit}')"
+  if [ "$pubs" != 1 ] || [ "$fp" != "$DOCKER_GPG_FP" ]; then
+    rm -f "$tmp"; die "Khoá apt của Docker không khớp dấu vân tay đã biết ($pubs khoá, $fp)."
+  fi
+  install -o root -g root -m 644 "$tmp" /etc/apt/keyrings/docker.asc; rm -f "$tmp"
   printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
     "$ARCH" "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
   APT_UPDATED=0
@@ -274,19 +288,24 @@ KEY="$SSH_DIR/eve-deploy-key"
 KNOWN="$SSH_DIR/eve-known-hosts"
 SSH_CMD="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KNOWN -o StrictHostKeyChecking=yes"
 if [ "$USE_KEY" = 1 ]; then
-  install -d -m 700 -o "$OWNER" -g "$OWNER_GROUP" "$SSH_DIR"
-  if [ ! -s "$KNOWN" ]; then
+  # Mọi thao tác trong ~/.ssh của tài khoản sở hữu chạy bằng chính tài khoản đó: root không đi
+  # theo liên kết mà tài khoản ấy đặt sẵn ở đây (rà soát, mục Info).
+  [ ! -L "$SSH_DIR" ] || die "$SSH_DIR là liên kết: không dùng."
+  # shellcheck disable=SC2016 # $1 expands in the inner sh
+  as_owner sh -c 'umask 077 && mkdir -p "$1" && chmod 700 "$1"' sh "$SSH_DIR"
+  if ! as_owner test -s "$KNOWN"; then
     tmp="$(mktemp)"
     ssh-keyscan -t ed25519 github.com 2>>"$LOG" >"$tmp"
     fp="$(ssh-keygen -lf "$tmp" | awk '{print $2}')"
     [ "$fp" = "$GITHUB_ED25519_FP" ] || { rm -f "$tmp"; die "Khoá máy chủ github.com không khớp ($fp): có thể mạng đang bị chặn hoặc giả mạo."; }
-    install -m 644 -o "$OWNER" -g "$OWNER_GROUP" "$tmp" "$KNOWN"; rm -f "$tmp"
+    # shellcheck disable=SC2016 # $1 expands in the inner sh
+    as_owner sh -c 'umask 022 && cat >"$1"' sh "$KNOWN" <"$tmp"; rm -f "$tmp"
   fi
-  if [ ! -f "$KEY" ]; then
-    run runuser -u "$OWNER" -- ssh-keygen -q -t ed25519 -N "" -C "eve-deploy@$(hostname)" -f "$KEY"
+  if ! as_owner test -f "$KEY"; then
+    run as_owner ssh-keygen -q -t ed25519 -N "" -C "eve-deploy@$(hostname)" -f "$KEY"
     ok "Đã tạo deploy key $KEY"
   fi
-  chmod 600 "$KEY"
+  as_owner chmod 600 "$KEY"
   tries=0
   until as_owner env GIT_SSH_COMMAND="$SSH_CMD" git ls-remote --heads "$REPO_URL" "$BRANCH" >>"$LOG" 2>&1; do
     tries=$((tries + 1))
@@ -296,7 +315,7 @@ if [ "$USE_KEY" = 1 ]; then
     say "  Thêm khoá dưới đây vào kho mã trên GitHub: Settings > Deploy keys > Add deploy key."
     say "  Title: $(hostname). KHÔNG đánh dấu \"Allow write access\" (chỉ đọc)."
     say ""
-    printf '%s\n' "$(cat "$KEY.pub")"
+    printf '%s\n' "$(as_owner cat "$KEY.pub")"
     say ""
     ask "Thêm xong thì bấm Enter" ""
   done
@@ -356,41 +375,78 @@ fi
 
 # Khoá công khai ký bản phát hành: từ --khoa-ky, từ máy này (cài lại), hoặc lấy từ chữ ký của tag
 # mới nhất. Lần đầu là lúc ghim khoá, nên người cài so dấu vân tay với dấu vân tay mình giữ.
-signer_from_tag() {  # in dòng "ssh-ed25519 AAAA…" lấy từ chữ ký SSH của tag $1
-  as_owner git -C "$DIR" cat-file tag "$1" | python3 -I -c '
-import base64, struct, sys
-text = sys.stdin.read()
-start, end = "-----BEGIN SSH SIGNATURE-----", "-----END SSH SIGNATURE-----"
-if start not in text: sys.exit(1)
-blob = base64.b64decode("".join(text.split(start, 1)[1].split(end, 1)[0].split()))
-if blob[:6] != b"SSHSIG": sys.exit(1)
-n = struct.unpack(">I", blob[10:14])[0]
-key = blob[14:14 + n]
-k = struct.unpack(">I", key[:4])[0]
-print(key[4:4 + k].decode(), base64.b64encode(key).decode())'
+# Kiểm tag giống trình cập nhật (eve_updater.tag_signed): tag có chú thích, tự ghi đúng tên mình,
+# trỏ vào một commit, đúng MỘT chữ ký SSH, không chữ ký loại khác; các chương trình ký khác bị
+# tắt để cấu hình git của máy không chen vào được (rà soát L3).
+tag_ok() {  # tag_ok TAG TỆP_KHOÁ
+  local t="$1" signers="$2" raw
+  [ "$(as_owner git -C "$DIR" for-each-ref --format='%(objecttype) %(tag) %(*objecttype)' "refs/tags/$t")" = "tag $t commit" ] || return 1
+  raw="$(as_owner git -C "$DIR" cat-file tag "refs/tags/$t")" || return 1
+  [ "$(grep -c -- '-----BEGIN SSH SIGNATURE-----' <<<"$raw")" = 1 ] || return 1
+  ! grep -qE -- '-----BEGIN (PGP|SIGNED MESSAGE-----|CERTIFICATE)' <<<"$raw" || return 1
+  as_owner git -C "$DIR" -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$signers" \
+    -c gpg.program=/bin/false -c gpg.openpgp.program=/bin/false -c gpg.x509.program=/bin/false \
+    verify-tag "refs/tags/$t" >>"$LOG" 2>&1
 }
+# Khoá ký là ssh-ed25519 (docs/ops/ky-tag-phat-hanh.md). Kiểm mọi trường để một chữ ký có dữ liệu
+# lạ không thêm được dòng thứ hai vào allowed_signers (rà soát M1).
+signer_check='
+import base64, binascii, re, struct, sys
+def fail(): sys.exit(1)
+def field(b, i):
+    if len(b) < i + 4: fail()
+    n = struct.unpack(">I", b[i:i + 4])[0]
+    if len(b) < i + 4 + n: fail()
+    return b[i + 4:i + 4 + n], i + 4 + n
+def ed25519(blob):
+    kt, i = field(blob, 0)
+    pk, i = field(blob, i)
+    if kt != b"ssh-ed25519" or len(pk) != 32 or i != len(blob): fail()
+    return "ssh-ed25519 " + base64.b64encode(blob).decode()
+text = sys.stdin.read()
+if sys.argv[1] == "tag":
+    start, end = "-----BEGIN SSH SIGNATURE-----", "-----END SSH SIGNATURE-----"
+    if text.count(start) != 1: fail()
+    try: sig = base64.b64decode("".join(text.split(start, 1)[1].split(end, 1)[0].split()), validate=True)
+    except (binascii.Error, ValueError): fail()
+    if sig[:6] != b"SSHSIG" or sig[6:10] != b"\0\0\0\1": fail()
+    key, _ = field(sig, 10)
+    print(ed25519(key))
+else:
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) != 1: fail()
+    parts = lines[0].split()
+    if len(parts) < 2 or parts[0] != "ssh-ed25519" or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", parts[1]): fail()
+    print(ed25519(base64.b64decode(parts[1])))
+'
+signer_from_tag() { as_owner git -C "$DIR" cat-file tag "refs/tags/$1" | python3 -I -c "$signer_check" tag; }
 mapfile -t TAGS < <(as_owner git -C "$DIR" tag -l 'eve-v*' --sort=-v:refname)
 [ "${#TAGS[@]}" -gt 0 ] || die "Kho mã chưa có tag phát hành eve-v*."
 NEW_SIGNERS="$(mktemp)"
 if [ -s "$SIGNERS" ]; then
   cp "$SIGNERS" "$NEW_SIGNERS"; SIGNER_SRC="đã ghim trên máy này"
 elif [ -n "$SIGNER_FILE" ]; then
-  printf 'release@eve namespaces="git" %s\n' "$(awk '{print $1, $2}' "$SIGNER_FILE")" >"$NEW_SIGNERS"; SIGNER_SRC="tệp $SIGNER_FILE"
+  line="$(python3 -I -c "$signer_check" pub <"$SIGNER_FILE")" || die "$SIGNER_FILE phải có đúng một khoá ssh-ed25519."
+  printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="tệp $SIGNER_FILE"
 else
   line=""
   for t in "${TAGS[@]}"; do line="$(signer_from_tag "$t" 2>/dev/null)" && break; line=""; done
-  [ -n "$line" ] || die "Không tag nào có chữ ký SSH. Dùng --khoa-ky để đưa khoá công khai vào."
+  [ -n "$line" ] || die "Không tag nào có chữ ký SSH bằng khoá ssh-ed25519. Dùng --khoa-ky để đưa khoá công khai vào."
   printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="chữ ký của tag $t"
 fi
 chmod 644 "$NEW_SIGNERS"
 if [ ! -s "$SIGNERS" ]; then
+  [ "$(wc -l <"$NEW_SIGNERS")" = 1 ] || die "Tệp khoá ký phải có đúng một dòng."
+  # Khoá phải ký hợp lệ ít nhất một tag trước khi được ghim.
+  signed=""; for t in "${TAGS[@]}"; do tag_ok "$t" "$NEW_SIGNERS" && { signed="$t"; break; }; done
+  [ -n "$signed" ] || die "Khoá ký này không ký hợp lệ tag nào: không ghim."
+  FP="$(read -r _ _ kt kb _ <"$NEW_SIGNERS"; printf '%s %s\n' "$kt" "$kb" | ssh-keygen -lf - | awk '{print $2}')"
   say ""
-  say "  Khoá ký bản phát hành (lấy từ $SIGNER_SRC):"
-  while read -r _ _ kt kb _; do printf '%s %s\n' "$kt" "$kb" | ssh-keygen -lf - | sed 's/^/    /'; done <"$NEW_SIGNERS" | tee -a "$LOG"
-  FP_LIST="$(while read -r _ _ kt kb _; do printf '%s %s\n' "$kt" "$kb" | ssh-keygen -lf - | awk '{print $2}'; done <"$NEW_SIGNERS")"
+  say "  Khoá ký bản phát hành (lấy từ $SIGNER_SRC, đã ký hợp lệ $signed):"
+  say "    $FP"
   if [ "$AUTO" = 1 ]; then
     [ -n "$EXPECT_FP" ] || die "Với --tu-dong cần --van-tay SHA256:… của khoá ký."
-    grep -qxF "$EXPECT_FP" <<<"$FP_LIST" || die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
+    [ "$FP" = "$EXPECT_FP" ] || die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
   else
     say "  So dấu vân tay trên với dấu vân tay khoá ký mà bạn giữ (ssh-keygen -lf eve_release_signing.pub)."
     ask "Khớp thì gõ co" ""
@@ -404,7 +460,7 @@ rm -f "$NEW_SIGNERS"
 
 TAG=""
 for t in "${TAGS[@]}"; do
-  if as_owner git -C "$DIR" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$SIGNERS" verify-tag "$t" >>"$LOG" 2>&1; then TAG="$t"; break; fi
+  if tag_ok "$t" "$SIGNERS"; then TAG="$t"; break; fi
 done
 [ -n "$TAG" ] || die "Không tag nào có chữ ký hợp lệ bằng khoá đã ghim."
 HEAD_NOW="$(as_owner git -C "$DIR" rev-parse HEAD)"
@@ -436,7 +492,7 @@ else
     warn "Cổng $PORT đang được dùng${who:+ bởi $who}."
     ask "Dùng cổng $free cho Eve? Enter để đồng ý, hoặc gõ cổng khác" "$free"
     PORT="$REPLY"
-    [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "Cổng không hợp lệ: $PORT"
+    valid_port "$PORT" || die "Cổng không hợp lệ: $PORT"
     ! port_busy "$PORT" || die "Cổng $PORT cũng đang bận."
   fi
   if [ -z "$NET" ]; then

@@ -36,13 +36,21 @@ chính tag đó, không lấy từ thư mục làm việc.
 ## 3. Cài cho một máy
 
 1. Chép `eve-vX.Y.Z.run` lên máy (WinSCP hoặc `scp`).
-2. Đăng nhập SSH bằng tài khoản có `sudo`, chạy:
+2. Kiểm tệp trước khi chạy: tệp chạy bằng root, và bộ cài bên trong không tự kiểm được chính nó.
+
+   ```bash
+   sha256sum eve-vX.Y.Z.run
+   ```
+
+   Kết quả phải trùng mã SHA-256 mà lệnh tạo tệp đã in (mục 2). Lấy mã đó từ máy phát hành, không
+   lấy từ cùng chỗ với tệp. Khác thì không chạy.
+3. Đăng nhập SSH bằng tài khoản có `sudo`, chạy:
 
    ```bash
    sudo bash eve-vX.Y.Z.run
    ```
 
-3. Bộ cài hỏi ba việc:
+4. Bộ cài hỏi ba việc:
    - **Dấu vân tay khoá ký**: so với dấu vân tay của khoá ký bạn giữ
      (`ssh-keygen -lf eve_release_signing.pub`), khớp thì gõ `co`. Đây là lúc ghim khoá: mọi bản
      cập nhật sau chỉ được cài khi ký bằng khoá này.
@@ -50,10 +58,14 @@ chính tag đó, không lấy từ thư mục làm việc.
      hầm SSH) hoặc `2` mạng LAN.
    - **Cổng**: mặc định 8080. Nếu 8080 đã có dịch vụ khác dùng, bộ cài báo tên dịch vụ đó và đề xuất
      cổng trống gần nhất; bấm Enter để dùng, hoặc gõ cổng khác.
-4. Cuối cùng bộ cài in địa chỉ mở Eve và **mã thiết lập** (dùng một lần, hết hạn sau 24 giờ). Gửi mã
+5. Cuối cùng bộ cài in địa chỉ mở Eve và **mã thiết lập** (dùng một lần, hết hạn sau 24 giờ). Gửi mã
    cho người dùng qua kênh riêng. Người dùng mở Eve, nhập mã, tự đặt tên đăng nhập, mật khẩu và quét
    mã QR vào ứng dụng xác thực. Người cài không biết mật khẩu hay khoá xác thực của họ (ADR 0015).
-5. Sao lưu `deploy/volumes/keys/master.key` ra chỗ an toàn ngoài máy, theo
+   Ở chế độ mạng LAN, Eve chạy `http` thường: ai nghe được mạng LAN thấy mã thiết lập, mật khẩu và
+   khoá xác thực lúc thiết lập. Nên thiết lập qua đường hầm SSH
+   (`ssh -L 8080:127.0.0.1:<cổng> <tài khoản>@<máy Eve>`, rồi mở `http://localhost:8080`), hoặc
+   đặt Eve sau HTTPS trước khi dùng thật.
+6. Sao lưu `deploy/volumes/keys/master.key` ra chỗ an toàn ngoài máy, theo
    [khoa-chu-va-sao-luu.md](../security/khoa-chu-va-sao-luu.md).
 
 Bộ cài làm những gì: tạo tài khoản sở hữu mã (người gọi `sudo`, hoặc tài khoản hệ thống `evehost`),
@@ -65,7 +77,7 @@ bật `EVE_EXTRAS=claude-code` trong `.env` rồi build lại.
 Tuỳ chọn: `sudo bash eve-vX.Y.Z.run --help`. Chạy không hỏi (ví dụ qua script):
 `--tu-dong --van-tay SHA256:… --mang lan|may-nay`.
 
-Nhật ký: `/var/log/eve-cai-dat.log` (chỉ root đọc). Không ghi mã thiết lập, mật khẩu hay khoá bí mật.
+Nhật ký: `/var/log/eve/eve-cai-dat.log` (chỉ root đọc). Không ghi mã thiết lập, mật khẩu hay khoá bí mật.
 Lỗi giữa chừng thì sửa nguyên nhân rồi chạy lại đúng lệnh cũ: bước nào đã xong sẽ được bỏ qua.
 
 ## 4. Đưa bản mới tới máy đã cài

@@ -22,8 +22,12 @@ thu hồi khoá trên GitHub cho từng máy, và máy thử phải tới đư�
 3. Chạy tệp `.run` của bản mới trên máy đã cài chỉ thay gói (sau `git bundle verify`) và chạy bước
    kiểm tra; người dùng bấm "Cập nhật ngay". Mọi kiểm tra của ADR 0013 giữ nguyên.
 4. Khoá ký được ghim lần đầu từ chữ ký SSH của tag mới nhất trong gói, sau khi người cài so dấu vân
-   tay và gõ `co` (K4). Từ đó gói giả hay tag ký bằng khoá khác bị từ chối.
-5. Cách deploy key vẫn còn cho ai chạy `eve-cai-dat.sh` không kèm gói.
+   tay và gõ `co` (K4). Chỉ nhận một khoá `ssh-ed25519`, và khoá phải ký hợp lệ một tag trong gói
+   trước khi được ghim. Từ đó trình cập nhật từ chối tag ký bằng khoá khác.
+5. Tệp `.run` chạy bằng root và bộ cài trong nó không tự kiểm được chính nó: chữ ký tag chỉ bảo vệ
+   mã Eve và các bản cập nhật, không bảo vệ chính tệp `.run`. Người cài kiểm SHA-256 của tệp với mã
+   do lệnh tạo tệp in ra, lấy qua kênh khác với kênh chép tệp, trước khi chạy.
+6. Cách deploy key vẫn còn cho ai chạy `eve-cai-dat.sh` không kèm gói.
 
 ## Hệ quả
 

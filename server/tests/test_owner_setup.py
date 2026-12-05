@@ -4,8 +4,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -176,3 +178,23 @@ def test_setup_is_rate_limited(client: TestClient, state: AppState) -> None:
         for _ in range(state.settings.login_rate_limit_per_minute + 1)
     ]
     assert codes[-1] == 429
+
+
+def test_wrong_tries_at_once_all_count(tmp_path: os.PathLike[str]) -> None:
+    """Security review 05/12 L6: read-change-write runs under a lock."""
+    setup = OwnerSetup(tmp_path)  # type: ignore[arg-type]
+    setup.issue()
+    barrier = threading.Barrier(MAX_TRIES)
+
+    def wrong() -> None:
+        barrier.wait()
+        with contextlib.suppress(WrongSetupCodeError):
+            setup.check("AAAAA-AAAAA-AAAAA-AAAAA")
+
+    threads = [threading.Thread(target=wrong) for _ in range(MAX_TRIES)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert setup.status().pending is False
+    assert (setup.path.parent / ".owner-setup.lock").stat().st_mode & 0o777 == 0o600
