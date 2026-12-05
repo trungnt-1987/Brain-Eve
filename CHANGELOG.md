@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Công khai kho (05/12)
+
+- **Kho Brain-Eve chuyển sang công khai** trong giai đoạn thử nghiệm (ADR 0017). Bộ cài mặc định lấy mã qua https, không cần deploy key; deploy key chỉ còn dùng khi cài từ một kho riêng (`--repo git@github.com:…`).
+- **Báo lỗi:** mẫu báo lỗi trong Issues (phiên bản, máy, các bước, ảnh; nhắc không dán bí mật); lỗ hổng bảo mật báo kín theo `SECURITY.md`.
+- **README:** khung "Đang thử nghiệm, chưa dùng cho dữ liệu quan trọng", cách cài một lệnh, nơi báo lỗi.
+- **Thống kê lượt tải:** workflow hằng ngày lưu số lượt clone và lượt xem vào `thong-ke/luot-tai.csv` trên nhánh `thong-ke` (GitHub chỉ giữ 14 ngày); cần secret `EVE_TRAFFIC_TOKEN`.
+
 ### Nền phát hành v0.0.3 Đợt 1 (05/12)
 
 - **Thiết lập lần đầu bằng mã một lần:** khi Eve chưa có tài khoản chủ, trang đăng nhập thành trang "Thiết lập lần đầu". Người cài Eve tạo mã thiết lập (`eve owner setup-code`, dùng một lần, hết hạn sau 24 giờ, nhập sai 5 lần thì mã bị huỷ); người dùng nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực ngay trên trình duyệt. Người cài không biết mật khẩu và khoá xác thực. Lệnh `eve owner create` cũ vẫn dùng được.

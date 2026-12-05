@@ -7,9 +7,10 @@
 #
 #     sudo bash eve-cai-dat.sh
 #
-# Mã lấy từ kho GitHub Private bằng một deploy key chỉ đọc của riêng máy này (D1, chốt 05/12/2026):
-# bộ cài tạo khoá ngay trên máy, in khoá công khai để người cài thêm vào kho (Settings > Deploy keys),
-# rồi làm tiếp. Trình cập nhật dùng cùng khoá để lấy bản mới; người dùng bấm "Cập nhật ngay".
+# Mã lấy từ kho GitHub công khai qua https, không cần khoá (ADR 0017, 05/12/2026); trình cập nhật
+# lấy bản mới cùng đường đó, người dùng bấm "Cập nhật ngay". --repo trỏ vào một kho riêng qua SSH
+# (git@github.com:…) thì bộ cài dùng deploy key chỉ đọc của riêng máy này (ADR 0016): tạo khoá ngay
+# trên máy, in khoá công khai để người cài thêm vào kho (Settings > Deploy keys), rồi làm tiếp.
 # Bộ cài kiểm tra máy (K5), cài các gói còn thiếu từ kho apt chính thức (K7), lấy bản phát hành đã
 # ký mới nhất (ghim khoá ký sau khi người cài so dấu vân tay, K4), tạo .env, thư mục dữ liệu, build, khoá chủ, CSDL, tự chạy khi khởi động, cài trình cập nhật
 # và in một mã thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2).
@@ -20,7 +21,7 @@ set -Eeuo pipefail
 umask 022
 
 # ------------------------------------------------------------------------------- mặc định
-REPO_URL="git@github.com:trungnt-1987/Brain-Eve.git"
+REPO_URL="https://github.com/trungnt-1987/Brain-Eve.git"
 DIR="/opt/brain-eve"
 BRANCH="eve"
 # Cổng web mặc định trên máy chủ. Bận thì bộ cài tự tìm cổng trống gần nhất và hỏi lại (K5, chốt 05/12/2026).
@@ -49,8 +50,8 @@ Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
 
   --thu-muc DIR        Nơi đặt mã Eve (mặc định /opt/brain-eve)
   --tai-khoan TÊN      Tài khoản thường sở hữu mã Eve (mặc định: người gọi sudo; không có thì tạo "evehost")
-  --repo URL           Kho mã (mặc định git@github.com:trungnt-1987/Brain-Eve.git). Kho không phải
-                       GitHub qua SSH thì không dùng deploy key
+  --repo URL           Kho mã (mặc định https://github.com/trungnt-1987/Brain-Eve.git). Kho riêng
+                       qua SSH (git@github.com:…) thì dùng deploy key chỉ đọc của máy này
   --cong SỐ            Cổng web trên máy này (mặc định 8080)
   --mang lan|may-nay   Mở Eve cho mạng LAN, hay chỉ máy này (127.0.0.1, dùng kèm Cloudflare Tunnel)
   --khoa-ky TỆP        Khoá công khai ký bản phát hành (.pub), thay vì lấy từ chữ ký của tag
@@ -248,8 +249,8 @@ ok "Tài khoản $OWNER"
 members="$(getent group 10001 | cut -d: -f4 || true)"
 [ -z "$members" ] || warn "Nhóm 10001 có thành viên ($members): họ cũng bấm được \"Kiểm tra lại\" thay Eve."
 
-# ------------------------------------------------------------------------------- 4. deploy key (D1)
-step "4/9 Quyền đọc kho mã (deploy key)"
+# ------------------------------------------------------------------------------- 4. đọc kho mã
+step "4/9 Quyền đọc kho mã"
 case "$REPO_URL" in
   git@github.com:*|ssh://git@github.com/*) USE_KEY=1 ;;
   *) USE_KEY=0 ;;
@@ -292,7 +293,9 @@ if [ "$USE_KEY" = 1 ]; then
   done
   ok "Đọc được kho mã bằng deploy key"
 else
-  ok "Kho mã $REPO_URL (không dùng deploy key)"
+  as_owner env GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$REPO_URL" "$BRANCH" >>"$LOG" 2>&1 \
+    || die "Không đọc được kho $REPO_URL (kho riêng thì dùng --repo git@github.com:… để dùng deploy key)."
+  ok "Đọc được kho mã $REPO_URL (không cần khoá)"
 fi
 
 # ------------------------------------------------------------------------------- 5. mã nguồn và khoá ký (K4)

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Daily copy of the repository's clone and view counts (GitHub keeps only 14 days) into
+# thong-ke/luot-tai.csv on the `thong-ke` branch (ADR 0017, C9). Needs the secret EVE_TRAFFIC_TOKEN:
+# a fine-grained token for this repository only, Administration: Read, 1 year. Without it the job
+# only prints a notice. Never runs on pull requests.
+name: Thống kê lượt tải
+
+on:
+  schedule:
+    - cron: "40 23 * * *" # 06:40 Asia/Ho_Chi_Minh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thong-ke
+  cancel-in-progress: false
+
+jobs:
+  luu:
+    name: Lưu số liệu lượt tải
+    if: github.repository == 'trungnt-1987/Brain-Eve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the CSV to the thong-ke branch only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Lấy nhánh thong-ke
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp .github/scripts/thong_ke_luot_tai.py "$RUNNER_TEMP/"
+          if git ls-remote --exit-code --heads origin thong-ke >/dev/null; then
+            git fetch --depth 1 origin thong-ke
+            git switch -c thong-ke FETCH_HEAD
+          else
+            git switch --orphan thong-ke
+          fi
+      - name: Cập nhật tệp số liệu
+        env:
+          EVE_TRAFFIC_TOKEN: ${{ secrets.EVE_TRAFFIC_TOKEN }}
+        run: python3 -I "$RUNNER_TEMP/thong_ke_luot_tai.py" "$GITHUB_REPOSITORY" thong-ke/luot-tai.csv
+      - name: Đẩy lên nhánh thong-ke
+        run: |
+          [ -f thong-ke/luot-tai.csv ] || exit 0
+          git add thong-ke/luot-tai.csv
+          git diff --cached --quiet && exit 0
+          git commit -q -m "thong-ke: số liệu lượt tải $(date -u +%F)"
+          git push origin HEAD:thong-ke
