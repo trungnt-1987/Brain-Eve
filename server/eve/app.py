@@ -32,6 +32,7 @@ from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.jobs.routes import router as jobs_router
 from eve.learning.routes import router as learning_router
+from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
@@ -128,6 +129,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(mcp_router)
     app.include_router(learning_router)
     app.include_router(jobs_router)
+    app.include_router(loops_router)
     app.include_router(channels_router)
     app.include_router(projects_router)
     app.include_router(secrets_router)

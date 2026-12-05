@@ -18,6 +18,7 @@ from eve.jobs.models import (
     WebhookEndpoint,
 )
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
+from eve.loops.models import Incident, LoopRun, LoopState
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.models import ModelsSettingRecord
@@ -37,10 +38,13 @@ __all__ = [
     "Conversation",
     "Evidence",
     "InboxItem",
+    "Incident",
     "JobRun",
     "KanbanCard",
     "LearnedMemory",
     "LearningRun",
+    "LoopRun",
+    "LoopState",
     "McpServer",
     "ModelsSettingRecord",
     "PersonaState",

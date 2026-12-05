@@ -280,6 +280,10 @@ def notice_url(item: InboxView) -> str:
     kind, _, ident = ref.partition(":")
     if kind == "card" and ident:
         return f"/tasks?card={quote(ident, safe='')}"
+    if kind == "loop" and ident:
+        return f"/recurring?loop={quote(ident, safe='')}"
+    if kind == "incident" and ident:
+        return "/recurring?tab=incidents"
     if kind == "job" and ident:
         return f"/tasks?tab=eve&job={quote(ident, safe='')}"
     if kind == "proposal" and ident:

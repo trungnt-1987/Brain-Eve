@@ -38,7 +38,7 @@ NOTE_FOLDERS = ("notes",)
 #: The wiki layer (v0.0.3 Wiki): written at the chat's permission level, never deleted here.
 WIKI_FOLDERS = ("wiki", "sources")
 #: Folders no chat tool writes to (they have their own flow).
-CLOSED_FOLDERS = ("memory", "skills", "agents", "workflows", "projects")
+CLOSED_FOLDERS = ("memory", "skills", "agents", "workflows", "projects", "loops")
 #: Third-party text the owner saved: reading it taints the chat (SR-01).
 UNTRUSTED_FOLDERS = ("sources",)
 READ_MAX_CHARS = 20_000

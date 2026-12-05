@@ -43,10 +43,15 @@ from eve.core.errors import EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
+from eve.jobs.service import JobView
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
+from eve.loops.incidents import IncidentService
+from eve.loops.service import LoopService, RunView
+from eve.loops.store import Loop, LoopStore
+from eve.loops.tools import LoopTools
 from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
@@ -281,6 +286,8 @@ class AppState:
     workflows: WorkflowStore
     persona: PersonaService
     workflow_runner: WorkflowRunner
+    loops: LoopService
+    incidents: IncidentService
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -307,6 +314,19 @@ class AppState:
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
+        # Việc định kỳ (v0.0.3 C8): loops run with Eve's tools at their own mode; failed
+        # background work goes to Eve Core, which retries once, tells the owner or stays quiet.
+        self.loops.providers = self.chat.registry
+        self.loops.tools = (
+            BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
+        )
+        self.loops.zone = lambda: self.jobs.tasks.tz
+        self.loops.paused = lambda: self.paused
+        self.loops.max_tokens = lambda: self.settings.chat_max_output_tokens
+        self.loops.on_paused = self._loop_paused
+        self.incidents.providers = self.chat.registry
+        self.incidents.retry = self._retry_job
+        self.jobs.jobs.on_error = self._job_failed
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -326,6 +346,28 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    async def _loop_paused(self, loop: Loop, run: RunView) -> None:
+        await self.incidents.report(
+            "loop",
+            loop.slug,
+            loop.name,
+            run.error or run.verify_reason or "kiểm chứng không đạt",
+            tell=False,
+        )
+
+    async def _job_failed(self, job: JobView, error: str) -> None:
+        source, ref = ("card", job.card_id) if job.card_id else ("job", job.id)
+        await self.incidents.report(source, ref, job.name, error)
+
+    async def _retry_job(self, source: str, ref: str) -> None:
+        """Run a failed reminder or card job again, once (Eve Core's "retry")."""
+        if source == "job":
+            await self.jobs.jobs.run_job(ref)
+            return
+        for job in await asyncio.to_thread(self.jobs.jobs.for_card, ref):
+            await self.jobs.jobs.run_job(job.id)
+            return
 
     def _proposal_notice(self, proposal: ProposalView) -> None:
         """A learned instruction waits for the owner (H8). Its title, written from a chat,
@@ -460,6 +502,11 @@ class AppState:
             BackgroundTools(tooling.hub) if settings.chat_tools_enabled else None,
             max_tokens=lambda: settings.chat_max_output_tokens,
         )
+        # Việc định kỳ (v0.0.3 C8): loops are notes, their state and incidents live here.
+        loops = LoopService(db, LoopStore(brain), audit, jobs.inbox, brain_id=paths.id)
+        for tool in LoopTools(loops).tools():
+            tooling.hub.register(tool)
+        incidents = IncidentService(db, jobs.inbox)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -486,6 +533,8 @@ class AppState:
             workflows=workflows,
             persona=persona,
             workflow_runner=runner,
+            loops=loops,
+            incidents=incidents,
         )
 
     # ------------------------------------------------------------------- background work
@@ -498,6 +547,8 @@ class AppState:
             if self.skills.migrate_flat():
                 logger.info("skills moved into folders", extra={"brain": self.brain_id})
             # Runs cut short by a restart are marked stopped, never run again by themselves.
+            if self.loops.recover():
+                logger.info("loop rounds stopped by a restart", extra={"brain": self.brain_id})
             if self.workflow_runner.recover():
                 logger.info("workflow runs stopped by a restart", extra={"brain": self.brain_id})
         except EveError as exc:
@@ -519,6 +570,7 @@ class AppState:
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")
             )
         await self.jobs.start()
+        self._tasks.append(asyncio.create_task(self.loops.loop_forever(), name=f"eve-loops-{name}"))
         self._tasks.append(
             asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
         )

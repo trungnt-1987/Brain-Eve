@@ -28,7 +28,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -292,6 +292,9 @@ class JobsService:
         #: Readonly tools for scheduled prompts (v0.0.3 B4); wired by AppState.
         self.background_tools: BackgroundTools | None = None
         self.on_finish: Callable[[JobView, str], None] | None = None
+        #: Incidents (v0.0.3 C8): a failed run goes to Eve Core, which decides to run it again
+        #: once, tell the owner or stay quiet. Without it the failure is told here.
+        self.on_error: Callable[[JobView, str], Awaitable[None]] | None = None
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
         #: marked untrusted in the inbox and push, and channels get a plain notice instead.
         self.card_untrusted: Callable[[str], bool] | None = None
@@ -763,15 +766,16 @@ class JobsService:
         except Exception as exc:
             status, error = RunStatus.ERROR, (str(exc) or type(exc).__name__)[:500]
             logger.warning("job failed", extra={"job_id": job.id, "error": error})
-            await asyncio.to_thread(
-                self._inbox.add,
-                InboxKind.JOB,
-                f"Lỗi: {job.name}",
-                error,
-                level=Level.ERROR,
-                source_ref=ref,
-                untrusted=untrusted,
-            )
+            if self.on_error is None:
+                await asyncio.to_thread(
+                    self._inbox.add,
+                    InboxKind.JOB,
+                    f"Lỗi: {job.name}",
+                    error,
+                    level=Level.ERROR,
+                    source_ref=ref,
+                    untrusted=untrusted,
+                )
         await asyncio.to_thread(self._close_run, run_id, status, error, output)
         view = await asyncio.to_thread(self._finish, job_id, status.value, error, manual)
         if self.on_finish is not None:
@@ -779,6 +783,11 @@ class JobsService:
                 await asyncio.to_thread(self.on_finish, view, status.value)
             except Exception:
                 logger.exception("card update after a job failed", extra={"job_id": job_id})
+        if status is RunStatus.ERROR and self.on_error is not None and error:
+            try:
+                await self.on_error(view, error)
+            except Exception:
+                logger.exception("incident after a job failed", extra={"job_id": job_id})
         return view
 
     def _untrusted(self, job: JobView) -> bool:
