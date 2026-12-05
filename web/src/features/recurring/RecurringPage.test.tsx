@@ -105,7 +105,7 @@ describe('Việc định kỳ', () => {
     expect(screen.getByText('⚠ tự tạm dừng')).toBeInTheDocument();
     expect(screen.getByText('Tự tạm dừng 05/12 17:00', { exact: false })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('switch', { name: 'Bật việc lặp Quét đơn hàng' }));
-    await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/don-hang/enabled')).toEqual([{ enabled: true, confirm_full: false }]));
+    await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/don-hang/enabled')).toEqual([{ enabled: true, confirm_full: false, content_hash: 'h' }]));
   });
 
   it('asks before Toàn quyền', async () => {
@@ -114,7 +114,7 @@ describe('Việc định kỳ', () => {
     expect(screen.getByRole('dialog', { name: 'Bật Toàn quyền?' })).toBeInTheDocument();
     expect(bodies('POST /api/b/abcd1234/loops/dang-bai/enabled')).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Đồng ý Toàn quyền' }));
-    await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/dang-bai/enabled')).toEqual([{ enabled: true, confirm_full: true }]));
+    await waitFor(() => expect(bodies('POST /api/b/abcd1234/loops/dang-bai/enabled')).toEqual([{ enabled: true, confirm_full: true, content_hash: 'h' }]));
   });
 
   it('creates a loop from the form', async () => {

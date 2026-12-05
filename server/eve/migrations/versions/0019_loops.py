@@ -114,6 +114,7 @@ def upgrade() -> None:
         sa.Column("agent", sa.String(length=80), primary_key=True),
         sa.Column("auto", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("auto_confirmed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("auto_hash", sa.String(length=64), nullable=False, server_default=""),
         sa.Column("tier", sa.Integer(), nullable=False),
         sa.Column("last_change_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("resumed_at", sa.DateTime(timezone=True), nullable=False),
@@ -132,6 +133,7 @@ def upgrade() -> None:
         sa.Column("due_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("note", sa.String(length=300), nullable=False),
         sa.Column("status", sa.String(length=12), nullable=False),
+        sa.Column("untrusted", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("done_at", sa.DateTime(timezone=True), nullable=True),
     )

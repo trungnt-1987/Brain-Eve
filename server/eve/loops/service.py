@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
@@ -33,8 +34,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.loops.models import LoopRun, LoopState
 from eve.loops.store import Loop, LoopMode, LoopStore, in_quiet
-from eve.mcp.background import BackgroundTools
-from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, ToolContext
+from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.types import Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.security.audit import AuditLog
 from eve.workflows.runner import verdict
@@ -272,6 +273,10 @@ class LoopService:
         with self._db.session() as session:
             return self._view(loop, session.get(LoopState, slug))
 
+    def _view_of(self, loop: Loop) -> LoopView:
+        with self._db.session() as session:
+            return self._view(loop, session.get(LoopState, loop.slug))
+
     def confirm_full(self, slug: str, content_hash: str, *, actor: str) -> None:
         """The owner confirmed "Toàn quyền" for this version of the note (V2: once)."""
         with self._db.session() as session:
@@ -400,7 +405,8 @@ class LoopService:
 
     async def _ready(self, slug: str, manual: bool) -> Loop:
         loop = await asyncio.to_thread(self.store.get, slug)
-        view = await asyncio.to_thread(self.get, slug)
+        # The confirmation is checked against the very note this round runs (2C review L1).
+        view = await asyncio.to_thread(self._view_of, loop)
         if loop.broken:
             raise NotFoundError(loop.broken, slug=slug)
         if view.needs_confirm:
@@ -485,6 +491,7 @@ class LoopService:
             reason,
             "",
             ", ".join(sorted(set(refused))),
+            untrusted,
         )
 
     async def _round(self, loop: Loop) -> tuple[str, list[str], bool]:
@@ -501,25 +508,22 @@ class LoopService:
         if self.tools is None:
             completion, _ = await self.providers.complete(request, steps)
             return completion.text.strip(), [], loop.untrusted
+        # Each round is its own "chat" for the taint guard: what one round read does not
+        # follow the loop into the next one.
         ctx = ToolContext(
             actor="eve",
-            conversation_id=f"loop:{self.brain_id}:{loop.slug}",
+            conversation_id=f"loop:{self.brain_id}:{loop.slug}:{uuid.uuid4().hex[:12]}",
             untrusted=loop.untrusted,
         )
-
-        async def approve(req: ConfirmRequest) -> ConfirmDecision:
-            # The owner confirmed "Toàn quyền" for this note, so a full tool runs without a
-            # question. A call the taint guard holds is never approved by the round itself:
-            # it waits for a person, and nobody is there (security review 2B, H1).
-            return ConfirmDecision(approved=not req.untrusted, minutes=0)
-
+        # "Toàn quyền" confirmed for this note: full tools run without a question while the
+        # round is clean; never after it read third-party text (security review 2B H1, 2C L4).
         result = await self.tools.complete(
             self.providers,
             steps,
             request,
             ctx,
             mode=MODE_TOOLS[loop.mode],
-            confirm=approve if loop.mode is LoopMode.FULL else None,
+            confirm=unattended_confirm(self.tools.hub, ctx) if loop.mode is LoopMode.FULL else None,
         )
         tainted = await asyncio.to_thread(self.tools.hub.tainted, ctx)
         return (result.text or "").strip(), result.refused, bool(tainted or loop.untrusted)
@@ -581,6 +585,7 @@ class LoopService:
         reason: str,
         error: str,
         refused: str,
+        untrusted: bool = False,
     ) -> RunView:
         now = self._clock()
         today = self._local(now).strftime("%Y-%m-%d")
@@ -624,11 +629,14 @@ class LoopService:
             details={"status": status, "verify": verify},
         )
         if status != "stopped":
-            self._notify(loop, view)
+            self._notify(loop, view, untrusted)
         return view
 
-    def _notify(self, loop: Loop, run: RunView) -> None:
+    def _notify(self, loop: Loop, run: RunView, untrusted: bool = False) -> None:
+        """``untrusted``: the round read third-party text, so its summary is marked as such
+        and stays off lock screens and channels as Eve's own words (2C review L5)."""
         ref = f"loop:{loop.slug}"
+        tainted = loop.untrusted or untrusted
         if run.paused:
             self._inbox.add(
                 InboxKind.JOB,
@@ -638,7 +646,7 @@ class LoopService:
                 "nhiệm vụ rồi bấm Bật hoặc Chạy ngay.",
                 level=Level.WARNING,
                 source_ref=ref,
-                untrusted=loop.untrusted,
+                untrusted=tainted,
             )
         if run.refused:
             self._inbox.add(
@@ -664,9 +672,7 @@ class LoopService:
             elif run.verify == "fail":
                 body += f"\n\nKiểm chứng: ✗ Chưa đạt. {run.verify_reason}"
                 level = Level.WARNING
-        self._inbox.add(
-            InboxKind.JOB, title, body, level=level, source_ref=ref, untrusted=loop.untrusted
-        )
+        self._inbox.add(InboxKind.JOB, title, body, level=level, source_ref=ref, untrusted=tainted)
 
 
 def clean_name(name: str) -> str:

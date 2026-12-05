@@ -99,8 +99,20 @@ export const listLoops = (all: boolean) => request<LoopList>('GET', `/api/loops$
 export const createLoop = (input: LoopInput) => request<{ slug: string }>('POST', '/api/loops', input);
 export const updateLoop = (brain: string | null, slug: string, input: LoopInput) =>
   request<{ slug: string }>('PUT', loop(brain, slug), input);
-export const setLoopEnabled = (brain: string | null, slug: string, enabled: boolean, confirmFull = false) =>
-  request<{ slug: string }>('POST', `${loop(brain, slug)}/enabled`, { enabled, confirm_full: confirmFull });
+/** ``contentHash``: the note as the page shows it; a note changed since then is refused (409),
+ * so "Bật" and "Toàn quyền" confirm exactly the task on screen. */
+export const setLoopEnabled = (
+  brain: string | null,
+  slug: string,
+  enabled: boolean,
+  contentHash: string,
+  confirmFull = false,
+) =>
+  request<{ slug: string }>('POST', `${loop(brain, slug)}/enabled`, {
+    enabled,
+    confirm_full: confirmFull,
+    content_hash: contentHash,
+  });
 export const runLoop = (brain: string | null, slug: string) => request<{ slug: string }>('POST', `${loop(brain, slug)}/run`);
 export const stopRound = () => request<null>('POST', '/api/loops/stop');
 export const deleteLoop = (brain: string | null, slug: string) => request<{ slug: string }>('DELETE', loop(brain, slug));

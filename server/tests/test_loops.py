@@ -236,6 +236,35 @@ def test_full_round_never_approves_the_taint_guard(brain: AppState) -> None:
     result = run(brain, slug)
     assert calls == ["doc_web"]
     assert "gui_tin" in result.refused
+    # The round read third-party text: its notice says so (2C review L5).
+    [notice] = [i for i in brain.jobs.inbox.items() if "vừa chạy" in i.title]
+    assert notice.untrusted
+
+
+def test_full_round_asks_nothing_after_third_party_text(brain: AppState) -> None:
+    """Not only the guarded calls: no full tool runs unasked once the round read outside text
+    (2C review L4)."""
+    calls: list[str] = []
+    _tool(brain, "doc_web", calls, Level.READONLY, untrusted_output=True)
+    _tool(brain, "xoa_ghi_chu", calls, Level.FULL)
+    provider = Script(["Đọc. ", "Xoá. ", "Xong.", '{"pass": true, "reason": ""}'])
+    brain.chat.registry.override("fake", lambda: provider)
+    order = iter([ToolCall("t1", "doc_web", {}), ToolCall("t2", "xoa_ghi_chu", {})])
+
+    async def stream(request: Any) -> Any:
+        provider.requests.append(request)
+        yield TextDelta(provider.answers.pop(0) if provider.answers else "?")
+        call = next(order, None) if request.tools else None
+        if call is not None:
+            yield ToolCallEvent(call)
+        yield Done(stop_reason="end_turn", usage=Usage(), model="fake-1")
+
+    provider._stream = stream  # type: ignore[method-assign]
+    slug = make_loop(brain, mode=LoopMode.FULL)
+    brain.loops.confirm_full(slug, brain.loops.store.get(slug).content_hash, actor="trung")
+    result = run(brain, slug)
+    assert calls == ["doc_web"]
+    assert "xoa_ghi_chu" in result.refused
 
 
 def test_one_round_in_the_whole_server(brain: AppState) -> None:
@@ -366,6 +395,31 @@ def test_passing_error_is_retried_once(brain: AppState) -> None:
     assert brain.incidents.open_count() == 0
 
 
+def test_retry_runs_after_the_failed_run_is_over(brain: AppState) -> None:
+    """Eve Core's retry is told from inside the failed run; it must still run (2C review L6)."""
+    jobs = brain.jobs.jobs
+    ran: list[str] = []
+
+    async def run_job(job_id: str, *, manual: bool = False) -> Any:
+        ran.append(job_id)
+
+    jobs.run_job = run_job  # type: ignore[method-assign]
+
+    async def scenario() -> None:
+        jobs._active.add("j9")
+        await brain._retry_job("job", "j9")
+        await asyncio.sleep(0.05)
+        assert ran == []  # the failed run is still going
+        jobs._active.discard("j9")
+        for _ in range(40):
+            if ran:
+                break
+            await asyncio.sleep(0.05)
+
+    asyncio.run(scenario())
+    assert ran == ["j9"]
+
+
 # -- chat tools ------------------------------------------------------------------------------
 
 
@@ -409,9 +463,19 @@ def test_api_loops(brain: AppState, client: TestClient, owner_secret: str) -> No
     assert not row["needs_confirm"]
     # Switching on and off keeps the confirmation.
     for on in (True, False, True):
-        r = client.post(f"/api/loops/{slug}/enabled", json={"enabled": on}, headers=h)
+        shown = client.get("/api/loops").json()["loops"][0]["content_hash"]
+        r = client.post(
+            f"/api/loops/{slug}/enabled",
+            json={"enabled": on, "content_hash": shown},
+            headers=h,
+        )
         assert r.status_code == 200, r.text
     assert client.get("/api/loops").json()["loops"][0]["enabled"] is True
+    # A note changed since the page showed it is not switched (security review 2C, L1).
+    stale = {"enabled": True, "confirm_full": True, "content_hash": "0" * 64}
+    assert client.post(f"/api/loops/{slug}/enabled", json=stale, headers=h).status_code == 409
+    bare = client.post(f"/api/loops/{slug}/enabled", json={"enabled": True}, headers=h)
+    assert bare.status_code == 409
     dup = client.post("/api/loops", json={**body, "confirm_full": True}, headers=h)
     assert dup.status_code == 409
     bad = client.put(

@@ -10,16 +10,32 @@ can tell the owner (bell) that the work needs more than it was allowed.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, Mode, Outcome, ToolContext
+from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
 
 #: Tool rounds one background answer may use.
 MAX_ROUNDS = 6
+
+
+def unattended_confirm(hub: McpHub, ctx: ToolContext) -> Confirmer:
+    """The answer for work nobody watches that the owner set to "Toàn quyền" (a loop, a
+    reminder, Auto): a full tool runs without a question while the run is clean. Once the run
+    has read third-party text, nothing that would be asked in a chat runs, because nobody is
+    there to ask (security review 2C, L4); a call the taint guard holds is never approved."""
+
+    async def approve(req: ConfirmRequest) -> ConfirmDecision:
+        if req.untrusted:
+            return ConfirmDecision(approved=False)
+        tainted = await asyncio.to_thread(hub.tainted, ctx)
+        return ConfirmDecision(approved=not tainted)
+
+    return approve
 
 
 @dataclass

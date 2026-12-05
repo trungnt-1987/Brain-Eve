@@ -393,10 +393,10 @@ class AppState:
     async def _retry_job(self, source: str, ref: str) -> None:
         """Run a failed reminder or card job again, once (Eve Core's "retry")."""
         if source == "job":
-            await self.jobs.jobs.run_job(ref)
+            self.jobs.jobs.run_again(ref)
             return
         for job in await asyncio.to_thread(self.jobs.jobs.for_card, ref):
-            await self.jobs.jobs.run_job(job.id)
+            self.jobs.jobs.run_again(job.id)
             return
 
     def _proposal_notice(self, proposal: ProposalView) -> None:

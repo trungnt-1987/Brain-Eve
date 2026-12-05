@@ -115,6 +115,9 @@ class SaveOut(BaseModel):
 class EnableIn(BaseModel):
     enabled: bool
     confirm_full: bool = False
+    #: The note as the page showed it: a note changed since then is refused (409), so the
+    #: owner confirms exactly the task on screen (security review 2C, L1).
+    content_hash: str | None = Field(default=None, max_length=128)
 
 
 class MoveIn(BaseModel):
@@ -273,7 +276,11 @@ def enable_loop(slug: SlugPath, body: EnableIn, state: StateDep, info: SessionDe
     view = state.loops.get(slug)
     if body.enabled and view.needs_confirm and not body.confirm_full:
         raise ConfirmFullError("confirm Toàn quyền")
-    content_hash = state.loops.store.set_enabled(slug, body.enabled, actor=info.username)
+    if body.enabled and body.content_hash is None and loop.mode is LoopMode.FULL:
+        raise ConfirmFullError("confirm Toàn quyền for the note as shown")
+    content_hash = state.loops.store.set_enabled(
+        slug, body.enabled, actor=info.username, base_hash=body.content_hash
+    )
     if loop.mode is LoopMode.FULL and (body.confirm_full or not view.needs_confirm):
         # Switching does not change the task: a confirmation already given stays.
         state.loops.confirm_full(slug, content_hash, actor=info.username)

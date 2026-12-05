@@ -28,6 +28,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -44,8 +45,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
-from eve.mcp.background import BackgroundTools
-from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, ToolContext
+from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.types import Mode, ToolContext
 from eve.projects.models import Project
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -335,6 +336,8 @@ class JobsService:
         #: Incidents (v0.0.3 C8): a failed run goes to Eve Core, which decides to run it again
         #: once, tell the owner or stay quiet. Without it the failure is told here.
         self.on_error: Callable[[JobView, str], Awaitable[None]] | None = None
+        #: Runs again after an incident (Eve Core's "retry"), waiting for the failed run.
+        self._retries: set[asyncio.Task[None]] = set()
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
         #: marked untrusted in the inbox and push, and channels get a plain notice instead.
         self.card_untrusted: Callable[[str], bool] | None = None
@@ -756,6 +759,29 @@ class JobsService:
 
     # -- running ------------------------------------------------------------------------------
 
+    def run_again(self, job_id: str) -> None:
+        """Run a job once more (Eve Core's "retry" after an incident). The incident is told
+        from inside the failed run, while the job is still busy, so the new run waits in the
+        background until that one has finished (security review 2C, L6)."""
+        task = asyncio.create_task(self._run_when_free(job_id))
+        self._retries.add(task)
+        task.add_done_callback(self._retries.discard)
+
+    async def _run_when_free(
+        self, job_id: str, *, wait_s: float = 600, step_s: float = 0.5
+    ) -> None:
+        waited = 0.0
+        while job_id in self._active:
+            if waited >= wait_s:
+                logger.warning("retry skipped: the job stayed busy", extra={"job_id": job_id})
+                return
+            await asyncio.sleep(step_s)
+            waited += step_s
+        try:
+            await self.run_job(job_id)
+        except Exception:
+            logger.exception("retry after an incident failed", extra={"job_id": job_id})
+
     async def run_job(self, job_id: str, *, manual: bool = False) -> JobView:
         """Execute a job now, record the run and put the result in the inbox."""
         if job_id in self._active:
@@ -883,22 +909,18 @@ class JobsService:
         # said, so a run that gets it back is guarded the same way.
         ctx = ToolContext(
             actor="eve",
-            conversation_id=f"job:{job.id}",
+            conversation_id=f"job:{job.id}:{uuid.uuid4().hex[:12]}",
             untrusted=self._untrusted(job) or bool(last),
         )
-
-        async def approve(req: ConfirmRequest) -> ConfirmDecision:
-            # The owner chose "Toàn quyền" on the reminder's form. A call the taint guard holds
-            # waits for a person, and nobody is there (security review 2B, H1).
-            return ConfirmDecision(approved=not req.untrusted, minutes=0)
-
+        # The owner chose "Toàn quyền" on the reminder's form: full tools run without a question
+        # while the run is clean, never after it read third-party text (2B H1, 2C L4).
         result = await tools.complete(
             self.providers,
             steps,
             request,
             ctx,
             mode=mode,
-            confirm=approve if mode is Mode.FULL else None,
+            confirm=unattended_confirm(tools.hub, ctx) if mode is Mode.FULL else None,
         )
         if result.refused:
             names = ", ".join(sorted(set(result.refused)))

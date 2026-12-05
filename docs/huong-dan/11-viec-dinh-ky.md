@@ -49,9 +49,12 @@ Cả máy chủ chỉ chạy **một vòng một lúc**: các việc lặp đế
 
 ## Lưu ý an toàn
 
-- Việc lặp **Toàn quyền** chạy khi không có ai: lời gọi công cụ bị chặn vì vòng đã đọc nội dung bên
-  ngoài (gửi dữ liệu ra ngoài, ghi vùng bảo vệ) **không** được tự cho phép; lời gọi bị từ chối và bạn
-  được báo "Cần thêm quyền".
+- Việc lặp và nhắc hẹn **Toàn quyền** chạy khi không có ai: một khi vòng đã đọc nội dung bên ngoài
+  (web, email, kết quả lần trước), các công cụ lẽ ra phải hỏi trong chat (gửi ra ngoài, sửa hay xoá
+  ghi chú...) **không** được tự cho phép; lời gọi bị từ chối và bạn được báo "Cần thêm quyền". Thông báo
+  kết quả của vòng đó được đánh dấu là có nội dung bên ngoài.
+- **Bật** và **Đồng ý Toàn quyền** chỉ áp dụng cho đúng nội dung ghi chú trang đang hiện; ghi chú vừa
+  đổi ở nơi khác thì trang báo lỗi, tải lại rồi bật lại.
 - Công cụ ghi chú trong chat không ghi được thư mục `loops/`. Việc lặp chỉ đổi qua trang này, qua
   công cụ việc lặp trong chat (việc tạo hay sửa qua chat luôn bị tắt cho tới khi bạn bật) hoặc khi
   bạn sửa ghi chú trực tiếp.

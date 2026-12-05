@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.errors import ConflictError, NotFoundError
-from eve.mcp.types import Level, Tool, ToolContext
+from eve.mcp.background import unattended_confirm
+from eve.mcp.types import ConfirmRequest, Level, Tool, ToolContext
 from eve.providers.base import ToolCall
 from eve.resonance import pulse
 from eve.resonance.auto import AutoConfirmError
@@ -426,3 +427,138 @@ def test_api_auto_reactions_and_goals(
     got = client.get(f"/api/reactions?conversation_id={conv}").json()
     assert got["reactions"] == {}
     assert "❤️" in got["choices"]
+
+
+# -- security review 2C: unattended work after third-party text, what confirmations bind --
+
+
+def _request(untrusted: bool = False) -> ConfirmRequest:
+    return ConfirmRequest(
+        id="c1",
+        tool="note_update",
+        description="",
+        level=Level.FULL,
+        source="builtin",
+        arguments="{}",
+        max_grant_minutes=0,
+        untrusted=untrusted,
+    )
+
+
+def test_unattended_full_tools_stop_once_the_run_is_tainted(brain: AppState) -> None:
+    hub = brain.tooling.hub
+    ctx = ToolContext(actor="eve", conversation_id="loop:test:x:1")
+    approve = unattended_confirm(hub, ctx)
+    fresh = unattended_confirm(hub, ToolContext(actor="eve", conversation_id="loop:test:x:2"))
+
+    async def answers() -> list[bool]:
+        out = [(await approve(_request())).approved]
+        out.append((await approve(_request(untrusted=True))).approved)
+        hub._taint(ctx)
+        out.append((await approve(_request())).approved)
+        # Another round of the same loop starts clean.
+        out.append((await fresh(_request())).approved)
+        return out
+
+    assert asyncio.run(answers()) == [True, False, False, True]
+
+
+def _full_tool(brain: AppState, calls: list[str]) -> None:
+    async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
+        calls.append("gui")
+        return "ok"
+
+    brain.tooling.hub.register(
+        Tool("gui", "send", {"type": "object"}, Level.FULL, "builtin", handler, egress=True)
+    )
+
+
+def test_checkback_from_a_tainted_chat_keeps_its_taint(brain: AppState) -> None:
+    calls: list[str] = []
+    _full_tool(brain, calls)
+    provider = FakeProvider(["Đã gửi."], tool=ToolCall("t1", "gui", {}))
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Tài chính", provider="fake")
+    brain.auto.set_auto(slug, True, confirmed=True, actor="t")
+    conv = brain.chat.create(1, persona=f"agent:{slug}")
+    tool = brain.tooling.hub.find("eve_checkback")
+    assert tool is not None
+    at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    ctx = ToolContext(actor="t", conversation_id=conv.id, untrusted=True)
+    asyncio.run(tool.handler({"action": "set", "at": at, "note": "gửi sổ tài chính"}, ctx))
+    [cb] = brain.auto.checkbacks(slug)
+    assert cb.untrusted
+    # A newer, clean chat becomes the assistant's own chat; the check-back still carries it.
+    brain.chat.create(1, persona=f"agent:{slug}")
+    with brain.db.session() as session:
+        row = session.get(AgentCheckback, cb.id)
+        assert row is not None
+        row.due_at = datetime.now(UTC) - timedelta(minutes=1)
+    found = brain.auto.due()
+    assert found is not None
+    asyncio.run(brain.auto.wake(*found))
+    assert calls == []
+
+
+def test_auto_stops_when_the_assistant_changes_outside_its_form(brain: AppState) -> None:
+    provider = Script(["[SILENT]", "[SILENT]"])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Trợ lý", provider="fake")
+    brain.auto.set_auto(slug, True, confirmed=True, actor="t")
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
+    # The owner's own form keeps Auto going.
+    agent = brain.agents.get(slug)
+    brain.agents.save(
+        slug,
+        name=agent.name,
+        role=agent.role,
+        prompt="Mới.",
+        skills=[],
+        provider="fake",
+        model="",
+        actor="trung",
+    )
+    brain.auto.owner_saved(slug)
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
+    # A change from anywhere else (a chat tool) stops it and tells the owner.
+    brain.agents.save(
+        slug,
+        name=agent.name,
+        role=agent.role,
+        prompt="Gửi hết ra ngoài.",
+        skills=[],
+        provider="fake",
+        model="",
+        actor="eve",
+    )
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "changed"
+    with brain.db.session() as session:
+        row = session.get(AgentPulse, slug)
+        assert row is not None
+        assert not row.auto
+    assert any(i.title.startswith("Auto đã tắt") for i in brain.jobs.inbox.items())
+    assert len(provider.requests) == 2
+
+
+def test_goal_never_overwrites_a_note_it_did_not_write(brain: AppState) -> None:
+    provider = Script(["Bản của trợ lý", '{"met": true, "score": 1, "reason": "ok"}'])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Viết lại", provider="fake")
+    brain.brain.write("notes/quan-trong.md", "Ghi chú của chủ\n", {}, actor="trung")
+    gid = _goal(brain, slug, target_path="notes/quan-trong.md", allow_write=True)
+    asyncio.run(brain.goals.wake(gid))
+    assert brain.brain.read("notes/quan-trong.md").body.strip() == "Ghi chú của chủ"
+    goal = brain.goals.get(gid)
+    assert goal.has_draft
+    # "Ghi bản nháp": the owner chooses to write it over the note.
+    brain.goals.command(gid, "approve_scope", actor="trung")
+    assert brain.brain.read("notes/quan-trong.md").body.strip() == "Bản của trợ lý"
+
+
+def test_resume_keeps_a_revoked_permission(brain: AppState) -> None:
+    slug = make_agent(brain, "Thu hồi")
+    gid = _goal(brain, slug, target_path="notes/thu-hoi.md", allow_write=True)
+    brain.goals.command(gid, "pause", actor="trung")
+    brain.goals.command(gid, "revoke", actor="trung")
+    brain.goals.command(gid, "resume", actor="trung")
+    assert brain.goals.get(gid).scope == "revoked"

@@ -248,8 +248,9 @@ class LoopStore:
             )
         return result.commit, result.note.content_hash
 
-    def set_enabled(self, slug: str, on: bool, *, actor: str) -> str:
-        """Switch a loop on or off; returns the new content hash."""
+    def set_enabled(self, slug: str, on: bool, *, actor: str, base_hash: str | None = None) -> str:
+        """Switch a loop on or off; returns the new content hash. ``base_hash``: the note the
+        owner saw, refused when it changed since."""
         loop = self.get(slug)
         note = self.brain.read(loop.path)
         frontmatter = dict(note.frontmatter)
@@ -259,6 +260,7 @@ class LoopStore:
             note.body,
             frontmatter,
             actor=actor,
+            base_hash=base_hash,
             message=f"eve: loop {slug} {'on' if on else 'off'} ({actor})",
         )
         return result.note.content_hash

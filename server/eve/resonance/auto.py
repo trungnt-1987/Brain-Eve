@@ -18,6 +18,8 @@ owner's reactions on answers (v0.0.3 Q4, as in ma_nguon-mau).
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 import uuid
@@ -32,10 +34,10 @@ from eve.agents.persona import PersonaService
 from eve.agents.store import Agent, AgentStore
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
-from eve.mcp.background import BackgroundTools
-from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, ToolContext
+from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.types import Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.resonance import pulse
 from eve.resonance.models import (
@@ -89,6 +91,7 @@ class CheckbackView:
     due_at: datetime
     note: str
     status: str
+    untrusted: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +110,18 @@ class AutoView:
 
 
 def _cb_view(row: AgentCheckback) -> CheckbackView:
-    return CheckbackView(row.id, row.agent, row.due_at, row.note, row.status)
+    return CheckbackView(row.id, row.agent, row.due_at, row.note, row.status, bool(row.untrusted))
+
+
+def fingerprint(agent: Agent) -> str:
+    """What Auto was confirmed for: who the assistant is and what it is told. A change made
+    anywhere but the owner's own form (a chat tool, an edit of the note, an undo, a new
+    assistant under the same name) stops Auto until the owner confirms again (2C review M2)."""
+    body = json.dumps(
+        [agent.name, agent.role, agent.prompt, list(agent.skills), agent.provider, agent.model],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def agent_of(persona: str | None) -> str | None:
@@ -207,15 +221,18 @@ class AutoService:
 
     def set_auto(self, agent: str, on: bool, *, confirmed: bool, actor: str) -> AutoView:
         """Switch Auto. Turning it on hands FULL tools to the assistant: the owner confirms."""
-        self.agents.get(agent)
+        found = self.agents.get(agent)
         if on and not confirmed:
             raise AutoConfirmError("confirm Auto first")
+        if on and found.frontmatter.get("untrusted"):
+            raise ConflictError('read the assistant and press "Lưu và tin cậy" first')
         now = self._clock()
         with self._db.session() as session:
             row = self._row(session, agent)
             row.auto = on
             if on:
                 row.auto_confirmed_at = now
+                row.auto_hash = fingerprint(found)
                 if row.tier >= pulse.HIBERNATE:
                     row.tier = pulse.START_TIER
                 row.last_change_at = row.resumed_at = now
@@ -227,6 +244,14 @@ class AutoService:
         self._audit.record("agent.auto", "success", actor=actor, target=agent, details={"on": on})
         return self.view(agent)
 
+    def owner_saved(self, agent: str) -> None:
+        """The owner saved the assistant on its own form: Auto keeps running for the new text."""
+        found = self.agents.get(agent)
+        with self._db.session() as session:
+            row = session.get(AgentPulse, agent)
+            if row is not None and row.auto:
+                row.auto_hash = fingerprint(found)
+
     def forget(self, agent: str) -> None:
         """An assistant was deleted: its rhythm and check-backs go."""
         with self._db.session() as session:
@@ -235,7 +260,9 @@ class AutoService:
             session.execute(delete(AgentCheckback).where(AgentCheckback.agent == agent))
 
     # ------------------------------------------------------------------ check-backs
-    def add_checkback(self, agent: str, due_at: datetime, note: str) -> CheckbackView:
+    def add_checkback(
+        self, agent: str, due_at: datetime, note: str, *, untrusted: bool = False
+    ) -> CheckbackView:
         now = self._clock()
         if due_at.tzinfo is None:
             raise InvalidInputError("the time needs a time zone")
@@ -254,7 +281,9 @@ class AutoService:
             )
             if (waiting or 0) >= CHECKBACKS_MAX:
                 raise InvalidInputError(f"at most {CHECKBACKS_MAX} waiting check-backs")
-            row = AgentCheckback(agent=agent, due_at=due_at, note=note, status="waiting")
+            row = AgentCheckback(
+                agent=agent, due_at=due_at, note=note, status="waiting", untrusted=untrusted
+            )
             session.add(row)
             session.flush()
             return _cb_view(row)
@@ -541,6 +570,8 @@ class AutoService:
         except NotFoundError:
             await asyncio.to_thread(self.forget, slug)
             return "gone"
+        if await asyncio.to_thread(self._changed, agent):
+            return "changed"
         conversation_id = await asyncio.to_thread(self.own_chat, agent)
         now = self._clock()
         zone = self.zone() if self.zone is not None else None
@@ -566,12 +597,9 @@ class AutoService:
             system=system + AUTO_SYSTEM,
             max_tokens=self.max_tokens(),
         )
+        # A check-back set from a chat that held third-party text carries it into this wake.
+        untrusted = untrusted or any(c.untrusted for c in checkbacks)
         ctx = ToolContext(actor="eve", conversation_id=conversation_id, untrusted=untrusted)
-
-        async def approve(req: ConfirmRequest) -> ConfirmDecision:
-            # The owner confirmed Auto: full tools run without a question, except a call the
-            # taint guard holds, which waits for a person (nobody is there).
-            return ConfirmDecision(approved=not req.untrusted, minutes=0)
 
         result_text, status, refused = "", "silent", ""
         tools = self.tools
@@ -585,7 +613,12 @@ class AutoService:
                 model=agent.model or None,
             )
             result = await tools.complete(
-                self.providers, steps, request, ctx, mode=Mode.FULL, confirm=approve
+                self.providers,
+                steps,
+                request,
+                ctx,
+                mode=Mode.FULL,
+                confirm=unattended_confirm(tools.hub, ctx),
             )
             result_text = (result.text or "").strip()
             refused = ", ".join(sorted(set(result.refused)))
@@ -622,6 +655,35 @@ class AutoService:
             details={"reason": reason, "status": status},
         )
         return status
+
+    def _changed(self, agent: Agent) -> bool:
+        """The assistant is not what the owner confirmed Auto for (changed outside its form,
+        or marked untrusted): Auto stops and the owner is asked to confirm again."""
+        untrusted = bool(agent.frontmatter.get("untrusted"))
+        with self._db.session() as session:
+            row = session.get(AgentPulse, agent.slug)
+            if row is None or not row.auto:
+                return True
+            if row.auto_hash == fingerprint(agent) and not untrusted:
+                return False
+            row.auto, row.next_wake_at = False, None
+            row.last_result = "Đã tắt: trợ lý đã đổi sau lần xác nhận Auto"
+        self._inbox.add(
+            InboxKind.JOB,
+            f"Auto đã tắt: {agent.name}",
+            "Trợ lý đã được sửa ở nơi khác sau khi Auto được xác nhận (hoặc đang mang dấu chưa "
+            "tin cậy). Xem lại trợ lý rồi bật Auto lần nữa nếu vẫn muốn.",
+            level=Level.WARNING,
+            source_ref=f"persona:agent:{agent.slug}",
+        )
+        self._audit.record(
+            "agent.auto",
+            "success",
+            actor="scheduler",
+            target=agent.slug,
+            details={"on": False, "reason": "changed"},
+        )
+        return True
 
     def _say(self, agent: Agent, conversation_id: str, text: str, kind: str, tainted: bool) -> None:
         self.post(conversation_id, text, {"auto": {"kind": kind}}, proactive=(agent.slug, kind))

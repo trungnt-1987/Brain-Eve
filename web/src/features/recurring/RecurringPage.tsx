@@ -120,7 +120,7 @@ export function RecurringPage() {
       setConfirmFull({ row });
       return;
     }
-    void act(row.slug, () => setLoopEnabled(row.brain, row.slug, on));
+    void act(row.slug, () => setLoopEnabled(row.brain, row.slug, on, row.content_hash));
   }
 
   function remove(row: LoopRow) {
@@ -255,7 +255,7 @@ export function RecurringPage() {
           onConfirm={() => {
             const row = confirmFull.row;
             setConfirmFull(null);
-            void act(row.slug, () => setLoopEnabled(row.brain, row.slug, true, true));
+            void act(row.slug, () => setLoopEnabled(row.brain, row.slug, true, row.content_hash, true));
           }}
         />
       )}

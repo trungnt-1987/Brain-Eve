@@ -69,7 +69,12 @@ class ResonanceTools:
                 return Receipt(
                     f"Cancelled check-back #{view.id}.", label=f"Đã huỷ mốc kiểm lại «{view.note}»"
                 )
-            view = self.auto.add_checkback(agent, self._when(args.get("at")), str(args.get("note")))
+            view = self.auto.add_checkback(
+                agent,
+                self._when(args.get("at")),
+                str(args.get("note")),
+                untrusted=bool(ctx.untrusted),
+            )
         except (EveError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         return Receipt(

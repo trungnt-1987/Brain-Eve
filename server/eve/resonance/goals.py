@@ -386,12 +386,18 @@ class GoalService:
                 raise GoalBusyError("the assistant is working on it; try again shortly")
             closed = row.status in ("succeeded", "cancelled")
             if action == "approve_scope":
-                if not row.target_path or row.scope == "granted":
+                if not row.target_path:
                     raise ConflictError("nothing to allow")
-                row.scope = "granted"
-                self._event(session, row, "scope_granted", row.target_path)
-                if row.draft:
-                    self._publish(session, row, row.draft, out)
+                if row.scope == "granted":
+                    # "Ghi bản nháp": the owner chose to write the kept draft over the note.
+                    if not row.draft:
+                        raise ConflictError("nothing to allow")
+                    self._publish(session, row, row.draft, out, force=True)
+                else:
+                    row.scope = "granted"
+                    self._event(session, row, "scope_granted", row.target_path)
+                    if row.draft:
+                        self._publish(session, row, row.draft, out)
                 if row.status == "waiting" and not closed:
                     row.status = "open"
             elif action == "deny_scope":
@@ -413,8 +419,7 @@ class GoalService:
                 if row.status not in ("paused", "waiting", "blocked"):
                     raise ConflictError("the goal is not stopped")
                 row.status, row.errors, row.no_progress = "open", 0, 0
-                if row.scope == "revoked":
-                    row.scope = "granted"
+                # A revoked permission stays revoked: "Cho phép ghi" gives it back (2C L3).
                 row.next_wake_at, row.wake_reason = now, "feedback" if row.feedback else "retry"
                 self._event(session, row, "resumed")
             elif action == "cancel":
@@ -704,20 +709,29 @@ class GoalService:
             row.updated_at = now
             return row.status
 
-    def _publish(self, session: Any, row: Goal, text: str, out: list[_Report]) -> bool:
-        """Write the product to the target note; never over the owner's own edit."""
+    def _publish(
+        self, session: Any, row: Goal, text: str, out: list[_Report], *, force: bool = False
+    ) -> bool:
+        """Write the product to the target note; never over a note Eve did not write last
+        (the owner's edit, or a note that was there before the goal, 2C review L2) unless the
+        owner presses "Ghi bản nháp" (``force``)."""
         path = row.target_path
         if self.brain.exists(path):
             current = self.brain.read(path)
-            if row.written_hash and current.content_hash != row.written_hash:
+            if not force and current.content_hash != row.written_hash:
                 if current.content_hash != row.outside_told_hash:
                     row.outside_told_hash = current.content_hash
+                    why = (
+                        "đã được sửa ngoài Eve"
+                        if row.written_hash
+                        else "đã có sẵn và không phải do mục tiêu này viết"
+                    )
                     self._report(
                         out,
                         row,
                         "outside_edit",
-                        f"{path} đã được sửa ngoài Eve nên Eve không ghi đè. Bản mới của trợ "
-                        "lý được giữ làm nháp; góp ý hoặc bấm Cho phép lại để ghi.",
+                        f"{path} {why} nên Eve không ghi đè. Bản mới của trợ lý được giữ làm "
+                        "nháp; góp ý, hoặc bấm Ghi bản nháp ở trang Cộng sự để ghi đè.",
                     )
                 row.draft = text
                 return False

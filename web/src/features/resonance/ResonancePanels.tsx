@@ -237,6 +237,8 @@ function actionsOf(goal: Goal): GoalAction[] {
   if (CLOSED.has(goal.status)) return [];
   const out: GoalAction[] = [];
   if (goal.target_path && goal.scope !== 'granted' && goal.scope !== 'none') out.push('approve_scope');
+  // Granted, but the note was not Eve's to overwrite: the owner may write the kept draft.
+  if (goal.scope === 'granted' && goal.has_draft) out.push('approve_scope');
   if (goal.scope === 'pending') out.push('deny_scope');
   if (goal.scope === 'granted') out.push('revoke');
   if (goal.status === 'open' || goal.status === 'waiting') out.push('pause');
@@ -290,7 +292,9 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
         )}
         {goal.deadline && ` · ${formatDateTime(goal.deadline)}`}
       </small>
-      {goal.has_draft && goal.scope !== 'granted' && <small>{t('resonance.goals.draft')}</small>}
+      {goal.has_draft && (
+        <small>{t(goal.scope === 'granted' ? 'resonance.goals.draftKept' : 'resonance.goals.draft')}</small>
+      )}
       {goal.untrusted && <small className="muted">{t('resonance.goals.untrusted')}</small>}
       {!closed && goal.next_wake_at && <small className="muted">{t('resonance.goals.next', { at: formatDateTime(goal.next_wake_at) })}</small>}
       {goal.last_reason && <small className="muted rs-clip">{t('resonance.goals.reason', { text: goal.last_reason })}</small>}
@@ -298,7 +302,7 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
         <div className="pt-inline">
           {actionsOf(goal).map((a) => (
             <button key={a} type="button" className="cx-ghost pt-small" onClick={() => void run(a)}>
-              {t(`resonance.goals.actions.${a}`)}
+              {a === 'approve_scope' && goal.scope === 'granted' ? t('resonance.goals.writeDraft') : t(`resonance.goals.actions.${a}`)}
             </button>
           ))}
           <button type="button" className="cx-ghost pt-small" aria-pressed={mode === 'feedback'} onClick={() => setMode(mode === 'feedback' ? null : 'feedback')}>

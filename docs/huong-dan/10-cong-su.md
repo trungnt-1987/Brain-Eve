@@ -80,8 +80,13 @@ tự nhắn có thêm **Đáng lẽ nên nói** / **Nên im**. Tin báo kết qu
 - Mọi thay đổi trợ lý, quy trình, tag, tài liệu là một commit của bộ não: lấy lại được từ lịch sử
   ghi chú.
 - **Auto** cho trợ lý dùng mọi công cụ đã kết nối ở mức Toàn quyền khi tự thức (bạn xác nhận mỗi lần
-  bật). Lời gọi bị chặn vì đã đọc nội dung bên ngoài vẫn không được tự cho phép. Lời nói trong chat
+  bật). Khi lần tự thức đã đọc nội dung bên ngoài (hoặc mốc kiểm lại được đặt từ một hội thoại có
+  nội dung lạ), các công cụ cần hỏi không chạy nữa và bạn nhận thông báo "Cần thêm quyền". Trợ lý bị
+  sửa ở nơi khác ngoài biểu mẫu Cài đặt trợ lý (qua chat, sửa ghi chú, hoàn tác) thì Auto tự tắt và
+  báo bạn bật lại; trợ lý mang dấu chưa tin cậy thì chưa bật Auto được. Lời nói trong chat
   không bật được Auto, không cho mục tiêu quyền ghi và không áp dụng bài học trình bày: chỉ nút
   trên trang này làm được.
-- Mục tiêu tạo qua chat luôn chờ bạn bấm **Cho phép ghi** trước khi ghi ghi chú kết quả; trợ lý không
-  ghi đè ghi chú bạn đã sửa tay mà báo cho bạn. Ba lần lỗi liên tiếp thì mục tiêu dừng ở **Bị chặn**.
+- Mục tiêu tạo qua chat luôn chờ bạn bấm **Cho phép ghi** trước khi ghi ghi chú kết quả. Trợ lý không
+  ghi đè ghi chú bạn đã sửa tay hay ghi chú có sẵn từ trước mà giữ bản nháp và báo bạn; bấm **Ghi bản
+  nháp (ghi đè)** nếu muốn ghi đè. **Làm tiếp** không trả lại quyền ghi đã thu hồi. Ba lần lỗi liên
+  tiếp thì mục tiêu dừng ở **Bị chặn**.
