@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import Integer, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from eve.brain.notes import Note
@@ -95,6 +95,8 @@ MARK_START = "\x02"
 MARK_END = "\x03"
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 TITLE_CHARS = 60
+# /compact keeps the newest messages word for word and summarises the rest.
+COMPACT_KEEP = 2
 #: Share of the provider's context window for project knowledge (~3 characters per token).
 PROJECT_KNOWLEDGE_SHARE = 0.25
 PROJECT_KNOWLEDGE_MAX = 16_000
@@ -482,6 +484,98 @@ class ChatService:
                 stmt = stmt.where(ChatMessage.id < before_id)
             rows = list(session.scalars(stmt.order_by(ChatMessage.id.desc()).limit(limit)))
             return [_msg_view(m) for m in reversed(rows)]
+
+    def _compact_load(
+        self, user_id: int, conversation_id: str
+    ) -> tuple[Conversation, list[tuple[int, Message]]]:
+        """A chat and the turns its summary does not cover yet."""
+        with self._db.session() as session:
+            conv = self._owned(session, user_id, conversation_id)
+            stmt = select(ChatMessage).where(
+                ChatMessage.conversation_id == conv.id,
+                ChatMessage.status != "error",
+                ChatMessage.role.in_(["user", "assistant"]),
+            )
+            if conv.summary_through_id is not None:
+                stmt = stmt.where(ChatMessage.id > conv.summary_through_id)
+            history = [
+                (m.id, Message(Role(m.role), m.content))
+                for m in session.scalars(stmt.order_by(ChatMessage.id))
+                if m.content
+            ]
+            session.expunge(conv)
+            return conv, history
+
+    async def compact(self, user_id: int, conversation_id: str) -> dict[str, Any]:
+        """``/compact``: summarise a chat now instead of waiting for the threshold (like the
+        sample). The newest ``COMPACT_KEEP`` messages stay word for word; the summary is
+        cumulative and replaces the turns it covers in what the next turn sends."""
+        conv, history = await asyncio.to_thread(self._compact_load, user_id, conversation_id)
+        if len(history) <= COMPACT_KEEP:
+            return {"summarized": 0, "kept": len(history), "model": None}
+        split = len(history) - COMPACT_KEEP
+        steps = await asyncio.to_thread(
+            self.registry.route, pin=conv.provider, model=conv.model, effort=None
+        )
+        _, step, active = await asyncio.to_thread(self._next_step, steps, -1)
+        summary = await compaction.summarize(active, conv.summary, [m for _, m in history[:split]])
+        await asyncio.to_thread(self._save_summary, conv.id, summary, history[split - 1][0])
+        logger.info(
+            "chat compacted on request", extra={"conversation": conv.id, "summarized": split}
+        )
+        return {"summarized": split, "kept": COMPACT_KEEP, "model": step.model}
+
+    def usage(self, user_id: int, since: datetime | None) -> dict[str, Any]:
+        """``/usage``: tokens the owner's chats used since ``since`` (the start of the
+        caller's day) and in all, by Model. Eve keeps no price list, so no cost."""
+
+        def totals(session: Session, start: datetime | None) -> dict[str, Any]:
+            stmt = (
+                select(
+                    func.coalesce(func.sum(ChatMessage.input_tokens), 0),
+                    func.coalesce(func.sum(ChatMessage.output_tokens), 0),
+                    func.count(ChatMessage.id),
+                    func.max(func.cast(ChatMessage.tokens_estimated, Integer)),
+                )
+                .join(Conversation, Conversation.id == ChatMessage.conversation_id)
+                .where(Conversation.user_id == user_id, ChatMessage.role == "assistant")
+            )
+            if start is not None:
+                stmt = stmt.where(ChatMessage.created_at >= start)
+            tin, tout, turns, est = session.execute(stmt).one()
+            return {
+                "input": int(tin),
+                "output": int(tout),
+                "turns": int(turns),
+                "estimated": bool(est),
+            }
+
+        with self._db.session() as session:
+            by_model = session.execute(
+                select(
+                    ChatMessage.model,
+                    func.coalesce(func.sum(ChatMessage.input_tokens), 0),
+                    func.coalesce(func.sum(ChatMessage.output_tokens), 0),
+                )
+                .join(Conversation, Conversation.id == ChatMessage.conversation_id)
+                .where(
+                    Conversation.user_id == user_id,
+                    ChatMessage.role == "assistant",
+                    ChatMessage.model.is_not(None),
+                )
+                .group_by(ChatMessage.model)
+                .order_by(
+                    (
+                        func.sum(ChatMessage.input_tokens) + func.sum(ChatMessage.output_tokens)
+                    ).desc()
+                )
+                .limit(5)
+            ).all()
+            return {
+                "today": totals(session, since),
+                "total": totals(session, None),
+                "models": [{"model": m, "input": int(i), "output": int(o)} for m, i, o in by_model],
+            }
 
     def receipt(
         self, user_id: int, conversation_id: str, message_id: int, index: int
@@ -1021,8 +1115,10 @@ class ChatService:
         actor: str | None,
         tool_mode: Mode | None,
         cancel: CancelToken,
+        confirm: Confirmer | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """A message in a workflow chat is one run: its result is the answer (A8)."""
+        """A message in a workflow chat is one run: its result is the answer (A8). A call the
+        taint guard stops is asked to the owner in this chat (``confirm``), never auto-approved."""
         yield {
             "type": "start",
             "conversation_id": conv.id,
@@ -1055,6 +1151,7 @@ class ChatService:
                 user_id=user_id,
                 untrusted=untrusted,
                 cancel=cancel,
+                confirm=confirm,
             ):
                 if event["type"] == "workflow_done":
                     result = event["result"]
@@ -1169,7 +1266,7 @@ class ChatService:
         )
         if conv.persona and conv.persona.startswith("workflow:"):
             async for wf_event in self._run_workflow(
-                conv, user_id, user_message_id, content, actor, tool_mode, cancel
+                conv, user_id, user_message_id, content, actor, tool_mode, cancel, confirm
             ):
                 yield wf_event
             return

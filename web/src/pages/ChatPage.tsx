@@ -26,6 +26,8 @@ import {
   type ChatAttachment,
   type ChatMessage,
   type ChatReceipt,
+  chatUsage,
+  compactConversation,
   type ContextNote,
   type Conversation,
   currentCsrfToken,
@@ -64,6 +66,8 @@ import { useBrainsOptional } from '../brains/BrainsContext';
 import {
   type CommandName,
   filterSlash,
+  SESSION_COMMANDS,
+  SYSTEM_COMMANDS,
   leadingCommand,
   type SlashItem,
   SlashMenu,
@@ -795,19 +799,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         return;
       case 'help':
         say([
-          ...[
-            'new',
-            'reset',
-            'stop',
-            'help',
-            'status',
-            'model',
-            'brain',
-            'retry',
-            'tasks',
-            'memory',
-            'export',
-          ].map((c) => `/${c}: ${t(`chat.slash.cmd.${c}`)}`),
+          ...[...SESSION_COMMANDS, ...SYSTEM_COMMANDS].map((c) => `/${c}: ${t(`chat.slash.cmd.${c}`)}`),
           t('chat.slash.help'),
         ]);
         return;
@@ -886,6 +878,51 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           setNotice(null);
           void exportOne(open);
         } else say([t('chat.slash.exportNone')]);
+        return;
+      }
+      case 'usage': {
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const n = (v: number) => v.toLocaleString(locale);
+        chatUsage(start)
+          .then((u) => {
+            const row = (key: string, v: typeof u.today) =>
+              t(key, { input: n(v.input), output: n(v.output), turns: n(v.turns) });
+            say([
+              row('chat.slash.usageToday', u.today),
+              row('chat.slash.usageTotal', u.total),
+              ...(u.models.length
+                ? [t('chat.slash.usageModels'), ...u.models.map((m) => `${m.model}: ${n(m.input + m.output)}`)]
+                : []),
+              ...(u.total.estimated ? [t('chat.slash.usageEstimated')] : []),
+              t('chat.slash.usageNoCost'),
+            ]);
+          })
+          .catch((err: unknown) => say([t('chat.slash.failed', { error: err instanceof Error ? err.message : '' })]));
+        return;
+      }
+      case 'compact': {
+        const open = currentChat();
+        if (!open) {
+          say([t('chat.slash.compactNone')]);
+          return;
+        }
+        if (busy) {
+          say([t('chat.slash.compactBusy')]);
+          return;
+        }
+        say([t('chat.slash.compactRunning')]);
+        compactConversation(open.id)
+          .then((r) =>
+            say([
+              r.summarized
+                ? t('chat.slash.compactDone', { count: r.summarized, kept: r.kept, model: r.model ?? '' })
+                : t('chat.slash.compactSmall'),
+            ]),
+          )
+          .catch((err: unknown) =>
+            say([t('chat.slash.compactFailed', { error: err instanceof Error ? err.message : '' })]),
+          );
         return;
       }
       case 'tasks':

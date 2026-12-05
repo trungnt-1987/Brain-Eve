@@ -68,6 +68,12 @@ describe('the "/" menu in the chat box', () => {
       'GET /api/agents': () =>
         jsonResponse(200, { agents: [], tags: [], core: { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false } }),
       'GET /api/workflows': () => jsonResponse(200, []),
+      'GET /api/chat/usage': () =>
+        jsonResponse(200, {
+          today: { input: 1200, output: 300, turns: 2, estimated: false },
+          total: { input: 5000, output: 900, turns: 9, estimated: true },
+          models: [{ model: 'claude-sonnet', input: 5000, output: 900 }],
+        }),
     });
     vi.stubGlobal('fetch', fetchApi.fn);
     vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -106,6 +112,26 @@ describe('the "/" menu in the chat box', () => {
     expect(await screen.findByText(/\/status: Tình trạng hội thoại/)).toBeInTheDocument();
     expect(ws.sent.filter((f) => (f as { type: string }).type === 'send')).toHaveLength(0);
     expect(box).toHaveValue('');
+  });
+
+  it('shows /usage from the server, without sending anything', async () => {
+    const ws = await open();
+    const user = userEvent.setup();
+    const box = screen.getByLabelText(/Nhắn cho Eve/);
+    await user.type(box, '/usage');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(/Hôm nay: 1\.200 token vào, 300 token ra, 2 câu trả lời/)).toBeInTheDocument();
+    expect(screen.getByText(/claude-sonnet: 5\.900/)).toBeInTheDocument();
+    expect(screen.getByText(/Eve ước tính/)).toBeInTheDocument();
+    expect(ws.sent.filter((f) => (f as { type: string }).type === 'send')).toHaveLength(0);
+  });
+
+  it('says there is nothing to /compact in a new chat', async () => {
+    await open();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), '/compact');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Chưa có hội thoại nào để nén.')).toBeInTheDocument();
   });
 
   it('puts a skill in at the caret, mid-sentence, without commands in the list', async () => {

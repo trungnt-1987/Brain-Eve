@@ -358,7 +358,9 @@
         "model": "See or change the Model",
         "brain": "See or switch Brain",
         "retry": "Send the last question again",
+        "usage": "Tokens used today and so far",
         "tasks": "Open Tasks",
+        "compact": "Compact the chat now",
         "memory": "Open Learning (memory)",
         "export": "Download the chat"
       },
@@ -380,7 +382,19 @@
       "brainNone": "No Brain matches \"{{q}}\".",
       "current": "open",
       "retryNone": "This chat has no question to send again.",
-      "exportNone": "There is no chat to download yet."
+      "exportNone": "There is no chat to download yet.",
+      "usageToday": "Today: {{input}} tokens in, {{output}} tokens out, {{turns}} answers",
+      "usageTotal": "So far: {{input}} tokens in, {{output}} tokens out, {{turns}} answers",
+      "usageModels": "Used most:",
+      "usageEstimated": "Some Models do not report tokens; Eve estimates them from the text length.",
+      "usageNoCost": "Eve has no price list yet, so it counts tokens, not money.",
+      "compactNone": "There is no chat to compact yet.",
+      "compactBusy": "An answer is running; compact after it ends.",
+      "compactRunning": "Compacting the chat…",
+      "compactSmall": "The chat is still short; there is nothing to compact.",
+      "compactDone": "Compacted {{count}} older messages into one summary ({{model}}). The {{kept}} newest stay as they are; the next turn sends the summary instead of the compacted messages.",
+      "compactFailed": "Could not compact: {{error}}",
+      "failed": "The command did not run: {{error}}"
     }
   },
   "tools": {

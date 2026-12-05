@@ -30,7 +30,7 @@ import json
 import logging
 import re
 import threading
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
@@ -305,6 +305,30 @@ def patch_conversation(
 def delete_conversation(conversation_id: str, state: StateDep, info: SessionDep) -> None:
     """Delete a conversation and all its messages."""
     state.chat.delete(info.user_id, conversation_id, actor=info.username)
+
+
+@router.post("/api/chat/conversations/{conversation_id}/compact")
+async def compact_conversation(
+    conversation_id: str, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """``/compact``: summarise the chat now; the newest two messages stay as they are."""
+    result = await state.chat.compact(info.user_id, conversation_id)
+    state.audit.record(
+        "chat.compact",
+        "success",
+        actor=info.username,
+        target=conversation_id,
+        details={"summarized": result["summarized"]},
+    )
+    return result
+
+
+@router.get("/api/chat/usage")
+def chat_usage(state: StateDep, info: SessionDep, since: datetime | None = None) -> dict[str, Any]:
+    """``/usage``: tokens used since ``since`` (the start of the caller's day) and in all."""
+    if since is not None:
+        since = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+    return state.chat.usage(info.user_id, since)
 
 
 @router.get("/api/chat/conversations/{conversation_id}/messages")

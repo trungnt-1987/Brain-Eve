@@ -68,6 +68,9 @@ const vi = {
     saving: 'Đang lưu…',
     saveFailed: 'Không lưu được: {{message}}',
     changed: 'Bản này vừa được sửa ở nơi khác. Mở lại để xem bản mới rồi sửa tiếp.',
+    untrusted:
+      'Nội dung này đến từ bên ngoài (nhập từ gói chia sẻ, hoặc viết trong một cuộc trò chuyện có nội dung lạ). Hội thoại dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài. Đọc lại rồi bấm Lưu để tin cậy.',
+    trust: 'Lưu và tin cậy',
     welcomeAgent: 'Trò chuyện riêng với {{name}}. Trợ lý trả lời theo vai trò, hướng dẫn và bộ nhớ riêng.',
     welcomeWorkflow:
       'Gửi một tin để chạy quy trình "{{name}}": tin đó là {{input}} của bước đầu. Tin tiếp theo trong cùng hội thoại chạy lại với kết quả lần trước.',
@@ -176,7 +179,9 @@ const vi = {
       confirm: 'Thêm vào Brain',
       done: 'Đã nhập gói chia sẻ',
       failed: 'Không đọc được gói: {{message}}',
-      note: 'Gói chia sẻ chỉ chứa ghi chú .md. Đọc kỹ hướng dẫn của trợ lý lạ trước khi dùng.',
+      note: 'Gói chia sẻ chỉ chứa ghi chú .md. Đọc kỹ nội dung trước khi thêm: mọi thứ nhập vào được coi là nội dung lạ (chat dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài) cho tới khi bạn bấm Lưu trong form; tài liệu không được ghim sẵn; kỹ năng nhập vào ở trạng thái tắt.',
+      read: 'Đọc nội dung',
+      files: 'Tài liệu nó gắn: {{list}}',
       close: 'Đóng',
     },
   },
@@ -247,6 +252,9 @@ const en: typeof vi = {
     saving: 'Saving…',
     saveFailed: 'Cannot save: {{message}}',
     changed: 'This was just changed elsewhere. Open it again to see the new version, then edit.',
+    untrusted:
+      'This came from outside (a share package, or a chat with third-party text). Chats using it ask before sending data out. Read it, then save to trust it.',
+    trust: 'Save and trust',
     welcomeAgent: "A private chat with {{name}}. The assistant answers by its role, instructions and own memory.",
     welcomeWorkflow:
       'Send a message to run the workflow "{{name}}": it is the {{input}} of the first step. The next message in the same chat runs again with the last result.',
@@ -355,7 +363,9 @@ const en: typeof vi = {
       confirm: 'Add to the Brain',
       done: 'Package imported',
       failed: 'Cannot read the package: {{message}}',
-      note: 'A share package holds only .md notes. Read the instructions of an unknown assistant before using it.',
+      note: 'A share package holds only .md notes. Read it before adding: everything imported counts as third-party text (a chat using it asks before sending data out) until you press Save in its form; documents are not pinned; imported skills arrive switched off.',
+      read: 'Read the content',
+      files: 'Documents it names: {{list}}',
       close: 'Close',
     },
   },

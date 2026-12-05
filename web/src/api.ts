@@ -510,6 +510,35 @@ export function deleteConversation(conversationId: string): Promise<void> {
   return request<undefined>('DELETE', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
 }
 
+export interface CompactResult {
+  summarized: number;
+  kept: number;
+  model: string | null;
+}
+
+/** "/compact": summarise the chat now; the newest two messages stay as they are. */
+export function compactConversation(conversationId: string): Promise<CompactResult> {
+  return request<CompactResult>('POST', `/api/chat/conversations/${encodeURIComponent(conversationId)}/compact`);
+}
+
+export interface UsageTotals {
+  input: number;
+  output: number;
+  turns: number;
+  estimated: boolean;
+}
+
+export interface ChatUsage {
+  today: UsageTotals;
+  total: UsageTotals;
+  models: { model: string; input: number; output: number }[];
+}
+
+/** "/usage": tokens since the start of the caller's day and in all. */
+export function chatUsage(since: Date): Promise<ChatUsage> {
+  return request<ChatUsage>('GET', `/api/chat/usage?since=${encodeURIComponent(since.toISOString())}`);
+}
+
 export function searchMessages(query: string): Promise<SearchHit[]> {
   return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
 }

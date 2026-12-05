@@ -39,7 +39,7 @@ Gõ `/` ở đầu ô chat hoặc sau một dấu cách: một menu hiện phía
 | Nhóm | Lệnh |
 |---|---|
 | Lệnh phiên (chỉ ở đầu ô) | `/new`, `/reset` mở hội thoại mới; `/stop` dừng câu trả lời |
-| Lệnh hệ thống (chỉ ở đầu ô) | `/help` danh sách lệnh; `/status` Model, bộ não, số tin; `/model` xem hoặc đổi Model (`/model tên-model`); `/brain` xem hoặc chuyển bộ não (`/brain tên`); `/retry` gửi lại câu hỏi gần nhất; `/export` tải hội thoại; `/tasks` mở Nhiệm vụ; `/memory` mở Tự học |
+| Lệnh hệ thống (chỉ ở đầu ô) | `/help` danh sách lệnh; `/status` Model, bộ não, số tin; `/model` xem hoặc đổi Model (`/model tên-model`); `/brain` xem hoặc chuyển bộ não (`/brain tên`); `/retry` gửi lại câu hỏi gần nhất; `/usage` token đã dùng hôm nay và từ trước tới nay (theo Model; Eve chưa có bảng giá nên không tính tiền); `/tasks` mở Nhiệm vụ; `/compact` nén hội thoại ngay (giữ nguyên 2 tin gần nhất, các tin cũ thành một bản tóm tắt); `/memory` mở Tự học; `/export` tải hội thoại |
 | Cộng sự, Quy trình (chat chính) | Mở cộng sự đó trên trang Cộng sự |
 | Kỹ năng | Chèn `/mã-kỹ-năng ` đúng chỗ con trỏ; gửi đi thì Eve dùng kỹ năng đó cho yêu cầu. Gọi được cả giữa câu, vd "viết `/viet-email` cho khách" |
 
@@ -55,5 +55,12 @@ Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, khôn
 - Chạy quy trình bằng tay thì các công cụ cần hỏi được tự cho phép trong lần chạy đó (bạn đã bấm
   chạy); mọi lời gọi công cụ được ghi đủ trong **Lịch sử chạy** để xem lại. Bước kiểm chứng chỉ được
   đọc, không được ghi.
+- Ngoại lệ: khi một bước đã đọc nội dung lạ (web, `sources/`, tài liệu không tin cậy), công cụ gửi
+  dữ liệu ra ngoài hoặc ghi vào vùng được bảo vệ **không** được tự cho phép. Lần chạy hỏi bạn trong
+  ô chat; không có ai trả lời thì lời gọi bị từ chối. Từ bước đó, lần chạy không tự học bài học nào.
+- Trợ lý, quy trình, kỹ năng **nhập từ `.zip`** hoặc do trợ lý tạo trong một hội thoại có nội dung lạ
+  được đánh dấu chưa tin cậy (biểu mẫu hiện một cảnh báo): chat với chúng như hội thoại có nội dung lạ, kỹ năng nhập về ở trạng
+  thái tắt, ghim tài liệu bị bỏ. Trước khi nhập, xem vai trò, nội dung và tệp của từng mục. Đọc lại rồi
+  bấm **Lưu và tin cậy** trong biểu mẫu để bỏ dấu này.
 - Mọi thay đổi trợ lý, quy trình, tag, tài liệu là một commit của bộ não: lấy lại được từ lịch sử
   ghi chú.

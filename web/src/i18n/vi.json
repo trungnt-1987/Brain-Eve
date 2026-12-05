@@ -358,7 +358,9 @@
         "model": "Xem hoặc đổi Model",
         "brain": "Xem hoặc chuyển Brain",
         "retry": "Gửi lại câu hỏi gần nhất",
+        "usage": "Token đã dùng hôm nay và từ trước tới nay",
         "tasks": "Mở Nhiệm vụ",
+        "compact": "Nén hội thoại ngay",
         "memory": "Mở Tự học (bộ nhớ)",
         "export": "Tải hội thoại về"
       },
@@ -380,7 +382,19 @@
       "brainNone": "Không có Brain nào khớp \"{{q}}\".",
       "current": "đang mở",
       "retryNone": "Hội thoại này chưa có câu hỏi nào để gửi lại.",
-      "exportNone": "Chưa có hội thoại nào để tải về."
+      "exportNone": "Chưa có hội thoại nào để tải về.",
+      "usageToday": "Hôm nay: {{input}} token vào, {{output}} token ra, {{turns}} câu trả lời",
+      "usageTotal": "Từ trước tới nay: {{input}} token vào, {{output}} token ra, {{turns}} câu trả lời",
+      "usageModels": "Dùng nhiều nhất:",
+      "usageEstimated": "Một số Model không báo số token, Eve ước tính theo độ dài chữ.",
+      "usageNoCost": "Eve chưa có bảng giá nên chỉ đếm token, không tính tiền.",
+      "compactNone": "Chưa có hội thoại nào để nén.",
+      "compactBusy": "Đang trả lời, chờ xong rồi nén.",
+      "compactRunning": "Đang nén hội thoại…",
+      "compactSmall": "Hội thoại còn ngắn, không có gì để nén.",
+      "compactDone": "Đã nén {{count}} tin cũ thành một bản tóm tắt ({{model}}). Giữ nguyên {{kept}} tin gần nhất; lượt sau gửi bản tóm tắt thay cho các tin đã nén.",
+      "compactFailed": "Không nén được: {{error}}",
+      "failed": "Lệnh không chạy được: {{error}}"
     }
   },
   "tools": {

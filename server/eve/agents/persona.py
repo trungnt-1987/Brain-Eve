@@ -147,6 +147,8 @@ class PersonaService:
             + " Nạp kỹ năng bằng công cụ eve_use_skill khi cần."
         )
         docs, untrusted = self.agents.pinned_text(agent)
+        # Written from a guarded chat or imported: the instructions are third-party text.
+        untrusted = untrusted or bool(agent.frontmatter.get("untrusted"))
         text += docs
         memory = self.agents.memory(agent.slug)
         text += f"\n\n## Bộ nhớ của bạn (tệp {self.agents.memory_path(agent.slug)})\n" + (

@@ -27,8 +27,8 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -130,6 +130,15 @@ class StepRecord:
             "calls": self.calls[:60],
             "status": self.status,
         }
+
+
+@dataclass
+class RunGuard:
+    """The run's tool context, made untrusted for the rest of the run as soon as a step reads
+    third-party text, and who may answer a question the taint guard asks (security review 2B)."""
+
+    ctx: ToolContext
+    owner: Callable[[ConfirmRequest], Awaitable[ConfirmDecision]] | None = None
 
 
 @dataclass
@@ -235,11 +244,12 @@ class WorkflowRunner:
         prompt: str,
         *,
         mode: Mode,
-        ctx: ToolContext,
+        guard: RunGuard,
         cancel: CancelToken,
         record: StepRecord,
         receipts: list[dict[str, Any]],
     ) -> str:
+        await self._taint_if(guard, turn.untrusted)
         steps = await asyncio.to_thread(self.registry.route, pin=turn.provider, model=turn.model)
         request = ProviderRequest(
             messages=[Message(Role.USER, prompt)],
@@ -251,6 +261,22 @@ class WorkflowRunner:
             return str(completion.text).strip()
 
         async def approve(req: ConfirmRequest) -> ConfirmDecision:
+            if req.untrusted:
+                # The taint guard (SR-01) is not the owner's level check: a run never answers
+                # it by itself. The owner is asked when watching the chat; otherwise no.
+                decision = (
+                    await guard.owner(req) if guard.owner is not None else ConfirmDecision(False)
+                )
+                record.calls.append(
+                    {
+                        "tool": req.tool,
+                        "confirmed": decision.approved,
+                        "asked_owner": guard.owner is not None,
+                        "untrusted": True,
+                        "arguments": req.arguments[:500],
+                    }
+                )
+                return decision
             # K4/W1: a run the owner started does not stop to ask; the call is listed.
             record.calls.append(
                 {"tool": req.tool, "confirmed": True, "arguments": req.arguments[:500]}
@@ -268,10 +294,19 @@ class WorkflowRunner:
             )
 
         result = await self.tools.complete(
-            self.registry, steps, request, ctx, mode=mode, confirm=approve, on_call=seen
+            self.registry, steps, request, guard.ctx, mode=mode, confirm=approve, on_call=seen
         )
         receipts.extend(result.receipts)
+        # A tool read third-party text in this turn: the rest of the run is guarded too.
+        await self._taint_if(guard, await asyncio.to_thread(self.tools.hub.tainted, guard.ctx))
         return result.text.strip()
+
+    async def _taint_if(self, guard: RunGuard, untrusted: bool) -> None:
+        if not untrusted or guard.ctx.untrusted:
+            return
+        guard.ctx = replace(guard.ctx, untrusted=True)
+        if self.tools is not None:
+            await asyncio.to_thread(self.tools.hub.mark_untrusted, guard.ctx)
 
     @staticmethod
     def persona_system(turn: PersonaTurn) -> str:
@@ -309,6 +344,7 @@ class WorkflowRunner:
         user_id: int | None = None,
         untrusted: bool = False,
         cancel: CancelToken | None = None,
+        confirm: Callable[[ConfirmRequest], Awaitable[ConfirmDecision]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Run ``wf``; yields progress events and ends with ``{"type": "workflow_done", ...}``."""
         cancel = cancel or CancelToken()
@@ -330,11 +366,14 @@ class WorkflowRunner:
             "number": number,
             "steps": [{"i": r.i, "agent": r.agent, "agent_name": r.agent_name} for r in records],
         }
-        ctx = ToolContext(
-            actor=actor,
-            user_id=user_id,
-            conversation_id=conversation_id or f"run:{run_id}",
-            untrusted=untrusted,
+        guard = RunGuard(
+            ToolContext(
+                actor=actor,
+                user_id=user_id,
+                conversation_id=conversation_id or f"run:{run_id}",
+                untrusted=untrusted or wf.untrusted,
+            ),
+            confirm,
         )
         prev = ""
         status, error, failed = "done", "", None
@@ -353,7 +392,7 @@ class WorkflowRunner:
             await asyncio.to_thread(self._save, run_id, records)
             try:
                 output = await self._step(
-                    step, record, input_text, prev, mode, ctx, cancel, receipts, run_id
+                    step, record, input_text, prev, mode, guard, cancel, receipts, run_id
                 )
             except EveError as exc:
                 record.status, record.error = "error", exc.message
@@ -405,7 +444,7 @@ class WorkflowRunner:
         input_text: str,
         prev: str,
         mode: Mode,
-        ctx: ToolContext,
+        guard: RunGuard,
         cancel: CancelToken,
         receipts: list[dict[str, Any]],
         run_id: str,
@@ -419,13 +458,20 @@ class WorkflowRunner:
         for attempt in range(1, tries + 1):
             record.attempts = attempt
             raw = await self._ask(
-                turn, prompt, mode=mode, ctx=ctx, cancel=cancel, record=record, receipts=receipts
+                turn,
+                prompt,
+                mode=mode,
+                guard=guard,
+                cancel=cancel,
+                record=record,
+                receipts=receipts,
             )
             learned = await asyncio.to_thread(
                 self.persona.learn,
                 turn,
                 raw,
-                tainted=ctx.untrusted,
+                # Read after the turn: a step that fetched a page learns nothing (review 2B, H2).
+                tainted=guard.ctx.untrusted,
                 actor="eve",
                 ref=f"run:{run_id}",
                 owner_rules=False,
@@ -442,7 +488,7 @@ class WorkflowRunner:
                     checker,
                     VERIFY_PROMPT.format(task=task, output=output[: STEP_OUTPUT_MAX * 2]),
                     mode=Mode.READONLY if mode is not Mode.OFF else Mode.OFF,
-                    ctx=ctx,
+                    guard=guard,
                     cancel=cancel,
                     record=record,
                     receipts=receipts,

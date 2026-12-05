@@ -77,6 +77,8 @@ class AgentOut(BaseModel):
     muted: bool = False
     muted_until: datetime | None = None
     mute_forever: bool = False
+    #: Imported or written from a guarded chat: its text is third-party until the owner saves it.
+    untrusted: bool = False
 
 
 class AgentDetail(AgentOut):
@@ -203,6 +205,7 @@ class WorkflowOut(BaseModel):
     unread: int = 0
     pinned: bool = False
     missing_agents: list[str]
+    untrusted: bool = False
 
 
 class RunOut(BaseModel):
@@ -253,6 +256,7 @@ def _agent_out(agent: Agent, summary: dict[str, Any]) -> dict[str, Any]:
         "muted": bool(info.get("muted")),
         "muted_until": info.get("muted_until"),
         "mute_forever": bool(info.get("mute_forever")),
+        "untrusted": bool(agent.frontmatter.get("untrusted")),
     }
 
 
@@ -294,6 +298,7 @@ def _workflow_out(state: AppState, wf: Workflow, summary: dict[str, Any]) -> Wor
         missing_agents=sorted(
             {a for s in wf.steps for a in (s.agent, s.verify_agent) if a and a not in names}
         ),
+        untrusted=wf.untrusted,
     )
 
 
@@ -396,6 +401,7 @@ def create_agent(
         tags=body.tags,
         actor=info.username,
         create_only=True,
+        untrusted=False,
     )
     _audit(state, request, info.username, "agent.create", slug)
     return {"slug": slug, "commit": commit}
@@ -418,6 +424,7 @@ def update_agent(
         model=body.model,
         actor=info.username,
         base_hash=body.base_hash,
+        untrusted=False,
     )
     _audit(state, request, info.username, "agent.update", slug)
     return {"slug": slug, "commit": commit}
@@ -634,6 +641,7 @@ def create_workflow(
         agent_exists=state.agents.exists,
         active=True,
         create_only=True,
+        untrusted=False,
     )
     _audit(state, request, info.username, "workflow.create", slug)
     return {"slug": slug, "commit": commit}
@@ -653,6 +661,7 @@ def update_workflow(
         actor=info.username,
         agent_exists=state.agents.exists,
         base_hash=body.base_hash,
+        untrusted=False,
     )
     _audit(state, request, info.username, "workflow.update", slug)
     return {"slug": slug, "commit": commit}
@@ -714,26 +723,63 @@ async def _body(request: Request) -> bytes:
     return b"".join(chunks)
 
 
+PREVIEW_MAX = 1500
+
+
+def _excerpt(text: str) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= PREVIEW_MAX else text[:PREVIEW_MAX] + "…"
+
+
 def _plan(state: AppState, data: bytes) -> dict[str, Any]:
+    """What the package would add, with the text the owner should read first: the
+    instructions of an assistant, the tasks of a workflow, the text of a skill (review 2B, M3)."""
     package = read_share(data)
-    agents = [
-        {
-            "slug": slug,
-            "name": str(parse_share_note(slug, text)[0].get("name") or slug),
-            "exists": state.agents.exists(slug),
-        }
-        for slug, text in package.agents.items()
-    ]
-    workflows = [
-        {
-            "slug": slug,
-            "name": str(parse_share_note(slug, text)[0].get("name") or slug),
-            "exists": state.brain.exists(f"workflows/{slug}.md"),
-        }
-        for slug, text in package.workflows.items()
-    ]
+    agents = []
+    for slug, text in package.agents.items():
+        fm, body = parse_share_note(slug, text)
+        raw_assets = fm.get("assets")
+        assets: dict[str, Any] = raw_assets if isinstance(raw_assets, dict) else {}
+        files = [str(f.get("path") or "") for f in assets.get("files") or [] if isinstance(f, dict)]
+        agents.append(
+            {
+                "slug": slug,
+                "name": str(fm.get("name") or slug),
+                "exists": state.agents.exists(slug),
+                "role": str(fm.get("role") or "")[:300],
+                "text": _excerpt(body),
+                "files": files[:20],
+            }
+        )
+    workflows = []
+    for slug, text in package.workflows.items():
+        fm, _ = parse_share_note(slug, text)
+        raw_steps = fm.get("steps")
+        steps: list[Any] = raw_steps if isinstance(raw_steps, list) else []
+        tasks = [f"{s.get('agent', '')}: {s.get('task', '')}" for s in steps if isinstance(s, dict)]
+        workflows.append(
+            {
+                "slug": slug,
+                "name": str(fm.get("name") or slug),
+                "exists": state.brain.exists(f"workflows/{slug}.md"),
+                "role": str(fm.get("description") or "")[:300],
+                "text": _excerpt("\n".join(tasks)),
+                "files": [],
+            }
+        )
     have = {s.slug for s in state.skills.all()}
-    skills = [{"slug": slug, "exists": slug in have} for slug in package.skills]
+    skills = []
+    for slug, parts in package.skills.items():
+        main = parts.get("SKILL.md", "")
+        fm, body = parse_share_note(slug, main) if main else ({}, "")
+        skills.append(
+            {
+                "slug": slug,
+                "exists": slug in have,
+                "role": str(fm.get("description") or "")[:300],
+                "text": _excerpt(body),
+            }
+        )
     return {"kind": package.kind, "agents": agents, "workflows": workflows, "skills": skills}
 
 
@@ -751,13 +797,25 @@ async def import_package(request: Request, state: StateDep, info: SessionDep) ->
     package = read_share(data)
     plan = _plan(state, data)
     files: dict[str, str] = {}
+    # Everything imported is someone else's text: marked untrusted (a chat that uses it is
+    # guarded) until the owner saves it from the form; pins are dropped, so a package cannot
+    # make an assistant load a private note into its prompt; skills arrive switched off
+    # (security review 2B, M3).
     for slug, text in package.agents.items():
         if not state.agents.exists(slug):
             frontmatter, body = parse_share_note(slug, text)
+            frontmatter["untrusted"] = True
+            assets = frontmatter.get("assets")
+            if isinstance(assets, dict):
+                for key in ("files", "links"):
+                    for item in assets.get(key) or []:
+                        if isinstance(item, dict):
+                            item["pinned"] = False
             files[f"agents/{slug}.md"] = render_note(frontmatter, body)
     for slug, text in package.workflows.items():
         if not state.brain.exists(f"workflows/{slug}.md"):
             frontmatter, body = parse_share_note(slug, text)
+            frontmatter["untrusted"] = True
             files[f"workflows/{slug}.md"] = render_note(frontmatter, body)
     have = {s.slug for s in state.skills.all()}
     for slug, parts in package.skills.items():
@@ -767,6 +825,9 @@ async def import_package(request: Request, state: StateDep, info: SessionDep) ->
             frontmatter, body = parse_share_note(slug, text)
             # Imported text is someone else's: it never says it came from the owner.
             frontmatter.pop("created_by", None)
+            frontmatter["untrusted"] = True
+            if name == "SKILL.md":
+                frontmatter["enabled"] = False
             files[f"skills/{slug}/{name}"] = render_note(frontmatter, body)
     if not files:
         return {"commit": None, **plan}

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -184,6 +185,41 @@ def test_compaction_summarizes_old_turns(state: AppState, owner_id: int) -> None
     assert state.chat.message_count(cid) == 60
 
 
+def test_compact_now_keeps_the_last_two_messages(
+    state: AppState, owner_id: int, fake: FakeProvider
+) -> None:
+    events = reply(state, owner_id, "một", provider="fake")
+    cid = events[0]["conversation_id"]
+    assert state.chat.get(owner_id, cid).has_summary is False
+    reply(state, owner_id, "hai", provider="fake", conversation_id=cid)
+    result = asyncio.run(state.chat.compact(owner_id, cid))
+    assert result["summarized"] == 2
+    assert result["kept"] == 2
+    assert state.chat.get(owner_id, cid).has_summary
+    again = asyncio.run(state.chat.compact(owner_id, cid))
+    assert again["summarized"] == 0
+    reply(state, owner_id, "ba", provider="fake", conversation_id=cid)
+    last = fake.requests[-1]
+    assert "earlier_conversation_summary" in str(last.system)
+    assert [m.content for m in last.messages][-1] == "ba"
+    assert len(last.messages) == 3
+    with pytest.raises(Exception, match="not found"):
+        asyncio.run(state.chat.compact(owner_id + 1, cid))
+
+
+def test_usage_counts_today_and_all(state: AppState, owner_id: int, fake: FakeProvider) -> None:
+    reply(state, owner_id, "một", provider="fake")
+    reply(state, owner_id, "hai", provider="fake")
+    usage = state.chat.usage(owner_id, None)
+    assert usage["total"]["turns"] == 2
+    assert usage["total"]["input"] + usage["total"]["output"] > 0
+    assert usage["models"]
+    future = state.chat.usage(owner_id, datetime.now(UTC) + timedelta(days=1))
+    assert future["today"]["turns"] == 0
+    assert future["total"]["turns"] == 2
+    assert state.chat.usage(owner_id + 1, None)["total"]["turns"] == 0
+
+
 def test_context_hook(state: AppState, owner_id: int, fake: FakeProvider) -> None:
     state.chat.context_hook = lambda q, **_: f"\n<memory>{q[:5]}</memory>"
     reply(state, owner_id, "Nhớ giúp em", provider="fake")
@@ -283,6 +319,11 @@ def test_rest_api(
     assert client.get(f"/api/chat/conversations/{cid}/messages").json() == []
     assert client.get("/api/chat/search", params={"q": "abc"}).json() == []
     assert client.get("/api/chat/conversations/nope").status_code == 404
+    compacted = client.post(f"/api/chat/conversations/{cid}/compact", headers=headers)
+    assert compacted.json() == {"summarized": 0, "kept": 0, "model": None}
+    assert client.post(f"/api/chat/conversations/{cid}/compact").status_code == 403
+    usage = client.get("/api/chat/usage", params={"since": "2026-12-05T00:00:00+07:00"})
+    assert usage.json()["total"]["turns"] == 0
     assert client.delete(f"/api/chat/conversations/{cid}", headers=headers).status_code == 204
 
     rec = client.get("/api/models/ollama/recommendation", params={"gpu_vram_gb": 16}).json()

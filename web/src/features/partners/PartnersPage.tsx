@@ -545,10 +545,10 @@ function TagEditor({ agent, all, onClose, onSave }: { agent: AgentSummary; all: 
 function ShareDialog({ plan, onClose, onConfirm }: { plan: ImportPlan; onClose: () => void; onConfirm: () => void }) {
   const { t } = useTranslation();
   const rows = [
-    ...plan.agents.map((a) => ({ key: `a:${a.slug}`, icon: <Bot aria-hidden="true" />, name: a.name, exists: a.exists })),
-    ...plan.workflows.map((w) => ({ key: `w:${w.slug}`, icon: <WorkflowIcon aria-hidden="true" />, name: w.name, exists: w.exists })),
-    ...plan.skills.map((s) => ({ key: `s:${s.slug}`, icon: <Sparkles aria-hidden="true" />, name: s.slug, exists: s.exists })),
-  ];
+    ...plan.agents.map((a) => ({ key: `a:${a.slug}`, icon: <Bot aria-hidden="true" />, item: a })),
+    ...plan.workflows.map((w) => ({ key: `w:${w.slug}`, icon: <WorkflowIcon aria-hidden="true" />, item: w })),
+    ...plan.skills.map((s) => ({ key: `s:${s.slug}`, icon: <Sparkles aria-hidden="true" />, item: s })),
+  ].map((r) => ({ ...r, name: r.item.name ?? r.item.slug, exists: r.item.exists }));
   const adds = rows.filter((r) => !r.exists);
   return (
     <div className="pt-pop pt-share" role="dialog" aria-label={t('partners.share.title')}>
@@ -559,7 +559,19 @@ function ShareDialog({ plan, onClose, onConfirm }: { plan: ImportPlan; onClose: 
       <ul className="pt-share-list">
         {rows.map((r) => (
           <li key={r.key} className={r.exists ? 'muted' : undefined}>
-            {r.icon} {r.name} · {r.exists ? t('partners.share.keep') : t('partners.share.will')}
+            <span>
+              {r.icon} {r.name} · {r.exists ? t('partners.share.keep') : t('partners.share.will')}
+            </span>
+            {!r.exists && (r.item.role || r.item.text) && (
+              <details>
+                <summary>{t('partners.share.read')}</summary>
+                {r.item.role && <p>{r.item.role}</p>}
+                {r.item.text && <pre>{r.item.text}</pre>}
+                {r.item.files && r.item.files.length > 0 && (
+                  <p className="muted">{t('partners.share.files', { list: r.item.files.join(', ') })}</p>
+                )}
+              </details>
+            )}
           </li>
         ))}
       </ul>

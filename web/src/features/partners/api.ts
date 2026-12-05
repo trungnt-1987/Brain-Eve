@@ -24,6 +24,8 @@ export interface AgentSummary extends PersonaListState {
   model: string;
   files: number;
   links: number;
+  /** Imported or written from a chat with third-party text: trusted once the owner saves it. */
+  untrusted?: boolean;
 }
 
 export interface AssetFile {
@@ -111,6 +113,7 @@ export interface WorkflowSummary {
   pinned: boolean;
   /** Assistants a step names that are gone. */
   missing_agents: string[];
+  untrusted?: boolean;
 }
 
 export interface WorkflowInput {
@@ -151,11 +154,24 @@ export interface WorkflowRun {
   finished_at: string | null;
 }
 
+/** One item of a share package, with the text to read before adding it. */
+export interface ImportItem {
+  slug: string;
+  name?: string;
+  exists: boolean;
+  /** Role, description of a workflow or of a skill. */
+  role: string;
+  /** Instructions, the steps' tasks, or the skill's text (cut at 1500 characters). */
+  text: string;
+  /** Notes an assistant names as its documents (they are added unpinned). */
+  files?: string[];
+}
+
 export interface ImportPlan {
   kind: string;
-  agents: { slug: string; name: string; exists: boolean }[];
-  workflows: { slug: string; name: string; exists: boolean }[];
-  skills: { slug: string; exists: boolean }[];
+  agents: ImportItem[];
+  workflows: ImportItem[];
+  skills: ImportItem[];
 }
 
 export type MuteChoice = '1h' | '4h' | 'morning' | 'forever';

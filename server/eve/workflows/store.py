@@ -62,6 +62,8 @@ class Workflow:
     steps: tuple[Step, ...]
     path: str = ""
     content_hash: str = ""
+    #: Written from a guarded chat or imported: its tasks are third-party text (SR-01).
+    untrusted: bool = False
 
 
 def _off(value: Any) -> bool:
@@ -105,6 +107,7 @@ def parse_workflow(slug: str, text: str, path: str = "", content_hash: str = "")
         steps=parse_steps(frontmatter.get("steps")),
         path=path,
         content_hash=content_hash,
+        untrusted=bool(frontmatter.get("untrusted")),
     )
 
 
@@ -196,7 +199,10 @@ class WorkflowStore:
         active: bool | None = None,
         create_only: bool = False,
         base_hash: str | None = None,
+        untrusted: bool | None = None,
     ) -> str | None:
+        """``untrusted``: True marks third-party text, False clears the mark (the owner saved
+        it from the form), None keeps it."""
         check_slug(slug)
         name = re.sub(r"\s+", " ", name or "").strip()
         if not name:
@@ -242,6 +248,10 @@ class WorkflowStore:
         if active is not None:
             frontmatter["status"] = "active" if active else "off"
         frontmatter.setdefault("status", "active")
+        if untrusted:
+            frontmatter["untrusted"] = True
+        elif untrusted is False:
+            frontmatter.pop("untrusted", None)
         result = self.brain.write(
             path,
             body.strip() + "\n",

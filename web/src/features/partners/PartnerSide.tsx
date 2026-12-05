@@ -307,9 +307,15 @@ function AgentForm({
     setState('idle');
   };
 
+  const untrusted = Boolean(agent?.untrusted);
   return (
     <form className="pt-form" onSubmit={(e) => void save(e)} onKeyDown={onKey}>
       <h3>{agent ? t('partners.agent.settings') : t('partners.newAgent')}</h3>
+      {untrusted && (
+        <p className="pt-warn" role="note">
+          {t('partners.untrusted')}
+        </p>
+      )}
       <label htmlFor="pt-name">{t('partners.agent.name')}</label>
       <input id="pt-name" value={form.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
       <label htmlFor="pt-role">{t('partners.agent.role')}</label>
@@ -355,8 +361,12 @@ function AgentForm({
             {t('partners.agent.cancel')}
           </button>
         )}
-        <button type="submit" className="cx-primary pt-small" disabled={state === 'saving' || (agent !== undefined && !dirty)}>
-          {agent ? t('partners.agent.save') : t('partners.agent.create')}
+        <button
+          type="submit"
+          className="cx-primary pt-small"
+          disabled={state === 'saving' || (agent !== undefined && !dirty && !untrusted)}
+        >
+          {untrusted && !dirty ? t('partners.trust') : agent ? t('partners.agent.save') : t('partners.agent.create')}
         </button>
       </div>
     </form>
@@ -696,6 +706,11 @@ function WorkflowPanel({
       )}
       <section aria-labelledby="pt-wf">
         <h3 id="pt-wf">{t('partners.workflow.steps')}</h3>
+        {flow.untrusted && (
+          <p className="pt-warn" role="note">
+            {t('partners.untrusted')}
+          </p>
+        )}
         {flow.missing_agents.length > 0 && (
           <p className="error">{t('partners.workflow.missing', { list: flow.missing_agents.join(', ') })}</p>
         )}
@@ -872,6 +887,11 @@ function WorkflowEditor({
   return (
     <form className="pt-form" onSubmit={(e) => void save(e)}>
       <h3>{flow ? t('partners.workflow.editor.titleEdit', { name: flow.name }) : t('partners.workflow.editor.titleNew')}</h3>
+      {flow?.untrusted && (
+        <p className="pt-warn" role="note">
+          {t('partners.untrusted')}
+        </p>
+      )}
       <label htmlFor="wf-name">{t('partners.workflow.editor.name')}</label>
       <input id="wf-name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <label htmlFor="wf-desc">{t('partners.workflow.editor.description')}</label>

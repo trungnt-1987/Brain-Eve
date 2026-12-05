@@ -87,3 +87,7 @@
 .pt-edit-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.82rem; pointer-events: none; }
 .pt-edit-body { display: grid; gap: 4px; padding: 6px 8px 8px; border-top: 1px solid var(--line); }
 .pt-edit-head > b { pointer-events: none; }
+.pt-warn { margin: 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-soft); font-size: 0.84rem; }
+.pt-share-list details { margin: 4px 0 0 20px; }
+.pt-share-list pre { max-height: 180px; overflow: auto; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; font-size: 0.8rem; }
+.pt-share { max-height: 70vh; overflow-y: auto; }

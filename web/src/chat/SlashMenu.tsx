@@ -12,7 +12,18 @@ import { listAgents, listWorkflows } from '../features/partners/api';
 import { listSkills } from '../features/skills/api';
 
 export const SESSION_COMMANDS = ['new', 'reset', 'stop'] as const;
-export const SYSTEM_COMMANDS = ['help', 'status', 'model', 'brain', 'retry', 'tasks', 'memory', 'export'] as const;
+export const SYSTEM_COMMANDS = [
+  'help',
+  'status',
+  'model',
+  'brain',
+  'retry',
+  'usage',
+  'tasks',
+  'compact',
+  'memory',
+  'export',
+] as const;
 export type CommandName = (typeof SESSION_COMMANDS)[number] | (typeof SYSTEM_COMMANDS)[number];
 
 const COMMANDS: readonly string[] = [...SESSION_COMMANDS, ...SYSTEM_COMMANDS];

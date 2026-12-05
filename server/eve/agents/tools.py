@@ -51,6 +51,8 @@ class AgentTools:
                     provider=current.provider,
                     model=current.model,
                     actor=ctx.actor or "eve",
+                    # Written from a guarded chat: its text is third-party (review 2B, L4).
+                    untrusted=True if ctx.untrusted else None,
                 )
                 return Receipt(
                     f"Updated assistant {slug}.",
@@ -69,6 +71,7 @@ class AgentTools:
                 tags=_strings(args.get("tags")),
                 actor=ctx.actor or "eve",
                 create_only=True,
+                untrusted=True if ctx.untrusted else None,
             )
         except NotFoundError as exc:
             raise ToolError(f"no assistant {slug!r}") from exc
@@ -116,6 +119,7 @@ class AgentTools:
                 actor=ctx.actor or "eve",
                 agent_exists=self.agents.exists,
                 create_only=current is None,
+                untrusted=True if ctx.untrusted else None,
             )
         except NotFoundError as exc:
             raise ToolError(f"no workflow {slug!r}") from exc

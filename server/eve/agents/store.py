@@ -345,8 +345,13 @@ class AgentStore:
         create_only: bool = False,
         base_hash: str | None = None,
         tags: list[str] | tuple[str, ...] | None = None,
+        untrusted: bool | None = None,
     ) -> str | None:
         """Create or change an assistant; returns the commit (for "Hoàn tác").
+
+        ``untrusted``: True marks the note as holding third-party text (written from a guarded
+        chat, or imported); False clears the mark (the owner saved it from the form); None
+        keeps it as it is.
 
         Tags and documents are kept as they are: they have their own buttons (ma_nguon-mau:
         saving the form never changes tags). ``tags`` is only used when creating."""
@@ -382,6 +387,10 @@ class AgentStore:
                 frontmatter.pop(key, None)
         frontmatter.setdefault("tags", [])
         frontmatter.setdefault("assets", {"files": [], "links": []})
+        if untrusted:
+            frontmatter["untrusted"] = True
+        elif untrusted is False:
+            frontmatter.pop("untrusted", None)
         verb = "update" if exists else "create"
         return self._write(
             slug,
