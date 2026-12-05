@@ -40,6 +40,8 @@ export type ServerEvent =
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }
+  /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
+  | { type: 'receipt'; id: string; tool: string; label: string }
   | {
       type: 'sources';
       sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];
@@ -95,6 +97,8 @@ export interface SendFrame {
   replace_from?: number;
   /** Vault path of a Second Brain note attached to this question (M9 PR5, N7). */
   note?: string;
+  /** Files staged with "+" > Đính kèm tệp, read as data with this question (v0.0.3). */
+  attachments?: string[];
 }
 
 export function socketUrl(location: Location = window.location): string {

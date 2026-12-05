@@ -27,6 +27,7 @@ import {
   Settings,
   Sparkles,
   SquareKanban,
+  Wand2,
   Webhook,
 } from 'lucide-react';
 
@@ -36,6 +37,7 @@ export type ScreenId =
   | 'overview'
   | 'brain'
   | 'learning'
+  | 'skills'
   | 'tasks'
   | 'connections'
   | 'channels'
@@ -56,6 +58,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'brain', path: '/brain', icon: Brain },
   { id: 'learning', path: '/learning', icon: Sparkles },
+  { id: 'skills', path: '/skills', icon: Wand2 },
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: MessagesSquare },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
@@ -77,9 +80,9 @@ export interface NavGroup {
 export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain];
 
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
- * group. The Skills group ("Năng lực") comes back when its screen (EVE-113) is built. */
+ * group. Kỹ năng sits in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning, BY_ID.skills] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

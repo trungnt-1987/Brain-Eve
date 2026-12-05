@@ -242,6 +242,7 @@ describe('AppShell', () => {
       'Dự án',
       'Nhiệm vụ',
       'Tự học',
+      'Kỹ năng',
       'Kết nối MCP',
       'Kênh nhắn tin',
       'Webhook',

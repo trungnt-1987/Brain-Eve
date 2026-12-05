@@ -565,8 +565,9 @@ describe('ChatPage', () => {
     const rows = within(menu).getAllByRole('menuitem');
     expect(rows).toHaveLength(10);
     expect(rows[0]).toHaveFocus();
-    // Only the note picker and "Kết nối" work today; the rest say "Sắp có".
+    // Files, the note picker and "Kết nối" work today; the rest say "Sắp có".
     expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
+      'Đính kèm file',
       'Chọn ghi chú trong bộ não',
       'Kết nối',
     ]);
@@ -585,6 +586,71 @@ describe('ChatPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Hỏi về ghi chú: VLAN kế toán')).toBeInTheDocument();
     expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveFocus();
+  });
+
+  it('uploads attached files and sends their ids with the question (v0.0.3)', async () => {
+    fetchApi.queue(
+      'POST /api/chat/attachments',
+      jsonResponse(201, { id: 'f1', name: 'hop-dong.pdf', kind: 'pdf', size: 10, chars: 5, truncated: false }),
+    );
+    const ws = await connected();
+    const user = userEvent.setup();
+    const file = new File(['%PDF-'], 'hop-dong.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByTestId('attach-input'), file);
+    const list = within(await screen.findByRole('list', { name: 'Tệp gửi kèm câu hỏi' }));
+    expect(await list.findByText('Đã đọc')).toBeInTheDocument();
+    const upload = fetchApi.fn.mock.calls.find(([url]) => String(url).includes('/api/chat/attachments'));
+    expect(String(upload?.[0])).toContain('name=hop-dong.pdf');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tóm tắt giúp{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Tóm tắt giúp', attachments: ['f1'] });
+    // the chips leave the box and the question shows its file
+    expect(screen.queryByRole('list', { name: 'Tệp gửi kèm câu hỏi' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Tệp đã gửi kèm' })).getByText('hop-dong.pdf')).toBeInTheDocument();
+  });
+
+  it('says why a file was refused and does not send it', async () => {
+    fetchApi.queue(
+      'POST /api/chat/attachments',
+      jsonResponse(400, { error: { code: 'invalid_attachment', message: 'x', details: { reason: 'too_large' } } }),
+    );
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.upload(screen.getByTestId('attach-input'), new File(['x'], 'lon.pdf'));
+    expect(await screen.findByText('Tệp quá lớn.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Chào{Enter}');
+    expect(ws.sent.at(-1)).not.toHaveProperty('attachments');
+  });
+
+  it('shows what a tool changed and takes it back with "Hoàn tác" (v0.0.3 B3)', async () => {
+    const answer = {
+      ...message(2, 'assistant', 'Đã ghi lại.'),
+      meta: {
+        receipts: [
+          { tool: 'note_create', label: 'Đã tạo ghi chú «Mạng»', undo: { kind: 'commit', sha: 'abc1234' } },
+        ],
+      },
+    };
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', jsonResponse(200, [message(1, 'user', 'Ghi lại'), answer]));
+    fetchApi.queue('POST /api/chat/conversations/c1/messages/2/receipts/0/undo', new Response(null, { status: 204 }));
+    fetchApi.queue(
+      'GET /api/chat/conversations/c1/messages',
+      jsonResponse(200, [
+        message(1, 'user', 'Ghi lại'),
+        { ...answer, meta: { receipts: [{ ...answer.meta.receipts[0], undone: true }] } },
+      ]),
+    );
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    const line = within(await screen.findByRole('list', { name: 'Thay đổi Eve đã làm' }));
+    expect(line.getByText('Đã tạo ghi chú «Mạng»')).toBeInTheDocument();
+    await user.click(line.getByRole('button', { name: 'Hoàn tác' }));
+    expect(await screen.findByText('Đã hoàn tác')).toBeInTheDocument();
+    expect(
+      fetchApi.fn.mock.calls.some(
+        ([url, init]) => init?.method === 'POST' && String(url).endsWith('/messages/2/receipts/0/undo'),
+      ),
+    ).toBe(true);
   });
 
   it('drops the attached note when the owner removes it', async () => {

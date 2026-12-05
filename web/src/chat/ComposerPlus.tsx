@@ -5,7 +5,8 @@
 // Eve can already do works, the rest is greyed with "Sắp có" and one line on what it will do,
 // as Settings shows sections that are not built yet (M9.2 G5).
 //
-// Working today: "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
+// Working today: "Đính kèm file" (v0.0.3: PDF, Word, Excel, TXT, MD, CSV read as text; images
+// come later), "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
 // the Second Brain, so only for a new chat) and "Kết nối" (opens the Kết nối screen).
 import {
   Bot,
@@ -55,7 +56,7 @@ interface Item {
 
 /** Same order as the sample's menu. */
 export const PLUS_ITEMS: readonly Item[] = [
-  { id: 'attach', icon: Paperclip, keys: 'Ctrl+U' },
+  { id: 'attach', icon: Paperclip, keys: 'Ctrl+U', ready: true },
   { id: 'folder', icon: FolderOpen },
   { id: 'github', icon: GitBranch },
   { id: 'undo', icon: Undo2 },
@@ -72,9 +73,14 @@ interface Props {
   started: boolean;
   disabled: boolean;
   onAttachNote: (note: { path: string; title: string }) => void;
+  /** Files picked with "Đính kèm file" or Ctrl+U. */
+  onAttachFiles: (files: File[]) => void;
 }
 
-export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
+/** What "Đính kèm file" accepts: the types the server can read as text (as Dự án). */
+export const ATTACH_TYPES = '.pdf,.docx,.xlsx,.txt,.md,.csv';
+
+export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -82,6 +88,20 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Ctrl+U (Cmd+U) opens the file picker, as in ma_nguon-mau.
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'u') {
+        event.preventDefault();
+        fileInput.current?.click();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [disabled]);
 
   // The menu: focus on the first row; arrows, Home and End move; Esc or a click outside closes.
   useEffect(() => {
@@ -120,12 +140,26 @@ export function ComposerPlus({ started, disabled, onAttachNote }: Props) {
 
   function choose(id: ItemId) {
     setOpen(false);
-    if (id === 'note') setPicker(true);
+    if (id === 'attach') fileInput.current?.click();
+    else if (id === 'note') setPicker(true);
     else if (id === 'connect') void navigate('/connections');
   }
 
   return (
     <div className="cx-plus" ref={box}>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        accept={ATTACH_TYPES}
+        data-testid="attach-input"
+        onChange={(event) => {
+          const picked = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          if (picked.length) onAttachFiles(picked);
+        }}
+      />
       <button
         type="button"
         ref={button}

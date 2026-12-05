@@ -424,6 +424,10 @@ export interface ChatMessage {
     reroute?: Reroute[];
     /** Failed answers on a local card: that card, so the chat asks to go to the cloud (B2). */
     local?: string;
+    /** Changes a tool made for this answer, each with "Hoàn tác" (v0.0.3 B3). */
+    receipts?: ChatReceipt[];
+    /** Files attached to this question (v0.0.3 Wiki). */
+    attachments?: ChatAttachment[];
   } | null;
   created_at: string;
 }
@@ -500,6 +504,42 @@ export function deleteConversation(conversationId: string): Promise<void> {
 
 export function searchMessages(query: string): Promise<SearchHit[]> {
   return request<SearchHit[]>('GET', `/api/chat/search?q=${encodeURIComponent(query)}`);
+}
+
+/** One change a tool made in a chat: what it did, and whether the owner took it back. */
+export interface ChatReceipt {
+  tool: string;
+  label: string;
+  undo?: { kind: string; sha?: string; id?: string } | null;
+  undone?: boolean;
+}
+
+/** A file staged for a question: its text is read on the server; images come later. */
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  kind: string;
+  size: number;
+  chars: number;
+  truncated: boolean;
+}
+
+/** "Hoàn tác" under an answer: take back the change at ``index`` of that message. */
+export function undoReceipt(conversationId: string, messageId: number, index: number): Promise<void> {
+  return request<undefined>(
+    'POST',
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}/receipts/${index}/undo`,
+  );
+}
+
+/** Stage one file for the next question ("+" > Đính kèm tệp). */
+export function uploadAttachment(file: File, signal?: AbortSignal): Promise<ChatAttachment> {
+  return requestBytes<ChatAttachment>(
+    'POST',
+    `/api/chat/attachments?name=${encodeURIComponent(file.name)}`,
+    file,
+    signal,
+  );
 }
 
 export function currentCsrfToken(): string | null {

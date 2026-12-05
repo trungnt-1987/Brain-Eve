@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Kỹ năng (v0.0.3 A8): the skills Eve can load in a chat, grouped as the router lists them.
+// Like ma_nguon-mau's skills page: switch a skill on or off, add or change one, import a
+// .zip/.skill/SKILL.md after a preview, export one, and "Tạo bằng lời" (ask Eve in the chat; the
+// eve-builder skill writes it). Eve's own system skills are read-only: they can be switched off
+// for this Brain or copied to change. Every change is one commit of the Brain, so a delete shows
+// "Hoàn tác" for a few seconds.
+import { Download, FilePlus2, MessageSquarePlus, Pencil, Search, Trash2, Upload, X, Copy, Sparkles } from 'lucide-react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+
+import { useDialogKeys } from '../learning/dialog';
+import '../tasks/i18n';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import {
+  confirmImport,
+  copySkill,
+  createSkill,
+  deleteSkill,
+  exportUrl,
+  getSkill,
+  type ImportPreview,
+  listSkills,
+  previewImport,
+  revertCommit,
+  setSkillEnabled,
+  type SkillDetail,
+  type SkillSummary,
+  updateSkill,
+} from './api';
+import './i18n';
+import './skills.css';
+
+/** Same limit as the server and ma_nguon-mau: the router reads the description every turn. */
+export const DESC_MAX = 1024;
+const IMPORT_TYPES = '.zip,.skill,.md';
+
+type Editing = { mode: 'new' } | { mode: 'edit'; skill: SkillDetail };
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export function SkillsPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const undo = useUndo();
+  const [skills, setSkills] = useState<SkillSummary[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setSkills(await listSkills());
+      setFailed(null);
+    } catch (err) {
+      setFailed(t('skills.loadFailed', { message: message(err) }));
+    }
+  }, [t]);
+
+  useEffect(() => {
+    let live = true;
+    listSkills()
+      .then((rows) => live && setSkills(rows))
+      .catch((err: unknown) => live && setFailed(t('skills.loadFailed', { message: message(err) })));
+    return () => {
+      live = false;
+    };
+  }, [t]);
+
+  const groups = useMemo(() => {
+    const words = query.trim().toLocaleLowerCase();
+    const shown = (skills ?? []).filter(
+      (s) => !words || `${s.name} ${s.slug} ${s.description} ${s.group}`.toLocaleLowerCase().includes(words),
+    );
+    const byGroup = new Map<string, SkillSummary[]>();
+    for (const skill of shown) byGroup.set(skill.group, [...(byGroup.get(skill.group) ?? []), skill]);
+    return [...byGroup.entries()].sort(([a], [b]) => a.localeCompare(b, 'vi'));
+  }, [skills, query]);
+
+  async function run(slug: string, work: () => Promise<unknown>) {
+    setBusy(slug);
+    setNotice(null);
+    try {
+      await work();
+    } catch (err) {
+      setNotice(message(err));
+    } finally {
+      setBusy(null);
+      void load();
+    }
+  }
+
+  function remove(skill: SkillSummary) {
+    void run(skill.slug, async () => {
+      const done = await deleteSkill(skill.slug);
+      undo.push({
+        text: t('skills.deleted', { name: skill.name }),
+        undo: async () => {
+          if (done.commit) await revertCommit(done.commit);
+          await load();
+        },
+      });
+    });
+  }
+
+  async function edit(slug: string) {
+    try {
+      setEditing({ mode: 'edit', skill: await getSkill(slug) });
+    } catch (err) {
+      setNotice(message(err));
+    }
+  }
+
+  async function pickImport(file: File) {
+    setNotice(null);
+    try {
+      setPreview(await previewImport(file));
+    } catch (err) {
+      setNotice(t('skills.import.failed', { message: message(err) }));
+    }
+  }
+
+  const total = skills?.length ?? 0;
+  const on = skills?.filter((s) => s.enabled).length ?? 0;
+
+  return (
+    <section className="page sk-page">
+      <div className="sk-toolbar">
+        <label className="sk-search">
+          <Search aria-hidden="true" />
+          <span className="visually-hidden">{t('skills.search')}</span>
+          <input
+            type="search"
+            value={query}
+            maxLength={200}
+            placeholder={t('skills.search')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <span className="muted">{t('skills.count', { on, total })}</span>
+        <span className="spacer" />
+        <button type="button" className="secondary sk-btn" onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}>
+          <MessageSquarePlus aria-hidden="true" />
+          {t('skills.byChat')}
+        </button>
+        <button type="button" className="secondary sk-btn" onClick={() => importInput.current?.click()}>
+          <Upload aria-hidden="true" />
+          {t('skills.import.button')}
+        </button>
+        <input
+          ref={importInput}
+          type="file"
+          hidden
+          accept={IMPORT_TYPES}
+          data-testid="skill-import"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void pickImport(file);
+          }}
+        />
+        <button type="button" className="sk-btn" onClick={() => setEditing({ mode: 'new' })}>
+          <FilePlus2 aria-hidden="true" />
+          {t('skills.add')}
+        </button>
+      </div>
+      <p className="muted sk-help">{t('skills.help')}</p>
+
+      {failed && (
+        <p className="error" role="alert">
+          {failed}
+        </p>
+      )}
+      {notice && (
+        <p className="error" role="alert">
+          {notice}
+        </p>
+      )}
+      {skills === null && !failed && (
+        <p className="muted" role="status">
+          {t('common.loading')}
+        </p>
+      )}
+      {skills !== null && groups.length === 0 && <p className="muted">{query ? t('skills.noMatch') : t('skills.empty')}</p>}
+
+      {groups.map(([group, rows]) => (
+        <section key={group} className="sk-group" aria-label={group}>
+          <h2>
+            {group} <span className="muted">({rows.length})</span>
+          </h2>
+          <ul className="sk-list">
+            {rows.map((skill) => (
+              <li key={skill.slug} className={skill.enabled ? 'sk-item' : 'sk-item off'}>
+                <div className="sk-main">
+                  <div className="sk-title">
+                    <Sparkles aria-hidden="true" />
+                    <b>{skill.name}</b>
+                    <code className="muted">{skill.slug}</code>
+                    {skill.readonly && <span className="sk-badge">{t('skills.system')}</span>}
+                    {skill.stale && skill.enabled && <span className="sk-badge soft">{t('skills.stale')}</span>}
+                  </div>
+                  <p className="sk-desc">{skill.description}</p>
+                  <p className="muted sk-meta">
+                    {t('skills.uses', { count: skill.uses })}
+                    {skill.references.length > 0 && ` · ${t('skills.refs', { count: skill.references.length })}`}
+                  </p>
+                </div>
+                <div className="sk-actions">
+                  <label className="sk-switch" title={skill.enabled ? t('skills.turnOff') : t('skills.turnOn')}>
+                    <span className="switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={skill.enabled}
+                        disabled={busy === skill.slug}
+                        aria-label={t('skills.enabledFor', { name: skill.name })}
+                        onChange={(e) => void run(skill.slug, () => setSkillEnabled(skill.slug, e.target.checked))}
+                      />
+                      <span aria-hidden="true" />
+                    </span>
+                  </label>
+                  {skill.readonly ? (
+                    <button
+                      type="button"
+                      className="icon"
+                      disabled={busy === skill.slug}
+                      title={t('skills.copy')}
+                      aria-label={t('skills.copyNamed', { name: skill.name })}
+                      onClick={() =>
+                        void run(skill.slug, async () => {
+                          const made = await copySkill(skill.slug);
+                          await edit(made.slug);
+                        })
+                      }
+                    >
+                      <Copy aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="icon"
+                      title={t('skills.edit')}
+                      aria-label={t('skills.editNamed', { name: skill.name })}
+                      onClick={() => void edit(skill.slug)}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </button>
+                  )}
+                  <a
+                    className="icon sk-link"
+                    href={exportUrl(skill.slug)}
+                    download={`${skill.slug}.zip`}
+                    title={t('skills.export')}
+                    aria-label={t('skills.exportNamed', { name: skill.name })}
+                  >
+                    <Download aria-hidden="true" />
+                  </a>
+                  {!skill.readonly && (
+                    <button
+                      type="button"
+                      className="icon"
+                      disabled={busy === skill.slug}
+                      title={t('skills.delete')}
+                      aria-label={t('skills.deleteNamed', { name: skill.name })}
+                      onClick={() => remove(skill)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {editing && (
+        <SkillEditor
+          editing={editing}
+          groups={[...new Set((skills ?? []).map((s) => s.group))]}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+      {preview && (
+        <ImportDialog
+          preview={preview}
+          onClose={() => setPreview(null)}
+          onDone={(name) => {
+            setPreview(null);
+            setNotice(null);
+            undo.push({ text: t('skills.import.done', { name }) });
+            void load();
+          }}
+        />
+      )}
+      <UndoToasts undo={undo} />
+    </section>
+  );
+}
+
+function Dialog({
+  title,
+  onClose,
+  children,
+  foot,
+  first,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  foot: ReactNode;
+  first: RefObject<HTMLElement | null>;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useDialogKeys(box, first, onClose);
+  return createPortal(
+    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
+        <div className="key-dialog-head">
+          <h2 id={titleId}>
+            <Sparkles aria-hidden="true" />
+            {title}
+          </h2>
+          <button type="button" className="icon" onClick={onClose} aria-label={t('skills.close')}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div className="key-dialog-body sk-dialog-body">{children}</div>
+        <div className="sk-dialog-foot">{foot}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function SkillEditor({
+  editing,
+  groups,
+  onClose,
+  onSaved,
+}: {
+  editing: Editing;
+  groups: string[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const start = editing.mode === 'edit' ? editing.skill : null;
+  const [name, setName] = useState(start?.name ?? '');
+  const [group, setGroup] = useState(start?.group ?? t('skills.defaultGroup'));
+  const [description, setDescription] = useState(start?.description ?? '');
+  const [body, setBody] = useState(start?.body ?? t('skills.bodyTemplate'));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const tooLong = description.trim().length > DESC_MAX;
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const input = { name: name.trim(), group: group.trim() || t('skills.defaultGroup'), description: description.trim(), body };
+    try {
+      if (start) await updateSkill(start.slug, { ...input, base_hash: start.content_hash });
+      else await createSkill(input);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={start ? t('skills.editTitle', { name: start.name }) : t('skills.newTitle')}
+      onClose={onClose}
+      first={first}
+      foot={
+        <>
+          <button type="button" className="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" disabled={saving || !name.trim() || !description.trim() || tooLong} onClick={() => void save()}>
+            {saving ? t('skills.saving') : t('skills.save')}
+          </button>
+        </>
+      }
+    >
+      <form
+        className="sk-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label>
+          {t('skills.fields.name')}
+          <input ref={first} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          {t('skills.fields.group')}
+          <input value={group} maxLength={60} list={listId} onChange={(e) => setGroup(e.target.value)} />
+          <datalist id={listId}>
+            {groups.map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
+        </label>
+        <label>
+          {t('skills.fields.description')}
+          <textarea value={description} rows={3} maxLength={4000} required onChange={(e) => setDescription(e.target.value)} />
+          <small className={tooLong ? 'error' : 'muted'}>
+            {t('skills.fields.descriptionHint', { count: description.trim().length, max: DESC_MAX })}
+          </small>
+        </label>
+        <label>
+          {t('skills.fields.body')}
+          <textarea className="sk-body" value={body} rows={14} maxLength={200000} onChange={(e) => setBody(e.target.value)} />
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function ImportDialog({
+  preview,
+  onClose,
+  onDone,
+}: {
+  preview: ImportPreview;
+  onClose: () => void;
+  onDone: (name: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const refs = Object.keys(preview.references);
+  const blocked = !preview.name || !preview.description || Boolean(preview.problem);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await confirmImport(preview);
+      onDone(preview.name);
+    } catch (err) {
+      setError(message(err));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={t('skills.import.title')}
+      onClose={onClose}
+      first={first}
+      foot={
+        <>
+          <button type="button" className="secondary" ref={first} onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" disabled={saving || blocked} onClick={() => void save()}>
+            {saving ? t('skills.saving') : t('skills.import.confirm')}
+          </button>
+        </>
+      }
+    >
+      <dl className="sk-preview">
+        <dt>{t('skills.fields.name')}</dt>
+        <dd>{preview.name || <span className="error">{t('skills.import.noName')}</span>}</dd>
+        <dt>{t('skills.fields.group')}</dt>
+        <dd>{preview.group}</dd>
+        <dt>{t('skills.fields.description')}</dt>
+        <dd>{preview.description || <span className="error">{t('skills.import.noDescription')}</span>}</dd>
+        {refs.length > 0 && (
+          <>
+            <dt>{t('skills.import.refs')}</dt>
+            <dd>{refs.join(', ')}</dd>
+          </>
+        )}
+        {preview.skipped.length > 0 && (
+          <>
+            <dt>{t('skills.import.skipped')}</dt>
+            <dd className="muted">{preview.skipped.join(', ')}</dd>
+          </>
+        )}
+      </dl>
+      {preview.problem && (
+        <p className="error" role="alert">
+          {preview.problem}
+        </p>
+      )}
+      <p className="muted">{t('skills.import.note')}</p>
+      <pre className="sk-body-preview">{preview.body.slice(0, 4000)}</pre>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  );
+}
