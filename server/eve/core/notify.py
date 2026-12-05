@@ -29,7 +29,7 @@ from typing import Any, Literal, cast, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 Category = Literal[
-    "reminder", "job", "job_error", "webhook", "system", "learning", "learning_digest"
+    "reminder", "job", "job_error", "webhook", "system", "learning", "learning_digest", "loop"
 ]
 CATEGORIES: tuple[str, ...] = get_args(Category)
 
@@ -51,6 +51,8 @@ def category_of(kind: str, level: str) -> str:
         return "learning"
     if kind == "learning_digest":
         return "learning_digest"
+    if kind == "loop":
+        return "loop"
     return "system"
 
 
@@ -75,6 +77,8 @@ DEFAULT_ROUTES: dict[str, Route] = {
     "system": Route(bell=True, push=True, channel=False),
     "learning": Route(bell=True, push=True, channel=False),
     "learning_digest": Route(bell=True, push=False, channel=False),
+    # Every loop round reaches the paired channels, as ma_nguon-mau's Telegram (2C table K4).
+    "loop": Route(bell=True, push=False, channel=True),
 }
 DEFAULT_READ_DAYS = 90
 DEFAULT_ARCHIVED_DAYS = 30

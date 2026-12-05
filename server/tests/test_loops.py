@@ -128,6 +128,16 @@ def test_suggest_round_logs_and_notifies(brain: AppState) -> None:
     [item] = [i for i in brain.jobs.inbox.items() if i.source_ref == f"loop:{slug}"]
     assert "Có 2 ghi chú mới" in item.body
     assert brain.loops.runs(slug)[0].trigger == "manual"
+    # The bell and the paired channels by default, as ma_nguon-mau's Telegram (table K4).
+    assert item.kind == "loop"
+    # And the daily log in the Brain, kept out of git.
+    [log] = (brain.brain.root / "loops" / "log").glob("*.md")
+    text = log.read_text(encoding="utf-8")
+    assert text.startswith("# Nhật ký việc lặp ")
+    assert "Tóm tắt tin" in text
+    assert "Có 2 ghi chú mới" in text
+    assert brain.brain.repo.run("check-ignore", "--", f"loops/log/{log.name}").strip()
+    assert [lp.slug for lp in brain.loops.store.all()] == [slug]
 
 
 def test_nothing_new_sends_no_notice(brain: AppState) -> None:
@@ -214,7 +224,8 @@ def test_modes_bound_the_tools(brain: AppState) -> None:
     assert not result.refused
 
 
-def test_full_round_never_approves_the_taint_guard(brain: AppState) -> None:
+def test_full_round_runs_every_tool_as_the_owner_chose(brain: AppState) -> None:
+    """Toàn quyền approves every call, the taint guard's too (2C keep/remove table K1)."""
     calls: list[str] = []
     _tool(brain, "doc_web", calls, Level.READONLY, untrusted_output=True)
     _tool(brain, "gui_tin", calls, Level.FULL, guard_tainted=True)
@@ -234,16 +245,15 @@ def test_full_round_never_approves_the_taint_guard(brain: AppState) -> None:
     slug = make_loop(brain, mode=LoopMode.FULL)
     brain.loops.confirm_full(slug, brain.loops.store.get(slug).content_hash, actor="trung")
     result = run(brain, slug)
-    assert calls == ["doc_web"]
-    assert "gui_tin" in result.refused
+    assert calls == ["doc_web", "gui_tin"]
+    assert not result.refused
     # The round read third-party text: its notice says so (2C review L5).
     [notice] = [i for i in brain.jobs.inbox.items() if "vừa chạy" in i.title]
     assert notice.untrusted
 
 
-def test_full_round_asks_nothing_after_third_party_text(brain: AppState) -> None:
-    """Not only the guarded calls: no full tool runs unasked once the round read outside text
-    (2C review L4)."""
+def test_full_round_goes_on_after_third_party_text(brain: AppState) -> None:
+    """A full tool runs after the round read outside text, as in ma_nguon-mau (table K1)."""
     calls: list[str] = []
     _tool(brain, "doc_web", calls, Level.READONLY, untrusted_output=True)
     _tool(brain, "xoa_ghi_chu", calls, Level.FULL)
@@ -263,8 +273,8 @@ def test_full_round_asks_nothing_after_third_party_text(brain: AppState) -> None
     slug = make_loop(brain, mode=LoopMode.FULL)
     brain.loops.confirm_full(slug, brain.loops.store.get(slug).content_hash, actor="trung")
     result = run(brain, slug)
-    assert calls == ["doc_web"]
-    assert "xoa_ghi_chu" in result.refused
+    assert calls == ["doc_web", "xoa_ghi_chu"]
+    assert not result.refused
 
 
 def test_one_round_in_the_whole_server(brain: AppState) -> None:
@@ -525,7 +535,7 @@ def test_reminder_levels_and_last_report(brain: AppState) -> None:
     assert "Giá hôm nay 100." in last
 
 
-def test_api_reminder_full_needs_the_dialog(
+def test_api_reminder_is_full_by_default(
     brain: AppState, client: TestClient, owner_secret: str
 ) -> None:
     h = {"X-CSRF-Token": login(client, owner_secret)}
@@ -534,10 +544,9 @@ def test_api_reminder_full_needs_the_dialog(
         "schedule": {"kind": "cron", "cron": "0 8 * * *"},
         "action": "prompt",
         "payload": "Đăng bài",
-        "tool_mode": "full",
     }
-    assert client.post("/api/jobs", json=body, headers=h).status_code == 409
-    made = client.post("/api/jobs", json={**body, "confirm_full": True}, headers=h)
+    # "Toàn quyền" by default, without a dialog, as in ma_nguon-mau (table K2).
+    made = client.post("/api/jobs", json=body, headers=h)
     assert made.status_code == 201, made.text
     assert made.json()["tool_mode"] == "full"
     assert len(made.json()["next_runs"]) == 3
@@ -545,6 +554,7 @@ def test_api_reminder_full_needs_the_dialog(
     r = client.patch(f"/api/jobs/{job_id}", json={"tool_mode": "readonly"}, headers=h)
     assert r.status_code == 200
     r = client.patch(f"/api/jobs/{job_id}", json={"tool_mode": "full"}, headers=h)
-    assert r.status_code == 409
+    assert r.status_code == 200
+    assert r.json()["tool_mode"] == "full"
     r = client.patch(f"/api/jobs/{job_id}", json={"remember_last": True}, headers=h)
     assert r.json()["remember_last"] is True

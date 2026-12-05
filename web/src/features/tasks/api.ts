@@ -98,7 +98,6 @@ export interface JobInput {
   tool_mode?: ToolMode;
   remember_last?: boolean;
   /** "Toàn quyền" confirmed in the dialog. */
-  confirm_full?: boolean;
 }
 
 export const jobsMeta = (background?: boolean) => call<JobsMeta>('GET', '/api/jobs/meta', undefined, quietly(background));
@@ -252,7 +251,7 @@ export const restoreDue = (items: Rescheduled[]) => call<Card[]>('POST', '/api/k
 
 export interface InboxItem {
   id: number;
-  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system' | 'learning' | 'learning_digest';
+  kind: 'reminder' | 'job' | 'webhook' | 'kanban' | 'system' | 'learning' | 'learning_digest' | 'loop';
   level: 'info' | 'warning' | 'error';
   /** One of the kinds of Settings › Thông báo (M9 PR8, round 11 T4 and H8). */
   category: Category;

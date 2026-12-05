@@ -145,6 +145,26 @@ class LoopStore:
         self.brain = brain
         self._lock = threading.Lock()
 
+    def append_log(self, day: str, block: str) -> str:
+        """Add one round to ``loops/log/<day>.md``, the daily log of ma_nguon-mau (2C table K4).
+
+        The folder is kept out of git (one commit per round would bury the history)."""
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            raise EveError("invalid day")
+        folder = self.brain.root / FOLDER / "log"
+        for part in (self.brain.root / FOLDER, folder):
+            if part.is_symlink():
+                raise EveError("the loop log folder is a link")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{day}.md"
+        if path.is_symlink():
+            raise EveError("the loop log is a link")
+        with self._lock:
+            head = "" if path.exists() else f"# Nhật ký việc lặp {day}\n"
+            with path.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(f"{head}\n{block.rstrip()}\n")
+        return f"{FOLDER}/log/{day}.md"
+
     def all(self) -> list[Loop]:
         found: list[Loop] = []
         base = self.brain.root / FOLDER

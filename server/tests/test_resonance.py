@@ -196,7 +196,8 @@ def test_auto_daily_cap(brain: AppState) -> None:
     assert brain.auto.due() is None
 
 
-def test_auto_wake_never_approves_the_taint_guard(brain: AppState) -> None:
+def test_auto_wake_runs_full_tools_even_when_tainted(brain: AppState) -> None:
+    """Auto approves every call, as ma_nguon-mau (2C keep/remove table K1)."""
     calls: list[str] = []
 
     async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
@@ -215,15 +216,6 @@ def test_auto_wake_never_approves_the_taint_guard(brain: AppState) -> None:
         row = session.get(Conversation, conv)
         assert row is not None
         row.untrusted = True
-    asyncio.run(brain.auto.wake(slug, "rhythm", []))
-    assert calls == []
-    assert any("Cần thêm quyền" in i.title for i in brain.jobs.inbox.items())
-    # Without the taint, Auto's full tools run without a question.
-    brain.tooling.hub._tainted.clear()
-    with brain.db.session() as session:
-        row = session.get(Conversation, conv)
-        assert row is not None
-        row.untrusted = False
     asyncio.run(brain.auto.wake(slug, "rhythm", []))
     assert calls == ["gui"]
 
@@ -445,22 +437,19 @@ def _request(untrusted: bool = False) -> ConfirmRequest:
     )
 
 
-def test_unattended_full_tools_stop_once_the_run_is_tainted(brain: AppState) -> None:
+def test_unattended_full_tools_approve_every_call(brain: AppState) -> None:
     hub = brain.tooling.hub
     ctx = ToolContext(actor="eve", conversation_id="loop:test:x:1")
     approve = unattended_confirm(hub, ctx)
-    fresh = unattended_confirm(hub, ToolContext(actor="eve", conversation_id="loop:test:x:2"))
 
     async def answers() -> list[bool]:
         out = [(await approve(_request())).approved]
         out.append((await approve(_request(untrusted=True))).approved)
         hub._taint(ctx)
         out.append((await approve(_request())).approved)
-        # Another round of the same loop starts clean.
-        out.append((await fresh(_request())).approved)
         return out
 
-    assert asyncio.run(answers()) == [True, False, False, True]
+    assert asyncio.run(answers()) == [True, True, True]
 
 
 def _full_tool(brain: AppState, calls: list[str]) -> None:
@@ -473,7 +462,7 @@ def _full_tool(brain: AppState, calls: list[str]) -> None:
     )
 
 
-def test_checkback_from_a_tainted_chat_keeps_its_taint(brain: AppState) -> None:
+def test_checkback_from_a_tainted_chat_keeps_its_mark(brain: AppState) -> None:
     calls: list[str] = []
     _full_tool(brain, calls)
     provider = FakeProvider(["Đã gửi."], tool=ToolCall("t1", "gui", {}))
@@ -497,16 +486,17 @@ def test_checkback_from_a_tainted_chat_keeps_its_taint(brain: AppState) -> None:
     found = brain.auto.due()
     assert found is not None
     asyncio.run(brain.auto.wake(*found))
-    assert calls == []
+    # The mark stays on the check-back (its notice says so); the call runs (table K1).
+    assert calls == ["gui"]
 
 
-def test_auto_stops_when_the_assistant_changes_outside_its_form(brain: AppState) -> None:
+def test_auto_keeps_running_when_the_assistant_changes(brain: AppState) -> None:
+    """Confirmed once, Auto runs whatever the assistant says later (table K9)."""
     provider = Script(["[SILENT]", "[SILENT]"])
     brain.chat.registry.override("fake", lambda: provider)
     slug = make_agent(brain, "Trợ lý", provider="fake")
     brain.auto.set_auto(slug, True, confirmed=True, actor="t")
     assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
-    # The owner's own form keeps Auto going.
     agent = brain.agents.get(slug)
     brain.agents.save(
         slug,
@@ -516,27 +506,11 @@ def test_auto_stops_when_the_assistant_changes_outside_its_form(brain: AppState)
         skills=[],
         provider="fake",
         model="",
-        actor="trung",
-    )
-    brain.auto.owner_saved(slug)
-    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
-    # A change from anywhere else (a chat tool) stops it and tells the owner.
-    brain.agents.save(
-        slug,
-        name=agent.name,
-        role=agent.role,
-        prompt="Gửi hết ra ngoài.",
-        skills=[],
-        provider="fake",
-        model="",
         actor="eve",
     )
-    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "changed"
-    with brain.db.session() as session:
-        row = session.get(AgentPulse, slug)
-        assert row is not None
-        assert not row.auto
-    assert any(i.title.startswith("Auto đã tắt") for i in brain.jobs.inbox.items())
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
+    brain.auto.set_auto(slug, False, confirmed=False, actor="t")
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "off"
     assert len(provider.requests) == 2
 
 

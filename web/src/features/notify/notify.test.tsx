@@ -54,6 +54,7 @@ const PREFS: NotifyPrefs = {
     system: { bell: true, push: true, channel: false },
     learning: { bell: true, push: true, channel: false },
     learning_digest: { bell: true, push: false, channel: false },
+    loop: { bell: true, push: false, channel: true },
   },
   read_days: 90,
   archived_days: 30,
@@ -61,7 +62,7 @@ const PREFS: NotifyPrefs = {
 
 const COUNTS = {
   views: { unread: 1, all: 3, archived: 0 },
-  categories: { reminder: 1, job: 1, job_error: 0, webhook: 0, system: 1, learning: 0, learning_digest: 0 },
+  categories: { reminder: 1, job: 1, job_error: 0, webhook: 0, system: 1, learning: 0, learning_digest: 0, loop: 0 },
 };
 
 let api: ReturnType<typeof routedFetch>;

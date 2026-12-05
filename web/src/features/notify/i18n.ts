@@ -14,6 +14,7 @@ const vi = {
       system: 'Hệ thống',
       learning: 'Tự học',
       learning_digest: 'Tóm tắt Tự học',
+      loop: 'Việc lặp',
       other: 'Khác',
     },
     hints: {
@@ -24,6 +25,7 @@ const vi = {
       system: 'Sao lưu, bảo trì và các tin khác của Eve.',
       learning: 'Đề xuất Eve muốn nhớ, chờ duyệt.',
       learning_digest: 'Mỗi tối một tin: Eve đã nhớ những gì trong ngày.',
+      loop: 'Kết quả mỗi vòng của việc lặp. Mặc định gửi cả về kênh nhắn tin đã ghép đôi.',
     },
     ways: { bell: 'Chuông', push: 'Điện thoại', channel: 'Kênh nhắn tin' },
     waysLong: {
@@ -130,6 +132,7 @@ const en: typeof vi = {
       system: 'System',
       learning: 'Learning',
       learning_digest: 'Learning digest',
+      loop: 'Loops',
       other: 'Other',
     },
     hints: {
@@ -140,6 +143,7 @@ const en: typeof vi = {
       system: 'Backups, maintenance and Eve’s other news.',
       learning: 'Things Eve wants to remember, waiting for your approval.',
       learning_digest: 'One notice each evening: what Eve remembered that day.',
+      loop: 'The result of every loop round. Sent to the paired messaging channels too by default.',
     },
     ways: { bell: 'Bell', push: 'Phone', channel: 'Messaging' },
     waysLong: {

@@ -84,11 +84,10 @@ class JobCreate(BaseModel):
     payload: str = Field(min_length=1, max_length=4000)
     provider: str | None = Field(default=None, max_length=32)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
-    #: "Tự làm rồi báo": Chỉ đọc / Được ghi / Toàn quyền, and "Nhớ kết quả lần trước".
-    tool_mode: Literal["readonly", "safe", "full"] = "readonly"
+    #: "Tự làm rồi báo": Chỉ đọc / Được ghi / Toàn quyền, and "Nhớ kết quả lần trước". A new
+    #: one is "Toàn quyền" as in ma_nguon-mau (2C keep/remove table K2, 05/12).
+    tool_mode: Literal["readonly", "safe", "full"] = "full"
     remember_last: bool = False
-    #: "Toàn quyền" was confirmed in the dialog.
-    confirm_full: bool = False
 
 
 class JobPatch(BaseModel):
@@ -102,7 +101,6 @@ class JobPatch(BaseModel):
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     tool_mode: Literal["readonly", "safe", "full"] | None = None
     remember_last: bool | None = None
-    confirm_full: bool = False
 
 
 class JobOut(BaseModel):
@@ -166,18 +164,6 @@ class UpcomingOut(BaseModel):
     day: date
     first_at: datetime
     count: int
-
-
-class FullModeError(EveError):
-    """ "Toàn quyền" for a reminder without the owner's confirmation in the dialog."""
-
-    code = "job_full_unconfirmed"
-    status_code = 409
-
-
-def _check_full(mode: str, confirmed: bool) -> None:
-    if mode == "full" and not confirmed:
-        raise FullModeError("confirm Toàn quyền")
 
 
 class CardJobError(ConflictError):
@@ -272,7 +258,6 @@ def failed_runs(
 def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
     """Create a reminder (``remind``) or a scheduled provider prompt (``prompt``)."""
     jobs = state.jobs.jobs
-    _check_full(body.tool_mode, body.confirm_full)
     view = jobs.create(
         body.name,
         _schedule(jobs.default_timezone, body.schedule),
@@ -301,8 +286,6 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
     extra: dict[str, Any] = {}
     if "project_id" in body.model_fields_set:
         extra["project_id"] = body.project_id
-    if body.tool_mode is not None and body.tool_mode != jobs.get(job_id).tool_mode:
-        _check_full(body.tool_mode, body.confirm_full)
     view = jobs.update(
         job_id,
         name=body.name,

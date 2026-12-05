@@ -56,9 +56,6 @@ class AgentPulse(Base):
     agent: Mapped[str] = mapped_column(String(80), primary_key=True)
     auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     auto_confirmed_at: Mapped[datetime | None] = mapped_column(default=None)
-    #: What the owner confirmed Auto for (:func:`eve.resonance.auto.fingerprint`): a changed
-    #: assistant does not keep full tools until the owner confirms again.
-    auto_hash: Mapped[str] = mapped_column(String(64), default="", server_default="")
     tier: Mapped[int] = mapped_column(Integer, default=3)
     last_change_at: Mapped[datetime] = mapped_column(default=utcnow)
     resumed_at: Mapped[datetime] = mapped_column(default=utcnow)

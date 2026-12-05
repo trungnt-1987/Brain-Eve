@@ -75,6 +75,7 @@ def test_defaults_follow_round_11() -> None:
         "system": {"bell": True, "push": True, "channel": False},
         "learning": {"bell": True, "push": True, "channel": False},
         "learning_digest": {"bell": True, "push": False, "channel": False},
+        "loop": {"bell": True, "push": False, "channel": True},
     }
     # An unknown category reads as a system notice.
     assert prefs.route("khac") == prefs.route("system")
@@ -280,6 +281,7 @@ def test_views_categories_and_counts(state: AppState) -> None:
         "system": 0,
         "learning": 0,
         "learning_digest": 0,
+        "loop": 0,
     }
     assert inbox.counts()["categories"]["job"] == 0
 

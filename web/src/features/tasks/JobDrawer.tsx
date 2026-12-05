@@ -48,7 +48,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [runs, setRuns] = useState<JobRun[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [level, setLevel] = useState<ToolMode>(job?.tool_mode ?? 'readonly');
+  const [level, setLevel] = useState<ToolMode>(job?.tool_mode ?? 'full');
   const [remember, setRemember] = useState(job?.remember_last ?? false);
 
   useEffect(() => {
@@ -76,10 +76,7 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
     // A new job uses the zone of Settings > Hiển thị; a job keeps its own when changed.
     const zone = job?.timezone ?? displayState().prefs.timezone ?? undefined;
     const schedule = zone ? { ...result.schedule, timezone: zone } : result.schedule;
-    const changedToFull = level === 'full' && (job?.tool_mode ?? 'readonly') !== 'full';
-    if (action === 'prompt' && changedToFull && !window.confirm(t('tasks.jobForm.fullConfirm'))) return;
-    const extra =
-      action === 'prompt' ? { tool_mode: level, remember_last: remember, confirm_full: changedToFull } : {};
+    const extra = action === 'prompt' ? { tool_mode: level, remember_last: remember } : {};
     setBusy(true);
     try {
       const saved = job

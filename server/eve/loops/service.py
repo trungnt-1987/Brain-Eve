@@ -629,8 +629,30 @@ class LoopService:
             details={"status": status, "verify": verify},
         )
         if status != "stopped":
+            self._write_log(loop, view, now)
             self._notify(loop, view, untrusted)
         return view
+
+    def _write_log(self, loop: Loop, run: RunView, now: datetime) -> None:
+        """One block per round in ``loops/log/<day>.md`` (2C table K4). A log that cannot be
+        written never fails the round: the database keeps it too."""
+        local = self._local(now)
+        state = {"ok": "xong", "error": "lỗi"}.get(run.status, run.status)
+        lines = [f"## {local:%H:%M} · {loop.name} (`{loop.slug}`) · {state}"]
+        if run.trigger == "manual":
+            lines[0] += " · chạy tay"
+        lines.append("")
+        lines.append((run.error or run.summary or "(trống)").strip()[:4000])
+        if run.verify == "pass":
+            lines.append(f"\nKiểm chứng: ✓ Đạt. {run.verify_reason}")
+        elif run.verify == "fail":
+            lines.append(f"\nKiểm chứng: ✗ Chưa đạt. {run.verify_reason}")
+        if run.refused:
+            lines.append(f"\nCần thêm quyền: {run.refused}")
+        try:
+            self.store.append_log(f"{local:%Y-%m-%d}", "\n".join(lines))
+        except (OSError, EveError):
+            logger.warning("loop log not written", exc_info=True)
 
     def _notify(self, loop: Loop, run: RunView, untrusted: bool = False) -> None:
         """``untrusted``: the round read third-party text, so its summary is marked as such
@@ -672,7 +694,7 @@ class LoopService:
             elif run.verify == "fail":
                 body += f"\n\nKiểm chứng: ✗ Chưa đạt. {run.verify_reason}"
                 level = Level.WARNING
-        self._inbox.add(InboxKind.JOB, title, body, level=level, source_ref=ref, untrusted=tainted)
+        self._inbox.add(InboxKind.LOOP, title, body, level=level, source_ref=ref, untrusted=tainted)
 
 
 def clean_name(name: str) -> str:

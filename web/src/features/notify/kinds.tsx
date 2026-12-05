@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // What the bell, the toasts and the Thông báo page share: an icon per kind of notice, the
 // title shown for text from outside, and the day group of a notice.
-import { AlarmClock, CircleAlert, CircleCheck, type LucideIcon, NotebookPen, Server, Sparkles, Webhook } from 'lucide-react';
+import { AlarmClock, CircleAlert, CircleCheck, type LucideIcon, NotebookPen, Repeat, Server, Sparkles, Webhook } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { currentOptions, sameDay } from '../../ui/datetime';
@@ -17,6 +17,7 @@ export const CATEGORY_ICONS: Record<Category, LucideIcon> = {
   system: Server,
   learning: Sparkles,
   learning_digest: NotebookPen,
+  loop: Repeat,
 };
 
 export function CategoryIcon({ category }: { category: Category }) {

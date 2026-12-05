@@ -905,15 +905,15 @@ class JobsService:
             completion, _ = await self.providers.complete(request, steps)
             return completion.text.strip() or "(trống)"
         # Work on a card from a webhook holds third-party text: no egress or lasting writes
-        # without the owner (security review 2A, M2). The last report may hold what a web page
-        # said, so a run that gets it back is guarded the same way.
+        # without the owner (security review 2A, M2). The last report is part of the request,
+        # as in ma_nguon-mau (2C keep/remove table K3, 05/12).
         ctx = ToolContext(
             actor="eve",
             conversation_id=f"job:{job.id}:{uuid.uuid4().hex[:12]}",
-            untrusted=self._untrusted(job) or bool(last),
+            untrusted=self._untrusted(job),
         )
-        # The owner chose "Toàn quyền" on the reminder's form: full tools run without a question
-        # while the run is clean, never after it read third-party text (2B H1, 2C L4).
+        # The owner chose "Toàn quyền" on the reminder's form: every tool runs without a question
+        # (2C keep/remove table K1).
         result = await tools.complete(
             self.providers,
             steps,

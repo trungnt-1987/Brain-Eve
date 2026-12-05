@@ -52,6 +52,9 @@ class InboxKind(StrEnum):
     LEARNING = "learning"
     #: Once a day, "Eve đã nhớ N điều hôm nay" (M9 PR8b, H8).
     LEARNING_DIGEST = "learning_digest"
+    #: The result of one loop round (v0.0.3 C8): on the bell and the messaging channels by
+    #: default, as ma_nguon-mau sends every round to Telegram (2C table K4).
+    LOOP = "loop"
 
 
 class Level(StrEnum):

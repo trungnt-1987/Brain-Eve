@@ -10,7 +10,7 @@ const vi = {
       help: 'Khi bật, trợ lý tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng. Nhịp tự giãn ra khi tin nhắn ít được đón nhận, tự dày lên khi được phản hồi tốt.',
       switch: 'Bật Auto',
       confirm:
-        'Bật Auto: trợ lý sẽ tự thức theo nhịp, không cần ai gõ, và được dùng mọi công cụ đã kết nối ở mức Toàn quyền (trừ thao tác sau khi đọc nội dung từ bên ngoài). Tối đa {{cap}} lần thức mỗi ngày. Bật?',
+        'Bật Auto: trợ lý sẽ tự thức theo nhịp, không cần ai gõ, và được dùng mọi công cụ đã kết nối ở mức Toàn quyền, kể cả gửi tin hay đăng bài, không hỏi lại. Tối đa {{cap}} lần thức mỗi ngày. Bật?',
       off: 'Đang tắt.',
       tier: 'Nhịp hiện tại',
       tiers: {

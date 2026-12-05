@@ -426,8 +426,6 @@ def update_agent(
         base_hash=body.base_hash,
         untrusted=False,
     )
-    # The owner's own form: Auto, if on, carries on for the new text (2C review M2).
-    state.auto.owner_saved(slug)
     _audit(state, request, info.username, "agent.update", slug)
     return {"slug": slug, "commit": commit}
 
