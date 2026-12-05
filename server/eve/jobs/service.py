@@ -45,7 +45,7 @@ from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
 from eve.mcp.background import BackgroundTools
-from eve.mcp.types import ToolContext
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, ToolContext
 from eve.projects.models import Project
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -73,6 +73,12 @@ PROMPT_SYSTEM = (
     "concisely in the owner's language. Nobody is watching, so you may only use read-only "
     "tools (search and read the Brain, read web pages). You cannot change anything; if the "
     "task needs a change, say exactly what is needed so the owner can do it or approve it."
+)
+#: "Tự làm rồi báo" with more than read-only tools (the owner chose the level on the form).
+PROMPT_SYSTEM_WRITE = (
+    "You are Eve, running a scheduled task for your owner. Nobody is watching. Do exactly the "
+    "task with the tools you are given, stay inside its scope, then report briefly in the "
+    "owner's language: what you did, the result, what is left."
 )
 #: Without tools (no hub wired, or tools switched off on the server).
 PROMPT_SYSTEM_NO_TOOLS = (
@@ -215,6 +221,10 @@ class JobView:
     card_id: str | None = None
     skip_until: datetime | None = None
     running: bool = False
+    tool_mode: str = "readonly"
+    remember_last: bool = False
+    #: The next three runs of a repeating job, shown on its card (ma_nguon-mau).
+    next_runs: tuple[datetime, ...] = ()
 
     @classmethod
     def of(cls, row: ScheduledJob, *, running: bool = False) -> JobView:
@@ -241,7 +251,37 @@ class JobView:
             card_id=row.card_id,
             skip_until=row.skip_until,
             running=running,
+            tool_mode=row.tool_mode or "readonly",
+            remember_last=bool(row.remember_last),
+            next_runs=_next_runs(row),
         )
+
+
+TOOL_MODES = {"readonly": Mode.READONLY, "safe": Mode.SAFE, "full": Mode.FULL}
+#: "Nhớ kết quả lần trước": how much of the last report goes back in (ma_nguon-mau: 2,000).
+LAST_REPORT_CHARS = 2000
+
+
+def _tool_mode(value: str) -> str:
+    if value not in TOOL_MODES:
+        raise EveError("unknown tool mode", mode=value)
+    return value
+
+
+def _next_runs(row: ScheduledJob, count: int = 3) -> tuple[datetime, ...]:
+    if not row.enabled or row.next_run_at is None or row.schedule_kind == ScheduleKind.ONCE:
+        return ()
+    found = [row.next_run_at]
+    try:
+        schedule = schedule_of(row)
+        while len(found) < count:
+            nxt = schedule.next_after(found[-1], start=_interval_start(row))
+            if nxt is None:
+                break
+            found.append(nxt)
+    except EveError:
+        return tuple(found)
+    return tuple(found)
 
 
 def schedule_of(row: ScheduledJob) -> Schedule:
@@ -350,9 +390,12 @@ class JobsService:
         actor: str | None = None,
         project_id: str | None = None,
         card_id: str | None = None,
+        tool_mode: str = "readonly",
+        remember_last: bool = False,
     ) -> JobView:
         """Store and schedule a new job."""
         name, payload = self._check(name, payload, action, provider)
+        tool_mode = _tool_mode(tool_mode)
         now = self._clock()
         with self._db.session() as session:
             project = (
@@ -385,6 +428,8 @@ class JobsService:
                 created_at=now,
                 project_id=project,
                 card_id=card_id,
+                tool_mode=tool_mode,
+                remember_last=remember_last,
             )
             row.next_run_at = schedule.next_after(now, start=_interval_start(row))
             session.add(row)
@@ -405,6 +450,8 @@ class JobsService:
         enabled: bool | None = None,
         actor: str | None = None,
         project_id: str | None = _UNSET,
+        tool_mode: str | None = None,
+        remember_last: bool | None = None,
     ) -> JobView:
         """Change a job and reschedule it. ``project_id=None`` takes it out of its project."""
         now = self._clock()
@@ -431,6 +478,10 @@ class JobsService:
                 row.interval_minutes, row.timezone = schedule.interval_minutes, schedule.timezone
             if enabled is not None:
                 row.enabled = enabled
+            if tool_mode is not None:
+                row.tool_mode = _tool_mode(tool_mode)
+            if remember_last is not None:
+                row.remember_last = remember_last
             if schedule is not None or not row.enabled:
                 row.skip_until = None
             row.next_run_at = (
@@ -810,32 +861,68 @@ class JobsService:
         # and the fallbacks (EVE-100). Work the owner handed over runs on the "mid" pick.
         steps = await asyncio.to_thread(self.providers.background, "mid", pin=job.provider)
         tools = self.background_tools
+        last = (
+            await asyncio.to_thread(self._last_report, job.id)
+            if job.remember_last and not job.card_id
+            else ""
+        )
+        if last:
+            text = f"{text}\n\n# Kết quả lần trước (chỉ báo cái mới hoặc cái đã thay đổi)\n{last}"
+        mode = TOOL_MODES.get(job.tool_mode, Mode.READONLY) if not job.card_id else Mode.READONLY
+        system = PROMPT_SYSTEM if mode is Mode.READONLY else PROMPT_SYSTEM_WRITE
         request = ProviderRequest(
             messages=[Message(Role.USER, text)],
-            system=PROMPT_SYSTEM if tools is not None else PROMPT_SYSTEM_NO_TOOLS,
+            system=system if tools is not None else PROMPT_SYSTEM_NO_TOOLS,
             max_tokens=self.prompt_max_tokens,
         )
         if tools is None:
             completion, _ = await self.providers.complete(request, steps)
             return completion.text.strip() or "(trống)"
         # Work on a card from a webhook holds third-party text: no egress or lasting writes
-        # without the owner (security review 2A, M2).
+        # without the owner (security review 2A, M2). The last report may hold what a web page
+        # said, so a run that gets it back is guarded the same way.
         ctx = ToolContext(
-            actor="eve", conversation_id=f"job:{job.id}", untrusted=self._untrusted(job)
+            actor="eve",
+            conversation_id=f"job:{job.id}",
+            untrusted=self._untrusted(job) or bool(last),
         )
-        result = await tools.complete(self.providers, steps, request, ctx)
+
+        async def approve(req: ConfirmRequest) -> ConfirmDecision:
+            # The owner chose "Toàn quyền" on the reminder's form. A call the taint guard holds
+            # waits for a person, and nobody is there (security review 2B, H1).
+            return ConfirmDecision(approved=not req.untrusted, minutes=0)
+
+        result = await tools.complete(
+            self.providers,
+            steps,
+            request,
+            ctx,
+            mode=mode,
+            confirm=approve if mode is Mode.FULL else None,
+        )
         if result.refused:
             names = ", ".join(sorted(set(result.refused)))
             await asyncio.to_thread(
                 self._inbox.add,
                 InboxKind.JOB,
                 f"Cần thêm quyền: {job.name}",
-                "Việc chạy nền chỉ được dùng công cụ chỉ đọc. Việc này cần: "
-                f"{names}. Hãy làm phần đó trong khung chat (chế độ An toàn hoặc Toàn quyền).",
+                f"Việc này cần: {names}, nhưng mức quyền của nhắc hẹn không cho phép, hoặc "
+                "lời gọi cần người duyệt vì việc đã đọc nội dung bên ngoài. Hãy đổi mức quyền "
+                "của nhắc hẹn hoặc làm phần đó trong khung chat.",
                 level=Level.WARNING,
                 source_ref=f"job:{job.id}",
             )
         return result.text or "(trống)"
+
+    def _last_report(self, job_id: str) -> str:
+        with self._db.session() as session:
+            output = session.scalar(
+                select(JobRun.output)
+                .where(JobRun.job_id == job_id, JobRun.status == RunStatus.OK.value)
+                .order_by(JobRun.started_at.desc(), JobRun.id.desc())
+                .limit(1)
+            )
+        return (output or "").strip()[:LAST_REPORT_CHARS]
 
     def _take_skip(self, job_id: str) -> bool:
         """Whether this scheduled run is the one the owner skipped (and forget the skip)."""

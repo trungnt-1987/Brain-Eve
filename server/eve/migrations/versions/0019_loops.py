@@ -6,8 +6,10 @@
   streak, the automatic pause, rounds today and the "Toàn quyền" confirmation.
 * ``loop_runs``: the log of rounds.
 * ``incidents``: background work that failed and Eve Core's decision.
+* ``scheduled_jobs.tool_mode`` / ``remember_last``: what a "Tự làm rồi báo" reminder may do
+  and whether it gets its last report back.
 
-Downgrade drops the three tables; the loop notes stay in the Brain.
+Downgrade drops the three tables and the two columns; the loop notes stay in the Brain.
 
 Revision ID: 0019_loops
 Revises: 0018_agents
@@ -80,8 +82,19 @@ def upgrade() -> None:
     )
     op.create_index("ix_incidents_status", "incidents", ["status", "created_at"])
 
+    with op.batch_alter_table("scheduled_jobs", schema=None) as batch_op:
+        batch_op.add_column(
+            sa.Column("tool_mode", sa.String(length=8), nullable=False, server_default="readonly")
+        )
+        batch_op.add_column(
+            sa.Column("remember_last", sa.Boolean(), nullable=False, server_default=sa.false())
+        )
+
 
 def downgrade() -> None:
+    with op.batch_alter_table("scheduled_jobs", schema=None) as batch_op:
+        batch_op.drop_column("remember_last")
+        batch_op.drop_column("tool_mode")
     op.drop_table("incidents")
     op.drop_table("loop_runs")
     op.drop_table("loop_state")

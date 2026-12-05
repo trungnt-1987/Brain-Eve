@@ -424,3 +424,63 @@ def test_api_loops(brain: AppState, client: TestClient, owner_secret: str) -> No
     assert client.get("/api/incidents").json()["open"] == []
     assert client.delete(f"/api/loops/{slug}", headers=h).status_code == 200
     assert client.get("/api/loops").json()["loops"] == []
+
+
+# -- "Tự làm rồi báo" reminders --------------------------------------------------------------
+
+
+def _cron() -> Any:
+    from eve.jobs.schedule import Schedule
+
+    return Schedule.build("cron", timezone="Asia/Ho_Chi_Minh", cron="0 8 * * *")
+
+
+def test_reminder_levels_and_last_report(brain: AppState) -> None:
+    from eve.jobs.service import JobAction
+
+    calls: list[str] = []
+    _tool(brain, "ghi_nhap", calls, Level.SAFE)
+    provider = Script(["Ghi. ", "Giá hôm nay 100.", "Ghi. ", "Không đổi."])
+    provider.tool = ToolCall("t1", "ghi_nhap", {})
+    brain.chat.registry.override("fake", lambda: provider)
+    jobs = brain.jobs.jobs
+    job = jobs.create("Giá", _cron(), JobAction.PROMPT, "Xem giá", provider="fake")
+    assert job.tool_mode == "readonly"
+    assert len(job.next_runs) == 3
+    assert job.next_runs[0] < job.next_runs[1] < job.next_runs[2]
+    asyncio.run(jobs.run_job(job.id))
+    assert calls == []  # read only
+    jobs.update(job.id, tool_mode="safe", remember_last=True)
+    provider.answers = ["Ghi. ", "Giá hôm nay 100."]
+    asyncio.run(jobs.run_job(job.id))
+    assert calls == ["ghi_nhap"]
+    provider.answers = ["Ghi. ", "Không đổi."]
+    asyncio.run(jobs.run_job(job.id))
+    last = provider.requests[-2].messages[0].content
+    assert "# Kết quả lần trước" in last
+    assert "Giá hôm nay 100." in last
+
+
+def test_api_reminder_full_needs_the_dialog(
+    brain: AppState, client: TestClient, owner_secret: str
+) -> None:
+    h = {"X-CSRF-Token": login(client, owner_secret)}
+    body = {
+        "name": "Đăng bài",
+        "schedule": {"kind": "cron", "cron": "0 8 * * *"},
+        "action": "prompt",
+        "payload": "Đăng bài",
+        "tool_mode": "full",
+    }
+    assert client.post("/api/jobs", json=body, headers=h).status_code == 409
+    made = client.post("/api/jobs", json={**body, "confirm_full": True}, headers=h)
+    assert made.status_code == 201, made.text
+    assert made.json()["tool_mode"] == "full"
+    assert len(made.json()["next_runs"]) == 3
+    job_id = made.json()["id"]
+    r = client.patch(f"/api/jobs/{job_id}", json={"tool_mode": "readonly"}, headers=h)
+    assert r.status_code == 200
+    r = client.patch(f"/api/jobs/{job_id}", json={"tool_mode": "full"}, headers=h)
+    assert r.status_code == 409
+    r = client.patch(f"/api/jobs/{job_id}", json={"remember_last": True}, headers=h)
+    assert r.json()["remember_last"] is True
