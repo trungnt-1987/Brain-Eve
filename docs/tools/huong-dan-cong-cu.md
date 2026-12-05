@@ -22,7 +22,9 @@ bị tắt):
 | `brain_search`, `brain_read` | Chỉ đọc | Tìm, đọc ghi chú (nội dung trong `sources/` được đánh dấu là dữ liệu bên thứ ba) |
 | `eve_wiki` | Chỉ đọc | Bản đồ, tìm, đọc trang `wiki/` và `sources/` |
 | `eve_use_skill` | Chỉ đọc | Nạp nội dung một kỹ năng (cả mục hoặc toàn văn) |
-| `note_create`, `wiki_write`, `task_create`, `reminder_create`, `skill_create` | An toàn | Tạo ghi chú (`notes/`), trang wiki hoặc nguồn, thẻ việc, lời nhắc, kỹ năng mới; có Hoàn tác |
+| `note_create`, `wiki_write`, `task_create`, `reminder_create`, `skill_create` | An toàn | Tạo ghi chú (`notes/`), tạo hoặc cập nhật trang `wiki/`, `sources/` (như mẫu), tạo thẻ việc, lời nhắc, kỹ năng mới; có Hoàn tác |
+
+Sau khi cuộc trò chuyện đã đọc nội dung lạ: `skill_create`, `task_create`, `reminder_create` hỏi chủ từng lần (vì chúng còn tác dụng về sau); ghi chú và trang wiki ghi ra được đánh dấu `untrusted: true` trong frontmatter, cuộc trò chuyện nào đọc lại chúng cũng bị coi là đã đọc nội dung lạ.
 | `note_update`, `note_delete` | Toàn quyền | Sửa, xoá ghi chú (không đụng `memory/`, `skills/`, `agents/`, `workflows/`, `projects/`; không xoá trong `wiki/`, `sources/`) |
 
 Việc nền chạy theo lịch (Nhiệm vụ > Eve làm) chỉ được dùng công cụ Chỉ đọc. Khi Model cần công

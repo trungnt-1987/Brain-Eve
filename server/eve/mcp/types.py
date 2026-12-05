@@ -66,6 +66,9 @@ class ToolContext:
     actor: str | None = None
     user_id: int | None = None
     conversation_id: str | None = None
+    #: The caller already holds third-party content (a background job on a webhook card), or
+    #: the Hub found the chat tainted; write tools mark what they save from such a chat.
+    untrusted: bool = False
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,9 @@ class Tool:
     Once a chat has seen untrusted output, egress tools need the owner's confirmation (SR-01).
     ``confirm_each``: the owner is asked for every call, never "allow for N minutes" (a tool
     that messages people on the owner's behalf).
+    ``guard_tainted``: the call leaves something that outlives the chat and acts later (a
+    skill, a reminder, a task card), so once the chat holds untrusted content the owner is
+    asked for each call, as for egress (security review 2A, H1).
     """
 
     name: str
@@ -113,6 +119,7 @@ class Tool:
     untrusted_output: bool = False
     egress: bool = False
     confirm_each: bool = False
+    guard_tainted: bool = False
 
 
 class ToolProvider(Protocol):

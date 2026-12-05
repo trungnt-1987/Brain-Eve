@@ -28,6 +28,7 @@ import contextlib
 import json
 import logging
 import re
+import threading
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -323,7 +324,18 @@ def undo_receipt(
     """ "Hoàn tác" under an answer: take back a change a tool made in this chat (v0.0.3 B3).
 
     Only what the server recorded for that message can be undone, never an id sent by the page.
+    One undo at a time, so two clicks cannot both take the change back (review 2A, L2).
     """
+    with _UNDO_LOCK:
+        _undo(conversation_id, message_id, index, state, info)
+
+
+_UNDO_LOCK = threading.Lock()
+
+
+def _undo(
+    conversation_id: str, message_id: int, index: int, state: AppState, info: SessionInfo
+) -> None:
     item = state.chat.receipt(info.user_id, conversation_id, message_id, index)
     if item.get("undone"):
         raise ConflictError("already undone")

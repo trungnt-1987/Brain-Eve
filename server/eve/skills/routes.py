@@ -80,7 +80,7 @@ class ImportIn(BaseModel):
     description: str = Field(max_length=4000)
     group: str = Field(default=DEFAULT_GROUP, max_length=60)
     body: str = Field(max_length=200_000)
-    references: dict[str, str] = Field(default_factory=dict)
+    references: dict[str, str] = Field(default_factory=dict, max_length=40)
     #: Write over this Brain's skill of the same name (the sample asks "ghi đè?").
     replace: bool = False
 
@@ -257,8 +257,15 @@ def import_skill(
     body: ImportIn, request: Request, state: StateDep, info: SessionDep
 ) -> dict[str, str | None]:
     """Save a previewed skill as a new skill of this Brain (one commit)."""
+    if sum(len(v) for v in body.references.values()) > IMPORT_MAX_BYTES:
+        raise TooLargeError("the reference files are larger than 2 MB")
     for ref in body.references:
-        if not ref.endswith(".md") or ref == "SKILL.md" or ref.startswith(("/", ".")):
+        if (
+            len(ref) > 200
+            or not ref.endswith(".md")
+            or ref == "SKILL.md"
+            or ref.startswith(("/", "."))
+        ):
             raise InvalidSkillError("only .md reference files can be imported")
     slug = state.skills.base_slug(body.name) if body.replace else state.skills.free_slug(body.name)
     if body.replace and not any(s.slug == slug and not s.readonly for s in state.skills.all()):

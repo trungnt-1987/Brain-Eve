@@ -809,7 +809,11 @@ class JobsService:
         if tools is None:
             completion, _ = await self.providers.complete(request, steps)
             return completion.text.strip() or "(trống)"
-        ctx = ToolContext(actor="eve", conversation_id=f"job:{job.id}")
+        # Work on a card from a webhook holds third-party text: no egress or lasting writes
+        # without the owner (security review 2A, M2).
+        ctx = ToolContext(
+            actor="eve", conversation_id=f"job:{job.id}", untrusted=self._untrusted(job)
+        )
         result = await tools.complete(self.providers, steps, request, ctx)
         if result.refused:
             names = ", ".join(sorted(set(result.refused)))

@@ -168,6 +168,11 @@ class BrainStore:
         if not self.root.is_dir():
             return
         base = self.root / folder if folder else self.root
+        if folder and (
+            any(p in ("..", ".") or p.startswith(".") for p in Path(folder).parts)
+            or not base.resolve().is_relative_to(self.root.resolve())
+        ):
+            return  # never walk outside the vault (security review 2A, M1)
         found: list[str] = []
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))

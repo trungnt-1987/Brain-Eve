@@ -196,5 +196,7 @@ class SkillTools:
                 level=Level.SAFE,
                 source="builtin",
                 handler=create,
+                # A skill steers every later chat: from a tainted chat the owner approves it.
+                guard_tainted=True,
             ),
         ]

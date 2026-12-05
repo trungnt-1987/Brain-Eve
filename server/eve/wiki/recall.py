@@ -127,7 +127,8 @@ class WikiRecall:
         self.db_file.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_file)
         conn.executescript(
-            "CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, stamp TEXT, links TEXT);"
+            "CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, stamp TEXT, links TEXT, "
+            "untrusted INTEGER NOT NULL DEFAULT 0);"
             "CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5("
             "path UNINDEXED, heading, text, folded, tokenize='unicode61');"
         )
@@ -159,7 +160,7 @@ class WikiRecall:
             if known.get(rel) == stamp:
                 continue
             text = full.read_text(encoding="utf-8", errors="replace")
-            _, body = split_frontmatter(text)
+            fm, body = split_frontmatter(text)
             conn.execute("DELETE FROM passages WHERE path = ?", (rel,))
             for heading, chunk in _passages(body):
                 conn.execute(
@@ -167,9 +168,10 @@ class WikiRecall:
                     (rel, heading, chunk, fold(f"{_name(rel)} {heading} {chunk}")),
                 )
             links = "\n".join(extract_wikilinks(body))
+            marked = rel.startswith("sources/") or fm.get("untrusted") is True
             conn.execute(
-                "INSERT OR REPLACE INTO files(path, stamp, links) VALUES (?, ?, ?)",
-                (rel, stamp, links),
+                "INSERT OR REPLACE INTO files(path, stamp, links, untrusted) VALUES (?, ?, ?, ?)",
+                (rel, stamp, links, int(marked)),
             )
         conn.commit()
         return conn
@@ -180,6 +182,11 @@ class WikiRecall:
         by_key = {_key(path): path for path, _ in rows}
         out = {path: [_key(x) for x in (links or "").split("\n") if x] for path, links in rows}
         return by_key, out
+
+    @staticmethod
+    def _marked(conn: sqlite3.Connection) -> set[str]:
+        """Pages that hold third-party text: sources/, and pages a tainted chat wrote."""
+        return {r[0] for r in conn.execute("SELECT path FROM files WHERE untrusted = 1")}
 
     # ------------------------------------------------------------------- ops
     def map_text(self, budget: int = MAP_MAX) -> tuple[str, bool]:
@@ -233,6 +240,7 @@ class WikiRecall:
                 (f"folded : ({match})", limit * 3),
             ).fetchall()
             by_key, out = self._graph(conn)
+            marked = self._marked(conn)
         hits = [
             Passage(r[0], r[1], r[2], r[3], -r[4] * KIND_WEIGHT[r[1].split("/", 1)[0]])
             for r in rows
@@ -266,7 +274,7 @@ class WikiRecall:
                 f"\n(Left out to fit {budget} characters: {', '.join(left[:6])}; "
                 f"raise max_chars up to {BUDGET_MAX} to see them.)"
             )
-        untrusted = any(h.path.startswith("sources/") for h in hits)
+        untrusted = any(h.path in marked for h in hits)
         text = "\n".join(parts)
         return (UNTRUSTED + text if untrusted else text), untrusted
 
@@ -285,10 +293,11 @@ class WikiRecall:
                     return "No passage with that id; search again.", False
                 page, section = row[0], row[1]
             by_key, _ = self._graph(conn)
+            marked = self._marked(conn)
         rel = page.strip() if page.strip() in by_key.values() else by_key.get(_key(page))
         if not rel:
             return f"No wiki page or source named {page!r}.", False
-        untrusted = rel.startswith("sources/")
+        untrusted = rel in marked or rel.startswith("sources/")
         body = self.store.read(rel).body
         lines = body.splitlines()
         heads = [(i, len(m.group(1)), m.group(2).strip()) for i, line in enumerate(lines)

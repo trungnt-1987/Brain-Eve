@@ -261,6 +261,11 @@ class ClaudeCodeProvider(Provider):
             )
             extra["mcp_servers"] = {MCP_SERVER: make_server(MCP_SERVER, tools=sdk_tools)}
             allowed = [f"mcp__{MCP_SERVER}__{t.name}" for t in request.tools]
+        # Only Eve's own MCP server: never MCP servers from a user config on the machine
+        # (security review 2A, L3). Older SDKs without the option load none anyway
+        # (setting_sources=[]).
+        if "strict_mcp_config" in getattr(options_cls, "__dataclass_fields__", {}):
+            extra["strict_mcp_config"] = True
         options = options_cls(
             model=request.model,
             system_prompt=request.system or "",
