@@ -49,6 +49,7 @@ function applyInfo(extra: Partial<ApplyInfo> = {}): ApplyInfo {
     run: null,
     history: [],
     rollback: null,
+    warnings: [],
     ...extra,
   };
 }
@@ -196,6 +197,14 @@ describe('UpdatePage', () => {
     expect(within(timeline).getAllByText(/^Đã cập nhật lên bản này: .* · Thành công$/)).toHaveLength(1);
     const log = screen.getByText('Nhật ký cập nhật trên máy này (2)');
     expect(log.closest('details')).not.toHaveAttribute('open');
+  });
+
+  it('says when the server has no Docker buildx, and still lets the update run (K8)', async () => {
+    api.queue('GET /api/system/update', jsonResponse(200, info({ apply: applyInfo({ warnings: ['no_buildx'] }) })));
+    renderPage();
+    const check = await screen.findByRole('region', { name: 'Kiểm tra bản mới' });
+    expect(within(check).getByText(/Máy chủ chưa có Docker buildx/)).toBeInTheDocument();
+    expect(within(check).getByRole('button', { name: 'Cập nhật ngay' })).toBeEnabled();
   });
 
   it('shows 20 versions a page with Mới hơn / Cũ hơn', async () => {

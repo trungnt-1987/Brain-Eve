@@ -523,6 +523,12 @@ export function UpdatePage() {
               {t('update.check.stale')}
             </p>
           )}
+          {info.apply.warnings.map((code) => (
+            <p key={code} className="upd-warn">
+              <TriangleAlert aria-hidden="true" />
+              {t(`update.apply.warning.${code}`, { defaultValue: '' })}
+            </p>
+          ))}
 
           {latest && <News newer={newer} />}
           {latest && (

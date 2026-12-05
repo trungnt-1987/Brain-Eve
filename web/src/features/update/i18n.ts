@@ -33,6 +33,10 @@ const vi = {
     apply: {
       until: "(đến {{time}})",
       sendFailed: "Không gửi được yêu cầu cập nhật.",
+      warning: {
+        no_buildx:
+          "Máy chủ chưa có Docker buildx. Eve vẫn cập nhật được bằng trình build cũ, nhưng chậm hơn. Nên cài thêm gói docker-buildx-plugin (Docker CE) hoặc docker-buildx (docker.io của Ubuntu).",
+      },
       blocked: {
         no_update: "Đang là bản mới nhất.",
         apply_missing:
@@ -248,6 +252,10 @@ const en: typeof vi = {
     apply: {
       until: "(until {{time}})",
       sendFailed: "Could not send the update request.",
+      warning: {
+        no_buildx:
+          "The server has no Docker buildx. Eve still updates with the classic builder, only slower. Install the docker-buildx-plugin package (Docker CE) or docker-buildx (Ubuntu's docker.io).",
+      },
       blocked: {
         no_update: "Up to date.",
         apply_missing:

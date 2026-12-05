@@ -1039,6 +1039,16 @@ class Compose:
             return False
         return True
 
+    def has_buildx(self) -> bool:
+        """Docker buildx is there for root, as the updater runs it (``DOCKER_CONFIG`` above).
+        Without it ``compose build`` falls back to the classic builder: Eve still builds (B4,
+        05/12/2026), but slower and without newer Dockerfile features, so the page says so (K8)."""
+        try:
+            self.docker("buildx", "version", timeout=30)
+        except ComposeError:
+            return False
+        return True
+
     def config(self) -> dict[str, Any]:
         try:
             doc = json.loads(self.compose("config", "--format", "json"))
@@ -1515,6 +1525,8 @@ class Apply:
     history: list[dict[str, Any]] = field(default_factory=list)
     current: Run | None = None
     problem: str | None = None
+    #: Warnings that do not block a run (``no_buildx``, K8), shown on the page.
+    warnings: list[str] = field(default_factory=list)
 
     # ---------------------------------------------------------------- the whole run
     def main(self) -> int:
@@ -1530,6 +1542,8 @@ class Apply:
         taken = take_apply_requests(self.requests) if self.requests is not None else []
         request = self._pick(taken)
         self.problem = self._readiness()
+        buildx = self.problem == "docker" or self.compose.has_buildx()
+        self.warnings = [] if buildx else ["no_buildx"]
         if request is None:
             self.publish()
             return 0
@@ -1747,6 +1761,7 @@ class Apply:
             "written_at": self.clock().isoformat(timespec="seconds"),
             "ready": self.problem is None,
             "problem": self.problem,
+            "warnings": self.warnings,
             "cooldown_until": until.isoformat(timespec="seconds") if until else None,
             "run": run,
             "history": [{k: e.get(k) for k in SHOWN_FIELDS} for e in self.history[:HISTORY_SHOWN]],

@@ -40,6 +40,7 @@ function applyInfo(extra: Partial<ApplyInfo> = {}): ApplyInfo {
     run: null,
     history: [],
     rollback: null,
+    warnings: [],
     ...extra,
   };
 }

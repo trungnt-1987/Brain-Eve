@@ -444,3 +444,20 @@ def test_invisible_characters_are_dropped() -> None:
     """N1: zero-width, byte order mark, line separators and C1 controls go too."""
     dirty = "A\u200bB\ufeffC\u2028D\u0085E\u061cF\u2060G\u202eH"
     assert eve_updater.clean_text(dirty) == "ABC D EFGH"
+
+
+def test_buildx_is_asked_as_root_runs_docker(tmp_path: Path) -> None:
+    """K8: ``docker buildx version`` with the updater's own environment (DOCKER_CONFIG under its
+    home, a fixed PATH), so a buildx installed for one user only is not counted."""
+    seen: list[tuple[list[str], dict[str, str]]] = []
+
+    def run(argv: list[str], env: dict[str, str], timeout: float, cwd: Path) -> Any:
+        seen.append((argv, env))
+        code = 0 if argv[:2] == ["docker", "buildx"] and "ok" in str(cwd) else 1
+        return subprocess.CompletedProcess(argv, code, b"github.com/docker/buildx v0.20.0\n", b"")
+
+    assert eve_updater.Compose(tmp_path / "ok", tmp_path / "home", run).has_buildx() is True
+    assert eve_updater.Compose(tmp_path / "no", tmp_path / "home", run).has_buildx() is False
+    argv, env = seen[0]
+    assert argv == ["docker", "buildx", "version"]
+    assert env["DOCKER_CONFIG"] == str(tmp_path / "home" / "docker")

@@ -22,7 +22,7 @@ import logging
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -46,6 +46,8 @@ APPLY_PROBLEMS: tuple[str, ...] = (
     "signers_unsafe",
     "docker",
 )
+#: Things the apply step warns about without refusing (v0.0.3, K8). Unknown ones are dropped.
+APPLY_WARNINGS: tuple[str, ...] = ("no_buildx",)
 #: Why a run was refused or failed. Anything else reads as "internal".
 RUN_ERRORS: tuple[str, ...] = (
     *APPLY_PROBLEMS,
@@ -205,6 +207,7 @@ class ApplyStatus(_Model):
     written_at: datetime
     ready: bool
     problem: str | None = None
+    warnings: list[str] = Field(default_factory=list)
     cooldown_until: datetime | None = None
     run: RunInfo | None = None
     history: list[HistoryEntry] = Field(default_factory=list, max_length=MAX_HISTORY)
@@ -214,6 +217,14 @@ class ApplyStatus(_Model):
     @classmethod
     def _problem(cls, value: object) -> str | None:
         return _known(value, APPLY_PROBLEMS)
+
+    @field_validator("warnings", mode="before")
+    @classmethod
+    def _warnings(cls, value: object) -> list[str]:
+        """Only the warnings Eve has words for, each once; anything else is left out."""
+        if not isinstance(value, list):
+            return []
+        return [w for w in APPLY_WARNINGS if w in value]
 
     @field_validator("written_at", "cooldown_until")
     @classmethod
@@ -329,3 +340,5 @@ class ApplyView:
     run: RunInfo | None
     history: list[HistoryEntry]
     rollback: RollbackOffer | None
+    #: Known warnings of the apply step (``no_buildx``); they never block.
+    warnings: list[str] = field(default_factory=list)

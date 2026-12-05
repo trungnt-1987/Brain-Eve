@@ -339,6 +339,12 @@ Kết quả cần có:
 | `signers_unsafe` | Tệp hoặc thư mục khoá không thuộc root, hoặc nhóm/người khác ghi được | `sudo chown root:root …; sudo chmod 644 …` (thư mục `755`) |
 | `docker` | root không chạy được `docker compose` trong `deploy` | Mục 7.1 bước 2 |
 
+Cảnh báo không chặn (từ v0.0.3): nếu `sudo docker buildx version` báo lỗi, trang Cập nhật ghi "Máy
+chủ chưa có Docker buildx". Eve vẫn cập nhật được bằng trình build cũ (Dockerfile không dùng
+`COPY --chmod`), chỉ chậm hơn. Cài gói `docker-buildx-plugin` (Docker CE) hoặc `docker-buildx`
+(docker.io của Ubuntu). Trình cập nhật chạy Docker bằng root với `DOCKER_CONFIG` riêng, nên buildx
+cài riêng cho một tài khoản (`~/.docker/cli-plugins`) không được tính.
+
 ### 7.5. Thử trên giao diện
 
 1. Vào **Cài đặt > Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
