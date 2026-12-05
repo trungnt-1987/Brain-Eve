@@ -103,6 +103,11 @@ class BrainStore:
         self._repo: GitRepo | None = None
 
     @property
+    def lock(self) -> threading.Lock:
+        """The vault's write lock (the Tệp tin page writes files beside the notes, v0.0.3 C6)."""
+        return self._lock
+
+    @property
     def repo(self) -> GitRepo:
         """The git repository (created lazily so a missing git only fails on use)."""
         if self._repo is None:

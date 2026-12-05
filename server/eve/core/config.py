@@ -400,6 +400,14 @@ class Settings(BaseSettings):
         default=20, ge=1, le=100, description="Largest file the owner may add to a project."
     )
 
+    # -- Tệp tin page (v0.0.3 C6) --
+    files_max_upload_mb: int = Field(
+        default=100,
+        ge=1,
+        le=500,
+        description="Largest file the owner may upload on the Tệp tin page.",
+    )
+
     # Second Brain and backup (M4)
     brain_dir: Path | None = Field(
         default=None, description="Obsidian-compatible vault (git). Defaults to data_dir/brain."
