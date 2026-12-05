@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2D: Tệp tin, Task và Dataview, Đồ thị (05/12)
+
+- **Tệp tin** (trang mới ngay dưới Second Brain, theo mã nguồn mẫu): mọi tệp trong bộ não; tìm theo tên hoặc nội dung (không dấu); tạo thư mục, tệp; sửa tệp chữ có chống ghi đè; xem ảnh và PDF; tải lên nhiều tệp (`EVE_FILES_MAX_UPLOAD_MB`, mặc định 100); tải về; nén thư mục thành `.zip` (hỏi trước khi trên 200 MB, tối đa 2 GB / 20.000 tệp); đổi tên; xoá có **Hoàn tác**. Mỗi thay đổi là một commit git.
+- **Task và Dataview:** bấm ô vuông ở chế độ Xem để đánh dấu việc (thêm/bỏ `✅ ngày`), menu gợi ý ngày và ưu tiên khi gõ việc, khối ` ```tasks ` và ` ```dataview ` (TASK, LIST, TABLE; FROM, WHERE, SORT, LIMIT) chạy trong ghi chú trên chỉ mục ghi chú của máy chủ (`/api/brain/mdindex`, ETag, tối đa 20.000 ghi chú); không chạy `dataviewjs`; nút **+ Việc** ghi vào `Task Inbox.md`; bộ sổ Bullet Journal `00 - Dashboard` … `04 - Future Log` cho mọi bộ não (chỉ tạo khi chưa có thư mục cùng loại).
+- **Đồ thị:** nhãn 8 thư mục lớn nhất (số ghi chú, % bộ não, bấm để rọi sáng cụm), dải Cộng sự · Kỹ năng · Quy trình, nút con mắt ẩn lớp phủ, timelapse theo ngày ghi chú vào bộ não; **Cài đặt > Hiển thị > Đồ thị bộ não** bật/tắt cho mọi thiết bị.
+- ISMS: tài sản TS62; rủi ro R108 (trang Tệp tin), R109 (Task và Dataview).
+- Hướng dẫn: `docs/huong-dan/12-tep-tin.md`, mục Đồ thị và Task/Dataview trong `05-second-brain.md`.
+
 ### v0.0.3 Đợt 2, phần 2C: Việc định kỳ, Auto, Cộng hưởng (05/12)
 
 - **Việc định kỳ** (trang mới trong Công việc & học tập, ba thẻ Việc | Sự cố | Nhật ký, theo mã nguồn mẫu): việc lặp ở `loops/<mã>.md` với nhịp (ít nhất 5 phút), giờ im lặng, số vòng tối đa mỗi ngày, báo vào chuông; ba chế độ **Đề xuất** (chỉ đọc, mặc định), **Tự làm** (ghi nháp), **Toàn quyền** (xác nhận một lần cho đúng nội dung ghi chú); kiểm chứng chỉ đọc sau mỗi vòng, mặc định coi là sai; 3 vòng lỗi liên tiếp thì tự tạm dừng; cả máy chủ một vòng một lúc; **Chạy ngay**, **Dừng vòng đang chạy**, chuyển bộ não, xem mọi bộ não; việc mới (cả tạo qua chat bằng `eve_loop_save`) luôn tắt cho tới khi chủ bật.
