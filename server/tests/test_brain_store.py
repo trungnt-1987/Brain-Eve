@@ -54,7 +54,11 @@ def test_write_read_commit_delete(store: BrainStore) -> None:
     assert store.read("notes/a.md").links == ["b"]
     same = store.write("notes/a.md", "Hello [[b]]", {"title": "A"}, actor="trung")
     assert same.commit is None
-    assert [n.path for n in store.notes()] == ["README.md", "notes/a.md"]
+    assert [n.path for n in store.notes()] == [
+        "00 - Dashboard/Dashboard.md",
+        "README.md",
+        "notes/a.md",
+    ]
     assert store.exists("notes/a.md")
     store.delete("notes/a.md", actor="trung")
     assert not store.exists("notes/a.md")

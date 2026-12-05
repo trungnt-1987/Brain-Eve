@@ -8,8 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../api';
-import { type HistoryEntry, type Note, noteHistory, noteVersion, readNote, saveNote } from '../brainApi';
-import { Markdown, type WikiLinks } from '../chat/Markdown';
+import { checkTask, type HistoryEntry, invalidateIndex, type Note, noteHistory, noteVersion, readNote, saveNote } from '../brainApi';
+import { Markdown, type NoteTasks, type WikiLinks } from '../chat/Markdown';
+import './i18n-tasks';
 import { RelatedTasks } from '../features/tasks/RelatedTasks';
 import { formatDate, formatDateTime } from '../ui/datetime';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
@@ -170,6 +171,35 @@ export function NotePanel(props: Props) {
       flushRef.current = null;
     };
   }, [flushRef, save]);
+
+  // A task box ticked in the read view (C7): words not yet saved go first, then the line is
+  // changed on the server (one commit) and the panel shows the note as it is now.
+  const noteTasks = useMemo<NoteTasks>(
+    () => ({
+      path: note.path,
+      onOpenNote: props.onOpen,
+      onToggle: (line, checked, raw) => {
+        void (async () => {
+          try {
+            await save();
+            const path = base.current.path;
+            await checkTask(path, line, checked, raw);
+            invalidateIndex();
+            const fresh = { ...(await readNote(path)), backlinks: base.current.backlinks };
+            adopt(fresh);
+            latest.current = { body: fresh.body, tags: tagsOf(fresh.frontmatter) };
+            setBody(fresh.body);
+            setState('saved');
+            onSaved(fresh);
+            setProblem(null);
+          } catch (error) {
+            setProblem(error instanceof ApiError && error.status === 409 ? t('tasks.dv.changed') : String(error));
+          }
+        })();
+      },
+    }),
+    [note.path, props.onOpen, save, onSaved, t],
+  );
 
   // Leaving the page with words not yet on the server: the browser asks (they are in the draft).
   useEffect(() => {
@@ -425,7 +455,7 @@ export function NotePanel(props: Props) {
         />
       ) : (
         <div className="sb-view">
-          {body.trim() ? <Markdown text={body} wiki={wiki} /> : <p className="sb-meta">{t('sb.note.emptyBody')}</p>}
+          {body.trim() ? <Markdown text={body} wiki={wiki} tasks={noteTasks} /> : <p className="sb-meta">{t('sb.note.emptyBody')}</p>}
         </div>
       )}
 

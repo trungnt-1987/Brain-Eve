@@ -46,7 +46,8 @@ def test_paths_never_leave_the_brain(area: FileArea, tmp_path: Path) -> None:
     names = [e.name for e in area.list_dir("")]
     assert "link" not in names
     assert ".git" not in names
-    assert names[0] == "agents"
+    assert names[0] == "00 - Dashboard"
+    assert "agents" in names
     assert "README.md" in names
 
 

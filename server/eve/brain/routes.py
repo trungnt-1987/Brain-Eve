@@ -9,9 +9,11 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
+from eve.brain import tasks
 from eve.brain.graph import build_graph
 from eve.brain.notes import Note
 from eve.brain.search import search
@@ -234,3 +236,66 @@ def revert(
         details={"commit": sha},
     )
     return {"commit": sha}
+
+
+# ------------------------------------------------------------------ Task and Dataview (C7)
+class TaskCheckIn(BaseModel):
+    path: str = Field(min_length=1, max_length=400)
+    line: int = Field(ge=1, le=1_000_000)
+    checked: bool
+    #: The task line as the page showed it; a moved line is found again by it.
+    expect: str = Field(default="", max_length=4000)
+
+
+class TaskAddIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    due: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    #: A note to add to; empty = "<dashboard folder>/Task Inbox.md".
+    path: str = Field(default="", max_length=400)
+
+
+def _norm(path: str) -> str:
+    return normalize_path(path)  # relative, no hidden or ".." segment, .md only
+
+
+@router.get("/mdindex")
+def md_index(
+    request: Request,
+    store: StoreDep,
+    _: SessionDep,
+    path: Annotated[list[str] | None, Query(max_length=20)] = None,
+) -> Response:
+    """The notes index the ``dataview`` and ``tasks`` blocks query (frontmatter, tags, tasks).
+    ``path`` narrows it to folders (repeatable). An unchanged index answers 304."""
+    prefixes = [p.strip().replace("\\", "/").strip("/") for p in (path or []) if p.strip("/ ")]
+    files, etag, capped = tasks.index_of(store.root).collect(prefixes)
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse(
+        {"files": files, "etag": etag, "capped": capped},
+        headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+    )
+
+
+@router.post("/tasks/check")
+def check_task(
+    body: TaskCheckIn, store: StoreDep, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Tick or untick one task line in its own note ("tick là lưu")."""
+    today = datetime.now(state.jobs.tasks.tz).date()
+    return tasks.check_task(
+        store,
+        _norm(body.path),
+        body.line,
+        body.checked,
+        expect=body.expect,
+        today=today,
+        actor=info.username,
+    )
+
+
+@router.post("/tasks/add", status_code=201)
+def add_task(body: TaskAddIn, store: StoreDep, info: SessionDep) -> dict[str, Any]:
+    """ "+ Việc": a task at the end of the Task Inbox (or the note named)."""
+    target = _norm(body.path) if body.path else ""
+    return tasks.add_task(store, body.text, due=body.due, path=target, actor=info.username)

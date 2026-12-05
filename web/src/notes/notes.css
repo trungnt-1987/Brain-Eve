@@ -350,6 +350,7 @@
 .sb-suggest li small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-suggest li[aria-selected='true'],
 .sb-suggest li:hover { background: var(--brand-soft); }
+.sb-datepick { position: absolute; z-index: 5; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 
 /* ---- new note dialog ---- */
 .sb-modal-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }

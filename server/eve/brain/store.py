@@ -127,6 +127,10 @@ class BrainStore:
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     keep.touch()
                     created.append(f"{folder}/.gitkeep")
+            # The bullet journal folders and Dashboard.md (v0.0.3 C7), where none exists yet.
+            from eve.brain.tasks import ensure_journal
+
+            created.extend(ensure_journal(self.root))
             for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
                 if not (self.root / name).exists():
                     (self.root / name).write_text(text, encoding="utf-8")

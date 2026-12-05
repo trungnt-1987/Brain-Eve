@@ -348,7 +348,7 @@ describe('BrainPage', () => {
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
     await user.click(screen.getByRole('button', { name: 'Lịch sử ghi chú' }));
-    const history = screen.getByRole('region', { name: 'Lịch sử' });
+    const history = await screen.findByRole('region', { name: 'Lịch sử' });
     await user.click(within(history).getByRole('button', { name: /Tạo ghi chú/ }));
     expect(await screen.findByText('Bản cũ.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Khôi phục bản này' }));
