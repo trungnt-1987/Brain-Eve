@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2B: Cộng sự, Eve Core, Quy trình, menu "/" (05/12)
+
+- **Cộng sự** (trang mới trong Công việc & học tập, hai tab Trợ lý | Quy trình như mẫu): trợ lý ở `agents/<mã>.md` (tên, vai trò, system prompt, skills, Model, tag, tài liệu & link có ghim nội dung tối đa 2.000 ký tự mỗi ghi chú, 6.000 tổng); chat riêng với từng trợ lý, không lẫn vào danh sách chat chính; số tin chưa đọc, ghim, tắt thông báo (1 giờ, 4 giờ, đến 8:00 sáng, đến khi mở lại); tìm không dấu, lọc tag, đổi tên và xoá tag; xuất/nhập `.zip` (trợ lý kèm skill, quy trình kèm trợ lý và skill; bên nhận giữ bản của mình khi trùng); xoá hỏi xác nhận như mẫu, trợ lý đang được chatbot dùng thì chưa xoá được.
+- **Bài học và luật chủ dặn** (theo `agent_lessons` của mã nguồn mẫu): trợ lý tự ghi bài học theo nơi trò chuyện (riêng, Team, khi trả lời khách, mọi nơi), mỗi lượt nạp tối đa 12 bài học của đúng nơi đó, tối đa 40 bài đang dùng mỗi nơi, mỗi bài tối đa 300 ký tự; tab **Đã học** để thêm luật, sửa, thu hồi (có Hoàn tác; bài đã thu hồi không tự học lại); luật nói thẳng trong chat vào mục `## Luật chủ dặn` của `memory/agents/<mã>/MEMORY.md` (một commit, có Hoàn tác). Không học gì từ hội thoại có nội dung lạ hoặc khi Tự học đang tạm dừng.
+- **Eve Core:** trợ lý điều phối ghim đầu danh sách, biết mọi trợ lý và quy trình, tạo hay sửa chúng bằng lời (công cụ `eve_agent_save`, `eve_workflow_save` ở mức An toàn, có Hoàn tác); Model riêng của Core.
+- **Quy trình** ở `workflows/<mã>.md`: các bước giao cho từng trợ lý với `{{input}}`, `{{prev}}`; bước kiểm chứng bằng trợ lý khác, mặc định coi kết quả là sai, trả JSON, đóng-khi-lỗi, sửa lại 0–5 lần; trình sửa có ↑ ↓ ✕ và gập/mở bước; tiến độ từng bước khi chạy; **Lịch sử chạy** ghi mọi lời gọi công cụ; lần chạy bị ngắt do khởi động lại được đánh dấu "Đã dừng"; nhật ký chạy của từng trợ lý ở `memory/agents/<mã>/runs/` (không vào git).
+- **Menu "/"** trong ô chat (như mẫu): lệnh phiên `/new` `/reset` `/stop` và lệnh hệ thống `/help` `/status` `/model` `/brain` `/retry` `/export` `/tasks` `/memory` (chỉ ở đầu ô, kết quả chỉ hiện trên màn hình, không lưu), Cộng sự, Quy trình, Kỹ năng; `/mã-kỹ-năng` gọi kỹ năng cả ở giữa câu. "+" > **Lệnh và kỹ năng** và **Gọi trợ lý hoặc quy trình** dùng được.
+- ISMS: tài sản TS60 (Cộng sự, quy trình, bài học); rủi ro R103 (chạy quy trình bằng tay tự cho phép công cụ), R104 (bài học tự học bị đầu độc).
+- Hướng dẫn: `docs/huong-dan/10-cong-su.md`.
+
 ### v0.0.3 Đợt 2, phần 2A: công cụ chat, Kỹ năng, Wiki (05/12)
 
 - **Công cụ chat bật sẵn** (`EVE_CHAT_TOOLS_ENABLED=true`): Eve tìm, đọc ghi chú; ở mức An toàn tạo ghi chú, trang wiki, thẻ việc, lời nhắc, kỹ năng mới; sửa và xoá ghi chú là Toàn quyền, hỏi từng lần (`EVE_TOOL_GRANT_MAX_MINUTES` mặc định 0). Thư mục `memory/`, `skills/`, `agents/`, `workflows/`, `projects/` không ghi được qua công cụ.
