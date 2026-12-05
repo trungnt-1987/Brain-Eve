@@ -467,21 +467,21 @@ def _eval(
 
 def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     brain.write(
-        "skills/sao-luu.md",
+        "skills/sao-luu/SKILL.md",
         "Các bước sao lưu NAS.",
-        {"triggers": ["sao lưu"], "description": "backup"},
+        {"name": "Sao lưu", "description": "Sao lưu NAS định kỳ."},
         actor="t",
     )
-    _eval(brain, "backup", "nhắc anh sao lưu", ["skills/sao-luu.md"])
+    _eval(brain, "backup", "nhắc anh sao lưu", ["skills/sao-luu/SKILL.md"])
     service = ImprovementService(state.db, brain, EvidenceStore(state.db), state.audit)
 
     good = service.create(
         title="Thêm bước kiểm tra",
         rationale="Hay quên kiểm tra",
-        target_path="skills/sao-luu.md",
+        target_path="skills/sao-luu/SKILL.md",
         action="write",
         body="Các bước sao lưu NAS.\n4. Kiểm tra bản sao lưu.",
-        frontmatter={"triggers": ["sao lưu"], "description": "backup"},
+        frontmatter={"name": "Sao lưu", "description": "Sao lưu NAS định kỳ."},
         actor="trung",
     )
     assert good.status == "draft"
@@ -495,20 +495,20 @@ def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     assert tested.report["cases"] == 1
     assert tested.report["harness2"]["vendored"] in (True, False)
     assert (
-        brain.read("skills/sao-luu.md").body.strip() == "Các bước sao lưu NAS."
+        brain.read("skills/sao-luu/SKILL.md").body.strip() == "Các bước sao lưu NAS."
     )  # live vault untouched
 
     applied = service.approve(good.id, actor="trung")
     assert applied.status == "applied"
     assert applied.applied_commit
-    assert "Kiểm tra bản sao lưu" in brain.read("skills/sao-luu.md").body
+    assert "Kiểm tra bản sao lưu" in brain.read("skills/sao-luu/SKILL.md").body
     with pytest.raises(ConflictError):
         service.reject(good.id, actor="trung")
 
     rolled = service.rollback(good.id, actor="trung")
     assert rolled.status == "rolled_back"
     assert rolled.rollback_commit
-    assert "Kiểm tra" not in brain.read("skills/sao-luu.md").body
+    assert "Kiểm tra" not in brain.read("skills/sao-luu/SKILL.md").body
     with pytest.raises(ConflictError):
         service.rollback(good.id, actor="trung")
 
@@ -516,7 +516,7 @@ def test_proposal_lifecycle(state: AppState, brain: BrainStore) -> None:
     bad = service.create(
         title="Xoá kỹ năng",
         rationale="",
-        target_path="skills/sao-luu.md",
+        target_path="skills/sao-luu/SKILL.md",
         action="delete",
         body=None,
         frontmatter=None,

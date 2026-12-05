@@ -335,3 +335,105 @@ def test_claude_code_error(tmp_path: Path) -> None:
 def test_render_transcript() -> None:
     assert render_transcript(ProviderRequest(messages=[])) == ""
     assert render_transcript(ProviderRequest(messages=[Message(Role.USER, "only")])) == "only"
+
+
+# -- Claude Code with Eve's tools (v0.0.3 B2) ---------------------------------------------
+
+
+class FakeSdkTool:
+    def __init__(self, *, name: str, description: str, input_schema: Any, handler: Any) -> None:
+        self.name = name
+        self.description = description
+        self.input_schema = input_schema
+        self.handler = handler
+
+
+class MaxTurns(ResultMessage):
+    def __init__(self) -> None:
+        super().__init__(is_error=True)
+        self.subtype = "error_max_turns"
+
+
+def tool_query(seen: dict[str, Any], tail: list[object]):  # type: ignore[no-untyped-def]
+    async def query(*, prompt: str, options: Any) -> AsyncIterator[object]:
+        seen["options"] = options
+        yield delta("Tìm ")
+        tools = options.mcp_servers["eve"]
+        seen["result"] = await tools[0].handler({"q": "x"})
+        yield delta("xong")
+        for message in tail:
+            yield message
+
+    return query
+
+
+def test_claude_code_runs_eve_tools_through_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+    provider = claude_code(tmp_path, [], seen)
+    provider._query = tool_query(seen, [AssistantMessage("Tìm xong"), ResultMessage()])
+    monkeypatch.setattr(
+        ClaudeCodeProvider,
+        "_mcp_parts",
+        staticmethod(lambda: (FakeSdkTool, lambda name, tools: tools)),
+    )
+    calls: list[ToolCall] = []
+
+    async def runner(call: ToolCall) -> tuple[str, str]:
+        calls.append(call)
+        return "kết quả", "ok"
+
+    request = ProviderRequest(
+        messages=[Message(Role.USER, "q")],
+        tools=(ToolSpec("brain_search", "Search", {"type": "object"}),),
+        tool_runner=runner,
+        max_tool_rounds=4,
+    )
+    events = asyncio.run(_collect(provider, request))
+    options = seen["options"]
+    assert options.tools == []  # Claude Code's own tools stay off
+    assert options.allowed_tools == ["mcp__eve__brain_search"]
+    assert options.max_turns == 5
+    assert calls[0].name == "brain_search"
+    assert calls[0].arguments == {"q": "x"}
+    assert seen["result"] == {"content": [{"type": "text", "text": "kết quả"}], "is_error": False}
+    kinds = [type(e).__name__ for e in events]
+    assert kinds.index("ToolCallEvent") < kinds.index("ToolDoneEvent")
+    assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "Tìm xong"
+
+
+def test_claude_code_tool_error_and_max_turns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+    provider = claude_code(tmp_path, [], seen)
+    provider._query = tool_query(seen, [MaxTurns()])
+    monkeypatch.setattr(
+        ClaudeCodeProvider,
+        "_mcp_parts",
+        staticmethod(lambda: (FakeSdkTool, lambda name, tools: tools)),
+    )
+
+    async def runner(call: ToolCall) -> tuple[str, str]:
+        raise RuntimeError("boom")
+
+    request = ProviderRequest(
+        messages=[Message(Role.USER, "q")],
+        tools=(ToolSpec("brain_search", "Search", {}),),
+        tool_runner=runner,
+    )
+    events = asyncio.run(_collect(provider, request))
+    assert seen["result"]["is_error"] is True
+    assert isinstance(events[-1], Done)  # out of rounds: the answer so far stands
+
+
+def test_claude_code_without_runner_keeps_tools_off(tmp_path: Path) -> None:
+    seen: dict[str, Any] = {}
+    provider = claude_code(tmp_path, [AssistantMessage("ok"), ResultMessage()], seen)
+    request = ProviderRequest(
+        messages=[Message(Role.USER, "q")], tools=(ToolSpec("brain_search", "Search", {}),)
+    )
+    asyncio.run(_collect(provider, request))
+    assert seen["options"].allowed_tools == []
+    assert seen["options"].max_turns == 1

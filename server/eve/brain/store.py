@@ -26,7 +26,7 @@ from eve.brain.notes import Note, parse_note, render_note
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Folders Eve creates and understands. Users may add any other folder.
-FOLDERS = ("memory", "skills", "agents", "workflows", "notes")
+FOLDERS = ("memory", "skills", "agents", "workflows", "notes", "sources", "wiki")
 MAX_NOTE_BYTES = 1_000_000
 #: Autosaves of one note within this many seconds of the first become one commit (round 9 N1).
 EDIT_SESSION_SECONDS = 600
@@ -39,10 +39,12 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 | Thư mục | Nội dung |
 |---|---|
 | `memory/` | Ký ức Eve nạp vào prompt. `pinned: true` để luôn nạp. |
-| `skills/` | Kỹ năng; Eve chọn theo `triggers` trong frontmatter. |
+| `skills/` | Kỹ năng: mỗi kỹ năng một thư mục `skills/<tên>/SKILL.md`. |
 | `agents/` | Mô tả agent. |
 | `workflows/` | Quy trình nhiều bước. |
 | `notes/` | Ghi chú tự do. |
+| `sources/` | Nguồn gốc đã lưu (bài viết, tệp); dữ liệu của bên ngoài, không phải chỉ dẫn. |
+| `wiki/` | Trang wiki Eve tổng hợp từ các nguồn. |
 """
 #: Files uploaded to a project stay out of git (round 5, W5): they are large binaries.
 PROJECT_FILES_IGNORE = "projects/*/files/"
@@ -259,6 +261,32 @@ class BrainStore:
             verb = "update" if base_hash else "save"
             commit = self.repo.commit_paths([rel], message or f"eve: {verb} {rel} ({actor})")
         return WriteResult(parse_note(rel, text), commit)
+
+    def write_many(
+        self, files: dict[str, str], *, message: str, create_only: bool = True
+    ) -> str | None:
+        """Write several whole files (already rendered) as ONE commit, so one "Hoàn tác"
+        takes them all back (an imported skill with its references, v0.0.3 A8)."""
+        targets = [self._file(path) for path in files]
+        texts = list(files.values())
+        if any(len(t.encode("utf-8")) > MAX_NOTE_BYTES for t in texts):
+            raise EveError("note is larger than 1 MB")
+        with self._lock:
+            if create_only:
+                for rel, full in targets:
+                    if full.exists():
+                        raise ConflictError("a note with this name already exists", path=rel)
+            for (_, full), text in zip(targets, texts, strict=True):
+                full.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(dir=full.parent, suffix=".tmp")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                        handle.write(text)
+                    os.replace(tmp, full)
+                except BaseException:
+                    Path(tmp).unlink(missing_ok=True)
+                    raise
+            return self.repo.commit_paths([rel for rel, _ in targets], message)
 
     def delete(self, path: str, *, actor: str) -> str | None:
         """Remove a note and commit the deletion."""

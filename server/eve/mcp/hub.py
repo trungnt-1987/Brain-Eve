@@ -43,6 +43,7 @@ from eve.mcp.types import (
     Level,
     Mode,
     Outcome,
+    Receipt,
     Tool,
     ToolContext,
     ToolError,
@@ -282,7 +283,9 @@ class McpHub:
         start = time.monotonic()
         tool = await asyncio.to_thread(self.find, call.name)
 
-        def finish(status: str, text: str, ref: str | None = None) -> Outcome:
+        def finish(
+            status: str, text: str, ref: str | None = None, receipt: Receipt | None = None
+        ) -> Outcome:
             outcome = Outcome(
                 tool=call.name,
                 status=status,
@@ -290,6 +293,7 @@ class McpHub:
                 level=tool.level if tool else None,
                 ref=ref,
                 duration_ms=int((time.monotonic() - start) * 1000),
+                receipt=receipt,
             )
             self._audit_call(ctx, tool, call.name, outcome)
             logger.info(
@@ -338,11 +342,17 @@ class McpHub:
             # Error text from a third party reaches the model too (bypass 1).
             if tool.untrusted_output:
                 await asyncio.to_thread(self._taint, ctx)
-        text = self.guard.scrub(raw if isinstance(raw, str) else str(raw))
+        receipt = raw if isinstance(raw, Receipt) else None
+        if receipt is not None and receipt.untrusted:
+            await asyncio.to_thread(self._taint, ctx)
+        body = receipt.text if receipt is not None else raw
+        text = self.guard.scrub(body if isinstance(body, str) else str(body))
         text, ref = await asyncio.to_thread(
             self.results.shrink, text, tool=tool.name, conversation_id=ctx.conversation_id
         )
-        return finish("ok", text, ref)
+        if receipt is not None and not (receipt.label or receipt.undo):
+            receipt = None
+        return finish("ok", text, ref, receipt)
 
     async def _ask(
         self, tool: Tool, call: ToolCall, confirm: Confirmer | None, *, untrusted: bool = False

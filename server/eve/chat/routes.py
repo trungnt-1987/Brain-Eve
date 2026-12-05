@@ -31,14 +31,15 @@ import re
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep, cookie_name
 from eve.auth.service import SessionInfo, SessionLockedError
 from eve.brain.store import normalize_path
+from eve.chat.attachments import AttachmentError
 from eve.chat.service import ConversationView, MessageView, SearchHit
-from eve.core.errors import EveError, RateLimitedError
+from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo
 from eve.state import AppState, brain_state
@@ -308,6 +309,79 @@ def list_messages(
     return [MessageOut.of(m) for m in rows]
 
 
+@router.post(
+    "/api/chat/conversations/{conversation_id}/messages/{message_id}/receipts/{index}/undo",
+    status_code=204,
+)
+def undo_receipt(
+    conversation_id: str,
+    message_id: int,
+    index: int,
+    state: StateDep,
+    info: SessionDep,
+) -> None:
+    """ "Hoàn tác" under an answer: take back a change a tool made in this chat (v0.0.3 B3).
+
+    Only what the server recorded for that message can be undone, never an id sent by the page.
+    """
+    item = state.chat.receipt(info.user_id, conversation_id, message_id, index)
+    if item.get("undone"):
+        raise ConflictError("already undone")
+    undo = item.get("undo") or {}
+    kind = undo.get("kind")
+    target = str(undo.get("sha") or undo.get("id") or "")
+    if kind == "commit":
+        try:
+            state.brain.revert(target)
+        except EveError as exc:
+            raise ConflictError(
+                "the note changed after this; open its history to restore it"
+            ) from exc
+    elif kind == "card":
+        try:
+            card = state.jobs.kanban.get(target)
+            state.jobs.tasks.delete(target, card.version, actor=info.username)
+        except NotFoundError:
+            pass  # already gone
+    elif kind == "reminder":
+        with contextlib.suppress(NotFoundError):
+            state.jobs.jobs.delete(target, actor=info.username)
+    else:
+        raise ConflictError("this change cannot be undone here")
+    state.chat.mark_undone(info.user_id, conversation_id, message_id, index)
+    state.audit.record(
+        "chat.undo", "success", actor=info.username, target=f"{conversation_id}:{message_id}"
+    )
+
+
+@router.post("/api/chat/attachments", status_code=201)
+async def upload_attachment(
+    request: Request,
+    state: StateDep,
+    info: SessionDep,
+    name: Annotated[str, Query(min_length=1, max_length=200)],
+) -> dict[str, Any]:
+    """Stage a file for the next message ("+" > Đính kèm tệp, v0.0.3 Wiki). The body is the
+    raw file; it is streamed to disk and cut off at the size limit (as project uploads)."""
+    store = state.chat.attachments
+    if store is None:
+        raise ConflictError("attachments are not available")
+    upload = await asyncio.to_thread(store.new_upload)
+    size = 0
+    try:
+        with upload.open("wb") as handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > store.max_bytes:
+                    raise AttachmentError("tệp quá lớn", reason="too_large")
+                handle.write(chunk)
+        item = await asyncio.to_thread(store.add, upload, name)
+    finally:
+        upload.unlink(missing_ok=True)
+    state.audit.record("chat.attach", "success", actor=info.username, target=item.id)
+    return item.public()
+
+
 @router.get("/api/chat/search")
 def search(
     state: StateDep,
@@ -409,6 +483,7 @@ class _Socket:
                 replace_from=_message_id(frame.get("replace_from")),
                 effort=effort,
                 note=_note_path(note),
+                attachments=_attachment_ids(frame.get("attachments")),
             ):
                 await self.send(event)
         except EveError as exc:
@@ -502,6 +577,13 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _attachment_ids(raw: Any) -> list[str] | None:
+    """Ids of staged files sent with a message (strings only, at most 10 looked at)."""
+    if not isinstance(raw, list):
+        return None
+    return [str(x)[:32] for x in raw[:10] if isinstance(x, str)]
 
 
 def _note_path(value: object) -> str | None:

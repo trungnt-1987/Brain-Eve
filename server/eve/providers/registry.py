@@ -269,9 +269,12 @@ class ProviderRegistry:
                     messages=request.messages,
                     system=request.system,
                     model=step.model,
-                    tools=request.tools,
+                    # Tools only for a card that can call them (v0.0.3 B4).
+                    tools=request.tools if provider.supports_tools else (),
                     max_tokens=request.max_tokens,
                     effort=effort,
+                    tool_runner=request.tool_runner,
+                    max_tool_rounds=request.max_tool_rounds,
                 )
                 return await provider.complete(attempt, cancel), step
             except EveError as exc:

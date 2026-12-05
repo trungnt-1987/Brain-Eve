@@ -9,6 +9,7 @@ only ids, provider names and token counts are.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import re
 import uuid
@@ -21,6 +22,16 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from eve.brain.notes import Note
+from eve.brain.store import BrainStore
+from eve.chat.attachments import (
+    LATER_CHARS,
+    MAX_FILES_PER_MESSAGE,
+    TURN_CHARS,
+    TURN_TOTAL_CHARS,
+    Attachment,
+    AttachmentStore,
+    wants_ingest,
+)
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
@@ -44,6 +55,7 @@ from eve.providers.base import (
     TextDelta,
     ToolCall,
     ToolCallEvent,
+    ToolDoneEvent,
     ToolSpec,
     Usage,
 )
@@ -225,6 +237,9 @@ class ChatService:
         self.projects: ProjectService | None = None
         #: The Brain's notes, for a note attached to a question (M9 PR5, N7).
         self.notes: NoteReader | None = None
+        #: Staged chat files and the vault they may be saved into (v0.0.3 Wiki).
+        self.attachments: AttachmentStore | None = None
+        self.brain: BrainStore | None = None
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -443,6 +458,34 @@ class ChatService:
             rows = list(session.scalars(stmt.order_by(ChatMessage.id.desc()).limit(limit)))
             return [_msg_view(m) for m in reversed(rows)]
 
+    def receipt(
+        self, user_id: int, conversation_id: str, message_id: int, index: int
+    ) -> dict[str, Any]:
+        """One "Đã tạo … · Hoàn tác" line under an answer (v0.0.3 B3)."""
+        with self._db.session() as session:
+            self._owned(session, user_id, conversation_id)
+            row = session.get(ChatMessage, message_id)
+            if row is None or row.conversation_id != conversation_id:
+                raise NotFoundError("message not found")
+            items = list((row.meta or {}).get("receipts") or [])
+            if not 0 <= index < len(items):
+                raise NotFoundError("nothing to undo here")
+            return dict(items[index])
+
+    def mark_undone(self, user_id: int, conversation_id: str, message_id: int, index: int) -> None:
+        """Remember that the owner took a change back, so the line says "Đã hoàn tác"."""
+        with self._db.session() as session:
+            self._owned(session, user_id, conversation_id)
+            row = session.get(ChatMessage, message_id)
+            if row is None or row.conversation_id != conversation_id:
+                raise NotFoundError("message not found")
+            meta = dict(row.meta or {})
+            items = [dict(r) for r in meta.get("receipts") or []]
+            if 0 <= index < len(items):
+                items[index]["undone"] = True
+                meta["receipts"] = items
+                row.meta = meta
+
     # -- search ------------------------------------------------------------------------------
 
     def search(self, user_id: int, query: str, *, limit: int = 20) -> list[SearchHit]:
@@ -535,6 +578,7 @@ class ChatService:
         model: str | None,
         project_id: str | None = None,
         replace_from: int | None = None,
+        files: list[dict[str, Any]] | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see.
 
@@ -578,7 +622,12 @@ class ChatService:
             if not conv.title:
                 conv.title = " ".join(content.split())[:TITLE_CHARS]
             conv.updated_at = utcnow()
-            user_message = ChatMessage(conversation_id=conv.id, role="user", content=content)
+            user_message = ChatMessage(
+                conversation_id=conv.id,
+                role="user",
+                content=content,
+                meta={"attachments": files} if files else None,
+            )
             session.add(user_message)
             session.flush()
             stmt = select(ChatMessage).where(
@@ -589,7 +638,7 @@ class ChatService:
             if conv.summary_through_id is not None:
                 stmt = stmt.where(ChatMessage.id > conv.summary_through_id)
             history = [
-                (m.id, Message(Role(m.role), m.content))
+                (m.id, Message(Role(m.role), self._with_files(m, user_message.id)))
                 for m in session.scalars(stmt.order_by(ChatMessage.id))
                 if m.content
             ]
@@ -603,6 +652,32 @@ class ChatService:
                 details={"from": replace_from, "removed": removed},
             )
         return result
+
+    def _files(self, ids: list[str]) -> list[Attachment]:
+        if not ids:
+            return []
+        if self.attachments is None:
+            raise InvalidChatError("attachments are not available")
+        if len(ids) > MAX_FILES_PER_MESSAGE:
+            raise InvalidChatError("too many files", limit=MAX_FILES_PER_MESSAGE)
+        return [self.attachments.get(str(i)) for i in dict.fromkeys(ids)]
+
+    def _with_files(self, row: ChatMessage, current_id: int) -> str:
+        """A question with the text of its attached files, fenced as data (v0.0.3 Wiki).
+        The question being answered gets more of each file than older ones."""
+        files = (row.meta or {}).get("attachments") if row.role == "user" else None
+        if not files or self.attachments is None:
+            return row.content
+        limit = TURN_CHARS if row.id == current_id else LATER_CHARS
+        left = TURN_TOTAL_CHARS
+        text = row.content
+        for item in files:
+            if left <= 0:
+                break
+            block = self.attachments.block(str(item.get("id", "")), min(limit, left))
+            left -= len(block)
+            text += block
+        return text
 
     def _truncate(self, session: Session, conv: Conversation, from_id: int) -> int:
         """Delete question ``from_id`` of ``conv`` and every later message; return how many."""
@@ -661,6 +736,103 @@ class ChatService:
                 .where(Conversation.id == conversation_id)
                 .values(untrusted=True)
             )
+
+    def _tool_runner(
+        self,
+        ctx: ToolContext,
+        mode: Mode,
+        confirm: Confirmer | None,
+        cancel: CancelToken,
+        project: Any,
+        meta: dict[str, Any],
+        ran: dict[str, list[dict[str, Any]]],
+    ) -> Callable[[ToolCall], Any]:
+        """Eve's tool pipeline for a card that runs the tool loop itself (Claude Code, B2).
+
+        The client events of each call wait in ``ran`` until the card reports the call done.
+        """
+
+        async def run(call: ToolCall) -> tuple[str, str]:
+            events, text, status = await self._run_tool(
+                call, ctx, mode, confirm, cancel, project, meta, announce=False
+            )
+            ran[call.id] = events
+            return text, status
+
+        return run
+
+    async def _run_tool(
+        self,
+        call: ToolCall,
+        ctx: ToolContext,
+        mode: Mode,
+        confirm: Confirmer | None,
+        cancel: CancelToken,
+        project: Any,
+        meta: dict[str, Any],
+        *,
+        announce: bool = True,
+    ) -> tuple[list[dict[str, Any]], str, str]:
+        """Run one tool call for the chat: (events for the client, text for the model, status).
+
+        Shared by the chat's own tool loop and by cards that run the loop themselves (Claude
+        Code, v0.0.3 B2), so both go through the same Hub, confirmations and receipts.
+        """
+        events: list[dict[str, Any]] = []
+        if project is not None and call.name == MEMORY_TOOL:
+            text = "Not saved."
+            status = "ok"
+            async for mem_event in self._remember(call, ctx, project.project_id, confirm):
+                if mem_event["type"] == "memory_saved":
+                    meta.setdefault("memories", []).append(
+                        {k: mem_event[k] for k in ("status", "id", "text")}
+                    )
+                if mem_event["type"] == "_tool_text":
+                    text = mem_event["text"]
+                else:
+                    if mem_event["type"] == "tool_result":
+                        status = mem_event["status"]
+                    events.append(mem_event)
+            return events, text, status
+        if self.hub is None:
+            return events, f"Tool {call.name!r} does not exist.", "denied"
+        if announce:
+            events.append(await self._call_event(call))
+        receipt = None
+        if cancel.cancelled:
+            outcome_text, status = "Cancelled by the owner.", "cancelled"
+        else:
+            outcome = await self.hub.call(call, ctx, mode, confirm)
+            outcome_text, status, receipt = outcome.text, outcome.status, outcome.receipt
+        events.append(
+            {
+                "type": "tool_result",
+                "id": call.id,
+                "name": call.name,
+                "status": status,
+                "preview": outcome_text[:300],
+            }
+        )
+        # Names and outcomes only, so the chat can still show "used 2 tools" after a reload;
+        # arguments and results stay out of the database.
+        meta.setdefault("tools", []).append({"name": call.name, "status": status})
+        if receipt is not None:
+            # "Đã tạo … · Hoàn tác" under the answer (v0.0.3 B3); kept for a reload.
+            done = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
+            meta.setdefault("receipts", []).append(done)
+            events.append({"type": "receipt", "id": call.id, **done})
+        return events, outcome_text, status
+
+    async def _call_event(self, call: ToolCall) -> dict[str, Any]:
+        """The "tool_call" event the chat shows while a tool runs."""
+        tool = await asyncio.to_thread(self.hub.find, call.name) if self.hub else None
+        return {
+            "type": "tool_call",
+            "id": call.id,
+            "name": call.name,
+            "level": tool.level.value if tool else None,
+            "source": tool.source if tool else None,
+        }
 
     async def _remember(
         self, call: ToolCall, ctx: ToolContext, project_id: str, confirm: Confirmer | None
@@ -807,8 +979,13 @@ class ChatService:
         replace_from: int | None = None,
         effort: str | None = None,
         note: str | None = None,
+        attachments: list[str] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
+
+        ``attachments`` are ids of files staged with ``/api/chat/attachments`` (v0.0.3
+        Wiki): their text goes into the prompt fenced as data, and a message that asks to keep
+        them ("lưu vào nguồn", ...) saves them under ``sources/`` first.
 
         ``note`` is the vault path of a Second Brain note the owner attached to this question
         ("Hỏi Eve về ghi chú này", M9 PR5, N7): its text goes into the prompt as fenced data
@@ -827,6 +1004,7 @@ class ChatService:
                 "message is too long", limit=self._settings.chat_max_message_chars
             )
         attached = await asyncio.to_thread(self._attached_note, note) if note else None
+        files = await asyncio.to_thread(self._files, attachments or [])
         cancel = cancel or CancelToken()
         conv, user_message_id, history = await asyncio.to_thread(
             self._begin_turn,
@@ -837,7 +1015,11 @@ class ChatService:
             model,
             project_id,
             replace_from,
+            [f.public() for f in files],
         )
+        if files:
+            # A file is third-party text: the chat is guarded like after a web page (SR-01).
+            await asyncio.to_thread(self._mark_untrusted, conv.id)
         if (actor or "").startswith("channel:"):
             # Text from a messaging channel may be forwarded third-party content: mark the
             # chat at once, so it stays guarded if the owner continues it on the web (SR-01).
@@ -868,6 +1050,40 @@ class ChatService:
         }
         parts: list[str] = []
         meta: dict[str, Any] = {}
+        ingest_note = ""
+        if (
+            files
+            and self.brain is not None
+            and self.attachments is not None
+            and wants_ingest(content)
+        ):
+            # "Lưu vào nguồn" (WK1, keywords as in ma_nguon-mau): keep the files under
+            # sources/ first, in one commit; the model then distils them into wiki/.
+            try:
+                saved, sha = await asyncio.to_thread(
+                    self.attachments.save_sources,
+                    [f.id for f in files],
+                    self.brain,
+                    actor=actor or "eve",
+                )
+            except EveError as exc:
+                logger.warning("could not save sources: %s", exc.message)
+                saved, sha = [], None
+            if saved:
+                receipt_row = {
+                    "tool": "ingest",
+                    "label": "Đã lưu nguồn " + ", ".join(saved),
+                    "undo": {"kind": "commit", "sha": sha} if sha else None,
+                }
+                meta.setdefault("receipts", []).append(receipt_row)
+                yield {"type": "receipt", "id": "ingest", **receipt_row}
+                ingest_note = (
+                    "\n\n## Nguồn vừa lưu\nCác tệp đính kèm đã được lưu thành nguồn: "
+                    + ", ".join(saved)
+                    + ". Nếu có công cụ, nạp kỹ năng ingest-source (eve_use_skill "
+                    "name=ingest-source) và làm theo để rút ý vào wiki/; nếu không, tóm tắt "
+                    "ý chính và báo đã lưu."
+                )
         if conv.provider and steps and steps[0].provider != conv.provider:
             # The chat's own card is not connected or is resting: say who answers (D1).
             live = await asyncio.to_thread(self.registry.connected)
@@ -904,17 +1120,38 @@ class ChatService:
                 )
             used: list[dict[str, Any]] = []
             if self.context_hook is not None:
-                if project is not None and not project.include_brain_memory:
-                    added = await asyncio.to_thread(
-                        self.context_hook, content, include_memory=False
+                # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself
+                # (eve_use_skill); one without gets the fitting skills in the prompt.
+                planned = tool_mode or (
+                    Mode(project.tool_mode)
+                    if project is not None and project.tool_mode
+                    else Mode(self._settings.tools_default_mode)
+                )
+                can_load = (
+                    self._settings.chat_tools_enabled
+                    and planned is not Mode.OFF
+                    and active.supports_tools
+                    and self.hub is not None
+                )
+                recent = tuple(m.content for _, m in reversed(history[:-1]) if m.role is Role.USER)[
+                    :2
+                ]
+                added = await asyncio.to_thread(
+                    functools.partial(
+                        self.context_hook,
+                        content,
+                        include_memory=project is None or project.include_brain_memory,
+                        can_load=can_load,
+                        recent=recent,
+                        conversation_id=conv.id,
                     )
-                else:
-                    added = await asyncio.to_thread(self.context_hook, content)
+                )
                 if isinstance(added, ContextUsed):
                     system += added.text
                     used = added.items
                 else:
                     system += added
+            system += ingest_note
             if attached is not None:
                 system += _note_block(attached)
                 used = [
@@ -992,6 +1229,12 @@ class ChatService:
                     # Tools only for a card that can call them (the card may change below).
                     tools = all_tools if active.supports_tools else ()
                     memory_tool = memory_allowed and active.supports_tools
+                    ran: dict[str, list[dict[str, Any]]] = {}
+                    runner = None
+                    if active.runs_tools and tools:
+                        runner = self._tool_runner(
+                            ctx, mode, confirm, cancel, project if memory_tool else None, meta, ran
+                        )
                     request = ProviderRequest(
                         messages=convo,
                         system=system,
@@ -999,6 +1242,8 @@ class ChatService:
                         tools=tools if round_no < max_rounds else (),
                         max_tokens=self._settings.chat_max_output_tokens,
                         effort=current.effort,
+                        tool_runner=runner,
+                        max_tool_rounds=max_rounds,
                     )
                     try:
                         async for event in active.run(request, cancel):
@@ -1006,6 +1251,17 @@ class ChatService:
                                 parts.append(event.text)
                                 round_text.append(event.text)
                                 yield {"type": "delta", "text": event.text}
+                            elif isinstance(event, ToolDoneEvent):
+                                # The card ran this tool itself through the runner (B2).
+                                for ui_event in ran.pop(event.call.id, []):
+                                    yield ui_event
+                                if parts and not parts[-1].endswith("\n"):
+                                    parts.append("\n\n")
+                                    yield {"type": "delta", "text": "\n\n"}
+                            elif isinstance(event, ToolCallEvent) and runner is not None:
+                                # The card is about to run it through the runner (B2).
+                                if not (memory_tool and event.call.name == MEMORY_TOOL):
+                                    yield await self._call_event(event.call)
                             elif isinstance(event, ToolCallEvent):
                                 calls.append(event.call)
                             elif isinstance(event, ReasoningEvent):
@@ -1059,59 +1315,11 @@ class ChatService:
                     )
                 )
                 for call in calls:
-                    if memory_tool and project is not None and call.name == MEMORY_TOOL:
-                        async for mem_event in self._remember(
-                            call, ctx, project.project_id, confirm
-                        ):
-                            if mem_event["type"] == "memory_saved":
-                                meta.setdefault("memories", []).append(
-                                    {k: mem_event[k] for k in ("status", "id", "text")}
-                                )
-                            if mem_event["type"] == "_tool_text":
-                                convo.append(
-                                    Message(
-                                        Role.TOOL,
-                                        mem_event["text"],
-                                        tool_call_id=call.id,
-                                        name=call.name,
-                                    )
-                                )
-                            else:
-                                yield mem_event
-                        continue
-                    if self.hub is None:
-                        convo.append(
-                            Message(
-                                Role.TOOL,
-                                f"Tool {call.name!r} does not exist.",
-                                tool_call_id=call.id,
-                                name=call.name,
-                            )
-                        )
-                        continue
-                    tool = await asyncio.to_thread(self.hub.find, call.name)
-                    yield {
-                        "type": "tool_call",
-                        "id": call.id,
-                        "name": call.name,
-                        "level": tool.level.value if tool else None,
-                        "source": tool.source if tool else None,
-                    }
-                    if cancel.cancelled:
-                        outcome_text, status = "Cancelled by the owner.", "cancelled"
-                    else:
-                        outcome = await self.hub.call(call, ctx, mode, confirm)
-                        outcome_text, status = outcome.text, outcome.status
-                    yield {
-                        "type": "tool_result",
-                        "id": call.id,
-                        "name": call.name,
-                        "status": status,
-                        "preview": outcome_text[:300],
-                    }
-                    # Names and outcomes only, so the chat can still show "used 2 tools"
-                    # after a reload; arguments and results stay out of the database.
-                    meta.setdefault("tools", []).append({"name": call.name, "status": status})
+                    events, outcome_text, _ = await self._run_tool(
+                        call, ctx, mode, confirm, cancel, project if memory_tool else None, meta
+                    )
+                    for ui_event in events:
+                        yield ui_event
                     convo.append(
                         Message(Role.TOOL, outcome_text, tool_call_id=call.id, name=call.name)
                     )

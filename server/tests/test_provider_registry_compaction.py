@@ -45,7 +45,8 @@ def test_nothing_configured(state: AppState) -> None:
     ]
     assert not any(i.configured for i in infos.values())
     assert infos["ollama"].offline
-    assert not infos["claude_code"].supports_tools
+    assert infos["claude_code"].supports_tools  # Eve's tools through MCP (v0.0.3 B2)
+    assert not infos["chatgpt"].supports_tools
     with pytest.raises(ProviderUnavailableError):
         registry.get("anthropic")
     with pytest.raises(NotFoundError):

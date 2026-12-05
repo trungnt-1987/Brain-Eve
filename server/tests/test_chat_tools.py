@@ -194,8 +194,9 @@ def test_channel_turn_marks_the_chat_untrusted(state: AppState, owner_id: int) -
 
 
 def test_server_switch_turns_every_tool_off(state: AppState, owner_id: int) -> None:
-    """EVE_CHAT_TOOLS_ENABLED=false (the default since 26/11) beats any mode a chat asks for."""
-    assert Settings().chat_tools_enabled is False
+    """EVE_CHAT_TOOLS_ENABLED=false beats any mode a chat asks for (on by default, v0.0.3 B1)."""
+    assert Settings().chat_tools_enabled is True
+    assert Settings().tool_grant_max_minutes == 0
     state.settings = state.settings.model_copy(update={"chat_tools_enabled": False})
     state.chat._settings = state.settings
     calls: list[dict[str, Any]] = []

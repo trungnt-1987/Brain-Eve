@@ -68,7 +68,24 @@ class ToolContext:
     conversation_id: str | None = None
 
 
-ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, str]]
+@dataclass(frozen=True)
+class Receipt:
+    """What a tool that changed something hands back besides its text (v0.0.3 B3).
+
+    ``label`` is the owner-facing line under the answer ("Đã tạo ghi chú …") and ``undo`` says
+    how to take the change back: ``{"kind": "commit", "sha": ...}`` for a vault commit,
+    ``{"kind": "card", "id": ...}`` for a task card, ``{"kind": "reminder", "id": ...}``.
+    ``untrusted``: the text holds third-party content (a note under ``sources/``), so the chat
+    is marked as having seen untrusted content (SR-01), as for web pages.
+    """
+
+    text: str
+    label: str = ""
+    undo: dict[str, Any] | None = None
+    untrusted: bool = False
+
+
+ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, "str | Receipt"]]
 
 
 @dataclass(frozen=True)
@@ -140,3 +157,5 @@ class Outcome:
     level: Level | None = None
     ref: str | None = None
     duration_ms: int = 0
+    #: Set when the tool changed something the owner can take back (v0.0.3 B3).
+    receipt: Receipt | None = None

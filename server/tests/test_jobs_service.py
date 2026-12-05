@@ -21,6 +21,7 @@ from eve.jobs.service import (
     TooManyJobsError,
     UnknownProviderError,
 )
+from eve.providers.base import Role, ToolCall
 from eve.state import AppState
 from tests.fakes import FakeProvider
 
@@ -93,7 +94,7 @@ def test_reminder_lands_in_inbox_and_notifies(state: AppState) -> None:
     assert seen[0].id == item.id
 
 
-def test_prompt_uses_provider_without_tools(state: AppState) -> None:
+def test_prompt_offers_only_readonly_tools(state: AppState) -> None:
     provider = FakeProvider(chunks=("Tóm ", "tắt"))
     state.chat.registry.override("fake", lambda: provider)
     view = state.jobs.jobs.create(
@@ -103,8 +104,35 @@ def test_prompt_uses_provider_without_tools(state: AppState) -> None:
     [item] = state.jobs.inbox.items()
     assert (item.kind, item.body) == ("job", "Tóm tắt")
     [request] = provider.requests
-    assert request.tools == ()
+    # v0.0.3 B4: nobody watches, so only readonly tools (look up, never change)
+    names = {t.name for t in request.tools}
+    assert {"brain_search", "brain_read", "web_fetch"} <= names
+    assert not names & {"note_create", "note_delete", "task_create", "wiki_write"}
     assert request.messages[0].content == "Tóm tắt việc hôm nay"
+
+
+def test_prompt_uses_readonly_tool_and_reports_refused(state: AppState) -> None:
+    state.init_vault()
+    state.brain.write("notes/kho.md", "Kho còn 12 máy", {"title": "Kho"}, actor="t")
+    first = FakeProvider(chunks=("Đã tra.",), tool=ToolCall("t1", "brain_search", {"query": "kho"}))
+    state.chat.registry.override("fake", lambda: first)
+    view = state.jobs.jobs.create("Kho", cron(), JobAction.PROMPT, "Kho còn gì?", provider="fake")
+    asyncio.run(state.jobs.jobs.run_job(view.id))
+    second = first.requests[1]
+    assert second.messages[-1].role is Role.TOOL
+    assert "notes/kho.md" in second.messages[-1].content
+
+    writer = FakeProvider(
+        chunks=("Không ghi được.",), tool=ToolCall("t2", "note_create", {"title": "x"})
+    )
+    state.chat.registry.override("fake", lambda: writer)
+    other = state.jobs.jobs.create("Ghi", cron(), JobAction.PROMPT, "Ghi chú lại", provider="fake")
+    asyncio.run(state.jobs.jobs.run_job(other.id))
+    assert not state.brain.exists("notes/x.md")
+    warn = [i for i in state.jobs.inbox.items() if i.title == "Cần thêm quyền: Ghi"]
+    assert warn
+    assert "note_create" in warn[0].body
+    assert warn[0].level == "warning"
 
 
 def test_failed_prompt_records_error(state: AppState) -> None:
