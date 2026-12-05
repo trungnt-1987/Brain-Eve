@@ -241,6 +241,7 @@ describe('AppShell', () => {
       'Second Brain',
       'Dự án',
       'Nhiệm vụ',
+      'Việc định kỳ',
       'Tự học',
       'Cộng sự',
       'Kỹ năng',

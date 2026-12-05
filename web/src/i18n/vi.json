@@ -541,7 +541,8 @@
     "update": "Cập nhật",
     "short": {
       "chat": "Làm việc"
-    }
+    },
+    "recurring": "Việc định kỳ"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -782,7 +783,8 @@
     "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger, WhatsApp",
     "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
-    "notifications": "Cập nhật và tin từ Eve"
+    "notifications": "Cập nhật và tin từ Eve",
+    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",

@@ -541,7 +541,8 @@
     "update": "Updates",
     "short": {
       "chat": "Work"
-    }
+    },
+    "recurring": "Recurring work"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -782,7 +783,8 @@
     "channels": "Talk with Eve on Telegram, Zalo, Messenger, WhatsApp",
     "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
-    "notifications": "Updates and messages from Eve"
+    "notifications": "Updates and messages from Eve",
+    "recurring": "Loops that run on a rhythm, incidents of background work and the log"
   },
   "account": {
     "later": "Password change and device management come in a later step.",
