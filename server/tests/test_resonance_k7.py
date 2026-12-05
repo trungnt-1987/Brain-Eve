@@ -418,6 +418,19 @@ def test_missing_reviewer_blocks(brain: AppState) -> None:
     assert brain.goals.get(gid).block_reason == "reviewer_missing"
 
 
+def test_deleted_assistant_stops_its_goals(brain: AppState) -> None:
+    maker = make_agent(brain, "Sẽ xoá")
+    reviewer = make_agent(brain, "Người duyệt")
+    brain.goals.set_reviewer(maker, reviewer, actor="trung")
+    gid = brain.goals.create(maker, title="X", criteria=["ok"], actor="t").id
+    brain.agents.delete(maker, actor="trung")
+    assert brain.goals.forget_agent(maker) == 1
+    view = brain.goals.get(gid)
+    assert view.status == "blocked"
+    assert view.block_reason == "agent_deleted"
+    assert brain.goals.reviewer_of(maker) == ""
+
+
 # -- method lane (A3) ------------------------------------------------------------------------
 
 

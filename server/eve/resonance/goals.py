@@ -597,6 +597,28 @@ class GoalService:
         )
         return reviewer
 
+    def forget_agent(self, agent: str) -> int:
+        """An assistant was deleted. Its unfinished goals stop (blocked, "agent_deleted") so a
+        NEW assistant later made with the same slug never picks them up by itself (ma_nguon-mau
+        keys goals to a durable assistant key); the owner may still press "Làm tiếp". Review
+        pairs naming it go. Returns how many goals stopped."""
+        with self._db.session() as session:
+            for pair in session.scalars(
+                select(ReviewPair).where(
+                    (ReviewPair.maker == agent) | (ReviewPair.reviewer == agent)
+                )
+            ).all():
+                session.delete(pair)
+            rows = session.scalars(
+                select(Goal).where(
+                    Goal.agent == agent, Goal.status.in_(("open", "waiting", "paused"))
+                )
+            ).all()
+            for row in rows:
+                row.status, row.next_wake_at, row.block_reason = "blocked", None, "agent_deleted"
+                self._event(session, row, "blocked", "trợ lý đã bị xoá")
+            return len(rows)
+
     # ------------------------------------------------------------------ owner actions
     def _check_target(self, path: str) -> str:
         if not path:
