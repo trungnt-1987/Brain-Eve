@@ -20,6 +20,7 @@ Order of checks for one call, all in code:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import time
@@ -43,6 +44,7 @@ from eve.mcp.types import (
     Level,
     Mode,
     Outcome,
+    Receipt,
     Tool,
     ToolContext,
     ToolError,
@@ -223,6 +225,8 @@ class McpHub:
         if (ctx.actor or "").startswith("channel:"):
             self._taint(ctx)
             return True
+        if ctx.untrusted:
+            return True
         if not ctx.conversation_id:
             return False
         if ctx.conversation_id in self._tainted:
@@ -282,7 +286,9 @@ class McpHub:
         start = time.monotonic()
         tool = await asyncio.to_thread(self.find, call.name)
 
-        def finish(status: str, text: str, ref: str | None = None) -> Outcome:
+        def finish(
+            status: str, text: str, ref: str | None = None, receipt: Receipt | None = None
+        ) -> Outcome:
             outcome = Outcome(
                 tool=call.name,
                 status=status,
@@ -290,6 +296,7 @@ class McpHub:
                 level=tool.level if tool else None,
                 ref=ref,
                 duration_ms=int((time.monotonic() - start) * 1000),
+                receipt=receipt,
             )
             self._audit_call(ctx, tool, call.name, outcome)
             logger.info(
@@ -309,24 +316,29 @@ class McpHub:
         reason = self.guard.check_arguments(call.arguments, tool.path_args)
         if reason:
             return finish("denied", f"Blocked by the secret guard: {reason}.")
-        guarded_egress = tool.egress and await asyncio.to_thread(self.tainted, ctx)
+        tainted = await asyncio.to_thread(self.tainted, ctx)
+        guarded_egress = tool.egress and tainted
         # A guarded egress call is asked every time and never granted for minutes: the
-        # owner approves one address, not the tool (SR-01 re-test, bypass 2).
-        ask_each = guarded_egress or tool.confirm_each
+        # owner approves one address, not the tool (SR-01 re-test, bypass 2). The same for a
+        # tool whose result acts later (a skill, a reminder) once the chat is tainted.
+        guarded = guarded_egress or (tool.guard_tainted and tainted)
+        ask_each = guarded or tool.confirm_each
         if ask_each or (tool.level is Level.FULL and not self._granted(ctx, tool.name)):
-            decision = await self._ask(tool, call, confirm, untrusted=guarded_egress)
+            decision = await self._ask(tool, call, confirm, untrusted=guarded)
             if not decision.approved:
-                if guarded_egress and confirm is None:
+                if guarded and confirm is None:
                     return finish(
                         "denied",
-                        f"Tool {call.name!r} can send data out and this chat holds untrusted "
-                        "content, so it needs the owner's confirmation in the Eve web app.",
+                        f"Tool {call.name!r} needs the owner's confirmation in the Eve web app "
+                        "because this chat holds untrusted content.",
                     )
                 return finish("denied", "The owner did not approve this action.")
             if not ask_each:
                 self.grant(ctx, tool.name, decision.minutes)
+        # Write tools mark what they save from a tainted chat (security review 2A, H2).
+        run_ctx = dataclasses.replace(ctx, untrusted=True) if tainted and not ctx.untrusted else ctx
         try:
-            raw = await asyncio.wait_for(tool.handler(call.arguments, ctx), self.timeout)
+            raw = await asyncio.wait_for(tool.handler(call.arguments, run_ctx), self.timeout)
         except TimeoutError:
             return finish("timeout", f"Tool {call.name!r} took longer than {self.timeout:.0f} s.")
         except ToolError as exc:
@@ -338,11 +350,17 @@ class McpHub:
             # Error text from a third party reaches the model too (bypass 1).
             if tool.untrusted_output:
                 await asyncio.to_thread(self._taint, ctx)
-        text = self.guard.scrub(raw if isinstance(raw, str) else str(raw))
+        receipt = raw if isinstance(raw, Receipt) else None
+        if receipt is not None and receipt.untrusted:
+            await asyncio.to_thread(self._taint, ctx)
+        body = receipt.text if receipt is not None else raw
+        text = self.guard.scrub(body if isinstance(body, str) else str(body))
         text, ref = await asyncio.to_thread(
             self.results.shrink, text, tool=tool.name, conversation_id=ctx.conversation_id
         )
-        return finish("ok", text, ref)
+        if receipt is not None and not (receipt.label or receipt.undo):
+            receipt = None
+        return finish("ok", text, ref, receipt)
 
     async def _ask(
         self, tool: Tool, call: ToolCall, confirm: Confirmer | None, *, untrusted: bool = False
@@ -353,8 +371,8 @@ class McpHub:
         if untrusted:
             description = (
                 "This chat has read web or external content that may contain hidden "
-                "instructions. Check that the address below is one you expect before allowing. "
-                + description
+                "instructions. Check that the arguments below are what you expect before "
+                "allowing. " + description
             )[:700]
         request = ConfirmRequest(
             id=uuid.uuid4().hex,

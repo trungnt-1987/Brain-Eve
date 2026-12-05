@@ -10,7 +10,8 @@ cảnh, và có thể dùng công cụ trong giới hạn quyền đã chọn.
 | Danh sách bên trái | **Cuộc trò chuyện mới** (`Alt` + `N`), ô **Tìm trong lịch sử**, các nhóm Đã ghim, Chưa đọc, Hôm nay, Hôm qua, 7 ngày qua, 30 ngày qua, Cũ hơn |
 | Khung giữa | Các tin nhắn; ô **Nhắn cho Eve**; chọn **Model** và mức suy nghĩ (Effort); nút **Gửi** hoặc **Dừng** |
 | Khung phải **Thông tin cuộc trò chuyện** | **Ký ức đang dùng** (ghi chú Eve đã đọc cho câu trả lời gần nhất), **Kỹ năng đang dùng**, **Công cụ** và **Quyền công cụ** |
-| Nút "+" cạnh ô nhắn | **Chọn ghi chú trong bộ não** (gắn một ghi chú vào câu hỏi đầu), **Kết nối**; các dòng mờ "Sắp có" là tính năng của bản sau |
+| Nút "+" cạnh ô nhắn | **Đính kèm file** (`Ctrl` + `U`), **Chọn ghi chú trong bộ não** (gắn một ghi chú vào câu hỏi đầu), **Kết nối**; các dòng mờ "Sắp có" là tính năng của bản sau |
+| Dòng dưới câu trả lời | Mỗi thay đổi Eve vừa làm bằng công cụ (vd "Đã tạo ghi chú «…»") kèm nút **Hoàn tác** |
 
 Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 
@@ -25,6 +26,11 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | Biến tin nhắn thành việc | **Tạo việc**; thẻ mới nằm ở Nhiệm vụ, bấm **Mở thẻ** để xem |
 | Ghim, đổi tên, chuyển vào dự án, xuất, lưu trữ hoặc xoá | Menu "..." của cuộc trò chuyện trong danh sách bên trái |
 | Tìm lại cuộc cũ | Ô **Tìm trong lịch sử** (tìm cả nội dung) |
+| Gửi kèm tệp | "+" > **Đính kèm file** hoặc `Ctrl` + `U`; nhận PDF, Word (.docx), Excel (.xlsx), TXT, MD, CSV, tối đa 5 tệp một câu hỏi. Chờ tệp hiện **Đã đọc** rồi gửi. Ảnh sẽ có ở bản sau |
+| Lưu tệp vào bộ não | Gửi kèm tệp và viết rõ "lưu vào nguồn" (hoặc "ghi vào bộ não", "ingest"). Eve chép nội dung vào thư mục `sources/` của Second Brain rồi viết trang tóm tắt trong `wiki/`. Dòng "Đã lưu nguồn …" có **Hoàn tác** |
+| Hỏi lại kiến thức đã lưu | Hỏi bình thường; Eve tự tìm trong `wiki/` và `sources/` (công cụ `eve_wiki`) |
+| Bỏ một thay đổi Eve vừa làm | **Hoàn tác** ở dòng "Đã tạo …" dưới câu trả lời. Nếu ghi chú đã bị sửa sau đó, Eve báo không hoàn tác được: mở lịch sử ghi chú để khôi phục |
+| Dùng kỹ năng | Hỏi bình thường; Eve tự chọn kỹ năng hợp (tên kỹ năng hiện ở **Kỹ năng đang dùng**). Quản lý kỹ năng ở [09-ky-nang.md](09-ky-nang.md) |
 
 ## Quyền công cụ
 
@@ -32,8 +38,8 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 |---|---|
 | **Tắt công cụ** | Chỉ trả lời, không chạy công cụ nào |
 | **Chỉ đọc** | Chỉ công cụ đọc dữ liệu (đọc trang web, đọc tin Zalo...) |
-| **An toàn (mặc định)** | Công cụ đọc và công cụ an toàn; công cụ rủi ro cao sẽ hỏi trước |
-| **Toàn quyền (hỏi từng lần)** | Mọi công cụ; mỗi công cụ Toàn quyền hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Cho phép N phút**, **Từ chối** |
+| **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
+| **Toàn quyền (hỏi từng lần)** | Mọi công cụ, kể cả sửa và xoá ghi chú; mỗi công cụ Toàn quyền hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** (máy chủ có thể bật thêm **Cho phép N phút**) |
 
 Đọc kỹ tên công cụ và nội dung trong hộp hỏi trước khi cho phép, nhất là công cụ gửi dữ liệu ra
 ngoài (gửi tin Zalo, gọi web). Mức trên máy chủ (`EVE_CHAT_TOOLS_ENABLED`, `EVE_TOOLS_DEFAULT_MODE`)
@@ -41,6 +47,8 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 ## Lưu ý
 
+- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh. Sau khi đọc chúng, mọi công cụ Toàn quyền và công cụ gửi dữ liệu ra ngoài đều hỏi lại.
+- Tệp đính kèm được giữ trên máy chủ 3 ngày rồi tự xoá (sửa câu hỏi trong 3 ngày vẫn giữ tệp).
 - Eve không tải hình ảnh từ địa chỉ bên ngoài trong câu trả lời, để không lộ địa chỉ IP của người dùng.
 - Cuộc trò chuyện dài được tự tóm tắt phần cũ ("Đang tóm tắt phần trò chuyện cũ…") để vừa với Model.
 - Báo "Model này chưa được kết nối" thì vào Cài đặt > Models AI.

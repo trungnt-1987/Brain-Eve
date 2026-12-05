@@ -211,7 +211,7 @@ def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, S
     ctx = ToolContext(actor="trung")
 
     def run(name: str, args: dict[str, Any]) -> str:
-        return asyncio.run(tools[name].handler(args, ctx))
+        return str(asyncio.run(tools[name].handler(args, ctx)))
 
     assert json.loads(run("zalo_accounts", {}))[0]["nickname"] == "Shop"
     threads = run("zalo_threads", {"query": "lan"})

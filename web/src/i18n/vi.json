@@ -281,7 +281,7 @@
       "menu": "Thêm vào tin nhắn",
       "close": "Đóng",
       "items": {
-        "attach": "Đính kèm file hoặc ảnh",
+        "attach": "Đính kèm file",
         "folder": "Ghim thư mục làm việc",
         "github": "Repository GitHub",
         "undo": "Hoàn tác thay đổi của Eve",
@@ -293,7 +293,6 @@
         "plan": "Kế hoạch việc dài"
       },
       "soon": {
-        "attach": "Gửi kèm tệp, ảnh cho Eve đọc",
         "folder": "Cho Eve làm việc trong một thư mục",
         "github": "Đọc mã từ một repository",
         "undo": "Quay lại thay đổi Eve đã làm",
@@ -320,6 +319,27 @@
       "plain": "Lý do: {{detail}}",
       "status": "Lý do (HTTP {{status}}): {{detail}}",
       "statusOnly": "Lý do: Model trả về HTTP {{status}}"
+    },
+    "files": {
+      "list": "Tệp gửi kèm câu hỏi",
+      "sent": "Tệp đã gửi kèm",
+      "reading": "Đang đọc…",
+      "ready": "Đã đọc",
+      "cut": "Đã đọc (tệp dài, chỉ lấy phần đầu)",
+      "remove": "Bỏ tệp {{name}}",
+      "wait": "Chờ đọc xong tệp rồi gửi.",
+      "tooMany": "Mỗi câu hỏi gửi kèm tối đa {{count}} tệp.",
+      "tooLarge": "Tệp quá lớn.",
+      "badType": "Chỉ đọc được PDF, Word, Excel, TXT, MD, CSV.",
+      "unreadable": "Không đọc được tệp này."
+    },
+    "receipts": {
+      "title": "Thay đổi Eve đã làm",
+      "undo": "Hoàn tác",
+      "undoing": "Đang hoàn tác…",
+      "undone": "Đã hoàn tác",
+      "undoConflict": "Không hoàn tác được: nội dung đã đổi sau đó. Mở lịch sử của ghi chú để khôi phục.",
+      "undoFailed": "Không hoàn tác được. Thử lại sau."
     }
   },
   "tools": {
@@ -450,6 +470,7 @@
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
+    "skills": "Kỹ năng",
     "settings": "Cài đặt",
     "notifications": "Thông báo",
     "projects": "Dự án",
@@ -698,6 +719,7 @@
     "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
+    "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
     "channels": "Trò chuyện với Eve qua Telegram, Zalo, Messenger, WhatsApp",

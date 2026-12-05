@@ -185,7 +185,7 @@ def test_compaction_summarizes_old_turns(state: AppState, owner_id: int) -> None
 
 
 def test_context_hook(state: AppState, owner_id: int, fake: FakeProvider) -> None:
-    state.chat.context_hook = lambda q: f"\n<memory>{q[:5]}</memory>"
+    state.chat.context_hook = lambda q, **_: f"\n<memory>{q[:5]}</memory>"
     reply(state, owner_id, "Nhớ giúp em", provider="fake")
     assert "<memory>Nhớ g</memory>" in str(fake.requests[0].system)
 

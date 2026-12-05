@@ -89,7 +89,7 @@ def files(tmp_path: Path) -> FileTools:
 
 def call(tools: FileTools, name: str, **args: object) -> str:
     tool = next(t for t in tools.tools() if t.name == name)
-    return asyncio.run(tool.handler(dict(args), ToolContext()))
+    return str(asyncio.run(tool.handler(dict(args), ToolContext())))
 
 
 def test_file_tools(files: FileTools) -> None:

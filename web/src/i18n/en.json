@@ -281,7 +281,7 @@
       "menu": "Add to the message",
       "close": "Close",
       "items": {
-        "attach": "Attach a file or image",
+        "attach": "Attach file",
         "folder": "Pin a working folder",
         "github": "GitHub repository",
         "undo": "Undo Eve’s changes",
@@ -293,7 +293,6 @@
         "plan": "Plan for long work"
       },
       "soon": {
-        "attach": "Send a file or image for Eve to read",
         "folder": "Let Eve work inside a folder",
         "github": "Read code from a repository",
         "undo": "Roll back what Eve changed",
@@ -320,6 +319,27 @@
       "plain": "Reason: {{detail}}",
       "status": "Reason (HTTP {{status}}): {{detail}}",
       "statusOnly": "Reason: the model returned HTTP {{status}}"
+    },
+    "files": {
+      "list": "Files sent with the question",
+      "sent": "Attached files",
+      "reading": "Reading…",
+      "ready": "Read",
+      "cut": "Read (long file, only the start)",
+      "remove": "Remove {{name}}",
+      "wait": "Wait until the files are read, then send.",
+      "tooMany": "Each question takes at most {{count}} files.",
+      "tooLarge": "The file is too large.",
+      "badType": "Only PDF, Word, Excel, TXT, MD and CSV can be read.",
+      "unreadable": "This file cannot be read."
+    },
+    "receipts": {
+      "title": "Changes Eve made",
+      "undo": "Undo",
+      "undoing": "Undoing…",
+      "undone": "Undone",
+      "undoConflict": "Cannot undo: it changed afterwards. Open the note's history to restore it.",
+      "undoFailed": "Cannot undo. Try again later."
     }
   },
   "tools": {
@@ -450,6 +470,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
+    "skills": "Skills",
     "settings": "Settings",
     "notifications": "Notifications",
     "projects": "Projects",
@@ -698,6 +719,7 @@
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
+    "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
     "channels": "Talk with Eve on Telegram, Zalo, Messenger, WhatsApp",

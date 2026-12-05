@@ -19,7 +19,10 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
 import {
+  ApiError,
+  type ChatAttachment,
   type ChatMessage,
+  type ChatReceipt,
   type ContextNote,
   type Conversation,
   currentCsrfToken,
@@ -32,7 +35,9 @@ import {
   listMessages,
   searchMessages,
   type SearchHit,
+  undoReceipt,
   updateConversation,
+  uploadAttachment,
 } from '../api';
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
@@ -60,8 +65,21 @@ interface Pending {
   context: ContextNote[];
   /** Another card answers than the chat's first one, and why (EVE-100). */
   reroute: Reroute[];
+  /** Changes tools made so far; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
+  receipts: ChatReceipt[];
   startedAt: string;
 }
+
+/** A file picked for the next question: uploading (att null, no error), ready, or refused. */
+interface StagedFile {
+  key: string;
+  name: string;
+  att: ChatAttachment | null;
+  error: string | null;
+}
+
+/** As many files as one question takes on the server (MAX_FILES_PER_MESSAGE). */
+const MAX_FILES = 5;
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 type Panel = 'list' | 'side' | null;
@@ -81,7 +99,15 @@ function savedScope(): ChatScope {
 const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
 
 function newPending(): Pending {
-  return { text: '', compacting: false, tools: [], context: [], reroute: [], startedAt: new Date().toISOString() };
+  return {
+    text: '',
+    compacting: false,
+    tools: [],
+    context: [],
+    reroute: [],
+    receipts: [],
+    startedAt: new Date().toISOString(),
+  };
 }
 
 export function ChatPage() {
@@ -131,6 +157,8 @@ export function ChatPage() {
     const path = new URLSearchParams(location.search).get('note');
     return path && path.toLowerCase().endsWith('.md') && path.length <= 400 ? { kind: 'note', path, title: path } : null;
   });
+  /** Files for the next question ("+" > Đính kèm file, v0.0.3). */
+  const [files, setFiles] = useState<StagedFile[]>([]);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -311,6 +339,9 @@ export function ChatPage() {
           setPending((p) => (p ? { ...p, reroute: [...p.reroute, line] } : p));
           break;
         }
+        case 'receipt':
+          setPending((p) => (p ? { ...p, receipts: [...p.receipts, { tool: event.tool, label: event.label }] } : p));
+          break;
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
           break;
@@ -501,6 +532,17 @@ export function ChatPage() {
   function sendText(raw: string, replaceFrom?: number, pin?: { provider: string; model: string }): boolean {
     const text = raw.trim();
     if (!text || pending) return false;
+    // A question with files waits until every file is read (or removed).
+    const withFiles = replaceFrom === undefined ? files : [];
+    if (withFiles.some((f) => !f.att && !f.error)) {
+      setError(t('chat.files.wait'));
+      return false;
+    }
+    // An edited question keeps the files it had (the server still holds them for 3 days).
+    const ready =
+      replaceFrom === undefined
+        ? withFiles.flatMap((f) => (f.att ? [f.att] : []))
+        : (messages.find((m) => m.id === replaceFrom)?.meta?.attachments ?? []);
     const picked = pin ? pin.provider : provider;
     const pickedModel = pin ? pin.model : model;
     const current = providers.find((e) => e.id === (picked || defaultProvider));
@@ -527,6 +569,7 @@ export function ChatPage() {
       // A level picked for this chat; without one the card runs its own (round 14 C3).
       effort: current?.effort && effort ? effort : undefined,
       note: !activeId && attached ? attached.path : undefined,
+      attachments: ready.length ? ready.map((f) => f.id) : undefined,
     });
     if (!ok) {
       setError(t('chat.error.offline'));
@@ -534,6 +577,7 @@ export function ChatPage() {
     }
     setError(null);
     if (!activeId) setAttached(null);
+    if (replaceFrom === undefined) setFiles([]);
     if (pin) {
       // The chat box shows the card the question went to.
       setProvider(pin.provider);
@@ -553,10 +597,50 @@ export function ChatPage() {
         tokens_estimated: false,
         status: 'complete',
         created_at: sentAt.toISOString(),
+        meta: ready.length ? { attachments: ready } : null,
       },
     ]);
     setPending(newPending());
     return true;
+  }
+
+  /** Upload picked files at once, so the question can go as soon as they are read. */
+  function attachFiles(picked: File[]) {
+    const room = MAX_FILES - files.length;
+    if (room <= 0) {
+      setError(t('chat.files.tooMany', { count: MAX_FILES }));
+      return;
+    }
+    if (picked.length > room) setError(t('chat.files.tooMany', { count: MAX_FILES }));
+    for (const file of picked.slice(0, room)) {
+      const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setFiles((rows) => [...rows, { key, name: file.name, att: null, error: null }]);
+      uploadAttachment(file)
+        .then((att) => setFiles((rows) => rows.map((f) => (f.key === key ? { ...f, att } : f))))
+        .catch((err: unknown) => {
+          const reason = err instanceof ApiError ? String(err.details.reason ?? '') : '';
+          const why =
+            reason === 'too_large'
+              ? t('chat.files.tooLarge')
+              : reason === 'unsupported_type'
+                ? t('chat.files.badType')
+                : t('chat.files.unreadable');
+          setFiles((rows) => rows.map((f) => (f.key === key ? { ...f, error: why } : f)));
+        });
+    }
+    composer.current?.focus();
+  }
+
+  /** "Hoàn tác" under an answer: the server takes the change back, the line says so. */
+  async function undo(message: ChatMessage, index: number): Promise<void> {
+    if (!activeId) return;
+    try {
+      await undoReceipt(activeId, message.id, index);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 409 ? t('chat.receipts.undoConflict') : t('chat.receipts.undoFailed'));
+    }
+    reload(activeId);
   }
 
   function send(event?: FormEvent) {
@@ -1021,6 +1105,7 @@ export function ChatPage() {
               onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
               onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
               onCreateTask={createTask}
+              onUndo={m.role === 'assistant' ? undo : undefined}
               labels={labels}
             />
           ))}
@@ -1039,7 +1124,12 @@ export function ChatPage() {
                 created_at: pending.startedAt,
                 meta: { reroute: pending.reroute },
               }}
-              live={{ tools: pending.tools, compacting: pending.compacting, context: pending.context }}
+              live={{
+                tools: pending.tools,
+                compacting: pending.compacting,
+                context: pending.context,
+                receipts: pending.receipts,
+              }}
               locale={locale}
               busy
               labels={labels}
@@ -1115,6 +1205,28 @@ export function ChatPage() {
               </button>
             </p>
           )}
+          {files.length > 0 && (
+            <ul className="cx-files" aria-label={t('chat.files.list')}>
+              {files.map((f) => (
+                <li key={f.key} className={f.error ? 'cx-file bad' : 'cx-file'}>
+                  <FileText aria-hidden="true" />
+                  <span className="cx-file-name">{f.name}</span>
+                  <small role={f.error ? 'alert' : undefined}>
+                    {f.error ?? (f.att ? (f.att.truncated ? t('chat.files.cut') : t('chat.files.ready')) : t('chat.files.reading'))}
+                  </small>
+                  <button
+                    type="button"
+                    className="cx-icon"
+                    onClick={() => setFiles((rows) => rows.filter((r) => r.key !== f.key))}
+                    aria-label={t('chat.files.remove', { name: f.name })}
+                    title={t('chat.files.remove', { name: f.name })}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {/* As in ma_nguon-mau (owner, M12 03/12): "+", the text and Send on one row inside the
               rounded box; Model, Effort and the context ring on a row under it, on the right. */}
           <div className="cx-composer-box">
@@ -1125,6 +1237,7 @@ export function ChatPage() {
                 setAttached({ kind: 'note', path: note.path, title: note.title });
                 composer.current?.focus();
               }}
+              onAttachFiles={attachFiles}
             />
             <label className="visually-hidden" htmlFor="chat-input">
               {t('chat.input')}

@@ -244,11 +244,11 @@ class Settings(BaseSettings):
 
     # MCP Hub, plugins and tools (EVE-025..030)
     chat_tools_enabled: bool = Field(
-        default=False,
+        default=True,
         description=(
-            "Let the model call tools during a chat (MCP, plugins, web, files, project memory). "
-            "Off by default since 26/11/2026 (owner's call): answers use the Second Brain "
-            "context only. The Tools screen still manages tools for later."
+            "Let the model call tools during a chat (MCP, plugins, web, files, Second Brain). "
+            "On by default again since v0.0.3 (B1, owner's call 05/12/2026); false switches "
+            "every chat, Cộng sự and background job to no tools."
         ),
     )
     tools_default_mode: str = Field(
@@ -258,7 +258,8 @@ class Settings(BaseSettings):
     )
     tool_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
     tool_confirm_timeout_seconds: float = Field(default=120.0, ge=10, le=900)
-    tool_grant_max_minutes: int = Field(default=15, ge=0, le=60)
+    #: 0 since v0.0.3 (B1): every ``full`` call asks, no "allow for N minutes" offer.
+    tool_grant_max_minutes: int = Field(default=0, ge=0, le=60)
     tool_max_rounds: int = Field(default=8, ge=1, le=32)
     tool_result_max_chars: int = Field(default=8000, ge=1000, le=200_000)
     tool_result_ttl_hours: int = Field(default=24, ge=1, le=24 * 7)

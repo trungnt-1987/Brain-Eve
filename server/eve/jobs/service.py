@@ -9,8 +9,9 @@ no second copy of job state to drift or back up.
 Actions:
 
 * ``remind``: put the job's text in the inbox (and push it to the browser);
-* ``prompt``: send the text to a provider and put the answer in the inbox. Answers are
-  generated without tools, so a scheduled prompt cannot act on anything by itself.
+* ``prompt``: send the text to a provider and put the answer in the inbox. Since v0.0.3 (B4)
+  the answer may use ``readonly`` tools only (look up notes, read web pages), so a scheduled
+  prompt still cannot change anything by itself; a refused tool is reported in the bell.
 
 Only one Eve process may run the scheduler (``EVE_JOBS_SCHEDULER_ENABLED``); v0 runs a single
 Uvicorn worker, so this holds by default.
@@ -43,6 +44,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
+from eve.mcp.background import BackgroundTools
+from eve.mcp.types import ToolContext
 from eve.projects.models import Project
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -66,6 +69,13 @@ MAX_UPCOMING_AHEAD = timedelta(days=366 * 20)
 ONCE_GRACE = timedelta(hours=24)
 RECURRING_GRACE = timedelta(hours=1)
 PROMPT_SYSTEM = (
+    "You are Eve, running a scheduled task for your owner. Answer the task directly and "
+    "concisely in the owner's language. Nobody is watching, so you may only use read-only "
+    "tools (search and read the Brain, read web pages). You cannot change anything; if the "
+    "task needs a change, say exactly what is needed so the owner can do it or approve it."
+)
+#: Without tools (no hub wired, or tools switched off on the server).
+PROMPT_SYSTEM_NO_TOOLS = (
     "You are Eve, running a scheduled task for your owner. Answer the task directly and "
     "concisely in the owner's language. You cannot use tools in this mode."
 )
@@ -279,6 +289,8 @@ class JobsService:
         #: Set by the card service: the text Eve works on for a card's job (G1), and what to
         #: do with a card when its job ends.
         self.prompt_for: Callable[[JobView], str | None] | None = None
+        #: Readonly tools for scheduled prompts (v0.0.3 B4); wired by AppState.
+        self.background_tools: BackgroundTools | None = None
         self.on_finish: Callable[[JobView, str], None] | None = None
         #: Whether a card's text came from outside (a webhook): what its jobs produce is then
         #: marked untrusted in the inbox and push, and channels get a plain notice instead.
@@ -788,13 +800,33 @@ class JobsService:
         # The job's own card first when it names one, else the background model; then MAIN
         # and the fallbacks (EVE-100). Work the owner handed over runs on the "mid" pick.
         steps = await asyncio.to_thread(self.providers.background, "mid", pin=job.provider)
+        tools = self.background_tools
         request = ProviderRequest(
             messages=[Message(Role.USER, text)],
-            system=PROMPT_SYSTEM,
+            system=PROMPT_SYSTEM if tools is not None else PROMPT_SYSTEM_NO_TOOLS,
             max_tokens=self.prompt_max_tokens,
         )
-        completion, _ = await self.providers.complete(request, steps)
-        return completion.text.strip() or "(trống)"
+        if tools is None:
+            completion, _ = await self.providers.complete(request, steps)
+            return completion.text.strip() or "(trống)"
+        # Work on a card from a webhook holds third-party text: no egress or lasting writes
+        # without the owner (security review 2A, M2).
+        ctx = ToolContext(
+            actor="eve", conversation_id=f"job:{job.id}", untrusted=self._untrusted(job)
+        )
+        result = await tools.complete(self.providers, steps, request, ctx)
+        if result.refused:
+            names = ", ".join(sorted(set(result.refused)))
+            await asyncio.to_thread(
+                self._inbox.add,
+                InboxKind.JOB,
+                f"Cần thêm quyền: {job.name}",
+                "Việc chạy nền chỉ được dùng công cụ chỉ đọc. Việc này cần: "
+                f"{names}. Hãy làm phần đó trong khung chat (chế độ An toàn hoặc Toàn quyền).",
+                level=Level.WARNING,
+                source_ref=f"job:{job.id}",
+            )
+        return result.text or "(trống)"
 
     def _take_skip(self, job_id: str) -> bool:
         """Whether this scheduled run is the one the owner skipped (and forget the skip)."""

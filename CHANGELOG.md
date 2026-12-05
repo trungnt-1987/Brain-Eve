@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2A: công cụ chat, Kỹ năng, Wiki (05/12)
+
+- **Công cụ chat bật sẵn** (`EVE_CHAT_TOOLS_ENABLED=true`): Eve tìm, đọc ghi chú; ở mức An toàn tạo ghi chú, trang wiki, thẻ việc, lời nhắc, kỹ năng mới; sửa và xoá ghi chú là Toàn quyền, hỏi từng lần (`EVE_TOOL_GRANT_MAX_MINUTES` mặc định 0). Thư mục `memory/`, `skills/`, `agents/`, `workflows/`, `projects/` không ghi được qua công cụ.
+- **Dòng "Đã tạo … · Hoàn tác"** dưới câu trả lời cho mỗi thay đổi công cụ làm; hoàn tác qua máy chủ (git revert, xoá thẻ, xoá lời nhắc), chỉ đúng thay đổi đã ghi.
+- **Claude Code dùng công cụ của Eve** qua máy chủ MCP nội bộ `eve` (công cụ riêng của Claude Code tắt); cùng mức quyền, hộp hỏi và Hoàn tác như Model khác.
+- **Việc nền theo lịch** được dùng công cụ Chỉ đọc; cần quyền cao hơn thì báo chuông "Cần thêm quyền".
+- **Kỹ năng** (trang mới trong Công việc & học tập, cột nhóm bên trái như mẫu): kỹ năng ở `skills/<mã>/SKILL.md` (tệp phẳng cũ được chuyển tự động, một commit); bật/tắt, thêm, sửa, sao chép kỹ năng hệ thống, xoá sau khi hỏi xác nhận (như mẫu), xuất `.zip`, nhập `.zip`/`.skill`/`SKILL.md` sau khi xem trước (chỉ lấy `.md`; trùng tên thì chọn ghi đè hoặc thêm mới), "Tạo bằng lời" trong chat. Eve chọn kỹ năng theo tên và mô tả như mã nguồn mẫu (gợi ý tối đa 3, tự nạp khi rõ ràng, công cụ `eve_use_skill`), đếm lượt dùng ("đã dùng N lần, gần nhất …", "chưa thấy dùng" khi chưa dùng lần nào sau 30 ngày); câu hỏi tiếng Việt tìm được cả kỹ năng viết bằng tiếng Anh (bảng khái niệm). 5 kỹ năng hệ thống: eve-builder, ghi-chu, ingest-source, query-wiki, lint-wiki.
+- **Wiki:** thư mục `sources/` và `wiki/` cho mọi bộ não; công cụ `eve_wiki` (bản đồ, tìm, đọc; chỉ mục FTS riêng); nội dung `sources/` luôn được coi là dữ liệu bên thứ ba.
+- **Đính kèm file trong chat** ("+" > Đính kèm file, `Ctrl`+`U`): PDF, Word, Excel, TXT, MD, CSV, tối đa 5 tệp một câu, đọc chữ trên máy chủ, giữ 3 ngày. Viết "lưu vào nguồn" để Eve chép tệp vào `sources/` (một commit, có Hoàn tác) rồi viết trang `wiki/`. Ảnh để bản sau.
+- ISMS: tài sản TS58 (tệp đính kèm), TS59 (kỹ năng); rủi ro R100 (công cụ chat bật sẵn), R101 (tệp đính kèm), R102 (kỹ năng nhập).
+
 ### Công khai kho (05/12)
 
 - **Kho Brain-Eve chuyển sang công khai** trong giai đoạn thử nghiệm (ADR 0017). Bộ cài mặc định lấy mã qua https, không cần deploy key; deploy key chỉ còn dùng khi cài từ một kho riêng (`--repo git@github.com:…`).

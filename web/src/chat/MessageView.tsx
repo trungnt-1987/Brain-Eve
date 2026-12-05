@@ -7,8 +7,10 @@ import {
   Check,
   ClipboardPlus,
   Copy,
+  FileText,
   NotebookPen,
   Pencil,
+  Undo2,
   User,
   Wrench,
 } from 'lucide-react';
@@ -16,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import type { ChatMessage, ContextNote } from '../api';
+import type { ChatMessage, ChatReceipt, ContextNote } from '../api';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
@@ -33,7 +35,7 @@ export interface LiveTool {
 interface Props {
   message: ChatMessage;
   /** The answer still being written: text so far, tools running, notes used. */
-  live?: { tools: LiveTool[]; compacting: boolean; context: ContextNote[] };
+  live?: { tools: LiveTool[]; compacting: boolean; context: ContextNote[]; receipts?: ChatReceipt[] };
   locale: string;
   busy: boolean;
   /** Edit this question (user messages that are already stored). */
@@ -43,6 +45,53 @@ interface Props {
   onCreateTask?: (message: ChatMessage) => Promise<string | null>;
   /** Card names for the line saying another card answered (EVE-100). */
   labels?: Record<string, string>;
+  /** "Hoàn tác" on a change a tool made for this answer (v0.0.3 B3). */
+  onUndo?: (message: ChatMessage, index: number) => Promise<void>;
+}
+
+/**
+ * What tools changed for this answer, one line each: "Đã tạo ghi chú «…» · Hoàn tác". While the
+ * answer is written the lines show without the button: the change is undone from the stored
+ * answer, so the server only takes back what it recorded (v0.0.3 B3).
+ */
+function Receipts({
+  items,
+  onUndo,
+}: {
+  items: ChatReceipt[];
+  onUndo?: (index: number) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<number | null>(null);
+  if (items.length === 0) return null;
+  return (
+    <ul className="cx-receipts" aria-label={t('chat.receipts.title')}>
+      {items.map((item, index) => (
+        <li key={index} className={item.undone ? 'undone' : undefined}>
+          <Check aria-hidden="true" />
+          <span>{item.label}</span>
+          {item.undone ? (
+            <small>{t('chat.receipts.undone')}</small>
+          ) : (
+            onUndo &&
+            item.undo && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => {
+                  setBusy(index);
+                  void onUndo(index).finally(() => setBusy(null));
+                }}
+              >
+                <Undo2 aria-hidden="true" />
+                {busy === index ? t('chat.receipts.undoing') : t('chat.receipts.undo')}
+              </button>
+            )
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -61,7 +110,7 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -143,7 +192,19 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             </div>
           </form>
         ) : mine ? (
-          <p className="cx-user-text">{message.content}</p>
+          <>
+            <p className="cx-user-text">{message.content}</p>
+            {(message.meta?.attachments?.length ?? 0) > 0 && (
+              <ul className="cx-files cx-files-sent" aria-label={t('chat.files.sent')}>
+                {message.meta?.attachments?.map((f) => (
+                  <li key={f.id} className="cx-file">
+                    <FileText aria-hidden="true" />
+                    <span className="cx-file-name">{f.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ) : message.content ? (
           <Markdown text={message.content} />
         ) : live ? (
@@ -154,6 +215,12 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           </p>
         ) : null}
 
+        {!mine && (
+          <Receipts
+            items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}
+            onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
+          />
+        )}
         {!mine && !live && (
           <>
             <MessageError message={message} />

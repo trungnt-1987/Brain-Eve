@@ -153,13 +153,18 @@ def test_editor_session_history_and_restore(
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None
-    empty = hook("anything")
+    empty = hook("anything", can_load=False)
     assert isinstance(empty, ContextUsed)
     assert empty.text == ""
     assert empty.items == []
+    # With tools every switched-on skill is named (v0.0.3 A8), nothing is loaded.
+    named = hook("anything")
+    assert isinstance(named, ContextUsed)
+    assert "eve_use_skill" in named.text
+    assert named.items == []
     state.brain.init()
     state.brain.write("memory/me.md", "Gọi chủ là anh.", {"pinned": True}, actor="t")
-    used = hook("xin chào")
+    used = hook("xin chào", can_load=False)
     assert isinstance(used, ContextUsed)
     assert used.text.startswith("\n\n## Ký ức (memory)")
     assert "Gọi chủ là anh." in used.text

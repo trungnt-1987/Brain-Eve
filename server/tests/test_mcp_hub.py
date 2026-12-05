@@ -110,6 +110,7 @@ def test_full_needs_confirmation(hub: McpHub) -> None:
 
 
 def test_grant_for_minutes(hub: McpHub) -> None:
+    hub.grant_max_minutes = 15  # default is 0 since v0.0.3 (every full call asks)
     asked = 0
 
     async def yes(_: ConfirmRequest) -> ConfirmDecision:

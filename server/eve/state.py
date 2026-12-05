@@ -31,6 +31,7 @@ from eve.brains.registry import BrainRegistry
 from eve.brains.transfer import TransferService
 from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
+from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -42,6 +43,7 @@ from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
+from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
 from eve.providers import catalog
@@ -51,9 +53,14 @@ from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
 from eve.security.web import RateLimiter
+from eve.skills.finder import SkillFinder
+from eve.skills.store import SkillStore
+from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
+from eve.tools.brain import BrainTools
 from eve.tools.zalo import ZaloTools
+from eve.wiki.recall import WikiRecall
 
 logger = logging.getLogger("eve.brains")
 
@@ -253,6 +260,7 @@ class AppState:
     audit: AuditLog
     secrets: SecretStore
     brain: BrainStore
+    skills: SkillStore
     brain_context: BrainContext
     chat: ChatService
     tooling: Tooling
@@ -272,8 +280,17 @@ class AppState:
         self.chat.projects = self.projects
         # "Hỏi Eve về ghi chú này" (M9 PR5, N7): a question can carry one note of this Brain.
         self.chat.notes = self.brain.read
+        # Files attached to a message, staged outside the vault for 3 days (v0.0.3 Wiki).
+        self.chat.attachments = AttachmentStore(
+            self.paths.root / "staging",
+            max_bytes=self.settings.project_max_file_mb * 1024 * 1024,
+        )
+        self.chat.brain = self.brain
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
         self.jobs.tasks.note_title = self._note_title
+        if self.settings.chat_tools_enabled:
+            # Scheduled prompts may look things up, never change them (v0.0.3 B4).
+            self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -377,9 +394,18 @@ class AppState:
         tooling = build_tooling(settings, db, vault, audit, secrets, root=paths.root)
         brain_context = BrainContext(brain)
         evidence = EvidenceStore(db)
+        # Skills (v0.0.3 A8): one folder per skill, counters in a sidecar next to the database.
+        skills = SkillStore(brain, paths.root / "skills-state.json")
+        finder = SkillFinder(skills)
+        skill_tools = SkillTools(skills, finder)
+        for tool in skill_tools.tools():
+            tooling.hub.register(tool)
+        # The wiki layer searched instead of read whole (v0.0.3 Wiki).
+        tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
-        runtime = ContextRuntime(brain_context, evidence)
+        runtime = ContextRuntime(brain_context, evidence, skills=finder)
+        runtime.on_suggested = skill_tools.remember_suggested
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
         )
@@ -390,6 +416,10 @@ class AppState:
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
             tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
+        jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
+        # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
+        for tool in BrainTools(brain, jobs).tools():
+            tooling.hub.register(tool)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -400,12 +430,13 @@ class AppState:
             secrets=secrets,
             brain=brain,
             brain_context=brain_context,
+            skills=skills,
             chat=chat,
             tooling=tooling,
             context_runtime=runtime,
             learning=LearningService(db, brain, registry, evidence, audit, settings),
             improvements=ImprovementService(db, brain, evidence, audit),
-            jobs=JobsModule.build(settings, db, secrets, audit, push=core.push),
+            jobs=jobs,
             channels=channels,
             projects=ProjectService(
                 db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
@@ -418,8 +449,13 @@ class AppState:
         try:
             if self.brain.init():
                 logger.info("vault initialised", extra={"brain": self.brain_id})
+            # Skills kept as flat notes before v0.0.3 move into folders, once (A8).
+            if self.skills.migrate_flat():
+                logger.info("skills moved into folders", extra={"brain": self.brain_id})
         except EveError as exc:
             logger.warning("vault not ready: %s", exc.message, extra={"brain": self.brain_id})
+        except OSError as exc:
+            logger.warning("vault not ready: %s", exc, extra={"brain": self.brain_id})
 
     async def start(self) -> None:
         """Start the Brain's background work (not for a paused Brain, round 7 B6)."""
