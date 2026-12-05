@@ -18,12 +18,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Request
+from sqlalchemy import select
 from starlette.requests import HTTPConnection
 
 from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
+from eve.auth.models import User
 from eve.auth.service import AuthService
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
@@ -58,6 +60,9 @@ from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
 from eve.providers.service import ModelsService
+from eve.resonance.auto import AutoService
+from eve.resonance.goals import GoalService
+from eve.resonance.tools import ResonanceTools
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -288,6 +293,8 @@ class AppState:
     workflow_runner: WorkflowRunner
     loops: LoopService
     incidents: IncidentService
+    auto: AutoService
+    goals: GoalService
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -327,6 +334,19 @@ class AppState:
         self.incidents.providers = self.chat.registry
         self.incidents.retry = self._retry_job
         self.jobs.jobs.on_error = self._job_failed
+        # Auto and Cộng hưởng (v0.0.3 Q4): assistants that look around by themselves and goals
+        # worked on in the background, in each assistant's own chat.
+        resonance_tools = (
+            BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
+        )
+        for service in (self.auto, self.goals):
+            service.providers = self.chat.registry
+            service.tools = resonance_tools
+            service.persona = self.persona
+            service.zone = lambda: self.jobs.tasks.tz
+            service.paused = lambda: self.paused
+            service.max_tokens = lambda: self.settings.chat_max_output_tokens
+        self.auto.owner_id = self._owner_user_id
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -346,6 +366,16 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    def _owner_user_id(self) -> int | None:
+        with self.core.db.session() as session:
+            found = session.scalar(
+                select(User.id)
+                .where(User.role == "owner", User.is_active.is_(True))
+                .order_by(User.id)
+                .limit(1)
+            )
+            return int(found) if found is not None else None
 
     async def _loop_paused(self, loop: Loop, run: RunView) -> None:
         await self.incidents.report(
@@ -507,6 +537,12 @@ class AppState:
         for tool in LoopTools(loops).tools():
             tooling.hub.register(tool)
         incidents = IncidentService(db, jobs.inbox)
+        auto = AutoService(db, jobs.inbox, audit, agents, brain_id=paths.id)
+        goals = GoalService(db, jobs.inbox, audit, agents, brain, auto, brain_id=paths.id)
+        resonance_tools = ResonanceTools(db, auto, goals)
+        resonance_tools.zone = lambda: jobs.tasks.tz
+        for tool in resonance_tools.tools():
+            tooling.hub.register(tool)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -535,6 +571,8 @@ class AppState:
             workflow_runner=runner,
             loops=loops,
             incidents=incidents,
+            auto=auto,
+            goals=goals,
         )
 
     # ------------------------------------------------------------------- background work
@@ -571,6 +609,8 @@ class AppState:
             )
         await self.jobs.start()
         self._tasks.append(asyncio.create_task(self.loops.loop_forever(), name=f"eve-loops-{name}"))
+        self._tasks.append(asyncio.create_task(self.auto.loop_forever(), name=f"eve-auto-{name}"))
+        self._tasks.append(asyncio.create_task(self.goals.loop_forever(), name=f"eve-goals-{name}"))
         self._tasks.append(
             asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
         )

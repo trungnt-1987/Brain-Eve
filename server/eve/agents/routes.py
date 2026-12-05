@@ -436,6 +436,8 @@ def delete_agent(
 ) -> dict[str, str | None]:
     """Delete the assistant's note (its memory folder and lessons stay)."""
     commit = state.agents.delete(slug, actor=info.username)
+    # Its Auto rhythm and check-backs go with it (ma_nguon-mau voids its signals).
+    state.auto.forget(slug)
     _audit(state, request, info.username, "agent.delete", slug)
     return {"slug": slug, "commit": commit}
 

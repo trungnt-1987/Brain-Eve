@@ -36,6 +36,7 @@ from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
+from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
 from eve.security.web import client_ip, install_web_security
@@ -130,6 +131,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(learning_router)
     app.include_router(jobs_router)
     app.include_router(loops_router)
+    app.include_router(resonance_router)
     app.include_router(channels_router)
     app.include_router(projects_router)
     app.include_router(secrets_router)
