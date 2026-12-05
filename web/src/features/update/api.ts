@@ -89,6 +89,8 @@ export interface ApplyInfo {
   run: RunInfo | null;
   history: HistoryEntry[];
   rollback: RollbackOffer | null;
+  /** Warnings that never block, e.g. ``no_buildx`` (v0.0.3, K8). */
+  warnings: string[];
 }
 
 export interface UpdateInfo {

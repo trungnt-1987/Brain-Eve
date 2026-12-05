@@ -20,3 +20,5 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0012](0012-nhieu-brain-tach-biet.md) | Nhiều Brain tách biệt: lưu trữ, khoá, định tuyến | Đề xuất |
 | [0013](0013-trinh-cap-nhat-tren-may-chu.md) | Trình cập nhật chạy trên máy chủ, tách khỏi Eve | Chấp nhận |
 | [0014](0014-doi-engine-thanh-models.md) | Đổi "Engine" thành "Models" | Chấp nhận |
+| [0015](0015-thiet-lap-lan-dau-bang-ma-mot-lan.md) | Thiết lập lần đầu bằng mã một lần | Chấp nhận |
+| [0016](0016-cai-dat-cho-nguoi-thu-bang-deploy-key.md) | Cài cho người thử bằng deploy key riêng của từng máy | Chấp nhận |

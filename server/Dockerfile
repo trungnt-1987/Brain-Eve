@@ -12,7 +12,13 @@ COPY LICENSE ./LICENSE
 COPY server/ ./server/
 RUN python -m venv /opt/eve \
  && /opt/eve/bin/pip install --upgrade pip \
- && /opt/eve/bin/pip install "./server${EVE_EXTRAS:+[$EVE_EXTRAS]}"
+ && /opt/eve/bin/pip install "./server${EVE_EXTRAS:+[$EVE_EXTRAS]}" \
+ && chmod -R go=rX /opt/eve
+# File modes are set with RUN here and carried over by COPY --from, not with COPY --chmod: the
+# classic builder (Docker without buildx, e.g. Ubuntu's docker.io) refuses or skips --chmod, and a checkout
+# made with umask 077 or a default ACL other::--- has 0600/0700 files (VPS, 04/12/2026, B4).
+COPY deploy/docker/server-entrypoint.sh /src/eve-entrypoint
+RUN chown root:root /src/eve-entrypoint && chmod 0755 /src/eve-entrypoint
 
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
@@ -41,9 +47,9 @@ COPY --from=build /opt/eve /opt/eve
 ARG EVE_COMMIT=""
 RUN date -u +%Y-%m-%dT%H:%M:%SZ > /opt/eve/BUILD_DATE \
  && printf '%s' "$EVE_COMMIT" > /opt/eve/BUILD_COMMIT
-# --chmod: runnable and readable by the eve user whatever the host umask was at checkout; it stays
-# owned by root so the eve user cannot change it.
-COPY --chmod=0755 deploy/docker/server-entrypoint.sh /usr/local/bin/eve-entrypoint
+# Runnable and readable by the eve user whatever the host umask or ACL was at checkout (mode set in
+# the build stage); owned by root so the eve user cannot change it.
+COPY --from=build /src/eve-entrypoint /usr/local/bin/eve-entrypoint
 USER eve
 WORKDIR /var/lib/eve
 EXPOSE 8000

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with a confirm box (no TOTP code since 28/11/2026), the progress while Eve restarts,
+// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" (no TOTP code since 28/11/2026, no confirm box since v0.0.3 A9), the progress while Eve restarts,
 // "Quay lại bản trước" and the history, all in Eve's own words.
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -40,6 +40,7 @@ function applyInfo(extra: Partial<ApplyInfo> = {}): ApplyInfo {
     run: null,
     history: [],
     rollback: null,
+    warnings: [],
     ...extra,
   };
 }
@@ -147,7 +148,7 @@ describe('Cập nhật ngay', () => {
     expect(screen.queryByText(/made_up_code/)).not.toBeInTheDocument();
   });
 
-  it('confirms without a TOTP code, sends the release seen, then follows the run through the restart', async () => {
+  it('starts at one press with no confirm box, sends the release seen, then follows the run through the restart (A9)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.queue('GET /api/system/update', jsonResponse(200, info()));
     api.queue('POST /api/system/update/apply', jsonResponse(202, { id: '20261201T080000Z-0123abcd' }));
@@ -189,12 +190,12 @@ describe('Cập nhật ngay', () => {
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
-    expect(screen.getByText('Cập nhật Eve từ v0.0.1 lên v0.0.2?')).toBeInTheDocument();
-    expect(screen.getByText(/tự quay lại bản cũ cùng dữ liệu cũ/)).toBeInTheDocument();
+    // What to know first is on the card already, since nothing asks again.
+    expect(await screen.findByText(/tự quay lại bản cũ cùng dữ liệu cũ/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cập nhật ngay' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Mã/)).not.toBeInTheDocument();
-    const form = screen.getByRole('form');
-    await user.click(within(form).getByRole('button', { name: 'Cập nhật ngay' }));
+    expect(api.fn.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     const post = api.fn.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({
       tag: 'eve-v0.0.2',
@@ -209,20 +210,16 @@ describe('Cập nhật ngay', () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(await screen.findByText('Đã xong.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tải lại trang' })).toBeInTheDocument();
-    const history = screen.getByRole('region', { name: 'Lịch sử cập nhật' });
+    const history = screen.getByText('Nhật ký cập nhật trên máy này (1)').closest('details') as HTMLElement;
     expect(within(history).getByText('Xong')).toBeInTheDocument();
   });
 
-  it('closes the confirm box on Huỷ without sending anything', async () => {
-    api.queue('GET /api/system/update', jsonResponse(200, info()));
-    const user = userEvent.setup();
+  it('shows the progress inside "Kiểm tra bản mới" and keeps the button off meanwhile', async () => {
+    api.queue('GET /api/system/update', jsonResponse(200, info({ run: run(), update_blocked: 'running' })));
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
-    const form = screen.getByRole('form');
-    expect(within(form).getByRole('button', { name: 'Huỷ' })).toHaveFocus();
-    await user.click(within(form).getByRole('button', { name: 'Huỷ' }));
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(api.fn.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    const check = await screen.findByRole('region', { name: 'Kiểm tra bản mới' });
+    expect(await within(check).findByText(/Build bản mới \(Eve vẫn chạy\)/)).toBeInTheDocument();
+    expect(within(check).getByRole('button', { name: 'Cập nhật ngay' })).toBeDisabled();
   });
 
   it('gives the reason the server refused, from its details', async () => {
@@ -240,11 +237,6 @@ describe('Cập nhật ngay', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Cập nhật ngay' }));
-    await user.click(
-      within(screen.getByRole('form')).getByRole('button', {
-        name: 'Cập nhật ngay',
-      }),
-    );
     expect(await screen.findByText(/chờ 5 phút/)).toBeInTheDocument();
   });
 });
@@ -297,9 +289,7 @@ describe('the run and the history', () => {
       ),
     );
     renderPage();
-    const history = await screen.findByRole('region', {
-      name: 'Lịch sử cập nhật',
-    });
+    const history = (await screen.findByText('Nhật ký cập nhật trên máy này (2)')).closest('details') as HTMLElement;
     expect(within(history).getByText(/4 lần/)).toBeInTheDocument();
     expect(within(history).getByText('Tag không có chữ ký hợp lệ bằng khoá đã ghim.')).toBeInTheDocument();
     expect(within(history).getByText(/Trình cập nhật gặp lỗi/)).toBeInTheDocument();

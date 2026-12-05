@@ -21,8 +21,14 @@ import {
 
 const fetchMock = vi.fn<typeof fetch>();
 
+// The sign-in screen first asks whether the first setup is still open (A11/D2); here an owner exists.
+function ownerExists(): Response {
+  return jsonResponse(200, { has_owner: true, code_pending: false, expires_at: null });
+}
+
 // After sign-in the app loads the Brains, then the screen its data; answer those by URL.
 function fallback(key: string, init?: RequestInit): Response {
+  if (key === 'GET /api/auth/setup') return ownerExists();
   if (key === 'GET /api/brains') return jsonResponse(200, BRAINS);
   if (key === 'GET /api/auth/display') return jsonResponse(200, DISPLAY_DEFAULTS);
   if (key === 'PATCH /api/auth/display')
@@ -65,13 +71,14 @@ describe('App', () => {
   it('signs in, sends CSRF token on logout and returns to login', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(jsonResponse(200, SESSION));
     render(<App />);
     const user = await fillLogin();
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
     expect(await screen.findByText(/^Chào buổi (sáng|chiều|tối), Trung$/)).toBeInTheDocument();
 
-    const loginCall = fetchMock.mock.calls[1];
+    const loginCall = fetchMock.mock.calls[2];
     expect(loginCall?.[0]).toBe('/api/auth/login');
     expect(JSON.parse(String(loginCall?.[1]?.body))).toEqual({
       username: 'trung',
@@ -90,6 +97,7 @@ describe('App', () => {
   it('shows the lockout message with minutes', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(
         jsonResponse(403, { error: { code: 'account_locked', message: 'x' } }, { 'Retry-After': '600' }),
       );
@@ -124,6 +132,7 @@ describe('App', () => {
   it('falls back to a generic error for unknown failures', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, {}))
+      .mockResolvedValueOnce(ownerExists())
       .mockResolvedValueOnce(new Response('oops', { status: 502 }));
     render(<App />);
     const user = await fillLogin();

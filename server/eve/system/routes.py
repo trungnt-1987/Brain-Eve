@@ -245,6 +245,8 @@ class ApplyOut(BaseModel):
     run: RunOut | None
     history: list[HistoryOut]
     rollback: RollbackOut | None
+    #: Warnings of the apply step that do not block, e.g. ``no_buildx`` (v0.0.3, K8).
+    warnings: list[str]
 
     @classmethod
     def of(cls, view: ApplyViewModel) -> ApplyOut:
@@ -258,6 +260,7 @@ class ApplyOut(BaseModel):
             run=RunOut.of(view.run) if view.run else None,
             history=[HistoryOut.of(e) for e in view.history],
             rollback=RollbackOut.of(view.rollback) if view.rollback else None,
+            warnings=list(view.warnings),
         )
 
 

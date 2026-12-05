@@ -20,7 +20,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | **Models AI** | Model chính (MAIN) và Model dự phòng theo **Thứ tự dùng**, khoá API, đăng nhập gói (Claude, ChatGPT), Ollama, Model cho việc nền. Xem [models/huong-dan-models.md](../models/huong-dan-models.md) |
 | **Công cụ** | Mọi công cụ Eve được dùng: mức quyền (Chỉ đọc, An toàn, Toàn quyền), bật/tắt từng công cụ, plugin trên máy chủ. Xem [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
 | **Sao lưu** | Trạng thái, lịch, các bản sao lưu đã có (giữ tối đa N bản), nơi lưu. Xem [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
-| **Cập nhật** | Bản đang chạy, bản mới và ghi chú phát hành, **Cập nhật ngay**, quay lại bản trước; cuối trang có **Giới thiệu và giấy phép**. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
+| **Cập nhật** | Bản đang chạy; khung **Kiểm tra bản mới** có "Có gì mới", điều cần biết, nút **Kiểm tra lại** và **Cập nhật ngay** (bấm là chạy); quay lại bản trước; **Lịch sử phiên bản** dạng dòng thời gian (bản mới, bản đang dùng); cuối trang là nhật ký cập nhật trên máy. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
 
 ## Việc hay làm
 

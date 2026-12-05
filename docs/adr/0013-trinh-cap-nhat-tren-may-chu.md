@@ -222,8 +222,8 @@ kho mã và kiểm lại từ đầu.
 
 Phía Eve: chỉ chủ, CSRF, kiểm toán `system.update`. Đang có yêu cầu chờ hoặc đang chạy thì từ chối
 (`409 update_blocked`). "Quay lại bản trước" cần mã TOTP (mã 2 lớp), Eve kiểm các điều kiện trước
-rồi mới tiêu mã. "Cập nhật ngay" chỉ cần hộp xác nhận, không hỏi mã: chủ dự án bỏ mã ngày
-28/11/2026. Lý do chấp nhận được: máy chủ chỉ lên đúng bản mới nhất có chữ ký của chủ, có sao lưu
+rồi mới tiêu mã. "Cập nhật ngay" không hỏi mã: chủ dự án bỏ mã ngày 28/11/2026, và bỏ cả hộp
+xác nhận ngày 04/12/2026 (v0.0.3, A9; điều cần biết trước nằm sẵn trên trang, ngay trên nút). Lý do chấp nhận được: máy chủ chỉ lên đúng bản mới nhất có chữ ký của chủ, có sao lưu
 và tự quay lại; kẻ có phiên của chủ cũng chỉ làm máy lên bản chính chủ đã ký. Quay lại vẫn giữ mã vì
 nó có thể trả dữ liệu về lúc trước khi cập nhật.
 

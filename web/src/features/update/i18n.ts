@@ -17,36 +17,26 @@ const vi = {
       noInfo: 'Chưa có thông tin bản phát hành',
     },
     news: {
-      title: 'Bản mới v{{version}}',
-      released: 'Phát hành ngày {{date}}',
-      more_one: 'Cập nhật lên bản mới nhất cũng mang theo {{count}} bản phía dưới.',
-      more_other: 'Cập nhật lên bản mới nhất cũng mang theo {{count}} bản phía dưới.',
-      before: 'Trước khi cập nhật',
-      migrations_one: 'Có {{count}} thay đổi cơ sở dữ liệu (migration). Lúc cập nhật, Eve sao lưu dữ liệu trước.',
-      migrations_other: 'Có {{count}} thay đổi cơ sở dữ liệu (migration). Lúc cập nhật, Eve sao lưu dữ liệu trước.',
+      whatsNew: 'Có gì mới',
+      more_one: 'Cập nhật lên bản mới nhất mang theo cả {{count}} bản trước nó. Xem đủ ở Lịch sử phiên bản.',
+      more_other: 'Cập nhật lên bản mới nhất mang theo cả {{count}} bản trước nó. Xem đủ ở Lịch sử phiên bản.',
+      before: 'Cần biết trước khi cập nhật',
+      safety: 'Eve tự sao lưu dữ liệu và khoá trước khi chuyển. Nếu bản mới không chạy ổn trong 3 phút, Eve tự quay lại bản cũ cùng dữ liệu cũ; sau đó vẫn quay lại bản trước được trong 7 ngày.',
+      migrations_one: 'Có {{count}} thay đổi cơ sở dữ liệu (migration).',
+      migrations_other: 'Có {{count}} thay đổi cơ sở dữ liệu (migration).',
       noMigrations: 'Không có thay đổi cơ sở dữ liệu.',
       cut: 'Máy chủ chậm hơn cả {{count}} bản trong danh sách. Trang chỉ giữ {{count}} bản gần nhất, nên lưu ý của các bản cũ hơn không có ở đây: xem CHANGELOG.md trên GitHub trước khi cập nhật.',
       downtime: 'Eve build bản mới trong lúc vẫn chạy, rồi ngừng khoảng 1 đến 3 phút để chuyển (ước tính). Kênh nhắn tin nhận lại tin khi Eve chạy lại.',
-      changes: 'Chức năng sẽ cập nhật',
       empty: 'Bản này không có ghi chú thay đổi.',
       updateNow: 'Cập nhật ngay',
     },
     apply: {
-      confirmTitle: "Cập nhật Eve từ v{{from}} lên v{{to}}?",
-      confirmHelp:
-        "Trình cập nhật trên máy chủ kiểm tra lại bản này (chữ ký trên tag, là bản mới nhất) rồi mới làm.",
-      confirmBackup:
-        "Trước khi chạy bản mới, dữ liệu và khoá của Eve được sao lưu trên máy chủ (giữ 3 bản gần nhất, chỉ root đọc được).",
-      confirmDowntime:
-        "Eve build bản mới trong lúc vẫn chạy, rồi ngừng khoảng 1 đến 3 phút để chuyển sang bản mới (ước tính).",
-      confirmMigrations_one: "Có {{count}} thay đổi cơ sở dữ liệu (migration).",
-      confirmMigrations_other:
-        "Có {{count}} thay đổi cơ sở dữ liệu (migration).",
-      confirmNoMigrations: "Không có thay đổi cơ sở dữ liệu.",
-      confirmReturn:
-        "Nếu bản mới không chạy ổn trong 3 phút, Eve tự quay lại bản cũ cùng dữ liệu cũ. Sau khi xong, bạn vẫn quay lại bản trước được trong 7 ngày.",
       until: "(đến {{time}})",
       sendFailed: "Không gửi được yêu cầu cập nhật.",
+      warning: {
+        no_buildx:
+          "Máy chủ chưa có Docker buildx. Eve vẫn cập nhật được bằng trình build cũ, nhưng chậm hơn. Nên cài thêm gói docker-buildx-plugin (Docker CE) hoặc docker-buildx (docker.io của Ubuntu).",
+      },
       blocked: {
         no_update: "Đang là bản mới nhất.",
         apply_missing:
@@ -157,7 +147,7 @@ const vi = {
       confirm: "Quay lại bản trước",
     },
     history: {
-      title: "Lịch sử cập nhật",
+      title: "Nhật ký cập nhật trên máy này",
       none: "Chưa cập nhật lần nào từ trang này.",
       action: { update: "Cập nhật", rollback: "Quay lại" },
       result: {
@@ -175,7 +165,7 @@ const vi = {
       features: 'Tính năng',
       fixes: 'Sửa lỗi',
       security: 'Bảo mật',
-      notes: 'Lưu ý',
+      notes: 'Cần biết',
       other: 'Khác',
     },
     check: {
@@ -208,11 +198,22 @@ const vi = {
       guide: 'Hướng dẫn cài: docs/ops/trinh-cap-nhat.md',
       unreadable: 'Không đọc được tệp trạng thái của trình cập nhật. Chạy lại việc kiểm tra trên máy chủ: sudo systemctl start eve-updater-check',
     },
-    earlier: {
-      title: 'Các bản trước',
-      lead: 'Thay đổi của các bản đã phát hành, mới nhất ở trên.',
-      none: 'Chưa có bản nào khác.',
-      current: 'đang chạy',
+    timeline: {
+      title: 'Lịch sử phiên bản',
+      using: 'Đang dùng v{{version}}',
+      hasNew: 'Có bản mới v{{version}}',
+      upToDate: 'Đã mới nhất',
+      none: 'Chưa có thông tin bản phát hành. Trình cập nhật ghi danh sách này sau lần kiểm tra đầu tiên.',
+      current: 'Đang dùng',
+      new: 'Mới',
+      applied: {
+        update: 'Đã cập nhật lên bản này: {{time}} · Thành công',
+        rollback: 'Đã quay về bản này: {{time}} · Thành công',
+      },
+      pages: 'Trang lịch sử phiên bản',
+      newer: 'Mới hơn',
+      older: 'Cũ hơn',
+      range: '{{from}}–{{to}} trên {{total}} bản',
     },
     loading: 'Đang tải thông tin cập nhật...',
     loadError: 'Không tải được thông tin cập nhật.',
@@ -235,35 +236,26 @@ const en: typeof vi = {
       noInfo: 'No release information yet',
     },
     news: {
-      title: 'New version {{version}}',
-      released: 'Released on {{date}}',
-      more_one: 'Updating to the newest version also brings the {{count}} version below.',
-      more_other: 'Updating to the newest version also brings the {{count}} versions below.',
-      before: 'Before you update',
-      migrations_one: '{{count}} database change (migration). Eve backs up its data first when it updates.',
-      migrations_other: '{{count}} database changes (migrations). Eve backs up its data first when it updates.',
+      whatsNew: "What's new",
+      more_one: 'Updating to the newest version also brings the {{count}} version before it. See them all in the version history.',
+      more_other: 'Updating to the newest version also brings the {{count}} versions before it. See them all in the version history.',
+      before: 'Good to know before you update',
+      safety: "Eve backs up its data and keys before it switches. If the new version does not run well within 3 minutes, Eve goes back to the old version and the old data by itself; afterwards you can still go back for 7 days.",
+      migrations_one: '{{count}} database change (migration).',
+      migrations_other: '{{count}} database changes (migrations).',
       noMigrations: 'No database changes.',
       cut: 'The server is behind all {{count}} versions in the list. The page keeps only the newest {{count}}, so the notes of older versions are not here: read CHANGELOG.md on GitHub before you update.',
       downtime: 'Eve builds the new version while it keeps running, then stops for about 1 to 3 minutes to switch (estimate). Messaging channels get their messages again once Eve is back.',
-      changes: 'What the update brings',
       empty: 'This version has no release notes.',
       updateNow: 'Update now',
     },
     apply: {
-      confirmTitle: "Update Eve from v{{from}} to v{{to}}?",
-      confirmHelp:
-        "The updater on the server checks this version again (your signature on the tag, the newest release) before it starts.",
-      confirmBackup:
-        "Before the new version runs, Eve's data and keys are backed up on the server (the newest 3 kept, readable by root only).",
-      confirmDowntime:
-        "Eve builds the new version while it keeps running, then stops for about 1 to 3 minutes to switch (estimate).",
-      confirmMigrations_one: "{{count}} database change (migration).",
-      confirmMigrations_other: "{{count}} database changes (migrations).",
-      confirmNoMigrations: "No database changes.",
-      confirmReturn:
-        "If the new version does not run well within 3 minutes, Eve goes back to the old version and the old data by itself. Afterwards you can still go back for 7 days.",
       until: "(until {{time}})",
       sendFailed: "Could not send the update request.",
+      warning: {
+        no_buildx:
+          "The server has no Docker buildx. Eve still updates with the classic builder, only slower. Install the docker-buildx-plugin package (Docker CE) or docker-buildx (Ubuntu's docker.io).",
+      },
       blocked: {
         no_update: "Up to date.",
         apply_missing:
@@ -382,7 +374,7 @@ const en: typeof vi = {
       confirm: "Back to the previous version",
     },
     history: {
-      title: "Update history",
+      title: "Update log on this server",
       none: "No update from this page yet.",
       action: { update: "Update", rollback: "Back" },
       result: {
@@ -400,7 +392,7 @@ const en: typeof vi = {
       features: 'Features',
       fixes: 'Fixes',
       security: 'Security',
-      notes: 'Notes',
+      notes: 'Good to know',
       other: 'Other',
     },
     check: {
@@ -433,11 +425,22 @@ const en: typeof vi = {
       guide: 'How to install it: docs/ops/trinh-cap-nhat.md',
       unreadable: 'The updater\'s state file cannot be read. Run the check again on the server: sudo systemctl start eve-updater-check',
     },
-    earlier: {
-      title: 'Earlier versions',
-      lead: 'Changes of the released versions, newest first.',
-      none: 'No other version yet.',
-      current: 'running',
+    timeline: {
+      title: 'Version history',
+      using: 'Using v{{version}}',
+      hasNew: 'Version {{version}} is out',
+      upToDate: 'Up to date',
+      none: 'No release information yet. The updater writes this list after its first check.',
+      current: 'In use',
+      new: 'New',
+      applied: {
+        update: 'Updated to this version: {{time}} · Succeeded',
+        rollback: 'Went back to this version: {{time}} · Succeeded',
+      },
+      pages: 'Version history pages',
+      newer: 'Newer',
+      older: 'Older',
+      range: '{{from}}–{{to}} of {{total}} versions',
     },
     loading: 'Loading the update information...',
     loadError: 'Could not load the update information.',

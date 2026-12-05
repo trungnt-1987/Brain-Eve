@@ -245,6 +245,15 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
         username = args.username or input("Username: ")
         enrollment = state.auth.create_owner(username, _read_password("Password (12+ chars): "))
         _print_enrollment(enrollment)
+    elif args.action == "setup-code":
+        from eve.auth.setup_code import OwnerSetup
+
+        if state.auth.has_owner():
+            raise SystemExit("an owner account already exists: no setup code is needed")
+        code, expires = OwnerSetup(state.settings.data_dir).issue()
+        print(f"Setup code: {code}")
+        print(f"Valid until {expires:%Y-%m-%d %H:%M} UTC, once. Any earlier code no longer works.")
+        print("Open Eve in a browser and choose 'Thiết lập lần đầu' (first setup).")
     elif args.action == "reset-password":
         state.auth.reset_password(args.username, _read_password("New password: "))
         print("password changed; all sessions ended")
@@ -478,7 +487,9 @@ def build_parser() -> argparse.ArgumentParser:
     brains.set_defaults(func=cmd_brains)
 
     owner = sub.add_parser("owner", help="owner account management")
-    owner.add_argument("action", choices=["create", "reset-password", "reset-totp", "unlock"])
+    owner.add_argument(
+        "action", choices=["create", "setup-code", "reset-password", "reset-totp", "unlock"]
+    )
     owner.add_argument("username", nargs="?")
     owner.set_defaults(func=cmd_owner)
 
@@ -544,7 +555,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "func", None):
         parser.print_help()
         return 0
-    if args.command == "owner" and args.action != "create" and not args.username:
+    if (
+        args.command == "owner"
+        and args.action not in ("create", "setup-code")
+        and not args.username
+    ):
         parser.error("username is required")
     if args.command == "secret" and args.action != "list" and not args.name:
         parser.error("secret name is required")

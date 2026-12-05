@@ -448,6 +448,7 @@ class UpdateService:
             run=run if run is None or run.state == "done" or running else None,
             history=list(status.history) if status else [],
             rollback=offer,
+            warnings=list(status.warnings) if status else [],
         )
 
     def pending_check(self) -> bool:

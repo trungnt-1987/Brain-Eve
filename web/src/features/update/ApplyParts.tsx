@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" with its confirm box (no TOTP code, Trung
-// 28/11/2026; "Quay lại bản trước" keeps it), the steps of a run while it goes
+// Hệ thống > Cập nhật, PR11b: "Cập nhật ngay" (no TOTP code, Trung 28/11/2026; no confirm box
+// either since v0.0.3 A9; "Quay lại bản trước" keeps its TOTP code), the steps of a run while it goes
 // (Eve itself stops and starts again in the middle), "Quay lại bản trước" for 7 days, and the
 // history of updates. Everything comes from the host's apply step (ADR 0013 section 9); the
 // codes it writes are shown with Eve's own words only.
@@ -16,7 +16,7 @@ import {
   CircleMinus,
   RotateCcw,
 } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
@@ -60,106 +60,70 @@ function submitError(t: (k: string) => string, err: unknown, reason: (c: string,
 }
 
 // ---------------------------------------------------------------------------- Cập nhật ngay
+/**
+ * "Cập nhật ngay": one press starts it, with no confirm box (A9, owner 04/12/2026). What to know
+ * first stays on the card above the button (K1). The owner's session, CSRF and the audit entry
+ * stay, and the host checks the signed tag again before it does anything.
+ */
 export function UpdateNow({
   latest,
-  running,
   apply,
   following,
   onAsked,
+  onError,
+  describedBy,
 }: {
   latest: Release;
-  running: string;
   apply: ApplyInfo;
   following: boolean;
   onAsked: (id: string) => void;
+  onError: (text: string) => void;
+  /** The id of the line that says why the button is off. */
+  describedBy: string;
 }) {
   const { t } = useTranslation();
-  const id = useId();
   const reason = useReason();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const blocked = following ? 'running' : apply.update_blocked;
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
+  async function start() {
     setBusy(true);
-    setError(null);
     try {
       const asked = await applyUpdate(latest.tag, latest.commit);
-      setOpen(false);
       onAsked(asked.id);
     } catch (err) {
-      setError(submitError(t, err, reason));
+      onError(submitError(t, err, reason));
     } finally {
       setBusy(false);
     }
   }
 
-  if (open) {
-    const migrations = latest.migrations ?? 0;
-    // A confirm box like the TOTP one, without the code (Trung 28/11/2026): the owner's
-    // session, CSRF and the audit entry stay; the host checks the signed tag again.
-    return (
-      <form className="totp-box" onSubmit={(e) => void confirm(e)} aria-labelledby={`${id}-ct`}>
-        <p className="totp-title" id={`${id}-ct`}>
-          <strong>
-            {t('update.apply.confirmTitle', {
-              from: running,
-              to: latest.version,
-            })}
-          </strong>
-        </p>
-        <p className="totp-help">{t('update.apply.confirmHelp')}</p>
-        <ul className="upd-confirm">
-          <li>{t('update.apply.confirmBackup')}</li>
-          <li>{t('update.apply.confirmDowntime')}</li>
-          <li>{migrations > 0 ? t('update.apply.confirmMigrations', { count: migrations }) : t('update.apply.confirmNoMigrations')}</li>
-          <li>{t('update.apply.confirmReturn')}</li>
-        </ul>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="totp-actions">
-          <button
-            type="button"
-            className="btn-soft"
-            autoFocus
-            onClick={() => {
-              setOpen(false);
-              setError(null);
-            }}
-          >
-            {t('totp.cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
-            {t('update.news.updateNow')}
-          </button>
-        </div>
-      </form>
-    );
-  }
   return (
-    <div className="upd-actions">
-      <button
-        type="button"
-        className="btn-primary"
-        disabled={blocked !== null}
-        aria-describedby={blocked ? `${id}-why` : undefined}
-        onClick={() => setOpen(true)}
-      >
-        <CloudDownload aria-hidden="true" />
-        {t('update.news.updateNow')}
-      </button>
-      {blocked && blocked !== 'no_update' && (
-        <p className="muted" id={`${id}-why`}>
-          {reason(blocked, 'blocked')}
-          {blocked === 'cooldown' && apply.cooldown_until && ` ${t('update.apply.until', { time: formatDateTime(apply.cooldown_until) })}`}
-        </p>
-      )}
-    </div>
+    <button
+      type="button"
+      className="btn-primary"
+      disabled={busy || blocked !== null}
+      aria-busy={busy}
+      aria-describedby={blocked ? describedBy : undefined}
+      onClick={() => void start()}
+    >
+      <CloudDownload aria-hidden="true" />
+      {t('update.news.updateNow')}
+    </button>
+  );
+}
+
+/** Why "Cập nhật ngay" is off, in words; nothing when it can be pressed. */
+export function UpdateBlocked({ apply, following, id }: { apply: ApplyInfo; following: boolean; id: string }) {
+  const { t } = useTranslation();
+  const reason = useReason();
+  const blocked = following ? null : apply.update_blocked;
+  if (!blocked || blocked === 'no_update') return null;
+  return (
+    <p className="muted" id={id}>
+      {reason(blocked, 'blocked')}
+      {blocked === 'cooldown' && apply.cooldown_until && ` ${t('update.apply.until', { time: formatDateTime(apply.cooldown_until) })}`}
+    </p>
   );
 }
 
@@ -184,6 +148,7 @@ export function RunProgress({
   offline: boolean;
   runningVersion: string;
 }) {
+  // Shown inside "Kiểm tra bản mới", right under the button (A9).
   const { t } = useTranslation();
   const id = useId();
   const reason = useReason();
@@ -192,8 +157,8 @@ export function RunProgress({
   const done = run?.state === 'done' ? run : null;
   const fresh = done?.result === 'success' && done.target.version !== null && done.target.version !== runningVersion;
   return (
-    <section className={`panel upd-run${done && done.result !== 'success' ? ' bad' : ''}`} aria-labelledby={`${id}-t`}>
-      <h3 id={`${id}-t`}>
+    <section className={`upd-run${done && done.result !== 'success' ? ' bad' : ''}`} aria-labelledby={`${id}-t`}>
+      <h4 id={`${id}-t`}>
         {going || !run ? (
           <LoaderCircle aria-hidden="true" className="upd-spin" />
         ) : done?.result === 'success' ? (
@@ -202,7 +167,7 @@ export function RunProgress({
           <CircleAlert aria-hidden="true" />
         )}
         {title}
-      </h3>
+      </h4>
       <p role="status" aria-live="polite">
         {offline
           ? t('update.run.offline')
@@ -328,16 +293,18 @@ export function RollbackPanel({ apply, following, onAsked }: { apply: ApplyInfo;
 }
 
 // ---------------------------------------------------------------------------- history
+/** Every run on this server, failed ones too, folded at the foot of the page (K3). */
 export function UpdateHistory({ history }: { history: HistoryEntry[] }) {
   const { t } = useTranslation();
-  const id = useId();
   const reason = useReason();
   return (
-    <section className="panel upd-history" aria-labelledby={`${id}-t`}>
-      <h3 id={`${id}-t`}>
+    <details className="panel upd-history upd-about">
+      <summary>
         <History aria-hidden="true" />
-        {t('update.history.title')}
-      </h3>
+        <span>
+          {t('update.history.title')} ({history.length})
+        </span>
+      </summary>
       {history.length === 0 ? (
         <p className="muted">{t('update.history.none')}</p>
       ) : (
@@ -361,6 +328,6 @@ export function UpdateHistory({ history }: { history: HistoryEntry[] }) {
           ))}
         </ul>
       )}
-    </section>
+    </details>
   );
 }

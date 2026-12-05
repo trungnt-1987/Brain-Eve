@@ -276,25 +276,42 @@ class AuthService:
             count = session.scalar(select(func.count()).select_from(User))
             return bool(count)
 
-    def create_owner(self, username: str, password: str) -> OwnerEnrollment:
-        """Create the single owner account with mandatory TOTP."""
+    @staticmethod
+    def clean_username(username: str) -> str:
+        """The sign-in name as stored, or :class:`InvalidUsernameError`."""
         username = username.strip().lower()
         if not 3 <= len(username) <= 64 or not set(username) <= _USERNAME_CHARS:
             raise InvalidUsernameError("username must be 3-64 of a-z, 0-9, '.' or '_'")
+        return username
+
+    def create_owner(
+        self,
+        username: str,
+        password: str,
+        *,
+        secret: str | None = None,
+        totp_step: int | None = None,
+        actor: str = "cli",
+    ) -> OwnerEnrollment:
+        """Create the single owner account with mandatory TOTP. ``secret`` is given by the first
+        setup in the browser (setup code, D2), which has already checked a code from it at
+        ``totp_step``: that code cannot be used again to sign in."""
+        username = self.clean_username(username)
         passwords.check_policy(password, username)
         if self.has_owner():
             raise ConflictError("an owner account already exists")
-        secret = totp.new_secret()
+        secret = secret or totp.new_secret()
         with self._db.session() as session:
             session.add(
                 User(
                     username=username,
                     password_hash=passwords.hash_password(password),
                     totp_secret_enc=self._vault.encrypt(secret),
+                    totp_last_step=totp_step,
                     role="owner",
                 )
             )
-        self._audit.record("user.create", "success", actor="cli", target=username)
+        self._audit.record("user.create", "success", actor=actor, target=username)
         return OwnerEnrollment(username, secret, totp.provisioning_uri(secret, username))
 
     def reset_password(self, username: str, password: str) -> None:

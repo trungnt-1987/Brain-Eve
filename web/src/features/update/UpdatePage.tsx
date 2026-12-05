@@ -5,15 +5,33 @@
 // earlier versions. All of it comes from the host updater's state file (ADR 0013); every text
 // from a release note is shown as text. PR11b: "Cập nhật ngay", its progress while Eve restarts,
 // "Quay lại bản trước" for 7 days and the history (ApplyParts.tsx).
-import { CircleAlert, CircleCheck, CloudDownload, History, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+// v0.0.3 Đợt 1, laid out like the sample's update page: "Kiểm tra bản mới" holds "Có gì mới",
+// what to know first (K1), "Kiểm tra lại" and "Cập nhật ngay" side by side (A9, no confirm box)
+// and the progress; below it one timeline of every version (A10) with the day this server moved
+// to the one in use (K2), and the run log folded at the foot (K3).
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  CloudDownload,
+  History,
+  Info,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+  Wrench,
+} from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
 import { formatDate, formatDateTime } from '../../ui/datetime';
 import { useDisplay } from '../../ui/display';
-import { announceUpdate, checkAgain, getUpdate, type Release, type UpdateInfo } from './api';
-import { RollbackPanel, RunProgress, UpdateHistory, UpdateNow } from './ApplyParts';
+import { announceUpdate, checkAgain, getUpdate, type HistoryEntry, type Release, type Running, type UpdateInfo } from './api';
+import { RollbackPanel, RunProgress, UpdateBlocked, UpdateHistory, UpdateNow } from './ApplyParts';
 import './i18n';
 import './update.css';
 
@@ -22,7 +40,13 @@ const POLL_MS = 3000;
 const POLL_FOR_MS = 3 * 60 * 1000;
 /** A daily check older than this is worth a word. */
 const STALE_MS = 48 * 60 * 60 * 1000;
-const SHOWN_KINDS = ['features', 'fixes', 'security', 'other'] as const;
+const SHOWN_KINDS = ['features', 'fixes', 'security', 'notes', 'other'] as const;
+const KIND_ICON = { features: Sparkles, fixes: Wrench, security: ShieldCheck, notes: TriangleAlert, other: CircleDot };
+/** Versions on one page of the timeline, as in the sample. */
+const PAGE_SIZE = 20;
+/** "Có gì mới": the newest versions not installed yet, a few lines each, as in the sample. */
+const NEWS_RELEASES = 2;
+const NEWS_ITEMS = 3;
 /** While an update or rollback runs: ask every few seconds, for as long as the service may run. */
 const RUN_POLL_MS = 3000;
 const RUN_FOR_MS = (2 * 60 + 15) * 60 * 1000;
@@ -37,33 +61,73 @@ function releaseDate(date: string | null): string {
   return date ? formatDate(`${date}T12:00:00Z`) : '';
 }
 
-function Changes({ release, headingLevel }: { release: Release; headingLevel: 4 | 5 }) {
+function ordered(release: Release) {
+  const rank = (kind: string) => SHOWN_KINDS.indexOf(kind as (typeof SHOWN_KINDS)[number]);
+  return release.sections.filter((s) => s.items.length > 0).sort((a, b) => rank(a.kind) - rank(b.kind));
+}
+
+function Changes({ release }: { release: Release }) {
   const { t } = useTranslation();
-  const sections = release.sections.filter((s) => s.kind !== 'notes' && s.items.length > 0);
-  const Heading = headingLevel === 4 ? 'h4' : 'h5';
+  const sections = ordered(release);
   if (sections.length === 0) return <p className="muted">{t('update.news.empty')}</p>;
-  const ordered = [...sections].sort(
-    (a, b) => SHOWN_KINDS.indexOf(a.kind as (typeof SHOWN_KINDS)[number]) - SHOWN_KINDS.indexOf(b.kind as (typeof SHOWN_KINDS)[number]),
-  );
   return (
     <div className="upd-changes">
-      {ordered.map((section, index) => (
-        <section key={`${section.title}-${index}`} className={`upd-group upd-${section.kind}`}>
-          <Heading className="upd-group-title">
-            <span className="upd-kind">{t(`update.kind.${section.kind}`)}</span>
-            {section.kind === 'other' && <span className="muted"> · {section.title}</span>}
-            <span className="upd-count">{section.items.length}</span>
-          </Heading>
-          <ul className="upd-items">
-            {section.items.map((item, i) => (
-              <li key={i}>
-                <b>{item.title}</b>
-                {item.summary && <span className="upd-sum">{item.summary}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {sections.map((section, index) => {
+        const Icon = KIND_ICON[section.kind];
+        return (
+          <section key={`${section.title}-${index}`} className={`upd-group upd-${section.kind}`}>
+            <h5 className="upd-group-title">
+              <Icon aria-hidden="true" />
+              <span className="upd-kind">{t(`update.kind.${section.kind}`)}</span>
+              {section.kind === 'other' && <span className="muted"> · {section.title}</span>}
+              <span className="upd-count">{section.items.length}</span>
+            </h5>
+            <ul className="upd-items">
+              {section.items.map((item, i) => (
+                <li key={i}>
+                  <b>{item.title}</b>
+                  {item.summary && <span className="upd-sum">{item.summary}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "Có gì mới" in the check card: the first lines of the newest versions not installed yet. */
+function News({ newer }: { newer: Release[] }) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <div className="upd-news" role="group" aria-labelledby={`${id}-w`}>
+      <h4 id={`${id}-w`}>{t('update.news.whatsNew')}</h4>
+      {newer.slice(0, NEWS_RELEASES).map((release) => {
+        const items = ordered(release)
+          .filter((s) => s.kind !== 'notes')
+          .flatMap((s) => s.items)
+          .slice(0, NEWS_ITEMS);
+        return (
+          <div key={release.tag} className="upd-news-rel">
+            <p className="upd-news-ver">
+              v{release.version}
+              {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
+            </p>
+            {items.length > 0 ? (
+              <ul className="upd-items">
+                {items.map((item, i) => (
+                  <li key={i}>{item.title}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t('update.news.empty')}</p>
+            )}
+          </div>
+        );
+      })}
+      {newer.length > NEWS_RELEASES && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
     </div>
   );
 }
@@ -83,6 +147,100 @@ function Notes({ releases }: { releases: Release[] }) {
         </li>
       ))}
     </>
+  );
+}
+
+/** The release the server runs: by its tag, or by its number when it was built off a tag. */
+function inUse(release: Release, running: Running): boolean {
+  return running.tag ? release.tag === running.tag : release.version === running.version;
+}
+
+/** The last successful run that brought this server to a release (K2). */
+function appliedRun(release: Release, history: HistoryEntry[]): HistoryEntry | null {
+  const runs = history.filter(
+    (h) => h.result === 'success' && (h.target.tag === release.tag || h.target.version === release.version),
+  );
+  const when = (h: HistoryEntry) => h.finished_at ?? h.requested_at ?? '';
+  return runs.reduce<HistoryEntry | null>((best, h) => (best === null || when(h) > when(best) ? h : best), null);
+}
+
+/** "Lịch sử phiên bản" (A10): every version on one line, newest first, as in the sample. */
+function Timeline({ info }: { info: UpdateInfo }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [page, setPage] = useState(0);
+  const { running, newer } = info;
+  const releases = [...newer, ...info.earlier];
+  const newTags = new Set(newer.map((r) => r.tag));
+  const pages = Math.max(1, Math.ceil(releases.length / PAGE_SIZE));
+  const at = Math.min(page, pages - 1);
+  const shown = releases.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
+  return (
+    <section className="panel upd-timeline" aria-labelledby={`${id}-t`}>
+      <div className="upd-head">
+        <h3 id={`${id}-t`}>
+          <History aria-hidden="true" />
+          {t('update.timeline.title')}
+        </h3>
+        <span className="upd-tl-head">
+          <span>{t('update.timeline.using', { version: running.version })}</span>
+          {releases.length > 0 && (
+            <span className={`upd-pill${info.available ? ' new' : ' ok'}`}>
+              {info.available ? t('update.timeline.hasNew', { version: newer[0]?.version }) : t('update.timeline.upToDate')}
+            </span>
+          )}
+        </span>
+      </div>
+      {releases.length === 0 ? (
+        <p className="muted">{t('update.timeline.none')}</p>
+      ) : (
+        <ol className="upd-tl">
+          {shown.map((release) => {
+            const isNew = newTags.has(release.tag);
+            const current = !isNew && inUse(release, running);
+            const applied = current ? appliedRun(release, info.apply.history) : null;
+            return (
+              <li key={release.tag} className={`upd-tl-item${isNew ? ' new' : ''}${current ? ' cur' : ''}`}>
+                <div className="upd-tl-top">
+                  <h4 className="upd-tl-ver">v{release.version}</h4>
+                  {release.date && <span className="muted">{releaseDate(release.date)}</span>}
+                  {isNew && <span className="upd-pill new">{t('update.timeline.new')}</span>}
+                  {current && <span className="upd-pill ok">{t('update.timeline.current')}</span>}
+                </div>
+                {applied && (
+                  <p className="upd-tl-applied">
+                    <CircleCheck aria-hidden="true" />
+                    {t(`update.timeline.applied.${applied.action}`, {
+                      time: formatDateTime(applied.finished_at ?? applied.requested_at ?? ''),
+                    })}
+                  </p>
+                )}
+                <Changes release={release} />
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {pages > 1 && (
+        <nav className="upd-pager" aria-label={t('update.timeline.pages')}>
+          <button type="button" className="btn-soft" disabled={at === 0} onClick={() => setPage(at - 1)}>
+            <ChevronLeft aria-hidden="true" />
+            {t('update.timeline.newer')}
+          </button>
+          <span className="muted">
+            {t('update.timeline.range', {
+              from: at * PAGE_SIZE + 1,
+              to: at * PAGE_SIZE + shown.length,
+              total: releases.length,
+            })}
+          </span>
+          <button type="button" className="btn-soft" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
+            {t('update.timeline.older')}
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </nav>
+      )}
+    </section>
   );
 }
 
@@ -264,7 +422,7 @@ export function UpdatePage() {
     );
   }
 
-  const { running, newer, earlier } = info;
+  const { running, newer } = info;
   const latest = newer[0];
   // Counted from the server's checkout to each tag, so the newest one holds them all.
   const migrations = latest ? latest.migrations : null;
@@ -300,173 +458,153 @@ export function UpdatePage() {
         </section>
       )}
 
-      {shown && (
-        <RunProgress
-          run={run !== null && (!following || run.id === shownRun) ? run : null}
-          pending={info.apply.pending}
-          offline={offline}
-          runningVersion={pageVersion ?? running.version}
-        />
-      )}
-
       {/* "Bản đang chạy" and "Kiểm tra bản mới" side by side (owner, M12 02/12); one column on
           a narrow screen. */}
       <div className="upd-pair">
-      <section className="panel upd-running" aria-labelledby={`${id}-r`}>
-        <div className="upd-head">
-          <h3 id={`${id}-r`}>{t('update.running.title')}</h3>
-          {info.installed && !info.problem && (
-            <span className={`upd-state${info.available ? ' new' : ''}`}>
-              {info.available ? <CloudDownload aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-              {info.available
-                ? t('update.running.newer', { version: latest?.version })
-                : info.latest
-                  ? t('update.running.latest')
-                  : t('update.running.noInfo')}
-            </span>
+        <section className="panel upd-running" aria-labelledby={`${id}-r`}>
+          <div className="upd-head">
+            <h3 id={`${id}-r`}>{t('update.running.title')}</h3>
+            {info.installed && !info.problem && (
+              <span className={`upd-state${info.available ? ' new' : ''}`}>
+                {info.available ? <CloudDownload aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+                {info.available
+                  ? t('update.running.newer', { version: latest?.version })
+                  : info.latest
+                    ? t('update.running.latest')
+                    : t('update.running.noInfo')}
+              </span>
+            )}
+          </div>
+          <dl className="upd-facts">
+            <div>
+              <dt>{t('update.running.version')}</dt>
+              <dd>
+                v{running.version}
+                {running.tag && <span className="muted"> · {t('update.running.release', { tag: running.tag })}</span>}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('update.running.commit')}</dt>
+              <dd>{running.commit ? <code>{running.commit}</code> : unknown}</dd>
+            </div>
+            <div>
+              <dt>{t('update.running.built')}</dt>
+              <dd>{running.built_at ? formatDateTime(running.built_at) : unknown}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="panel upd-check" aria-labelledby={`${id}-c`}>
+          <h3 id={`${id}-c`}>{t('update.check.title')}</h3>
+          <p className="muted">{t('update.check.lead')}</p>
+          <dl className="upd-facts">
+            <div>
+              <dt>{t('update.check.last')}</dt>
+              <dd>
+                {info.checked_at ? formatDateTime(info.checked_at) : t('update.check.never')}
+                {info.check_ok === true && (
+                  <span className="upd-ok">
+                    {' · '}
+                    {t('update.check.ok')}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          {info.check_ok === false && (
+            <p className="upd-warn" role="alert">
+              <TriangleAlert aria-hidden="true" />
+              {t(`update.check.error.${info.check_error ?? 'internal'}`, { defaultValue: t('update.check.error.internal') })}
+            </p>
           )}
-        </div>
-        <dl className="upd-facts">
-          <div>
-            <dt>{t('update.running.version')}</dt>
-            <dd>
-              v{running.version}
-              {running.tag && <span className="muted"> · {t('update.running.release', { tag: running.tag })}</span>}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('update.running.commit')}</dt>
-            <dd>{running.commit ? <code>{running.commit}</code> : unknown}</dd>
-          </div>
-          <div>
-            <dt>{t('update.running.built')}</dt>
-            <dd>{running.built_at ? formatDateTime(running.built_at) : unknown}</dd>
-          </div>
-        </dl>
-      </section>
+          {stale && !waiting && (
+            <p className="upd-warn">
+              <TriangleAlert aria-hidden="true" />
+              {t('update.check.stale')}
+            </p>
+          )}
+          {info.apply.warnings.map((code) => (
+            <p key={code} className="upd-warn">
+              <TriangleAlert aria-hidden="true" />
+              {t(`update.apply.warning.${code}`, { defaultValue: '' })}
+            </p>
+          ))}
 
+          {latest && <News newer={newer} />}
+          {latest && (
+            <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
+              <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
+              <ul>
+                <li>
+                  <Info aria-hidden="true" />
+                  <span>{t('update.news.safety')}</span>
+                </li>
+                {migrations !== null && (
+                  <li>
+                    <Info aria-hidden="true" />
+                    <span>
+                      {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
+                    </span>
+                  </li>
+                )}
+                <li>
+                  <Info aria-hidden="true" />
+                  <span>{t('update.news.downtime')}</span>
+                </li>
+                {info.more_newer && (
+                  <li>
+                    <TriangleAlert aria-hidden="true" />
+                    <span>{t('update.news.cut', { count: newer.length })}</span>
+                  </li>
+                )}
+                <Notes releases={newer} />
+              </ul>
+            </div>
+          )}
 
-      <section className="panel upd-check" aria-labelledby={`${id}-c`}>
-        <h3 id={`${id}-c`}>{t('update.check.title')}</h3>
-        <p className="muted">{t('update.check.lead')}</p>
-        <dl className="upd-facts">
-          <div>
-            <dt>{t('update.check.last')}</dt>
-            <dd>
-              {info.checked_at ? formatDateTime(info.checked_at) : t('update.check.never')}
-              {info.check_ok === true && (
-                <span className="upd-ok">
-                  {' · '}
-                  {t('update.check.ok')}
-                </span>
-              )}
-            </dd>
+          <div className="upd-actions upd-buttons">
+            <button
+              type="button"
+              className="btn-soft"
+              onClick={() => void ask()}
+              disabled={asking || waiting || !info.can_check}
+              aria-busy={waiting}
+            >
+              <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
+              {t('update.check.again')}
+            </button>
+            {latest && (
+              <UpdateNow
+                latest={latest}
+                apply={info.apply}
+                following={following}
+                onAsked={followRun}
+                onError={(text) => setNote({ text, bad: true })}
+                describedBy={`${id}-why`}
+              />
+            )}
           </div>
-        </dl>
-        {info.check_ok === false && (
-          <p className="upd-warn" role="alert">
-            <TriangleAlert aria-hidden="true" />
-            {t(`update.check.error.${info.check_error ?? 'internal'}`, { defaultValue: t('update.check.error.internal') })}
-          </p>
-        )}
-        {stale && !waiting && (
-          <p className="upd-warn">
-            <TriangleAlert aria-hidden="true" />
-            {t('update.check.stale')}
-          </p>
-        )}
-        <div className="upd-actions">
-          <button
-            type="button"
-            className="btn-soft"
-            onClick={() => void ask()}
-            disabled={asking || waiting || !info.can_check}
-            aria-busy={waiting}
-          >
-            <RefreshCw aria-hidden="true" className={waiting ? 'upd-spin' : undefined} />
-            {t('update.check.again')}
-          </button>
+          {latest && <UpdateBlocked apply={info.apply} following={following} id={`${id}-why`} />}
           <p className={note?.bad ? 'error' : 'muted'} role="status" aria-live="polite">
             {waiting ? t('update.check.waiting') : (note?.text ?? '')}
           </p>
-        </div>
-      </section>
-      </div>
 
-      {latest && (
-        <section className="panel upd-news" aria-labelledby={`${id}-n`}>
-          <div className="upd-head">
-            <h3 id={`${id}-n`}>{t('update.news.title', { version: latest.version })}</h3>
-            {latest.date && <span className="muted">{t('update.news.released', { date: releaseDate(latest.date) })}</span>}
-          </div>
-          {newer.length > 1 && <p className="muted">{t('update.news.more', { count: newer.length - 1 })}</p>}
-
-          <div className="upd-before" role="note" aria-labelledby={`${id}-b`}>
-            <h4 id={`${id}-b`}>{t('update.news.before')}</h4>
-            <ul>
-              {migrations !== null && (
-                <li>
-                  <Info aria-hidden="true" />
-                  <span>
-                    {migrations > 0 ? t('update.news.migrations', { count: migrations }) : t('update.news.noMigrations')}
-                  </span>
-                </li>
-              )}
-              <li>
-                <Info aria-hidden="true" />
-                <span>{t('update.news.downtime')}</span>
-              </li>
-              {info.more_newer && (
-                <li>
-                  <TriangleAlert aria-hidden="true" />
-                  <span>{t('update.news.cut', { count: newer.length })}</span>
-                </li>
-              )}
-              <Notes releases={newer} />
-            </ul>
-          </div>
-
-          <h4 className="upd-sub">{t('update.news.changes')}</h4>
-          <Changes release={latest} headingLevel={5} />
-          {newer.slice(1).map((release) => (
-            <details key={release.tag} className="upd-release">
-              <summary>
-                v{release.version}
-                {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
-              </summary>
-              <Changes release={release} headingLevel={5} />
-            </details>
-          ))}
-
-          <UpdateNow latest={latest} running={running.version} apply={info.apply} following={following} onAsked={followRun} />
+          {shown && (
+            <RunProgress
+              run={run !== null && (!following || run.id === shownRun) ? run : null}
+              pending={info.apply.pending}
+              offline={offline}
+              runningVersion={pageVersion ?? running.version}
+            />
+          )}
         </section>
-      )}
+      </div>
 
       {info.apply.rollback && <RollbackPanel apply={info.apply} following={following} onAsked={followRun} />}
 
-      {info.apply.installed && <UpdateHistory history={info.apply.history} />}
+      <Timeline info={info} />
 
-      <section className="panel upd-earlier" aria-labelledby={`${id}-e`}>
-        <h3 id={`${id}-e`}>
-          <History aria-hidden="true" />
-          {t('update.earlier.title')}
-        </h3>
-        <p className="muted">{t('update.earlier.lead')}</p>
-        {earlier.length === 0 ? (
-          <p className="muted">{t('update.earlier.none')}</p>
-        ) : (
-          earlier.map((release) => (
-            <details key={release.tag} className="upd-release">
-              <summary>
-                v{release.version}
-                {release.date && <span className="muted"> · {releaseDate(release.date)}</span>}
-                {release.tag === running.tag && <span className="upd-current">{t('update.earlier.current')}</span>}
-              </summary>
-              <Changes release={release} headingLevel={4} />
-            </details>
-          ))
-        )}
-      </section>
+      {info.apply.installed && <UpdateHistory history={info.apply.history} />}
     </div>
   );
 }

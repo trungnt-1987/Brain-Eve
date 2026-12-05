@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### Nền phát hành v0.0.3 Đợt 1 (05/12)
+
+- **Thiết lập lần đầu bằng mã một lần:** khi Eve chưa có tài khoản chủ, trang đăng nhập thành trang "Thiết lập lần đầu". Người cài Eve tạo mã thiết lập (`eve owner setup-code`, dùng một lần, hết hạn sau 24 giờ, nhập sai 5 lần thì mã bị huỷ); người dùng nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực ngay trên trình duyệt. Người cài không biết mật khẩu và khoá xác thực. Lệnh `eve owner create` cũ vẫn dùng được.
+- **Trang Cập nhật theo mẫu:** khung "Kiểm tra bản mới" có "Có gì mới" (2 bản mới nhất, mỗi bản 3 dòng), ô "Cần biết trước khi cập nhật", nút **Kiểm tra lại** và **Cập nhật ngay** cạnh nhau và tiến trình ngay bên dưới. **Cập nhật ngay** chạy luôn, không còn hộp hỏi lại (máy chủ vẫn sao lưu, kiểm tra sức khoẻ và tự quay lại; "Quay lại bản trước" vẫn cần mã TOTP). "Lịch sử phiên bản" là một dòng thời gian gồm mọi bản (chấm xanh dương nhãn Mới, chấm xanh lá nhãn Đang dùng, nhóm thay đổi có biểu tượng, 20 bản một trang), bản đang dùng ghi lúc máy này cập nhật lên nó. Nhật ký các lần chạy gập lại ở cuối trang.
+- **Cài bằng một lệnh** (`sudo bash eve-cai-dat.sh`): bộ cài kiểm tra máy, tự cài gói còn thiếu từ kho apt chính thức (Docker kèm buildx, compose), tạo deploy key chỉ đọc riêng cho máy ngay trên máy (người cài dán khoá công khai vào GitHub, Settings > Deploy keys), lấy bản phát hành đã ký mới nhất, ghim khoá ký sau khi so dấu vân tay, hỏi mở Eve cho mạng LAN hay chỉ máy này, dùng cổng 8080 hoặc tự đề xuất cổng trống nếu 8080 bận, build, chạy, cài trình cập nhật và in mã thiết lập. Khoá ký chỉ nhận một khoá `ssh-ed25519` và phải ký hợp lệ một tag trước khi được ghim; tag được kiểm như trình cập nhật. Chạy lại không hỏng và không đổi phiên bản; bản mới đến qua nút Cập nhật ngay; ngừng cho một máy bằng cách xoá deploy key của máy đó; `--go` gỡ (giữ dữ liệu). Hướng dẫn: `docs/deploy/cai-dat-mot-lenh.md`, ADR 0016.
+- **Docker:** quyền tệp (`eve-entrypoint`, `nginx.conf`) đặt bằng `RUN` trong bước build thay vì `COPY --chmod`, để build đúng cả khi Docker không có buildx và khi thư mục mã có quyền 0700/ACL chặt (lỗi cập nhật VPS 04/12).
+- **Trình cập nhật báo khi máy chủ thiếu Docker buildx** (không chặn cập nhật): trang Cập nhật hiện một dòng nhắc cài gói buildx.
+- **Quét bí mật toàn bộ lịch sử Git** (gitleaks, mọi nhánh và PR): 1 cảnh báo sai (tên tham số `password`), đã ghi vào `.gitleaksignore`.
+
 ### Giao diện điện thoại (04/12)
 
 - Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.
