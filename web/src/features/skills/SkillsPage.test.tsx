@@ -30,7 +30,8 @@ function skill(slug: string, extra: Partial<SkillSummary> = {}): SkillSummary {
 }
 
 const SKILLS = [
-  skill('bao-cao-tuan', { name: 'Báo cáo tuần', uses: 3, stale: false }),
+  skill('bao-cao-tuan', { name: 'Báo cáo tuần', uses: 3, last_used: 1_796_000_000, stale: false }),
+  skill('cu', { name: 'Kỹ năng cũ', stale: true }),
   skill('query-wiki', { name: 'query-wiki', group: 'Hệ thống', source: 'system', readonly: true }),
 ];
 
@@ -55,7 +56,9 @@ afterEach(() => {
 });
 
 function calls(key: string) {
-  return api.fn.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`.endsWith(key));
+  return api.fn.mock.calls.filter(([url, init]) =>
+    `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`.endsWith(key),
+  );
 }
 
 function show() {
@@ -71,13 +74,25 @@ describe('SkillsPage', () => {
     show();
     const mine = within(await screen.findByRole('region', { name: 'Chung' }));
     expect(mine.getByText('Báo cáo tuần')).toBeInTheDocument();
-    expect(mine.getByText('Đã dùng 3 lần')).toBeInTheDocument();
+    expect(mine.getByText(/^đã dùng 3 lần, gần nhất/)).toBeInTheDocument();
+    expect(mine.getByText('chưa thấy dùng')).toBeInTheDocument();
     const system = within(screen.getByRole('region', { name: 'Hệ thống' }));
     expect(system.getByText('Hệ thống', { selector: '.sk-badge' })).toBeInTheDocument();
     expect(system.queryByRole('button', { name: /Sửa kỹ năng/ })).toBeNull();
     expect(system.queryByRole('button', { name: /Xoá kỹ năng/ })).toBeNull();
     expect(system.getByRole('button', { name: 'Tạo bản sao của query-wiki để sửa' })).toBeInTheDocument();
-    expect(screen.getByText('Đang bật 2/2')).toBeInTheDocument();
+    expect(system.queryByRole('link', { name: /Xuất kỹ năng/ })).toBeNull();
+    expect(screen.getByText('Đang bật 3/3')).toBeInTheDocument();
+  });
+
+  it('filters by group in the left column, as the sample', async () => {
+    show();
+    const user = userEvent.setup();
+    const groups = within(await screen.findByRole('navigation', { name: 'Nhóm kỹ năng' }));
+    expect(groups.getByRole('button', { name: /Tất cả/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(groups.getByRole('button', { name: /Hệ thống/ }));
+    expect(screen.queryByRole('region', { name: 'Chung' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Hệ thống' })).toBeInTheDocument();
   });
 
   it('switches a skill off', async () => {
@@ -85,7 +100,9 @@ describe('SkillsPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('switch', { name: 'Bật kỹ năng Báo cáo tuần' }));
     await waitFor(() => expect(calls('POST /api/skills/bao-cao-tuan/enabled')).toHaveLength(1));
-    expect(JSON.parse(String(calls('POST /api/skills/bao-cao-tuan/enabled')[0]?.[1]?.body))).toEqual({ enabled: false });
+    expect(JSON.parse(String(calls('POST /api/skills/bao-cao-tuan/enabled')[0]?.[1]?.body))).toEqual({
+      enabled: false,
+    });
   });
 
   it('deletes a skill and brings it back with "Hoàn tác"', async () => {
@@ -130,6 +147,9 @@ describe('SkillsPage', () => {
         references: { 'mau.md': '# Mẫu' },
         skipped: ['run.sh'],
         problem: null,
+        slug: 'hop',
+        exists: true,
+        system: false,
       }),
     );
     api.queue('POST /api/skills/import', jsonResponse(201, { slug: 'hop', commit: 'c3' }));
@@ -139,11 +159,13 @@ describe('SkillsPage', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Nhập kỹ năng' }));
     expect(dialog.getByText('run.sh')).toBeInTheDocument();
     expect(dialog.getByText('mau.md')).toBeInTheDocument();
+    await user.click(dialog.getByRole('checkbox', { name: /ghi đè bằng bản này/ }));
     await user.click(dialog.getByRole('button', { name: 'Thêm vào bộ não' }));
     expect(await screen.findByText('Đã thêm kỹ năng «Họp»')).toBeInTheDocument();
     expect(JSON.parse(String(calls('POST /api/skills/import')[0]?.[1]?.body))).toMatchObject({
       name: 'Họp',
       references: { 'mau.md': '# Mẫu' },
+      replace: true,
     });
   });
 });

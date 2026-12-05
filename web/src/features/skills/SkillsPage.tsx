@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Kỹ năng (v0.0.3 A8): the skills Eve can load in a chat, grouped as the router lists them.
-// Like ma_nguon-mau's skills page: switch a skill on or off, add or change one, import a
-// .zip/.skill/SKILL.md after a preview, export one, and "Tạo bằng lời" (ask Eve in the chat; the
-// eve-builder skill writes it). Eve's own system skills are read-only: they can be switched off
+// Like ma_nguon-mau's skills page: a column of groups ("Tất cả" first, with counts) beside the
+// list, switch a skill on or off, add or change one, import a .zip/.skill/SKILL.md after a
+// preview (and write over a skill of the same name if the owner ticks it), export one, and
+// "Tạo bằng lời" (ask Eve in the chat; the eve-builder skill writes it). Eve's own system skills are read-only: they can be switched off
 // for this Brain or copied to change. Every change is one commit of the Brain, so a delete shows
 // "Hoàn tác" for a few seconds.
-import { Download, FilePlus2, MessageSquarePlus, Pencil, Search, Trash2, Upload, X, Copy, Sparkles } from 'lucide-react';
+import {
+  Download,
+  FilePlus2,
+  MessageSquarePlus,
+  Pencil,
+  Search,
+  Trash2,
+  Upload,
+  X,
+  Copy,
+  Sparkles,
+} from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { formatDate } from '../../ui/datetime';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -52,6 +65,8 @@ export function SkillsPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  /** The group picked in the left column; null: every group ("Tất cả"). */
+  const [group, setGroup] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -76,15 +91,24 @@ export function SkillsPage() {
     };
   }, [t]);
 
+  /** Every group with its count, in alphabetical order (the left column). */
+  const allGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of skills ?? []) counts.set(s.group, (counts.get(s.group) ?? 0) + 1);
+    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b, 'vi'));
+  }, [skills]);
+
   const groups = useMemo(() => {
     const words = query.trim().toLocaleLowerCase();
     const shown = (skills ?? []).filter(
-      (s) => !words || `${s.name} ${s.slug} ${s.description} ${s.group}`.toLocaleLowerCase().includes(words),
+      (s) =>
+        (group === null || s.group === group) &&
+        (!words || `${s.name} ${s.slug} ${s.description}`.toLocaleLowerCase().includes(words)),
     );
     const byGroup = new Map<string, SkillSummary[]>();
     for (const skill of shown) byGroup.set(skill.group, [...(byGroup.get(skill.group) ?? []), skill]);
     return [...byGroup.entries()].sort(([a], [b]) => a.localeCompare(b, 'vi'));
-  }, [skills, query]);
+  }, [skills, query, group]);
 
   async function run(slug: string, work: () => Promise<unknown>) {
     setBusy(slug);
@@ -148,7 +172,11 @@ export function SkillsPage() {
         </label>
         <span className="muted">{t('skills.count', { on, total })}</span>
         <span className="spacer" />
-        <button type="button" className="secondary sk-btn" onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}>
+        <button
+          type="button"
+          className="secondary sk-btn"
+          onClick={() => void navigate('/chat', { state: { draft: t('skills.byChatDraft') } })}
+        >
           <MessageSquarePlus aria-hidden="true" />
           {t('skills.byChat')}
         </button>
@@ -190,98 +218,131 @@ export function SkillsPage() {
           {t('common.loading')}
         </p>
       )}
-      {skills !== null && groups.length === 0 && <p className="muted">{query ? t('skills.noMatch') : t('skills.empty')}</p>}
+      {skills !== null && skills.length === 0 && <p className="muted">{t('skills.empty')}</p>}
 
-      {groups.map(([group, rows]) => (
-        <section key={group} className="sk-group" aria-label={group}>
-          <h2>
-            {group} <span className="muted">({rows.length})</span>
-          </h2>
-          <ul className="sk-list">
-            {rows.map((skill) => (
-              <li key={skill.slug} className={skill.enabled ? 'sk-item' : 'sk-item off'}>
-                <div className="sk-main">
-                  <div className="sk-title">
-                    <Sparkles aria-hidden="true" />
-                    <b>{skill.name}</b>
-                    <code className="muted">{skill.slug}</code>
-                    {skill.readonly && <span className="sk-badge">{t('skills.system')}</span>}
-                    {skill.stale && skill.enabled && <span className="sk-badge soft">{t('skills.stale')}</span>}
-                  </div>
-                  <p className="sk-desc">{skill.description}</p>
-                  <p className="muted sk-meta">
-                    {t('skills.uses', { count: skill.uses })}
-                    {skill.references.length > 0 && ` · ${t('skills.refs', { count: skill.references.length })}`}
-                  </p>
-                </div>
-                <div className="sk-actions">
-                  <label className="sk-switch" title={skill.enabled ? t('skills.turnOff') : t('skills.turnOn')}>
-                    <span className="switch">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={skill.enabled}
-                        disabled={busy === skill.slug}
-                        aria-label={t('skills.enabledFor', { name: skill.name })}
-                        onChange={(e) => void run(skill.slug, () => setSkillEnabled(skill.slug, e.target.checked))}
-                      />
-                      <span aria-hidden="true" />
-                    </span>
-                  </label>
-                  {skill.readonly ? (
-                    <button
-                      type="button"
-                      className="icon"
-                      disabled={busy === skill.slug}
-                      title={t('skills.copy')}
-                      aria-label={t('skills.copyNamed', { name: skill.name })}
-                      onClick={() =>
-                        void run(skill.slug, async () => {
-                          const made = await copySkill(skill.slug);
-                          await edit(made.slug);
-                        })
-                      }
-                    >
-                      <Copy aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="icon"
-                      title={t('skills.edit')}
-                      aria-label={t('skills.editNamed', { name: skill.name })}
-                      onClick={() => void edit(skill.slug)}
-                    >
-                      <Pencil aria-hidden="true" />
-                    </button>
-                  )}
-                  <a
-                    className="icon sk-link"
-                    href={exportUrl(skill.slug)}
-                    download={`${skill.slug}.zip`}
-                    title={t('skills.export')}
-                    aria-label={t('skills.exportNamed', { name: skill.name })}
-                  >
-                    <Download aria-hidden="true" />
-                  </a>
-                  {!skill.readonly && (
-                    <button
-                      type="button"
-                      className="icon"
-                      disabled={busy === skill.slug}
-                      title={t('skills.delete')}
-                      aria-label={t('skills.deleteNamed', { name: skill.name })}
-                      onClick={() => remove(skill)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </li>
+      {skills !== null && skills.length > 0 && (
+        <div className="sk-layout">
+          <nav className="sk-groups" aria-label={t('skills.groups')}>
+            <button type="button" aria-pressed={group === null} onClick={() => setGroup(null)}>
+              <span>{t('skills.all')}</span>
+              <span className="muted">{skills.length}</span>
+            </button>
+            {allGroups.map(([name, count]) => (
+              <button key={name} type="button" aria-pressed={group === name} onClick={() => setGroup(name)}>
+                <span>{name}</span>
+                <span className="muted">{count}</span>
+              </button>
             ))}
-          </ul>
-        </section>
-      ))}
+          </nav>
+          <div className="sk-lists">
+            {groups.length === 0 && <p className="muted">{t('skills.noMatch')}</p>}
+            {groups.map(([name, rows]) => (
+              <section key={name} className="sk-group" aria-label={name}>
+                <h2>
+                  {name} <span className="muted">({rows.length})</span>
+                </h2>
+                <ul className="sk-list">
+                  {rows.map((skill) => (
+                    <li key={skill.slug} className={skill.enabled ? 'sk-item' : 'sk-item off'}>
+                      <div className="sk-main">
+                        <div className="sk-title">
+                          <Sparkles aria-hidden="true" />
+                          <b>{skill.name}</b>
+                          <code className="muted">{skill.slug}</code>
+                          {skill.readonly && <span className="sk-badge">{t('skills.system')}</span>}
+                        </div>
+                        <p className="sk-desc">{skill.description}</p>
+                        <p className="muted sk-meta">
+                          {skill.uses > 0 && skill.last_used
+                            ? t('skills.usedLast', {
+                                count: skill.uses,
+                                when: formatDate(new Date(skill.last_used * 1000)),
+                              })
+                            : skill.stale && (
+                                <em className="sk-stale" title={t('skills.staleHint')}>
+                                  {t('skills.stale')}
+                                </em>
+                              )}
+                          {skill.references.length > 0 && (
+                            <span>{t('skills.refs', { count: skill.references.length })}</span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="sk-actions">
+                        <label className="sk-switch" title={skill.enabled ? t('skills.turnOff') : t('skills.turnOn')}>
+                          <span className="switch">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              checked={skill.enabled}
+                              disabled={busy === skill.slug}
+                              aria-label={t('skills.enabledFor', { name: skill.name })}
+                              onChange={(e) =>
+                                void run(skill.slug, () => setSkillEnabled(skill.slug, e.target.checked))
+                              }
+                            />
+                            <span aria-hidden="true" />
+                          </span>
+                        </label>
+                        {skill.readonly ? (
+                          <button
+                            type="button"
+                            className="icon"
+                            disabled={busy === skill.slug}
+                            title={t('skills.copy')}
+                            aria-label={t('skills.copyNamed', { name: skill.name })}
+                            onClick={() =>
+                              void run(skill.slug, async () => {
+                                const made = await copySkill(skill.slug);
+                                await edit(made.slug);
+                              })
+                            }
+                          >
+                            <Copy aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="icon"
+                            title={t('skills.edit')}
+                            aria-label={t('skills.editNamed', { name: skill.name })}
+                            onClick={() => void edit(skill.slug)}
+                          >
+                            <Pencil aria-hidden="true" />
+                          </button>
+                        )}
+                        {!skill.readonly && (
+                          <a
+                            className="icon sk-link"
+                            href={exportUrl(skill.slug)}
+                            download={`${skill.slug}.zip`}
+                            title={t('skills.export')}
+                            aria-label={t('skills.exportNamed', { name: skill.name })}
+                          >
+                            <Download aria-hidden="true" />
+                          </a>
+                        )}
+                        {!skill.readonly && (
+                          <button
+                            type="button"
+                            className="icon"
+                            disabled={busy === skill.slug}
+                            title={t('skills.delete')}
+                            aria-label={t('skills.deleteNamed', { name: skill.name })}
+                            onClick={() => remove(skill)}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
 
       {editing && (
         <SkillEditor
@@ -330,7 +391,14 @@ function Dialog({
   useDialogKeys(box, first, onClose);
   return createPortal(
     <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
+      <div
+        className="key-dialog sk-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        ref={box}
+        tabIndex={-1}
+      >
         <div className="key-dialog-head">
           <h2 id={titleId}>
             <Sparkles aria-hidden="true" />
@@ -374,7 +442,12 @@ function SkillEditor({
   async function save() {
     setSaving(true);
     setError(null);
-    const input = { name: name.trim(), group: group.trim() || t('skills.defaultGroup'), description: description.trim(), body };
+    const input = {
+      name: name.trim(),
+      group: group.trim() || t('skills.defaultGroup'),
+      description: description.trim(),
+      body,
+    };
     try {
       if (start) await updateSkill(start.slug, { ...input, base_hash: start.content_hash });
       else await createSkill(input);
@@ -395,7 +468,11 @@ function SkillEditor({
           <button type="button" className="secondary" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" disabled={saving || !name.trim() || !description.trim() || tooLong} onClick={() => void save()}>
+          <button
+            type="button"
+            disabled={saving || !name.trim() || !description.trim() || tooLong}
+            onClick={() => void save()}
+          >
             {saving ? t('skills.saving') : t('skills.save')}
           </button>
         </>
@@ -423,14 +500,26 @@ function SkillEditor({
         </label>
         <label>
           {t('skills.fields.description')}
-          <textarea value={description} rows={3} maxLength={4000} required onChange={(e) => setDescription(e.target.value)} />
+          <textarea
+            value={description}
+            rows={3}
+            maxLength={4000}
+            required
+            onChange={(e) => setDescription(e.target.value)}
+          />
           <small className={tooLong ? 'error' : 'muted'}>
             {t('skills.fields.descriptionHint', { count: description.trim().length, max: DESC_MAX })}
           </small>
         </label>
         <label>
           {t('skills.fields.body')}
-          <textarea className="sk-body" value={body} rows={14} maxLength={200000} onChange={(e) => setBody(e.target.value)} />
+          <textarea
+            className="sk-body"
+            value={body}
+            rows={14}
+            maxLength={200000}
+            onChange={(e) => setBody(e.target.value)}
+          />
         </label>
         {error && (
           <p className="error" role="alert">
@@ -455,6 +544,7 @@ function ImportDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  const [replace, setReplace] = useState(false);
   const refs = Object.keys(preview.references);
   const blocked = !preview.name || !preview.description || Boolean(preview.problem);
 
@@ -462,7 +552,7 @@ function ImportDialog({
     setSaving(true);
     setError(null);
     try {
-      await confirmImport(preview);
+      await confirmImport(preview, replace && preview.exists);
       onDone(preview.name);
     } catch (err) {
       setError(message(err));
@@ -511,6 +601,13 @@ function ImportDialog({
           {preview.problem}
         </p>
       )}
+      {preview.exists && (
+        <label className="sk-replace">
+          <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+          {t('skills.import.replace', { slug: preview.slug })}
+        </label>
+      )}
+      {preview.system && <p className="muted">{t('skills.import.systemName', { slug: preview.slug })}</p>}
       <p className="muted">{t('skills.import.note')}</p>
       <pre className="sk-body-preview">{preview.body.slice(0, 4000)}</pre>
       {error && (

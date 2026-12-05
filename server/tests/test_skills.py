@@ -255,3 +255,25 @@ def test_vietnamese_request_finds_english_skill(store: SkillStore) -> None:
     ranked = SkillFinder(store).rank("làm slide thuyết trình cho cuộc họp")
     assert ranked
     assert ranked[0].skill.slug == "pptx"
+
+
+def test_import_can_replace_a_skill_of_the_same_name(store: SkillStore) -> None:
+    """As the sample: an import of a name the Brain has may write over it (switch kept)."""
+    add(store, "hop", "Tóm tắt biên bản họp.")
+    store.set_enabled("hop", False, actor="t")
+    store.import_skill(
+        "hop",
+        name="hop",
+        description="Tóm tắt biên bản họp thành việc cần làm.",
+        body="## Cách làm\n\n1. Đọc.\n",
+        group="Văn phòng",
+        references={"mau.md": "# Mẫu\n"},
+        actor="t",
+        replace=True,
+    )
+    skill = store.get("hop")
+    assert skill.description == "Tóm tắt biên bản họp thành việc cần làm."
+    assert skill.group == "Văn phòng"
+    assert skill.enabled is False
+    assert "mau.md" in skill.references
+    assert store.base_slug("Họp giao ban") == "hop-giao-ban"

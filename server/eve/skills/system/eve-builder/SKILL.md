@@ -16,7 +16,7 @@ group: Hệ thống
    - **name**: ngắn, rõ việc ("Viết email xin nghỉ phép").
    - **description**: nêu thẳng việc kỹ năng làm và khi nào dùng, tối đa 1.024 ký tự. Không mở đầu bằng "Kích hoạt khi…" hay "Dùng kỹ năng này khi…".
    - **body**: Markdown, có mục `## Khi nào dùng`, mục `## Các bước` đánh số, và nếu cần `## Mẫu kết quả`.
-   - **group**: nhóm phù hợp (vd "Văn phòng", "Kỹ thuật"); không rõ thì "Chung".
+   - **group**: chọn một nhóm đã có trong danh sách kỹ năng (các nhóm in trong lời nhắc hệ thống), nhóm sát nhất với việc. Chỉ khi không nhóm nào hợp mới đặt nhóm mới, tên ngắn theo lĩnh vực (vd "Văn phòng", "Bán hàng", "Kỹ thuật", "Tài chính", "Cá nhân"). Tránh để "Chung".
 4. Cho chủ xem bản nháp ngắn gọn, rồi gọi `skill_create`. Báo lại tên kỹ năng đã tạo; chủ có thể bấm "Hoàn tác" nếu không ưng.
 
 ## Lưu ý

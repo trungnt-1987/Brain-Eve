@@ -9,6 +9,16 @@
 .sk-btn { display: inline-flex; align-items: center; gap: 6px; }
 .sk-btn svg { width: 16px; height: 16px; }
 .sk-help { margin: 0 0 12px; }
+.sk-layout { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.sk-groups { position: sticky; top: 8px; display: grid; gap: 2px; }
+.sk-groups button { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.sk-groups button:hover { background: var(--surface-2); }
+.sk-groups button[aria-pressed='true'] { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.sk-lists { min-width: 0; }
+.sk-group:first-child { margin-top: 0; }
+.sk-stale { font-style: italic; }
+.sk-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sk-replace { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .sk-group { margin: 16px 0; }
 .sk-group h2 { margin: 0 0 8px; font-size: 1rem; }
 .sk-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -36,6 +46,10 @@
 .sk-preview dt { color: var(--muted); }
 .sk-preview dd { margin: 0; overflow-wrap: anywhere; }
 .sk-body-preview { max-height: 260px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); white-space: pre-wrap; font-size: 0.85rem; }
+@media (max-width: 860px) {
+  .sk-layout { grid-template-columns: 1fr; }
+  .sk-groups { position: static; display: flex; flex-wrap: wrap; }
+}
 @media (max-width: 640px) {
   .sk-item { flex-direction: column; }
 }

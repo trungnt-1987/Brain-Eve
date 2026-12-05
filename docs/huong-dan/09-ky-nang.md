@@ -9,8 +9,9 @@ nội dung khi cần. Mở ở: thanh bên > Công việc & học tập > **Kỹ
 | Phần | Nội dung |
 |---|---|
 | Thanh trên | Ô **Tìm kỹ năng**, số kỹ năng đang bật, **Tạo bằng lời**, **Nhập từ tệp**, **Thêm kỹ năng** |
-| Danh sách | Kỹ năng xếp theo nhóm. Mỗi dòng: tên, mã (`slug`), mô tả, số lần đã dùng, nhãn **Hệ thống** (đi kèm Eve) hoặc **Chưa thấy dùng** |
-| Nút trên mỗi dòng | Công tắc bật/tắt, **Sửa** (kỹ năng của bộ não) hoặc **Tạo bản sao để sửa** (kỹ năng hệ thống), **Xuất .zip**, **Xoá** |
+| Cột nhóm bên trái | **Tất cả** rồi từng nhóm theo thứ tự chữ cái, kèm số kỹ năng; bấm một nhóm để lọc |
+| Danh sách | Kỹ năng xếp theo nhóm. Mỗi dòng: tên, mã (`slug`), mô tả, nhãn **Hệ thống** (đi kèm Eve), "đã dùng N lần, gần nhất …" hoặc "chưa thấy dùng" (chưa dùng lần nào sau 30 ngày; chỉ để tham khảo, Eve không tự tắt) |
+| Nút trên mỗi dòng | Công tắc bật/tắt, **Sửa** (kỹ năng của bộ não) hoặc **Tạo bản sao để sửa** (kỹ năng hệ thống), **Xuất .zip** và **Xoá** (chỉ kỹ năng của bộ não) |
 
 ## Việc hay làm
 
@@ -20,7 +21,7 @@ nội dung khi cần. Mở ở: thanh bên > Công việc & học tập > **Kỹ
 | Nhờ Eve viết kỹ năng | **Tạo bằng lời**: mở trò chuyện, tả việc cần làm; Eve viết và lưu kỹ năng mới (dòng "Đã tạo kỹ năng «…»" có **Hoàn tác**) |
 | Tắt một kỹ năng | Gạt công tắc. Kỹ năng tắt không được gợi ý, không được nạp |
 | Sửa kỹ năng hệ thống | **Tạo bản sao để sửa**: Eve chép vào bộ não và mở bản sao; tắt bản gốc nếu không muốn dùng nữa |
-| Nhập kỹ năng | **Nhập từ tệp** > chọn `.zip`, `.skill` hoặc `SKILL.md` > xem trước > **Thêm vào bộ não** |
+| Nhập kỹ năng | **Nhập từ tệp** > chọn `.zip`, `.skill` hoặc `SKILL.md` > xem trước > **Thêm vào bộ não**. Nếu bộ não đã có kỹ năng cùng tên, tích ô ghi đè để thay bản cũ (công tắc bật/tắt giữ nguyên), bỏ tích để thêm thành kỹ năng mới |
 | Xoá kỹ năng | **Xoá**; trong vài giây có **Hoàn tác** |
 
 ## Viết mô tả thế nào

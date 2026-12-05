@@ -9,7 +9,6 @@ are taken.
 
 from __future__ import annotations
 
-import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, Request, Response
@@ -82,6 +81,8 @@ class ImportIn(BaseModel):
     group: str = Field(default=DEFAULT_GROUP, max_length=60)
     body: str = Field(max_length=200_000)
     references: dict[str, str] = Field(default_factory=dict)
+    #: Write over this Brain's skill of the same name (the sample asks "ghi đè?").
+    replace: bool = False
 
 
 class EnabledIn(BaseModel):
@@ -92,8 +93,9 @@ def _out(state: AppState, skill: Skill) -> dict[str, Any]:
     usage = state.skills.usage().get(skill.slug, {})
     last = usage.get("last")
     uses = int(usage.get("count", 0))
-    # "Chưa thấy dùng": no use counted for a while. Only a hint: Eve never switches it off.
-    stale = uses == 0 or (last is not None and time.time() - last > STALE_DAYS * 86400)
+    # "Chưa thấy dùng" (as the sample): never used, and the file is older than 30 days. A skill
+    # used once is never stale. Only a hint: Eve never switches it off by itself.
+    stale = uses == 0 and state.skills.age_days(skill) > STALE_DAYS
     return {
         "slug": skill.slug,
         "name": skill.name,
@@ -228,11 +230,12 @@ def export_skill(slug: SlugPath, state: StateDep, _: SessionDep) -> Response:
 @router.post("/import/preview")
 async def preview_import(
     request: Request,
+    state: StateDep,
     _: SessionDep,
     name: Annotated[str, Query(min_length=1, max_length=200)],
 ) -> dict[str, Any]:
-    """Read an uploaded ``.zip``/``.skill``/``SKILL.md`` (raw body) and show what it holds.
-    Nothing is written."""
+    """Read an uploaded ``.zip``/``.skill``/``SKILL.md`` (raw body) and show what it holds,
+    and whether this Brain already has a skill of that name. Nothing is written."""
     chunks: list[bytes] = []
     size = 0
     async for chunk in request.stream():
@@ -240,7 +243,13 @@ async def preview_import(
         if size > IMPORT_MAX_BYTES:
             raise TooLargeError("the file is larger than 2 MB")
         chunks.append(chunk)
-    return read_import(b"".join(chunks), name)
+    found = read_import(b"".join(chunks), name)
+    slug = state.skills.base_slug(found["name"] or "ky-nang")
+    same = next((s for s in state.skills.all() if s.slug == slug), None)
+    found["slug"] = slug
+    found["exists"] = same is not None and not same.readonly
+    found["system"] = same is not None and same.readonly
+    return found
 
 
 @router.post("/import", status_code=201)
@@ -251,7 +260,9 @@ def import_skill(
     for ref in body.references:
         if not ref.endswith(".md") or ref == "SKILL.md" or ref.startswith(("/", ".")):
             raise InvalidSkillError("only .md reference files can be imported")
-    slug = state.skills.free_slug(body.name)
+    slug = state.skills.base_slug(body.name) if body.replace else state.skills.free_slug(body.name)
+    if body.replace and not any(s.slug == slug and not s.readonly for s in state.skills.all()):
+        slug = state.skills.free_slug(body.name)
     commit = state.skills.import_skill(
         slug,
         name=body.name,
@@ -260,6 +271,7 @@ def import_skill(
         group=body.group,
         references=body.references,
         actor=info.username,
+        replace=body.replace,
     )
     _audit(state, request, info.username, "skill.import", slug)
     return {"slug": slug, "commit": commit}

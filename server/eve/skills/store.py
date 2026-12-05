@@ -304,9 +304,24 @@ class SkillStore:
         self._cache = None
         return commit
 
-    def free_slug(self, name: str) -> str:
+    @staticmethod
+    def base_slug(name: str) -> str:
+        """The slug a name gives before any "-2" (what an import would replace)."""
         stem = slugify(name, 50).strip("-") or "ky-nang"
-        stem = re.sub(r"[^a-z0-9-]", "-", stem).strip("-") or "ky-nang"
+        return re.sub(r"[^a-z0-9-]", "-", stem).strip("-") or "ky-nang"
+
+    def age_days(self, skill: Skill) -> float:
+        """Days since the skill's file last changed (0 for system skills: they ship with Eve)."""
+        if skill.readonly:
+            return 0.0
+        try:
+            changed = (self.brain.root / skill.path).stat().st_mtime
+        except OSError:
+            return 0.0
+        return max(0.0, (time.time() - changed) / 86400)
+
+    def free_slug(self, name: str) -> str:
+        stem = self.base_slug(name)
         taken = {s.slug for s in self.all()}
         for n in range(1, 500):
             slug = stem if n == 1 else f"{stem}-{n}"
@@ -324,23 +339,38 @@ class SkillStore:
         group: str,
         references: dict[str, str],
         actor: str,
+        replace: bool = False,
     ) -> str | None:
-        """A new skill with its extra ``.md`` files, in one commit."""
+        """A skill with its extra ``.md`` files, in one commit. ``replace``: write over this
+        Brain's skill of the same slug (as the sample's "ghi đè"); its switch stays as it was."""
         check_slug(slug)
         reason = check_description(description) or (
             None if description.strip() else "Kỹ năng cần một mô tả: nó làm gì và khi nào dùng."
         )
         if reason:
             raise InvalidSkillError(reason)
-        frontmatter = {
-            "name": (name or slug).strip()[:NAME_MAX],
-            "description": description.strip(),
-            "group": (group or DEFAULT_GROUP).strip()[:60],
-        }
-        files = {f"skills/{slug}/SKILL.md": render_note(frontmatter, body.strip() + "\n")}
+        frontmatter: dict[str, Any] = {}
+        path = f"skills/{slug}/SKILL.md"
+        if replace:
+            if any(s.slug == slug and s.readonly for s in self.all()):
+                raise InvalidSkillError("system skills cannot be replaced; import under a new name")
+            if self.brain.exists(path):
+                old = self.brain.read(path).frontmatter
+                if old.get("enabled") is False:
+                    frontmatter["enabled"] = False
+        frontmatter.update(
+            {
+                "name": (name or slug).strip()[:NAME_MAX],
+                "description": description.strip(),
+                "group": (group or DEFAULT_GROUP).strip()[:60],
+            }
+        )
+        files = {path: render_note(frontmatter, body.strip() + "\n")}
         for ref, text in list(references.items())[:IMPORT_MAX_FILES]:
             files[f"skills/{slug}/{ref}"] = text
-        commit = self.brain.write_many(files, message=f"eve: import skill {slug} ({actor})")
+        commit = self.brain.write_many(
+            files, message=f"eve: import skill {slug} ({actor})", create_only=not replace
+        )
         self._cache = None
         return commit
 

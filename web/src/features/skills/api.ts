@@ -48,6 +48,10 @@ export interface ImportPreview {
   skipped: string[];
   /** Why the description would be refused, or null. */
   problem: string | null;
+  /** The slug the name gives; whether this Brain has a skill of it, or Eve a system one. */
+  slug: string;
+  exists: boolean;
+  system: boolean;
 }
 
 const base = '/api/skills';
@@ -67,13 +71,15 @@ export function previewImport(file: File): Promise<ImportPreview> {
   return requestBytes<ImportPreview>('POST', `${base}/import/preview?name=${encodeURIComponent(file.name)}`, file);
 }
 
-export function confirmImport(preview: ImportPreview): Promise<Changed> {
+/** Save a previewed skill; ``replace`` writes over this Brain's skill of the same name. */
+export function confirmImport(preview: ImportPreview, replace = false): Promise<Changed> {
   return request<Changed>('POST', `${base}/import`, {
     name: preview.name,
     description: preview.description,
     group: preview.group,
     body: preview.body,
     references: preview.references,
+    replace,
   });
 }
 
