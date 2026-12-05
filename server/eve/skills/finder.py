@@ -12,7 +12,9 @@ Three layers, as in the sample:
 3. ``eve_use_skill(find=...)`` searches the same index on demand.
 
 Ranking is BM25 over the skill's slug and name (weigh most), description, "Khi nào dùng"
-part, headings, group and the requests learned for it, plus word pairs for phrases. Scores are
+part, headings, group and the requests learned for it, plus word pairs for phrases. A Vietnamese
+phrase of :mod:`eve.skills.concepts` also looks for its English words (skills written in
+English), as another way of saying the same part of the request. Scores are
 counted in units of "one word only this skill has", so the thresholds hold for three skills
 or three hundred. Nothing here may break a chat turn: any error means no suggestion.
 """
@@ -27,6 +29,7 @@ from dataclasses import dataclass
 
 from eve.brain.notes import tokens
 from eve.brain.search import query_terms
+from eve.skills.concepts import EXPANSION_WEIGHT, concept_groups
 from eve.skills.store import Skill, SkillStore
 
 logger = logging.getLogger("eve.skills")
@@ -68,6 +71,21 @@ def _terms(text: str) -> list[str]:
     return words + [f"{a}_{b}" for a, b in itertools.pairwise(words)]
 
 
+def _groups(text: str, weight: float) -> list[dict[str, float]]:
+    """One group per part of the request: a word or a pair of words, or a known phrase with its
+    English words. A skill covers a part when it has any word of its group."""
+    groups: dict[str, dict[str, float]] = {term: {term: weight} for term in _terms(text)}
+    for span, english in concept_groups(text):
+        pairs = [f"{a}_{b}" for a, b in itertools.pairwise(span)]
+        literal = [t for t in (*span, *pairs) if t in groups]
+        group = dict.fromkeys(literal, weight)
+        group.update({w: weight * EXPANSION_WEIGHT for w in english if w not in group})
+        for term in literal:
+            groups.pop(term, None)
+        groups["~" + "_".join(span)] = group
+    return [g for g in groups.values() if g]
+
+
 def _doc_terms(text: str) -> list[str]:
     words = [w for w in tokens(text) if len(w) > 1]
     return words + [f"{a}_{b}" for a, b in itertools.pairwise(words)]
@@ -104,20 +122,26 @@ class _Index:
     def idf(self, df: int) -> float:
         return math.log(1 + (self.n - df + 0.5) / (df + 0.5))
 
-    def score(self, terms: dict[str, float], query: str) -> list[tuple[float, float, int]]:
+    def score(self, groups: list[dict[str, float]], query: str) -> list[tuple[float, float, int]]:
         """``(units, coverage, index)`` of every skill that matches at all, best first.
 
-        Words no skill has say nothing about which skill fits and are left out of the
-        coverage; a word of the slug or name adds a flat bonus; a skill named outright
+        Parts of the request no skill has say nothing about which skill fits and are left out
+        of the coverage; a word of the slug or name adds a flat bonus; a skill named outright
         ("dùng kỹ năng bao-cao-tuan") is the one."""
-        known = {t: w for t, w in terms.items() if self.df.get(t)}
-        possible = sum(self.idf(self.df[t]) * w for t, w in known.items())
+        known = [{t: w for t, w in g.items() if self.df.get(t)} for g in groups]
+        known = [g for g in known if g]
+        terms: dict[str, float] = {}
+        for group in known:
+            for term, weight in group.items():
+                terms[term] = max(terms.get(term, 0.0), weight)
+        possible = sum(max(self.idf(self.df[t]) * w for t, w in g.items()) for g in known)
         folded = " " + " ".join(tokens(query)) + " "
         out: list[tuple[float, float, int]] = []
         for i, fields in enumerate(self.fields):
             norm = _K1 * (1 - _B + _B * (self.lengths[i] / (self.avg or 1.0)))
-            score = got = 0.0
-            for term, weight in known.items():
+            score = 0.0
+            hit: set[str] = set()
+            for term, weight in terms.items():
                 idf = self.idf(self.df[term])
                 tf = sum(
                     _WEIGHTS[name] * fields[name].get(term, 0) for name in fields if name != "name"
@@ -127,7 +151,11 @@ class _Index:
                 )
                 if value:
                     score += weight * idf * value
-                    got += weight * idf
+                    hit.add(term)
+            got = sum(
+                max((self.idf(self.df[t]) * w for t, w in g.items() if t in hit), default=0.0)
+                for g in known
+            )
             coverage = got / possible if possible else 0.0
             skill = self.skills[i]
             exact = {" ".join(tokens(skill.slug)), " ".join(tokens(skill.name))}
@@ -151,15 +179,14 @@ class SkillFinder:
         return _Index(skills, learned)
 
     def rank(self, query: str, recent: tuple[str, ...] = ()) -> list[Match]:
-        terms: dict[str, float] = {}
+        groups: list[dict[str, float]] = []
         for text, weight in ((query, 1.0), *zip(recent, RECENT_WEIGHTS, strict=False)):
-            for term in _terms(text or ""):
-                terms[term] = max(terms.get(term, 0.0), weight)
-        if not terms:
+            groups.extend(_groups(text or "", weight))
+        if not groups:
             return []
         index = self._index()
         return [
-            Match(index.skills[i], units, cover) for units, cover, i in index.score(terms, query)
+            Match(index.skills[i], units, cover) for units, cover, i in index.score(groups, query)
         ]
 
     def suggest(self, query: str, recent: tuple[str, ...] = ()) -> tuple[list[Match], bool]:

@@ -95,7 +95,7 @@ def test_finder_suggests_and_loads(store: SkillStore) -> None:
     assert "eve_use_skill" in router
     text = finder.render_suggestions(matches)
     assert "Cấu hình chính sách tường lửa" in text
-    assert [m.skill.slug for m in finder.search("email")][0] == "viet-email"
+    assert next(m.skill.slug for m in finder.search("email")) == "viet-email"
 
 
 def test_use_skill_tool_and_learning(store: SkillStore) -> None:
@@ -240,3 +240,18 @@ def test_system_skills_are_well_formed(store: SkillStore) -> None:
         assert skill.name != skill.slug
         assert check_description(skill.description) is None
         assert "## Khi nào dùng" in skill.body
+
+
+def test_vietnamese_request_finds_english_skill(store: SkillStore) -> None:
+    """A Vietnamese request finds a skill written in English (concept table, as the sample)."""
+    from eve.skills.concepts import concept_groups
+
+    assert concept_groups("Làm giúp bài trình bày về sao lưu") == [
+        (("bai", "trinh", "bay"), ("presentation", "slides", "deck", "pptx", "powerpoint")),
+        (("sao", "luu"), ("backup",)),
+    ]
+    add(store, "pptx", "Create and edit presentation slide decks (.pptx files).")
+    add(store, "bao-cao-tuan", "Viết báo cáo công việc hằng tuần.")
+    ranked = SkillFinder(store).rank("làm slide thuyết trình cho cuộc họp")
+    assert ranked
+    assert ranked[0].skill.slug == "pptx"
