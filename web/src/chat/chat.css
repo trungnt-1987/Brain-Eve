@@ -366,7 +366,21 @@
 
 /* Chat box: the text and the send button inside one frame; under it, bottom right, the engine,
    the model level and the context ring (feedback 26/11). */
-.cx-composer { margin: 0 16px 10px; display: grid; gap: 6px; }
+.cx-composer { position: relative; margin: 0 16px 10px; display: grid; gap: 6px; }
+/* The "/" menu (v0.0.3 A8): above the box, one row per command, the /command column aligned. */
+.cx-slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6; max-height: min(340px, 50vh); overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow); }
+.cx-slash-group { margin: 6px 8px 2px; color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.cx-slash-item { display: grid; grid-template-columns: minmax(110px, 160px) auto minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.cx-slash-item[aria-selected='true'] { background: var(--brand-soft); }
+.cx-slash-item code { color: var(--brand-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-slash-name { white-space: nowrap; }
+.cx-slash-desc { min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-slash-kind { color: var(--muted); }
+/* A "/" command's answer: on this screen only, not part of the chat. */
+.cx-notice { max-width: 860px; margin-left: 42px; padding: 10px 14px; border: 1px dashed var(--brand); border-radius: var(--r-sm); background: var(--surface); }
+.cx-notice-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px; }
+.cx-notice-head code { color: var(--brand-strong); }
+.cx-notice ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 /* The note attached from the Second Brain (round 9 N7), above the chat box. */
 .cx-attached { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 4px 4px 10px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--brand-soft); color: var(--ink); font-size: 0.9rem; }
 .cx-attached > svg { flex: none; width: 16px; height: 16px; color: var(--brand); }
@@ -572,7 +586,9 @@
   .cx-pick { max-width: 42%; }
   .cx-chip { padding: 0 8px; font-size: 0.85rem; }
   .cx-conn { font-size: 0; padding: 2px; }
-  .cx-confirm { margin-left: 0; }
+  .cx-confirm, .cx-notice { margin-left: 0; }
+  .cx-slash-item { grid-template-columns: minmax(90px, 130px) minmax(0, 1fr); }
+  .cx-slash-desc, .cx-slash-kind { display: none; }
 }
 
 /* Touch targets (PR10, P5): the project picker is a face with an invisible select over it; the face

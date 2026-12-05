@@ -33,6 +33,7 @@ import { useBrains } from '../brains/BrainsContext';
 import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
+import { PartnersPage } from '../features/partners/PartnersPage';
 import { SkillsPage } from '../features/skills/SkillsPage';
 import { OverviewPage } from '../pages/OverviewPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -421,6 +422,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
+            <Route path="partners" element={<PartnersPage />} />
             <Route path="skills" element={<SkillsPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />

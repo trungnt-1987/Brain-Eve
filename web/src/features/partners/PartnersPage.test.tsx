@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../../test-utils';
+import { PartnersPage, sortRows } from './PartnersPage';
+
+const CORE = { provider: null, model: null, last_activity: null, unread: 0, muted: false, muted_until: null, mute_forever: false };
+const AGENT = {
+  slug: 'viet-bai',
+  name: 'Người viết',
+  role: 'Viết bài blog',
+  skills: [],
+  tags: ['Marketing'],
+  provider: '',
+  model: '',
+  files: 0,
+  links: 0,
+  last_activity: '2026-12-05T10:00:00Z',
+  unread: 2,
+  pinned: false,
+  muted: false,
+  muted_until: null,
+  mute_forever: false,
+};
+const DETAIL = {
+  ...AGENT,
+  prompt: 'Viết ngắn gọn.',
+  content_hash: 'h1',
+  file_list: [{ path: 'notes/bang-gia.md', name: 'Bảng giá', pinned: true, exists: true }],
+  link_list: [],
+  memory: '',
+  memory_path: 'memory/agents/viet-bai/MEMORY.md',
+  workflows: [],
+};
+const LESSON = {
+  id: 7,
+  text: 'Không dùng markdown khi nhắn Zalo',
+  scope: '*',
+  where: 'all',
+  source: 'owner',
+  created_at: '2026-12-05T09:00:00Z',
+};
+const FLOW = {
+  slug: 'blog',
+  name: 'Viết blog',
+  description: 'Nghiên cứu rồi viết',
+  group: 'Chung',
+  active: true,
+  steps: [{ agent: 'viet-bai', agent_name: 'Người viết', task: 'Viết về {{input}}', verify_agent: '', verify_name: '', max_retries: 1 }],
+  content_hash: 'w1',
+  last_activity: null,
+  unread: 0,
+  pinned: false,
+  missing_agents: [],
+};
+
+let fetchApi: ReturnType<typeof routedFetch>;
+
+beforeEach(async () => {
+  FakeWebSocket.instances = [];
+  fetchApi = routedFetch({
+    ...CHAT_DEFAULTS,
+    'GET /api/agents': () => jsonResponse(200, { agents: [AGENT], tags: [{ name: 'Marketing', count: 1 }], core: CORE }),
+    'GET /api/workflows': () => jsonResponse(200, [FLOW]),
+    'GET /api/agents/viet-bai': () => jsonResponse(200, DETAIL),
+    'GET /api/agents/viet-bai/lessons': () => jsonResponse(200, [LESSON]),
+    'GET /api/workflows/blog/runs': () => jsonResponse(200, []),
+    'GET /api/skills': () => jsonResponse(200, []),
+    'POST /api/personas/core/opened': () => new Response(null, { status: 204 }),
+    'POST /api/personas/agent:viet-bai/opened': () => new Response(null, { status: 204 }),
+    'POST /api/personas/workflow:blog/opened': () => new Response(null, { status: 204 }),
+  });
+  vi.stubGlobal('fetch', fetchApi.fn);
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+  setCsrfToken('tok');
+  await i18n.changeLanguage('vi');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+function page(path = '/partners') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <PartnersPage />
+    </MemoryRouter>,
+  );
+  const ws = FakeWebSocket.last();
+  act(() => ws.open());
+  act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+  return ws;
+}
+
+const calls = (method: string, path: string) =>
+  fetchApi.fn.mock.calls.filter(([url, init]) => String(url).endsWith(path) && (init?.method ?? 'GET') === method);
+
+describe('PartnersPage', () => {
+  it('sorts pinned first, then the latest, then the unused by name', () => {
+    const rows = [
+      { key: 'a', name: 'B', sub: '', last: null, unread: 0, pinned: false, muted: false },
+      { key: 'b', name: 'A', sub: '', last: null, unread: 0, pinned: false, muted: false },
+      { key: 'c', name: 'C', sub: '', last: '2026-12-05T10:00:00Z', unread: 0, pinned: false, muted: false },
+      { key: 'd', name: 'D', sub: '', last: '2026-12-01T10:00:00Z', unread: 0, pinned: true, muted: false },
+    ];
+    expect(sortRows(rows).map((r) => r.key)).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('lists Eve Core and the assistants, and a new chat goes to the one picked', async () => {
+    const ws = page();
+    const user = userEvent.setup();
+    const list = await screen.findByRole('navigation', { name: 'Cộng sự' });
+    expect(within(list).getByText('Eve Core')).toBeInTheDocument();
+    expect(await within(list).findByText('Người viết')).toBeInTheDocument();
+    expect(within(list).getByLabelText('2 tin chưa đọc')).toBeInTheDocument();
+    expect(screen.getByText(/Eve Core biết toàn bộ trợ lý/)).toBeInTheDocument();
+
+    await user.click(within(list).getByText('Người viết'));
+    expect(await screen.findByText(/Trò chuyện riêng với Người viết/)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('Viết ngắn gọn.')).toBeInTheDocument();
+    expect(screen.getByText('Không dùng markdown khi nhắn Zalo')).toBeInTheDocument();
+    await waitFor(() => expect(calls('GET', '/api/chat/conversations?limit=100&persona=agent%3Aviet-bai').length).toBeGreaterThan(0));
+
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Viết thử một đoạn{Enter}');
+    expect(ws.sent.find((f) => (f as { type: string }).type === 'send')).toMatchObject({
+      text: 'Viết thử một đoạn',
+      persona: 'agent:viet-bai',
+    });
+  });
+
+  it('creates an assistant from the form', async () => {
+    fetchApi.queue('POST /api/agents', jsonResponse(201, { slug: 'kiem-chung', commit: 'abc' }));
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Tạo trợ lý/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Tạo trợ lý' }).at(-1) as HTMLElement);
+    expect(await screen.findByText('Nhập tên')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Tên'), 'Kiểm chứng');
+    await user.type(screen.getByLabelText('Vai trò (mô tả ngắn)'), 'Soi lỗi');
+    await user.click(screen.getAllByRole('button', { name: 'Tạo trợ lý' }).at(-1) as HTMLElement);
+    await waitFor(() => expect(calls('POST', '/api/agents')).toHaveLength(1));
+    const body = JSON.parse(String(calls('POST', '/api/agents')[0]?.[1]?.body)) as { name: string; role: string };
+    expect(body).toMatchObject({ name: 'Kiểm chứng', role: 'Soi lỗi' });
+  });
+
+  it('revokes a lesson with Hoàn tác', async () => {
+    fetchApi.queue('DELETE /api/agents/viet-bai/lessons/7', jsonResponse(200, LESSON));
+    fetchApi.queue('POST /api/agents/viet-bai/lessons/7/restore', jsonResponse(200, LESSON));
+    page('/partners?p=agent:viet-bai');
+    const user = userEvent.setup();
+    await screen.findByText('Không dùng markdown khi nhắn Zalo');
+    await user.click(screen.getByRole('button', { name: 'Thu hồi' }));
+    expect(await screen.findByText('Đã thu hồi một bài học')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST', '/api/agents/viet-bai/lessons/7/restore')).toHaveLength(1));
+  });
+
+  it('asks before deleting an assistant, as in the sample', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    page();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với Người viết' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Xoá trợ lý "Người viết"?'));
+    expect(calls('DELETE', '/api/agents/viet-bai')).toHaveLength(0);
+    confirm.mockRestore();
+  });
+
+  it('shows a workflow run step by step', async () => {
+    const ws = page('/partners?p=workflow:blog');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Gửi một tin để chạy quy trình "Viết blog"/)).toBeInTheDocument();
+    expect(screen.getByText(/\{\{input\}\} của bước đầu/)).toBeInTheDocument();
+    // A workflow runs on each assistant's own Model: no Model menu in its chat box.
+    expect(screen.queryByRole('button', { name: /^Model:/ })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'AI cho SME{Enter}');
+    expect(ws.sent.find((f) => (f as { type: string }).type === 'send')).toMatchObject({ persona: 'workflow:blog' });
+    act(() => {
+      ws.emit({ type: 'start', conversation_id: 'w1', title: 'AI cho SME', user_message_id: 1, provider: null, model: null });
+      ws.emit({ type: 'workflow', event: 'start', run_id: 'r1', number: 1, steps: [{ i: 0, agent: 'viet-bai', agent_name: 'Người viết' }] });
+      ws.emit({ type: 'workflow', event: 'step', i: 0, status: 'running', agent_name: 'Người viết' });
+    });
+    const progress = await screen.findByRole('region', { name: 'Tiến độ lần chạy #1' });
+    expect(within(progress).getByText('Đang chạy')).toBeInTheDocument();
+    act(() => ws.emit({ type: 'workflow', event: 'step', i: 0, status: 'done', verified: null, attempts: 1 }));
+    expect(within(progress).getByText('Xong')).toBeInTheDocument();
+  });
+});

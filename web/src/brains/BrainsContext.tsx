@@ -25,6 +25,11 @@ export function useBrains(): BrainsValue {
   return value;
 }
 
+/** The context, or null outside the provider (screens that also render in tests alone). */
+export function useBrainsOptional(): BrainsValue | null {
+  return useContext(BrainsContext);
+}
+
 /** The context without loading it from the server (tests, and screens that render one Brain). */
 export function BrainsValueProvider({ value, children }: { value: BrainsValue; children: ReactNode }) {
   return <BrainsContext.Provider value={value}>{children}</BrainsContext.Provider>;

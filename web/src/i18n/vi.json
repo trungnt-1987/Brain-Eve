@@ -340,6 +340,47 @@
       "undone": "Đã hoàn tác",
       "undoConflict": "Không hoàn tác được: nội dung đã đổi sau đó. Mở lịch sử của ghi chú để khôi phục.",
       "undoFailed": "Không hoàn tác được. Thử lại sau."
+    },
+    "slash": {
+      "title": "Lệnh và kỹ năng",
+      "group": {
+        "commands": "Lệnh",
+        "agents": "Cộng sự",
+        "workflows": "Quy trình",
+        "skills": "Kỹ năng"
+      },
+      "cmd": {
+        "new": "Hội thoại mới",
+        "reset": "Reset phiên",
+        "stop": "Dừng",
+        "help": "Danh sách lệnh",
+        "status": "Tình trạng hội thoại",
+        "model": "Xem hoặc đổi Model",
+        "brain": "Xem hoặc chuyển Brain",
+        "retry": "Gửi lại câu hỏi gần nhất",
+        "tasks": "Mở Nhiệm vụ",
+        "memory": "Mở Tự học (bộ nhớ)",
+        "export": "Tải hội thoại về"
+      },
+      "help": "Lệnh phiên và lệnh hệ thống chỉ chạy khi đứng đầu ô nhập. Kỹ năng gọi được cả giữa câu, ví dụ \"viết /ten-ky-nang về cuộc họp\". Kết quả lệnh chỉ hiện trên màn hình này, không gửi cho Model và không lưu vào hội thoại.",
+      "close": "Đóng",
+      "statusModel": "Model: {{value}}",
+      "statusFollow": "theo thứ tự trên trang Models (MAIN: {{main}})",
+      "statusBrain": "Brain: {{name}}",
+      "statusMessages": "Số tin: {{count}}",
+      "statusBusy": "Đang trả lời: {{value}}",
+      "yes": "có",
+      "no": "không",
+      "modelList": "Model đang kết nối (gõ /model tên-model để đổi):",
+      "modelPicked": "Đã chọn {{label}} · {{model}} cho câu hỏi tiếp theo.",
+      "modelMany": "Có nhiều Model khớp \"{{q}}\", gõ rõ hơn:",
+      "modelNone": "Không có Model nào khớp \"{{q}}\".",
+      "brainList": "Các Brain (gõ /brain tên để chuyển):",
+      "brainMany": "Có nhiều Brain khớp \"{{q}}\", gõ rõ hơn:",
+      "brainNone": "Không có Brain nào khớp \"{{q}}\".",
+      "current": "đang mở",
+      "retryNone": "Hội thoại này chưa có câu hỏi nào để gửi lại.",
+      "exportNone": "Chưa có hội thoại nào để tải về."
     }
   },
   "tools": {
@@ -470,6 +511,7 @@
     "brain": "Second Brain",
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
+    "partners": "Cộng sự",
     "skills": "Kỹ năng",
     "settings": "Cài đặt",
     "notifications": "Thông báo",
@@ -719,6 +761,7 @@
     "overview": "Nhắc hẹn hôm nay, việc cần xử lý, trạng thái hệ thống",
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
+    "partners": "Trợ lý và quy trình làm việc riêng, Eve Core điều phối",
     "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",

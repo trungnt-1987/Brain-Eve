@@ -8,7 +8,10 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -56,6 +59,17 @@ import { useColumns } from '../chat/useColumns';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
+import { openBrain, withoutBrain } from '../brains/api';
+import { useBrainsOptional } from '../brains/BrainsContext';
+import {
+  type CommandName,
+  filterSlash,
+  leadingCommand,
+  type SlashItem,
+  SlashMenu,
+  slashToken,
+  useSlashItems,
+} from '../chat/SlashMenu';
 import '../chat/chat.css';
 
 interface Pending {
@@ -68,6 +82,52 @@ interface Pending {
   /** Changes tools made so far; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
   receipts: ChatReceipt[];
   startedAt: string;
+}
+
+/** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
+export interface WorkflowLive {
+  number: number;
+  steps: {
+    i: number;
+    name: string;
+    status: 'waiting' | 'running' | 'done' | 'error';
+    error?: string;
+    verified?: boolean | null;
+    attempts?: number;
+  }[];
+  finished: boolean;
+}
+
+/** What the Cộng sự page's own columns need from the chat in the middle. */
+export interface PersonaView {
+  chats: Conversation[];
+  activeId: string | null;
+  busy: boolean;
+  open: (chat: Conversation | null) => void;
+  run: WorkflowLive | null;
+  toolMode: ToolMode;
+  onToolMode: (mode: ToolMode) => void;
+  toolsEnabled: boolean;
+}
+
+const PersonaViewContext = createContext<PersonaView | null>(null);
+
+/** The chat's state for the columns a page puts around it (``list``, ``side``). */
+export function usePersonaView(): PersonaView | null {
+  return useContext(PersonaViewContext);
+}
+
+interface ChatPageProps {
+  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chats of one Cộng sự only. */
+  persona?: string;
+  /** The left column in place of the chat list (the Cộng sự list); reads usePersonaView(). */
+  list?: ReactNode;
+  /** The right column in place of "what Eve is using" (settings, chats, runs). */
+  side?: ReactNode;
+  /** Shown in an empty chat instead of the usual welcome line. */
+  welcome?: ReactNode;
+  /** An answer finished: the page around may refresh its list (last activity, unread). */
+  onActivity?: () => void;
 }
 
 /** A file picked for the next question: uploading (att null, no error), ready, or refused. */
@@ -110,7 +170,7 @@ function newPending(): Pending {
   };
 }
 
-export function ChatPage() {
+export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageProps = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   const navigate = useNavigate();
@@ -175,6 +235,23 @@ export function ChatPage() {
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+  const personaRef = useRef<string | undefined>(persona);
+  const brains = useBrainsOptional();
+  /** Where the caret is in the box: the "/" menu looks at the word just before it. */
+  const [caret, setCaret] = useState(0);
+  /** The row picked with the arrows, for the word it was picked on. */
+  const [slashPick, setSlashPick] = useState({ key: '', index: 0 });
+  /** Esc closes the "/" menu for the "/" it was open on. */
+  const [slashClosed, setSlashClosed] = useState<number | null>(null);
+  /** The answer of a "/" command: on this screen only, never sent nor saved (as in ma_nguon-mau). */
+  const [notice, setNotice] = useState<{ command: string; lines: string[] } | null>(null);
+  const activityRef = useRef(onActivity);
+  /** The last workflow run of this chat on screen, kept after it ends (right column). */
+  const [run, setRun] = useState<WorkflowLive | null>(null);
+
+  useEffect(() => {
+    activityRef.current = onActivity;
+  }, [onActivity]);
 
   // The box grows with the text from one line up to about ten, then scrolls (M12).
   useLayoutEffect(() => {
@@ -227,7 +304,7 @@ export function ChatPage() {
 
   const refreshChats = useCallback(async () => {
     try {
-      const rows = await listConversations(scopeRef.current);
+      const rows = await listConversations(scopeRef.current, false, personaRef.current);
       setChats(rows);
       setNow(new Date());
     } catch {
@@ -237,7 +314,7 @@ export function ChatPage() {
 
   const refreshArchived = useCallback(async () => {
     try {
-      setArchivedChats(await listConversations(scopeRef.current, true));
+      setArchivedChats(await listConversations(scopeRef.current, true, personaRef.current));
     } catch {
       // keep the old list
     }
@@ -291,6 +368,8 @@ export function ChatPage() {
     setPanel(null);
     setHeldUnread(null);
     setEffort(null);
+    setRun(null);
+    setNotice(null);
     if (!chat) {
       // Nothing picked yet: the project's card (D1), else the order of use (D2).
       setProvider(null);
@@ -339,6 +418,29 @@ export function ChatPage() {
           setPending((p) => (p ? { ...p, reroute: [...p.reroute, line] } : p));
           break;
         }
+        case 'workflow':
+          if (event.event === 'start') {
+            setRun({
+              number: event.number,
+              finished: false,
+              steps: event.steps.map((s) => ({ i: s.i, name: s.agent_name || s.agent, status: 'waiting' })),
+            });
+          } else {
+            const step = event;
+            setRun((r) =>
+              r
+                ? {
+                    ...r,
+                    steps: r.steps.map((s) =>
+                      s.i === step.i
+                        ? { ...s, status: step.status, error: step.error, verified: step.verified, attempts: step.attempts }
+                        : s,
+                    ),
+                  }
+                : r,
+            );
+          }
+          break;
         case 'receipt':
           setPending((p) => (p ? { ...p, receipts: [...p.receipts, { tool: event.tool, label: event.label }] } : p));
           break;
@@ -380,8 +482,10 @@ export function ChatPage() {
         case 'done':
           setPending(null);
           setConfirming(null);
+          setRun((r) => (r ? { ...r, finished: true } : r));
           reload(event.conversation_id);
           seen(event.conversation_id);
+          activityRef.current?.();
           break;
         case 'error':
           setPending(null);
@@ -416,7 +520,7 @@ export function ChatPage() {
         setToolsEnabled(list.tools_enabled ?? true);
       })
       .catch(() => undefined);
-    listConversations(scopeRef.current)
+    listConversations(scopeRef.current, false, personaRef.current)
       .then((rows) => {
         if (!active) return;
         setChats(rows);
@@ -434,6 +538,17 @@ export function ChatPage() {
       client.close();
     };
   }, [handleEvent, refreshArchived, refreshChats]);
+
+  // Another Cộng sự picked on the same page: its chats, and a new chat with it.
+  useEffect(() => {
+    if (personaRef.current === persona) return;
+    personaRef.current = persona;
+    setChats([]);
+    setArchivedChats([]);
+    void openChat(null);
+    void refreshChats();
+    void refreshArchived();
+  }, [persona, openChat, refreshChats, refreshArchived]);
 
   // Projects for the menu; a remembered project that is gone (trash, archive) falls back to all.
   useEffect(() => {
@@ -514,7 +629,7 @@ export function ChatPage() {
   }
 
   /** The project a new chat joins: the one chosen in the project menu. */
-  const scopeProject = projects.find((p) => p.id === scope) ?? null;
+  const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
 
   /** The card and model the next question goes to: a pick in the chat box, else the chat's
    * own card, else for a new chat its project's card (D1); '' is the order of use. */
@@ -553,7 +668,9 @@ export function ChatPage() {
     const ok = socket.current?.send({
       text,
       conversation_id: activeId ?? undefined,
-      project_id: activeId ? undefined : (scopeProject?.id ?? undefined),
+      // A Cộng sự chat belongs to no project; its first question names whose chat it is.
+      project_id: activeId || persona ? undefined : (scopeProject?.id ?? undefined),
+      persona: !activeId && persona ? persona : undefined,
       provider: picked ?? undefined,
       // Only a non-default choice is stored; '' resets a chat that had one back to default.
       model: !picked
@@ -564,7 +681,7 @@ export function ChatPage() {
             ? ''
             : undefined,
       // In a project the project's tool setting applies on the server (EVE-096).
-      tool_mode: projectId ? undefined : toolMode,
+      tool_mode: projectId && !persona ? undefined : toolMode,
       replace_from: replaceFrom,
       // A level picked for this chat; without one the card runs its own (round 14 C3).
       effort: current?.effort && effort ? effort : undefined,
@@ -645,10 +762,183 @@ export function ChatPage() {
 
   function send(event?: FormEvent) {
     event?.preventDefault();
+    // A session or system command at the start of the box runs here; nothing is sent.
+    const command = leadingCommand(draft);
+    if (command) {
+      setDraft('');
+      setCaret(0);
+      runCommand(command.name, command.rest);
+      return;
+    }
+    setNotice(null);
     if (sendText(draft)) setDraft('');
   }
 
+  /** "/" commands, answered on this screen (ma_nguon-mau: a bubble that is not saved). */
+  function runCommand(name: CommandName, rest: string) {
+    const say = (lines: string[]) => setNotice({ command: rest ? `${name} ${rest}` : name, lines });
+    const fold = (v: string) =>
+      v
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .replace(/đ/g, 'd')
+        .toLowerCase()
+        .trim();
+    switch (name) {
+      case 'new':
+      case 'reset':
+        void openChat(null);
+        return;
+      case 'stop':
+        socket.current?.cancel();
+        setNotice(null);
+        return;
+      case 'help':
+        say([
+          ...[
+            'new',
+            'reset',
+            'stop',
+            'help',
+            'status',
+            'model',
+            'brain',
+            'retry',
+            'tasks',
+            'memory',
+            'export',
+          ].map((c) => `/${c}: ${t(`chat.slash.cmd.${c}`)}`),
+          t('chat.slash.help'),
+        ]);
+        return;
+      case 'status': {
+        const open = currentChat();
+        const card = providers.find((e) => e.id === (pick.provider || defaultProvider));
+        const mainLabel = providers.find((e) => e.id === defaultProvider)?.label ?? defaultProvider;
+        const value =
+          pick.provider && card
+            ? `${card.label} · ${pick.model || card.default_model}`
+            : t('chat.slash.statusFollow', { main: mainLabel });
+        say([
+          t('chat.slash.statusModel', { value }),
+          ...(brains ? [t('chat.slash.statusBrain', { name: brains.current.label })] : []),
+          t('chat.slash.statusMessages', { count: open ? messages.filter((m) => m.id > 0).length : 0 }),
+          t('chat.slash.statusBusy', { value: t(busy ? 'chat.slash.yes' : 'chat.slash.no') }),
+        ]);
+        return;
+      }
+      case 'model': {
+        const cards = providers.filter((e) => e.configured);
+        const all = cards.flatMap((e) => (e.models?.length ? e.models : [e.default_model]).map((m) => ({ e, m })));
+        if (!rest) {
+          say([t('chat.slash.modelList'), ...cards.map((e) => `${e.label}: ${(e.models ?? [e.default_model]).join(', ')}`)]);
+          return;
+        }
+        const q = fold(rest);
+        const exact = all.filter(({ e, m }) => fold(m) === q || fold(e.label) === q || e.id === q);
+        const found = exact.length ? exact : all.filter(({ e, m }) => fold(m).includes(q) || fold(e.label).includes(q));
+        // A card's name picks its default model; a model's name picks that model.
+        const cardsFound = [...new Set(found.map(({ e }) => e))];
+        const only = found.length === 1 ? found[0] : undefined;
+        const card = cardsFound.length === 1 && cardsFound[0] && fold(cardsFound[0].label) === q ? cardsFound[0] : undefined;
+        const chosenOne = only ?? (card ? { e: card, m: card.default_model } : undefined);
+        if (chosenOne) {
+          setProvider(chosenOne.e.id);
+          setModel(chosenOne.m === chosenOne.e.default_model ? '' : chosenOne.m);
+          say([t('chat.slash.modelPicked', { label: chosenOne.e.label, model: chosenOne.m })]);
+        } else if (found.length === 0) {
+          say([t('chat.slash.modelNone', { q: rest })]);
+        } else {
+          say([t('chat.slash.modelMany', { q: rest }), ...found.slice(0, 20).map(({ e, m }) => `${e.label}: ${m}`)]);
+        }
+        return;
+      }
+      case 'brain': {
+        const list = brains?.brains ?? [];
+        const mark = (id: string) => (id === brains?.current.id ? ` (${t('chat.slash.current')})` : '');
+        if (!rest) {
+          say([t('chat.slash.brainList'), ...list.map((b) => `${b.label}${mark(b.id)}`)]);
+          return;
+        }
+        const q = fold(rest);
+        const exact = list.filter((b) => fold(b.label) === q);
+        const found = exact.length ? exact : list.filter((b) => fold(b.label).includes(q));
+        const target = found.length === 1 ? found[0] : undefined;
+        if (target) {
+          if (target.id !== brains?.current.id) openBrain(target.id, withoutBrain(location.pathname));
+          else say([`${target.label}${mark(target.id)}`]);
+        } else if (found.length === 0) say([t('chat.slash.brainNone', { q: rest })]);
+        else say([t('chat.slash.brainMany', { q: rest }), ...found.map((b) => `${b.label}${mark(b.id)}`)]);
+        return;
+      }
+      case 'retry': {
+        const lastQuestion = [...messages].reverse().find((m) => m.role === 'user' && m.id > 0);
+        if (!lastQuestion) say([t('chat.slash.retryNone')]);
+        else {
+          setNotice(null);
+          sendText(lastQuestion.content);
+        }
+        return;
+      }
+      case 'export': {
+        const open = currentChat();
+        if (open) {
+          setNotice(null);
+          void exportOne(open);
+        } else say([t('chat.slash.exportNone')]);
+        return;
+      }
+      case 'tasks':
+        void navigate('/tasks');
+        return;
+      case 'memory':
+        void navigate('/learning');
+        return;
+    }
+  }
+
+  /** A row of the "/" menu: commands run at once, a skill goes in at the caret, a Cộng sự
+   * opens on its page. */
+  function pickSlash(item: SlashItem) {
+    const token = slashToken(draft, caret);
+    if (!token) return;
+    if (item.kind === 'session' || item.kind === 'system') {
+      setDraft('');
+      setCaret(0);
+      runCommand(item.slug as CommandName, '');
+      return;
+    }
+    if (item.kind === 'agent' || item.kind === 'workflow') {
+      void navigate(`/partners?p=${encodeURIComponent(`${item.kind}:${item.slug}`)}`);
+      return;
+    }
+    const text = `${draft.slice(0, token.start)}/${item.slug} ${draft.slice(token.end).replace(/^ /, '')}`;
+    const at = token.start + item.slug.length + 2;
+    setDraft(text);
+    setCaret(at);
+    window.requestAnimationFrame(() => composer.current?.setSelectionRange(at, at));
+  }
+
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (slashOpen && !event.nativeEvent.isComposing) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setSlashIndex((slashIndex + step + slashItems.length) % slashItems.length);
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        const item = slashItems[slashIndex];
+        if (item) pickSlash(item);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSlashClosed(slash?.start ?? null);
+        return;
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
@@ -925,400 +1215,468 @@ export function ChatPage() {
     const timer = window.setInterval(() => void refreshProviders(), 120_000);
     return () => window.clearInterval(timer);
   }, [leftLocal, leftDown, refreshProviders]);
+  const slash = slashToken(draft, caret);
+  const slashAll = useSlashItems(slash !== null, !persona);
+  const slashItems = slash ? filterSlash(slashAll, slash).slice(0, 60) : [];
+  const slashOpen = slash !== null && slash.start !== slashClosed && slashItems.length > 0;
+  const slashKey = slash ? `${slash.start}:${slash.query}` : '';
+  const slashIndex = slashPick.key === slashKey ? Math.min(slashPick.index, slashItems.length - 1) : 0;
+  const setSlashIndex = (index: number) => setSlashPick({ key: slashKey, index });
+
+  const view: PersonaView = {
+    chats,
+    activeId,
+    busy,
+    open: (c) => void openChat(c),
+    run,
+    toolMode,
+    onToolMode: setToolMode,
+    toolsEnabled,
+  };
   const template = `${columns.listOpen ? `${columns.list}px 6px ` : ''}minmax(0, 1fr)${
     columns.sideOpen ? ` 6px ${columns.side}px` : ''
   }`;
 
   return (
-    <div
-      className="cx"
-      data-list={columns.listOpen ? 'open' : 'closed'}
-      data-side={columns.sideOpen ? 'open' : 'closed'}
-      data-panel={panel ?? undefined}
-      style={{ '--cx-cols': template } as CSSProperties}
-    >
-      <ChatList
-        chats={readOnScreen(archivedView ? archivedChats : chats)}
-        activeId={activeId}
-        hits={hits}
-        query={query}
-        now={now}
-        busy={busy}
-        onQuery={setQuery}
-        onSearch={(e) => void runSearch(e)}
-        onClearSearch={() => {
-          setHits(null);
-          setQuery('');
-        }}
-        onOpen={(c) => {
-          void openChat(c);
-        }}
-        onOpenHit={(hit) => void openHit(hit)}
-        onAction={rowAction}
-        onRename={(c, title) => void patchChat(c, { title })}
-        scopeMenu={
-          <ProjectScope
-            projects={projects}
-            scope={scope}
-            disabled={busy}
-            onScope={(next) => chooseScope(next)}
-            onCreate={addProject}
-            onOpenProject={(id) => void navigate(`/projects/${id}`)}
-          />
-        }
-        projects={projects}
-        showProject={scope === 'all'}
-        emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
-        archivedView={archivedView}
-        archivedCount={archivedChats.length}
-        onArchivedView={openArchived}
-      />
+    <PersonaViewContext.Provider value={view}>
       <div
-        className="cx-resize cx-resize-list"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t('chat.resizeList')}
-        aria-valuemin={200}
-        aria-valuemax={420}
-        aria-valuenow={columns.list}
-        tabIndex={0}
-        {...handle('list')}
-      />
-
-      <section className="cx-main" aria-label={t('chat.title')}>
-        <div className="cx-head">
-          <button
-            type="button"
-            className="cx-icon"
-            onClick={() => togglePanel('list')}
-            aria-label={t('chat.toggleList')}
-            title={t('chat.toggleList')}
-          >
-            <PanelLeft aria-hidden="true" />
-          </button>
-          {renaming !== null ? (
-            <form className="cx-rename" onSubmit={(e) => void rename(e)}>
-              <label className="visually-hidden" htmlFor="cx-rename">
-                {t('chat.renameLabel')}
-              </label>
-              <input
-                id="cx-rename"
-                value={renaming}
-                maxLength={200}
-                autoFocus
-                onChange={(e) => setRenaming(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setRenaming(null);
-                }}
+        className="cx"
+        data-list={columns.listOpen ? 'open' : 'closed'}
+        data-side={columns.sideOpen ? 'open' : 'closed'}
+        data-panel={panel ?? undefined}
+        style={{ '--cx-cols': template } as CSSProperties}
+      >
+        {list ? (
+          list
+        ) : (
+          <ChatList
+            chats={readOnScreen(archivedView ? archivedChats : chats)}
+            activeId={activeId}
+            hits={hits}
+            query={query}
+            now={now}
+            busy={busy}
+            onQuery={setQuery}
+            onSearch={(e) => void runSearch(e)}
+            onClearSearch={() => {
+              setHits(null);
+              setQuery('');
+            }}
+            onOpen={(c) => {
+              void openChat(c);
+            }}
+            onOpenHit={(hit) => void openHit(hit)}
+            onAction={rowAction}
+            onRename={(c, title) => void patchChat(c, { title })}
+            scopeMenu={
+              <ProjectScope
+                projects={projects}
+                scope={scope}
+                disabled={busy}
+                onScope={(next) => chooseScope(next)}
+                onCreate={addProject}
+                onOpenProject={(id) => void navigate(`/projects/${id}`)}
               />
-              <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
-                <Check aria-hidden="true" />
-              </button>
-              <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
-                <X aria-hidden="true" />
-              </button>
-            </form>
-          ) : (
-            <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
-          )}
-          {chatProject && renaming === null && (
+            }
+            projects={projects}
+            showProject={scope === 'all'}
+            emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
+            archivedView={archivedView}
+            archivedCount={archivedChats.length}
+            onArchivedView={openArchived}
+          />
+        )}
+        <div
+          className="cx-resize cx-resize-list"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('chat.resizeList')}
+          aria-valuemin={200}
+          aria-valuemax={420}
+          aria-valuenow={columns.list}
+          tabIndex={0}
+          {...handle('list')}
+        />
+
+        <section className="cx-main" aria-label={t('chat.title')}>
+          <div className="cx-head">
             <button
               type="button"
-              className="cx-proj-chip"
-              onClick={() => void navigate(`/projects/${chatProject.id}`)}
-              title={t('chat.projectOf', { name: chatProject.name })}
+              className="cx-icon"
+              onClick={() => togglePanel('list')}
+              aria-label={t('chat.toggleList')}
+              title={t('chat.toggleList')}
             >
-              <Folder aria-hidden="true" />
-              <span>{chatProject.name}</span>
+              <PanelLeft aria-hidden="true" />
             </button>
-          )}
-          {chat?.archived && renaming === null && (
-            <span className="cx-arch-chip">
-              <Archive aria-hidden="true" />
-              <span>{t('chat.archived.chip')}</span>
-              <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
-                {t('chat.menu.restore')}
+            {renaming !== null ? (
+              <form className="cx-rename" onSubmit={(e) => void rename(e)}>
+                <label className="visually-hidden" htmlFor="cx-rename">
+                  {t('chat.renameLabel')}
+                </label>
+                <input
+                  id="cx-rename"
+                  value={renaming}
+                  maxLength={200}
+                  autoFocus
+                  onChange={(e) => setRenaming(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setRenaming(null);
+                  }}
+                />
+                <button type="submit" className="cx-icon" aria-label={t('chat.renameSave')}>
+                  <Check aria-hidden="true" />
+                </button>
+                <button type="button" className="cx-icon" onClick={() => setRenaming(null)} aria-label={t('common.cancel')}>
+                  <X aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
+              <h2 className="cx-title">{chat ? chat.title || t('chat.untitled') : t('chat.new')}</h2>
+            )}
+            {chatProject && renaming === null && (
+              <button
+                type="button"
+                className="cx-proj-chip"
+                onClick={() => void navigate(`/projects/${chatProject.id}`)}
+                title={t('chat.projectOf', { name: chatProject.name })}
+              >
+                <Folder aria-hidden="true" />
+                <span>{chatProject.name}</span>
               </button>
+            )}
+            {chat?.archived && renaming === null && (
+              <span className="cx-arch-chip">
+                <Archive aria-hidden="true" />
+                <span>{t('chat.archived.chip')}</span>
+                <button type="button" onClick={() => void patchChat(chat, { archived: false })}>
+                  {t('chat.menu.restore')}
+                </button>
+              </span>
+            )}
+            {chat && renaming === null && (
+              <>
+                <button
+                  type="button"
+                  className="cx-icon"
+                  onClick={() => setRenaming(chat.title)}
+                  aria-label={t('chat.rename')}
+                  title={t('chat.rename')}
+                >
+                  <Pencil aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="cx-icon"
+                  onClick={() => void togglePin(chat)}
+                  aria-pressed={chat.pinned ? 'true' : 'false'}
+                  aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                  title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
+                >
+                  {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                </button>
+              </>
+            )}
+            {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
+                when connected it stays for screen readers only. */}
+            <span
+              className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
+              role="status"
+            >
+              {t(`chat.connection.${connection}`)}
             </span>
-          )}
-          {chat && renaming === null && (
-            <>
-              <button
-                type="button"
-                className="cx-icon"
-                onClick={() => setRenaming(chat.title)}
-                aria-label={t('chat.rename')}
-                title={t('chat.rename')}
-              >
-                <Pencil aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="cx-icon"
-                onClick={() => void togglePin(chat)}
-                aria-pressed={chat.pinned ? 'true' : 'false'}
-                aria-label={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
-                title={t(chat.pinned ? 'chat.unpin' : 'chat.pin')}
-              >
-                {chat.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
-              </button>
-            </>
-          )}
-          {/* Shown only while the link to Eve is down, as in ma_nguon-mau (review C4, 26/11);
-              when connected it stays for screen readers only. */}
-          <span
-            className={`cx-conn cx-conn-${connection}${connection === 'open' ? ' visually-hidden' : ''}`}
-            role="status"
-          >
-            {t(`chat.connection.${connection}`)}
-          </span>
-          <button
-            type="button"
-            className="cx-icon"
-            onClick={() => togglePanel('side')}
-            aria-label={t('chat.toggleSide')}
-            title={t('chat.toggleSide')}
-          >
-            <PanelRight aria-hidden="true" />
-          </button>
-        </div>
+            <button
+              type="button"
+              className="cx-icon"
+              onClick={() => togglePanel('side')}
+              aria-label={t('chat.toggleSide')}
+              title={t('chat.toggleSide')}
+            >
+              <PanelRight aria-hidden="true" />
+            </button>
+          </div>
 
-        <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
-          {messages.length === 0 && !pending && (
-            <div className="cx-welcome">
-              <EveSymbol size={48} />
-              <p>{t('chat.empty')}</p>
-              {!activeId && scopeProject && (
-                <p className="cx-in-project">
-                  <Folder aria-hidden="true" />
-                  {t('chat.inProject', { name: scopeProject.name })}
-                </p>
-              )}
-            </div>
-          )}
-          {messages.map((m) => (
-            <MessageView
-              key={m.id}
-              message={m}
-              locale={locale}
-              busy={busy}
-              onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
-              onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
-              onCreateTask={createTask}
-              onUndo={m.role === 'assistant' ? undo : undefined}
-              labels={labels}
-            />
-          ))}
-          {pending && (
-            <MessageView
-              message={{
-                id: 0,
-                role: 'assistant',
-                content: pending.text,
-                provider: pick.provider || null,
-                model: null,
-                input_tokens: 0,
-                output_tokens: 0,
-                tokens_estimated: false,
-                status: 'complete',
-                created_at: pending.startedAt,
-                meta: { reroute: pending.reroute },
-              }}
-              live={{
-                tools: pending.tools,
-                compacting: pending.compacting,
-                context: pending.context,
-                receipts: pending.receipts,
-              }}
-              locale={locale}
-              busy
-              labels={labels}
-            />
-          )}
-          {confirming && (
-            <div className="cx-confirm" role="alertdialog" aria-labelledby="confirm-title">
-              <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
-              <p>{confirming.description}</p>
-              <p className="muted">
-                {confirming.source} · {t(`tools.levels.${confirming.level}`)}
-              </p>
-              <pre>{confirming.arguments}</pre>
-              <div className="cx-confirm-actions">
-                <button type="button" className="cx-primary" onClick={() => answer(true)}>
-                  {t('chat.confirm.once')}
-                </button>
-                {confirming.max_minutes > 0 && (
-                  <button type="button" className="cx-ghost" onClick={() => answer(true, confirming.max_minutes)}>
-                    {t('chat.confirm.minutes', { count: confirming.max_minutes })}
-                  </button>
+          <div className="cx-messages" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
+            {messages.length === 0 && !pending && (
+              <div className="cx-welcome">
+                <EveSymbol size={48} />
+                {welcome ?? <p>{t('chat.empty')}</p>}
+                {!activeId && scopeProject && (
+                  <p className="cx-in-project">
+                    <Folder aria-hidden="true" />
+                    {t('chat.inProject', { name: scopeProject.name })}
+                  </p>
                 )}
-                <button type="button" className="cx-ghost" onClick={() => answer(false)}>
-                  {t('chat.confirm.deny')}
-                </button>
               </div>
-            </div>
-          )}
-          {failedLocal && failedQuestion && (
-            <LocalAsk
-              key={last?.id}
-              card={failedLocal}
-              providers={providers}
-              order={order}
-              disabled={busy || connection !== 'open'}
-              onPick={(id, chosenModel) =>
-                void sendText(failedQuestion.content, failedQuestion.id, { provider: id, model: chosenModel })
-              }
-              onDismiss={() => setAskDismissed(last?.id ?? null)}
-            />
-          )}
-          <div ref={bottom} />
-        </div>
-
-        {backCard && chat && (
-          <LocalBack
-            card={backCard}
-            disabled={busy}
-            onBack={() => void backToLocal(chat, backCard)}
-            onLater={() => setBackLater((ids) => [...ids, chat.id])}
-          />
-        )}
-
-        {error && (
-          <p className="error cx-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <form className="cx-composer" onSubmit={send}>
-          {attached && !activeId && (
-            <p className="cx-attached">
-              <FileText aria-hidden="true" />
-              <span>{t('chat.note.attached', { title: attached.title })}</span>
-              <button
-                type="button"
-                className="cx-icon"
-                onClick={() => setAttached(null)}
-                aria-label={t('chat.note.remove')}
-                title={t('chat.note.remove')}
-              >
-                <X aria-hidden="true" />
-              </button>
-            </p>
-          )}
-          {files.length > 0 && (
-            <ul className="cx-files" aria-label={t('chat.files.list')}>
-              {files.map((f) => (
-                <li key={f.key} className={f.error ? 'cx-file bad' : 'cx-file'}>
-                  <FileText aria-hidden="true" />
-                  <span className="cx-file-name">{f.name}</span>
-                  <small role={f.error ? 'alert' : undefined}>
-                    {f.error ?? (f.att ? (f.att.truncated ? t('chat.files.cut') : t('chat.files.ready')) : t('chat.files.reading'))}
-                  </small>
+            )}
+            {messages.map((m) => (
+              <MessageView
+                key={m.id}
+                message={m}
+                locale={locale}
+                busy={busy}
+                onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
+                onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
+                onCreateTask={createTask}
+                onUndo={m.role === 'assistant' ? undo : undefined}
+                labels={labels}
+              />
+            ))}
+            {pending && (
+              <MessageView
+                message={{
+                  id: 0,
+                  role: 'assistant',
+                  content: pending.text,
+                  provider: pick.provider || null,
+                  model: null,
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  tokens_estimated: false,
+                  status: 'complete',
+                  created_at: pending.startedAt,
+                  meta: { reroute: pending.reroute },
+                }}
+                live={{
+                  tools: pending.tools,
+                  compacting: pending.compacting,
+                  context: pending.context,
+                  receipts: pending.receipts,
+                }}
+                locale={locale}
+                busy
+                labels={labels}
+              />
+            )}
+            {notice && (
+              <div className="cx-notice" role="status">
+                <p className="cx-notice-head">
+                  <code>/{notice.command}</code>
                   <button
                     type="button"
                     className="cx-icon"
-                    onClick={() => setFiles((rows) => rows.filter((r) => r.key !== f.key))}
-                    aria-label={t('chat.files.remove', { name: f.name })}
-                    title={t('chat.files.remove', { name: f.name })}
+                    onClick={() => setNotice(null)}
+                    aria-label={t('chat.slash.close')}
+                    title={t('chat.slash.close')}
                   >
                     <X aria-hidden="true" />
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {/* As in ma_nguon-mau (owner, M12 03/12): "+", the text and Send on one row inside the
-              rounded box; Model, Effort and the context ring on a row under it, on the right. */}
-          <div className="cx-composer-box">
-            <ComposerPlus
-              started={Boolean(activeId)}
-              disabled={busy}
-              onAttachNote={(note) => {
-                setAttached({ kind: 'note', path: note.path, title: note.title });
-                composer.current?.focus();
-              }}
-              onAttachFiles={attachFiles}
-            />
-            <label className="visually-hidden" htmlFor="chat-input">
-              {t('chat.input')}
-            </label>
-            <textarea
-              ref={composer}
-              id="chat-input"
-              rows={1}
-              value={draft}
-              maxLength={32000}
-              placeholder={t('chat.input')}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKey}
-            />
-            {pending ? (
-              <button
-                type="button"
-                className="cx-send cx-send-stop"
-                onClick={() => socket.current?.cancel()}
-                aria-label={t('chat.stop')}
-                title={t('chat.stop')}
-              >
-                <Square aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="cx-send"
-                disabled={!draft.trim() || connection !== 'open'}
-                aria-label={t('chat.send')}
-                title={`${t('chat.send')} (Enter)`}
-              >
-                <Send aria-hidden="true" />
-              </button>
+                </p>
+                <ul>
+                  {notice.lines.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
             )}
+            {confirming && (
+              <div className="cx-confirm" role="alertdialog" aria-labelledby="confirm-title">
+                <h3 id="confirm-title">{t('chat.confirm.title', { name: confirming.tool })}</h3>
+                <p>{confirming.description}</p>
+                <p className="muted">
+                  {confirming.source} · {t(`tools.levels.${confirming.level}`)}
+                </p>
+                <pre>{confirming.arguments}</pre>
+                <div className="cx-confirm-actions">
+                  <button type="button" className="cx-primary" onClick={() => answer(true)}>
+                    {t('chat.confirm.once')}
+                  </button>
+                  {confirming.max_minutes > 0 && (
+                    <button type="button" className="cx-ghost" onClick={() => answer(true, confirming.max_minutes)}>
+                      {t('chat.confirm.minutes', { count: confirming.max_minutes })}
+                    </button>
+                  )}
+                  <button type="button" className="cx-ghost" onClick={() => answer(false)}>
+                    {t('chat.confirm.deny')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {failedLocal && failedQuestion && (
+              <LocalAsk
+                key={last?.id}
+                card={failedLocal}
+                providers={providers}
+                order={order}
+                disabled={busy || connection !== 'open'}
+                onPick={(id, chosenModel) =>
+                  void sendText(failedQuestion.content, failedQuestion.id, { provider: id, model: chosenModel })
+                }
+                onDismiss={() => setAskDismissed(last?.id ?? null)}
+              />
+            )}
+            <div ref={bottom} />
           </div>
-          <div className="cx-composer-bar">
-            <ComposerTools
-              providers={providers}
-              defaultProvider={defaultProvider}
-              provider={pick.provider}
-              model={pick.model}
-              onPick={(id, chosen) => {
-                setProvider(id);
-                setModel(chosen);
-              }}
-              effort={effort}
-              baseEffort={projectEffort}
-              onEffort={setEffort}
-              used={contextTokens(messages)}
-              disabled={busy}
-              locale={locale}
-            />
-          </div>
-        </form>
-      </section>
 
-      <div
-        className="cx-resize cx-resize-side"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t('chat.resizeSide')}
-        aria-valuemin={220}
-        aria-valuemax={420}
-        aria-valuenow={columns.side}
-        tabIndex={0}
-        {...handle('side')}
-      />
-      <ContextPanel
-        chat={chat}
-        context={context}
-        tools={tools}
-        toolMode={toolMode}
-        onToolMode={setToolMode}
-        toolsEnabled={toolsEnabled}
-        provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
-        messageCount={messages.filter((m) => m.id > 0).length}
-        busy={busy}
-        locale={locale}
-      />
-      {panel && <button type="button" className="cx-scrim" aria-label={t('chat.closePanel')} onClick={() => setPanel(null)} />}
-    </div>
+          {backCard && chat && (
+            <LocalBack
+              card={backCard}
+              disabled={busy}
+              onBack={() => void backToLocal(chat, backCard)}
+              onLater={() => setBackLater((ids) => [...ids, chat.id])}
+            />
+          )}
+
+          {error && (
+            <p className="error cx-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <form className="cx-composer" onSubmit={send}>
+            {attached && !activeId && (
+              <p className="cx-attached">
+                <FileText aria-hidden="true" />
+                <span>{t('chat.note.attached', { title: attached.title })}</span>
+                <button
+                  type="button"
+                  className="cx-icon"
+                  onClick={() => setAttached(null)}
+                  aria-label={t('chat.note.remove')}
+                  title={t('chat.note.remove')}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </p>
+            )}
+            {files.length > 0 && (
+              <ul className="cx-files" aria-label={t('chat.files.list')}>
+                {files.map((f) => (
+                  <li key={f.key} className={f.error ? 'cx-file bad' : 'cx-file'}>
+                    <FileText aria-hidden="true" />
+                    <span className="cx-file-name">{f.name}</span>
+                    <small role={f.error ? 'alert' : undefined}>
+                      {f.error ?? (f.att ? (f.att.truncated ? t('chat.files.cut') : t('chat.files.ready')) : t('chat.files.reading'))}
+                    </small>
+                    <button
+                      type="button"
+                      className="cx-icon"
+                      onClick={() => setFiles((rows) => rows.filter((r) => r.key !== f.key))}
+                      aria-label={t('chat.files.remove', { name: f.name })}
+                      title={t('chat.files.remove', { name: f.name })}
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* As in ma_nguon-mau (owner, M12 03/12): "+", the text and Send on one row inside the
+                rounded box; Model, Effort and the context ring on a row under it, on the right. */}
+            {slashOpen && slash && (
+              <SlashMenu
+                items={slashItems}
+                index={slashIndex}
+                grouped={slash.query === ''}
+                onHover={setSlashIndex}
+                onPick={pickSlash}
+              />
+            )}
+            <div className="cx-composer-box">
+              <ComposerPlus
+                started={Boolean(activeId)}
+                disabled={busy}
+                onAttachNote={(note) => {
+                  setAttached({ kind: 'note', path: note.path, title: note.title });
+                  composer.current?.focus();
+                }}
+                onAttachFiles={attachFiles}
+              />
+              <label className="visually-hidden" htmlFor="chat-input">
+                {t('chat.input')}
+              </label>
+              <textarea
+                ref={composer}
+                id="chat-input"
+                rows={1}
+                value={draft}
+                maxLength={32000}
+                placeholder={t('chat.input')}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCaret(e.target.selectionStart ?? e.target.value.length);
+                  setSlashClosed(null);
+                }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                onKeyDown={onKey}
+                aria-expanded={slashOpen ? 'true' : 'false'}
+                aria-autocomplete="list"
+              />
+              {pending ? (
+                <button
+                  type="button"
+                  className="cx-send cx-send-stop"
+                  onClick={() => socket.current?.cancel()}
+                  aria-label={t('chat.stop')}
+                  title={t('chat.stop')}
+                >
+                  <Square aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="cx-send"
+                  disabled={!draft.trim() || connection !== 'open'}
+                  aria-label={t('chat.send')}
+                  title={`${t('chat.send')} (Enter)`}
+                >
+                  <Send aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {/* A workflow chat runs its steps on each assistant's own Model: nothing to pick. */}
+            {!persona?.startsWith('workflow:') && (
+              <div className="cx-composer-bar">
+                <ComposerTools
+                  providers={providers}
+                  defaultProvider={defaultProvider}
+                  provider={pick.provider}
+                  model={pick.model}
+                  onPick={(id, chosen) => {
+                    setProvider(id);
+                    setModel(chosen);
+                  }}
+                  effort={effort}
+                  baseEffort={projectEffort}
+                  onEffort={setEffort}
+                  used={contextTokens(messages)}
+                  disabled={busy}
+                  locale={locale}
+                />
+              </div>
+            )}
+          </form>
+        </section>
+
+        <div
+          className="cx-resize cx-resize-side"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('chat.resizeSide')}
+          aria-valuemin={220}
+          aria-valuemax={420}
+          aria-valuenow={columns.side}
+          tabIndex={0}
+          {...handle('side')}
+        />
+        {side ? (
+          side
+        ) : (
+          <ContextPanel
+            chat={chat}
+            context={context}
+            tools={tools}
+            toolMode={toolMode}
+            onToolMode={setToolMode}
+            toolsEnabled={toolsEnabled}
+            provider={providers.find((e) => e.id === ((chat ? chat.provider : pick.provider) || defaultProvider))}
+            messageCount={messages.filter((m) => m.id > 0).length}
+            busy={busy}
+            locale={locale}
+          />
+        )}
+        {panel && <button type="button" className="cx-scrim" aria-label={t('chat.closePanel')} onClick={() => setPanel(null)} />}
+      </div>
+    </PersonaViewContext.Provider>
   );
 }

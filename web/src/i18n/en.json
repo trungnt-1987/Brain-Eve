@@ -340,6 +340,47 @@
       "undone": "Undone",
       "undoConflict": "Cannot undo: it changed afterwards. Open the note's history to restore it.",
       "undoFailed": "Cannot undo. Try again later."
+    },
+    "slash": {
+      "title": "Commands and skills",
+      "group": {
+        "commands": "Commands",
+        "agents": "Cộng sự",
+        "workflows": "Workflows",
+        "skills": "Skills"
+      },
+      "cmd": {
+        "new": "New chat",
+        "reset": "Reset session",
+        "stop": "Stop",
+        "help": "List commands",
+        "status": "Chat status",
+        "model": "See or change the Model",
+        "brain": "See or switch Brain",
+        "retry": "Send the last question again",
+        "tasks": "Open Tasks",
+        "memory": "Open Learning (memory)",
+        "export": "Download the chat"
+      },
+      "help": "Session and system commands run only at the start of the box. A skill can be called mid-sentence too, e.g. \"write /skill-name about the meeting\". Command results show on this screen only: they are not sent to the Model nor saved in the chat.",
+      "close": "Close",
+      "statusModel": "Model: {{value}}",
+      "statusFollow": "following the order of the Models page (MAIN: {{main}})",
+      "statusBrain": "Brain: {{name}}",
+      "statusMessages": "Messages: {{count}}",
+      "statusBusy": "Answering: {{value}}",
+      "yes": "yes",
+      "no": "no",
+      "modelList": "Connected Models (type /model name to change):",
+      "modelPicked": "{{label}} · {{model}} picked for the next question.",
+      "modelMany": "Several Models match \"{{q}}\", be more precise:",
+      "modelNone": "No Model matches \"{{q}}\".",
+      "brainList": "Brains (type /brain name to switch):",
+      "brainMany": "Several Brains match \"{{q}}\", be more precise:",
+      "brainNone": "No Brain matches \"{{q}}\".",
+      "current": "open",
+      "retryNone": "This chat has no question to send again.",
+      "exportNone": "There is no chat to download yet."
     }
   },
   "tools": {
@@ -470,6 +511,7 @@
     "brain": "Second Brain",
     "tasks": "Tasks",
     "learning": "Self-learning",
+    "partners": "Cộng sự",
     "skills": "Skills",
     "settings": "Settings",
     "notifications": "Notifications",
@@ -719,6 +761,7 @@
     "overview": "Today's reminders, items to handle, system status",
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
+    "partners": "Your own assistants and workflows, coordinated by Eve Core",
     "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
