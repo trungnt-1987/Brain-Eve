@@ -1,6 +1,8 @@
 # ADR 0016: Cài cho người thử bằng deploy key riêng của từng máy
 
 - Trạng thái: Chấp nhận (05/12/2026, chủ dự án chọn trên thẻ D1: "Mỗi máy một khoá, dán tay")
+- Thay thế một phần bởi ADR 0017 (05/12/2026): kho công khai, bộ cài mặc định lấy mã qua https; deploy key
+  chỉ còn dùng khi cài từ kho riêng
 - Căn cứ: v0.0.3 Đợt 1, A11 (bộ cài một lệnh), A12 và P1 (mở thử nghiệm, kho vẫn Private, chủ dự án
   tự cài cho từng người thử); ADR 0013 (trình cập nhật, tag ký SSH); ISO/IEC 27001:2022 A.5.15,
   A.5.18 (cấp và thu hồi quyền truy cập), A.8.32 (quản lý thay đổi)

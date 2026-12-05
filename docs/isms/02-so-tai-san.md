@@ -4,7 +4,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 
 | Mã | Tài sản | Loại | Vị trí | Chủ sở hữu | Phân loại | Bảo vệ chính | Kiểm soát |
 |---|---|---|---|---|---|---|---|
-| TS01 | Mã nguồn Eve | Phần mềm | GitHub `Brain-Eve` (private), máy dev | Chủ dự án | Nội bộ (Công khai khi public) | Bảo vệ nhánh, PR, CI | 8.4, 8.32 |
+| TS01 | Mã nguồn Eve | Phần mềm | GitHub `Brain-Eve` (công khai từ khi chủ dự án bấm Public, ADR 0017), máy dev | Chủ dự án | Công khai | Ruleset `eve`/`eve-dev`, PR, CI, quét bí mật, CodeQL | 8.4, 8.32 |
 | TS02 | Tài liệu dự án (kế hoạch, ISMS, đặc tả) | Thông tin | `docs/`, thư mục `02-docs` | Chủ dự án | Nội bộ | Git, sao lưu | 5.37 |
 | TS03 | Lịch sử chat (SQLite) | Dữ liệu | Máy chủ Eve (VM) | Chủ dự án | Mật | Quyền tệp, sao lưu mã hoá | 8.10, 8.13 |
 | TS04 | Vault Second Brain (Markdown, git) | Dữ liệu | Máy chủ Eve | Chủ dự án | Mật | Git để rollback, sao lưu mã hoá | 8.13 |
@@ -36,5 +36,6 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS54 | Khoá ký tag phát hành (khoá bí mật SSH) | Bí mật | Máy của chủ dự án (`%USERPROFILE%\.ssh\eve_release_signing`), bản sao lưu ngoại tuyến | Chủ dự án | Mật | Khoá riêng cho việc ký, passphrase, không lên máy chủ hay GitHub; lộ thì gỡ khỏi `allowed_signers` (`docs/ops/ky-tag-phat-hanh.md`) | 5.17, 8.24 |
 | TS55 | Danh sách khoá được ký bản phát hành | Cấu hình | `/etc/eve-updater/allowed_signers` trên máy chủ | Chủ dự án | Nội bộ | Chủ root, `644`, thư mục `755` của root; quyền rộng hơn thì trình cập nhật từ chối (`signers_unsafe`) | 8.9, 8.24 |
 | TS56 | Bản sao lưu trước cập nhật và lịch sử cập nhật của root | Dữ liệu | `/var/backups/eve-updater/<id>/` (dữ liệu, khoá), `/var/lib/eve-updater/` (lịch sử, dấu lần chạy) | Chủ dự án | Mật | Chủ root, thư mục `700`, tệp `600`; giữ 3 bản sao lưu và bản nút quay lại cần; lịch sử 200 mục | 8.13, 8.15 |
+| TS57 | Token đọc số liệu lượt tải (`EVE_TRAFFIC_TOKEN`) và tệp số liệu | Bí mật, dữ liệu | Secret của kho trên GitHub; nhánh `thong-ke` (`thong-ke/luot-tai.csv`) | Chủ dự án | Mật (token), Công khai (số liệu tổng) | Token fine-grained chỉ kho này, chỉ Administration: Read, hết hạn 1 năm; chỉ workflow `thong-ke.yml` dùng; tệp chỉ có số tổng theo ngày, không có danh tính người tải | 5.17, 8.5 |
 
 Cập nhật sổ này khi thêm loại dữ liệu, bí mật hoặc dịch vụ mới (mục kiểm tra trong mẫu PR).
