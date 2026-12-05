@@ -10,18 +10,37 @@ bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR
 | `off` | Không có | - |
 | `readonly` | `readonly` | Không |
 | `safe` (mặc định, `EVE_TOOLS_DEFAULT_MODE`) | `readonly`, `safe` | Không |
-| `full` | Tất cả | Mỗi lần gọi công cụ `full`, hoặc cho phép ≤ `EVE_TOOL_GRANT_MAX_MINUTES` (15) phút cho một công cụ trong một cuộc trò chuyện |
+| `full` | Tất cả | Mỗi lần gọi công cụ `full`, hoặc cho phép ≤ `EVE_TOOL_GRANT_MAX_MINUTES` phút cho một công cụ trong một cuộc trò chuyện (mặc định 0 từ v0.0.3: luôn hỏi từng lần) |
 
 Hub kiểm lại mức quyền khi chạy, kể cả khi model gọi một công cụ không được đưa ra.
 
-Công tắc chung `EVE_CHAT_TOOLS_ENABLED` (mặc định `false` từ 26/11/2026) đứng trên bảng này: khi
-tắt, mọi lượt chat (web, kênh, dự án) chạy như chế độ `off`, kể cả công cụ ghi bộ nhớ dự án.
+Công tắc chung `EVE_CHAT_TOOLS_ENABLED` (mặc định `true` từ v0.0.3; `false` từ 26/11 đến hết
+v0.0.2) đứng trên bảng này: khi tắt, mọi lượt chat (web, kênh, dự án) và việc nền chạy như chế độ
+`off`, kể cả công cụ ghi bộ nhớ dự án.
+
+**Biên nhận và hoàn tác (v0.0.3 B3).** Công cụ thay đổi dữ liệu trả về một biên nhận
+(`Receipt`: `label`, `undo` = `{kind: commit|card|reminder, sha|id}`, `untrusted`). Máy chủ lưu
+biên nhận vào `meta.receipts` của câu trả lời và gửi sự kiện `receipt` qua WebSocket. Trang gọi
+`POST /api/chat/conversations/{cid}/messages/{mid}/receipts/{index}/undo`: máy chủ chỉ hoàn tác
+đúng biên nhận đã lưu (không nhận mã từ trang), 409 nếu đã hoàn tác hoặc ghi chú đã đổi sau đó.
+Biên nhận có `untrusted` (nội dung `sources/`) đánh dấu cuộc trò chuyện là không tin cậy như
+`web_fetch`.
+
+**Việc nền (v0.0.3 B4).** Việc chạy theo lịch dùng `BackgroundTools`: chỉ công cụ `readonly`,
+tối đa 6 vòng; lời gọi cao hơn bị từ chối và báo vào hộp thư/chuông "Cần thêm quyền".
+
+**Claude Code (v0.0.3 B2).** Công cụ của Hub được đưa cho Claude Code qua một máy chủ MCP SDK
+trong tiến trình (`mcp__eve__<tên>`); công cụ riêng của Claude Code (Bash, Edit, Read...) tắt.
+Mọi lời gọi vẫn qua Hub, cùng mức quyền, hộp hỏi và biên nhận.
 
 ## 2. Mức mặc định (MCP-09)
 
 | Nguồn | Mức mặc định |
 |---|---|
 | Công cụ có sẵn: `web_fetch`, `web_search`, `files_list`, `files_read`, `tool_result_get` | `readonly` |
+| Second Brain (v0.0.3): `brain_search`, `brain_read`, `eve_wiki`, `eve_use_skill` | `readonly` |
+| Second Brain (v0.0.3): `note_create`, `wiki_write`, `task_create`, `reminder_create`, `skill_create` | `safe` (chỉ tạo mới) |
+| Second Brain (v0.0.3): `note_update`, `note_delete` | `full` |
 | Plugin | Giá trị `level` trong `plugin.yaml`; không ghi thì `full` |
 | Máy chủ MCP ngoài | `default_level` của máy chủ (mặc định `full`); nếu bật `trust_annotations`: `readOnlyHint` → `readonly`, `destructiveHint=false` → `safe`, còn lại `full` |
 | Ghi đè của chủ | Bảng `tool_settings` (đổi mức hoặc tắt từng công cụ) |
