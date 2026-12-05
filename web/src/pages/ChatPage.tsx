@@ -239,6 +239,15 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+  /** Where the caret goes once the new text is in the box (a skill picked from the "/" menu).
+   * Set before paint, so keys typed right after the pick land after the skill. */
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null) return;
+    pendingCaret.current = null;
+    composer.current?.setSelectionRange(at, at);
+  }, [draft]);
   const personaRef = useRef<string | undefined>(persona);
   const brains = useBrainsOptional();
   /** Where the caret is in the box: the "/" menu looks at the word just before it. */
@@ -951,9 +960,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     }
     const text = `${draft.slice(0, token.start)}/${item.slug} ${draft.slice(token.end).replace(/^ /, '')}`;
     const at = token.start + item.slug.length + 2;
+    pendingCaret.current = at;
     setDraft(text);
     setCaret(at);
-    window.requestAnimationFrame(() => composer.current?.setSelectionRange(at, at));
   }
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
