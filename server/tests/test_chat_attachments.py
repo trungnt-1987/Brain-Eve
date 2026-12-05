@@ -49,7 +49,9 @@ def test_attach_read_and_ingest(client: TestClient, owner_secret: str, state: Ap
     assert "Bước 1: tắt máy." in sent
     assert "<b>" not in sent  # fenced as data
     conv = events[-1]["conversation_id"]
-    assert state.chat.messages(user_id, conv)[0].meta["attachments"][0]["name"] == "quy-trinh.txt"
+    assert (state.chat.messages(user_id, conv)[0].meta or {})["attachments"][0][
+        "name"
+    ] == "quy-trinh.txt"
     assert state.chat._is_untrusted(conv)
     # "lưu vào nguồn": saved under sources/ first, one undoable commit
     events = reply(
@@ -65,7 +67,7 @@ def test_attach_read_and_ingest(client: TestClient, owner_secret: str, state: Ap
     note = state.brain.read("sources/quy-trinh.md")
     assert note.frontmatter["status"] == "unprocessed"
     assert note.frontmatter["original"] == "quy-trinh.txt"
-    assert "ingest-source" in provider.requests[-1].system
+    assert "ingest-source" in (provider.requests[-1].system or "")
 
 
 def test_staging_sweep(state: AppState) -> None:

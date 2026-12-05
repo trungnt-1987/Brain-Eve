@@ -193,10 +193,10 @@ def test_tool_wrappers() -> None:
     )
     tools = {t.name: t for t in web_tools(page, s)}
     ctx = ToolContext()
-    assert "hi" in asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ctx))
-    assert asyncio.run(tools["web_search"].handler({"query": "x", "count": "bad"}, ctx)).endswith(
-        "[]"
-    )
+    assert "hi" in str(asyncio.run(tools["web_fetch"].handler({"url": "http://example.com"}, ctx)))
+    assert str(
+        asyncio.run(tools["web_search"].handler({"query": "x", "count": "bad"}, ctx))
+    ).endswith("[]")
     with pytest.raises(ToolError):
         asyncio.run(tools["web_fetch"].handler({}, ctx))
     with pytest.raises(ToolError):

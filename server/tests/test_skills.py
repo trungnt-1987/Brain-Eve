@@ -167,6 +167,7 @@ def test_chat_prompt_names_skills_and_tool_loads(state: AppState) -> None:
             Mode.SAFE,
         )
     )
+    assert created.receipt is not None
     assert created.receipt.label == "Đã tạo kỹ năng «Viết email»"
     assert state.skills.get("viet-email").body == "1. Chào"
 

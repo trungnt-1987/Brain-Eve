@@ -208,8 +208,8 @@ class WikiRecall:
         for rel in sources:
             try:
                 fm = self.store.read(rel).frontmatter
-            except Exception:  # noqa: S112 - a broken note is skipped
-                continue
+            except Exception:  # a broken note is skipped
+                fm = {}
             if str(fm.get("status", "")).lower() == "unprocessed":
                 unprocessed.append(_name(rel))
         orphans = [_name(p) for p in wiki if not incoming.get(p)]

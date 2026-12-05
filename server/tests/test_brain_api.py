@@ -159,6 +159,7 @@ def test_chat_context_hook_uses_vault(state: AppState) -> None:
     assert empty.items == []
     # With tools every switched-on skill is named (v0.0.3 A8), nothing is loaded.
     named = hook("anything")
+    assert isinstance(named, ContextUsed)
     assert "eve_use_skill" in named.text
     assert named.items == []
     state.brain.init()

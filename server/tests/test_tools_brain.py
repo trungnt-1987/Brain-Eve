@@ -117,14 +117,14 @@ def test_chat_receipt_and_undo(client: TestClient, owner_secret: str, state: App
     assert receipt["label"] == "Đã tạo ghi chú «Danh sách mua»"
     conv = events[-1]["conversation_id"]
     answer = state.chat.messages(user_id, conv)[-1]
-    assert answer.meta["receipts"][0]["undo"]["kind"] == "commit"
+    assert (answer.meta or {})["receipts"][0]["undo"]["kind"] == "commit"
     assert state.brain.exists("notes/danh-sach-mua.md")
     url = f"/api/chat/conversations/{conv}/messages/{answer.id}/receipts/0/undo"
     assert client.post(url).status_code == 403  # CSRF
     assert client.post(url, headers=headers).status_code == 204
     assert not state.brain.exists("notes/danh-sach-mua.md")
     assert client.post(url, headers=headers).status_code == 409  # already undone
-    assert state.chat.messages(user_id, conv)[-1].meta["receipts"][0]["undone"] is True
+    assert (state.chat.messages(user_id, conv)[-1].meta or {})["receipts"][0]["undone"] is True
     bad = f"/api/chat/conversations/{conv}/messages/{answer.id}/receipts/5/undo"
     assert client.post(bad, headers=headers).status_code == 404
 
@@ -138,7 +138,7 @@ def test_undo_task_card(client: TestClient, owner_secret: str, state: AppState) 
     events = reply(state, user_id, "thêm việc", provider="fake")
     conv = events[-1]["conversation_id"]
     answer = state.chat.messages(user_id, conv)[-1]
-    card_id = answer.meta["receipts"][0]["undo"]["id"]
+    card_id = (answer.meta or {})["receipts"][0]["undo"]["id"]
     url = f"/api/chat/conversations/{conv}/messages/{answer.id}/receipts/0/undo"
     assert client.post(url, headers=headers).status_code == 204
     assert all(c.id != card_id for col in state.jobs.kanban.board().values() for c in col)
@@ -173,7 +173,7 @@ def test_card_that_runs_tools_uses_the_hub(state: AppState, owner_id: int) -> No
     assert state.brain.exists("notes/tu-claude-code.md")
     answer = state.chat.messages(owner_id, events[-1]["conversation_id"])[-1]
     assert answer.content == "Đang ghi\n\nĐã ghi."
-    assert answer.meta["tools"] == [{"name": "note_create", "status": "ok"}]
+    assert (answer.meta or {})["tools"] == [{"name": "note_create", "status": "ok"}]
 
 
 def test_search_folder_stays_in_the_vault(state: AppState) -> None:
