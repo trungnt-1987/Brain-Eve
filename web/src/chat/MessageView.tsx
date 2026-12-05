@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import type { ChatMessage, ChatReceipt, ContextNote } from '../api';
+import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
@@ -47,6 +48,8 @@ interface Props {
   labels?: Record<string, string>;
   /** "Hoàn tác" on a change a tool made for this answer (v0.0.3 B3). */
   onUndo?: (message: ChatMessage, index: number) => Promise<void>;
+  /** An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4). */
+  resonance?: MessageResonanceProps;
 }
 
 /**
@@ -110,7 +113,7 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo, resonance }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -225,6 +228,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           <>
             <MessageError message={message} />
             <MessageFooter message={message} />
+            {resonance && message.id > 0 && message.status === 'complete' && <MessageResonance {...resonance} />}
           </>
         )}
 

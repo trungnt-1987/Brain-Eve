@@ -59,6 +59,8 @@ import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
+import { type ChatResonance, chatResonance, react, sendFeedback } from '../features/resonance/api';
+import type { MessageResonanceProps } from '../features/resonance/MessageResonance';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
 import { openBrain, withoutBrain } from '../brains/api';
@@ -215,6 +217,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     return typeof state?.draft === 'string' ? state.draft.slice(0, 4000) : '';
   });
   const [pending, setPending] = useState<Pending | null>(null);
+  // An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4).
+  const [feel, setFeel] = useState<{ id: string; data: ChatResonance } | null>(null);
   /** A note attached from the Second Brain ("Hỏi Eve về ghi chú này", round 9 N7): it goes
    * with the first question of a new chat and shows in the right column until then. */
   const [attached, setAttached] = useState<ContextNote | null>(() => {
@@ -643,6 +647,52 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** The project a new chat joins: the one chosen in the project menu. */
   const scopeProject = persona ? null : (projects.find((p) => p.id === scope) ?? null);
+  const agentChat = Boolean(persona?.startsWith('agent:') && activeId);
+  const lastMessageId = messages.at(-1)?.id ?? 0;
+  useEffect(() => {
+    if (!agentChat || !activeId) return;
+    let live = true;
+    chatResonance(activeId)
+      .then((data) => live && setFeel({ id: activeId, data }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [agentChat, activeId, lastMessageId]);
+
+  function resonanceFor(m: ChatMessage): MessageResonanceProps | undefined {
+    if (!agentChat || m.role !== 'assistant' || !feel || feel.id !== activeId) return undefined;
+    const key = String(m.id);
+    const data = feel.data;
+    const patch = (change: (d: ChatResonance) => ChatResonance) =>
+      setFeel((f) => (f ? { id: f.id, data: change(f.data) } : f));
+    return {
+      choices: data.choices,
+      reaction: data.reactions[key],
+      report: m.meta?.goal?.report === 'succeeded' || m.meta?.goal?.report === 'update',
+      feedback: data.feedback[key],
+      onReact: (emoji, speak = null) => {
+        const before = data.reactions[key];
+        void react(m.id, emoji, speak)
+          .then((r) =>
+            patch((d) => ({
+              ...d,
+              reactions: {
+                ...d.reactions,
+                [key]: { ...before, emoji: r.emoji, speak: (r.speak as 'speak' | 'silent' | null) ?? null },
+              },
+            })),
+          )
+          .catch(() => undefined);
+      },
+      onFeedback: (verdict, reason = null) => {
+        void sendFeedback(m.id, verdict, reason)
+          .then((r) => patch((d) => ({ ...d, feedback: { ...d.feedback, [key]: { verdict: r.verdict, reason: r.reason } } })))
+          .catch(() => undefined);
+      },
+    };
+  }
+
 
   /** The card and model the next question goes to: a pick in the chat box, else the chat's
    * own card, else for a new chat its project's card (D1); '' is the order of use. */
@@ -1466,6 +1516,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 onCreateTask={createTask}
                 onUndo={m.role === 'assistant' ? undo : undefined}
                 labels={labels}
+                resonance={resonanceFor(m)}
               />
             ))}
             {pending && (

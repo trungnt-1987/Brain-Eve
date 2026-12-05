@@ -13,6 +13,7 @@ import { NotePicker } from '../../chat/ComposerPlus';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { AutoSection, GoalsSection, PresentationSection } from '../resonance/ResonancePanels';
 import { listSkills, type SkillSummary } from '../skills/api';
 import {
   addAgentFile,
@@ -540,6 +541,9 @@ function AgentPanel({
       </section>
       <ToolsSection view={view} />
       <ChatsSection view={view} />
+      <AutoSection slug={slug} />
+      <GoalsSection slug={slug} refreshKey={chatsSeen} />
+      <PresentationSection slug={slug} refreshKey={chatsSeen} />
       <section aria-labelledby="pt-learned">
         <h3 id="pt-learned">{t('partners.agent.learned')}</h3>
         <p className="muted">{t('partners.agent.learnedHelp')}</p>
