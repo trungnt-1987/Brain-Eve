@@ -565,11 +565,14 @@ describe('ChatPage', () => {
     const rows = within(menu).getAllByRole('menuitem');
     expect(rows).toHaveLength(10);
     expect(rows[0]).toHaveFocus();
-    // Files, the note picker and "Kết nối" work today; the rest say "Sắp có".
+    // Files, the note picker, the "/" menu, "Kết nối" and the Cộng sự work today (v0.0.3); the
+    // rest say "Sắp có".
     expect(rows.filter((r) => r.getAttribute('aria-disabled') !== 'true').map((r) => r.querySelector('span span')?.textContent)).toEqual([
       'Đính kèm file',
       'Chọn ghi chú trong bộ não',
+      'Lệnh và kỹ năng',
       'Kết nối',
+      'Gọi trợ lý hoặc quy trình',
     ]);
     await user.keyboard('{End}');
     expect(rows[9]).toHaveFocus();

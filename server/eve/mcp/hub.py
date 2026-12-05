@@ -245,6 +245,10 @@ class McpHub:
         while len(self._tainted) > MAX_TAINTED:
             del self._tainted[next(iter(self._tainted))]
 
+    def mark_untrusted(self, ctx: ToolContext) -> None:
+        """Mark the chat as holding third-party text (a pinned document, a workflow step)."""
+        self._taint(ctx)
+
     def _taint(self, ctx: ToolContext) -> None:
         if not ctx.conversation_id or ctx.conversation_id in self._tainted:
             return
@@ -382,6 +386,7 @@ class McpHub:
             source=tool.source,
             arguments=preview_arguments(call.arguments),
             max_grant_minutes=0 if untrusted or tool.confirm_each else self.grant_max_minutes,
+            untrusted=untrusted,
         )
         try:
             return await asyncio.wait_for(confirm(request), self.confirm_timeout)

@@ -40,6 +40,24 @@ export type ServerEvent =
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }
+  /** A workflow run in a workflow chat: its steps, then each step as it runs (v0.0.3 A8). */
+  | {
+      type: 'workflow';
+      event: 'start';
+      run_id: string;
+      number: number;
+      steps: { i: number; agent: string; agent_name: string }[];
+    }
+  | {
+      type: 'workflow';
+      event: 'step';
+      i: number;
+      status: 'running' | 'done' | 'error';
+      agent_name?: string;
+      error?: string;
+      verified?: boolean | null;
+      attempts?: number;
+    }
   /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
   | { type: 'receipt'; id: string; tool: string; label: string }
   | {
@@ -99,6 +117,8 @@ export interface SendFrame {
   note?: string;
   /** Files staged with "+" > Đính kèm tệp, read as data with this question (v0.0.3). */
   attachments?: string[];
+  /** A new chat of this assistant, workflow or Eve Core (Cộng sự page). */
+  persona?: string;
 }
 
 export function socketUrl(location: Location = window.location): string {

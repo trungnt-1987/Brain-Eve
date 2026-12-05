@@ -381,6 +381,8 @@ export interface Conversation {
   /** The local card the chat left after it failed: the way back is offered once it answers
    * again (table (a) B2). */
   left_local?: string | null;
+  /** ``agent:<slug>``, ``workflow:<slug>`` or ``core``: the chat is on the Cộng sự page. */
+  persona?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -451,7 +453,13 @@ export function listProviders(): Promise<ProviderList> {
  * The chat screen picks one in its project menu (feedback 26/11).
  */
 /** Chats of a scope ("all", "none" or a project id); with ``archived`` only the archived ones. */
-export function listConversations(scope = 'none', archived = false): Promise<Conversation[]> {
+/** ``persona``: the chats of one assistant, workflow or Eve Core (Cộng sự page); without it
+ * only the main chats, which belong to none of them. */
+export function listConversations(scope = 'none', archived = false, persona?: string): Promise<Conversation[]> {
+  if (persona) {
+    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}`;
+    return request<Conversation[]>('GET', `/api/chat/conversations${q}`);
+  }
   const query =
     scope === 'all'
       ? '?limit=100'
@@ -500,6 +508,35 @@ export function updateConversation(
 
 export function deleteConversation(conversationId: string): Promise<void> {
   return request<undefined>('DELETE', `/api/chat/conversations/${encodeURIComponent(conversationId)}`);
+}
+
+export interface CompactResult {
+  summarized: number;
+  kept: number;
+  model: string | null;
+}
+
+/** "/compact": summarise the chat now; the newest two messages stay as they are. */
+export function compactConversation(conversationId: string): Promise<CompactResult> {
+  return request<CompactResult>('POST', `/api/chat/conversations/${encodeURIComponent(conversationId)}/compact`);
+}
+
+export interface UsageTotals {
+  input: number;
+  output: number;
+  turns: number;
+  estimated: boolean;
+}
+
+export interface ChatUsage {
+  today: UsageTotals;
+  total: UsageTotals;
+  models: { model: string; input: number; output: number }[];
+}
+
+/** "/usage": tokens since the start of the caller's day and in all. */
+export function chatUsage(since: Date): Promise<ChatUsage> {
+  return request<ChatUsage>('GET', `/api/chat/usage?since=${encodeURIComponent(since.toISOString())}`);
 }
 
 export function searchMessages(query: string): Promise<SearchHit[]> {

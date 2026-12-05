@@ -10,11 +10,12 @@ can tell the owner (bell) that the work needs more than it was allowed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Mode, ToolContext
+from eve.mcp.types import Confirmer, Mode, Outcome, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
 
 #: Tool rounds one background answer may use.
@@ -28,6 +29,8 @@ class BackgroundResult:
     text: str
     used: list[str] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
+    #: Changes the tools made that the owner can take back (receipts), in order.
+    receipts: list[dict[str, Any]] = field(default_factory=list)
 
 
 class BackgroundTools:
@@ -38,16 +41,37 @@ class BackgroundTools:
         self.rounds = rounds
 
     async def complete(
-        self, providers: Any, steps: Any, request: ProviderRequest, ctx: ToolContext
+        self,
+        providers: Any,
+        steps: Any,
+        request: ProviderRequest,
+        ctx: ToolContext,
+        *,
+        mode: Mode = Mode.READONLY,
+        confirm: Confirmer | None = None,
+        on_call: Callable[[ToolCall, Outcome], None] | None = None,
     ) -> BackgroundResult:
-        """``providers.complete`` in a loop: run the tool calls, feed the results back."""
-        mode = Mode.READONLY
-        specs = tuple(self.hub.specs(mode))
+        """``providers.complete`` in a loop: run the tool calls, feed the results back.
+
+        Scheduled work stays ``readonly`` with nobody to ask. A workflow step run by the owner
+        passes the run's own ``mode`` and ``confirm`` (v0.0.3 A8, K4), and ``on_call`` sees
+        every call for the run history."""
+        specs = tuple(self.hub.specs(mode)) if mode is not Mode.OFF else ()
         result = BackgroundResult(text="")
 
         async def run(call: ToolCall) -> tuple[str, str]:
-            outcome = await self.hub.call(call, ctx, mode, None)
+            outcome = await self.hub.call(call, ctx, mode, confirm)
             (result.refused if outcome.status == "denied" else result.used).append(call.name)
+            if outcome.receipt is not None:
+                result.receipts.append(
+                    {
+                        "tool": call.name,
+                        "label": outcome.receipt.label,
+                        "undo": outcome.receipt.undo,
+                    }
+                )
+            if on_call is not None:
+                on_call(call, outcome)
             return outcome.text, outcome.status
 
         messages = list(request.messages)

@@ -61,9 +61,9 @@ export const PLUS_ITEMS: readonly Item[] = [
   { id: 'github', icon: GitBranch },
   { id: 'undo', icon: Undo2 },
   { id: 'note', icon: BookOpen, ready: true },
-  { id: 'commands', icon: SquareSlash, keys: '/' },
+  { id: 'commands', icon: SquareSlash, keys: '/', ready: true },
   { id: 'connect', icon: Plug, ready: true },
-  { id: 'assistant', icon: Bot },
+  { id: 'assistant', icon: Bot, ready: true },
   { id: 'suggest', icon: Lightbulb },
   { id: 'plan', icon: ListChecks },
 ];
@@ -75,12 +75,14 @@ interface Props {
   onAttachNote: (note: { path: string; title: string }) => void;
   /** Files picked with "Đính kèm file" or Ctrl+U. */
   onAttachFiles: (files: File[]) => void;
+  /** "Lệnh và kỹ năng": put "/" in the box, which opens the "/" menu (v0.0.3 A8). */
+  onSlash?: () => void;
 }
 
 /** What "Đính kèm file" accepts: the types the server can read as text (as Dự án). */
 export const ATTACH_TYPES = '.pdf,.docx,.xlsx,.txt,.md,.csv';
 
-export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles }: Props) {
+export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, onSlash }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -143,6 +145,8 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles }:
     if (id === 'attach') fileInput.current?.click();
     else if (id === 'note') setPicker(true);
     else if (id === 'connect') void navigate('/connections');
+    else if (id === 'commands') onSlash?.();
+    else if (id === 'assistant') void navigate('/partners');
   }
 
   return (
@@ -225,7 +229,7 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles }:
 }
 
 /** Find a note of this Brain by its title or words, and attach it. */
-function NotePicker({
+export function NotePicker({
   onClose,
   onPick,
 }: {

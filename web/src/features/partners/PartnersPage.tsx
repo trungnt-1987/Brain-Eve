@@ -1,0 +1,588 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// The Cộng sự page (v0.0.3 A1, A8; as in ma_nguon-mau doc 07): two tabs Trợ lý | Quy trình.
+// Left: Eve Core on top, then the assistants (or workflows), with search, a tag (or group)
+// filter, unread counts, pin and mute. Middle: the chat with the one picked, which is the main
+// chat screen limited to that Cộng sự. Right: its settings and chats, or a workflow's progress
+// and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
+// "/" menu or a notice opens it.
+import { Bot, Download, EllipsisVertical, Pin, Plus, Search, Sparkles, Upload, Workflow as WorkflowIcon, BellOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+
+import { ApiError } from '../../api';
+import { ChatPage } from '../../pages/ChatPage';
+import '../tasks/i18n';
+import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import {
+  agentExportUrl,
+  type AgentsList,
+  type AgentSummary,
+  deleteAgent,
+  deleteTag,
+  type ImportPlan,
+  importShare,
+  listAgents,
+  listWorkflows,
+  type MuteChoice,
+  mutePersona,
+  openedPersona,
+  pinPersona,
+  previewShare,
+  renameTag,
+  setAgentTags,
+  setWorkflowActive,
+  deleteWorkflow,
+  workflowExportUrl,
+  type WorkflowSummary,
+} from './api';
+import { PartnerSide } from './PartnerSide';
+import './i18n';
+import './partners.css';
+
+type Tab = 'agents' | 'workflows';
+const PERSONA = /^(core|(agent|workflow):[a-z0-9][a-z0-9-]{0,63})$/;
+
+/** Accents, case and "đ" folded, so "tro ly" finds "Trợ lý". */
+export function fold(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+interface Row {
+  key: string;
+  name: string;
+  sub: string;
+  last: string | null;
+  unread: number;
+  pinned: boolean;
+  muted: boolean;
+  off?: boolean;
+}
+
+/** Pinned first, then the latest talked to; the never used after them, by name (sample). */
+export function sortRows<T extends Row>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.last && b.last) return b.last.localeCompare(a.last);
+    if (a.last || b.last) return a.last ? -1 : 1;
+    return a.name.localeCompare(b.name, 'vi');
+  });
+}
+
+export function PartnersPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const raw = params.get('p') ?? 'core';
+  const persona = PERSONA.test(raw) ? raw : 'core';
+  const [tab, setTab] = useState<Tab>(persona.startsWith('workflow:') ? 'workflows' : 'agents');
+  const [data, setData] = useState<AgentsList | null>(null);
+  const [workflows, setWorkflows] = useState<WorkflowSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** The right column shows a form for a new assistant or workflow. */
+  const [creating, setCreating] = useState<'agent' | 'workflow' | null>(null);
+  const undo = useUndo();
+
+  const reload = useCallback(async () => {
+    try {
+      const [agents, flows] = await Promise.all([listAgents(), listWorkflows()]);
+      setData(agents);
+      setWorkflows(flows);
+      setError(null);
+    } catch (err) {
+      setError(t('partners.loadFailed', { message: err instanceof Error ? err.message : String(err) }));
+    }
+  }, [t]);
+
+  // Opening a Cộng sự reads its chats: its unread count goes, in every tab (sample); then the
+  // list is read (also on the first visit).
+  useEffect(() => {
+    void openedPersona(persona)
+      .catch(() => undefined)
+      .then(() => reload());
+  }, [persona, reload]);
+
+  const select = useCallback(
+    (key: string) => {
+      setCreating(null);
+      setParams({ p: key });
+    },
+    [setParams],
+  );
+
+  const agents = data?.agents ?? [];
+  const agentName = (key: string) => {
+    if (key === 'core') return t('partners.core.name');
+    const slug = key.split(':')[1] ?? '';
+    return key.startsWith('agent:')
+      ? (agents.find((a) => a.slug === slug)?.name ?? slug)
+      : (workflows?.find((w) => w.slug === slug)?.name ?? slug);
+  };
+  const name = agentName(persona);
+  const welcome =
+    persona === 'core'
+      ? t('partners.core.welcome')
+      : persona.startsWith('agent:')
+        ? t('partners.welcomeAgent', { name })
+        : t('partners.welcomeWorkflow', { name, input: '{{input}}', interpolation: { escapeValue: false } });
+
+  return (
+    <>
+      <ChatPage
+        persona={persona}
+        welcome={<p>{welcome}</p>}
+        onActivity={() => void reload()}
+        list={
+          <PartnerList
+            tab={tab}
+            onTab={setTab}
+            data={data}
+            workflows={workflows}
+            persona={creating ? null : persona}
+            error={error}
+            onSelect={select}
+            onCreate={(kind) => setCreating(kind)}
+            onChanged={reload}
+            onToast={(text) => undo.push({ text })}
+            onError={setError}
+          />
+        }
+        side={
+          <PartnerSide
+            persona={persona}
+            creating={creating}
+            agents={agents}
+            workflows={workflows ?? []}
+            core={data?.core ?? null}
+            onCreated={(key) => {
+              setCreating(null);
+              void reload().then(() => select(key));
+            }}
+            onCancelCreate={() => setCreating(null)}
+            onChanged={reload}
+            onToast={(text, back) => undo.push({ text, undo: back })}
+          />
+        }
+      />
+      <UndoToasts undo={undo} />
+    </>
+  );
+}
+
+interface ListProps {
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  data: AgentsList | null;
+  workflows: WorkflowSummary[] | null;
+  persona: string | null;
+  error: string | null;
+  onSelect: (key: string) => void;
+  onCreate: (kind: 'agent' | 'workflow') => void;
+  onChanged: () => Promise<void>;
+  onToast: (text: string) => void;
+  onError: (text: string | null) => void;
+}
+
+function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
+  const [filter, setFilter] = useState('');
+  const [menu, setMenu] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<AgentSummary | null>(null);
+  const [plan, setPlan] = useState<{ file: File; plan: ImportPlan } | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  const q = fold(query.trim());
+  const agentRows = useMemo(() => {
+    const list = (data?.agents ?? []).filter(
+      (a) =>
+        (!filter || (filter === '-' ? a.tags.length === 0 : a.tags.includes(filter))) &&
+        (!q || fold(`${a.name} ${a.slug} ${a.role} ${a.tags.join(' ')}`).includes(q)),
+    );
+    return sortRows(
+      list.map((a) => ({
+        key: `agent:${a.slug}`,
+        name: a.name,
+        sub: a.role || (a.skills.length ? a.skills.join(', ') : t('partners.noSkills')),
+        last: a.last_activity,
+        unread: a.unread,
+        pinned: a.pinned,
+        muted: a.muted,
+        agent: a,
+      })),
+    );
+  }, [data, filter, q, t]);
+  const groups = useMemo(() => [...new Set((workflows ?? []).map((w) => w.group))].sort(), [workflows]);
+  const flowRows = useMemo(() => {
+    const list = (workflows ?? []).filter(
+      (w) => (!filter || w.group === filter) && (!q || fold(`${w.name} ${w.slug} ${w.description} ${w.group}`).includes(q)),
+    );
+    return sortRows(
+      list.map((w) => ({
+        key: `workflow:${w.slug}`,
+        name: w.name,
+        sub: w.description || w.steps.map((s) => s.agent_name || s.agent).join(' → '),
+        last: w.last_activity,
+        unread: w.unread,
+        pinned: w.pinned,
+        muted: false,
+        off: !w.active,
+        flow: w,
+      })),
+    );
+  }, [workflows, filter, q]);
+
+  async function act(run: () => Promise<unknown>) {
+    setMenu(null);
+    try {
+      await run();
+      onError(null);
+    } catch (err) {
+      onError(err instanceof ApiError && err.status === 409 ? t('partners.blocked', { message: err.message }) : String(err));
+    }
+    await onChanged();
+  }
+
+  async function pick(file: File) {
+    try {
+      setPlan({ file, plan: await previewShare(file) });
+    } catch (err) {
+      onError(t('partners.share.failed', { message: err instanceof Error ? err.message : String(err) }));
+    }
+  }
+
+  function rowMenu(row: { key: string; name: string; pinned: boolean; muted: boolean; off?: boolean }, agent?: AgentSummary, flow?: WorkflowSummary) {
+    const slug = row.key.split(':')[1] ?? '';
+    const mute = (choice: MuteChoice | null) => act(() => mutePersona(row.key, choice));
+    return (
+      <div className="pt-menu" role="menu" aria-label={t('partners.menu.open', { name: row.name })}>
+        <button type="button" role="menuitem" onClick={() => void act(() => pinPersona(row.key, !row.pinned))}>
+          {t(row.pinned ? 'partners.menu.unpin' : 'partners.menu.pin')}
+        </button>
+        {row.key !== 'core' && !flow && (
+          <button type="button" role="menuitem" onClick={() => agent && (setMenu(null), setTagging(agent))}>
+            {t('partners.menu.tags')}
+          </button>
+        )}
+        {!flow &&
+          (row.muted ? (
+            <button type="button" role="menuitem" onClick={() => void mute(null)}>
+              {t('partners.menu.unmute')}
+            </button>
+          ) : (
+            <>
+              <p className="pt-menu-head">{t('partners.menu.mute')}</p>
+              <button type="button" role="menuitem" onClick={() => void mute('1h')}>
+                {t('partners.menu.mute1h')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => void mute('4h')}>
+                {t('partners.menu.mute4h')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => void mute('morning')}>
+                {t('partners.menu.muteMorning')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => void mute('forever')}>
+                {t('partners.menu.muteForever')}
+              </button>
+            </>
+          ))}
+        {flow && (
+          <button type="button" role="menuitem" onClick={() => void act(() => setWorkflowActive(slug, !flow.active))}>
+            {t(flow.active ? 'partners.menu.offAction' : 'partners.menu.on')}
+          </button>
+        )}
+        {row.key !== 'core' && (
+          <a role="menuitem" href={flow ? workflowExportUrl(slug) : agentExportUrl(slug)} onClick={() => setMenu(null)}>
+            {t('partners.menu.export')}
+          </a>
+        )}
+        {row.key !== 'core' && (
+          <button
+            type="button"
+            role="menuitem"
+            className="pt-danger"
+            onClick={() => {
+              const ask = flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent';
+              if (!window.confirm(t(ask, { name: row.name }))) return;
+              void act(async () => {
+                await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
+                onToast(t('partners.deleted', { name: row.name }));
+                if (persona === row.key) onSelect('core');
+              });
+            }}
+          >
+            {t('partners.menu.delete')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function card(row: Row, icon: React.ReactNode, agent?: AgentSummary, flow?: WorkflowSummary) {
+    const active = persona === row.key;
+    return (
+      <li key={row.key} className={active ? 'pt-row on' : 'pt-row'}>
+        <button type="button" className="pt-row-main" aria-current={active ? 'true' : undefined} onClick={() => onSelect(row.key)}>
+          <span className="pt-row-icon">{icon}</span>
+          <span className="pt-row-text">
+            <span className="pt-row-name">
+              {row.name}
+              {row.pinned && <Pin className="pt-mini" aria-label={t('partners.pinned')} />}
+              {row.muted && <BellOff className="pt-mini" aria-label={t('partners.muted')} />}
+              {row.off && <small className="pt-off">{t('partners.off')}</small>}
+            </span>
+            <span className="pt-row-sub">{row.sub}</span>
+          </span>
+          {row.unread > 0 && (
+            <span className="pt-unread" aria-label={t('partners.unread', { count: row.unread })}>
+              {row.unread}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className="cx-icon pt-row-more"
+          aria-haspopup="menu"
+          aria-expanded={menu === row.key}
+          aria-label={t('partners.menu.open', { name: row.name })}
+          onClick={() => setMenu((m) => (m === row.key ? null : row.key))}
+        >
+          <EllipsisVertical aria-hidden="true" />
+        </button>
+        {menu === row.key && rowMenu(row, agent, flow)}
+      </li>
+    );
+  }
+
+  const core = data?.core;
+  const coreRow: Row = {
+    key: 'core',
+    name: t('partners.core.name'),
+    sub: t('partners.core.role'),
+    last: core?.last_activity ?? null,
+    unread: core?.unread ?? 0,
+    pinned: true,
+    muted: core?.muted ?? false,
+  };
+  const tags = data?.tags ?? [];
+  const rows = tab === 'agents' ? agentRows : flowRows;
+  const loaded = tab === 'agents' ? data !== null : workflows !== null;
+  const total = tab === 'agents' ? (data?.agents.length ?? 0) : (workflows?.length ?? 0);
+
+  return (
+    <nav className="cx-list pt-list" aria-label={t('partners.title')}>
+      <div className="tabs pt-tabs" role="tablist">
+        {(['agents', 'workflows'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => {
+              onTab(id);
+              setFilter('');
+            }}
+          >
+            {t(`partners.tabs.${id}`)}
+          </button>
+        ))}
+      </div>
+      <label className="pt-search">
+        <Search aria-hidden="true" />
+        <span className="visually-hidden">{t('partners.search')}</span>
+        <input type="search" value={query} maxLength={120} placeholder={t('partners.search')} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      <div className="pt-filter">
+        <select aria-label={tab === 'agents' ? t('partners.allTags') : t('partners.allGroups')} value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">{tab === 'agents' ? t('partners.allTags') : t('partners.allGroups')}</option>
+          {tab === 'agents' && <option value="-">{t('partners.noTag')}</option>}
+          {(tab === 'agents' ? tags.map((x) => x.name) : groups).map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {tab === 'agents' && filter && filter !== '-' && (
+          <>
+            <button
+              type="button"
+              className="cx-ghost pt-small"
+              onClick={() => {
+                const next = window.prompt(t('partners.tags.renamePrompt', { tag: filter }), filter)?.trim();
+                if (next && next !== filter)
+                  void act(async () => {
+                    await renameTag(filter, next);
+                    setFilter(next);
+                  });
+              }}
+            >
+              {t('partners.tags.rename')}
+            </button>
+            <button
+              type="button"
+              className="cx-ghost pt-small"
+              onClick={() => {
+                if (!window.confirm(t('partners.tags.confirmRemove', { tag: filter }))) return;
+                void act(async () => {
+                  await deleteTag(filter);
+                  setFilter('');
+                });
+              }}
+            >
+              {t('partners.tags.remove')}
+            </button>
+          </>
+        )}
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="pt-rows">
+        {tab === 'agents' && card(coreRow, <Sparkles aria-hidden="true" />)}
+        {rows.map((row) =>
+          'agent' in row
+            ? card(row, <Bot aria-hidden="true" />, row.agent as AgentSummary)
+            : card(row, <WorkflowIcon aria-hidden="true" />, undefined, (row as { flow: WorkflowSummary }).flow),
+        )}
+      </ul>
+      {loaded && rows.length === 0 && (
+        <p className="muted pt-empty">
+          {total === 0 ? t(tab === 'agents' ? 'partners.emptyAgents' : 'partners.emptyWorkflows') : t('partners.noMatch')}
+        </p>
+      )}
+      <div className="pt-foot">
+        <button type="button" className="cx-primary" onClick={() => onCreate(tab === 'agents' ? 'agent' : 'workflow')}>
+          <Plus aria-hidden="true" />
+          {t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow')}
+        </button>
+        <button type="button" className="cx-ghost" onClick={() => fileInput.current?.click()}>
+          <Upload aria-hidden="true" />
+          {t('partners.import')}
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".zip"
+          hidden
+          data-testid="share-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void pick(file);
+          }}
+        />
+      </div>
+      {tagging && (
+        <TagEditor
+          agent={tagging}
+          all={tags.map((x) => x.name)}
+          onClose={() => setTagging(null)}
+          onSave={(next) =>
+            void act(async () => {
+              await setAgentTags(tagging.slug, next);
+              setTagging({ ...tagging, tags: next });
+            })
+          }
+        />
+      )}
+      {plan && (
+        <ShareDialog
+          plan={plan.plan}
+          onClose={() => setPlan(null)}
+          onConfirm={() =>
+            void act(async () => {
+              await importShare(plan.file);
+              setPlan(null);
+              onToast(t('partners.share.done'));
+            })
+          }
+        />
+      )}
+    </nav>
+  );
+}
+
+function TagEditor({ agent, all, onClose, onSave }: { agent: AgentSummary; all: string[]; onClose: () => void; onSave: (tags: string[]) => void }) {
+  const { t } = useTranslation();
+  const [fresh, setFresh] = useState('');
+  const known = [...new Set([...all, ...agent.tags])].sort();
+  const toggle = (tag: string) =>
+    onSave(agent.tags.includes(tag) ? agent.tags.filter((x) => x !== tag) : [...agent.tags, tag].slice(0, 20));
+  return (
+    <div className="pt-pop" role="dialog" aria-label={t('partners.tags.title', { name: agent.name })}>
+      <p className="pt-pop-title">{t('partners.tags.title', { name: agent.name })}</p>
+      <div className="pt-chips">
+        {known.map((tag) => (
+          <button key={tag} type="button" aria-pressed={agent.tags.includes(tag)} className="pt-chip" onClick={() => toggle(tag)}>
+            {tag}
+          </button>
+        ))}
+      </div>
+      <form
+        className="pt-inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const tag = fresh.trim().slice(0, 40);
+          if (tag && !agent.tags.includes(tag)) onSave([...agent.tags, tag].slice(0, 20));
+          setFresh('');
+        }}
+      >
+        <input value={fresh} maxLength={40} placeholder={t('partners.tags.newTag')} aria-label={t('partners.tags.newTag')} onChange={(e) => setFresh(e.target.value)} />
+        <button type="submit" className="cx-ghost pt-small">
+          {t('partners.tags.add')}
+        </button>
+      </form>
+      <button type="button" className="cx-primary pt-small" onClick={onClose}>
+        {t('partners.tags.done')}
+      </button>
+    </div>
+  );
+}
+
+function ShareDialog({ plan, onClose, onConfirm }: { plan: ImportPlan; onClose: () => void; onConfirm: () => void }) {
+  const { t } = useTranslation();
+  const rows = [
+    ...plan.agents.map((a) => ({ key: `a:${a.slug}`, icon: <Bot aria-hidden="true" />, item: a })),
+    ...plan.workflows.map((w) => ({ key: `w:${w.slug}`, icon: <WorkflowIcon aria-hidden="true" />, item: w })),
+    ...plan.skills.map((s) => ({ key: `s:${s.slug}`, icon: <Sparkles aria-hidden="true" />, item: s })),
+  ].map((r) => ({ ...r, name: r.item.name ?? r.item.slug, exists: r.item.exists }));
+  const adds = rows.filter((r) => !r.exists);
+  return (
+    <div className="pt-pop pt-share" role="dialog" aria-label={t('partners.share.title')}>
+      <p className="pt-pop-title">
+        <Download aria-hidden="true" /> {t('partners.share.title')}
+      </p>
+      <p className="muted">{t('partners.share.note')}</p>
+      <ul className="pt-share-list">
+        {rows.map((r) => (
+          <li key={r.key} className={r.exists ? 'muted' : undefined}>
+            <span>
+              {r.icon} {r.name} · {r.exists ? t('partners.share.keep') : t('partners.share.will')}
+            </span>
+            {!r.exists && (r.item.role || r.item.text) && (
+              <details>
+                <summary>{t('partners.share.read')}</summary>
+                {r.item.role && <p>{r.item.role}</p>}
+                {r.item.text && <pre>{r.item.text}</pre>}
+                {r.item.files && r.item.files.length > 0 && (
+                  <p className="muted">{t('partners.share.files', { list: r.item.files.join(', ') })}</p>
+                )}
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="pt-inline">
+        <button type="button" className="cx-primary pt-small" disabled={adds.length === 0} onClick={onConfirm}>
+          {t('partners.share.confirm')}
+        </button>
+        <button type="button" className="cx-ghost pt-small" onClick={onClose}>
+          {t('partners.share.close')}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -141,6 +141,8 @@ class ConfirmRequest:
     source: str
     arguments: str
     max_grant_minutes: int
+    #: Asked because the chat holds third-party text (SR-01), not only for the tool's level.
+    untrusted: bool = False
 
 
 @dataclass(frozen=True)

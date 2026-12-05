@@ -48,7 +48,11 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 """
 #: Files uploaded to a project stay out of git (round 5, W5): they are large binaries.
 PROJECT_FILES_IGNORE = "projects/*/files/"
-_GITIGNORE = f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n"
+#: An assistant's raw run log stays out of git, as in ma_nguon-mau (v0.0.3 A1).
+AGENT_RUNS_IGNORE = "memory/agents/*/runs/"
+_GITIGNORE = (
+    f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
+)
 
 
 class InvalidPathError(EveError):
@@ -121,10 +125,12 @@ class BrainStore:
                     created.append(name)
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()
-            if PROJECT_FILES_IGNORE not in lines:  # vaults made before projects existed
+            # Vaults made before projects (or Cộng sự) existed get the newer lines.
+            missing = [x for x in (PROJECT_FILES_IGNORE, AGENT_RUNS_IGNORE) if x not in lines]
+            if missing:
                 with ignore.open("a", encoding="utf-8", newline="\n") as handle:
                     prefix = "" if not lines or lines[-1] == "" else "\n"
-                    handle.write(f"{prefix}{PROJECT_FILES_IGNORE}\n")
+                    handle.write(prefix + "".join(f"{x}\n" for x in missing))
                 if ".gitignore" not in created:
                     created.append(".gitignore")
             new_repo = not self.repo.is_repo()
