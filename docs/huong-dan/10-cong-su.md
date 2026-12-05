@@ -47,13 +47,41 @@ Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, khôn
 
 ## Auto và Cộng hưởng
 
-Ở cột phải của mỗi trợ lý có thêm ba mục:
+Ở cột phải của mỗi trợ lý có thêm các mục:
 
 | Mục | Nội dung |
 |---|---|
-| **Nhịp chủ động (Auto)** | Công tắc **Bật Auto** (hỏi xác nhận mỗi lần bật). Khi bật, trợ lý tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày. Nhịp bắt đầu 1 ngày, nhanh nhất 1 giờ; tin nhắn ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi bạn trả lời. Bên dưới là **Mốc tự kiểm lại** trợ lý tự đặt (ví dụ sáng hôm trước một cuộc hẹn), bấm ✕ để huỷ |
-| **Mục tiêu** | **Giao mục tiêu**: tên, tiêu chí đạt (mỗi dòng một tiêu chí, tối đa 8), ghi chú kết quả (không bắt buộc), hạn, số lượt làm tối đa. Trợ lý làm dần trong nền, tự chấm theo tiêu chí và báo trong chat. Nút theo trạng thái: **Cho phép ghi** / **Không**, **Thu hồi quyền ghi**, **Tạm dừng**, **Làm tiếp**, **Nới hạn mức (+3)**, **Huỷ mục tiêu**, **Góp ý**, **Sửa cách hiểu** (làm lại từ đầu). **Diễn biến** ghi từng bước |
+| **Nhịp chủ động (Auto)** | Công tắc **Bật Auto** (hỏi xác nhận mỗi lần bật). Khi bật, trợ lý tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày. Khi tự thức, trợ lý dùng mọi công cụ đã kết nối ở mức Toàn quyền, không hỏi lại. Auto chỉ tắt khi bạn tắt. Nhịp bắt đầu 1 ngày, nhanh nhất 1 giờ; tin nhắn ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi bạn trả lời. Mục tiêu của trợ lý chờ bạn quá 24 giờ được nhắc lại một lần trong lần thức. Bên dưới là **Mốc tự kiểm lại** trợ lý tự đặt (ví dụ sáng hôm trước một cuộc hẹn), bấm ✕ để huỷ |
+| **Mục tiêu** | **Giao mục tiêu**: tên, cách hiểu (không bắt buộc), tiêu chí đạt (tối đa 8, mỗi tiêu chí chọn **Ai kiểm**), kiểu mục tiêu (**Đạt một lần** hoặc **Duy trì**), ràng buộc, ghi chú kết quả (không bắt buộc), hạn, số lượt làm tối đa, **Điều kiện phải giữ**. Trợ lý làm dần trong nền, tự chấm theo tiêu chí và báo trong chat. Thẻ mục tiêu hiện khung mục tiêu (cách hiểu, lời của bạn, thời hạn, giả định, ràng buộc, chỉ tiêu, câu hỏi còn mở), lý do đang chờ, cách làm đang dùng, **Sản phẩm đã nộp** (bấm **Xem trước**) và **Diễn biến** |
+| **Người review** | Chọn một trợ lý khác để duyệt sản phẩm của các mục tiêu **mới**. Hạn mức chia đôi giữa người làm và người review; người review yêu cầu sửa tối đa 2 lần, lần thứ 3 thì mục tiêu dừng chờ bạn |
+| **Cách làm đã thử** | Khi một mục tiêu làm mãi chưa đạt, trợ lý thử cách **Rà đủ ý trước khi trả** trên một trường hợp cũ và trường hợp hiện tại; chỉ áp dụng khi cách mới tốt hơn. Danh sách này ghi lại các lần thử và kết quả |
 | **Bài học trình bày** | Khi bạn bấm **Chưa ổn** cùng một kiểu hai lần, trợ lý đề xuất cách trình bày mới (**Nhắn ngắn gọn hơn** hoặc **Nhắn ít hơn**, có bản trước và sau). Chỉ áp dụng khi bạn bấm **Áp dụng**; **Thu hồi** để bỏ. Đề xuất chưa duyệt tự hết hạn sau 14 ngày |
+
+### Ai kiểm tiêu chí
+
+| Ai kiểm | Cách hoạt động |
+|---|---|
+| **Mô hình chấm** | Viết một câu bình thường; Model đọc sản phẩm và chấm từng tiêu chí |
+| **Code kiểm** | Điền **Ít nhất bao nhiêu ký tự** và/hoặc **Phải có các cụm từ**; Eve tự đếm và tìm, không tốn lượt Model. Code kiểm trước, Model chỉ chấm khi code đã đạt |
+| **Chủ xác nhận** | Khi các tiêu chí khác đã đạt, mục tiêu chờ bạn bấm **Đạt** hoặc **Cần chỉnh** (ghi góp ý để trợ lý sửa). Xác nhận chỉ áp dụng cho đúng bản sản phẩm bạn đã xem |
+
+### Nút trên thẻ mục tiêu
+
+| Nút | Ý nghĩa |
+|---|---|
+| **Cho phép ghi** / **Không** / **Thu hồi quyền ghi** | Cho hay không cho trợ lý ghi sản phẩm vào ghi chú kết quả |
+| **Tạm dừng** / **Làm tiếp** / **Huỷ mục tiêu** | Dừng, chạy tiếp hoặc dừng hẳn |
+| **Nới hạn mức (+3)** | Thêm lượt làm (có người review thì +4) |
+| **Góp ý** / **Sửa cách hiểu** | Góp ý cho lần làm tiếp, hoặc sửa tên và tiêu chí (làm lại từ đầu) |
+| **Bỏ** (ở Điều kiện phải giữ) | Bỏ một điều kiện; mục tiêu đang dừng vì điều kiện đó thì chạy tiếp |
+| **Bỏ hạn chót** | Hạn chót bạn đặt chỉ bạn đổi hay bỏ được; bỏ thì mục tiêu chuyển sang tự rà định kỳ |
+| **Bỏ yêu cầu review** | Từ giờ chỉ tiêu chí quyết định mục tiêu đạt hay chưa |
+| **Quay lại cách cũ** | Bỏ cách làm mới đã áp dụng cho mục tiêu này |
+
+Trong chat riêng với trợ lý, bạn có thể giao mục tiêu bằng lời ("đặt mục tiêu viết 5 bài trước thứ Sáu"). Hạn
+chót và chỉ tiêu chỉ được ghi nhận khi trợ lý trích đúng lời bạn; không thì đó chỉ là mốc tự rà
+hoặc giả định. Trợ lý cũng có thể nộp sản phẩm ngay trong chat; sản phẩm vẫn phải qua tiêu chí và
+chờ **Cho phép ghi** trước khi vào ghi chú.
 
 Trong chat với trợ lý, dưới mỗi câu trả lời có 6 biểu tượng cảm xúc (❤️ 😮 👍 😂 😢 😡): cảm xúc
 tốt làm nhịp Auto dày lên, cảm xúc xấu hoặc để một ngày không phản hồi làm nhịp giãn ra. Tin trợ lý

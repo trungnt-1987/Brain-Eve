@@ -10,7 +10,7 @@ ghi tóm tắt). Mỗi việc lặp là một ghi chú `loops/<mã>.md` trong b�
 |---|---|
 | **Việc** | Danh sách việc lặp (10 việc một trang), ô tìm theo tên hoặc nhiệm vụ, ô **Xem** (Bộ não này / Mọi bộ não). Mỗi dòng: công tắc bật/tắt, tên, chế độ, nhịp, giờ im lặng, số vòng hôm nay, lần cuối, lần tới, kết quả kiểm chứng, lỗi gần nhất; nút **Chạy ngay**, **Sửa**, **Chuyển bộ não**, **Xoá**. Nút **Thêm việc lặp** ở trên; **Dừng vòng đang chạy** khi có vòng đang chạy |
 | **Sự cố** | Việc nền bị lỗi (việc lặp tự tạm dừng, nhắc hẹn Tự làm rồi báo, việc Eve làm trên thẻ): số lỗi 24 giờ qua theo nguyên nhân, sự cố đang mở, sự cố gần đây và Eve đã xử lý thế nào |
-| **Nhật ký** | Từng vòng đã chạy: lúc chạy, chạy tay hay theo nhịp, kết quả, kiểm chứng, công cụ đã gọi |
+| **Nhật ký** | Từng vòng đã chạy: lúc chạy, chạy tay hay theo nhịp, kết quả, kiểm chứng, công cụ đã gọi. Mỗi vòng cũng được ghi thêm vào ghi chú `loops/log/<ngày>.md` (một ghi chú mỗi ngày, không vào lịch sử git) |
 
 ## Ba chế độ
 
@@ -43,16 +43,18 @@ Cả máy chủ chỉ chạy **một vòng một lúc**: các việc lặp đế
 
 | Mục | Ý nghĩa |
 |---|---|
-| **Mức quyền** | Chỉ đọc (mặc định), An toàn (được tạo ghi chú, thẻ việc), Toàn quyền (hỏi xác nhận khi chọn) |
-| **Nhớ kết quả lần trước** | Lần chạy sau đọc kết quả lần trước (tối đa 2.000 ký tự) để chỉ báo điều mới. Kết quả cũ được coi là dữ liệu bên ngoài |
+| **Mức quyền** | Toàn quyền (mặc định, mọi công cụ đã kết nối, không hỏi lại), An toàn (được tạo ghi chú, thẻ việc), Chỉ đọc |
+| **Nhớ kết quả lần trước** | Lần chạy sau đọc kết quả lần trước (tối đa 2.000 ký tự) để chỉ báo điều mới |
 | **Ba lần chạy tới** | Hiện ngay dưới lịch để kiểm tra lịch đặt đúng chưa |
 
 ## Lưu ý an toàn
 
-- Việc lặp và nhắc hẹn **Toàn quyền** chạy khi không có ai: một khi vòng đã đọc nội dung bên ngoài
-  (web, email, kết quả lần trước), các công cụ lẽ ra phải hỏi trong chat (gửi ra ngoài, sửa hay xoá
-  ghi chú...) **không** được tự cho phép; lời gọi bị từ chối và bạn được báo "Cần thêm quyền". Thông báo
-  kết quả của vòng đó được đánh dấu là có nội dung bên ngoài.
+- Việc lặp và nhắc hẹn **Toàn quyền** chạy khi không có ai và **mọi** lời gọi công cụ được tự cho
+  phép, kể cả gửi ra ngoài hay sửa, xoá ghi chú. Nội dung bên ngoài (web, email) đọc trong vòng có thể
+  dụ vòng đó làm điều bạn không muốn: chỉ chọn Toàn quyền cho việc bạn tin, và xem **Nhật ký**. Thông
+  báo kết quả của vòng đã đọc nội dung bên ngoài được đánh dấu.
+- Kết quả mỗi vòng việc lặp được báo vào chuông và kênh nhắn tin (loại thông báo **Việc lặp**, đổi ở
+  Cài đặt > Thông báo).
 - **Bật** và **Đồng ý Toàn quyền** chỉ áp dụng cho đúng nội dung ghi chú trang đang hiện; ghi chú vừa
   đổi ở nơi khác thì trang báo lỗi, tải lại rồi bật lại.
 - Công cụ ghi chú trong chat không ghi được thư mục `loops/`. Việc lặp chỉ đổi qua trang này, qua
