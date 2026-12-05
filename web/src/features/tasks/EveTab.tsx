@@ -264,6 +264,9 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false }: Props) {
               </span>
             )}
           </span>
+          {job.action === 'prompt' && job.tool_mode && (
+            <span className={`tk-level tk-level-${job.tool_mode}`}>{t(`tasks.jobForm.levels.${job.tool_mode}`)}</span>
+          )}
           {job.card_id && <span className="tk-hint">{t('tasks.eveTab.fromCard', { title: owner ?? '…' })}</span>}
           {!projectId && !filter && job.project_id && <ProjectLabel project={projects.get(job.project_id)} />}
         </div>
