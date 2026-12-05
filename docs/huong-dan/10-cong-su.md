@@ -45,6 +45,21 @@ Gõ `/` ở đầu ô chat hoặc sau một dấu cách: một menu hiện phía
 
 Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, không gửi cho Model và không lưu vào hội thoại.
 
+## Auto và Cộng hưởng
+
+Ở cột phải của mỗi trợ lý có thêm ba mục:
+
+| Mục | Nội dung |
+|---|---|
+| **Nhịp chủ động (Auto)** | Công tắc **Bật Auto** (hỏi xác nhận mỗi lần bật). Khi bật, trợ lý tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày. Nhịp bắt đầu 1 ngày, nhanh nhất 1 giờ; tin nhắn ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi bạn trả lời. Bên dưới là **Mốc tự kiểm lại** trợ lý tự đặt (ví dụ sáng hôm trước một cuộc hẹn), bấm ✕ để huỷ |
+| **Mục tiêu** | **Giao mục tiêu**: tên, tiêu chí đạt (mỗi dòng một tiêu chí, tối đa 8), ghi chú kết quả (không bắt buộc), hạn, số lượt làm tối đa. Trợ lý làm dần trong nền, tự chấm theo tiêu chí và báo trong chat. Nút theo trạng thái: **Cho phép ghi** / **Không**, **Thu hồi quyền ghi**, **Tạm dừng**, **Làm tiếp**, **Nới hạn mức (+3)**, **Huỷ mục tiêu**, **Góp ý**, **Sửa cách hiểu** (làm lại từ đầu). **Diễn biến** ghi từng bước |
+| **Bài học trình bày** | Khi bạn bấm **Chưa ổn** cùng một kiểu hai lần, trợ lý đề xuất cách trình bày mới (**Nhắn ngắn gọn hơn** hoặc **Nhắn ít hơn**, có bản trước và sau). Chỉ áp dụng khi bạn bấm **Áp dụng**; **Thu hồi** để bỏ. Đề xuất chưa duyệt tự hết hạn sau 14 ngày |
+
+Trong chat với trợ lý, dưới mỗi câu trả lời có 6 biểu tượng cảm xúc (❤️ 😮 👍 😂 😢 😡): cảm xúc
+tốt làm nhịp Auto dày lên, cảm xúc xấu hoặc để một ngày không phản hồi làm nhịp giãn ra. Tin trợ lý
+tự nhắn có thêm **Đáng lẽ nên nói** / **Nên im**. Tin báo kết quả mục tiêu có **Tin này thế nào?**
+(**Hữu ích** / **Chưa ổn** kèm lý do Dài quá, Nhắn nhiều quá, Khó hiểu).
+
 ## Lưu ý an toàn
 
 - Trợ lý tự học bài học từ hội thoại (tối đa 12 bài học mỗi nơi nạp vào một lượt, 40 bài đang dùng
@@ -64,3 +79,9 @@ Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, khôn
   bấm **Lưu và tin cậy** trong biểu mẫu để bỏ dấu này.
 - Mọi thay đổi trợ lý, quy trình, tag, tài liệu là một commit của bộ não: lấy lại được từ lịch sử
   ghi chú.
+- **Auto** cho trợ lý dùng mọi công cụ đã kết nối ở mức Toàn quyền khi tự thức (bạn xác nhận mỗi lần
+  bật). Lời gọi bị chặn vì đã đọc nội dung bên ngoài vẫn không được tự cho phép. Lời nói trong chat
+  không bật được Auto, không cho mục tiêu quyền ghi và không áp dụng bài học trình bày: chỉ nút
+  trên trang này làm được.
+- Mục tiêu tạo qua chat luôn chờ bạn bấm **Cho phép ghi** trước khi ghi ghi chú kết quả; trợ lý không
+  ghi đè ghi chú bạn đã sửa tay mà báo cho bạn. Ba lần lỗi liên tiếp thì mục tiêu dừng ở **Bị chặn**.

@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2C: Việc định kỳ, Auto, Cộng hưởng (05/12)
+
+- **Việc định kỳ** (trang mới trong Công việc & học tập, ba thẻ Việc | Sự cố | Nhật ký, theo mã nguồn mẫu): việc lặp ở `loops/<mã>.md` với nhịp (ít nhất 5 phút), giờ im lặng, số vòng tối đa mỗi ngày, báo vào chuông; ba chế độ **Đề xuất** (chỉ đọc, mặc định), **Tự làm** (ghi nháp), **Toàn quyền** (xác nhận một lần cho đúng nội dung ghi chú); kiểm chứng chỉ đọc sau mỗi vòng, mặc định coi là sai; 3 vòng lỗi liên tiếp thì tự tạm dừng; cả máy chủ một vòng một lúc; **Chạy ngay**, **Dừng vòng đang chạy**, chuyển bộ não, xem mọi bộ não; việc mới (cả tạo qua chat bằng `eve_loop_save`) luôn tắt cho tới khi chủ bật.
+- **Sự cố:** lỗi của việc lặp, nhắc hẹn Tự làm rồi báo và việc Eve làm trên thẻ được gom theo nguyên nhân; lỗi thoáng qua chạy lại một lần, lỗi chỉ chủ gỡ được thì báo chuông.
+- **Nhắc hẹn Tự làm rồi báo:** chọn mức quyền (Chỉ đọc mặc định, An toàn, Toàn quyền có xác nhận), **Nhớ kết quả lần trước**, hiện ba lần chạy tới.
+- **Auto** (theo pulse của mã nguồn mẫu): trợ lý tự thức theo nhịp 15 phút … 1 tháng (bắt đầu 1 ngày, nhanh nhất 1 giờ, tối đa 12 lần một ngày), chỉ nhắn khi đáng, tự đặt **mốc kiểm lại** (`eve_checkback`); nhịp dày lên hay giãn ra theo 6 biểu tượng cảm xúc dưới câu trả lời và tin bị bỏ qua, ngủ đông khi im lặng lâu. Bật Auto hỏi xác nhận mỗi lần; khi tự thức trợ lý dùng công cụ ở mức Toàn quyền trừ lời gọi bị chặn vì nội dung lạ.
+- **Cộng hưởng:** **Mục tiêu** có tiêu chí đạt, trợ lý làm trong nền, tự chấm, báo kết quả, chỉ ghi ghi chú kết quả khi được cho phép và không ghi đè bản chủ đã sửa (`eve_goal` trong chat luôn chờ cho phép ghi); **Tin này thế nào?** (Hữu ích / Chưa ổn kèm lý do) dưới tin báo; chê cùng kiểu hai lần thì trợ lý đề xuất **Bài học trình bày** (ngắn gọn hơn / nhắn ít hơn), chỉ áp dụng khi chủ bấm, tự hết hạn sau 14 ngày.
+- ISMS: tài sản TS61; rủi ro R105 (việc lặp và nhắc hẹn Toàn quyền chạy không người xem), R106 (Auto).
+- Hướng dẫn: `docs/huong-dan/11-viec-dinh-ky.md`, mục Auto và Cộng hưởng trong `10-cong-su.md`.
+
 ### v0.0.3 Đợt 2, phần 2B: Cộng sự, Eve Core, Quy trình, menu "/" (05/12)
 
 - **Cộng sự** (trang mới trong Công việc & học tập, hai tab Trợ lý | Quy trình như mẫu): trợ lý ở `agents/<mã>.md` (tên, vai trò, system prompt, skills, Model, tag, tài liệu & link có ghim nội dung tối đa 2.000 ký tự mỗi ghi chú, 6.000 tổng); chat riêng với từng trợ lý, không lẫn vào danh sách chat chính; số tin chưa đọc, ghim, tắt thông báo (1 giờ, 4 giờ, đến 8:00 sáng, đến khi mở lại); tìm không dấu, lọc tag, đổi tên và xoá tag; xuất/nhập `.zip` (trợ lý kèm skill, quy trình kèm trợ lý và skill; bên nhận giữ bản của mình khi trùng); xoá hỏi xác nhận như mẫu, trợ lý đang được chatbot dùng thì chưa xoá được.

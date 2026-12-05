@@ -16,6 +16,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | 8 | Cài đặt | Thanh bên > **Cài đặt hệ thống**; menu tài khoản > **Cài đặt chung** | [08-cai-dat.md](08-cai-dat.md) |
 | 9 | Kỹ năng | Thanh bên > Công việc & học tập > **Kỹ năng** | [09-ky-nang.md](09-ky-nang.md) |
 | 10 | Cộng sự (trợ lý, quy trình, Eve Core) và menu "/" | Thanh bên > Công việc & học tập > **Cộng sự** | [10-cong-su.md](10-cong-su.md) |
+| 11 | Việc định kỳ (việc lặp, sự cố, nhật ký) | Thanh bên > Công việc & học tập > **Việc định kỳ** | [11-viec-dinh-ky.md](11-viec-dinh-ky.md) |
 
 ## Quy ước chung trên mọi màn hình
 

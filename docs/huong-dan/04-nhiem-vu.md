@@ -19,6 +19,7 @@ Màn **Nhiệm vụ** có hai thẻ:
 | Dời việc quá hạn | **Dời tất cả sang hôm nay** |
 | Giao cho Eve | Trong thẻ: **Giao cho Eve, làm ngay** hoặc **Giao cho Eve, làm đúng hạn**; lấy lại bằng **Chuyển cho tôi**. Kết quả hiện trong thẻ (**Kết quả của Eve**) và ở Thông báo |
 | Tạo nhắc hẹn | Thẻ **Eve làm** > tạo nhắc hẹn: một lần (chọn thời điểm), lặp mỗi N phút, hoặc biểu thức cron (ví dụ `0 8 * * 1-5` = 8:00 thứ Hai đến thứ Sáu) |
+| Nhắc hẹn Eve tự làm | Kiểu **Tự làm rồi báo**: chọn mức quyền, **Nhớ kết quả lần trước**, xem ba lần chạy tới (chi tiết ở [11-viec-dinh-ky.md](11-viec-dinh-ky.md)) |
 | Hoàn tác xoá hoặc chuyển | Bấm **Hoàn tác** trên dòng báo hiện ở góc màn hình |
 
 Khi Eve làm một thẻ, Eve chỉ đọc nội dung thẻ như dữ liệu và không dùng công cụ. Việc giao cho Eve
