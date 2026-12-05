@@ -8,7 +8,9 @@ import contextlib
 import os
 import stat
 import threading
+import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,6 +27,15 @@ class Clock:
 
     def __call__(self) -> datetime:
         return self.now
+
+
+@pytest.fixture
+def one_totp_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hold the TOTP clock on one 30 s step. With the real clock, a step boundary between the
+    code typed in "Thiết lập lần đầu" and the replayed one made the second a fresh, valid code
+    (CI flake on eve-dev 99060d4, 05/12)."""
+    now = time.time()
+    monkeypatch.setattr(totp, "time", SimpleNamespace(time=lambda: now))
 
 
 def _setup(state: AppState) -> OwnerSetup:
@@ -111,6 +122,7 @@ def test_status_without_and_with_code(client: TestClient, state: AppState) -> No
     assert body["expires_at"]
 
 
+@pytest.mark.usefixtures("one_totp_step")
 def test_full_setup_then_sign_in(client: TestClient, state: AppState) -> None:
     code, _ = _setup(state).issue()
     begun = client.post("/api/auth/setup/begin", json={"code": code, "username": "Chu.May"})
