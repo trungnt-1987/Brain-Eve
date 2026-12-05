@@ -9,7 +9,7 @@ bước:
 - **Kiểm tra** (mục 1 đến 6, tài khoản sở hữu kho): `git fetch` nhánh `eve` và các tag, đọc
   `CHANGELOG.md` và kiểm chữ ký của từng bản phát hành, rồi ghi tóm tắt vào
   `deploy/volumes/updater/state/status.json` để trang Cài đặt > Hệ thống > Cập nhật hiển thị.
-- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (xác nhận) hay "Quay lại bản trước" (nhập mã TOTP),
+- **Cập nhật** (mục 7, root): khi chủ bấm "Cập nhật ngay" (không hỏi lại, từ v0.0.3) hay "Quay lại bản trước" (nhập mã TOTP),
   bước này sao lưu, cập nhật, kiểm tra sức khoẻ và tự quay lại khi lỗi.
 
 Cả hai bước chạy bản sao `/usr/local/lib/eve-updater/eve_updater.py`, chủ là root, không chạy bản
@@ -343,9 +343,11 @@ Kết quả cần có:
 
 1. Vào **Cài đặt > Hệ thống > Cập nhật**. Có bản mới đã ký thì nút **Cập nhật ngay** sáng; chưa ký thì nút tắt
    và ghi lý do.
-2. Bấm, đọc hộp xác nhận (sao lưu, thời gian ngừng, migration, tự quay lại), bấm **Cập nhật ngay** lần nữa.
-3. Trang hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.
-4. Xong thì bấm **Tải lại trang**. "Lịch sử cập nhật" có dòng "Xong", chuông có một thông báo, Cài
+2. Đọc ô **Cần biết trước khi cập nhật** (sao lưu, thời gian ngừng, migration, tự quay lại), rồi bấm
+   **Cập nhật ngay** (cạnh **Kiểm tra lại**). Từ v0.0.3 nút chạy luôn, không có hộp hỏi lại.
+3. Khung **Kiểm tra bản mới** hiện từng bước. Lúc Eve khởi động lại, trang ghi "Eve đang khởi động lại" rồi tự nối lại.
+4. Xong thì bấm **Tải lại trang**. Trên **Lịch sử phiên bản**, bản mới có nhãn "Đang dùng" và dòng "Đã cập
+   nhật lên bản này"; khối gập **Nhật ký cập nhật trên máy này** có dòng "Xong", chuông có một thông báo, Cài
    đặt > Nhật ký bảo mật có `system.update` và `system.update_result`.
 
 Lần đầu, nên thử trên VM thử trước, với một tag thử do anh ký.
