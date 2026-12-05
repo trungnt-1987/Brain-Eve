@@ -32,6 +32,7 @@ from eve.chat.attachments import (
     AttachmentStore,
     wants_ingest,
 )
+from eve.chat.commands import CORE_PERSONA, find_command
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
@@ -64,7 +65,9 @@ from eve.providers.routing import MAX_CHAT_HOPS, Step
 from eve.security.audit import AuditLog
 
 if TYPE_CHECKING:
+    from eve.agents.persona import PersonaService
     from eve.projects.service import ProjectService
+    from eve.workflows.runner import WorkflowRunner
 
 logger = logging.getLogger("eve.chat")
 
@@ -124,6 +127,8 @@ class ConversationView:
     unread: bool = False
     #: The local card this chat left after it failed there (B2), until it goes back.
     left_local: str | None = None
+    #: ``agent:<slug>``, ``workflow:<slug>`` or ``core`` on the Cộng sự page (v0.0.3 A1).
+    persona: str | None = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +175,7 @@ def _conv_view(c: Conversation) -> ConversationView:
         archived=bool(c.archived),
         unread=bool(c.unread),
         left_local=c.left_local,
+        persona=c.persona,
     )
 
 
@@ -240,6 +246,11 @@ class ChatService:
         #: Staged chat files and the vault they may be saved into (v0.0.3 Wiki).
         self.attachments: AttachmentStore | None = None
         self.brain: BrainStore | None = None
+        #: Assistants, Eve Core and workflows of the Cộng sự page (v0.0.3 A1).
+        self.persona: PersonaService | None = None
+        self.workflows: WorkflowRunner | None = None
+        #: Skill commands typed with "/" (v0.0.3 S3): slug -> rendered skill, None if unknown.
+        self.skill_command: Callable[[str], str | None] | None = None
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -316,6 +327,7 @@ class ChatService:
         model: str | None = None,
         title: str = "",
         project_id: str | None = None,
+        persona: str | None = None,
     ) -> ConversationView:
         """Start an empty conversation, optionally inside a project. Without a provider (and
         without a project card) the chat follows the order of the Models page (EVE-100). An
@@ -333,10 +345,20 @@ class ChatService:
                 title=title[:200],
                 provider=provider or None,
                 model=model if provider else None,
-                project_id=project_id or None,
+                project_id=None if persona else (project_id or None),
+                persona=self._check_persona(persona),
             )
             session.add(conv)
         return _conv_view(conv)
+
+    def _check_persona(self, persona: str | None) -> str | None:
+        """A persona this Brain has (404 otherwise); None for the main chat."""
+        if not persona:
+            return None
+        if self.persona is None:
+            raise InvalidChatError("Cộng sự is not available")
+        self.persona.check(persona)
+        return persona
 
     def conversations(
         self,
@@ -347,6 +369,7 @@ class ChatService:
         project_id: str | None = None,
         outside_projects: bool = False,
         archived: bool = False,
+        persona: str | None = None,
     ) -> list[ConversationView]:
         """Pinned first, then newest first. ``project_id`` keeps one project's chats;
         ``outside_projects`` keeps chats that belong to no project; ``archived`` lists the
@@ -359,6 +382,8 @@ class ChatService:
                     Conversation.user_id == user_id,
                     Project.deleted_at.is_(None),
                     Conversation.archived == archived,
+                    # The main list never shows chats of the Cộng sự page, and the other way.
+                    Conversation.persona == persona if persona else Conversation.persona.is_(None),
                 )
             )
             if project_id:
@@ -579,6 +604,7 @@ class ChatService:
         project_id: str | None = None,
         replace_from: int | None = None,
         files: list[dict[str, Any]] | None = None,
+        persona: str | None = None,
     ) -> tuple[Conversation, int, list[tuple[int, Message]]]:
         """Store the user message and load the history the model will see.
 
@@ -615,7 +641,8 @@ class ChatService:
                     title="",
                     provider=provider or None,
                     model=model if provider else None,
-                    project_id=project_id or None,
+                    project_id=None if persona else (project_id or None),
+                    persona=self._check_persona(persona),
                 )
                 session.add(conv)
                 session.flush()  # the conversation row must exist before its messages
@@ -963,6 +990,114 @@ class ChatService:
                 return None
             return project.effort
 
+    def _persona_of(self, user_id: int, conversation_id: str) -> str | None:
+        with self._db.session() as session:
+            return self._owned(session, user_id, conversation_id).persona
+
+    def _command(self, content: str) -> str | None:
+        """A skill called with "/slug" (v0.0.3 S3, as in ma_nguon-mau): the skill's text and
+        the request it applies to go into the prompt."""
+        if self.skill_command is None:
+            return None
+        lookup = self.skill_command
+        found = find_command(content, lambda slug: lookup(slug) is not None)
+        if found is None:
+            return None
+        slug, rest = found
+        text = lookup(slug)
+        if text is None:
+            return None
+        return (
+            f"\n\n## Chủ gọi kỹ năng /{slug}\nHãy dùng kỹ năng `{slug}` dưới đây cho yêu cầu: "
+            f"{rest or '(không kèm nội dung)'}\n\n{text}"
+        )
+
+    async def _run_workflow(
+        self,
+        conv: Conversation,
+        user_id: int,
+        user_message_id: int,
+        content: str,
+        actor: str | None,
+        tool_mode: Mode | None,
+        cancel: CancelToken,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """A message in a workflow chat is one run: its result is the answer (A8)."""
+        yield {
+            "type": "start",
+            "conversation_id": conv.id,
+            "title": conv.title,
+            "user_message_id": user_message_id,
+            "provider": None,
+            "model": None,
+            "project_id": None,
+            "answering": None,
+        }
+        meta: dict[str, Any] = {}
+        try:
+            if self.persona is None or self.workflows is None:
+                raise InvalidChatError("workflows are not available")
+            slug = (conv.persona or "").partition(":")[2]
+            wf = await asyncio.to_thread(self.persona.workflows.get, slug)
+            previous = await asyncio.to_thread(self.persona.last_answer, conv.id)
+            mode = tool_mode or Mode(self._settings.tools_default_mode)
+            if not self._settings.chat_tools_enabled:
+                mode = Mode.OFF
+            untrusted = await asyncio.to_thread(self._is_untrusted, conv.id)
+            result: Any = None
+            async for event in self.workflows.run(
+                wf,
+                content,
+                conversation_id=conv.id,
+                previous=previous,
+                mode=mode,
+                actor=actor or "owner",
+                user_id=user_id,
+                untrusted=untrusted,
+                cancel=cancel,
+            ):
+                if event["type"] == "workflow_done":
+                    result = event["result"]
+                else:
+                    yield event
+            from eve.workflows.runner import done_message
+
+            agents = {a.slug: a.name for a in await asyncio.to_thread(self.persona.agents.all)}
+            names = [agents.get(s.agent, s.agent) for s in wf.steps]
+            text = done_message(result, names)
+            meta["workflow"] = {
+                "run_id": result.run_id,
+                "number": result.number,
+                "status": result.status,
+                "slug": wf.slug,
+            }
+            if result.receipts:
+                meta["receipts"] = result.receipts
+                for row in result.receipts:
+                    yield {"type": "receipt", "id": row["tool"], **row}
+        except EveError as exc:
+            text = f"Quy trình không chạy được: {exc.message}"
+            meta["error"] = exc.code
+        yield {"type": "delta", "text": text}
+        message = ChatMessage(
+            conversation_id=conv.id,
+            role="assistant",
+            content=text,
+            status="complete",
+            meta=meta or None,
+        )
+        message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
+        yield {
+            "type": "done",
+            "conversation_id": conv.id,
+            "message_id": message_id,
+            "status": "complete",
+            "stop_reason": "end_turn",
+            "provider": None,
+            "model": None,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "estimated": True},
+        }
+
     async def reply(
         self,
         user_id: int,
@@ -980,8 +1115,13 @@ class ChatService:
         effort: str | None = None,
         note: str | None = None,
         attachments: list[str] | None = None,
+        persona: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
+
+        ``persona`` starts a chat of the Cộng sự page (v0.0.3 A1): ``agent:<slug>`` answers as
+        that assistant (its instructions, documents, memory, lessons and Model), ``core`` as Eve
+        Core, ``workflow:<slug>`` runs the workflow with the message as its input.
 
         ``attachments`` are ids of files staged with ``/api/chat/attachments`` (v0.0.3
         Wiki): their text goes into the prompt fenced as data, and a message that asks to keep
@@ -1006,6 +1146,15 @@ class ChatService:
         attached = await asyncio.to_thread(self._attached_note, note) if note else None
         files = await asyncio.to_thread(self._files, attachments or [])
         cancel = cancel or CancelToken()
+        if conversation_id:
+            persona = await asyncio.to_thread(self._persona_of, user_id, conversation_id)
+        if persona == CORE_PERSONA and provider is not None and self.persona is not None:
+            # A Model picked in any Eve Core chat is Eve Core's Model (ma_nguon-mau 0.402.0);
+            # "" (the order of use) follows the main chat again.
+            if provider:
+                self._check_provider(provider)
+            await asyncio.to_thread(self.persona.set_core_model, provider or None, model or None)
+            provider = model = None
         conv, user_message_id, history = await asyncio.to_thread(
             self._begin_turn,
             user_id,
@@ -1016,7 +1165,23 @@ class ChatService:
             project_id,
             replace_from,
             [f.public() for f in files],
+            persona,
         )
+        if conv.persona and conv.persona.startswith("workflow:"):
+            async for wf_event in self._run_workflow(
+                conv, user_id, user_message_id, content, actor, tool_mode, cancel
+            ):
+                yield wf_event
+            return
+        turn = (
+            await asyncio.to_thread(self.persona.turn, conv.persona)
+            if conv.persona and self.persona is not None
+            else None
+        )
+        if turn is not None and turn.untrusted:
+            # A pinned document holds third-party text (SR-01).
+            await asyncio.to_thread(self._mark_untrusted, conv.id)
+        command = self._command(content)
         if files:
             # A file is third-party text: the chat is guarded like after a web page (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
@@ -1031,9 +1196,13 @@ class ChatService:
         # "follow the order" runs a model the account may use, also from a channel (M12).
         for card_id in await asyncio.to_thread(self.registry.connected):
             await self.registry.models.warm(card_id)
+        pin, pin_model = conv.provider, conv.model
+        if turn is not None and not conv.provider and turn.provider:
+            # The assistant's own Model (or Eve Core's) unless this chat picked one.
+            pin, pin_model = turn.provider, turn.model
         try:
             steps = await asyncio.to_thread(
-                self.registry.route, pin=conv.provider, model=conv.model, effort=effort
+                self.registry.route, pin=pin, model=pin_model, effort=effort
             )
         except EveError as exc:  # the chat's own card is not connected any more
             steps, route_error = [], exc
@@ -1152,6 +1321,10 @@ class ChatService:
                 else:
                     system += added
             system += ingest_note
+            if turn is not None:
+                system += turn.system
+            if command is not None:
+                system += command
             if attached is not None:
                 system += _note_block(attached)
                 used = [
@@ -1330,10 +1503,26 @@ class ChatService:
                 raise RuntimeError("provider stream ended without Done")
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
+            answer = "".join(parts)
+            if turn is not None and turn.agent and self.persona is not None:
+                # EVE_LESSON / EVE_RULE lines leave the answer; what they say is kept unless
+                # the chat read third-party content (SR-01).
+                learned = await asyncio.to_thread(
+                    self.persona.learn,
+                    turn,
+                    answer,
+                    tainted=await asyncio.to_thread(self._is_untrusted, conv.id),
+                    actor=actor or "owner",
+                    ref=f"chat:{conv.id}",
+                )
+                answer = learned.text
+                for row in learned.receipts:
+                    meta.setdefault("receipts", []).append(row)
+                    yield {"type": "receipt", "id": row["tool"], **row}
             message = ChatMessage(
                 conversation_id=conv.id,
                 role="assistant",
-                content="".join(parts),
+                content=answer,
                 provider=active.id,
                 model=done.model,
                 input_tokens=usage.input_tokens,

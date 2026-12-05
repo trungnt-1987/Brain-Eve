@@ -12,7 +12,8 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   ``"effort"?`` (off, low, medium, high, xhigh, ultra) is the thinking level for this answer,
   used by providers that take one and ignored by the others (M9 PR4); ``"note"?`` (vault path
   of a Second Brain note, ``.md``) attaches that note to this question as fenced data
-  (M9 PR5, N7);
+  (M9 PR5, N7); ``"persona"?`` (``agent:<slug>``, ``workflow:<slug>``, ``core``) starts a
+  chat of the Cộng sự page (v0.0.3 A1);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
   ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
@@ -100,6 +101,9 @@ class ModelsOut(BaseModel):
     tools_enabled: bool
 
 
+PERSONA_PATTERN = r"^(core|(agent|workflow):[a-z0-9][a-z0-9-]{0,63})$"
+
+
 class ConversationOut(BaseModel):
     """A conversation. ``provider`` None: the chat follows the Models page order."""
 
@@ -117,6 +121,8 @@ class ConversationOut(BaseModel):
     unread: bool = False
     #: The local card (Ollama) this chat left after it failed there; offered back (B2).
     left_local: str | None = None
+    #: The assistant, workflow or Eve Core this chat belongs to (Cộng sự page).
+    persona: str | None = None
 
     @classmethod
     def of(cls, view: ConversationView) -> ConversationOut:
@@ -184,6 +190,7 @@ class ConversationCreate(BaseModel):
     model: str | None = Field(default=None, max_length=128)
     title: str = Field(default="", max_length=200)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    persona: str | None = Field(default=None, pattern=PERSONA_PATTERN)
 
 
 class ConversationPatch(BaseModel):
@@ -233,6 +240,7 @@ def list_conversations(
     project_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
     outside_projects: bool = False,
     archived: bool = False,
+    persona: Annotated[str | None, Query(pattern=PERSONA_PATTERN)] = None,
 ) -> list[ConversationOut]:
     """The owner's conversations, pinned then newest first; one project's with ``project_id``.
     Archived chats are left out, and only they are listed with ``archived=true``."""
@@ -243,6 +251,7 @@ def list_conversations(
         project_id=project_id,
         outside_projects=outside_projects,
         archived=archived,
+        persona=persona,
     )
     return [ConversationOut.of(c) for c in rows]
 
@@ -258,6 +267,7 @@ def create_conversation(
         model=body.model,
         title=body.title,
         project_id=body.project_id,
+        persona=body.persona,
     )
     return ConversationOut.of(view)
 
@@ -358,6 +368,10 @@ def _undo(
     elif kind == "reminder":
         with contextlib.suppress(NotFoundError):
             state.jobs.jobs.delete(target, actor=info.username)
+    elif kind == "lesson":
+        # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
+        with contextlib.suppress(NotFoundError):
+            state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
     else:
         raise ConflictError("this change cannot be undone here")
     state.chat.mark_undone(info.user_id, conversation_id, message_id, index)
@@ -496,6 +510,7 @@ class _Socket:
                 effort=effort,
                 note=_note_path(note),
                 attachments=_attachment_ids(frame.get("attachments")),
+                persona=_persona(frame.get("persona")),
             ):
                 await self.send(event)
         except EveError as exc:
@@ -589,6 +604,12 @@ def _project_id(value: object) -> str | None:
     """A project id from a frame (32 hex characters) or None; the service checks ownership."""
     text = str(value) if isinstance(value, str) else ""
     return text if re.fullmatch(r"[0-9a-f]{32}", text) else None
+
+
+def _persona(value: object) -> str | None:
+    """``agent:<slug>``, ``workflow:<slug>`` or ``core`` from a frame, else None."""
+    text = str(value) if isinstance(value, str) else ""
+    return text if re.fullmatch(PERSONA_PATTERN, text) else None
 
 
 def _attachment_ids(raw: Any) -> list[str] | None:

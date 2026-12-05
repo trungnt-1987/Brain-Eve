@@ -20,6 +20,10 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
+from eve.agents.lessons import LessonStore
+from eve.agents.persona import PersonaService
+from eve.agents.store import AgentStore
+from eve.agents.tools import AgentTools
 from eve.auth.service import AuthService
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
@@ -61,6 +65,8 @@ from eve.system.updates import UpdateService
 from eve.tools.brain import BrainTools
 from eve.tools.zalo import ZaloTools
 from eve.wiki.recall import WikiRecall
+from eve.workflows.runner import WorkflowRunner
+from eve.workflows.store import WorkflowStore
 
 logger = logging.getLogger("eve.brains")
 
@@ -270,6 +276,11 @@ class AppState:
     jobs: JobsModule
     channels: ChannelService
     projects: ProjectService
+    agents: AgentStore
+    lessons: LessonStore
+    workflows: WorkflowStore
+    persona: PersonaService
+    workflow_runner: WorkflowRunner
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -286,6 +297,11 @@ class AppState:
             max_bytes=self.settings.project_max_file_mb * 1024 * 1024,
         )
         self.chat.brain = self.brain
+        # Cộng sự, Eve Core and Quy trình (v0.0.3 A1, A8).
+        self.chat.persona = self.persona
+        self.chat.workflows = self.workflow_runner
+        self.chat.skill_command = self._skill_command
+        self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
         self.jobs.tasks.note_title = self._note_title
         if self.settings.chat_tools_enabled:
@@ -341,6 +357,16 @@ class AppState:
 
     def _learning_digest(self, title: str, body: str) -> None:
         self.jobs.inbox.add(InboxKind.LEARNING_DIGEST, title, body, source_ref="learning:memories")
+
+    def _skill_command(self, slug: str) -> str | None:
+        """The text of an enabled skill called with "/slug" (v0.0.3 S3)."""
+        from eve.skills.tools import render_skill
+
+        for skill in self.skills.enabled():
+            if skill.slug == slug:
+                self.skills.note_use(slug, suggested=False)
+                return render_skill(skill, full=True)
+        return None
 
     def _note_title(self, path: str) -> str | None:
         try:
@@ -420,6 +446,20 @@ class AppState:
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)
+        # Cộng sự and Quy trình (v0.0.3 A1, A8): notes in the Brain, lessons and runs here.
+        agents = AgentStore(brain)
+        workflows = WorkflowStore(brain)
+        lessons = LessonStore(db)
+        persona = PersonaService(db, agents, lessons, workflows)
+        for tool in AgentTools(agents, workflows).tools():
+            tooling.hub.register(tool)
+        runner = WorkflowRunner(
+            db,
+            persona,
+            registry,
+            BackgroundTools(tooling.hub) if settings.chat_tools_enabled else None,
+            max_tokens=lambda: settings.chat_max_output_tokens,
+        )
         return cls(
             core=core,
             brain_id=paths.id,
@@ -441,6 +481,11 @@ class AppState:
             projects=ProjectService(
                 db, brain, audit, max_file_bytes=settings.project_max_file_mb * 1024 * 1024
             ),
+            agents=agents,
+            lessons=lessons,
+            workflows=workflows,
+            persona=persona,
+            workflow_runner=runner,
         )
 
     # ------------------------------------------------------------------- background work
@@ -452,6 +497,9 @@ class AppState:
             # Skills kept as flat notes before v0.0.3 move into folders, once (A8).
             if self.skills.migrate_flat():
                 logger.info("skills moved into folders", extra={"brain": self.brain_id})
+            # Runs cut short by a restart are marked stopped, never run again by themselves.
+            if self.workflow_runner.recover():
+                logger.info("workflow runs stopped by a restart", extra={"brain": self.brain_id})
         except EveError as exc:
             logger.warning("vault not ready: %s", exc.message, extra={"brain": self.brain_id})
         except OSError as exc:

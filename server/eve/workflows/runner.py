@@ -1,0 +1,490 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Run a workflow: each step by its assistant, checked when it has a verifier (v0.0.3 A8).
+
+As in ma_nguon-mau's step runner (rewritten):
+
+* a step's task gets ``{{input}}`` (the message that started the run, with the previous result
+  of the same chat appended so "viết ngắn hơn" works) and ``{{prev}}`` (the step before);
+* each step runs as its assistant (its instructions, documents, memory, lessons and Model) with
+  Eve's tools at the run's level;
+* a step with ``verify_agent`` is checked by that assistant, told to assume the result is wrong
+  and answer JSON ``{"pass": ..., "reason": ..., "fixes": ...}``. The check is fail-closed: a
+  verifier that errors, answers something unreadable, or still fails after ``max_retries``
+  rounds of fixes stops the workflow there;
+* every run is kept (``workflow_runs``) with its steps and every tool call, and each step is
+  logged in the assistant's ``runs/`` folder.
+
+A run the owner starts on the Cộng sự page does not ask before a tool runs (Trung, K4/W1, as in
+ma_nguon-mau): the run history shows every call instead (risk register R103).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+import uuid
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import func, select
+
+from eve.agents.models import WorkflowRun
+from eve.agents.persona import PersonaService, PersonaTurn
+from eve.core.db import Database, utcnow
+from eve.core.errors import EveError
+from eve.mcp.background import BackgroundTools
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
+from eve.providers.base import CancelToken, Message, ProviderRequest, Role, ToolCall
+from eve.workflows.store import Step, Workflow
+
+logger = logging.getLogger("eve.workflows")
+
+INPUT_MAX = 4000
+TASK_MAX = 2000
+STEP_OUTPUT_MAX = 4000
+OUTPUT_MAX = 20000
+PREVIOUS_MAX = 8000
+STEP_TOKENS = 4096
+
+VERIFY_PROMPT = (
+    "Bạn là người KIỂM CHỨNG độc lập. Hãy giả định kết quả dưới đây đang SAI hoặc chưa đủ, "
+    "và chỉ cho qua khi chính bạn chứng minh được nó đạt yêu cầu của nhiệm vụ.\n\n"
+    "# Nhiệm vụ của bước\n{task}\n\n# Kết quả cần kiểm\n{output}\n\n"
+    'Chỉ trả về MỘT khối JSON: {{"pass": true hoặc false, "reason": "vì sao", '
+    '"fixes": "cần sửa gì (nếu chưa đạt)"}}'
+)
+FIX_PROMPT = (
+    "{task}\n\n# Kết quả lần trước CHƯA qua kiểm chứng\nLý do: {reason}\nCần sửa: {fixes}\n\n"
+    "# Kết quả lần trước\n{output}\n\nHãy làm lại, sửa đúng các điểm trên."
+)
+_NO = re.compile(r"\b(chưa đạt|không đạt|fail(ed)?|false|no)\b", re.IGNORECASE)
+_YES = re.compile(r"\b(đạt|pass(ed)?|true|yes)\b", re.IGNORECASE)
+
+
+def fill(task: str, input_text: str, prev: str) -> str:
+    return task.replace("{{input}}", input_text).replace("{{prev}}", prev)
+
+
+def with_previous(message: str, previous: str) -> str:
+    """The next message in the same chat still understands "sửa đoạn 2"."""
+    if not previous.strip():
+        return message
+    return f"{message}\n\n# Kết quả lần trước\n{previous[:PREVIOUS_MAX]}"
+
+
+def verdict(text: str) -> tuple[bool, str, str]:
+    """Read a verifier's answer; anything unclear is a fail (fail-closed)."""
+    found = None
+    for match in re.finditer(r"\{.*?\}", text, re.DOTALL):
+        try:
+            data = json.loads(match.group(0))
+        except ValueError:
+            continue
+        if isinstance(data, dict) and "pass" in data:
+            found = data
+    if found is None:
+        try:
+            data = json.loads(text.strip().strip("`").removeprefix("json").strip())
+            found = data if isinstance(data, dict) and "pass" in data else None
+        except ValueError:
+            found = None
+    if found is not None:
+        raw = found.get("pass")
+        ok = raw is True or str(raw).strip().lower() in ("true", "pass", "yes", "đạt", "1")
+        return ok, str(found.get("reason") or "")[:500], str(found.get("fixes") or "")[:1000]
+    if _NO.search(text):
+        return False, text.strip()[:300], ""
+    if _YES.search(text):
+        return True, text.strip()[:300], ""
+    return False, "Trợ lý kiểm chứng không trả kết luận đọc được (cần JSON có trường pass).", ""
+
+
+@dataclass
+class StepRecord:
+    i: int
+    agent: str
+    agent_name: str
+    task: str
+    output: str = ""
+    verified: bool | None = None
+    attempts: int = 0
+    error: str = ""
+    calls: list[dict[str, Any]] = field(default_factory=list)
+    status: str = "waiting"
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "i": self.i,
+            "agent": self.agent,
+            "agent_name": self.agent_name,
+            "task": self.task[:TASK_MAX],
+            "output": self.output[:STEP_OUTPUT_MAX],
+            "verified": self.verified,
+            "attempts": self.attempts,
+            "error": self.error[:1000],
+            "calls": self.calls[:60],
+            "status": self.status,
+        }
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    number: int
+    status: str
+    output: str
+    steps: int
+    seconds: int
+    error: str = ""
+    failed_step: int | None = None
+    receipts: list[dict[str, Any]] = field(default_factory=list)
+
+
+class WorkflowRunner:
+    """Runs the workflows of one Brain."""
+
+    def __init__(
+        self,
+        db: Database,
+        persona: PersonaService,
+        registry: Any,
+        tools: BackgroundTools | None,
+        *,
+        max_tokens: Callable[[], int] | None = None,
+    ) -> None:
+        self._db = db
+        self.persona = persona
+        self.registry = registry
+        self.tools = tools
+        self._max_tokens = max_tokens
+
+    # -------------------------------------------------------------------- history
+    def _open(
+        self, wf: Workflow, input_text: str, conversation_id: str | None, source: str
+    ) -> tuple[str, int]:
+        run_id = uuid.uuid4().hex
+        with self._db.session() as session:
+            number = (
+                int(
+                    session.scalar(
+                        select(func.count(WorkflowRun.id)).where(WorkflowRun.slug == wf.slug)
+                    )
+                    or 0
+                )
+                + 1
+            )
+            session.add(
+                WorkflowRun(
+                    id=run_id,
+                    slug=wf.slug,
+                    name=wf.name,
+                    conversation_id=conversation_id,
+                    source=source,
+                    input=input_text[:INPUT_MAX],
+                    status="running",
+                    steps=[],
+                    output="",
+                    error="",
+                    number=number,
+                )
+            )
+        return run_id, number
+
+    def _save(self, run_id: str, steps: list[StepRecord], **values: Any) -> None:
+        with self._db.session() as session:
+            row = session.get(WorkflowRun, run_id)
+            if row is None:
+                return
+            row.steps = [s.public() for s in steps]
+            for key, value in values.items():
+                setattr(row, key, value)
+
+    def runs(self, slug: str | None = None, limit: int = 30) -> list[WorkflowRun]:
+        with self._db.session() as session:
+            query = select(WorkflowRun).order_by(WorkflowRun.started_at.desc()).limit(limit)
+            if slug:
+                query = query.where(WorkflowRun.slug == slug)
+            return list(session.scalars(query).all())
+
+    def run_of(self, run_id: str) -> WorkflowRun | None:
+        with self._db.session() as session:
+            return session.get(WorkflowRun, run_id)
+
+    def recover(self) -> int:
+        """Runs left "running" by a restart are marked stopped (never run again by
+        themselves: a step may have changed something)."""
+        with self._db.session() as session:
+            rows = session.scalars(select(WorkflowRun).where(WorkflowRun.status == "running")).all()
+            for row in rows:
+                row.status, row.error, row.finished_at = (
+                    "stopped",
+                    "Eve khởi động lại giữa chừng",
+                    utcnow(),
+                )
+            return len(rows)
+
+    # ------------------------------------------------------------------- one call
+    async def _ask(
+        self,
+        turn: PersonaTurn,
+        prompt: str,
+        *,
+        mode: Mode,
+        ctx: ToolContext,
+        cancel: CancelToken,
+        record: StepRecord,
+        receipts: list[dict[str, Any]],
+    ) -> str:
+        steps = await asyncio.to_thread(self.registry.route, pin=turn.provider, model=turn.model)
+        request = ProviderRequest(
+            messages=[Message(Role.USER, prompt)],
+            system=self.persona_system(turn),
+            max_tokens=self._max_tokens() if self._max_tokens else STEP_TOKENS,
+        )
+        if self.tools is None or mode is Mode.OFF:
+            completion, _ = await self.registry.complete(request, steps, cancel)
+            return str(completion.text).strip()
+
+        async def approve(req: ConfirmRequest) -> ConfirmDecision:
+            # K4/W1: a run the owner started does not stop to ask; the call is listed.
+            record.calls.append(
+                {"tool": req.tool, "confirmed": True, "arguments": req.arguments[:500]}
+            )
+            return ConfirmDecision(True)
+
+        def seen(call: ToolCall, outcome: Outcome) -> None:
+            record.calls.append(
+                {
+                    "tool": call.name,
+                    "status": outcome.status,
+                    "level": str(outcome.level) if outcome.level else None,
+                    "arguments": json.dumps(call.arguments, ensure_ascii=False)[:500],
+                }
+            )
+
+        result = await self.tools.complete(
+            self.registry, steps, request, ctx, mode=mode, confirm=approve, on_call=seen
+        )
+        receipts.extend(result.receipts)
+        return result.text.strip()
+
+    @staticmethod
+    def persona_system(turn: PersonaTurn) -> str:
+        return (
+            "Bạn đang làm MỘT bước của một quy trình nhiều bước trong Eve. "
+            "Làm đúng nhiệm vụ của bước, trả kết quả rõ ràng, đầy đủ để bước sau dùng được."
+            + turn.system
+        )
+
+    def _agent_turn(self, slug: str) -> PersonaTurn:
+        agent = self.persona.agents.get(slug)
+        system, untrusted = self.persona.agent_system(agent, f"dm:{agent.slug}")
+        return PersonaTurn(
+            f"agent:{slug}",
+            system=system,
+            provider=agent.provider or None,
+            model=agent.model or None,
+            untrusted=untrusted,
+            agent=agent.slug,
+            context=f"dm:{agent.slug}",
+            name=agent.name,
+        )
+
+    # ------------------------------------------------------------------------ run
+    async def run(
+        self,
+        wf: Workflow,
+        message: str,
+        *,
+        conversation_id: str | None = None,
+        source: str = "chat",
+        previous: str = "",
+        mode: Mode = Mode.SAFE,
+        actor: str = "owner",
+        user_id: int | None = None,
+        untrusted: bool = False,
+        cancel: CancelToken | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Run ``wf``; yields progress events and ends with ``{"type": "workflow_done", ...}``."""
+        cancel = cancel or CancelToken()
+        input_text = with_previous(message, previous)
+        run_id, number = await asyncio.to_thread(
+            self._open, wf, input_text, conversation_id, source
+        )
+        started = time.monotonic()
+        names = {a.slug: a.name for a in self.persona.agents.all()}
+        records = [
+            StepRecord(i, s.agent, names.get(s.agent, s.agent), s.task)
+            for i, s in enumerate(wf.steps)
+        ]
+        receipts: list[dict[str, Any]] = []
+        yield {
+            "type": "workflow",
+            "event": "start",
+            "run_id": run_id,
+            "number": number,
+            "steps": [{"i": r.i, "agent": r.agent, "agent_name": r.agent_name} for r in records],
+        }
+        ctx = ToolContext(
+            actor=actor,
+            user_id=user_id,
+            conversation_id=conversation_id or f"run:{run_id}",
+            untrusted=untrusted,
+        )
+        prev = ""
+        status, error, failed = "done", "", None
+        for step, record in zip(wf.steps, records, strict=True):
+            if cancel.cancelled:
+                status, error, failed = "stopped", "Đã dừng", record.i
+                break
+            record.status = "running"
+            yield {
+                "type": "workflow",
+                "event": "step",
+                "i": record.i,
+                "status": "running",
+                "agent_name": record.agent_name,
+            }
+            await asyncio.to_thread(self._save, run_id, records)
+            try:
+                output = await self._step(
+                    step, record, input_text, prev, mode, ctx, cancel, receipts, run_id
+                )
+            except EveError as exc:
+                record.status, record.error = "error", exc.message
+                status, error, failed = "error", exc.message, record.i
+            if record.status == "error":
+                yield {
+                    "type": "workflow",
+                    "event": "step",
+                    "i": record.i,
+                    "status": "error",
+                    "error": record.error,
+                }
+                status, error, failed = "error", error or record.error, record.i
+                break
+            record.status = "done"
+            prev = output
+            yield {
+                "type": "workflow",
+                "event": "step",
+                "i": record.i,
+                "status": "done",
+                "verified": record.verified,
+                "attempts": record.attempts,
+            }
+        seconds = int(time.monotonic() - started)
+        output = prev if status == "done" else ""
+        await asyncio.to_thread(
+            self._save,
+            run_id,
+            records,
+            status=status,
+            output=output[:OUTPUT_MAX],
+            error=error[:1000],
+            finished_at=utcnow(),
+            seconds=float(seconds),
+        )
+        logger.info("workflow run", extra={"workflow": wf.slug, "run": run_id, "status": status})
+        yield {
+            "type": "workflow_done",
+            "result": RunResult(
+                run_id, number, status, output, len(wf.steps), seconds, error, failed, receipts
+            ),
+        }
+
+    async def _step(
+        self,
+        step: Step,
+        record: StepRecord,
+        input_text: str,
+        prev: str,
+        mode: Mode,
+        ctx: ToolContext,
+        cancel: CancelToken,
+        receipts: list[dict[str, Any]],
+        run_id: str,
+    ) -> str:
+        turn = await asyncio.to_thread(self._agent_turn, step.agent)
+        task = fill(step.task, input_text, prev)
+        record.task = task
+        prompt = task
+        tries = (step.max_retries + 1) if step.verify_agent else 1
+        output = ""
+        for attempt in range(1, tries + 1):
+            record.attempts = attempt
+            raw = await self._ask(
+                turn, prompt, mode=mode, ctx=ctx, cancel=cancel, record=record, receipts=receipts
+            )
+            learned = await asyncio.to_thread(
+                self.persona.learn,
+                turn,
+                raw,
+                tainted=ctx.untrusted,
+                actor="eve",
+                ref=f"run:{run_id}",
+                owner_rules=False,
+            )
+            output = learned.text
+            receipts.extend(learned.receipts)
+            record.output = output
+            await asyncio.to_thread(self.persona.agents.log_run, step.agent, task, output)
+            if not step.verify_agent:
+                return output
+            checker = await asyncio.to_thread(self._agent_turn, step.verify_agent)
+            try:
+                answer = await self._ask(
+                    checker,
+                    VERIFY_PROMPT.format(task=task, output=output[: STEP_OUTPUT_MAX * 2]),
+                    mode=Mode.READONLY if mode is not Mode.OFF else Mode.OFF,
+                    ctx=ctx,
+                    cancel=cancel,
+                    record=record,
+                    receipts=receipts,
+                )
+            except EveError as exc:
+                record.verified = False
+                record.status, record.error = "error", f"Trợ lý kiểm chứng lỗi: {exc.message}"
+                return output
+            await asyncio.to_thread(
+                self.persona.agents.log_run, step.verify_agent, f"Kiểm chứng: {task}", answer
+            )
+            ok, reason, fixes = verdict(answer)
+            record.verified = ok
+            if ok:
+                return output
+            if attempt < tries:
+                prompt = FIX_PROMPT.format(
+                    task=task, reason=reason or "-", fixes=fixes or "-", output=output
+                )
+                continue
+            why = f": {reason[:300]}" if reason else ""
+            record.status = "error"
+            record.error = (
+                f"Bước {record.i + 1} ({record.agent_name}) chưa qua kiểm chứng "
+                f"sau {attempt} lượt{why}. "
+                "Quy trình dừng ở đây, không chạy tiếp các bước sau."
+            )
+        return output
+
+
+def done_message(result: RunResult, step_names: list[str]) -> str:
+    """The answer a run leaves in the chat (a run never ends without one)."""
+    if result.status == "done":
+        body = result.output.strip() or "(quy trình xong nhưng không có nội dung)"
+        return f"Lần chạy #{result.number} · {result.steps} bước · {result.seconds} giây\n\n{body}"
+    if result.status == "stopped":
+        return f"Lần chạy #{result.number} đã dừng."
+    if result.failed_step is None:
+        return f"Quy trình dừng vì lỗi: {result.error or 'không rõ lý do'}"
+    name = step_names[result.failed_step] if result.failed_step < len(step_names) else ""
+    who = f" ({name})" if name else ""
+    error = result.error or "không rõ lý do"
+    if error.startswith("Bước "):
+        return error
+    return f"Quy trình dừng ở bước {result.failed_step + 1}{who}: {error}"

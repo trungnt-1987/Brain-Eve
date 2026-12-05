@@ -2,6 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Import every ORM model so that ``metadata`` is complete for Alembic and tests."""
 
+from eve.agents.models import AgentLesson, AgentLessonEvent, PersonaState, WorkflowRun
 from eve.auth.models import AuthSession, User
 from eve.brains.models import BrainRecord
 from eve.channels.models import ChannelState
@@ -25,6 +26,8 @@ from eve.security.models import AuditEvent, SecretRecord
 metadata = Base.metadata
 
 __all__ = [
+    "AgentLesson",
+    "AgentLessonEvent",
     "AuditEvent",
     "AuthSession",
     "BrainRecord",
@@ -40,6 +43,7 @@ __all__ = [
     "LearningRun",
     "McpServer",
     "ModelsSettingRecord",
+    "PersonaState",
     "PluginState",
     "Project",
     "ProjectChunk",
@@ -52,5 +56,6 @@ __all__ = [
     "ToolSetting",
     "User",
     "WebhookEndpoint",
+    "WorkflowRun",
     "metadata",
 ]
