@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Nền phát hành v0.0.3 Đợt 1 (05/12)
+
+- **Thiết lập lần đầu bằng mã một lần:** khi Eve chưa có tài khoản chủ, trang đăng nhập thành trang "Thiết lập lần đầu". Người cài Eve tạo mã thiết lập (`eve owner setup-code`, dùng một lần, hết hạn sau 24 giờ, nhập sai 5 lần thì mã bị huỷ); người dùng nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực ngay trên trình duyệt. Người cài không biết mật khẩu và khoá xác thực. Lệnh `eve owner create` cũ vẫn dùng được.
+- **Docker:** quyền tệp (`eve-entrypoint`, `nginx.conf`) đặt bằng `RUN` trong bước build thay vì `COPY --chmod`, để build đúng cả khi Docker không có buildx và khi thư mục mã có quyền 0700/ACL chặt (lỗi cập nhật VPS 04/12).
+- **Quét bí mật toàn bộ lịch sử Git** (gitleaks, mọi nhánh và PR): 1 cảnh báo sai (tên tham số `password`), đã ghi vào `.gitleaksignore`.
+
 ### Giao diện điện thoại (04/12)
 
 - Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.

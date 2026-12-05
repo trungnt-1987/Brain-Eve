@@ -51,6 +51,9 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are
   runtime dependencies installed from PyPI, used unmodified, and run only in
   the separate, resource-limited extraction process. No code is copied.
+- First setup (v0.0.3, 2026-12-05): `segno` (BSD-3-Clause) draws the QR code
+  that adds Eve to an authenticator app, as an SVG image made on the server.
+  Runtime dependency installed from PyPI, used unmodified. No code is copied.
 - OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
   license text travels with the built web assets. The reserved font name is
   not used for any modified version.

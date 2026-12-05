@@ -12,6 +12,8 @@ Cần chống chiếm tài khoản, CSRF, DNS rebinding và lộ bí mật mà k
 
 1. **Tạo chủ sở hữu chỉ bằng CLI** (`eve owner create`) trên máy chủ. Web không có trang
    "thiết lập lần đầu", nên bản cài mới không thể bị chiếm từ mạng.
+   *Sửa đổi 05/12/2026 (ADR 0015):* có thêm trang thiết lập lần đầu, chỉ mở khi máy chủ đã tạo một
+   mã thiết lập dùng một lần.
 2. **Mật khẩu Argon2id + TOTP bắt buộc** (RFC 6238, cửa sổ ±30 giây). Mã đã dùng không dùng lại
    được (lưu bước thời gian cuối). Mọi lỗi đăng nhập trả cùng một thông báo.
 3. **Khoá hai mức, tăng dần** (sửa đổi 19/11/2026 sau rà soát):

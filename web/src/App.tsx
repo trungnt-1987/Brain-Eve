@@ -12,7 +12,7 @@ import { getSession, lockSession, logout, onAuthEvent, type SessionInfo } from '
 import { LockScreen } from './auth/LockScreen';
 import { BrainsProvider } from './brains/BrainsContext';
 import { listenSession, postSession } from './auth/sessionChannel';
-import { LoginPage } from './pages/LoginPage';
+import { SignInGate } from './auth/setup/SignInGate';
 import { isReachable, useReachable } from './pwa/connection';
 import { PwaBands } from './pwa/PwaBands';
 import { AppShell } from './shell/AppShell';
@@ -166,7 +166,7 @@ function Screens() {
   }
 
   return (
-    <LoginPage
+    <SignInGate
       notice={state.notice}
       onSignedIn={(session) => {
         setState({ kind: 'signed-in', session });

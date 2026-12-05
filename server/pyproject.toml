@@ -27,6 +27,8 @@ dependencies = [
   "alembic>=1.14,<2",
   "argon2-cffi>=23.1",
   "pyotp>=2.9,<3",
+  # QR code of the TOTP secret on the first-setup page (v0.0.3 D2). BSD-3-Clause, no dependencies.
+  "segno>=1.6,<2",
   "cryptography>=44",
   "httpx>=0.27,<1",
   "anthropic>=2.10,<3",

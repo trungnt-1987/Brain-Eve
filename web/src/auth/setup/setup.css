@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* "Thiết lập lần đầu" (v0.0.3 Đợt 1, D2). */
+.setup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.setup-step { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.setup-hint { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 400; margin-top: 2px; }
+.setup-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  text-align: center;
+}
+.setup-qr h2 { margin: 0; font-size: 1rem; }
+/* The QR code stays black on white in the dark theme too, so every app can read it. */
+.setup-qr img { width: 200px; height: 200px; background: #fff; border-radius: 6px; padding: 4px; }
+.setup-secret { display: grid; justify-items: center; gap: 2px; width: 100%; }
+.setup-secret code {
+  font-family: var(--f-mono);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.setup-cmd {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.setup-cmd code { font-family: var(--f-mono); user-select: all; }
