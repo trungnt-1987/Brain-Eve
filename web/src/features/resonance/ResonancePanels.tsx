@@ -4,7 +4,7 @@
 // rhythm with the check-backs it set, the goals it works on in the background, and the lessons
 // on how it presents. Every switch here is the owner's: no chat line reaches them.
 import { CalendarClock, Target, X } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, Fragment, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -12,16 +12,26 @@ import { formatDateTime } from '../../ui/datetime';
 import {
   type AutoState,
   cancelCheckback,
+  type CheckParams,
   createGoal,
+  type Criterion,
+  type CriterionInput,
   decidePresentationLesson,
+  type Evaluator,
+  type FrameInput,
   getAuto,
+  getDraft,
+  getReviewer,
   type Goal,
   type GoalAction,
   goalCommand,
   listGoals,
+  listMethodLessons,
   listPresentationLessons,
+  type MethodTrial,
   type PresentationLesson,
   setAuto,
+  setReviewer,
 } from './api';
 import './i18n';
 import './resonance.css';
@@ -89,7 +99,11 @@ export function AutoSection({ slug }: { slug: string }) {
           {state.auto ? (
             <dl className="rs-facts">
               <dt>{t('resonance.auto.tier')}</dt>
-              <dd>{t(`resonance.auto.tiers.${state.tier}`, { defaultValue: String(state.tier) })}</dd>
+              <dd>
+                {t(`resonance.auto.tiers.${state.tier}`, {
+                  defaultValue: String(state.tier),
+                })}
+              </dd>
               <dt>{t('resonance.auto.next')}</dt>
               <dd>{state.next_wake_at ? formatDateTime(state.next_wake_at) : '—'}</dd>
               <dt>{t('resonance.auto.last')}</dt>
@@ -101,7 +115,12 @@ export function AutoSection({ slug }: { slug: string }) {
                 </>
               )}
               <dt />
-              <dd className="muted">{t('resonance.auto.today', { n: state.turns_today, cap: state.daily_cap })}</dd>
+              <dd className="muted">
+                {t('resonance.auto.today', {
+                  n: state.turns_today,
+                  cap: state.daily_cap,
+                })}
+              </dd>
             </dl>
           ) : (
             <p className="muted">{t('resonance.auto.off')}</p>
@@ -146,33 +165,190 @@ function toIso(local: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
+interface CritRow {
+  description: string;
+  evaluator: Evaluator;
+  minChars: string;
+  mustContain: string;
+}
+
+interface GuardRow {
+  description: string;
+  path: string;
+  mustContain: string;
+}
+
+const EVALUATOR_LIST: Evaluator[] = ['model', 'artifact_contract', 'human_confirmation'];
+
+function splitWords(text: string): string[] {
+  return text
+    .split(/[,;\n]/)
+    .map((w) => w.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+}
+
+function linesOf(text: string, max: number): string[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, max);
+}
+
+/** The rows of the form as the server takes them: a plain sentence is checked by the model. */
+function criteriaOf(rows: CritRow[]): (string | CriterionInput)[] {
+  const out: (string | CriterionInput)[] = [];
+  for (const r of rows) {
+    const description = r.description.trim();
+    if (!description) continue;
+    if (r.evaluator === 'model') out.push(description);
+    else if (r.evaluator === 'human_confirmation') out.push({ description, evaluator: r.evaluator });
+    else {
+      const params: CheckParams = {};
+      const min = Number(r.minChars);
+      if (min > 0) params.min_chars = Math.min(200000, Math.floor(min));
+      const words = splitWords(r.mustContain);
+      if (words.length) params.must_contain = words;
+      out.push({ description, evaluator: r.evaluator, params });
+    }
+  }
+  return out.slice(0, 8);
+}
+
+function rowsOf(criteria: Criterion[]): CritRow[] {
+  return criteria.map((c) => ({
+    description: c.description,
+    evaluator: c.evaluator,
+    minChars: c.params.min_chars ? String(c.params.min_chars) : '',
+    mustContain: (c.params.must_contain ?? []).join(', '),
+  }));
+}
+
+const EMPTY_ROW: CritRow = {
+  description: '',
+  evaluator: 'model',
+  minChars: '',
+  mustContain: '',
+};
+
+/** One row per criterion: what is checked and who checks it. */
+function CriteriaEditor({ rows, onChange }: { rows: CritRow[]; onChange: (rows: CritRow[]) => void }) {
+  const { t } = useTranslation();
+  const set = (i: number, patch: Partial<CritRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <fieldset className="rs-fieldset">
+      <legend>{t('resonance.goals.criteria')}</legend>
+      {rows.map((r, i) => (
+        <div key={i} className="rs-crit">
+          <input
+            value={r.description}
+            maxLength={300}
+            aria-label={t('resonance.goals.criterionText', { n: i + 1 })}
+            placeholder={t('resonance.goals.criterionText', { n: i + 1 })}
+            onChange={(e) => set(i, { description: e.target.value })}
+          />
+          <select
+            value={r.evaluator}
+            aria-label={t('resonance.goals.evaluator')}
+            onChange={(e) => set(i, { evaluator: e.target.value as Evaluator })}
+          >
+            {EVALUATOR_LIST.map((ev) => (
+              <option key={ev} value={ev}>
+                {t(`resonance.goals.evaluators.${ev}`)}
+              </option>
+            ))}
+          </select>
+          {r.evaluator === 'artifact_contract' && (
+            <div className="rs-pair">
+              <input
+                type="number"
+                min={0}
+                value={r.minChars}
+                aria-label={t('resonance.goals.minChars')}
+                placeholder={t('resonance.goals.minChars')}
+                onChange={(e) => set(i, { minChars: e.target.value })}
+              />
+              <input
+                value={r.mustContain}
+                maxLength={500}
+                aria-label={t('resonance.goals.mustContain')}
+                placeholder={t('resonance.goals.mustContain')}
+                onChange={(e) => set(i, { mustContain: e.target.value })}
+              />
+            </div>
+          )}
+          {rows.length > 1 && (
+            <button
+              type="button"
+              className="cx-icon"
+              aria-label={t('resonance.goals.removeCriterion')}
+              title={t('resonance.goals.removeCriterion')}
+              onClick={() => onChange(rows.filter((_, j) => j !== i))}
+            >
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ))}
+      {rows.length < 8 && (
+        <button type="button" className="cx-ghost pt-small" onClick={() => onChange([...rows, { ...EMPTY_ROW }])}>
+          {t('resonance.goals.addCriterion')}
+        </button>
+      )}
+      <p className="muted">{t('resonance.goals.evaluatorHint')}</p>
+    </fieldset>
+  );
+}
+
 function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState('');
-  const [criteria, setCriteria] = useState('');
+  const [understanding, setUnderstanding] = useState('');
+  const [rows, setRows] = useState<CritRow[]>([{ ...EMPTY_ROW }]);
+  const [mode, setMode] = useState<'achieve' | 'maintain'>('achieve');
+  const [constraints, setConstraints] = useState('');
+  const [guards, setGuards] = useState<GuardRow[]>([]);
   const [target, setTarget] = useState('');
   const [deadline, setDeadline] = useState('');
   const [budget, setBudget] = useState(6);
   const [allow, setAllow] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const lines = criteria
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const criteria = criteriaOf(rows);
+  const setGuard = (i: number, patch: Partial<GuardRow>) => setGuards(guards.map((g, j) => (j === i ? { ...g, ...patch } : g)));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim() || lines.length === 0) return;
+    if (!title.trim() || criteria.length === 0) return;
+    const frame: FrameInput = {};
+    if (understanding.trim()) frame.understanding = understanding.trim();
+    if (mode === 'maintain') {
+      frame.mode = 'maintain';
+      if (!deadline) frame.horizon = { kind: 'maintain' };
+    }
+    const kept = linesOf(constraints, 20);
+    if (kept.length) frame.constraints = kept;
+    const g = guards
+      .filter((x) => x.description.trim() && x.path.trim())
+      .slice(0, 5)
+      .map((x) => {
+        const params: CheckParams = { path: x.path.trim() };
+        const words = splitWords(x.mustContain);
+        if (words.length) params.must_contain = words;
+        return { description: x.description.trim(), params };
+      });
+    if (g.length) frame.guards = g;
     try {
       await createGoal({
         agent: slug,
         title: title.trim(),
-        criteria: lines.slice(0, 8),
+        criteria,
         target_path: target.trim(),
         deadline: toIso(deadline),
         budget,
         allow_write: allow && Boolean(target.trim()),
+        ...(Object.keys(frame).length ? { frame } : {}),
       });
       onDone();
     } catch (err) {
@@ -187,8 +363,20 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
         <input value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label>
-        {t('resonance.goals.criteria')}
-        <textarea value={criteria} rows={3} maxLength={2000} required onChange={(e) => setCriteria(e.target.value)} />
+        {t('resonance.goals.understandingField')}
+        <textarea value={understanding} rows={2} maxLength={500} onChange={(e) => setUnderstanding(e.target.value)} />
+      </label>
+      <CriteriaEditor rows={rows} onChange={setRows} />
+      <label>
+        {t('resonance.goals.modeField')}
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'achieve' | 'maintain')}>
+          <option value="achieve">{t('resonance.goals.modes.achieve')}</option>
+          <option value="maintain">{t('resonance.goals.modes.maintain')}</option>
+        </select>
+      </label>
+      <label>
+        {t('resonance.goals.constraintsField')}
+        <textarea value={constraints} rows={2} maxLength={2000} onChange={(e) => setConstraints(e.target.value)} />
       </label>
       <label>
         {t('resonance.goals.target')}
@@ -210,6 +398,55 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
           />
         </label>
       </div>
+      <fieldset className="rs-fieldset">
+        <legend>{t('resonance.goals.guardsField')}</legend>
+        <p className="muted">{t('resonance.goals.guardsHint')}</p>
+        {guards.map((g, i) => (
+          <div key={i} className="rs-crit">
+            <input
+              value={g.description}
+              maxLength={300}
+              aria-label={t('resonance.goals.guardText')}
+              placeholder={t('resonance.goals.guardText')}
+              onChange={(e) => setGuard(i, { description: e.target.value })}
+            />
+            <div className="rs-pair">
+              <input
+                value={g.path}
+                maxLength={260}
+                aria-label={t('resonance.goals.guardPath')}
+                placeholder={t('resonance.goals.guardPath')}
+                onChange={(e) => setGuard(i, { path: e.target.value })}
+              />
+              <input
+                value={g.mustContain}
+                maxLength={500}
+                aria-label={t('resonance.goals.mustContain')}
+                placeholder={t('resonance.goals.mustContain')}
+                onChange={(e) => setGuard(i, { mustContain: e.target.value })}
+              />
+            </div>
+            <button
+              type="button"
+              className="cx-icon"
+              aria-label={t('resonance.goals.removeGuard')}
+              title={t('resonance.goals.removeGuard')}
+              onClick={() => setGuards(guards.filter((_, j) => j !== i))}
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+        {guards.length < 5 && (
+          <button
+            type="button"
+            className="cx-ghost pt-small"
+            onClick={() => setGuards([...guards, { description: '', path: '', mustContain: '' }])}
+          >
+            {t('resonance.goals.addGuard')}
+          </button>
+        )}
+      </fieldset>
       <label className="rs-switch">
         <input type="checkbox" checked={allow} disabled={!target.trim()} onChange={(e) => setAllow(e.target.checked)} />
         {t('resonance.goals.allowWrite')}
@@ -221,7 +458,7 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
         </p>
       )}
       <div className="pt-inline">
-        <button type="submit" className="cx-primary pt-small" disabled={!title.trim() || lines.length === 0}>
+        <button type="submit" className="cx-primary pt-small" disabled={!title.trim() || criteria.length === 0}>
           {t('resonance.goals.create')}
         </button>
         <button type="button" className="cx-ghost pt-small" onClick={onCancel}>
@@ -243,8 +480,72 @@ function actionsOf(goal: Goal): GoalAction[] {
   if (goal.scope === 'granted') out.push('revoke');
   if (goal.status === 'open' || goal.status === 'waiting') out.push('pause');
   if (goal.status === 'paused' || goal.status === 'waiting' || goal.status === 'blocked') out.push('resume');
+  if (goal.deadline && goal.frame.horizon?.kind === 'deadline') out.push('drop_deadline');
+  if (goal.team === 'active') out.push('detach_review');
+  if (goal.method && goal.method !== 'work.v1') out.push('revert_method');
   out.push('add_budget', 'cancel');
   return out;
+}
+
+const CONFIRMING = new Set(['cancel', 'drop_deadline', 'detach_review', 'revert_method']);
+
+/** The frame the assistant works from: its understanding, the horizon and what it assumes. */
+function FrameFacts({ goal }: { goal: Goal }) {
+  const { t } = useTranslation();
+  const f = goal.frame;
+  const h = f.horizon;
+  const lists: [string, string[] | undefined][] = [
+    ['assumptions', f.assumptions],
+    ['constraints', f.constraints],
+    ['targets', f.targets?.map((x) => x.text)],
+    ['questions', f.open_questions],
+  ];
+  return (
+    <dl className="rs-facts">
+      {f.understanding && f.understanding !== goal.title && (
+        <>
+          <dt>{t('resonance.goals.frame.understanding')}</dt>
+          <dd className="rs-clip">{f.understanding}</dd>
+        </>
+      )}
+      {f.relevant_quote && (
+        <>
+          <dt>{t('resonance.goals.frame.quote')}</dt>
+          <dd className="rs-clip">«{f.relevant_quote}»</dd>
+        </>
+      )}
+      <dt>{t('resonance.goals.frame.stage')}</dt>
+      <dd>
+        {t(`resonance.goals.stages.${f.stage ?? 'delivery'}`)} · {t(`resonance.goals.modes.${f.mode ?? 'achieve'}`)}
+        {goal.health && ` · ${t(`resonance.goals.health.${goal.health}`, { defaultValue: goal.health })}`}
+      </dd>
+      {h && (
+        <>
+          <dt>{t('resonance.goals.frame.horizon')}</dt>
+          <dd>
+            {t(`resonance.goals.horizons.${h.kind}`, { defaultValue: h.kind })}
+            {h.at && ` · ${formatDateTime(h.at)}`}
+            {h.event && ` · ${h.event}`}
+            {h.kind === 'deadline' && h.from_user && h.quote && ` («${h.quote}»)`}
+          </dd>
+        </>
+      )}
+      {lists.map(([key, items]) =>
+        items && items.length > 0 ? (
+          <Fragment key={key}>
+            <dt>{t(`resonance.goals.frame.${key}`)}</dt>
+            <dd>
+              <ul className="rs-criteria">
+                {items.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </dd>
+          </Fragment>
+        ) : null,
+      )}
+    </dl>
+  );
 }
 
 function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
@@ -252,12 +553,14 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
   const [mode, setMode] = useState<'feedback' | 'revise' | null>(null);
   const [note, setNote] = useState('');
   const [title, setTitle] = useState(goal.title);
-  const [criteria, setCriteria] = useState(goal.criteria.join('\n'));
+  const [rows, setRows] = useState<CritRow[]>(rowsOf(goal.criteria));
+  const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const closed = CLOSED.has(goal.status);
+  const awaitingConfirm = goal.block_reason === 'confirm';
 
   async function run(action: GoalAction, extra: Partial<Parameters<typeof goalCommand>[1]> = {}) {
-    if (action === 'cancel' && !window.confirm(t('resonance.goals.cancelConfirm'))) return;
+    if (CONFIRMING.has(action) && !window.confirm(t(`resonance.goals.confirmAsk.${action}`))) return;
     try {
       await goalCommand(goal.id, { action, ...extra });
       setError(null);
@@ -269,34 +572,138 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
     }
   }
 
+  async function preview(id: string) {
+    if (draft?.id === id) {
+      setDraft(null);
+      return;
+    }
+    try {
+      const row = await getDraft(goal.id, id);
+      setDraft({ id, text: row.text });
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
   return (
     <li className="rs-goal">
       <div className="rs-row">
         <b>{goal.title}</b>
-        <span className={`rs-badge rs-${goal.status}`}>{t(`resonance.goals.status.${goal.status}`, { defaultValue: goal.status })}</span>
+        <span className={`rs-badge rs-${goal.status}`}>
+          {t(`resonance.goals.status.${goal.status}`, {
+            defaultValue: goal.status,
+          })}
+        </span>
       </div>
+      {goal.block_reason && !closed && (
+        <small className="rs-why">
+          {t(`resonance.goals.why.${goal.block_reason}`, {
+            defaultValue: goal.block_reason,
+          })}
+        </small>
+      )}
+      <FrameFacts goal={goal} />
       <ul className="rs-criteria">
-        {goal.criteria.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
+        {goal.criteria.map((c) => {
+          const given = goal.confirmations[c.id];
+          return (
+            <li key={c.id}>
+              <span className="rs-badge">
+                {t(`resonance.goals.evaluators.${c.evaluator}`, {
+                  defaultValue: c.evaluator,
+                })}
+              </span>{' '}
+              {c.description}
+              {c.params.min_chars ? ` · ≥ ${c.params.min_chars}` : ''}
+              {c.params.must_contain?.length ? ` · «${c.params.must_contain.join('», «')}»` : ''}
+              {given && ` · ${t(`resonance.goals.verdicts.${given.verdict}`, { defaultValue: given.verdict })}`}
+              {c.evaluator === 'human_confirmation' && awaitingConfirm && !given && (
+                <span className="pt-inline">
+                  <button
+                    type="button"
+                    className="cx-ghost pt-small"
+                    onClick={() => void run('confirm', { criterion: c.id, verdict: 'met' })}
+                  >
+                    {t('resonance.goals.verdicts.met')}
+                  </button>
+                  <button
+                    type="button"
+                    className="cx-ghost pt-small"
+                    onClick={() => setMode('feedback')}
+                    title={t('resonance.goals.notMetHint')}
+                  >
+                    {t('resonance.goals.verdicts.not_met')}
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
+      {goal.guards.length > 0 && (
+        <div>
+          <h4 className="rs-sub">{t('resonance.goals.guardsField')}</h4>
+          <ul className="rs-criteria">
+            {goal.guards.map((g) => (
+              <li key={g.id} className="rs-row">
+                <span>
+                  {g.description} · <code>{g.params.path}</code>
+                </span>
+                {!closed && (
+                  <button
+                    type="button"
+                    className="cx-ghost pt-small"
+                    onClick={() => {
+                      if (window.confirm(t('resonance.goals.confirmAsk.drop_guard'))) void run('drop_guard', { guard_id: g.id });
+                    }}
+                  >
+                    {t('resonance.goals.actions.drop_guard')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <small className="muted">
-        {t('resonance.goals.progress', { used: goal.calls_used, budget: goal.budget, score: goal.last_score.toFixed(2) })}
+        {t('resonance.goals.progress', {
+          used: goal.calls_used,
+          budget: goal.budget,
+          score: goal.last_score.toFixed(2),
+        })}
         {goal.target_path && (
           <>
             {' · '}
             <Link to={`/brain?note=${encodeURIComponent(goal.target_path)}`}>{goal.target_path}</Link>
             {' · '}
-            {t(`resonance.goals.scope.${goal.scope}`, { defaultValue: goal.scope })}
+            {t(`resonance.goals.scope.${goal.scope}`, {
+              defaultValue: goal.scope,
+            })}
           </>
         )}
         {goal.deadline && ` · ${formatDateTime(goal.deadline)}`}
       </small>
-      {goal.has_draft && (
-        <small>{t(goal.scope === 'granted' ? 'resonance.goals.draftKept' : 'resonance.goals.draft')}</small>
+      {goal.reviewer && (
+        <small className="muted">
+          {t(goal.team === 'active' ? 'resonance.goals.reviewerActive' : 'resonance.goals.reviewerDetached', {
+            name: goal.reviewer,
+            maker: goal.maker_used,
+            reviewer: goal.reviewer_used,
+            rounds: goal.review_rounds,
+          })}
+        </small>
       )}
+      {goal.review_fixes && <small className="muted rs-clip">{t('resonance.goals.reviewFixes', { text: goal.review_fixes })}</small>}
+      <small className="muted">
+        {t('resonance.goals.method', { label: goal.method_label })}
+        {goal.trial &&
+          ` · ${t('resonance.goals.trial', { label: goal.trial.to_label, status: t(`resonance.goals.trialStatus.${goal.trial.status}`, { defaultValue: goal.trial.status }) })}`}
+      </small>
+      {goal.has_draft && <small>{t(goal.scope === 'granted' ? 'resonance.goals.draftKept' : 'resonance.goals.draft')}</small>}
       {goal.untrusted && <small className="muted">{t('resonance.goals.untrusted')}</small>}
-      {!closed && goal.next_wake_at && <small className="muted">{t('resonance.goals.next', { at: formatDateTime(goal.next_wake_at) })}</small>}
+      {!closed && goal.next_wake_at && (
+        <small className="muted">{t('resonance.goals.next', { at: formatDateTime(goal.next_wake_at) })}</small>
+      )}
       {goal.last_reason && <small className="muted rs-clip">{t('resonance.goals.reason', { text: goal.last_reason })}</small>}
       {!closed && (
         <div className="pt-inline">
@@ -305,10 +712,20 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
               {a === 'approve_scope' && goal.scope === 'granted' ? t('resonance.goals.writeDraft') : t(`resonance.goals.actions.${a}`)}
             </button>
           ))}
-          <button type="button" className="cx-ghost pt-small" aria-pressed={mode === 'feedback'} onClick={() => setMode(mode === 'feedback' ? null : 'feedback')}>
+          <button
+            type="button"
+            className="cx-ghost pt-small"
+            aria-pressed={mode === 'feedback'}
+            onClick={() => setMode(mode === 'feedback' ? null : 'feedback')}
+          >
             {t('resonance.goals.actions.feedback')}
           </button>
-          <button type="button" className="cx-ghost pt-small" aria-pressed={mode === 'revise'} onClick={() => setMode(mode === 'revise' ? null : 'revise')}>
+          <button
+            type="button"
+            className="cx-ghost pt-small"
+            aria-pressed={mode === 'revise'}
+            onClick={() => setMode(mode === 'revise' ? null : 'revise')}
+          >
             {t('resonance.goals.actions.revise')}
           </button>
         </div>
@@ -338,27 +755,49 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
           className="rs-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const lines = criteria
-              .split('\n')
-              .map((l) => l.trim())
-              .filter(Boolean)
-              .slice(0, 8);
-            if (title.trim() && lines.length) void run('revise', { title: title.trim(), criteria: lines });
+            const list = criteriaOf(rows);
+            if (title.trim() && list.length) void run('revise', { title: title.trim(), criteria: list });
           }}
         >
           <label>
             {t('resonance.goals.titleField')}
             <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
           </label>
-          <label>
-            {t('resonance.goals.criteria')}
-            <textarea value={criteria} rows={3} maxLength={2000} onChange={(e) => setCriteria(e.target.value)} />
-          </label>
+          <CriteriaEditor rows={rows} onChange={setRows} />
           <p className="muted">{t('resonance.goals.reviseHint')}</p>
           <button type="submit" className="cx-primary pt-small">
             {t('resonance.goals.save')}
           </button>
         </form>
+      )}
+      {goal.submissions.length > 0 && (
+        <details>
+          <summary>{t('resonance.goals.submissions', { n: goal.submissions.length })}</summary>
+          <ol className="rs-events">
+            {goal.submissions.map((sub) => (
+              <li key={sub.id}>
+                <time dateTime={sub.created_at}>{formatDateTime(sub.created_at)}</time>{' '}
+                {t(`resonance.goals.sources.${sub.source}`, {
+                  defaultValue: sub.source,
+                })}{' '}
+                ·{' '}
+                {t(`resonance.goals.subStatus.${sub.status}`, {
+                  defaultValue: sub.status,
+                })}{' '}
+                · #{sub.revision}{' '}
+                <button
+                  type="button"
+                  className="cx-ghost pt-small"
+                  aria-pressed={draft?.id === sub.id}
+                  onClick={() => void preview(sub.id)}
+                >
+                  {t('resonance.goals.preview')}
+                </button>
+                {draft?.id === sub.id && <pre className="rs-draft">{draft.text}</pre>}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       {goal.events.length > 0 && (
         <details>
@@ -379,6 +818,104 @@ function GoalItem({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
         </p>
       )}
     </li>
+  );
+}
+
+/** "Người review": another assistant that checks this one's new goals before they count. */
+export function ReviewerSection({ slug, candidates }: { slug: string; candidates: { slug: string; name: string }[] }) {
+  const { t } = useTranslation();
+  const [reviewer, setReviewerState] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getReviewer(slug)
+      .then((r) => live && setReviewerState(r.reviewer))
+      .catch((err: unknown) => live && setError(errText(err)));
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  async function change(value: string) {
+    try {
+      const r = await setReviewer(slug, value);
+      setReviewerState(r.reviewer);
+      setError(null);
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  const others = candidates.filter((c) => c.slug !== slug);
+  return (
+    <section aria-labelledby="rs-reviewer">
+      <h3 id="rs-reviewer">{t('resonance.reviewer.title')}</h3>
+      <p className="muted">{t('resonance.reviewer.help')}</p>
+      {reviewer !== null && (
+        <label className="rs-form">
+          {t('resonance.reviewer.field')}
+          <select value={reviewer} onChange={(e) => void change(e.target.value)}>
+            <option value="">{t('resonance.reviewer.none')}</option>
+            {others.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+            {reviewer && !others.some((c) => c.slug === reviewer) && <option value={reviewer}>{reviewer}</option>}
+          </select>
+        </label>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** "Cách làm đã thử": the method trials of this assistant and what came of them. */
+export function MethodSection({ slug, refreshKey }: { slug: string; refreshKey?: string }) {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<MethodTrial[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    listMethodLessons(slug)
+      .then((r) => live && setRows(r))
+      .catch((err: unknown) => live && setError(errText(err)));
+    return () => {
+      live = false;
+    };
+  }, [slug, refreshKey]);
+
+  return (
+    <section aria-labelledby="rs-methods">
+      <h3 id="rs-methods">{t('resonance.methods.title')}</h3>
+      <p className="muted">{t('resonance.methods.help')}</p>
+      {rows !== null && rows.length === 0 && <p className="muted">{t('resonance.methods.empty')}</p>}
+      <ul className="pt-lessons">
+        {(rows ?? []).map((m) => (
+          <li key={m.id} className="rs-row">
+            <span>
+              {m.to_label} · #{m.revision}
+            </span>
+            <span className="rs-badge">
+              {t(`resonance.goals.trialStatus.${m.status}`, {
+                defaultValue: m.status,
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -479,8 +1016,16 @@ export function PresentationSection({ slug, refreshKey }: { slug: string; refres
         {(rows ?? []).map((l) => (
           <li key={l.id}>
             <div className="rs-row">
-              <b>{t(`resonance.lessons.rule.${l.rule}`, { defaultValue: l.rule })}</b>
-              <span className="rs-badge">{t(`resonance.lessons.status.${l.status}`, { defaultValue: l.status })}</span>
+              <b>
+                {t(`resonance.lessons.rule.${l.rule}`, {
+                  defaultValue: l.rule,
+                })}
+              </b>
+              <span className="rs-badge">
+                {t(`resonance.lessons.status.${l.status}`, {
+                  defaultValue: l.status,
+                })}
+              </span>
             </div>
             {l.text && <p>{l.text}</p>}
             {l.status === 'proposed' && l.evidence.old && (

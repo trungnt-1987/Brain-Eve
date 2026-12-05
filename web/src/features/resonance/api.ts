@@ -38,11 +38,103 @@ export interface GoalEvent {
   created_at: string;
 }
 
+/** Who checks a criterion: code on the product, the owner, or the model (Eve's plain sentence). */
+export type Evaluator = 'artifact_contract' | 'human_confirmation' | 'model';
+
+export interface CheckParams {
+  path?: string;
+  min_chars?: number;
+  must_contain?: string[];
+}
+
+export interface Criterion {
+  id: string;
+  description: string;
+  evaluator: Evaluator;
+  params: CheckParams;
+}
+
+export interface CriterionInput {
+  description: string;
+  evaluator: Evaluator;
+  params?: CheckParams;
+}
+
+/** A condition that must stay true while the goal runs; code observes it. */
+export interface Guard {
+  id: string;
+  description: string;
+  evaluator: string;
+  params: CheckParams;
+}
+
+export type HorizonKind = 'deadline' | 'review' | 'event' | 'maintain';
+
+export interface Horizon {
+  kind: HorizonKind;
+  at?: string;
+  event?: string;
+  reason?: string;
+  /** The owner said it (a real deadline); otherwise an internal review moment. */
+  from_user?: boolean;
+  quote?: string;
+}
+
+export interface GoalFrame {
+  understanding?: string;
+  relevant_quote?: string;
+  horizon?: Horizon;
+  stage?: 'discovery' | 'delivery';
+  mode?: 'achieve' | 'maintain';
+  assumptions?: string[];
+  constraints?: string[];
+  targets?: { text: string; quote?: string }[];
+  open_questions?: string[];
+}
+
+export interface FrameInput {
+  understanding?: string;
+  horizon?: { kind: HorizonKind; at?: string; event?: string; reason?: string };
+  stage?: 'discovery' | 'delivery';
+  mode?: 'achieve' | 'maintain';
+  assumptions?: string[];
+  constraints?: string[];
+  open_questions?: string[];
+  guards?: { description: string; params: CheckParams }[];
+}
+
+export interface Submission {
+  id: string;
+  revision: number;
+  sha256: string;
+  size: number;
+  source: string;
+  status: string;
+  created_at: string;
+}
+
+export interface SubmissionText extends Submission {
+  goal_id: number;
+  text: string;
+}
+
+export interface MethodTrial {
+  id: number;
+  revision: number;
+  from_method: string;
+  to_method: string;
+  to_label: string;
+  status: string;
+  reason: string;
+  results: Record<string, unknown>[];
+  calls: number;
+}
+
 export interface Goal {
   id: number;
   agent: string;
   title: string;
-  criteria: string[];
+  criteria: Criterion[];
   target_path: string;
   revision: number;
   status: GoalStatus;
@@ -59,16 +151,39 @@ export interface Goal {
   untrusted: boolean;
   created_at: string;
   events: GoalEvent[];
+  frame: GoalFrame;
+  guards: Guard[];
+  guard_state: Record<string, unknown>;
+  /** Why it waits or is blocked: scope, confirm, guard, stuck, budget, review_rounds, … */
+  block_reason: string;
+  /** Maintain goals: healthy or drifted. */
+  health: string;
+  accepted_sha: string;
+  reviewer: string;
+  /** "active" while a reviewer assistant checks the product, "detached" after "Bỏ yêu cầu review". */
+  team: string;
+  maker_used: number;
+  reviewer_used: number;
+  review_rounds: number;
+  review_verdict: string;
+  review_fixes: string;
+  method: string;
+  method_label: string;
+  held_calls: number;
+  confirmations: Record<string, { verdict: string; comment: string }>;
+  submissions: Submission[];
+  trial: MethodTrial | null;
 }
 
 export interface GoalInput {
   agent: string;
   title: string;
-  criteria: string[];
+  criteria: (string | CriterionInput)[];
   target_path: string;
   deadline: string | null;
   budget: number;
   allow_write: boolean;
+  frame?: FrameInput;
 }
 
 export type GoalAction =
@@ -80,14 +195,23 @@ export type GoalAction =
   | 'cancel'
   | 'feedback'
   | 'revise'
-  | 'add_budget';
+  | 'add_budget'
+  | 'confirm'
+  | 'drop_guard'
+  | 'drop_deadline'
+  | 'detach_review'
+  | 'revert_method';
 
 export interface GoalCommand {
   action: GoalAction;
   note?: string;
   title?: string;
-  criteria?: string[];
+  criteria?: (string | CriterionInput)[];
   target_path?: string;
+  criterion?: string;
+  verdict?: 'met' | 'not_met';
+  guard_id?: string;
+  frame?: FrameInput;
 }
 
 export interface PresentationLesson {
@@ -129,18 +253,25 @@ export const getAuto = (slug: string) => request<AutoState>('GET', `/api/auto/${
 export const setAuto = (slug: string, on: boolean, confirm: boolean) =>
   request<AutoState>('POST', `/api/auto/${slugOf(slug)}`, { on, confirm });
 
-export const cancelCheckback = (slug: string, id: number) =>
-  request<Checkback>('DELETE', `/api/auto/${slugOf(slug)}/checkbacks/${id}`);
+export const cancelCheckback = (slug: string, id: number) => request<Checkback>('DELETE', `/api/auto/${slugOf(slug)}/checkbacks/${id}`);
 
 export const listGoals = (agent: string) => request<Goal[]>('GET', `/api/goals?agent=${slugOf(agent)}`);
 
 export const createGoal = (body: GoalInput) => request<Goal>('POST', '/api/goals', body);
 
-export const goalCommand = (id: number, body: GoalCommand) =>
-  request<Goal>('POST', `/api/goals/${id}/commands`, body);
+export const goalCommand = (id: number, body: GoalCommand) => request<Goal>('POST', `/api/goals/${id}/commands`, body);
 
-export const listPresentationLessons = (agent: string) =>
-  request<PresentationLesson[]>('GET', `/api/goals/lessons?agent=${slugOf(agent)}`);
+export const getDraft = (goalId: number, submissionId: string) =>
+  request<SubmissionText>('GET', `/api/goals/${goalId}/drafts/${encodeURIComponent(submissionId)}`);
+
+export const getReviewer = (slug: string) => request<{ agent: string; reviewer: string }>('GET', `/api/goals/reviewer/${slugOf(slug)}`);
+
+export const setReviewer = (slug: string, reviewer: string) =>
+  request<{ agent: string; reviewer: string }>('PUT', `/api/goals/reviewer/${slugOf(slug)}`, { reviewer });
+
+export const listMethodLessons = (agent: string) => request<MethodTrial[]>('GET', `/api/goals/methods?agent=${slugOf(agent)}`);
+
+export const listPresentationLessons = (agent: string) => request<PresentationLesson[]>('GET', `/api/goals/lessons?agent=${slugOf(agent)}`);
 
 export const decidePresentationLesson = (id: number, action: 'apply' | 'dismiss' | 'revoke') =>
   request<null>('POST', `/api/goals/lessons/${id}`, { action });
@@ -155,8 +286,8 @@ export const react = (messageId: number, emoji: string | null, speak: 'speak' | 
   });
 
 export const sendFeedback = (messageId: number, verdict: Verdict | null, reason: Reason | null = null) =>
-  request<{ message_id: number; verdict: Verdict | null; reason: Reason | null }>(
-    'POST',
-    `/api/goals/feedback/${messageId}`,
-    { verdict, reason },
-  );
+  request<{
+    message_id: number;
+    verdict: Verdict | null;
+    reason: Reason | null;
+  }>('POST', `/api/goals/feedback/${messageId}`, { verdict, reason });
