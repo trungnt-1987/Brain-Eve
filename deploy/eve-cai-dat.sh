@@ -3,14 +3,13 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 #
 # eve-cai-dat.sh: cài Eve (Docker) và trình cập nhật trên một máy Ubuntu 24.04 hoặc 26.04 bằng một
-# lệnh (v0.0.3 Đợt 1, A11). Thường dùng qua tệp cài đặt eve-vX.Y.Z.run (tệp này nối với gói mã của
-# bản đã ký, tạo bằng deploy/tao-goi-cai-dat.sh): chép tệp .run lên máy rồi chạy
+# lệnh (v0.0.3 Đợt 1, A11). Chép tệp này lên máy rồi chạy
 #
-#     sudo bash eve-vX.Y.Z.run
+#     sudo bash eve-cai-dat.sh
 #
-# Máy không cần GitHub (D1). Chạy cùng tệp .run của bản mới trên máy đã cài: chỉ nạp gói bản mới,
-# người dùng bấm "Cập nhật ngay" trong Eve. Không có gói thì bộ cài lấy mã từ GitHub bằng deploy
-# key chỉ đọc của riêng máy này (--repo).
+# Mã lấy từ kho GitHub Private bằng một deploy key chỉ đọc của riêng máy này (D1, chốt 05/12/2026):
+# bộ cài tạo khoá ngay trên máy, in khoá công khai để người cài thêm vào kho (Settings > Deploy keys),
+# rồi làm tiếp. Trình cập nhật dùng cùng khoá để lấy bản mới; người dùng bấm "Cập nhật ngay".
 # Bộ cài kiểm tra máy (K5), cài các gói còn thiếu từ kho apt chính thức (K7), lấy bản phát hành đã
 # ký mới nhất (ghim khoá ký sau khi người cài so dấu vân tay, K4), tạo .env, thư mục dữ liệu, build, khoá chủ, CSDL, tự chạy khi khởi động, cài trình cập nhật
 # và in một mã thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2).
@@ -23,12 +22,6 @@ umask 022
 # ------------------------------------------------------------------------------- mặc định
 REPO_URL="git@github.com:trungnt-1987/Brain-Eve.git"
 DIR="/opt/brain-eve"
-# Gói mã (git bundle) của máy này: trình cập nhật lấy bản mới từ đây (git fetch origin).
-GOI_DIR=/var/lib/eve-goi
-GOI="$GOI_DIR/eve.bundle"
-GOI_MARK="__GOI_EVE_BEN_DUOI__"
-GOI_FILE=""
-REINSTALL=0
 BRANCH="eve"
 # Cổng web mặc định trên máy chủ. Bận thì bộ cài tự tìm cổng trống gần nhất và hỏi lại (K5, chốt 05/12/2026).
 DEFAULT_PORT=8080
@@ -56,9 +49,8 @@ Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
 
   --thu-muc DIR        Nơi đặt mã Eve (mặc định /opt/brain-eve)
   --tai-khoan TÊN      Tài khoản thường sở hữu mã Eve (mặc định: người gọi sudo; không có thì tạo "evehost")
-  --goi TỆP            Gói mã eve.bundle (tệp .run đã có sẵn gói, không cần tuỳ chọn này)
-  --repo URL           Không có gói: lấy mã từ kho này (mặc định git@github.com:trungnt-1987/Brain-Eve.git)
-  --cai-lai            Máy đã cài: chạy lại mọi bước (sửa cài đặt), thay vì chỉ nạp gói bản mới
+  --repo URL           Kho mã (mặc định git@github.com:trungnt-1987/Brain-Eve.git). Kho không phải
+                       GitHub qua SSH thì không dùng deploy key
   --cong SỐ            Cổng web trên máy này (mặc định 8080)
   --mang lan|may-nay   Mở Eve cho mạng LAN, hay chỉ máy này (127.0.0.1, dùng kèm Cloudflare Tunnel)
   --khoa-ky TỆP        Khoá công khai ký bản phát hành (.pub), thay vì lấy từ chữ ký của tag
@@ -74,8 +66,6 @@ while [ $# -gt 0 ]; do
     --thu-muc) DIR="${2:?}"; shift 2 ;;
     --tai-khoan) OWNER="${2:?}"; shift 2 ;;
     --repo) REPO_URL="${2:?}"; shift 2 ;;
-    --goi) GOI_FILE="${2:?}"; shift 2 ;;
-    --cai-lai) REINSTALL=1; shift ;;
     --cong) PORT="${2:?}"; shift 2 ;;
     --mang) NET="${2:?}"; shift 2 ;;
     --khoa-ky) SIGNER_FILE="${2:?}"; shift 2 ;;
@@ -153,7 +143,7 @@ uninstall() {
   rm -rf /usr/local/lib/eve-updater
   ok "Đã gỡ trình cập nhật"
   say ""
-  say "Muốn xoá hẳn: sudo rm -rf $DIR $GOI_DIR /var/lib/eve-updater /var/backups/eve-updater /etc/eve-updater"
+  say "Muốn xoá hẳn: sudo rm -rf $DIR /var/lib/eve-updater /var/backups/eve-updater /etc/eve-updater"
   say "(mất toàn bộ dữ liệu Eve trên máy)."
   if compgen -G "/home/*/.ssh/eve-deploy-key" >/dev/null || [ -f /var/lib/evehost/.ssh/eve-deploy-key ]; then
     say "Máy này có deploy key GitHub: xoá khoá đó trên GitHub (Settings > Deploy keys)."
@@ -259,30 +249,11 @@ members="$(getent group 10001 | cut -d: -f4 || true)"
 [ -z "$members" ] || warn "Nhóm 10001 có thành viên ($members): họ cũng bấm được \"Kiểm tra lại\" thay Eve."
 
 # ------------------------------------------------------------------------------- 4. deploy key (D1)
-step "4/9 Nguồn mã"
-# Gói gắn sau dấu $GOI_MARK trong tệp .run, hoặc --goi.
-SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
-GOI_NEW=""
-mark_line="$(grep -an "^$GOI_MARK\$" "$SELF" 2>/dev/null | head -1 | cut -d: -f1 || true)"
-if [ -n "$mark_line" ]; then
-  GOI_NEW="$(mktemp)"; tail -n +"$((mark_line + 1))" "$SELF" >"$GOI_NEW"
-elif [ -n "$GOI_FILE" ]; then
-  GOI_NEW="$(mktemp)"; cp "$GOI_FILE" "$GOI_NEW"
-fi
-if [ -n "$GOI_NEW" ]; then
-  chmod 644 "$GOI_NEW"
-  head -c 64 "$GOI_NEW" | grep -aq '^# v[23] git bundle' || die "Gói mã hỏng hoặc không phải git bundle."
-  git bundle list-heads "$GOI_NEW" | grep -q " refs/heads/$BRANCH\$" || die "Gói mã không có nhánh $BRANCH."
-  SRC_MODE=goi
-  ok "Gói mã kèm theo ($(du -h "$GOI_NEW" | cut -f1)), không cần GitHub"
-else
-  case "$REPO_URL" in
-    git@github.com:*|ssh://git@github.com/*) SRC_MODE=github ;;
-    *) SRC_MODE=url ;;
-  esac
-fi
-USE_KEY=0
-[ "$SRC_MODE" != github ] || USE_KEY=1
+step "4/9 Quyền đọc kho mã (deploy key)"
+case "$REPO_URL" in
+  git@github.com:*|ssh://git@github.com/*) USE_KEY=1 ;;
+  *) USE_KEY=0 ;;
+esac
 SSH_DIR="$OWNER_HOME/.ssh"
 KEY="$SSH_DIR/eve-deploy-key"
 KNOWN="$SSH_DIR/eve-known-hosts"
@@ -320,23 +291,8 @@ if [ "$USE_KEY" = 1 ]; then
     ask "Thêm xong thì bấm Enter" ""
   done
   ok "Đọc được kho mã bằng deploy key"
-fi
-
-# Máy đã cài và có gói bản mới: chỉ nạp gói, trình cập nhật thấy bản mới, người dùng bấm
-# "Cập nhật ngay" (máy chủ sao lưu, kiểm tra sức khoẻ và tự quay lại như mọi lần).
-if [ "$SRC_MODE" = goi ] && [ -f "$DIR/deploy/volumes/keys/master.key" ] && [ "$REINSTALL" = 0 ]; then
-  step "Nạp gói bản mới cho Eve đã cài"
-  [ "$(as_owner git -C "$DIR" remote get-url origin)" = "$GOI" ] || die "Eve ở $DIR không lấy mã từ gói ($GOI). Dùng --cai-lai nếu muốn chuyển sang gói."
-  install -d -o root -g root -m 755 "$GOI_DIR"
-  install -o root -g root -m 644 "$GOI_NEW" "$GOI.moi"
-  as_owner git -C "$DIR" bundle verify "$GOI.moi" >>"$LOG" 2>&1 || { rm -f "$GOI.moi"; die "Gói mới không khớp lịch sử mã trên máy (xem nhật ký)."; }
-  mv -f "$GOI.moi" "$GOI"; rm -f "$GOI_NEW"
-  run systemctl start eve-updater-check.service || warn "Chưa kiểm tra được bản mới (xem: journalctl -u eve-updater-check)."
-  newest="$(git bundle list-heads "$GOI" | sed -n 's|.* refs/tags/\(eve-v[0-9.]*\)$|\1|p' | sort -V | tail -1)"
-  ok "Đã nạp gói (bản mới nhất trong gói: ${newest:-?})"
-  say ""
-  say "Mở Eve, vào Cài đặt > Cập nhật và bấm \"Cập nhật ngay\". Muốn chạy lại toàn bộ cài đặt: thêm --cai-lai."
-  exit 0
+else
+  ok "Kho mã $REPO_URL (không dùng deploy key)"
 fi
 
 # ------------------------------------------------------------------------------- 5. mã nguồn và khoá ký (K4)
@@ -345,29 +301,18 @@ if [ ! -d "$DIR/.git" ]; then
   install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$DIR"
   # Không để ACL mặc định của thư mục cha làm tệp thành 0600/0700 (lỗi B4 trên VPS 04/12/2026).
   setfacl -b -k "$DIR" 2>/dev/null || true
-  CLONE_FROM="$REPO_URL"
-  if [ "$SRC_MODE" = goi ]; then
-    install -d -o root -g root -m 755 "$GOI_DIR"
-    install -o root -g root -m 644 "$GOI_NEW" "$GOI"
-    CLONE_FROM="$GOI"
-  fi
   # shellcheck disable=SC2016 # $1..$3 expand in the inner sh, on purpose
   if [ "$USE_KEY" = 1 ]; then
     run runuser -u "$OWNER" -- env HOME="$OWNER_HOME" GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$SSH_CMD" \
-      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$CLONE_FROM" "$DIR"
+      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$REPO_URL" "$DIR"
     as_owner git -C "$DIR" config core.sshCommand "$SSH_CMD"
   else
     # shellcheck disable=SC2016
     run runuser -u "$OWNER" -- env HOME="$OWNER_HOME" GIT_TERMINAL_PROMPT=0 \
-      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$CLONE_FROM" "$DIR"
+      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$REPO_URL" "$DIR"
   fi
   ok "Đã lấy mã về $DIR"
 else
-  if [ "$SRC_MODE" = goi ]; then
-    install -d -o root -g root -m 755 "$GOI_DIR"
-    install -o root -g root -m 644 "$GOI_NEW" "$GOI"
-    run as_owner git -C "$DIR" remote set-url origin "$GOI"
-  fi
   run as_owner git -C "$DIR" fetch --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" "refs/tags/eve-v*:refs/tags/eve-v*"
   ok "Đã có mã ở $DIR, đã lấy tag mới"
 fi

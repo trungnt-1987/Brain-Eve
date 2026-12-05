@@ -243,6 +243,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: ShellCheck
-        run: shellcheck -x deploy/eve-cai-dat.sh deploy/tao-goi-cai-dat.sh tests/installer/chay-thu.sh tests/installer/fakebin/*
+        run: shellcheck -x deploy/eve-cai-dat.sh tests/installer/chay-thu.sh tests/installer/fakebin/*
       - name: Dry run in Ubuntu 24.04
         run: docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/tests/installer/chay-thu.sh
