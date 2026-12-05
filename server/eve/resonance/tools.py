@@ -4,10 +4,15 @@
 
 * ``eve_checkback`` (safe): "Sẽ tự kiểm lại": set, list or cancel a moment the assistant wakes to
   check something again (Auto). Only in an assistant's own chat.
-* ``eve_goal`` (safe): set a goal for the assistant (Cộng hưởng) or list its goals. A goal set
-  here never gets permission to write its note: the owner presses "Cho phép" on the goal (D1).
+* ``eve_goal`` (safe): set a goal for the assistant (Cộng hưởng), update its understanding or
+  list its goals. The frame must rest on the owner's own words in this chat (``relevant_quote``
+  is a piece of his last message); a deadline or a target without such a quote does not become
+  one. A goal set here never gets permission to write its note: the owner presses "Cho phép" on
+  the goal (D1).
+* ``eve_submit_deliverable`` (safe): hand a product version written in this chat to one of the
+  assistant's goals; Eve keeps it with its sha256, publishes it when allowed and checks it.
 
-Both act later, so a chat that read third-party content needs the owner's yes (taint guard).
+They act later, so a chat that read third-party content needs the owner's yes (taint guard).
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from eve.chat.models import Conversation
+from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database
 from eve.core.errors import EveError
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
@@ -42,6 +47,39 @@ class ResonanceTools:
         if agent is None:
             raise ToolError("only in an assistant's own chat (Cộng sự)")
         return agent
+
+    def _owner_words(self, ctx: ToolContext) -> str:
+        """The owner's last message in this chat: what a goal must rest on."""
+        with self._db.session() as session:
+            text = session.scalar(
+                select(ChatMessage.content)
+                .where(
+                    ChatMessage.conversation_id == ctx.conversation_id,
+                    ChatMessage.role == "user",
+                )
+                .order_by(ChatMessage.id.desc())
+                .limit(1)
+            )
+        return str(text or "")
+
+    @staticmethod
+    def _proposal(args: dict[str, Any]) -> dict[str, Any]:
+        keys = (
+            "relevant_quote",
+            "understanding",
+            "horizon",
+            "stage",
+            "mode",
+            "assumptions",
+            "constraints",
+            "targets",
+            "open_questions",
+            "guards",
+            "user_unsure",
+            "title",
+            "criteria",
+        )
+        return {k: args[k] for k in keys if args.get(k) is not None}
 
     def _when(self, value: Any) -> datetime:
         try:
@@ -94,8 +132,24 @@ class ResonanceTools:
                     f"#{g.id} [{g.status}] {g.title} ({g.calls_used}/{g.budget} lượt)"
                     for g in rows[:20]
                 )
+            proposal = self._proposal(args)
+            horizon = proposal.get("horizon")
+            if isinstance(horizon, dict) and horizon.get("at"):
+                horizon["at"] = self._when(horizon["at"]).isoformat()
+            if action == "update":
+                view, notes = self.goals.revise_from_chat(
+                    int(args.get("goal_id") or 0),
+                    agent,
+                    {**proposal, "_untrusted": ctx.untrusted},
+                    user_text=self._owner_words(ctx),
+                )
+                extra = (" Not applied: " + " ".join(notes)) if notes else ""
+                return Receipt(
+                    f"Goal #{view.id} updated to understanding #{view.revision}.{extra}",
+                    label=f"Đã cập nhật mục tiêu «{view.title}»",
+                )
             raw = args.get("criteria") or []
-            criteria = [str(x) for x in raw] if isinstance(raw, list) else [str(raw)]
+            criteria = list(raw) if isinstance(raw, list) else [str(raw)]
             deadline = self._when(args["deadline"]) if args.get("deadline") else None
             view = self.goals.create(
                 agent,
@@ -106,9 +160,11 @@ class ResonanceTools:
                 allow_write=False,
                 untrusted=ctx.untrusted,
                 actor=f"agent:{agent}",
+                proposal=proposal,
+                user_text=self._owner_words(ctx),
             )
-        except EveError as exc:
-            raise ToolError(exc.message) from exc
+        except (EveError, ValueError) as exc:
+            raise ToolError(getattr(exc, "message", str(exc))) from exc
         extra = (
             f" Writing {view.target_path} waits for the owner's 'Cho phép' on the goal."
             if view.target_path
@@ -119,6 +175,26 @@ class ResonanceTools:
             label=f"Đã lập mục tiêu «{view.title}»",
         )
 
+    def submit(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+        agent = self._agent(ctx)
+        try:
+            receipt = self.goals.submit(
+                int(args.get("goal_id") or 0),
+                agent,
+                str(args.get("content") or ""),
+                key=str(args.get("submission_key") or ""),
+                untrusted=ctx.untrusted,
+            )
+        except (EveError, ValueError) as exc:
+            raise ToolError(getattr(exc, "message", str(exc))) from exc
+        replay = " (same submission as before)" if receipt["replay"] else ""
+        return Receipt(
+            f"Submitted {receipt['submission_id']} to goal #{receipt['goal_id']}: "
+            f"{receipt['size']} bytes, sha256 {receipt['sha256'][:12]}, status "
+            f"{receipt['status']}{replay}. Eve checks it in the background.",
+            label="Đã nộp sản phẩm cho mục tiêu",
+        )
+
     def tools(self) -> list[Tool]:
         async def checkback(args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
             return await asyncio.to_thread(self.checkback, args, ctx)
@@ -126,7 +202,34 @@ class ResonanceTools:
         async def goal(args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
             return await asyncio.to_thread(self.goal, args, ctx)
 
+        async def submit(args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+            return await asyncio.to_thread(self.submit, args, ctx)
+
         text = {"type": "string"}
+        texts = {"type": "array", "items": text}
+        criterion = {
+            "anyOf": [
+                text,
+                {
+                    "type": "object",
+                    "properties": {
+                        "description": text,
+                        "evaluator": {
+                            "type": "string",
+                            "enum": ["artifact_contract", "human_confirmation", "model"],
+                        },
+                        "params": {
+                            "type": "object",
+                            "properties": {
+                                "path": text,
+                                "min_chars": {"type": "integer"},
+                                "must_contain": texts,
+                            },
+                        },
+                    },
+                },
+            ]
+        }
         return [
             Tool(
                 name="eve_checkback",
@@ -152,25 +255,102 @@ class ResonanceTools:
             Tool(
                 name="eve_goal",
                 description=(
-                    "In your own chat as an assistant: set a goal the owner gives you (title, "
-                    "criteria = list of checkable conditions, optional target_path = note the "
-                    "product goes to, optional deadline ISO), worked on in the background until "
-                    "it meets the criteria; or list your goals. Writing the note waits for the "
-                    "owner's permission on the goal card."
+                    "In your own chat as an assistant: set a goal the owner gives you, worked on "
+                    "in the background until it meets its criteria; update its understanding "
+                    "(action update, goal_id) when the owner says more; or list your goals. "
+                    "relevant_quote must copy a piece of the owner's last message (a goal never "
+                    "rests on your own idea). criteria: checkable conditions, each a sentence "
+                    "(checked by a model) or {description, evaluator: artifact_contract with "
+                    "params min_chars / must_contain / path, or human_confirmation}. horizon: "
+                    "{kind: deadline|review|event|maintain, at ISO, quote = the owner's words "
+                    "for a deadline}. Optional: understanding, stage discovery|delivery, mode "
+                    "achieve|maintain, assumptions, constraints, targets [{text, quote}], "
+                    "open_questions (max 3), guards [{description, params {path, min_chars, "
+                    "must_contain}}], target_path = note the product goes to. Writing the note "
+                    "waits for the owner's permission on the goal card."
                 ),
                 parameters={
                     "type": "object",
                     "properties": {
-                        "action": {"type": "string", "enum": ["set", "list"]},
+                        "action": {"type": "string", "enum": ["set", "update", "list"]},
+                        "goal_id": {"type": "integer"},
                         "title": text,
-                        "criteria": {"type": "array", "items": text},
+                        "relevant_quote": text,
+                        "understanding": text,
+                        "criteria": {"type": "array", "items": criterion},
                         "target_path": text,
                         "deadline": text,
+                        "horizon": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": ["deadline", "review", "event", "maintain"],
+                                },
+                                "at": text,
+                                "quote": text,
+                                "event": text,
+                                "reason": text,
+                            },
+                        },
+                        "stage": {"type": "string", "enum": ["discovery", "delivery"]},
+                        "mode": {"type": "string", "enum": ["achieve", "maintain"]},
+                        "assumptions": texts,
+                        "constraints": texts,
+                        "targets": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {"text": text, "quote": text},
+                            },
+                        },
+                        "open_questions": texts,
+                        "guards": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "description": text,
+                                    "params": {
+                                        "type": "object",
+                                        "properties": {
+                                            "path": text,
+                                            "min_chars": {"type": "integer"},
+                                            "must_contain": texts,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                        "user_unsure": {"type": "boolean"},
                     },
                 },
                 level=Level.SAFE,
                 source="builtin",
                 handler=goal,
+                guard_tainted=True,
+            ),
+            Tool(
+                name="eve_submit_deliverable",
+                description=(
+                    "In your own chat as an assistant: hand the full product you wrote here to "
+                    "one of your goals (goal_id, content = the whole product in Markdown, "
+                    "optional submission_key to make a retry safe). Eve keeps it with its "
+                    "sha256, writes the goal's note only if the owner allowed it, and checks it "
+                    "against the criteria in the background."
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "goal_id": {"type": "integer"},
+                        "content": text,
+                        "submission_key": text,
+                    },
+                    "required": ["goal_id", "content"],
+                },
+                level=Level.SAFE,
+                source="builtin",
+                handler=submit,
                 guard_tainted=True,
             ),
         ]

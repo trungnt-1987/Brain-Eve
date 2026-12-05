@@ -223,6 +223,20 @@ def test_auto_wake_runs_full_tools_even_when_tainted(brain: AppState) -> None:
 # -- goals -----------------------------------------------------------------------------------
 
 
+def chk(*met: bool, reason: str = "lý do") -> str:
+    """The model check's answer for criteria c1, c2, ..."""
+    import json
+
+    rows = [{"id": f"c{i + 1}", "met": m, "reason": reason} for i, m in enumerate(met)]
+    return json.dumps({"criteria": rows}, ensure_ascii=False)
+
+
+def say(brain: AppState, conversation_id: str, text: str) -> None:
+    """The owner's message in a chat (what a goal from the chat must quote)."""
+    with brain.db.session() as session:
+        session.add(ChatMessage(conversation_id=conversation_id, role="user", content=text))
+
+
 def _goal(brain: AppState, slug: str, **kw: Any) -> int:
     view = brain.goals.create(
         slug,
@@ -235,7 +249,7 @@ def _goal(brain: AppState, slug: str, **kw: Any) -> int:
 
 
 def test_goal_writes_its_note_and_succeeds(brain: AppState) -> None:
-    provider = Script(["Bản 1: giá 100k.", '{"met": true, "score": 1, "reason": "đủ ý"}'])
+    provider = Script(["Bản 1: giá 100k.", chk(True, True)])
     brain.chat.registry.override("fake", lambda: provider)
     slug = make_agent(brain, "Viết", provider="fake")
     gid = _goal(brain, slug, target_path="san-pham/gioi-thieu.md", allow_write=True)
@@ -245,7 +259,7 @@ def test_goal_writes_its_note_and_succeeds(brain: AppState) -> None:
     assert brain.brain.read("san-pham/gioi-thieu.md").body.strip() == "Bản 1: giá 100k."
     goal = brain.goals.get(gid)
     assert goal.calls_used == 1
-    assert [e.kind for e in goal.events][:2] == ["published", "met"]
+    assert [e.kind for e in goal.events][:3] == ["met", "checked", "published"]
     msgs = _messages(brain, slug)
     assert msgs[-1].meta["goal"]["report"] == "succeeded"  # type: ignore[index]
     assert "SAI" not in (provider.requests[1].system or "")
@@ -253,15 +267,21 @@ def test_goal_writes_its_note_and_succeeds(brain: AppState) -> None:
 
 
 def test_goal_from_chat_waits_for_permission(brain: AppState) -> None:
-    provider = Script(["Nháp A", '{"met": true, "score": 1, "reason": "ok"}'])
+    provider = Script(["Nháp A", chk(True)])
     brain.chat.registry.override("fake", lambda: provider)
     slug = make_agent(brain, "Soạn", provider="fake")
     conv = brain.chat.create(1, persona=f"agent:{slug}")
+    say(brain, conv.id, "Viết giúp tôi thư cảm ơn khách, ngắn thôi")
     tool = brain.tooling.hub.find("eve_goal")
     assert tool is not None
     out = asyncio.run(
         tool.handler(
-            {"title": "Thư", "criteria": ["ngắn"], "target_path": "thu/khach.md"},
+            {
+                "title": "Thư",
+                "criteria": ["ngắn"],
+                "target_path": "thu/khach.md",
+                "relevant_quote": "thư cảm ơn khách",
+            },
             ToolContext(actor="t", conversation_id=conv.id),
         )
     )
@@ -281,9 +301,9 @@ def test_goal_stops_when_stuck_and_never_overwrites_an_edit(brain: AppState) -> 
     provider = Script(
         [
             "v1",
-            '{"met": false, "score": 0.5, "reason": "thiếu giá"}',
+            chk(True, False, reason="thiếu giá"),
             "v2",
-            '{"met": false, "score": 0.5, "reason": "vẫn thiếu"}',
+            chk(True, False, reason="vẫn thiếu"),
             "v3",
             "không phải JSON",
         ]
@@ -337,7 +357,7 @@ def test_goal_errors_block_after_three(brain: AppState) -> None:
 def test_feedback_proposes_a_lesson_and_compacts_reports(brain: AppState) -> None:
     answers = []
     for n in range(3):
-        answers += [f"bản {n}", '{"met": false, "score": %s, "reason": "chưa"}' % (0.2 * (n + 1))]
+        answers += [f"bản {n}", chk(n >= 1, False, reason="chưa")]
     brain.chat.registry.override("fake", lambda: Script(answers))
     slug = make_agent(brain, "Dài", provider="fake")
     gid = _goal(brain, slug, budget=10)
@@ -364,7 +384,7 @@ def test_feedback_proposes_a_lesson_and_compacts_reports(brain: AppState) -> Non
 
 
 def test_goal_budget_keeps_the_last_turn_for_the_owner(brain: AppState) -> None:
-    answers = ["a", '{"met": false, "score": 0.3, "reason": "x"}']
+    answers = ["a", chk(False, False)]
     brain.chat.registry.override("fake", lambda: Script(answers))
     slug = make_agent(brain, "Hạn mức", provider="fake")
     gid = _goal(brain, slug, budget=2)
@@ -515,7 +535,7 @@ def test_auto_keeps_running_when_the_assistant_changes(brain: AppState) -> None:
 
 
 def test_goal_never_overwrites_a_note_it_did_not_write(brain: AppState) -> None:
-    provider = Script(["Bản của trợ lý", '{"met": true, "score": 1, "reason": "ok"}'])
+    provider = Script(["Bản của trợ lý", chk(True, True)])
     brain.chat.registry.override("fake", lambda: provider)
     slug = make_agent(brain, "Viết lại", provider="fake")
     brain.brain.write("notes/quan-trong.md", "Ghi chú của chủ\n", {}, actor="trung")

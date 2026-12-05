@@ -12,6 +12,10 @@
 * ``goals`` / ``goal_events``: a goal handed to an assistant, its criteria and its log.
 * ``message_feedback`` / ``presentation_lessons``: "Tin này thế nào?" under a goal report and
   the presentation changes proposed from it ("Bài học").
+* ``goal_revisions``, ``goal_submissions``, ``goal_confirmations``, ``goal_reviews``,
+  ``method_trials``, ``review_pairs``, ``pulse_opportunities``: the goal frame, product receipts,
+  the owner's confirmations, the reviewer assistant, the method lane and Auto's opportunities
+  (2C K7, migration 0020).
 """
 
 from __future__ import annotations
@@ -104,7 +108,8 @@ class Goal(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     agent: Mapped[str] = mapped_column(String(80), index=True)
     title: Mapped[str] = mapped_column(String(200))
-    criteria: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: [{id, description, evaluator, params}] (see :mod:`eve.resonance.frame`).
+    criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     #: The note the product goes to (inside the Brain), or "" for a goal answered in chat.
     target_path: Mapped[str] = mapped_column(String(300), default="")
     revision: Mapped[int] = mapped_column(Integer, default=1)
@@ -133,8 +138,164 @@ class Goal(Base):
     outside_told_hash: Mapped[str] = mapped_column(String(80), default="")
     conversation_id: Mapped[str | None] = mapped_column(String(32), default=None)
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # --- 2C K7: frame, guards, maker/reviewer pair, method lane (as in ma_nguon-mau A2-A5) ---
+    #: understanding, relevant_quote, horizon, stage, mode, assumptions, constraints, targets,
+    #: open_questions.
+    frame: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: The owner's words this revision rests on (his message or the form's title).
+    intent: Mapped[str] = mapped_column(Text, default="")
+    guards: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    guard_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: guard id -> last verdict told to the owner (a change rings once).
+    guard_state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: Why the goal waits or is blocked (guard, confirm, source_drift, review_rounds, ...).
+    block_reason: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    #: maintain mode: "" until first met, then healthy or drifted.
+    health: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    #: sha256 of the product Eve accepted last (published, or kept as a draft).
+    accepted_sha: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    reviewer: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    #: "" (no pair), active, detached.
+    team: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    maker_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    reviewer_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_rounds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_errors: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: sha of the product the last decisive review saw, and its verdict.
+    review_sha: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    review_verdict: Mapped[str] = mapped_column(String(14), default="", server_default="")
+    review_fixes: Mapped[str] = mapped_column(Text, default="")
+    #: The method in use and the revision it was tested on (method lane, A3).
+    method: Mapped[str] = mapped_column(String(24), default="work.v1", server_default="work.v1")
+    method_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    explore_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: A call kept to redo the product once a new method won.
+    held_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class GoalRevision(Base):
+    """The frame, criteria and owner's words of each revision (the method lane compares two)."""
+
+    __tablename__ = "goal_revisions"
+    __table_args__ = (UniqueConstraint("goal_id", "revision", name="uq_goal_revisions"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(Integer, index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    frame: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    intent: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class GoalSubmission(Base):
+    """A product version with its receipt (A4): from a background turn, a chat
+    (``eve_submit_deliverable``) or a republish of a deleted note."""
+
+    __tablename__ = "goal_submissions"
+    __table_args__ = (UniqueConstraint("goal_id", "idem_key", name="uq_goal_submissions_idem"),)
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    goal_id: Mapped[int] = mapped_column(Integer, index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(80))
+    size: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    #: background, chat, republish.
+    source: Mapped[str] = mapped_column(String(12))
+    #: candidate, awaiting_scope, published, conflict, superseded.
+    status: Mapped[str] = mapped_column(String(16))
+    idem_key: Mapped[str | None] = mapped_column(String(160), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class GoalConfirmation(Base):
+    """The owner's word on a ``human_confirmation`` criterion, bound to one product version."""
+
+    __tablename__ = "goal_confirmations"
+    __table_args__ = (
+        UniqueConstraint("goal_id", "revision", "criterion", name="uq_goal_confirmations"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(Integer, index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    criterion: Mapped[str] = mapped_column(String(8))
+    artifact_sha: Mapped[str] = mapped_column(String(80))
+    #: met or not_met.
+    verdict: Mapped[str] = mapped_column(String(8))
+    comment: Mapped[str] = mapped_column(String(600), default="")
+    actor: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class GoalReview(Base):
+    """One review turn of the reviewer assistant (A5)."""
+
+    __tablename__ = "goal_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(Integer, index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    reviewer: Mapped[str] = mapped_column(String(80))
+    artifact_sha: Mapped[str] = mapped_column(String(80))
+    #: pass, needs_changes, unknown, failed.
+    verdict: Mapped[str] = mapped_column(String(14))
+    reason_code: Mapped[str] = mapped_column(String(24), default="")
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class MethodTrial(Base):
+    """A trial of another way of working when a goal is stuck (A3 method lane)."""
+
+    __tablename__ = "method_trials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    goal_id: Mapped[int] = mapped_column(Integer, index=True)
+    agent: Mapped[str] = mapped_column(String(80), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    from_method: Mapped[str] = mapped_column(String(24))
+    to_method: Mapped[str] = mapped_column(String(24))
+    #: pending, running, won, lost, inconclusive, skipped, reverted.
+    status: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(40), default="")
+    results: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class ReviewPair(Base):
+    """The owner's choice: goals of ``maker`` are reviewed by ``reviewer`` (A5)."""
+
+    __tablename__ = "review_pairs"
+
+    maker: Mapped[str] = mapped_column(String(80), primary_key=True)
+    reviewer: Mapped[str] = mapped_column(String(80))
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class PulseOpportunity(Base):
+    """Something waiting that an Auto wake may raise (ma_nguon-mau pulse 5.5); keyed by
+    (source, version) so it is raised once until the source changes."""
+
+    __tablename__ = "pulse_opportunities"
+    __table_args__ = (
+        UniqueConstraint("agent", "source_ref", "version", name="uq_pulse_opportunities"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    agent: Mapped[str] = mapped_column(String(80), index=True)
+    source_ref: Mapped[str] = mapped_column(String(80))
+    version: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(24))
+    summary: Mapped[str] = mapped_column(String(300), default="")
+    first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
+    consumed_at: Mapped[datetime | None] = mapped_column(default=None)
 
 
 class GoalEvent(Base):

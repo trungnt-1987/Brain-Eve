@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.resonance.auto import REACTIONS, AutoView
-from eve.resonance.goals import GoalView, LessonView
+from eve.resonance.goals import GoalView, LessonView, TrialView
 
 router = APIRouter(tags=["resonance"])
 
@@ -74,11 +74,37 @@ class GoalEventOut(BaseModel):
     created_at: datetime
 
 
+class SubmissionOut(BaseModel):
+    id: str
+    revision: int
+    sha256: str
+    size: int
+    source: str
+    status: str
+    created_at: datetime
+
+
+class TrialOut(BaseModel):
+    id: int
+    revision: int
+    from_method: str
+    to_method: str
+    to_label: str
+    status: str
+    reason: str
+    results: list[dict[str, Any]]
+    calls: int
+
+    @classmethod
+    def of(cls, view: TrialView) -> TrialOut:
+        return cls(**view.__dict__)
+
+
 class GoalOut(BaseModel):
     id: int
     agent: str
     title: str
-    criteria: list[str]
+    criteria: list[dict[str, Any]]
     target_path: str
     revision: int
     status: str
@@ -95,23 +121,109 @@ class GoalOut(BaseModel):
     untrusted: bool
     created_at: datetime
     events: list[GoalEventOut]
+    frame: dict[str, Any]
+    guards: list[dict[str, Any]]
+    guard_state: dict[str, Any]
+    block_reason: str
+    health: str
+    accepted_sha: str
+    reviewer: str
+    team: str
+    maker_used: int
+    reviewer_used: int
+    review_rounds: int
+    review_verdict: str
+    review_fixes: str
+    method: str
+    method_label: str
+    held_calls: int
+    confirmations: dict[str, dict[str, str]]
+    submissions: list[SubmissionOut]
+    trial: TrialOut | None
 
     @classmethod
     def of(cls, view: GoalView) -> GoalOut:
         data = dict(view.__dict__)
         data["events"] = [GoalEventOut(**e.__dict__) for e in view.events]
+        data["submissions"] = [SubmissionOut(**s.__dict__) for s in view.submissions]
+        data["trial"] = TrialOut.of(view.trial) if view.trial is not None else None
         return cls(**data)
+
+
+class SubmissionTextOut(SubmissionOut):
+    goal_id: int
+    text: str
+
+
+class CriterionParams(BaseModel):
+    path: str | None = Field(default=None, max_length=260)
+    min_chars: int | None = Field(default=None, ge=0, le=200_000)
+    must_contain: list[str] | None = Field(default=None, max_length=10)
+
+
+class CriterionIn(BaseModel):
+    description: str = Field(min_length=1, max_length=300)
+    evaluator: Literal["artifact_contract", "human_confirmation", "model"] = "model"
+    params: CriterionParams | None = None
+
+    def plain(self) -> dict[str, Any]:
+        params = self.params.model_dump(exclude_none=True) if self.params else {}
+        return {"description": self.description, "evaluator": self.evaluator, "params": params}
+
+
+class HorizonIn(BaseModel):
+    kind: Literal["deadline", "review", "event", "maintain"]
+    at: datetime | None = None
+    event: str = Field(default="", max_length=200)
+    reason: str = Field(default="", max_length=200)
+
+
+class GuardIn(BaseModel):
+    description: str = Field(min_length=1, max_length=300)
+    params: CriterionParams
+
+
+class FrameIn(BaseModel):
+    """The owner's frame fields on the form (all optional)."""
+
+    understanding: str | None = Field(default=None, max_length=500)
+    horizon: HorizonIn | None = None
+    stage: Literal["discovery", "delivery"] | None = None
+    mode: Literal["achieve", "maintain"] | None = None
+    assumptions: list[str] | None = Field(default=None, max_length=20)
+    constraints: list[str] | None = Field(default=None, max_length=20)
+    open_questions: list[str] | None = Field(default=None, max_length=3)
+    guards: list[GuardIn] | None = Field(default=None, max_length=5)
+
+    def plain(self) -> dict[str, Any]:
+        data = self.model_dump(exclude_none=True, exclude={"horizon", "guards"})
+        if self.horizon is not None:
+            h = self.horizon.model_dump(exclude_none=True)
+            if self.horizon.at is not None:
+                h["at"] = self.horizon.at.isoformat()
+            data["horizon"] = h
+        if self.guards is not None:
+            data["guards"] = [
+                {
+                    "description": g.description,
+                    "evaluator": "artifact_contract",
+                    "params": g.params.model_dump(exclude_none=True),
+                }
+                for g in self.guards
+            ]
+        return data
 
 
 class GoalIn(BaseModel):
     agent: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
     title: str = Field(min_length=1, max_length=200)
-    criteria: list[str] = Field(min_length=1, max_length=8)
+    criteria: list[str | CriterionIn] = Field(min_length=1, max_length=8)
     target_path: str = Field(default="", max_length=300)
     deadline: datetime | None = None
     budget: int = Field(default=6, ge=1, le=30)
     #: "Cho phép ghi" ticked on the owner's form.
     allow_write: bool = False
+    frame: FrameIn | None = None
 
 
 class GoalCommandIn(BaseModel):
@@ -125,11 +237,31 @@ class GoalCommandIn(BaseModel):
         "feedback",
         "revise",
         "add_budget",
+        "confirm",
+        "drop_guard",
+        "drop_deadline",
+        "detach_review",
+        "revert_method",
     ]
     note: str = Field(default="", max_length=2000)
     title: str | None = Field(default=None, max_length=200)
-    criteria: list[str] | None = Field(default=None, max_length=8)
+    criteria: list[str | CriterionIn] | None = Field(default=None, max_length=8)
     target_path: str | None = Field(default=None, max_length=300)
+    criterion: str = Field(default="", max_length=8)
+    verdict: Literal["met", "not_met", ""] = ""
+    guard_id: str = Field(default="", max_length=12)
+    frame: FrameIn | None = None
+
+
+class ReviewerIn(BaseModel):
+    #: The assistant that reviews this one's new goals; "" removes the pair.
+    reviewer: str = Field(default="", pattern=r"^([a-z0-9][a-z0-9-]{0,63})?$")
+
+
+def _criteria(items: list[str | CriterionIn] | None) -> list[Any] | None:
+    if items is None:
+        return None
+    return [x.plain() if isinstance(x, CriterionIn) else x for x in items]
 
 
 class LessonOut(BaseModel):
@@ -224,12 +356,13 @@ def create_goal(body: GoalIn, state: StateDep, info: SessionDep) -> GoalOut:
         state.goals.create(
             body.agent,
             title=body.title,
-            criteria=body.criteria,
+            criteria=_criteria(body.criteria) or [],
             target_path=body.target_path,
             deadline=body.deadline,
             budget=body.budget,
             allow_write=body.allow_write,
             actor=info.username,
+            proposal=body.frame.plain() if body.frame else None,
         )
     )
 
@@ -237,7 +370,8 @@ def create_goal(body: GoalIn, state: StateDep, info: SessionDep) -> GoalOut:
 @router.post("/api/goals/{goal_id}/commands")
 def goal_command(goal_id: int, body: GoalCommandIn, state: StateDep, info: SessionDep) -> GoalOut:
     """Cho phép, Không, Thu hồi quyền, Tạm dừng, Làm tiếp, Huỷ, Góp ý, Sửa cách hiểu,
-    Nới hạn mức."""
+    Nới hạn mức, Đạt / Cần chỉnh, Bỏ điều kiện bảo vệ, Bỏ hạn chót, Bỏ yêu cầu review,
+    Quay lại cách cũ."""
     return GoalOut.of(
         state.goals.command(
             goal_id,
@@ -245,10 +379,51 @@ def goal_command(goal_id: int, body: GoalCommandIn, state: StateDep, info: Sessi
             actor=info.username,
             note=body.note,
             title=body.title,
-            criteria=body.criteria,
+            criteria=_criteria(body.criteria),
             target_path=body.target_path,
+            criterion=body.criterion,
+            verdict=body.verdict,
+            guard_id=body.guard_id,
+            proposal=body.frame.plain() if body.frame else None,
         )
     )
+
+
+@router.get("/api/goals/{goal_id}/drafts/{submission_id}")
+def goal_draft(
+    goal_id: int,
+    submission_id: Annotated[str, Path(pattern=r"^sub_[0-9a-f]{16}$")],
+    state: StateDep,
+    info: SessionDep,
+) -> SubmissionTextOut:
+    """ "Xem trước": one product version of a goal, as it was handed in."""
+    return SubmissionTextOut(**state.goals.submission(goal_id, submission_id))
+
+
+@router.get("/api/goals/reviewer/{slug}")
+def goal_reviewer(slug: SlugPath, state: StateDep, info: SessionDep) -> dict[str, str]:
+    return {"agent": slug, "reviewer": state.goals.reviewer_of(slug)}
+
+
+@router.put("/api/goals/reviewer/{slug}")
+def set_goal_reviewer(
+    slug: SlugPath, body: ReviewerIn, state: StateDep, info: SessionDep
+) -> dict[str, str]:
+    """ "Người review": who reviews the NEW goals of this assistant (owner only)."""
+    return {
+        "agent": slug,
+        "reviewer": state.goals.set_reviewer(slug, body.reviewer, actor=info.username),
+    }
+
+
+@router.get("/api/goals/methods")
+def method_lessons(
+    state: StateDep,
+    info: SessionDep,
+    agent: Annotated[str, Query(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")],
+) -> list[TrialOut]:
+    """ "Bài học" cách làm of an assistant: method trials and what came of them."""
+    return [TrialOut.of(x) for x in state.goals.method_lessons(agent)]
 
 
 @router.get("/api/goals/lessons")

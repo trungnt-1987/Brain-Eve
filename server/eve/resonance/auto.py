@@ -4,8 +4,8 @@
 owner's reactions on answers (v0.0.3 Q4, as in ma_nguon-mau).
 
 * Turning Auto on hands the assistant FULL tools in its own chat; the page asks the owner
-  every time it is switched on. A call the taint guard holds (sending out after the wake read
-  third-party text) still waits for a person: nobody is there, so it is refused and noted.
+  every time it is switched on. As in ma_nguon-mau, every call of the wake is allowed, also
+  one the taint guard would hold in a chat (2C keep/remove table K1).
 * Each wake is a turn in the assistant's own chat with its role, memory and lessons. It ends
   with ``[SILENT]`` or a short message: ``[NHẮC]`` marks a reminder with a time ("Nhắc lịch"),
   anything else is a suggestion ("Gợi ý của trợ lý").
@@ -13,6 +13,9 @@ owner's reactions on answers (v0.0.3 Q4, as in ma_nguon-mau).
   checks again and decides whether to speak.
 * Its rhythm follows :mod:`eve.resonance.pulse`: ❤️ or 👍 make it look around more often (up to
   hourly), a message ignored for a day or a 😢 / 😡 make it slower. Wakes per day are capped.
+* Opportunities (ma_nguon-mau pulse 5.5): a goal of the assistant left waiting, paused or
+  blocked for a day is listed once in the next wake (keyed by goal and its last change), and
+  while one waits a quiet spell does not slow the rhythm.
 """
 
 from __future__ import annotations
@@ -41,8 +44,10 @@ from eve.resonance import pulse
 from eve.resonance.models import (
     AgentCheckback,
     AgentPulse,
+    Goal,
     MessageReaction,
     ProactiveMessage,
+    PulseOpportunity,
     PulseSignal,
 )
 from eve.security.audit import AuditLog
@@ -55,6 +60,9 @@ DAILY_CAP = 12
 CHECKBACKS_MAX = 20
 CHECKBACK_MAX_DAYS = 90
 IGNORED_AFTER = timedelta(hours=24)
+#: A goal of the assistant left waiting this long is an opportunity to raise (pulse 5.5).
+OPPORTUNITY_AFTER = timedelta(hours=24)
+OPPORTUNITIES_MAX = 5
 SILENT = "[SILENT]"
 REMIND = "[NHẮC]"
 REACTIONS = tuple(pulse.EMOJI)
@@ -234,6 +242,7 @@ class AutoService:
             session.execute(delete(AgentPulse).where(AgentPulse.agent == agent))
             session.execute(delete(PulseSignal).where(PulseSignal.agent == agent))
             session.execute(delete(AgentCheckback).where(AgentCheckback.agent == agent))
+            session.execute(delete(PulseOpportunity).where(PulseOpportunity.agent == agent))
 
     # ------------------------------------------------------------------ check-backs
     def add_checkback(
@@ -559,6 +568,10 @@ class AutoService:
             lines.append("Kiểm lại nguồn rồi mới quyết có nhắn không.")
         else:
             lines.append("Nhìn quanh trong vai của bạn xem có gì mới đáng báo.")
+        opportunities = await asyncio.to_thread(self.opportunities, agent.slug)
+        if opportunities:
+            lines.append("\nViệc của bạn đang chờ chủ từ lâu (nhắc khi đáng, một lần):")
+            lines += [f"- {o['summary']}" for o in opportunities]
         recent = await asyncio.to_thread(self._recent, conversation_id)
         if recent:
             lines.append(f"\n# Chat gần đây với chủ\n{recent}")
@@ -616,13 +629,15 @@ class AutoService:
                 await asyncio.to_thread(
                     self._inbox.add,
                     InboxKind.JOB,
-                    f"Cần thêm quyền: {agent.name} (Auto)",
-                    f"Lần tự thức cần {refused} nhưng lời gọi cần người duyệt vì đã đọc nội "
-                    "dung bên ngoài. Hãy làm phần đó trong chat với trợ lý.",
+                    f"Lời gọi bị từ chối: {agent.name} (Auto)",
+                    f"Lần tự thức không chạy được {refused}. Hãy làm phần đó trong chat với "
+                    "trợ lý.",
                     level=Level.WARNING,
                     source_ref=f"persona:agent:{agent.slug}",
                 )
-        await asyncio.to_thread(self._after_wake, slug, status, result_text, checkbacks)
+        await asyncio.to_thread(
+            self._after_wake, slug, status, result_text, checkbacks, opportunities
+        )
         self._audit.record(
             "agent.auto_wake",
             "success" if status != "error" else "failure",
@@ -653,8 +668,67 @@ class AutoService:
             untrusted=tainted,
         )
 
+    def opportunities(self, agent: str) -> list[dict[str, str]]:
+        """Goals of ``agent`` left waiting, paused or blocked for a day that no wake raised
+        yet in their current state, built by code (ma_nguon-mau ``_pulse_opportunities``)."""
+        now = self._clock()
+        out: list[dict[str, str]] = []
+        with self._db.session() as session:
+            goals = session.scalars(
+                select(Goal)
+                .where(
+                    Goal.agent == agent,
+                    Goal.status.in_(("waiting", "paused", "blocked")),
+                    Goal.updated_at < now - OPPORTUNITY_AFTER,
+                )
+                .order_by(Goal.updated_at)
+                .limit(OPPORTUNITIES_MAX * 2)
+            ).all()
+            live = {(f"goal:{g.id}", str(int(_aware(g.updated_at).timestamp()))) for g in goals}
+            for old in session.scalars(
+                select(PulseOpportunity).where(
+                    PulseOpportunity.agent == agent, PulseOpportunity.consumed_at.is_(None)
+                )
+            ):
+                if (old.source_ref, old.version) not in live:
+                    old.consumed_at = now  # the goal moved on: nothing to raise any more
+            for g in goals:
+                ref, version = f"goal:{g.id}", str(int(_aware(g.updated_at).timestamp()))
+                seen = session.scalar(
+                    select(PulseOpportunity).where(
+                        PulseOpportunity.agent == agent,
+                        PulseOpportunity.source_ref == ref,
+                        PulseOpportunity.version == version,
+                    )
+                )
+                if seen is not None and seen.consumed_at is not None:
+                    continue
+                summary = f"Mục tiêu «{g.title}» đang {g.status}"
+                if g.block_reason:
+                    summary += f" ({g.block_reason})"
+                if seen is None:
+                    session.add(
+                        PulseOpportunity(
+                            agent=agent,
+                            source_ref=ref,
+                            version=version,
+                            kind="goal_waiting",
+                            summary=summary[:300],
+                            first_seen_at=now,
+                        )
+                    )
+                out.append({"source_ref": ref, "version": version, "summary": summary[:300]})
+                if len(out) >= OPPORTUNITIES_MAX:
+                    break
+        return out
+
     def _after_wake(
-        self, slug: str, status: str, text: str, checkbacks: list[CheckbackView]
+        self,
+        slug: str,
+        status: str,
+        text: str,
+        checkbacks: list[CheckbackView],
+        opportunities: list[dict[str, str]] | None = None,
     ) -> None:
         now = self._clock()
         today = self._today()
@@ -669,10 +743,27 @@ class AutoService:
                 found = session.get(AgentCheckback, cb.id)
                 if found is not None and found.status == "waiting":
                     found.status, found.done_at = "done", now
+            if status != "error":
+                for o in opportunities or []:
+                    found_opp = session.scalar(
+                        select(PulseOpportunity).where(
+                            PulseOpportunity.agent == slug,
+                            PulseOpportunity.source_ref == o["source_ref"],
+                            PulseOpportunity.version == o["version"],
+                        )
+                    )
+                    if found_opp is not None and found_opp.consumed_at is None:
+                        found_opp.consumed_at = now
             waiting = bool(
                 session.scalar(
                     select(func.count(AgentCheckback.id)).where(
                         AgentCheckback.agent == slug, AgentCheckback.status == "waiting"
+                    )
+                )
+            ) or bool(
+                session.scalar(
+                    select(func.count(PulseOpportunity.id)).where(
+                        PulseOpportunity.agent == slug, PulseOpportunity.consumed_at.is_(None)
                     )
                 )
             )
