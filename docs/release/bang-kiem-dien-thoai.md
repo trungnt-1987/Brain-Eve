@@ -89,10 +89,10 @@ Những phần có trên mọi màn hình. Đây là phần chính của PR10b.
 
 | # | Cách thử | Kết quả đúng |
 |---|---|---|
-| B1 | **Thanh dưới 5 nút.** Chạm lần lượt Tổng quan, Trò chuyện, Nhiệm vụ, Thông báo. | Mỗi nút mở đúng màn hình, nút của màn đang mở được tô màu. Thanh dưới không che nội dung cuối trang. |
+| B1 | **Thanh dưới 5 nút.** Từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Chạm lần lượt Dự án, Nhiệm vụ, Làm việc, Tổng quan. | Mỗi nút mở đúng màn hình, nút của màn đang mở được tô màu. Thanh dưới không che nội dung cuối trang. |
 | B2 | **Thanh trên.** (1) Nhìn thanh trên ở vài màn hình. (2) Chạm tên Brain. | Tên Brain hiện đủ, không bị cắt. Chạm vào mở danh sách Brain. Chuông, sáng/tối, Ẩn nội dung, Khoá đều chạm trúng. Không có nút Cài đặt ở đây (Cài đặt nằm trong Thêm). |
 | B3 | **Menu “Thêm”.** (1) Chạm Thêm, cuộn menu xuống cuối, chạm một mục. (2) Mở lại, đóng bằng nút X; mở lại, đóng bằng cách chạm vùng tối bên phải. | Menu phủ gần hết màn hình và cuộn được. Chọn một mục thì menu đóng và mở đúng màn. Cả hai cách đóng đều được. |
-| B4 | **Chuông và số chưa đọc.** Chạm chuông ở thanh trên, xem rồi đóng hộp. | Hộp Thông báo mở và đóng được. Số trên nút Thông báo ở thanh dưới bằng số trên chuông. |
+| B4 | **Chuông và số chưa đọc.** Chạm chuông ở thanh trên, xem rồi đóng hộp. | Hộp Thông báo mở và đóng được. Số trên chuông bằng số tin chưa đọc trong hộp. |
 | B5 | **Vùng chạm.** Dùng ngón cái bấm nhanh các nút nhỏ: công tắc ở Cài đặt > Thông báo, “Xem tất cả” ở Tổng quan, các nút trên thanh trên. | Trúng ngay lần đầu, không bấm nhầm nút bên cạnh. |
 | B6 | **Bàn phím ảo.** Mở Trò chuyện, chạm ô nhập tin, gõ một câu có dấu. | Ô nhập nằm ngay trên bàn phím, không bị bàn phím hay thanh dưới che. Gõ tiếng Việt có dấu bình thường. |
 | B7 | **Xoay ngang.** Bật xoay màn hình của Android, xoay ngang ở Tổng quan và Nhiệm vụ, rồi xoay lại. | Bố cục không vỡ, không phải kéo ngang cả trang. |
@@ -139,7 +139,7 @@ Cài đặt của Android có tên mục khác nhau theo hãng máy; không tìm
 |---|---|---|
 | T1 | **Giảm chuyển động.** (1) Android: Cài đặt > Hỗ trợ tiếp cận > bật “Xoá hiệu ứng động” (Remove animations). (2) Mở Eve, mở và đóng menu Thêm. Thử xong thì tắt lại nếu anh không dùng. | Menu hiện và tắt ngay, không trượt. |
 | T2 | **Cỡ chữ của Chrome.** (1) Chrome > Cài đặt > Hỗ trợ tiếp cận > Tỷ lệ văn bản: 150%. (2) Xem Tổng quan và Cài đặt, rồi đặt lại 100%. | Chữ to hơn, không có chữ bị cắt hay chồng nhau. |
-| T3 | **TalkBack.** (1) Bật TalkBack, vuốt sang phải qua thanh dưới. (2) Tắt TalkBack theo cách đã bật (ví dụ giữ cả hai phím âm lượng 3 giây nếu đã đặt phím tắt). *Tuỳ chọn.* | Đọc đúng tên từng nút; nút Thông báo đọc cả số chưa đọc; “Thêm” đọc là “Thêm, mở toàn bộ menu”. |
+| T3 | **TalkBack.** (1) Bật TalkBack, vuốt sang phải qua thanh dưới. (2) Tắt TalkBack theo cách đã bật (ví dụ giữ cả hai phím âm lượng 3 giây nếu đã đặt phím tắt). *Tuỳ chọn.* | Đọc đúng tên từng nút; chuông ở thanh trên đọc cả số chưa đọc; “Thêm” đọc là “Thêm, mở toàn bộ menu”. |
 | T4 | **Ẩn nội dung.** Chạm nút “Ẩn nội dung” (con mắt gạch chéo) ở thanh trên, rồi “Hiện nội dung”. | Cả màn hình kể cả thanh dưới bị che, không lộ số chưa đọc. “Hiện nội dung” mở lại đúng chỗ cũ. |
 | T5 | **Khoá.** Chạm nút Khoá ở thanh trên, mở lại bằng PIN (hoặc mật khẩu và mã 2 lớp nếu chưa đặt PIN). | Hiện màn “Eve đang khoá”, thanh dưới cũng bị che. Mở khoá xong dùng tiếp bình thường. |
 | T6 | **Kết thúc phiên điện thoại từ máy tính.** (1) Trên máy tính: Eve > Cài đặt > Tài khoản, kết thúc phiên của điện thoại. (2) Trên điện thoại, chạm một mục bất kỳ. | Điện thoại về trang đăng nhập. |
