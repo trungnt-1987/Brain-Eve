@@ -1636,8 +1636,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 }}
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
                 onKeyDown={onKey}
-                aria-expanded={slashOpen ? 'true' : 'false'}
                 aria-autocomplete="list"
+                aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
               />
               {pending ? (
                 <button

@@ -152,7 +152,7 @@ export function SlashMenu({ items, index, grouped, onHover, onPick }: Props) {
   const pick = useCallback((item: SlashItem) => onPick(item), [onPick]);
 
   return (
-    <ul className="cx-slash" role="listbox" aria-label={t('chat.slash.title')} ref={list}>
+    <ul id="chat-slash-menu" className="cx-slash" role="listbox" aria-label={t('chat.slash.title')} ref={list}>
       {items.map((item, i) => {
         const group = GROUP[item.kind];
         const prev = items[i - 1];
