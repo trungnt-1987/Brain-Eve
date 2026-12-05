@@ -1,0 +1,554 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+#
+# eve-cai-dat.sh: cài Eve (Docker) và trình cập nhật trên một máy Ubuntu 24.04 hoặc 26.04 bằng một
+# lệnh (v0.0.3 Đợt 1, A11). Thường dùng qua tệp cài đặt eve-vX.Y.Z.run (tệp này nối với gói mã của
+# bản đã ký, tạo bằng deploy/tao-goi-cai-dat.sh): chép tệp .run lên máy rồi chạy
+#
+#     sudo bash eve-vX.Y.Z.run
+#
+# Máy không cần GitHub (D1). Chạy cùng tệp .run của bản mới trên máy đã cài: chỉ nạp gói bản mới,
+# người dùng bấm "Cập nhật ngay" trong Eve. Không có gói thì bộ cài lấy mã từ GitHub bằng deploy
+# key chỉ đọc của riêng máy này (--repo).
+# Bộ cài kiểm tra máy (K5), cài các gói còn thiếu từ kho apt chính thức (K7), lấy bản phát hành đã
+# ký mới nhất (ghim khoá ký sau khi người cài so dấu vân tay, K4), tạo .env, thư mục dữ liệu, build, khoá chủ, CSDL, tự chạy khi khởi động, cài trình cập nhật
+# và in một mã thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2).
+# Chạy lại không hỏng gì: bước nào đã xong thì bỏ qua. `--go` gỡ Eve khỏi máy, giữ dữ liệu.
+# Nhật ký: /var/log/eve-cai-dat.log (K6), không chứa mật khẩu, khoá bí mật hay mã thiết lập.
+# Hướng dẫn: docs/deploy/cai-dat-mot-lenh.md.
+set -Eeuo pipefail
+umask 022
+
+# ------------------------------------------------------------------------------- mặc định
+REPO_URL="git@github.com:trungnt-1987/Brain-Eve.git"
+DIR="/opt/brain-eve"
+# Gói mã (git bundle) của máy này: trình cập nhật lấy bản mới từ đây (git fetch origin).
+GOI_DIR=/var/lib/eve-goi
+GOI="$GOI_DIR/eve.bundle"
+GOI_MARK="__GOI_EVE_BEN_DUOI__"
+GOI_FILE=""
+REINSTALL=0
+BRANCH="eve"
+# Cổng web mặc định trên máy chủ. Bận thì bộ cài tự tìm cổng trống gần nhất và hỏi lại (K5, chốt 05/12/2026).
+DEFAULT_PORT=8080
+MIN_RAM_MB=1900   # "2 GB": máy 2 GB thường báo khoảng 1.9 GB
+MIN_DISK_GB=10
+LOG=/var/log/eve-cai-dat.log
+SIGNERS=/etc/eve-updater/allowed_signers
+# Khoá máy chủ SSH của github.com (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+GITHUB_ED25519_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+# Khoá ký kho apt của Docker (https://docs.docker.com/engine/install/ubuntu/).
+DOCKER_GPG_FP="9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+
+OWNER=""
+PORT=""
+NET=""
+SIGNER_FILE=""
+EXPECT_FP=""
+AUTO=0
+ACTION=install
+
+usage() {
+  cat <<'EOF'
+Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
+
+  --thu-muc DIR        Nơi đặt mã Eve (mặc định /opt/brain-eve)
+  --tai-khoan TÊN      Tài khoản thường sở hữu mã Eve (mặc định: người gọi sudo; không có thì tạo "evehost")
+  --goi TỆP            Gói mã eve.bundle (tệp .run đã có sẵn gói, không cần tuỳ chọn này)
+  --repo URL           Không có gói: lấy mã từ kho này (mặc định git@github.com:trungnt-1987/Brain-Eve.git)
+  --cai-lai            Máy đã cài: chạy lại mọi bước (sửa cài đặt), thay vì chỉ nạp gói bản mới
+  --cong SỐ            Cổng web trên máy này (mặc định 8080)
+  --mang lan|may-nay   Mở Eve cho mạng LAN, hay chỉ máy này (127.0.0.1, dùng kèm Cloudflare Tunnel)
+  --khoa-ky TỆP        Khoá công khai ký bản phát hành (.pub), thay vì lấy từ chữ ký của tag
+  --van-tay SHA256:…   Dấu vân tay khoá ký phải khớp (bắt buộc với --tu-dong)
+  --tu-dong            Không hỏi gì; dùng mặc định cho mọi câu hỏi
+  --go                 Gỡ Eve khỏi máy (dừng, bỏ tự chạy, gỡ trình cập nhật); GIỮ dữ liệu và mã
+  -h, --help           In hướng dẫn này
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --thu-muc) DIR="${2:?}"; shift 2 ;;
+    --tai-khoan) OWNER="${2:?}"; shift 2 ;;
+    --repo) REPO_URL="${2:?}"; shift 2 ;;
+    --goi) GOI_FILE="${2:?}"; shift 2 ;;
+    --cai-lai) REINSTALL=1; shift ;;
+    --cong) PORT="${2:?}"; shift 2 ;;
+    --mang) NET="${2:?}"; shift 2 ;;
+    --khoa-ky) SIGNER_FILE="${2:?}"; shift 2 ;;
+    --van-tay) EXPECT_FP="${2:?}"; shift 2 ;;
+    --tu-dong) AUTO=1; shift ;;
+    --go) ACTION=uninstall; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Không hiểu tuỳ chọn: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+# ------------------------------------------------------------------------------- in và nhật ký
+if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
+
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
+say() { printf '%s\n' "$*"; log "$*"; }
+step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; log "==> $*"; }
+ok() { printf '%s  ✓ %s%s\n' "$G" "$*" "$N"; log "OK $*"; }
+warn() { printf '%s  ! %s%s\n' "$Y" "$*" "$N"; log "WARN $*"; }
+die() { printf '%s  ✗ %s%s\n' "$R" "$*" "$N" >&2; log "FAIL $*"; exit 1; }
+# Chỉ in ra màn hình, không ghi nhật ký (mã thiết lập, K6).
+secret() { printf '%s\n' "$*"; }
+# Chạy một lệnh, đầu ra vào nhật ký. Không đưa lệnh có bí mật trong tham số vào đây.
+run() { log "\$ $*"; "$@" >>"$LOG" 2>&1; }
+# shellcheck disable=SC2329 # called by the ERR trap below
+on_error() { die "Bước trên bị lỗi (dòng $1). Xem nhật ký: $LOG. Sửa xong thì chạy lại lệnh cài: các bước đã xong sẽ được bỏ qua."; }
+trap 'on_error $LINENO' ERR
+
+ask() {  # ask "câu hỏi" "mặc định" -> REPLY
+  local q="$1" def="$2"
+  if [ "$AUTO" = 1 ] || [ ! -r /dev/tty ]; then REPLY="$def"; log "ASK $q -> $def (tự động)"; return; fi
+  printf '%s [%s]: ' "$q" "$def" >/dev/tty
+  read -r REPLY </dev/tty || REPLY=""
+  REPLY="${REPLY:-$def}"
+  log "ASK $q -> $REPLY"
+}
+
+as_owner() { runuser -u "$OWNER" -- env HOME="$OWNER_HOME" GIT_TERMINAL_PROMPT=0 "$@"; }
+compose() { (cd "$DIR/deploy" && docker compose "$@"); }
+
+# ------------------------------------------------------------------------------- 0. quyền root
+[ "$(id -u)" = 0 ] || { echo "Cần chạy bằng sudo: sudo bash $0" >&2; exit 1; }
+(umask 077 && touch "$LOG")
+chmod 600 "$LOG"
+case "$NET" in ""|lan|may-nay) ;; *) echo "--mang chỉ nhận lan hoặc may-nay" >&2; exit 2 ;; esac
+log "---- eve-cai-dat.sh $ACTION, thư mục $DIR"
+
+# ------------------------------------------------------------------------------- gỡ cài (--go)
+uninstall() {
+  step "Gỡ Eve khỏi máy này (giữ dữ liệu)"
+  say "Sẽ dừng Eve, bỏ tự chạy khi khởi động và gỡ trình cập nhật."
+  say "GIỮ LẠI: $DIR (mã và dữ liệu trong deploy/volumes), $SIGNERS, /var/backups/eve-updater, deploy key."
+  ask "Gõ go để gỡ" "$( [ "$AUTO" = 1 ] && echo go )"
+  [ "$REPLY" = "go" ] || die "Không gỡ gì."
+  for u in eve-updater-apply.path eve-updater-apply.service eve-updater-check.path eve-updater-check.timer eve-updater-check.service eve-compose.service; do
+    if [ -e "/etc/systemd/system/$u" ]; then
+      run systemctl disable --now "$u" || true
+      rm -f "/etc/systemd/system/$u"
+      ok "Đã gỡ $u"
+    fi
+  done
+  run systemctl daemon-reload
+  if [ -f "$DIR/deploy/docker-compose.yml" ] && command -v docker >/dev/null; then
+    run compose down || true
+    ok "Đã dừng các container của Eve"
+  fi
+  rm -rf /usr/local/lib/eve-updater
+  ok "Đã gỡ trình cập nhật"
+  say ""
+  say "Muốn xoá hẳn: sudo rm -rf $DIR $GOI_DIR /var/lib/eve-updater /var/backups/eve-updater /etc/eve-updater"
+  say "(mất toàn bộ dữ liệu Eve trên máy)."
+  if compgen -G "/home/*/.ssh/eve-deploy-key" >/dev/null || [ -f /var/lib/evehost/.ssh/eve-deploy-key ]; then
+    say "Máy này có deploy key GitHub: xoá khoá đó trên GitHub (Settings > Deploy keys)."
+  fi
+}
+if [ "$ACTION" = uninstall ]; then uninstall; exit 0; fi
+
+# ------------------------------------------------------------------------------- 1. kiểm tra máy (K5)
+step "1/9 Kiểm tra máy"
+# shellcheck source=/dev/null
+. /etc/os-release
+[ "${ID:-}" = ubuntu ] || die "Chỉ hỗ trợ Ubuntu (máy này: ${PRETTY_NAME:-không rõ})."
+case "${VERSION_ID:-}" in 24.04|26.04) ok "Ubuntu $VERSION_ID" ;; *) die "Chỉ hỗ trợ Ubuntu 24.04 hoặc 26.04 (máy này: $VERSION_ID)." ;; esac
+ARCH="$(dpkg --print-architecture)"
+case "$ARCH" in amd64|arm64) ok "Kiến trúc $ARCH" ;; *) die "Chỉ hỗ trợ amd64 hoặc arm64 (máy này: $ARCH)." ;; esac
+RAM_MB=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+[ "$RAM_MB" -ge "$MIN_RAM_MB" ] || die "Cần ít nhất 2 GB RAM (máy này: $RAM_MB MB)."
+ok "RAM $RAM_MB MB"
+probe="$DIR"; while [ ! -d "$probe" ]; do probe="$(dirname "$probe")"; done
+FREE_GB=$(( $(df -Pk "$probe" | awk 'NR==2 {print $4}') / 1024 / 1024 ))
+if [ -d "$DIR/.git" ]; then ok "Đĩa trống $FREE_GB GB (đã cài trước đó)";
+else [ "$FREE_GB" -ge "$MIN_DISK_GB" ] || die "Cần ít nhất $MIN_DISK_GB GB trống ở $probe (còn $FREE_GB GB)."; ok "Đĩa trống $FREE_GB GB"; fi
+getent hosts github.com >/dev/null || die "Không phân giải được github.com: kiểm tra mạng và DNS."
+ok "Có mạng tới github.com"
+
+# ------------------------------------------------------------------------------- 2. gói còn thiếu (K7)
+step "2/9 Cài các gói còn thiếu (kho apt chính thức)"
+export DEBIAN_FRONTEND=noninteractive
+APT_UPDATED=0
+apt_update() { [ "$APT_UPDATED" = 1 ] || { run apt-get update; APT_UPDATED=1; }; }
+need_pkgs=()
+for pair in git:git ssh:openssh-client ssh-keygen:openssh-client curl:curl gpg:gnupg python3:python3 setfacl:acl ss:iproute2 runuser:util-linux; do
+  cmd="${pair%%:*}"; pkg="${pair#*:}"
+  command -v "$cmd" >/dev/null || need_pkgs+=("$pkg")
+done
+dpkg -s ca-certificates >/dev/null 2>&1 || need_pkgs+=(ca-certificates)
+if [ "${#need_pkgs[@]}" -gt 0 ]; then
+  apt_update
+  # shellcheck disable=SC2046
+  run apt-get install -y --no-install-recommends $(printf '%s\n' "${need_pkgs[@]}" | sort -u)
+  ok "Đã cài: $(printf '%s ' "${need_pkgs[@]}" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+else
+  ok "Đủ git, ssh, curl, gpg, python3, acl"
+fi
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || die "Trình cập nhật cần Python 3.11 trở lên."
+
+docker_ce_repo() {
+  install -d -m 755 /etc/apt/keyrings
+  run curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod 644 /etc/apt/keyrings/docker.asc
+  local fp
+  fp="$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | awk -F: '/^fpr:/ {print $10; exit}')"
+  [ "$fp" = "$DOCKER_GPG_FP" ] || { rm -f /etc/apt/keyrings/docker.asc; die "Khoá apt của Docker không khớp dấu vân tay đã biết ($fp)."; }
+  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+    "$ARCH" "$VERSION_CODENAME" >/etc/apt/sources.list.d/docker.list
+  APT_UPDATED=0
+}
+
+if ! command -v docker >/dev/null; then
+  say "  Chưa có Docker: cài Docker Engine từ kho apt chính thức của Docker."
+  docker_ce_repo
+  apt_update
+  if run apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
+    ok "Đã cài Docker CE (kèm buildx, compose)"
+  else
+    # Kho của Docker có thể chưa có gói cho bản Ubuntu mới: dùng gói của chính Ubuntu.
+    warn "Kho Docker chưa có gói cho Ubuntu $VERSION_ID: dùng docker.io của Ubuntu."
+    rm -f /etc/apt/sources.list.d/docker.list; APT_UPDATED=0; apt_update
+    run apt-get install -y docker.io docker-compose-v2 docker-buildx
+    ok "Đã cài docker.io, docker-compose-v2, docker-buildx"
+  fi
+fi
+run systemctl enable --now docker
+if dpkg -s docker-ce >/dev/null 2>&1; then COMPOSE_PKG=docker-compose-plugin; BUILDX_PKG=docker-buildx-plugin; else COMPOSE_PKG=docker-compose-v2; BUILDX_PKG=docker-buildx; fi
+docker compose version >/dev/null 2>&1 || { apt_update; run apt-get install -y "$COMPOSE_PKG"; }
+docker compose version >/dev/null 2>&1 || die "Không có Docker Compose v2."
+docker buildx version >/dev/null 2>&1 || { apt_update; run apt-get install -y "$BUILDX_PKG" || true; }
+if docker buildx version >/dev/null 2>&1; then ok "Docker $(docker version -f '{{.Server.Version}}' 2>/dev/null), compose, buildx"
+else warn "Không cài được buildx: Eve vẫn build bằng trình build cũ, chậm hơn (trang Cập nhật sẽ nhắc)."; fi
+
+# ------------------------------------------------------------------------------- 3. tài khoản sở hữu mã
+step "3/9 Tài khoản sở hữu mã Eve"
+if [ -d "$DIR/.git" ] && [ -z "$OWNER" ]; then OWNER="$(stat -c %U "$DIR/.git")"; fi
+[ -n "$OWNER" ] || OWNER="${SUDO_USER:-}"
+if [ -z "$OWNER" ] || [ "$OWNER" = root ]; then
+  OWNER=evehost
+  if ! id evehost >/dev/null 2>&1; then
+    run useradd --system --create-home --home-dir /var/lib/evehost --shell /usr/sbin/nologin evehost
+    ok "Đã tạo tài khoản hệ thống evehost (không đăng nhập được)"
+  fi
+fi
+id "$OWNER" >/dev/null 2>&1 || die "Không có tài khoản $OWNER."
+[ "$(id -u "$OWNER")" != 0 ] || die "Mã Eve không được thuộc root (trình cập nhật không chạy git bằng root)."
+OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
+OWNER_GROUP="$(id -gn "$OWNER")"
+ok "Tài khoản $OWNER"
+members="$(getent group 10001 | cut -d: -f4 || true)"
+[ -z "$members" ] || warn "Nhóm 10001 có thành viên ($members): họ cũng bấm được \"Kiểm tra lại\" thay Eve."
+
+# ------------------------------------------------------------------------------- 4. deploy key (D1)
+step "4/9 Nguồn mã"
+# Gói gắn sau dấu $GOI_MARK trong tệp .run, hoặc --goi.
+SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+GOI_NEW=""
+mark_line="$(grep -an "^$GOI_MARK\$" "$SELF" 2>/dev/null | head -1 | cut -d: -f1 || true)"
+if [ -n "$mark_line" ]; then
+  GOI_NEW="$(mktemp)"; tail -n +"$((mark_line + 1))" "$SELF" >"$GOI_NEW"
+elif [ -n "$GOI_FILE" ]; then
+  GOI_NEW="$(mktemp)"; cp "$GOI_FILE" "$GOI_NEW"
+fi
+if [ -n "$GOI_NEW" ]; then
+  chmod 644 "$GOI_NEW"
+  head -c 64 "$GOI_NEW" | grep -aq '^# v[23] git bundle' || die "Gói mã hỏng hoặc không phải git bundle."
+  git bundle list-heads "$GOI_NEW" | grep -q " refs/heads/$BRANCH\$" || die "Gói mã không có nhánh $BRANCH."
+  SRC_MODE=goi
+  ok "Gói mã kèm theo ($(du -h "$GOI_NEW" | cut -f1)), không cần GitHub"
+else
+  case "$REPO_URL" in
+    git@github.com:*|ssh://git@github.com/*) SRC_MODE=github ;;
+    *) SRC_MODE=url ;;
+  esac
+fi
+USE_KEY=0
+[ "$SRC_MODE" != github ] || USE_KEY=1
+SSH_DIR="$OWNER_HOME/.ssh"
+KEY="$SSH_DIR/eve-deploy-key"
+KNOWN="$SSH_DIR/eve-known-hosts"
+SSH_CMD="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KNOWN -o StrictHostKeyChecking=yes"
+if [ "$USE_KEY" = 1 ]; then
+  install -d -m 700 -o "$OWNER" -g "$OWNER_GROUP" "$SSH_DIR"
+  if [ ! -s "$KNOWN" ]; then
+    tmp="$(mktemp)"
+    ssh-keyscan -t ed25519 github.com 2>>"$LOG" >"$tmp"
+    fp="$(ssh-keygen -lf "$tmp" | awk '{print $2}')"
+    [ "$fp" = "$GITHUB_ED25519_FP" ] || { rm -f "$tmp"; die "Khoá máy chủ github.com không khớp ($fp): có thể mạng đang bị chặn hoặc giả mạo."; }
+    install -m 644 -o "$OWNER" -g "$OWNER_GROUP" "$tmp" "$KNOWN"; rm -f "$tmp"
+  fi
+  if [ ! -f "$KEY" ]; then
+    run runuser -u "$OWNER" -- ssh-keygen -q -t ed25519 -N "" -C "eve-deploy@$(hostname)" -f "$KEY"
+    ok "Đã tạo deploy key $KEY"
+  fi
+  chmod 600 "$KEY"
+  tries=0
+  until as_owner env GIT_SSH_COMMAND="$SSH_CMD" git ls-remote --heads "$REPO_URL" "$BRANCH" >>"$LOG" 2>&1; do
+    tries=$((tries + 1))
+    [ "$AUTO" = 0 ] || die "Kho mã chưa nhận deploy key của máy này. Thêm khoá trong $KEY.pub rồi chạy lại."
+    [ "$tries" -le 5 ] || die "Vẫn chưa đọc được kho mã. Kiểm tra lại deploy key rồi chạy lại bộ cài."
+    say ""
+    say "  Thêm khoá dưới đây vào kho mã trên GitHub: Settings > Deploy keys > Add deploy key."
+    say "  Title: $(hostname). KHÔNG đánh dấu \"Allow write access\" (chỉ đọc)."
+    say ""
+    printf '%s\n' "$(cat "$KEY.pub")"
+    say ""
+    ask "Thêm xong thì bấm Enter" ""
+  done
+  ok "Đọc được kho mã bằng deploy key"
+fi
+
+# Máy đã cài và có gói bản mới: chỉ nạp gói, trình cập nhật thấy bản mới, người dùng bấm
+# "Cập nhật ngay" (máy chủ sao lưu, kiểm tra sức khoẻ và tự quay lại như mọi lần).
+if [ "$SRC_MODE" = goi ] && [ -f "$DIR/deploy/volumes/keys/master.key" ] && [ "$REINSTALL" = 0 ]; then
+  step "Nạp gói bản mới cho Eve đã cài"
+  [ "$(as_owner git -C "$DIR" remote get-url origin)" = "$GOI" ] || die "Eve ở $DIR không lấy mã từ gói ($GOI). Dùng --cai-lai nếu muốn chuyển sang gói."
+  install -d -o root -g root -m 755 "$GOI_DIR"
+  install -o root -g root -m 644 "$GOI_NEW" "$GOI.moi"
+  as_owner git -C "$DIR" bundle verify "$GOI.moi" >>"$LOG" 2>&1 || { rm -f "$GOI.moi"; die "Gói mới không khớp lịch sử mã trên máy (xem nhật ký)."; }
+  mv -f "$GOI.moi" "$GOI"; rm -f "$GOI_NEW"
+  run systemctl start eve-updater-check.service || warn "Chưa kiểm tra được bản mới (xem: journalctl -u eve-updater-check)."
+  newest="$(git bundle list-heads "$GOI" | sed -n 's|.* refs/tags/\(eve-v[0-9.]*\)$|\1|p' | sort -V | tail -1)"
+  ok "Đã nạp gói (bản mới nhất trong gói: ${newest:-?})"
+  say ""
+  say "Mở Eve, vào Cài đặt > Cập nhật và bấm \"Cập nhật ngay\". Muốn chạy lại toàn bộ cài đặt: thêm --cai-lai."
+  exit 0
+fi
+
+# ------------------------------------------------------------------------------- 5. mã nguồn và khoá ký (K4)
+step "5/9 Lấy bản phát hành đã ký mới nhất"
+if [ ! -d "$DIR/.git" ]; then
+  install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$DIR"
+  # Không để ACL mặc định của thư mục cha làm tệp thành 0600/0700 (lỗi B4 trên VPS 04/12/2026).
+  setfacl -b -k "$DIR" 2>/dev/null || true
+  CLONE_FROM="$REPO_URL"
+  if [ "$SRC_MODE" = goi ]; then
+    install -d -o root -g root -m 755 "$GOI_DIR"
+    install -o root -g root -m 644 "$GOI_NEW" "$GOI"
+    CLONE_FROM="$GOI"
+  fi
+  # shellcheck disable=SC2016 # $1..$3 expand in the inner sh, on purpose
+  if [ "$USE_KEY" = 1 ]; then
+    run runuser -u "$OWNER" -- env HOME="$OWNER_HOME" GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$SSH_CMD" \
+      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$CLONE_FROM" "$DIR"
+    as_owner git -C "$DIR" config core.sshCommand "$SSH_CMD"
+  else
+    # shellcheck disable=SC2016
+    run runuser -u "$OWNER" -- env HOME="$OWNER_HOME" GIT_TERMINAL_PROMPT=0 \
+      sh -c 'umask 022 && exec git clone --branch "$1" "$2" "$3"' sh "$BRANCH" "$CLONE_FROM" "$DIR"
+  fi
+  ok "Đã lấy mã về $DIR"
+else
+  if [ "$SRC_MODE" = goi ]; then
+    install -d -o root -g root -m 755 "$GOI_DIR"
+    install -o root -g root -m 644 "$GOI_NEW" "$GOI"
+    run as_owner git -C "$DIR" remote set-url origin "$GOI"
+  fi
+  run as_owner git -C "$DIR" fetch --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" "refs/tags/eve-v*:refs/tags/eve-v*"
+  ok "Đã có mã ở $DIR, đã lấy tag mới"
+fi
+[ "$(stat -c %U "$DIR/.git")" = "$OWNER" ] || die "$DIR/.git không thuộc $OWNER."
+
+# Khoá công khai ký bản phát hành: từ --khoa-ky, từ máy này (cài lại), hoặc lấy từ chữ ký của tag
+# mới nhất. Lần đầu là lúc ghim khoá, nên người cài so dấu vân tay với dấu vân tay mình giữ.
+signer_from_tag() {  # in dòng "ssh-ed25519 AAAA…" lấy từ chữ ký SSH của tag $1
+  as_owner git -C "$DIR" cat-file tag "$1" | python3 -I -c '
+import base64, struct, sys
+text = sys.stdin.read()
+start, end = "-----BEGIN SSH SIGNATURE-----", "-----END SSH SIGNATURE-----"
+if start not in text: sys.exit(1)
+blob = base64.b64decode("".join(text.split(start, 1)[1].split(end, 1)[0].split()))
+if blob[:6] != b"SSHSIG": sys.exit(1)
+n = struct.unpack(">I", blob[10:14])[0]
+key = blob[14:14 + n]
+k = struct.unpack(">I", key[:4])[0]
+print(key[4:4 + k].decode(), base64.b64encode(key).decode())'
+}
+mapfile -t TAGS < <(as_owner git -C "$DIR" tag -l 'eve-v*' --sort=-v:refname)
+[ "${#TAGS[@]}" -gt 0 ] || die "Kho mã chưa có tag phát hành eve-v*."
+NEW_SIGNERS="$(mktemp)"
+if [ -s "$SIGNERS" ]; then
+  cp "$SIGNERS" "$NEW_SIGNERS"; SIGNER_SRC="đã ghim trên máy này"
+elif [ -n "$SIGNER_FILE" ]; then
+  printf 'release@eve namespaces="git" %s\n' "$(awk '{print $1, $2}' "$SIGNER_FILE")" >"$NEW_SIGNERS"; SIGNER_SRC="tệp $SIGNER_FILE"
+else
+  line=""
+  for t in "${TAGS[@]}"; do line="$(signer_from_tag "$t" 2>/dev/null)" && break; line=""; done
+  [ -n "$line" ] || die "Không tag nào có chữ ký SSH. Dùng --khoa-ky để đưa khoá công khai vào."
+  printf 'release@eve namespaces="git" %s\n' "$line" >"$NEW_SIGNERS"; SIGNER_SRC="chữ ký của tag $t"
+fi
+chmod 644 "$NEW_SIGNERS"
+if [ ! -s "$SIGNERS" ]; then
+  say ""
+  say "  Khoá ký bản phát hành (lấy từ $SIGNER_SRC):"
+  while read -r _ _ kt kb _; do printf '%s %s\n' "$kt" "$kb" | ssh-keygen -lf - | sed 's/^/    /'; done <"$NEW_SIGNERS" | tee -a "$LOG"
+  FP_LIST="$(while read -r _ _ kt kb _; do printf '%s %s\n' "$kt" "$kb" | ssh-keygen -lf - | awk '{print $2}'; done <"$NEW_SIGNERS")"
+  if [ "$AUTO" = 1 ]; then
+    [ -n "$EXPECT_FP" ] || die "Với --tu-dong cần --van-tay SHA256:… của khoá ký."
+    grep -qxF "$EXPECT_FP" <<<"$FP_LIST" || die "Dấu vân tay khoá ký không khớp $EXPECT_FP."
+  else
+    say "  So dấu vân tay trên với dấu vân tay khoá ký mà bạn giữ (ssh-keygen -lf eve_release_signing.pub)."
+    ask "Khớp thì gõ co" ""
+    [ "$REPLY" = "co" ] || die "Không ghim khoá ký. Dừng cài đặt."
+  fi
+  install -d -o root -g root -m 755 /etc/eve-updater
+  install -o root -g root -m 644 "$NEW_SIGNERS" "$SIGNERS"
+  ok "Đã ghim khoá ký vào $SIGNERS"
+fi
+rm -f "$NEW_SIGNERS"
+
+TAG=""
+for t in "${TAGS[@]}"; do
+  if as_owner git -C "$DIR" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$SIGNERS" verify-tag "$t" >>"$LOG" 2>&1; then TAG="$t"; break; fi
+done
+[ -n "$TAG" ] || die "Không tag nào có chữ ký hợp lệ bằng khoá đã ghim."
+HEAD_NOW="$(as_owner git -C "$DIR" rev-parse HEAD)"
+TAG_COMMIT="$(as_owner git -C "$DIR" rev-parse "$TAG^{commit}")"
+if [ "$HEAD_NOW" != "$TAG_COMMIT" ]; then
+  if [ -f "$DIR/deploy/volumes/keys/master.key" ]; then
+    warn "Eve đã cài ở bản khác ($HEAD_NOW). Bộ cài không tự lên bản: dùng nút Cập nhật ngay trong Eve."
+  else
+    run as_owner git -C "$DIR" -c advice.detachedHead=false checkout --quiet --detach "$TAG_COMMIT"
+  fi
+fi
+ok "Bản $TAG (chữ ký hợp lệ)"
+
+# ------------------------------------------------------------------------------- 6. .env, cổng, mạng (D3, K5)
+step "6/9 Cấu hình (.env)"
+ENV="$DIR/deploy/.env"
+port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+port_owner() { ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | head -1; }
+if [ -f "$ENV" ]; then
+  PORT="$(sed -n 's/^EVE_WEB_PORT=//p' "$ENV" | tail -1)"; PORT="${PORT:-8080}"
+  case "$(sed -n 's/^EVE_WEB_BIND=//p' "$ENV" | tail -1)" in 127.0.0.1|"") NET=may-nay ;; *) NET=lan ;; esac
+  ok "Giữ .env đã có (cổng $PORT)"
+else
+  PORT="${PORT:-$DEFAULT_PORT}"
+  if port_busy "$PORT"; then
+    who="$(port_owner "$PORT")"
+    free=""; for p in $(seq $((PORT + 1)) $((PORT + 50))); do port_busy "$p" || { free="$p"; break; }; done
+    [ -n "$free" ] || die "Cổng $PORT và 50 cổng sau đều bận. Chọn cổng khác bằng --cong."
+    warn "Cổng $PORT đang được dùng${who:+ bởi $who}."
+    ask "Dùng cổng $free cho Eve? Enter để đồng ý, hoặc gõ cổng khác" "$free"
+    PORT="$REPLY"
+    [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "Cổng không hợp lệ: $PORT"
+    ! port_busy "$PORT" || die "Cổng $PORT cũng đang bận."
+  fi
+  if [ -z "$NET" ]; then
+    say "  Mở Eve thế nào?"
+    say "    1) Chỉ máy này (127.0.0.1): an toàn nhất, dùng kèm Cloudflare Tunnel hoặc đường hầm SSH"
+    say "    2) Mạng LAN: máy khác trong mạng mở được http://<IP máy này>:$PORT"
+    ask "Chọn 1 hoặc 2" "1"
+    case "$REPLY" in 2) NET=lan ;; *) NET=may-nay ;; esac
+  fi
+  install -m 600 -o "$OWNER" -g "$OWNER_GROUP" "$DIR/deploy/.env.example" "$ENV"
+  setenv() {  # setenv KEY VALUE: thay dòng KEY=, hoặc thêm cuối tệp
+    if grep -q "^$1=" "$ENV"; then sed -i "s|^$1=.*|$1=$2|" "$ENV"; else printf '%s=%s\n' "$1" "$2" >>"$ENV"; fi
+  }
+  if [ "$NET" = lan ]; then
+    IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -1)"
+    [ -n "$IP" ] || die "Không tìm được địa chỉ IP LAN của máy này."
+    setenv EVE_WEB_BIND 0.0.0.0
+    setenv EVE_ALLOWED_HOSTS "localhost,127.0.0.1,$IP"
+    setenv EVE_ALLOWED_ORIGINS "http://$IP:$PORT,http://localhost:$PORT"
+  else
+    setenv EVE_WEB_BIND 127.0.0.1
+    setenv EVE_ALLOWED_HOSTS "localhost,127.0.0.1"
+    setenv EVE_ALLOWED_ORIGINS "http://localhost:$PORT,http://127.0.0.1:$PORT"
+  fi
+  setenv EVE_WEB_PORT "$PORT"
+  TZ_NOW="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+  [ -z "$TZ_NOW" ] || setenv EVE_TIMEZONE "$TZ_NOW"
+  ok "Đã tạo .env: cổng $PORT, $( [ "$NET" = lan ] && echo "mạng LAN" || echo "chỉ máy này")"
+fi
+if [ "$NET" = lan ]; then
+  URL="$(sed -n 's/^EVE_ALLOWED_ORIGINS=\([^,]*\).*/\1/p' "$ENV" | tail -1)"
+else
+  URL="http://localhost:$PORT"
+fi
+
+# Thư mục dữ liệu (container chạy bằng uid 10001) và thư mục trình cập nhật.
+V="$DIR/deploy/volumes"
+install -d -m 711 -o 10001 -g 10001 "$V"
+for d in data keys backups; do install -d -m 700 -o 10001 -g 10001 "$V/$d"; done
+install -d -m 755 -o "$OWNER" -g "$OWNER_GROUP" "$V/updater" "$V/updater/state"
+install -d -m 2770 -o "$OWNER" -g 10001 "$V/updater/requests"
+ok "Thư mục dữ liệu và trình cập nhật đúng quyền"
+
+# ------------------------------------------------------------------------------- 7. build, khoá chủ, CSDL, chạy
+step "7/9 Build và chạy Eve (lần đầu mất khoảng 5–15 phút)"
+run compose build
+ok "Đã build"
+if [ ! -f "$V/keys/master.key" ]; then
+  run compose run --rm -T eve-server eve keys init
+  ok "Đã tạo khoá chủ $V/keys/master.key"
+  NEW_KEY=1
+fi
+run compose run --rm -T eve-server eve db upgrade
+ok "CSDL đã lên bản mới nhất"
+sed "s|/opt/brain-eve|$DIR|g" "$DIR/deploy/systemd/eve-compose.service" >/etc/systemd/system/eve-compose.service
+run systemctl daemon-reload
+run systemctl enable eve-compose.service
+run systemctl restart eve-compose.service
+for _ in $(seq 1 60); do
+  if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/health"; then break; fi
+  sleep 3
+done
+curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/health" || die "Eve chưa trả lời ở cổng $PORT sau 3 phút. Xem: cd $DIR/deploy && sudo docker compose logs"
+ok "Eve đang chạy, tự chạy lại khi máy khởi động"
+
+# ------------------------------------------------------------------------------- 8. trình cập nhật
+step "8/9 Cài trình cập nhật"
+install -d -o root -g root -m 755 /usr/local/lib/eve-updater
+install -o root -g root -m 644 "$DIR/deploy/updater/eve_updater.py" /usr/local/lib/eve-updater/
+install -d -o root -g root -m 700 /var/backups/eve-updater
+for u in eve-updater-check.service eve-updater-check.timer eve-updater-check.path eve-updater-apply.service eve-updater-apply.path; do
+  sed -e "s|/opt/brain-eve|$DIR|g" -e "s/^User=CHANGE_ME$/User=$OWNER/" "$DIR/deploy/systemd/$u" >"/etc/systemd/system/$u"
+done
+run systemctl daemon-reload
+run systemd-analyze verify /etc/systemd/system/eve-updater-{check,apply}.service || warn "systemd-analyze có cảnh báo (xem nhật ký)."
+run systemctl start eve-updater-check.service || warn "Lần kiểm tra đầu chưa thành công (xem: journalctl -u eve-updater-check)."
+run systemctl enable --now eve-updater-check.timer eve-updater-check.path
+run systemctl start eve-updater-apply.service || warn "Bước cập nhật chưa sẵn sàng (xem: journalctl -u eve-updater-apply)."
+run systemctl enable eve-updater-apply.service
+run systemctl enable --now eve-updater-apply.path
+ok "Trình cập nhật: kiểm tra mỗi ngày 03:00, nút Cập nhật ngay dùng được"
+
+# ------------------------------------------------------------------------------- 9. tài khoản chủ (D2)
+step "9/9 Tài khoản chủ"
+CODE_OUT=""
+if CODE_OUT="$(compose exec -T eve-server eve owner setup-code 2>&1)"; then
+  log "đã tạo mã thiết lập (không ghi mã vào nhật ký)"
+  HAS_CODE=1
+elif grep -q "already exists" <<<"$CODE_OUT"; then
+  ok "Eve đã có tài khoản chủ"
+  HAS_CODE=0
+else
+  # shellcheck disable=SC2001
+  log "setup-code: $(sed 's/[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}/*****/g' <<<"$CODE_OUT")"
+  die "Không tạo được mã thiết lập. Xem nhật ký."
+fi
+
+say ""
+say "${B}Cài xong Eve ($TAG).${N}"
+say "  Mở: $URL"
+[ "$NET" = lan ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
+if [ "${HAS_CODE:-0}" = 1 ]; then
+  say ""
+  say "  Mã thiết lập (dùng một lần, hết hạn sau 24 giờ; chỉ hiện ở đây, không ghi vào nhật ký):"
+  secret "    $(sed -n 's/^Setup code: //p' <<<"$CODE_OUT")"
+  say "  Người dùng mở Eve, nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực."
+  say "  Cần mã mới: cd $DIR/deploy && sudo docker compose exec eve-server eve owner setup-code"
+fi
+if [ "${NEW_KEY:-0}" = 1 ]; then
+  say ""
+  warn "Sao lưu NGAY khoá chủ $V/keys/master.key ra chỗ an toàn ngoài máy. Mất tệp này là mất mọi bí mật."
+fi
+say ""
+say "  Nhật ký cài đặt: $LOG. Gỡ: sudo bash $0 --go (giữ dữ liệu)."
+exit 0

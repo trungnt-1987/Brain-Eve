@@ -1,0 +1,5 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Fake systemd-analyze for the installer dry run (chay-thu.sh): records the call, answers like the real one.
+echo "systemd-analyze $*" >> /tmp/fake-calls.log; exit 0

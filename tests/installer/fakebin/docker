@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Fake docker for the installer dry run (chay-thu.sh): records the call, answers like the real one.
+echo "docker $*" >> /tmp/fake-calls.log
+case "$*" in
+  "compose version"|"buildx version") echo ok ;;
+  "version -f {{.Server.Version}}") echo 28.5.0 ;;
+  *"eve keys init"*) mkdir -p volumes/keys && echo k > volumes/keys/master.key && echo "master key written" ;;
+  *"owner setup-code"*) if [ -f /tmp/has-owner ]; then echo "an owner account already exists: no setup code is needed" >&2; exit 1; fi
+     echo "Setup code: K7M2Q-XH9RT-4WPZD-N3BFC"; echo "Valid until 2026-12-06 04:00 UTC, once." ;;
+esac
+exit 0

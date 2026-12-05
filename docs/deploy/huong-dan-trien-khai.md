@@ -6,6 +6,9 @@ Môi trường đích: VM Ubuntu 26.04.1 LTS, 4 vCPU, 12 GB RAM, 100 GB, NAT (VM
 > **Phạm vi M1:** chạy Eve trong LAN qua HTTP để thử. Đưa ra internet (HTTPS, Cloudflare
 > Tunnel) làm ở EVE-052 (M7). Không mở port Eve trên FortiGate/MikroTik.
 
+> **Từ v0.0.3:** cài máy mới bằng một lệnh theo [cai-dat-mot-lenh.md](cai-dat-mot-lenh.md). Các bước
+> tay dưới đây vẫn đúng, dùng khi cần hiểu hoặc sửa từng bước.
+
 ## 0. Điều kiện tiên quyết
 
 | Hạng mục | Kiểm tra | Kết quả mong đợi |
