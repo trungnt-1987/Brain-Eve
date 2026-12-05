@@ -23,7 +23,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | Đóng hộp thoại, menu | `Esc`, hoặc bấm ra ngoài hộp |
 | Khoá màn hình ngay | Nút ổ khoá trên thanh trên cùng; mở lại bằng mật khẩu hoặc mã PIN |
 | Đổi sáng/tối, ngôn ngữ | Nút mặt trăng và nút `VI`/`EN` ở chân thanh bên |
-| Trên điện thoại | Thanh dưới có 5 ô (Tổng quan, Làm việc, Nhiệm vụ, Thông báo, Thêm); **Thêm** mở toàn bộ menu |
+| Trên điện thoại | Thanh dưới có 5 ô, từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan; **Thêm** mở toàn bộ menu. Thông báo mở bằng nút chuông ở thanh trên. Nhiệm vụ trên điện thoại hiện danh sách trước, chạm một dòng để mở danh sách đó |
 | Thao tác cần xác minh | Lưu token, xoá dữ liệu quan trọng, xuất toàn bộ bộ não... hỏi mật khẩu hoặc mã PIN, có khi thêm mã xác thực 6 số (TOTP) |
 
 ## Tài liệu liên quan

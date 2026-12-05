@@ -10,6 +10,7 @@
 - Thanh menu dưới: bỏ nút Thông báo (vẫn có chuông ở thanh trên), thêm Dự án; thứ tự từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Làm việc, Tổng quan. Thanh được nâng cao thêm 5 px so với mép dưới màn hình.
 - Nhiệm vụ trên điện thoại sắp xếp như mã nguồn mẫu: hai thẻ "Của tôi" / "Eve làm" thành một công tắc; mỗi danh sách (Tất cả, Hôm nay, Sắp tới, Quá hạn, Chưa có hạn, Đã xong, Lịch; bên Eve làm: Lời nhắc, Việc định kỳ, Chạy lỗi, Việc nền của hệ thống, Lịch) là một hàng có số đếm, chạm vào mở riêng danh sách đó với nút quay lại; các dự án đang mở có nhóm "Dự án" riêng. Máy tính giữ nguyên.
 - Menu trên điện thoại rộng hơn (300 px); tên nhóm dài như "CÔNG VIỆC & HỌC TẬP" xuống dòng thay vì bị cắt chữ.
+- Tài liệu (05/12): hướng dẫn sử dụng và bảng kiểm điện thoại ghi đúng thanh dưới mới.
 
 ### Phụ thuộc (EVE-120, 04/12)
 
