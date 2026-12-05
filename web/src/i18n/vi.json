@@ -703,7 +703,8 @@
     "display": "Hiển thị",
     "groups": {
       "look": "Giao diện",
-      "region": "Ngôn ngữ và khu vực"
+      "region": "Ngôn ngữ và khu vực",
+      "brain": "Second Brain"
     },
     "where": {
       "browser": "Trình duyệt này",
@@ -770,6 +771,12 @@
       "serverUnknown": "Mặc định của máy chủ",
       "common": "Hay dùng",
       "all": "Tất cả múi giờ"
+    },
+    "graph": {
+      "label": "Đồ thị bộ não",
+      "hint": "Tắt thì trang Second Brain chỉ hiện danh sách ghi chú, không dựng đồ thị (nhẹ máy hơn).",
+      "on": "Bật đồ thị",
+      "off": "Tắt đồ thị"
     }
   },
   "sub": {
@@ -1186,7 +1193,20 @@
       "mode": "Kiểu đồ thị",
       "mode3d": "Quả cầu 3D",
       "mode2d": "Phẳng 2D",
-      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D",
+      "cats": "Thư mục lớn nhất",
+      "catTitle": "{{name}}: {{count}} ghi chú, {{pct}}% bộ não. Bấm để rọi sáng cụm này",
+      "root": "(gốc)",
+      "caps": "Năng lực của bộ não",
+      "agents": "Cộng sự",
+      "skills": "Kỹ năng",
+      "workflows": "Quy trình",
+      "overlayHide": "Ẩn nhãn thư mục và dải năng lực",
+      "overlayShow": "Hiện nhãn thư mục và dải năng lực",
+      "timelapse": "Chiếu lại quá trình bộ não lớn lên",
+      "timelapseStop": "Dừng chiếu lại",
+      "timelapseFail": "Không lấy được ngày tạo của ghi chú.",
+      "off": "Đồ thị đang tắt trong Cài đặt > Hiển thị."
     },
     "groups": {
       "label": "Lọc theo nhóm",

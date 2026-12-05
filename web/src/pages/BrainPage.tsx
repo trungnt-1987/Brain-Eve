@@ -4,7 +4,7 @@
 // of them; the search box with the group buttons on top; the note panel beside it (over it on a
 // phone). Written for Eve: the layout and the ideas follow the mockup and ma_nguon-mau's graph
 // screen, no code is copied.
-import { ArrowLeft, FilePlus2, List, Maximize2, Minus, PanelRight, Plus, Waypoints } from 'lucide-react';
+import { ArrowLeft, Clock, Eye, EyeOff, FilePlus2, List, Maximize2, Minus, PanelRight, Plus, Square, Waypoints } from 'lucide-react';
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -14,6 +14,7 @@ import { useBrains } from '../brains/BrainsContext';
 import {
   deleteNote,
   getGraph,
+  getGraphTimeline,
   listNotes,
   readNote,
   saveNote,
@@ -24,7 +25,10 @@ import {
   type SearchHit,
 } from '../brainApi';
 import type { WikiLinks } from '../chat/Markdown';
+import { listAgents, listWorkflows } from '../features/partners/api';
+import { listSkills } from '../features/skills/api';
 import { GraphCanvas, type GraphCanvasHandle, type GraphNodeView } from '../notes/GraphCanvas';
+import { type CapKind, type Caps, GraphCaps, GraphCategories, topCategories, useOverlay } from '../notes/GraphOverlay';
 import { GraphSphere } from '../notes/GraphSphere';
 import { GraphSearch, type GraphSearchHandle, type ResultRow } from '../notes/GraphSearch';
 import { categoryColors, categoryOf, groupOf, type GroupId, loadShown, saveShown } from '../notes/groups';
@@ -37,6 +41,7 @@ import { foldersOf } from '../notes/paths';
 import { matches, parseQuery, rank } from '../notes/search';
 import { markWebglUnavailable, webglAvailable } from '../notes/sphereGl';
 import { LinkResolver } from '../notes/wikilinks';
+import { useDisplay } from '../ui/display';
 import '../notes/notes.css';
 
 type View = 'graph' | 'list';
@@ -51,6 +56,8 @@ const PANEL_MAX = 680;
 const NARROW = '(max-width: 900px)';
 /** The list view does not lay out the graph (never changed: the canvas is not shown then). */
 const NO_POSITIONS = new Map<string, Pos>();
+/** Timelapse: one more note every 0.16 s, as ma_nguon-mau. */
+const TIMELAPSE_MS = 160;
 
 function readStored<T>(key: string, check: (value: unknown) => T | null): T | null {
   try {
@@ -108,9 +115,16 @@ export function BrainPage() {
   const [graph, setGraph] = useState<GraphData | null>(null);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [loadError, setLoadError] = useState(false);
-  const [view, setView] = useState<View>(
+  const [chosenView, setView] = useState<View>(
     () => readStored<View>(VIEW_KEY, (v) => (v === 'graph' || v === 'list' ? v : null)) ?? (narrow ? 'list' : 'graph'),
   );
+  // Settings > Display can turn the graph off for every device: then only the list shows.
+  const graphOff = useDisplay().prefs.graph === false;
+  const view: View = graphOff ? 'list' : chosenView;
+  const [overlay, setOverlay] = useOverlay();
+  const [focusPick, setFocus] = useState<string | null>(null);
+  const [caps, setCaps] = useState<Caps | null>(null);
+  const [timelapse, setTimelapse] = useState<{ order: string[]; shown: number } | null>(null);
   const [graphMode, setGraphMode] = useState<GraphMode>(
     () => readStored<GraphMode>(MODE_KEY, (v) => (v === '3d' || v === '2d' ? v : null)) ?? '3d',
   );
@@ -166,6 +180,19 @@ export function BrainPage() {
       if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     };
   }, []);
+
+  // How many Cộng sự, Kỹ năng and Quy trình the brain has (the strip over the graph).
+  useEffect(() => {
+    if (view !== 'graph') return;
+    let live = true;
+    Promise.all([listAgents(), listSkills(), listWorkflows()]).then(
+      ([a, sk, wf]) => live && setCaps({ agents: a.agents.length, skills: sk.length, workflows: wf.length }),
+      () => live && setCaps(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [view, brain]);
 
   /** After a save the links may have changed: refresh the graph once the typing settles. */
   const reloadSoon = useCallback(() => {
@@ -249,13 +276,71 @@ export function BrainPage() {
     () => notes.map((n) => ({ id: n.path, title: n.title, tags: n.tags })),
     [notes],
   );
+  // A folder label picked to light up its cluster; once that folder is gone it lights nothing.
+  const focus = useMemo(
+    () => (focusPick !== null && nodes.some((n) => !n.missing && categoryOf(n.id) === focusPick) ? focusPick : null),
+    [focusPick, nodes],
+  );
   const lit = useMemo(() => {
-    if (!searching) return null;
+    if (!searching && focus === null) return null;
     const tagsOf = new Map((graph?.nodes ?? []).map((n) => [n.id, n.tags]));
     return new Set(
-      nodes.filter((n) => matches({ id: n.id, title: n.title, tags: tagsOf.get(n.id) ?? [] }, parsed)).map((n) => n.id),
+      nodes
+        .filter((n) => focus === null || (!n.missing && categoryOf(n.id) === focus))
+        .filter((n) => !searching || matches({ id: n.id, title: n.title, tags: tagsOf.get(n.id) ?? [] }, parsed))
+        .map((n) => n.id),
     );
-  }, [searching, nodes, graph, parsed]);
+  }, [searching, focus, nodes, graph, parsed]);
+
+  // ---- over the graph: folder labels, capability strip, timelapse ---------------------------
+  const categories = useMemo(
+    () =>
+      topCategories(
+        nodes.filter((n) => !n.missing).map((n) => n.id),
+        (key) => colors.get(key) ?? 0,
+        t('sb.graph.root'),
+      ),
+    [nodes, colors, t],
+  );
+  const playing = timelapse !== null;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      setTimelapse((tl) => (tl === null || tl.shown >= tl.order.length ? null : { ...tl, shown: tl.shown + 1 }));
+    }, TIMELAPSE_MS);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+  const startTimelapse = useCallback(async () => {
+    try {
+      const made = await getGraphTimeline();
+      const order = nodes
+        .filter((n) => !n.missing)
+        .map((n) => n.id)
+        .sort((a, b) => (made[a] ?? 0) - (made[b] ?? 0) || a.localeCompare(b));
+      setTimelapse({ order, shown: 0 });
+    } catch {
+      setMessage(t('sb.graph.timelapseFail'));
+    }
+  }, [nodes, t]);
+  /** While the timelapse plays: only the notes made so far, and links whose two ends are there. */
+  const drawn = useMemo(() => {
+    if (!timelapse) return { nodes, links };
+    const keep = new Set(timelapse.order.slice(0, timelapse.shown));
+    const index = new Map<number, number>();
+    const list = nodes.filter((n, i) => {
+      if (!keep.has(n.id)) return false;
+      index.set(i, index.size);
+      return true;
+    });
+    const pairs: [number, number][] = [];
+    for (const [a, b] of links) {
+      const x = index.get(a);
+      const y = index.get(b);
+      if (x !== undefined && y !== undefined) pairs.push([x, y]);
+    }
+    return { nodes: list, links: pairs };
+  }, [timelapse, nodes, links]);
+  const openCaps = (kind: CapKind) => void navigate(kind === 'skills' ? '/skills' : kind === 'workflows' ? '/partners?tab=workflows' : '/partners');
   const results: ResultRow[] = useMemo(
     () => rank(searchable, query).map((r) => ({ id: r.id, title: r.title, path: r.id, color: colorOf(r.id) })),
     [searchable, query, colorOf],
@@ -512,16 +597,18 @@ export function BrainPage() {
         counts={counts}
       />
       <div className="sb-top-tools">
-        <span className="sb-seg" role="group" aria-label={t('sb.view.label')}>
-          <button type="button" aria-pressed={view === 'graph'} onClick={() => changeView('graph')}>
-            <Waypoints aria-hidden="true" />
-            {t('sb.view.graph')}
-          </button>
-          <button type="button" aria-pressed={view === 'list'} onClick={() => changeView('list')}>
-            <List aria-hidden="true" />
-            {t('sb.view.list')}
-          </button>
-        </span>
+        {!graphOff && (
+          <span className="sb-seg" role="group" aria-label={t('sb.view.label')}>
+            <button type="button" aria-pressed={view === 'graph'} onClick={() => changeView('graph')}>
+              <Waypoints aria-hidden="true" />
+              {t('sb.view.graph')}
+            </button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => changeView('list')}>
+              <List aria-hidden="true" />
+              {t('sb.view.list')}
+            </button>
+          </span>
+        )}
         <button
           type="button"
           className="sb-icon sb-panel-btn"
@@ -573,8 +660,8 @@ export function BrainPage() {
             {sphere ? (
               <GraphSphere
                 ref={canvas}
-                nodes={nodes}
-                links={links}
+                nodes={drawn.nodes}
+                links={drawn.links}
                 positions={positions}
                 selected={note?.path ?? null}
                 matches={lit}
@@ -586,8 +673,8 @@ export function BrainPage() {
             ) : (
               <GraphCanvas
                 ref={canvas}
-                nodes={nodes}
-                links={links}
+                nodes={drawn.nodes}
+                links={drawn.links}
                 positions={positions}
                 selected={note?.path ?? null}
                 matches={lit}
@@ -596,7 +683,33 @@ export function BrainPage() {
                 onMoved={remember}
               />
             )}
+            {overlay && !playing && (
+              <>
+                <GraphCategories items={categories} focus={focus} onFocus={setFocus} />
+                <GraphCaps caps={caps} onOpen={openCaps} />
+              </>
+            )}
             <div className="sb-controls">
+              <button
+                type="button"
+                className="sb-ctl"
+                aria-pressed={!overlay}
+                aria-label={overlay ? t('sb.graph.overlayHide') : t('sb.graph.overlayShow')}
+                title={overlay ? t('sb.graph.overlayHide') : t('sb.graph.overlayShow')}
+                onClick={() => setOverlay(!overlay)}
+              >
+                {overlay ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                className="sb-ctl"
+                aria-pressed={playing}
+                aria-label={playing ? t('sb.graph.timelapseStop') : t('sb.graph.timelapse')}
+                title={playing ? t('sb.graph.timelapseStop') : t('sb.graph.timelapse')}
+                onClick={() => (playing ? setTimelapse(null) : void startTimelapse())}
+              >
+                {playing ? <Square aria-hidden="true" /> : <Clock aria-hidden="true" />}
+              </button>
               <span className="sb-mode" role="group" aria-label={t('sb.graph.mode')}>
                 <button
                   type="button"
@@ -633,12 +746,17 @@ export function BrainPage() {
                 <FilePlus2 aria-hidden="true" />
               </button>
             </div>
-            <p className="sb-stats">{t('sb.graph.stats', { notes: realNodes, links: links.length })}</p>
+            <p className="sb-stats">
+              {playing
+                ? t('sb.graph.stats', { notes: drawn.nodes.length, links: drawn.links.length })
+                : t('sb.graph.stats', { notes: realNodes, links: links.length })}
+            </p>
           </div>
         ) : (
           <div className="sb-listview">
             <div className="sb-list-bar">
               <span className="sb-meta">{t('sb.list.count', { count: rows.length })}</span>
+              {graphOff && <span className="sb-meta">{t('sb.graph.off')}</span>}
               <button type="button" className="btn-soft" onClick={() => setCreating({})}>
                 <FilePlus2 aria-hidden="true" />
                 {t('sb.create.title')}

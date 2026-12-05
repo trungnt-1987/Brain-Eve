@@ -703,7 +703,8 @@
     "display": "Display",
     "groups": {
       "look": "Appearance",
-      "region": "Language and region"
+      "region": "Language and region",
+      "brain": "Second Brain"
     },
     "where": {
       "browser": "This browser",
@@ -770,6 +771,12 @@
       "serverUnknown": "Server default",
       "common": "Common",
       "all": "All time zones"
+    },
+    "graph": {
+      "label": "Brain graph",
+      "hint": "When off, the Second Brain page shows the note list only and never draws the graph (lighter).",
+      "on": "Graph on",
+      "off": "Graph off"
     }
   },
   "sub": {
@@ -1186,7 +1193,20 @@
       "mode": "Graph style",
       "mode3d": "3D sphere",
       "mode2d": "Flat 2D",
-      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown"
+      "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown",
+      "cats": "Largest folders",
+      "catTitle": "{{name}}: {{count}} notes, {{pct}}% of the brain. Click to light up this cluster",
+      "root": "(root)",
+      "caps": "What this brain can do",
+      "agents": "Agents",
+      "skills": "Skills",
+      "workflows": "Workflows",
+      "overlayHide": "Hide folder labels and the capability strip",
+      "overlayShow": "Show folder labels and the capability strip",
+      "timelapse": "Replay how the brain grew",
+      "timelapseStop": "Stop the replay",
+      "timelapseFail": "Could not read when the notes were made.",
+      "off": "The graph is turned off in Settings > Display."
     },
     "groups": {
       "label": "Filter by group",

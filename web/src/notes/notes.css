@@ -398,3 +398,46 @@
 @media (prefers-reduced-motion: reduce) {
   .sb * { scroll-behavior: auto; }
 }
+
+/* ---- over the graph (v0.0.3 2D): folder labels and the capability strip ---- */
+.sb-cats { position: absolute; left: 14px; top: 76px; z-index: 2; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 240px; }
+.sb-cats button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-cats button:hover,
+.sb-cats button[aria-pressed='true'] { border-color: var(--brand); }
+.sb-cat-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.sb-cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-cat-n { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.sb-caps {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow);
+}
+.sb-caps button { padding: 3px 10px; border: 0; border-radius: 999px; background: none; color: var(--ink); font-size: 0.8rem; cursor: pointer; }
+.sb-caps button:hover { background: var(--brand-soft); }
+.sb-caps strong { color: var(--brand); }
+@container (max-width: 680px) {
+  .sb-cats { display: none; }
+  .sb-caps { bottom: 56px; }
+}

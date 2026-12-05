@@ -174,11 +174,18 @@ export function NotePanel(props: Props) {
 
   // A task box ticked in the read view (C7): words not yet saved go first, then the line is
   // changed on the server (one commit) and the panel shows the note as it is now.
+  // The handlers change on every render of the page; the Markdown must not, or every link and
+  // box in it would be rebuilt (and a click could land on one that was just replaced).
+  const handlers = useRef({ save, onSaved, onOpen: props.onOpen });
+  useEffect(() => {
+    handlers.current = { save, onSaved, onOpen: props.onOpen };
+  });
   const noteTasks = useMemo<NoteTasks>(
     () => ({
       path: note.path,
-      onOpenNote: props.onOpen,
+      onOpenNote: (path: string) => handlers.current.onOpen(path),
       onToggle: (line, checked, raw) => {
+        const { save, onSaved } = handlers.current;
         void (async () => {
           try {
             await save();
@@ -198,7 +205,7 @@ export function NotePanel(props: Props) {
         })();
       },
     }),
-    [note.path, props.onOpen, save, onSaved, t],
+    [note.path, t],
   );
 
   // Leaving the page with words not yet on the server: the browser asks (they are in the draft).

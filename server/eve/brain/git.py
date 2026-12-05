@@ -170,6 +170,34 @@ class GitRepo:
                 commits.append(Commit(*parts))
         return commits
 
+    def added_times(self) -> dict[str, int]:
+        """When each tracked ``.md`` file was last added (unix seconds), for the graph timelapse.
+
+        One pass over the history (newest first, so a file deleted and written again keeps the
+        date of its current copy). A file git does not know is left out.
+        """
+        out = self.run(
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--diff-filter=A",
+            "--no-renames",
+            "--format=@%ct",
+            "--name-only",
+            "--",
+            "*.md",
+            check=False,
+            errors="replace",
+        )
+        when = 0
+        found: dict[str, int] = {}
+        for line in out.splitlines():
+            if line.startswith("@") and line[1:].isdigit():
+                when = int(line[1:])
+            elif line:
+                found.setdefault(line, when)
+        return found
+
     def in_history(self, sha: str) -> bool:
         """Whether ``sha`` is HEAD or one of its ancestors (not a commit an amend replaced)."""
         if not is_sha(sha):

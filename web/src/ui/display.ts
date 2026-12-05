@@ -28,6 +28,7 @@ const EMPTY: DisplayPrefs = {
   hour12: null,
   timezone: null,
   palette: null,
+  graph: null,
 };
 
 let state: DisplayState = { prefs: EMPTY, serverTimezone: null, loaded: false };

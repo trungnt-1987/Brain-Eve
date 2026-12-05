@@ -199,6 +199,12 @@ def graph(store: StoreDep, _: SessionDep) -> dict[str, Any]:
     }
 
 
+@router.get("/graph/timeline")
+def graph_timeline(store: StoreDep, _: SessionDep) -> dict[str, int]:
+    """When each note came into the vault, for the graph timelapse (unix seconds)."""
+    return store.created_times()
+
+
 @router.get("/history")
 def history(
     store: StoreDep,

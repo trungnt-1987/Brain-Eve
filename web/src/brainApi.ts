@@ -48,6 +48,8 @@ export const readNote = (path: string) => request<Note>('GET', `/api/brain/notes
 export const searchNotes = (q: string) =>
   request<SearchHit[]>('GET', `/api/brain/search?q=${encodeURIComponent(q)}`);
 export const getGraph = () => request<GraphData>('GET', '/api/brain/graph');
+/** When each note came into the brain (unix seconds), for the graph timelapse. */
+export const getGraphTimeline = () => request<Record<string, number>>('GET', '/api/brain/graph/timeline');
 export const deleteNote = (path: string) =>
   request<undefined>('DELETE', `/api/brain/notes/${enc(path)}`);
 export interface SaveOptions {
