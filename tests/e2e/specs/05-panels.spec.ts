@@ -58,10 +58,12 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   await goTo(page, 'Chat with Eve');
   const chat = page.getByRole('region', { name: 'Chat with Eve' });
   await expect(chat.getByRole('button', { name: 'Tools', exact: true })).toHaveCount(0);
-  // Tool calls in chat are off on the server, so the chat panel has no Tools section.
+  // Tool calls in chat are on by default since v0.0.3 (B1): the chat panel has its Tools section
+  // with the way to Settings. (Before, this checked the section was absent, which also passed
+  // by luck when it ran before the provider list arrived.)
   await expect(
     page.getByRole('complementary', { name: 'About this chat' }).getByRole('link', { name: 'Manage tools' }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   // The admin screens are sections of Settings (M9.2 UI review G3).
   await goToSettings(page, 'Tools');
   await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
