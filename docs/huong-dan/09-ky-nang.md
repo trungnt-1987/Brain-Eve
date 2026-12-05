@@ -22,7 +22,7 @@ nội dung khi cần. Mở ở: thanh bên > Công việc & học tập > **Kỹ
 | Tắt một kỹ năng | Gạt công tắc. Kỹ năng tắt không được gợi ý, không được nạp |
 | Sửa kỹ năng hệ thống | **Tạo bản sao để sửa**: Eve chép vào bộ não và mở bản sao; tắt bản gốc nếu không muốn dùng nữa |
 | Nhập kỹ năng | **Nhập từ tệp** > chọn `.zip`, `.skill` hoặc `SKILL.md` > xem trước > **Thêm vào bộ não**. Nếu bộ não đã có kỹ năng cùng tên, tích ô ghi đè để thay bản cũ (công tắc bật/tắt giữ nguyên), bỏ tích để thêm thành kỹ năng mới |
-| Xoá kỹ năng | **Xoá**; trong vài giây có **Hoàn tác** |
+| Xoá kỹ năng | **Xoá**, rồi xác nhận "Xoá kỹ năng «…»?" (như mẫu). Lỡ xoá: mở lịch sử ghi chú của bộ não để lấy lại |
 
 ## Viết mô tả thế nào
 

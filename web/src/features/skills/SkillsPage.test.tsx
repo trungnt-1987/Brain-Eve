@@ -105,14 +105,17 @@ describe('SkillsPage', () => {
     });
   });
 
-  it('deletes a skill and brings it back with "Hoàn tác"', async () => {
+  it('asks before deleting a skill, as in the sample (K3)', async () => {
     show();
     const user = userEvent.setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     await user.click(await screen.findByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
+    expect(ask).toHaveBeenCalledWith('Xoá kỹ năng «Báo cáo tuần»?');
+    expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
     expect(await screen.findByText('Đã xoá kỹ năng «Báo cáo tuần»')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Hoàn tác/ }));
-    await waitFor(() => expect(calls('POST /api/brain/revert')).toHaveLength(1));
-    expect(JSON.parse(String(calls('POST /api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
+    expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1);
+    ask.mockRestore();
   });
 
   it('adds a skill and refuses a description over 1,024 characters', async () => {

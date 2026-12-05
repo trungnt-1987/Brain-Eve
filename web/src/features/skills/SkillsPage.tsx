@@ -5,8 +5,8 @@
 // list, switch a skill on or off, add or change one, import a .zip/.skill/SKILL.md after a
 // preview (and write over a skill of the same name if the owner ticks it), export one, and
 // "Tạo bằng lời" (ask Eve in the chat; the eve-builder skill writes it). Eve's own system skills are read-only: they can be switched off
-// for this Brain or copied to change. Every change is one commit of the Brain, so a delete shows
-// "Hoàn tác" for a few seconds.
+// for this Brain or copied to change. Deleting asks first, as in ma_nguon-mau (Trung, K3); it is
+// still one commit of the Brain, so the note history can bring it back.
 import {
   Download,
   FilePlus2,
@@ -38,7 +38,6 @@ import {
   type ImportPreview,
   listSkills,
   previewImport,
-  revertCommit,
   setSkillEnabled,
   type SkillDetail,
   type SkillSummary,
@@ -124,15 +123,10 @@ export function SkillsPage() {
   }
 
   function remove(skill: SkillSummary) {
+    if (!window.confirm(t('skills.confirmDelete', { name: skill.name }))) return;
     void run(skill.slug, async () => {
-      const done = await deleteSkill(skill.slug);
-      undo.push({
-        text: t('skills.deleted', { name: skill.name }),
-        undo: async () => {
-          if (done.commit) await revertCommit(done.commit);
-          await load();
-        },
-      });
+      await deleteSkill(skill.slug);
+      undo.push({ text: t('skills.deleted', { name: skill.name }) });
     });
   }
 
