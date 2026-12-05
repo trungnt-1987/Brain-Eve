@@ -1,0 +1,613 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Tệp tin (v0.0.3 C6): every file of the open Brain, as ma_nguon-mau's file manager. Browse,
+// search by name or content, edit text files, see pictures and PDFs, upload, download, zip a
+// folder, rename and delete with Hoàn tác. The server keeps hidden folders and links out.
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Download,
+  FileArchive,
+  FilePlus2,
+  FolderPlus,
+  Home,
+  Pencil,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+
+import { ApiError } from '../../api';
+import { formatDateTime } from '../../ui/datetime';
+import {
+  type Change,
+  countText,
+  createEntry,
+  deleteEntry,
+  type FileEntry,
+  folderSize,
+  formatSize,
+  listFolder,
+  type Listing,
+  openKind,
+  rawUrl,
+  readText,
+  renameEntry,
+  saveText,
+  searchFiles,
+  type TextFile,
+  undoChange,
+  uploadFile,
+  zipUrl,
+} from './api';
+import './files.css';
+import './i18n';
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function parentOf(path: string): string {
+  const cut = path.lastIndexOf('/');
+  return cut > 0 ? path.slice(0, cut) : '';
+}
+
+function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+interface Notice {
+  text: string;
+  undo?: string;
+  error?: boolean;
+}
+
+type Scope = 'name' | 'content';
+
+/** The open text file: what was read, what is typed, and the save state. */
+interface Open {
+  file: TextFile;
+  text: string;
+  state: 'saved' | 'saving' | 'unsaved' | 'conflict' | 'failed';
+  error?: string;
+}
+
+function TextEditor({
+  open,
+  onChange,
+  onSave,
+  onReload,
+}: {
+  open: Open;
+  onChange: (text: string) => void;
+  onSave: () => void;
+  onReload: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const counts = countText(open.text, open.file.path.endsWith('.md'));
+  const name = nameOf(open.file.path);
+  return (
+    <div className="fl-editor">
+      <textarea
+        value={open.text}
+        aria-label={t('files.editor.label', { name })}
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            onSave();
+          }
+        }}
+      />
+      <div className="fl-status">
+        <span title={t('files.editor.countsHint', { count: counts.noSpace })}>
+          {t('files.editor.counts', {
+            words: counts.words.toLocaleString(i18n.language),
+            chars: counts.chars.toLocaleString(i18n.language),
+          })}
+        </span>
+        <span role="status" className={open.state === 'conflict' || open.state === 'failed' ? 'error' : 'muted'}>
+          {open.state === 'saving' && t('files.editor.saving')}
+          {open.state === 'saved' && t('files.editor.saved')}
+          {open.state === 'unsaved' && t('files.editor.unsaved')}
+          {open.state === 'conflict' && t('files.editor.changed')}
+          {open.state === 'failed' && t('files.editor.saveFailed', { message: open.error ?? '' })}
+        </span>
+        {open.state === 'conflict' ? (
+          <button type="button" className="cx-ghost pt-small" onClick={onReload}>
+            {t('files.editor.reloadFile')}
+          </button>
+        ) : (
+          <button type="button" className="cx-primary pt-small" disabled={open.state === 'saved' || open.state === 'saving'} onClick={onSave}>
+            {t('files.save')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FilesPage() {
+  const { t, i18n } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const folder = params.get('path') ?? '';
+  const filePath = params.get('file');
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<Scope>('name');
+  const [results, setResults] = useState<FileEntry[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [creating, setCreating] = useState<'dir' | 'file' | null>(null);
+  const [newName, setNewName] = useState('');
+  const [renaming, setRenaming] = useState<{ path: string; name: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [binary, setBinary] = useState(false);
+  const [history, setHistory] = useState<{ list: string[]; at: number }>({ list: [], at: -1 });
+  const upload = useRef<HTMLInputElement>(null);
+  const openRef = useRef<Open | null>(null);
+  openRef.current = open;
+
+  const go = useCallback(
+    (next: { path?: string; file?: string | null }) => {
+      const p = new URLSearchParams(params);
+      if (next.path !== undefined) {
+        if (next.path) p.set('path', next.path);
+        else p.delete('path');
+      }
+      if (next.file !== undefined) {
+        if (next.file) p.set('file', next.file);
+        else p.delete('file');
+      }
+      setParams(p);
+    },
+    [params, setParams],
+  );
+
+  const load = useCallback(async () => {
+    try {
+      setListing(await listFolder(folder));
+      setFailed(null);
+    } catch (err) {
+      setFailed(t('files.loadFailed', { message: message(err) }));
+    }
+  }, [folder, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Search as the owner types (a short pause), by name or in the text of files.
+  useEffect(() => {
+    const words = query.trim();
+    if (!words || (scope === 'content' && words.length < 2)) {
+      setResults(null);
+      return;
+    }
+    let live = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchFiles(words, scope)
+        .then((rows) => live && setResults(rows))
+        .catch((err: unknown) => live && setNotice({ text: message(err), error: true }))
+        .finally(() => live && setSearching(false));
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, scope]);
+
+  const save = useCallback(async () => {
+    const cur = openRef.current;
+    if (!cur || cur.state === 'saved' || cur.state === 'saving' || cur.state === 'conflict') return;
+    setOpen({ ...cur, state: 'saving' });
+    try {
+      await saveText(cur.file.path, cur.text, cur.file.content_hash);
+      const fresh = await readText(cur.file.path);
+      setOpen((now) => (now && now.file.path === cur.file.path ? { file: fresh, text: now.text === cur.text ? fresh.text : now.text, state: now.text === cur.text ? 'saved' : 'unsaved' } : now));
+    } catch (err) {
+      const conflict = err instanceof ApiError && err.status === 409;
+      setOpen((now) => (now ? { ...now, state: conflict ? 'conflict' : 'failed', error: message(err) } : now));
+    }
+  }, []);
+
+  // Open the file named in the address: text in the editor, the rest by its kind.
+  useEffect(() => {
+    if (!filePath) {
+      setOpen(null);
+      setBinary(false);
+      return;
+    }
+    const kind = openKind(nameOf(filePath));
+    setBinary(false);
+    if (kind !== 'text' && kind !== 'note') {
+      setOpen(null);
+      return;
+    }
+    let live = true;
+    readText(filePath)
+      .then((file) => live && setOpen({ file, text: file.text, state: 'saved' }))
+      .catch(() => {
+        if (!live) return;
+        setOpen(null);
+        setBinary(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [filePath]);
+
+  async function openFile(path: string, record = true) {
+    // Leaving a file with unsaved text saves it first (ma_nguon-mau autosaves on switch).
+    if (openRef.current && openRef.current.state === 'unsaved') await save();
+    if (record) {
+      setHistory((h) => {
+        const list = [...h.list.slice(0, h.at + 1), path].slice(-50);
+        return { list, at: list.length - 1 };
+      });
+    }
+    go({ path: parentOf(path), file: path });
+  }
+
+  function step(delta: number) {
+    const at = history.at + delta;
+    const path = history.list[at];
+    if (path === undefined) return;
+    setHistory({ ...history, at });
+    void openFile(path, false);
+  }
+
+  async function act(work: () => Promise<Change>, done: (c: Change) => string) {
+    try {
+      const change = await work();
+      setNotice({ text: done(change), undo: change.commit ?? undefined });
+      await load();
+      return change;
+    } catch (err) {
+      setNotice({ text: message(err), error: true });
+      return null;
+    }
+  }
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    const name = newName.trim();
+    if (!name || !creating) return;
+    const kind = creating;
+    const change = await act(() => createEntry(folder, name, kind), (c) => t('files.created', { name: nameOf(c.path) }));
+    if (change) {
+      setCreating(null);
+      setNewName('');
+      if (kind === 'file') void openFile(change.path);
+    }
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    if (!renaming || !renaming.name.trim()) return;
+    const from = renaming.path;
+    const change = await act(() => renameEntry(from, renaming.name.trim()), (c) => t('files.renamed', { name: nameOf(c.path) }));
+    if (change) {
+      setRenaming(null);
+      if (filePath === from) go({ file: change.path });
+    }
+  }
+
+  async function remove(entry: FileEntry) {
+    const ask = entry.kind === 'dir' ? 'files.confirmDeleteDir' : 'files.confirmDelete';
+    if (!window.confirm(t(ask, { name: entry.name }))) return;
+    await act(
+      () => deleteEntry(entry.path),
+      (c) => t(c.commit ? 'files.deleted' : 'files.deletedNoUndo', { name: entry.name }),
+    );
+    if (filePath && (filePath === entry.path || filePath.startsWith(`${entry.path}/`))) go({ file: null });
+  }
+
+  async function undo(sha: string) {
+    try {
+      await undoChange(sha);
+      setNotice({ text: t('files.undone') });
+      await load();
+    } catch (err) {
+      setNotice({ text: message(err), error: true });
+    }
+  }
+
+  async function sendFiles(files: FileList | null) {
+    if (!files || !listing) return;
+    const list = Array.from(files);
+    let done = 0;
+    for (const file of list) {
+      if (file.size > listing.upload_max_bytes) {
+        setNotice({ text: t('files.tooLarge', { name: file.name, max: formatSize(listing.upload_max_bytes, i18n.language) }), error: true });
+        continue;
+      }
+      setNotice({ text: t('files.uploading', { done, total: list.length }) });
+      try {
+        await uploadFile(folder, file);
+        done += 1;
+      } catch (err) {
+        setNotice({ text: message(err), error: true });
+      }
+    }
+    if (done) setNotice({ text: t('files.uploaded', { count: done }) });
+    if (upload.current) upload.current.value = '';
+    await load();
+  }
+
+  async function zip(path: string) {
+    try {
+      const size = await folderSize(path);
+      if (size.files === 0) {
+        setNotice({ text: t('files.zipEmpty') });
+        return;
+      }
+      if (size.too_large) {
+        setNotice({ text: t('files.zipTooLarge', { files: '20.000', size: '2 GB' }), error: true });
+        return;
+      }
+      if (size.ask_first && !window.confirm(t('files.zipAsk', { files: size.files, size: formatSize(size.bytes, i18n.language) })))
+        return;
+      window.location.assign(zipUrl(path));
+    } catch (err) {
+      setNotice({ text: message(err), error: true });
+    }
+  }
+
+  const crumbs = useMemo(() => {
+    const parts = folder ? folder.split('/') : [];
+    return parts.map((part, i) => ({ name: part, path: parts.slice(0, i + 1).join('/') }));
+  }, [folder]);
+
+  const rows = results ?? listing?.entries ?? [];
+  const viewing = filePath ? openKind(nameOf(filePath)) : null;
+  const back = history.list[history.at - 1];
+  const forward = history.list[history.at + 1];
+
+  return (
+    <section className="page fl-page">
+      <div className="fl-search">
+        <Search aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          placeholder={t('files.search')}
+          aria-label={t('files.search')}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <button type="button" className="cx-icon" aria-label={t('files.clearSearch')} onClick={() => setQuery('')}>
+            <X aria-hidden="true" />
+          </button>
+        )}
+        <div className="fl-scope" role="group" aria-label={t('files.scopeLabel')}>
+          {(['name', 'content'] as Scope[]).map((s) => (
+            <button key={s} type="button" aria-pressed={scope === s} title={t(`files.scopeHint.${s}`)} onClick={() => setScope(s)}>
+              {t(`files.scope.${s}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted fl-meta" role="status">
+        {searching
+          ? t('files.meta.searching')
+          : results
+            ? t('files.meta.results', { count: results.length, scope: t(`files.scopeName.${scope}`) })
+            : scope === 'content' && query.trim().length === 1
+              ? t('files.minContent')
+              : t(scope === 'content' ? 'files.meta.idleContent' : 'files.meta.idle')}
+      </p>
+
+      <div className="fl-bar">
+        <nav aria-label={t('files.breadcrumb')} className="fl-crumbs">
+          <button type="button" className="cx-ghost pt-small" title={t('files.homeHint')} onClick={() => go({ path: '' })}>
+            <Home aria-hidden="true" /> {t('files.home')}
+          </button>
+          {crumbs.map((c) => (
+            <span key={c.path}>
+              {' / '}
+              <button type="button" className="fl-link" onClick={() => go({ path: c.path })}>
+                {c.name}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <div className="pt-inline">
+          <button type="button" className="cx-ghost pt-small" disabled={!folder} title={t('files.upHint')} onClick={() => go({ path: parentOf(folder) })}>
+            <ArrowUp aria-hidden="true" /> {t('files.up')}
+          </button>
+          <button type="button" className="cx-ghost pt-small" title={t('files.newFolderHint')} onClick={() => setCreating('dir')}>
+            <FolderPlus aria-hidden="true" /> {t('files.newFolder')}
+          </button>
+          <button type="button" className="cx-ghost pt-small" title={t('files.newFileHint')} onClick={() => setCreating('file')}>
+            <FilePlus2 aria-hidden="true" /> {t('files.newFile')}
+          </button>
+          <button type="button" className="cx-ghost pt-small" title={t('files.uploadHint')} onClick={() => upload.current?.click()}>
+            <Upload aria-hidden="true" /> {t('files.upload')}
+          </button>
+          <input ref={upload} type="file" multiple hidden onChange={(e) => void sendFiles(e.target.files)} />
+          <button type="button" className="cx-ghost pt-small" title={t('files.downloadFolderHint')} onClick={() => void zip(folder)}>
+            <FileArchive aria-hidden="true" /> {t('files.downloadFolder')}
+          </button>
+          <button type="button" className="cx-icon" aria-label={t('files.reload')} title={t('files.reload')} onClick={() => void load()}>
+            <RefreshCw aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {creating && (
+        <form className="pt-inline fl-new" onSubmit={(e) => void create(e)}>
+          <input
+            autoFocus
+            value={newName}
+            maxLength={255}
+            placeholder={t(`files.namePlaceholder.${creating}`)}
+            aria-label={t(`files.namePlaceholder.${creating}`)}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <button type="submit" className="cx-primary pt-small" disabled={!newName.trim()}>
+            {t('files.create')}
+          </button>
+          <button type="button" className="cx-ghost pt-small" onClick={() => setCreating(null)}>
+            {t('files.cancel')}
+          </button>
+        </form>
+      )}
+
+      {notice && (
+        <p className={notice.error ? 'error' : 'fl-notice'} role={notice.error ? 'alert' : 'status'}>
+          {notice.text}{' '}
+          {notice.undo && (
+            <button type="button" className="fl-link" onClick={() => void undo(notice.undo ?? '')}>
+              {t('files.undo')}
+            </button>
+          )}
+        </p>
+      )}
+      {failed && (
+        <p className="error" role="alert">
+          {failed}
+        </p>
+      )}
+
+      <div className={filePath ? 'fl-split' : undefined}>
+        <ul className="fl-list" aria-busy={!listing}>
+          {!listing && !failed && <li className="muted">{t('files.loading')}</li>}
+          {listing && rows.length === 0 && (
+            <li className="muted">{results ? t('files.noResults', { query: query.trim() }) : t('files.empty')}</li>
+          )}
+          {rows.map((e) => (
+            <li key={`${e.path}-${e.line ?? ''}`} className={e.path === filePath ? 'fl-row fl-current' : 'fl-row'}>
+              {renaming?.path === e.path ? (
+                <form className="pt-inline" onSubmit={(ev) => void rename(ev)}>
+                  <input
+                    autoFocus
+                    value={renaming.name}
+                    maxLength={255}
+                    aria-label={t('files.renameLabel', { name: e.name })}
+                    onChange={(ev) => setRenaming({ path: e.path, name: ev.target.value })}
+                  />
+                  <button type="submit" className="cx-primary pt-small">
+                    {t('files.save')}
+                  </button>
+                  <button type="button" className="cx-ghost pt-small" onClick={() => setRenaming(null)}>
+                    {t('files.cancel')}
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="fl-name"
+                    onClick={() => (e.kind === 'dir' ? go({ path: e.path, file: null }) : void openFile(e.path))}
+                  >
+                    {e.kind === 'dir' ? '📁' : '📄'} {results ? e.path : e.name}
+                  </button>
+                  <small className="muted">
+                    {e.kind === 'file' && formatSize(e.size, i18n.language)}
+                    {e.modified_at && ` · ${formatDateTime(e.modified_at)}`}
+                  </small>
+                  {e.match && (
+                    <small className="muted fl-match">
+                      {e.match === 'name' ? t('files.matchName') : t('files.matchLine', { line: e.line ?? 0 })}
+                      {e.snippet && `: ${e.snippet}`}
+                    </small>
+                  )}
+                  <span className="pt-inline fl-actions" aria-label={t('files.actions', { name: e.name })}>
+                    {results && (
+                      <button type="button" className="cx-ghost pt-small" title={t('files.whereHint')} onClick={() => go({ path: parentOf(e.path), file: null })}>
+                        {t('files.where')}
+                      </button>
+                    )}
+                    {e.kind === 'file' && openKind(e.name) === 'note' && (
+                      <Link className="cx-ghost pt-small" title={t('files.noteHint')} to={`/brain?note=${encodeURIComponent(e.path)}`}>
+                        {t('files.note')}
+                      </Link>
+                    )}
+                    {e.kind === 'file' ? (
+                      <a className="cx-icon" href={rawUrl(e.path, true)} aria-label={`${t('files.download')} ${e.name}`} title={t('files.download')}>
+                        <Download aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <button type="button" className="cx-ghost pt-small" title={t('files.zipHint')} onClick={() => void zip(e.path)}>
+                        {t('files.zip')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="cx-icon"
+                      aria-label={`${t('files.rename')} ${e.name}`}
+                      title={t('files.rename')}
+                      onClick={() => setRenaming({ path: e.path, name: e.name })}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </button>
+                    <button type="button" className="cx-icon" aria-label={`${t('files.delete')} ${e.name}`} title={t('files.delete')} onClick={() => void remove(e)}>
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        {filePath && (
+          <article className="fl-view" aria-label={nameOf(filePath)}>
+            <header className="fl-viewhead">
+              <button type="button" className="cx-icon" disabled={!back} aria-label={back ? t('files.editor.back', { name: nameOf(back) }) : t('files.editor.backNone')} onClick={() => step(-1)}>
+                <ArrowLeft aria-hidden="true" />
+              </button>
+              <button type="button" className="cx-icon" disabled={!forward} aria-label={forward ? t('files.editor.forward', { name: nameOf(forward) }) : t('files.editor.forwardNone')} onClick={() => step(1)}>
+                <ArrowRight aria-hidden="true" />
+              </button>
+              <b className="fl-title">{nameOf(filePath)}</b>
+              <a className="cx-ghost pt-small" href={rawUrl(filePath)} target="_blank" rel="noopener noreferrer">
+                {t('files.editor.openTab')}
+              </a>
+              <button
+                type="button"
+                className="cx-icon"
+                aria-label={t('files.editor.close')}
+                title={t('files.editor.close')}
+                onClick={async () => {
+                  if (openRef.current?.state === 'unsaved') await save();
+                  go({ file: null });
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </header>
+            {open && (
+              <TextEditor
+                open={open}
+                onChange={(text) => setOpen({ ...open, text, state: open.state === 'conflict' ? 'conflict' : 'unsaved' })}
+                onSave={() => void save()}
+                onReload={() =>
+                  void readText(open.file.path).then((file) => setOpen({ file, text: file.text, state: 'saved' }))
+                }
+              />
+            )}
+            {viewing === 'image' && <img className="fl-image" src={rawUrl(filePath)} alt={nameOf(filePath)} />}
+            {viewing === 'pdf' && <iframe className="fl-pdf" src={rawUrl(filePath)} title={nameOf(filePath)} />}
+            {(viewing === 'other' || binary) && (
+              <p className="muted">
+                {t('files.editor.binary')}{' '}
+                <a href={rawUrl(filePath, true)}>{t('files.download')}</a>
+              </p>
+            )}
+          </article>
+        )}
+      </div>
+    </section>
+  );
+}

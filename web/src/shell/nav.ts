@@ -19,6 +19,7 @@ import {
   Brain,
   BriefcaseBusiness,
   FolderOpen,
+  FolderTree,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
@@ -38,6 +39,7 @@ export type ScreenId =
   | 'projects'
   | 'overview'
   | 'brain'
+  | 'files'
   | 'learning'
   | 'partners'
   | 'skills'
@@ -62,6 +64,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
   { id: 'recurring', path: '/recurring', icon: Repeat },
   { id: 'brain', path: '/brain', icon: Brain },
+  { id: 'files', path: '/files', icon: FolderTree },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'partners', path: '/partners', icon: UsersRound },
   { id: 'skills', path: '/skills', icon: Wand2 },
@@ -83,7 +86,7 @@ export interface NavGroup {
 }
 
 /** Rows that stand alone at the top of the sidebar: what the owner uses every day (G1). */
-export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain];
+export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.brain, BY_ID.files];
 
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */

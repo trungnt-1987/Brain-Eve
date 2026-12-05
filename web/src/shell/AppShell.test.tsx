@@ -239,6 +239,7 @@ describe('AppShell', () => {
       'Tổng quan',
       'Trò chuyện cùng Eve',
       'Second Brain',
+      'Tệp tin',
       'Dự án',
       'Nhiệm vụ',
       'Việc định kỳ',

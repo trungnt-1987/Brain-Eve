@@ -542,7 +542,8 @@
     "short": {
       "chat": "Làm việc"
     },
-    "recurring": "Việc định kỳ"
+    "recurring": "Việc định kỳ",
+    "files": "Tệp tin"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -784,7 +785,8 @@
     "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve",
-    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký"
+    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
+    "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",

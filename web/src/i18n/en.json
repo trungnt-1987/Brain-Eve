@@ -542,7 +542,8 @@
     "short": {
       "chat": "Work"
     },
-    "recurring": "Recurring work"
+    "recurring": "Recurring work",
+    "files": "Files"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -784,7 +785,8 @@
     "webhooks": "Outside systems send events for Eve to act on",
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
-    "recurring": "Loops that run on a rhythm, incidents of background work and the log"
+    "recurring": "Loops that run on a rhythm, incidents of background work and the log",
+    "files": "Every file in the brain: view, edit, upload, download"
   },
   "account": {
     "later": "Password change and device management come in a later step.",
