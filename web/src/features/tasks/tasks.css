@@ -355,3 +355,4 @@
 .tk-phone .tk-ptitle {
   margin: 0; overflow: hidden; font-size: 1.1rem; text-align: center; text-overflow: ellipsis; white-space: nowrap;
 }
+.tk-check { display: flex; gap: 8px; align-items: center; }

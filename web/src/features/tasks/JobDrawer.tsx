@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { currentOptions, formatDateTime } from '../../ui/datetime';
 import { displayState } from '../../ui/display';
-import { createJob, type Job, type JobRun, jobRuns, patchJob } from './api';
+import { createJob, type Job, type JobRun, jobRuns, patchJob, type ToolMode } from './api';
 import { clockOf, dayKey, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { draftToSchedule, type ScheduleDraft, ScheduleEditor } from './ScheduleEditor';
@@ -48,6 +48,8 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [runs, setRuns] = useState<JobRun[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [level, setLevel] = useState<ToolMode>(job?.tool_mode ?? 'readonly');
+  const [remember, setRemember] = useState(job?.remember_last ?? false);
 
   useEffect(() => {
     if (!job) return undefined;
@@ -74,11 +76,22 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
     // A new job uses the zone of Settings > Hiển thị; a job keeps its own when changed.
     const zone = job?.timezone ?? displayState().prefs.timezone ?? undefined;
     const schedule = zone ? { ...result.schedule, timezone: zone } : result.schedule;
+    const changedToFull = level === 'full' && (job?.tool_mode ?? 'readonly') !== 'full';
+    if (action === 'prompt' && changedToFull && !window.confirm(t('tasks.jobForm.fullConfirm'))) return;
+    const extra =
+      action === 'prompt' ? { tool_mode: level, remember_last: remember, confirm_full: changedToFull } : {};
     setBusy(true);
     try {
       const saved = job
-        ? await patchJob(job.id, { name, payload, schedule })
-        : await createJob({ name, payload, action, schedule, ...(projectId ? { project_id: projectId } : {}) });
+        ? await patchJob(job.id, { name, payload, schedule, ...extra })
+        : await createJob({
+            name,
+            payload,
+            action,
+            schedule,
+            ...extra,
+            ...(projectId ? { project_id: projectId } : {}),
+          });
       onSaved(saved);
     } catch (err) {
       setError(jobErrorMessage(err, t));
@@ -120,7 +133,31 @@ export function JobDrawer({ job, projectId, onSaved, onClose }: Props) {
           <span>{action === 'prompt' ? t('tasks.jobForm.payloadPrompt') : t('tasks.jobForm.payloadRemind')}</span>
           <textarea required maxLength={4000} rows={3} value={payload} onChange={(e) => setPayload(e.target.value)} />
         </label>
+        {action === 'prompt' && !job?.card_id && (
+          <>
+            <div className="tk-field">
+              <span>{t('tasks.jobForm.level')}</span>
+              <div className="tk-seg" role="radiogroup" aria-label={t('tasks.jobForm.level')}>
+                {(['readonly', 'safe', 'full'] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={level === m} onClick={() => setLevel(m)}>
+                    {t(`tasks.jobForm.levels.${m}`)}
+                  </button>
+                ))}
+              </div>
+              <p className="tk-hint">{t(`tasks.jobForm.levelHint.${level}`)}</p>
+            </div>
+            <label className="tk-check">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <span>{t('tasks.jobForm.rememberLast')}</span>
+            </label>
+          </>
+        )}
         <ScheduleEditor value={draft} onChange={setDraft} />
+        {job?.next_runs && job.next_runs.length > 1 && (
+          <p className="tk-hint">
+            {t('tasks.jobForm.nextRuns')}: {job.next_runs.map((at) => formatDateTime(at)).join(' · ')}
+          </p>
+        )}
         {zoneShown && <p className="tk-hint">{t('tasks.jobs.timezone', { tz: zoneShown })}</p>}
         {error && <p className="error">{error}</p>}
         <div className="tk-actions">

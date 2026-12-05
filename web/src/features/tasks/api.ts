@@ -49,7 +49,14 @@ export interface Job {
   skip_until?: string | null;
   /** A run is under way now. */
   running?: boolean;
+  /** "Tự làm rồi báo": what the run may do, and whether it gets its last report (v0.0.3 C8). */
+  tool_mode?: ToolMode;
+  remember_last?: boolean;
+  /** The next three runs of a repeating job. */
+  next_runs?: string[];
 }
+
+export type ToolMode = 'readonly' | 'safe' | 'full';
 
 export type RunStatus = 'running' | 'ok' | 'error' | 'stopped' | 'skipped';
 
@@ -88,6 +95,10 @@ export interface JobInput {
   payload: string;
   provider?: string | null;
   project_id?: string | null;
+  tool_mode?: ToolMode;
+  remember_last?: boolean;
+  /** "Toàn quyền" confirmed in the dialog. */
+  confirm_full?: boolean;
 }
 
 export const jobsMeta = (background?: boolean) => call<JobsMeta>('GET', '/api/jobs/meta', undefined, quietly(background));
