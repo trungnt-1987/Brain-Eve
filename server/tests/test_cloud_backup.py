@@ -9,7 +9,9 @@ import asyncio
 import base64
 import configparser
 import json
+import shutil
 import subprocess
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,8 +22,9 @@ from fastapi.testclient import TestClient
 
 from eve.auth import totp
 from eve.auth.models import User
+from eve.auth.setup_code import OwnerSetup
 from eve.backup import cloud as cloud_mod
-from eve.backup import cloud_routes, restore
+from eve.backup import cloud_routes, restore, setup_restore
 from eve.backup.cloud import CloudBackup, CloudError, normalize_code, obscure, reveal, show_code
 from eve.core.config import Settings
 from eve.state import AppState
@@ -61,6 +64,8 @@ class FakeHttp:
         self, method: str, url: str, token: str, body: dict[str, Any] | None = None
     ) -> tuple[int, dict[str, Any]]:
         self.calls.append((method, url, body))
+        if "orderBy=" in url:
+            return 200, {"files": [{"id": "FOLDER9", "name": "Eve Brain Backup"}]}
         if "approot" in url:
             return 200, {
                 "id": "APPROOT1",
@@ -82,6 +87,8 @@ class FakeRclone:
         self.configs: list[str] = []
         self.fail: str = ""
         self.refresh = False
+        #: ``copyto`` copies this file (a restore download).
+        self.source: Path | None = None
 
     def __call__(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         argv = list(args)
@@ -94,6 +101,8 @@ class FakeRclone:
             parser = configparser.ConfigParser(interpolation=None)
             parser.read(config)
             out = "".join(f"{s}: {parser[s]['type']}\n" for s in parser.sections())
+        elif verb == "copyto" and self.source is not None:
+            shutil.copyfile(self.source, argv[-3])
         elif verb == "copy" and self.fail:
             code, err = 1, self.fail
         elif verb == "lsjson":
@@ -421,3 +430,112 @@ def test_routes_ask_for_totp_and_password(
     assert started.status_code == 202, started.text
     assert restarted == [True]
     assert client.get("/api/backup/cloud").json()["restore_pending"]["archive"] == backup.path.name
+
+
+# ------------------------------------------------------------------------------- fresh install
+def _recovery_b64(state: AppState) -> str:
+    core = state.core
+    _, raw = core.cloud.recovery_file(actor="t", brain_ids=[b.id for b in core.brains.infos()])
+    return base64.b64encode(raw).decode("ascii")
+
+
+def test_fresh_install_restores_from_the_cloud(
+    client: TestClient,
+    state: AppState,
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    svc, _, runner = service
+    core = state.core
+    monkeypatch.setattr(core, "cloud", svc)
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", lambda: restarted.append(True))
+    restarted: list[bool] = []
+    setup_restore.forget_all()
+    code, _ = OwnerSetup(core.settings.data_dir).issue()
+    backup, _ = core.backup.service.create(actor="t")
+    runner.source = backup.path
+    recovery = _recovery_b64(state)
+
+    wrong = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": "AAAAA-BBBBB-CCCCC-DDDDD", "source": "google", "recovery": recovery},
+    )
+    assert wrong.json()["error"]["code"] == "wrong_setup_code"
+    begun = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "google", "recovery": recovery},
+    )
+    assert begun.status_code == 200, begun.text
+    session = begun.json()["session"]
+    assert begun.json()["signin"]["user_code"] == "ABCD-EFGH"
+    assert "token" not in json.dumps(begun.json())
+    for _ in range(200):
+        view = client.get(f"/api/auth/setup/restore/{session}").json()
+        if view["signin"]["status"] != "pending":
+            break
+        time.sleep(0.02)
+    assert view["signin"]["status"] == "done", view
+    assert view["signin"]["locations"] == [{"id": "FOLDER9", "name": "Eve Brain Backup"}]
+
+    listed = client.get(f"/api/auth/setup/restore/{session}/archives?location=FOLDER9").json()
+    name = listed["archives"][0]["name"]
+    assert [a["name"] for a in listed["archives"]] == [name]  # "../../etc/passwd" dropped
+    config = runner.configs[-1]
+    assert "root_folder_id = FOLDER9" in config
+    assert "type = crypt" in config  # the code from the recovery file
+
+    unknown = client.post(
+        f"/api/auth/setup/restore/{session}/start",
+        json={"code": code, "name": "eve-backup-20260101T010000Z.tar.gz", "location": "FOLDER9"},
+    )
+    assert unknown.status_code == 404
+    started = client.post(
+        f"/api/auth/setup/restore/{session}/start",
+        json={"code": code, "name": name, "location": "FOLDER9"},
+    )
+    assert started.status_code == 202, started.text
+    assert restarted == [True]
+    pending = restore.pending(core.settings)
+    assert pending is not None
+    assert pending["keys"] is True
+    assert pending["source"] == "google"
+    assert client.get(f"/api/auth/setup/restore/{session}").status_code == 404
+
+
+def test_fresh_install_restore_is_closed_once_an_owner_exists(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    setup_restore.forget_all()
+    code, _ = OwnerSetup(state.core.settings.data_dir).issue()
+    answer = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": _recovery_b64(state)},
+    )
+    assert answer.status_code == 409
+
+
+def test_fresh_install_restore_from_a_local_archive(
+    client: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup_restore.forget_all()
+    restarted: list[bool] = []
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", lambda: restarted.append(True))
+    core = state.core
+    code, _ = OwnerSetup(core.settings.data_dir).issue()
+    backup, _ = core.backup.service.create(actor="t")
+    bad = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": base64.b64encode(b"{}").decode()},
+    )
+    assert bad.status_code == 422
+    begun = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": _recovery_b64(state)},
+    ).json()
+    assert [a["name"] for a in begun["archives"]] == [backup.path.name]
+    started = client.post(
+        f"/api/auth/setup/restore/{begun['session']}/start",
+        json={"code": code, "name": backup.path.name},
+    )
+    assert started.status_code == 202, started.text
+    assert restarted == [True]

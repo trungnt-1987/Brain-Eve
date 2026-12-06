@@ -22,6 +22,7 @@ from eve.auth.setup_routes import router as setup_router
 from eve.backup.cloud_routes import router as cloud_router
 from eve.backup.github_routes import router as github_sync_router
 from eve.backup.routes import router as backup_router
+from eve.backup.setup_restore import router as setup_restore_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
@@ -133,6 +134,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(setup_router)
+    app.include_router(setup_restore_router)
     app.include_router(brains_router)
     app.include_router(brain_router)
     app.include_router(files_router)

@@ -546,7 +546,7 @@ class CloudBackup:
                     if flow.purpose == "connect":
                         await asyncio.to_thread(self._connected, flow, body, actor)
                     else:
-                        self._keep_token(flow, body)
+                        await asyncio.to_thread(self._keep_token, flow, body)
                     flow.status = "done"
                     return
                 if error == "authorization_pending":
