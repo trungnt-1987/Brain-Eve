@@ -78,6 +78,15 @@ STOP_WAIT_S = 3.0
 END_WAIT_S = 10.0
 
 
+def readable(fd: int, timeout: float) -> bool:
+    """Whether ``fd`` has something to read within ``timeout`` seconds. ``poll`` rather than
+    ``select``: select refuses descriptors numbered 1024 or more, which a busy server reaches
+    (the sign-in then ended at once with no link)."""
+    poller = select.poll()
+    poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
+    return bool(poller.poll(max(0, int(timeout * 1000))))
+
+
 class SignInUnavailableError(EveError):
     """This server cannot run ``claude setup-token`` (no Claude Code, or no terminal support):
     the owner pastes a token made elsewhere instead."""
@@ -316,7 +325,7 @@ class ClaudeSignIn:
                 if stopping is not None and time.monotonic() - stopping > STOP_WAIT_S:
                     break
                 try:
-                    ready, _, _ = select.select([run.fd], [], [], TICK_S)
+                    ready = readable(run.fd, TICK_S)
                 except (OSError, ValueError):
                     break
                 if not ready:

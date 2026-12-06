@@ -28,14 +28,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from eve.agents.store import AgentStore
 from eve.brain.store import BrainStore
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
+    ChatbotAgentNote,
     ChatbotChat,
+    ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
     ChatbotMessage,
@@ -77,6 +80,11 @@ _CHAT_ID = re.compile(r"^(-?\d{1,20}|[0-9a-fA-F]{8,40})$")
 _ICON = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 _AGENT_SLUG = re.compile(r"^[^/\\\x00-\x1f\x7f.][^/\\\x00-\x1f\x7f]{0,63}$")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+#: Who answers a conversation (3B): the bot, the bot writes and the owner approves, the owner.
+MODES = ("ai", "draft", "human")
+PREVIEW_MAX = 160
+#: "Bài học chỉ cho khách này" kept in the customer's profile (3B Bàn với Cộng sự).
+MAX_CUSTOMER_RULES = 10
 DOCS_ROOT = "chatbot"
 README = "README.md"
 README_BODY = (
@@ -210,6 +218,7 @@ class BotView:
     avatar_hint: bool
     customer_profile: bool
     accounts: list[AccountView] = field(default_factory=list)
+    accept_friends: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -236,8 +245,22 @@ class ChatView:
     last_customer_at: datetime | None
     last_bot_at: datetime | None
     last_owner_at: datetime | None
-    taken_over: bool
+    mode: str = "ai"
     profile_read_id: int = 0
+    waiting: bool = False
+    unread: int = 0
+    pinned: bool = False
+    hidden: bool = False
+    blocked: bool = False
+    last_at: datetime | None = None
+    last_direction: str = ""
+    message_count: int = 0
+    has_draft: bool = False
+
+    @property
+    def taken_over(self) -> bool:
+        """The owner answers here ("Tôi trả lời"): the bot stays silent."""
+        return self.mode == "human"
 
 
 @dataclass(frozen=True)
@@ -294,9 +317,82 @@ def _chat_view(row: ChatbotChat) -> ChatView:
         last_customer_at=row.last_customer_at,
         last_bot_at=row.last_bot_at,
         last_owner_at=row.last_owner_at,
-        taken_over=row.taken_over,
+        mode=row.mode if row.mode in MODES else "human",
         profile_read_id=row.profile_read_id,
+        waiting=row.waiting,
+        unread=row.unread,
+        pinned=row.pinned,
+        hidden=row.hidden,
+        blocked=row.blocked,
+        last_at=row.last_at,
+        last_direction=row.last_direction,
+        message_count=row.message_count,
+        has_draft=bool(row.draft_enc),
     )
+
+
+_KIND_PREVIEW = {
+    "image": "[Ảnh]",
+    "file": "[Tệp]",
+    "audio": "[Tin thoại]",
+    "video": "[Video]",
+    "sticker": "[Nhãn dán]",
+    "link": "[Liên kết]",
+    "location": "[Vị trí]",
+    "contact": "[Danh thiếp]",
+}
+
+
+def preview(text: str, kind: str = "text") -> str:
+    """The list line of a message: its first words, or what kind of message it is."""
+    line = re.sub(r"\s+", " ", text or "").strip()
+    if not line:
+        return _KIND_PREVIEW.get(kind, "[Tin nhắn]")
+    return line if len(line) <= PREVIEW_MAX else line[: PREVIEW_MAX - 1] + "…"
+
+
+_PHONE = re.compile(r"(?<![\d+])(?:\+?84|0)[ .-]?([35789](?:[ .-]?\d){8})(?!\d)")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,24}")
+
+
+def find_phone(text: str) -> str:
+    """A Vietnamese mobile number in the text, as 0xxxxxxxxx ("" if none)."""
+    match = _PHONE.search(text or "")
+    return "0" + re.sub(r"\D", "", match.group(1)) if match else ""
+
+
+def redact_contacts(text: str) -> str:
+    """Phone numbers and emails replaced by placeholders."""
+    return _EMAIL.sub("[email]", _PHONE.sub("[số điện thoại]", text or ""))
+
+
+def find_email(text: str) -> str:
+    match = _EMAIL.search(text or "")
+    return match.group(0).lower() if match else ""
+
+
+def chat_allowed(bot: BotView, chat_type: str, chat_id: str) -> bool:
+    """Whether the bot may answer in this chat at all (its audience and lists)."""
+    if chat_id in bot.blocked:
+        return False
+    if chat_type == "group":
+        return bot.audience == "all" or chat_id in bot.groups
+    return bot.audience != "chon" or chat_id in bot.people
+
+
+def _move_account_rows(session: Any, account_id: str, bot_id: str) -> None:
+    """Every conversation of an account carries the account's current bot ("" = none)."""
+    for model in (ChatbotChat, ChatbotMessage, ChatbotCustomer):
+        session.execute(update(model).where(model.account_id == account_id).values(bot_id=bot_id))
+
+
+def _delete_chat_rows(session: Any, ids: list[int]) -> None:
+    """Delete conversations by row id with their tags and "Bàn với Cộng sự" notes."""
+    if not ids:
+        return
+    session.execute(delete(ChatbotChatTag).where(ChatbotChatTag.chat_row_id.in_(ids)))
+    session.execute(delete(ChatbotAgentNote).where(ChatbotAgentNote.chat_row_id.in_(ids)))
+    session.execute(delete(ChatbotChat).where(ChatbotChat.id.in_(ids)))
 
 
 class ChatbotStore:
@@ -365,6 +461,7 @@ class ChatbotStore:
             group_typing=row.group_typing,
             avatar_hint=row.avatar_hint,
             customer_profile=row.customer_profile,
+            accept_friends=row.accept_friends,
             accounts=accounts,
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -445,7 +542,7 @@ class ChatbotStore:
             if not isinstance(value, int) or not 0 <= value <= 60:
                 raise InvalidChatbotError("quiet wait must be 0 to 60 seconds")
             out["quiet_wait_s"] = value
-        for key in ("group_typing", "avatar_hint", "customer_profile"):
+        for key in ("group_typing", "avatar_hint", "customer_profile", "accept_friends"):
             if key in data:
                 out[key] = bool(data[key])
         return out
@@ -472,7 +569,10 @@ class ChatbotStore:
         ).all():
             if row.id not in wanted:
                 row.bot_id = None
+                _move_account_rows(session, row.id, "")
         for row in rows:
+            if row.bot_id != bot_id:
+                _move_account_rows(session, row.id, bot_id)
             row.bot_id = bot_id
 
     def create(self, data: dict[str, Any], *, actor: str) -> BotView:
@@ -543,16 +643,21 @@ class ChatbotStore:
         return self.bot(bot_id)
 
     def delete(self, bot_id: str, *, actor: str) -> None:
-        """Delete the bot and everything it kept about people; its folder of documents stays
+        """Delete the bot and its log. The conversations belong to the channel accounts and
+        stay in the Hộp thư as "Chỉ ghi lại" (ma_nguon-mau: deleting a bot keeps the
+        conversations); removing an account deletes them. The bot's folder of documents stays
         in the Brain (the owner's notes)."""
         self.bot(bot_id)
         with self._db.session() as session:
-            for model in (ChatbotChat, ChatbotMessage, ChatbotCustomer, ChatbotEvent):
-                session.execute(delete(model).where(model.bot_id == bot_id))
+            session.execute(delete(ChatbotEvent).where(ChatbotEvent.bot_id == bot_id))
             for acc in session.scalars(
                 select(ChatbotAccount).where(ChatbotAccount.bot_id == bot_id)
             ).all():
                 acc.bot_id = None
+                _move_account_rows(session, acc.id, "")
+            # Rows of accounts removed earlier, if any, go with the bot.
+            for model in (ChatbotChat, ChatbotMessage, ChatbotCustomer):
+                session.execute(delete(model).where(model.bot_id == bot_id))
             row = session.get(Chatbot, bot_id)
             if row is not None:
                 session.delete(row)
@@ -685,11 +790,18 @@ class ChatbotStore:
         return self.account(account_id)
 
     def remove_account(self, account_id: str, *, actor: str) -> AccountView:
+        """Remove an account and every conversation, message and customer kept for it."""
         with self._db.session() as session:
             row = session.get(ChatbotAccount, account_id)
             if row is None:
                 raise NotFoundError("channel account not found")
             view = _account_view(row)
+            chat_rows = session.scalars(
+                select(ChatbotChat.id).where(ChatbotChat.account_id == account_id)
+            ).all()
+            _delete_chat_rows(session, list(chat_rows))
+            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent):
+                session.execute(delete(model).where(model.account_id == account_id))
             session.delete(row)
         self._audit.record("chatbot.account.remove", "success", actor=actor, target=account_id)
         if view.bot_id:
@@ -737,7 +849,25 @@ class ChatbotStore:
         *,
         customer: bool = True,
     ) -> ChatView:
-        """Record that the bot saw this chat now."""
+        """Record that the bot saw this chat now. Two messages of a new chat may arrive at the
+        same moment (a customer and the owner): the second insert finds the first row."""
+        for attempt in (1, 2):
+            try:
+                return self._seen(bot_id, account_id, chat_id, chat_type, title, customer)
+            except IntegrityError:
+                if attempt == 2:
+                    raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _seen(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        chat_type: str,
+        title: str,
+        customer: bool,
+    ) -> ChatView:
         now = utcnow()
         with self._db.session() as session:
             row = session.scalars(
@@ -782,7 +912,7 @@ class ChatbotStore:
         pending: bool | None = None,
         bot_spoke: bool = False,
         owner_spoke: bool = False,
-        taken_over: bool | None = None,
+        mode: str | None = None,
     ) -> None:
         now = utcnow()
         with self._db.session() as session:
@@ -806,8 +936,8 @@ class ChatbotStore:
                 row.last_bot_at = now
             if owner_spoke:
                 row.last_owner_at = now
-            if taken_over is not None:
-                row.taken_over = taken_over
+            if mode in MODES:
+                row.mode = mode
 
     def chats(self, bot_id: str, *, pending_only: bool = False, limit: int = 500) -> list[ChatView]:
         with self._db.session() as session:
@@ -833,8 +963,31 @@ class ChatbotStore:
         kind: str = "text",
         msg_id: str = "",
         error: str = "",
+        wait: bool | None = None,
+        count_unread: bool = True,
     ) -> int:
+        """Store one message and keep the conversation's list fields up to date.
+
+        A message id seen before in the same chat is not stored twice (ma_nguon-mau rule 3:
+        a channel re-read never makes two rows); its row id comes back. ``wait``: whether a
+        customer now waits for an answer (default: a customer message in a private chat).
+        """
         with self._db.session() as session:
+            if msg_id:
+                known = session.scalars(
+                    select(ChatbotMessage).where(
+                        ChatbotMessage.account_id == account_id,
+                        ChatbotMessage.chat_id == chat_id[:128],
+                        ChatbotMessage.msg_id == msg_id[:128],
+                    )
+                ).first()
+                if known is not None:
+                    if known.direction == "owner" and direction == "out":
+                        # The bot's own message whose echo arrived first and was taken for the
+                        # owner typing: it is the bot's.
+                        known.direction = "out"
+                        known.sender_name = sender_name[:100]
+                    return known.id
             row = ChatbotMessage(
                 bot_id=bot_id,
                 account_id=account_id,
@@ -849,6 +1002,24 @@ class ChatbotStore:
             )
             session.add(row)
             session.flush()
+            chat = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id,
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_id == chat_id[:128],
+                )
+            ).first()
+            if chat is not None and not error:
+                chat.last_at = row.at
+                chat.last_direction = direction
+                chat.last_preview_enc = self._enc(preview(text, kind))
+                chat.message_count += 1
+                if direction == "in":
+                    if count_unread:
+                        chat.unread += 1
+                    chat.waiting = (chat.chat_type == "private") if wait is None else wait
+                else:
+                    chat.waiting = False
             return row.id
 
     def history(
@@ -880,6 +1051,97 @@ class ChatbotStore:
                 )
                 for r in reversed(rows)
             ]
+
+    def set_skip_reason(self, message_row_id: int, reason: str) -> None:
+        """Why the bot stayed silent after this customer message ("Bot im: lý do")."""
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            if row is not None:
+                row.skip_reason = reason[:40]
+
+    def chat_by_row(self, chat_row_id: int) -> ChatView:
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is None:
+                raise NotFoundError("conversation not found")
+            return _chat_view(row)
+
+    def set_mode(self, chat_row_id: int, mode: str) -> ChatView:
+        if mode not in MODES:
+            raise InvalidChatbotError("unknown mode")
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is None:
+                raise NotFoundError("conversation not found")
+            row.mode = mode
+            return _chat_view(row)
+
+    def save_draft(
+        self, chat_row_id: int, text: str, *, instruction: str = "", for_msg: str = ""
+    ) -> None:
+        """Keep the reply the bot wrote for the owner to send, rewrite or drop."""
+        blob = json.dumps(
+            {
+                "text": text[:8000],
+                "instruction": instruction[:1000],
+                "for_msg": for_msg[:128],
+                "at": utcnow().isoformat(),
+            },
+            ensure_ascii=False,
+        )
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is not None:
+                row.draft_enc = self._enc(blob)
+
+    def draft(self, chat_row_id: int) -> dict[str, Any] | None:
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            token = row.draft_enc if row is not None else ""
+        try:
+            data = json.loads(self._dec(token) or "null")
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not str(data.get("text") or "").strip():
+            return None
+        return data
+
+    def take_draft(self, chat_row_id: int) -> dict[str, Any] | None:
+        """Claim the waiting draft: it is cleared in the same step (compare-and-set), so two
+        "Gửi" clicks never both get it. None when no draft waits."""
+        with self._db.session() as session:
+            token = session.scalars(
+                select(ChatbotChat.draft_enc).where(ChatbotChat.id == chat_row_id)
+            ).first()
+            if not token:
+                return None
+            claimed = session.execute(
+                update(ChatbotChat)
+                .where(ChatbotChat.id == chat_row_id, ChatbotChat.draft_enc == token)
+                .values(draft_enc="")
+            )
+            if _count(claimed) != 1:
+                return None
+        try:
+            data = json.loads(self._dec(token) or "null")
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not str(data.get("text") or "").strip():
+            return None
+        return data
+
+    def restore_draft(self, chat_row_id: int, data: dict[str, Any]) -> None:
+        """Put a claimed draft back (its send failed), unless a newer one is waiting."""
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is not None and not row.draft_enc:
+                row.draft_enc = self._enc(json.dumps(data, ensure_ascii=False))
+
+    def clear_draft(self, chat_row_id: int) -> None:
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is not None:
+                row.draft_enc = ""
 
     def set_profile_read(self, chat_row_id: int, message_id: int) -> None:
         """The customer-profile writer has read the chat up to ``message_id``."""
@@ -936,9 +1198,23 @@ class ChatbotStore:
         current = self.profile(account_id, sender_id)
         current.pop("_avatar_checked", None)
         for key, value in changes.items():
-            if key in ("name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi"):
+            if key == "rules":
+                rules = [
+                    re.sub(r"\s+", " ", str(x)).strip()[:300]
+                    for x in (value if isinstance(value, list) else [])
+                ]
+                rules = [x for x in rules if x][:MAX_CUSTOMER_RULES]
+                if rules:
+                    current["rules"] = rules
+                else:
+                    current.pop("rules", None)
+                continue
+            if key in (
+                "name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi", "phone",
+                "email",
+            ):  # fmt: skip
                 text = re.sub(r"\s+", " ", str(value or "")).strip()
-                limit = 1000 if key == "notes" else 60
+                limit = 1000 if key == "notes" else 120 if key == "email" else 60
                 if text:
                     current[key] = text[:limit]
                 else:
@@ -1062,13 +1338,16 @@ class ChatbotStore:
                     )
                 ),
             }
-            session.execute(
-                delete(ChatbotChat).where(
-                    ChatbotChat.bot_id == bot_id,
-                    ChatbotChat.account_id == account_id,
-                    ChatbotChat.chat_id == sender_id,
+            ids = list(
+                session.scalars(
+                    select(ChatbotChat.id).where(
+                        ChatbotChat.account_id == account_id,
+                        ChatbotChat.chat_id == sender_id,
+                    )
                 )
             )
+            _delete_chat_rows(session, ids)
+            counts["chats"] = len(ids)
         self._audit.record(
             "chatbot.customer.erase", "success", actor=actor, target=bot_id, details=counts
         )
