@@ -10,6 +10,10 @@ if [ ! -f "${EVE_MASTER_KEY_FILE}" ] && [ "${1:-}" = "eve" ] && [ "${2:-}" = "se
   echo "Run once: docker compose run --rm eve-server eve keys init" >&2
   exit 78
 fi
+# A restore chosen on the Backup screen swaps the data in before migrations (v0.0.3 A5).
+if [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
+  eve backup apply-restore
+fi
 if [ "${EVE_AUTO_MIGRATE:-true}" = "true" ] && [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
   eve db upgrade
 fi

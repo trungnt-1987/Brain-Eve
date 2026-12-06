@@ -1,0 +1,577 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""v0.0.3 A5: one-click cloud backup (device sign-in, recovery key, rclone runs, schedule) and
+restoring from the browser."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import configparser
+import json
+import shutil
+import subprocess
+import time
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.auth import totp
+from eve.auth.models import User
+from eve.auth.setup_code import OwnerSetup
+from eve.backup import cloud as cloud_mod
+from eve.backup import cloud_routes, restore, setup_restore
+from eve.backup.cloud import CloudBackup, CloudError, normalize_code, obscure, reveal, show_code
+from eve.core.config import Settings
+from eve.state import AppState
+from tests.conftest import PASSWORD, login
+
+
+# ------------------------------------------------------------------------------- fakes
+class FakeHttp:
+    def __init__(self) -> None:
+        self.polls = 0
+        self.calls: list[tuple[str, str, dict[str, Any] | None]] = []
+        self.created = 0
+
+    def post(self, url: str, data: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        if url.endswith("/device/code") or url.endswith("/devicecode"):
+            return 200, {
+                "device_code": "dev-123",
+                "user_code": "ABCD-EFGH",
+                "verification_url": "https://www.google.com/device",
+                "verification_uri": "https://microsoft.com/devicelogin",
+                "expires_in": 600,
+                "interval": 0.01,
+            }
+        assert data["grant_type"] == cloud_mod.DEVICE_GRANT
+        self.polls += 1
+        if self.polls == 1:
+            return 400, {"error": "authorization_pending"}
+        payload = base64.urlsafe_b64encode(json.dumps({"email": "me@example.com"}).encode())
+        return 200, {
+            "access_token": "at-1",
+            "refresh_token": "rt-1",
+            "expires_in": 3600,
+            "id_token": f"x.{payload.decode().rstrip('=')}.y",
+        }
+
+    def call(
+        self, method: str, url: str, token: str, body: dict[str, Any] | None = None
+    ) -> tuple[int, dict[str, Any]]:
+        self.calls.append((method, url, body))
+        if "orderBy=" in url:
+            return 200, {"files": [{"id": "FOLDER9", "name": "Eve Brain Backup"}]}
+        if "approot" in url:
+            return 200, {
+                "id": "APPROOT1",
+                "name": "Eve Brain",
+                "webUrl": "https://onedrive.live.com/?id=APPROOT1",
+                "parentReference": {"driveId": "DRIVE1", "driveType": "personal"},
+            }
+        if method == "POST":
+            self.created += 1
+            return 200, {"id": f"FOLDER{self.created}"}
+        return 200, {"id": "FOLDER1", "trashed": False}
+
+
+class FakeRclone:
+    """Answers the rclone commands Eve runs and remembers them."""
+
+    def __init__(self) -> None:
+        self.commands: list[list[str]] = []
+        self.configs: list[str] = []
+        self.fail: str = ""
+        self.refresh = False
+        #: ``copyto`` copies this file (a restore download).
+        self.source: Path | None = None
+
+    def __call__(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        argv = list(args)
+        self.commands.append(argv)
+        config = Path(argv[argv.index("--config") + 1])
+        self.configs.append(config.read_text(encoding="utf-8"))
+        verb = argv[3]
+        out, code, err = "", 0, ""
+        if verb == "listremotes":
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read(config)
+            out = "".join(f"{s}: {parser[s]['type']}\n" for s in parser.sections())
+        elif verb == "copyto" and self.source is not None:
+            shutil.copyfile(self.source, argv[-3])
+        elif verb == "copy" and self.fail:
+            code, err = 1, self.fail
+        elif verb == "lsjson":
+            out = json.dumps(
+                [
+                    {"Name": "eve-backup-20261201T010000Z.tar.gz", "Size": 10, "ModTime": "x"},
+                    {"Name": "../../etc/passwd", "Size": 1},
+                ]
+            )
+        if self.refresh and verb == "copy":
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read(config)
+            parser["eve-gdrive"]["token"] = '{"access_token": "at-2", "refresh_token": "rt-1"}'
+            with config.open("w") as handle:
+                parser.write(handle)
+        return subprocess.CompletedProcess(argv, code, out, err)
+
+
+@pytest.fixture
+def cloud_settings(settings: Settings) -> Settings:
+    return settings.model_copy(
+        update={
+            "cloud_google_client_id": "gid.apps.googleusercontent.com",
+            "cloud_google_client_secret": "gsecret",
+            "cloud_microsoft_client_id": "00000000-0000-0000-0000-000000000000",
+        }
+    )
+
+
+@pytest.fixture
+def service(state: AppState, cloud_settings: Settings) -> tuple[CloudBackup, FakeHttp, FakeRclone]:
+    http, runner = FakeHttp(), FakeRclone()
+    core = state.core
+    svc = CloudBackup(cloud_settings, core.secrets, core.audit, http=http, runner=runner)
+    return svc, http, runner
+
+
+def connect(svc: CloudBackup, provider: str, folder: str = "") -> cloud_mod.Flow:
+    async def run() -> cloud_mod.Flow:
+        flow = await svc.start(provider, folder=folder, actor="t")
+        assert flow.task is not None
+        await flow.task
+        return flow
+
+    return asyncio.run(run())
+
+
+def ready_key(svc: CloudBackup) -> None:
+    svc.confirm_code(svc.show(), actor="t")
+
+
+# ------------------------------------------------------------------------------- helpers
+def test_obscure_matches_rclone() -> None:
+    # Vectors from rclone fs/config/obscure/obscure_test.go.
+    assert obscure("potato", b"aaaaaaaaaaaaaaaa") == "YWFhYWFhYWFhYWFhYWFhYXMaGgIlEQ"
+    assert obscure("potato", b"bbbbbbbbbbbbbbbb") == "YmJiYmJiYmJiYmJiYmJiYp3gcEWbAw"
+    assert obscure("", b"aaaaaaaaaaaaaaaa") == "YWFhYWFhYWFhYWFhYWFhYQ"
+    assert reveal(obscure("bí mật")) == "bí mật"
+
+
+def test_recovery_code_shape() -> None:
+    code = cloud_mod.new_code()
+    assert len(code) == 30
+    assert not set(code) & set("IO01")
+    shown = show_code(code)
+    assert shown.count("-") == 4
+    assert normalize_code(shown.lower().replace("-", " ")) == code
+    assert normalize_code("abc") == ""
+    assert cloud_mod.salt_of(code) != code
+
+
+# ------------------------------------------------------------------------------- sign-in
+def test_connect_needs_the_recovery_key_first(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    with pytest.raises(CloudError, match="Tệp khoá"):
+        connect(svc, "google")
+    with pytest.raises(CloudError, match="chưa khớp"):
+        svc.confirm_code("AAAAAA-AAAAAA-AAAAAA-AAAAAA-AAAAAA", actor="t")
+    ready_key(svc)
+    flow = connect(svc, "google", "Sao lưu nhà")
+    assert flow.status == "done"
+    assert flow.account == "me@example.com"
+    target = svc.state()["targets"]["google"]
+    assert target["folder"] == "Sao lưu nhà"
+    assert target["link"] == "https://drive.google.com/drive/folders/FOLDER1"
+    status = svc.status([])
+    google = next(t for t in status["targets"] if t["provider"] == "google")
+    assert google["connected"] is True
+    assert "at-1" not in json.dumps(status)
+
+
+def test_reconnecting_keeps_the_same_folder(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, http, _ = service
+    ready_key(svc)
+    connect(svc, "google")
+    http.polls = 0
+    connect(svc, "google")
+    assert http.created == 1
+    assert svc.state()["targets"]["google"]["folder"] == "Eve Brain Backup"
+
+
+def test_onedrive_uses_the_app_folder(service: tuple[CloudBackup, FakeHttp, FakeRclone]) -> None:
+    svc, _, _ = service
+    ready_key(svc)
+    connect(svc, "microsoft")
+    target = svc.state()["targets"]["microsoft"]
+    assert target["folder"] == "Apps/Eve Brain"
+    assert target["drive_id"] == "DRIVE1"
+    assert target["folder_id"] == "APPROOT1"
+
+
+def test_no_app_for_a_cloud_says_so(state: AppState) -> None:
+    core = state.core
+    svc = CloudBackup(core.settings, core.secrets, core.audit, http=FakeHttp())
+    assert all(not t["available"] for t in svc.status([])["targets"])
+    with pytest.raises(CloudError, match="chưa có ứng dụng"):
+        connect(svc, "google")
+
+
+def test_recovery_file_holds_code_and_keys(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], state: AppState
+) -> None:
+    svc, _, _ = service
+    brain = state.core.brains.infos()[0].id
+    name, content = svc.recovery_file(actor="t", brain_ids=[brain])
+    assert name.startswith("eve-tep-khoa-khoi-phuc-")
+    data = json.loads(content)
+    assert normalize_code(data["code"]) == svc.code()
+    assert data["master_key"].strip()
+    assert brain in data["brain_keys"]
+    parsed = restore.read_recovery(content)
+    assert parsed.code == svc.code()
+    assert svc.status([brain, "zzzz9999"])["key"]["stale_brains"] == 1
+    with pytest.raises(restore.RestoreError):
+        restore.read_recovery(b'{"format": "eve-recovery/1", "code": "x"}')
+
+
+# ------------------------------------------------------------------------------- rclone runs
+def test_push_encrypts_checks_and_stores_a_refreshed_token(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    svc, _, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.refresh = True
+    results = svc.push(tmp_path, keep_days=90, actor="t")
+    assert [r.ok for r in results] == [True]
+    assert results[0].remote == "cloud:google"
+    verbs = [c[3] for c in runner.commands]
+    assert verbs == ["listremotes", "copy", "cryptcheck", "delete"]
+    copy = next(c for c in runner.commands if c[3] == "copy")
+    assert copy[5] == "eve-gdrive-crypt:"
+    config = configparser.ConfigParser(interpolation=None)
+    config.read_string(runner.configs[0])
+    assert config["eve-gdrive"]["root_folder_id"] == "FOLDER1"
+    assert config["eve-gdrive"]["scope"] == "drive.file"
+    assert reveal(config["eve-gdrive-crypt"]["password"]) == svc.code()
+    assert json.loads(svc.secrets.get("sync.cloud.google.token"))["access_token"] == "at-2"
+    # The private config is gone after the run.
+    assert not any(Path(c[c.index("--config") + 1]).exists() for c in runner.commands)
+
+
+def test_plain_push_after_encryption_is_switched_off(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    svc, _, runner = service
+    with pytest.raises(CloudError, match="rủi ro"):
+        svc.set_encrypt(False, actor="t")
+    svc.set_encrypt(False, actor="t", accept_risk=True)
+    connect(svc, "microsoft")  # no recovery key needed without encryption
+    results = svc.push(tmp_path, keep_days=90, actor="t")
+    assert results[0].ok
+    verbs = [c[3] for c in runner.commands]
+    assert "check" in verbs
+    assert "cryptcheck" not in verbs
+    assert next(c for c in runner.commands if c[3] == "copy")[5] == "eve-onedrive:"
+
+
+def test_an_expired_sign_in_asks_to_log_in_again(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    svc, _, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.fail = 'couldn\'t fetch token: oauth2: "invalid_grant" "Token has been expired"'
+    [result] = svc.push(tmp_path, keep_days=90, actor="t")
+    assert not result.ok
+    assert result.message == "cần đăng nhập lại"
+    assert svc.status([])["targets"][0]["needs_login"] is True
+
+
+def test_cloud_archives_are_listed_by_name_only(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    ready_key(svc)
+    connect(svc, "google")
+    items = svc.list_archives("google")
+    assert [i["name"] for i in items] == ["eve-backup-20261201T010000Z.tar.gz"]
+
+
+# ------------------------------------------------------------------------------- schedule
+def test_schedule_runs_once_per_slot_and_catches_up(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+) -> None:
+    svc, _, _ = service
+    now = datetime(2026, 12, 6, 20, 0, tzinfo=UTC)  # 03:00 the next day in Asia/Ho_Chi_Minh
+    assert svc.due(now, None) is None  # off by default
+    svc.set_schedule(enabled=True, at="02:30", actor="t")
+    slot = svc.due(now, None)
+    assert slot is not None
+    assert slot.startswith("2026-12-07T02:30")
+    assert svc.due(now, now) is None  # a backup after the slot already counts
+    svc.mark_slot(slot)
+    assert svc.due(now + timedelta(hours=5), None) is None
+    # Off over two nights: one catch-up run, not two.
+    later = now + timedelta(days=2)
+    assert svc.due(later, now - timedelta(days=1)) == "2026-12-09T02:30:00+07:00"
+    with pytest.raises(CloudError):
+        svc.set_schedule(enabled=True, at="25:00", actor="t")
+
+
+def test_core_starts_the_scheduled_backup(state: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
+    core = state.core
+    started: list[str] = []
+    monkeypatch.setattr(core.backup, "start", lambda kind, actor: started.append(actor))
+    core.cloud.set_schedule(enabled=True, at="02:30", actor="t")
+    assert core.scheduled_backup() is True
+    assert core.scheduled_backup() is False
+    assert started == ["lich-sao-luu"]
+
+
+# ------------------------------------------------------------------------------- restore
+def test_stage_apply_and_take_back(state: AppState) -> None:
+    core = state.core
+    settings = core.settings
+    brain = core.brains.infos()[0]
+    vault = core.brains.paths(brain).vault_dir
+    (vault / "notes" / "truoc.md").write_text("trước\n", encoding="utf-8")
+    backup, _ = core.backup.service.create(actor="t")
+    (vault / "notes" / "sau.md").write_text("sau\n", encoding="utf-8")
+
+    info = restore.stage(settings, backup.path, None, actor="t", source="local")
+    assert restore.pending(settings) == info
+    with pytest.raises(restore.RestoreError, match="đang chờ"):
+        restore.stage(settings, backup.path, None, actor="t", source="local")
+    core.brains.close()
+    core.db.dispose()
+    master = settings.resolved_master_key_file.read_text(encoding="utf-8")
+
+    assert restore.apply_pending(settings) == backup.path.name
+    assert restore.pending(settings) is None
+    restored = settings.brains_dir / brain.id / "vault" / "notes"
+    assert (restored / "truoc.md").exists()
+    assert not (restored / "sau.md").exists()
+    assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
+    assert (settings.brain_keys_dir / f"{brain.id}.key").exists()
+    done = restore.done(settings)
+    assert done is not None
+    assert (
+        settings.data_dir / done["old_data"] / "brains" / brain.id / "vault" / "notes" / "sau.md"
+    ).exists()
+
+    restore.ask_undo(settings, actor="t")
+    assert restore.apply_pending(settings) == "undo"
+    assert (restored / "sau.md").exists()
+    assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
+    assert restore.done(settings) is None
+
+
+def test_a_restore_from_another_machine_needs_its_keys(state: AppState, tmp_path: Path) -> None:
+    core = state.core
+    backup, _ = core.backup.service.create(actor="t")
+    for key in core.settings.brain_keys_dir.glob("*.key"):
+        key.rename(tmp_path / key.name)
+    with pytest.raises(restore.RestoreError, match="Thiếu khoá"):
+        restore.stage(core.settings, backup.path, None, actor="t", source="local")
+    assert restore.pending(core.settings) is None
+
+
+# ------------------------------------------------------------------------------- HTTP
+def fresh(state: AppState, secret: str) -> str:
+    with state.core.db.session() as session:
+        for user in session.query(User):
+            user.totp_last_step = None
+    return totp.current_code(secret)
+
+
+def test_routes_ask_for_totp_and_password(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    body = client.get("/api/backup/cloud").json()
+    assert body["encrypt"] is True
+    assert body["schedule"] == {"enabled": False, "time": "02:30"}
+    assert client.post("/api/backup/cloud/key/file", json={}).status_code in (400, 403, 422)
+    no_totp = client.post("/api/backup/cloud/key/file", json={"secret": PASSWORD})
+    assert no_totp.json()["error"]["code"] == "totp_required"
+    ok = client.post(
+        "/api/backup/cloud/key/file",
+        json={"secret": PASSWORD, "totp": fresh(state, owner_secret)},
+    )
+    assert ok.status_code == 200, ok.text
+    data = json.loads(base64.b64decode(ok.json()["content"]))
+    code = data["code"]
+    assert client.post("/api/backup/cloud/key/confirm", json={"code": code}).status_code == 200
+    assert client.post("/api/backup/cloud/google/connect", json={}).json()["error"]["code"] == (
+        "totp_required"
+    )
+    sched = client.put("/api/backup/cloud/schedule", json={"enabled": True, "time": "03:15"})
+    assert sched.json()["schedule"] == {"enabled": True, "time": "03:15"}
+    assert sched.json()["next_run"]
+
+    restarted: list[bool] = []
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", lambda: restarted.append(True))
+    backup, _ = state.core.backup.service.create(actor="t")
+    started = client.post(
+        "/api/backup/restore",
+        json={"source": "local", "name": backup.path.name, "totp": fresh(state, owner_secret)},
+    )
+    assert started.status_code == 202, started.text
+    assert restarted == [True]
+    assert client.get("/api/backup/cloud").json()["restore_pending"]["archive"] == backup.path.name
+
+
+# ------------------------------------------------------------------------------- fresh install
+def _recovery_b64(state: AppState) -> str:
+    core = state.core
+    _, raw = core.cloud.recovery_file(actor="t", brain_ids=[b.id for b in core.brains.infos()])
+    return base64.b64encode(raw).decode("ascii")
+
+
+def test_fresh_install_restores_from_the_cloud(
+    client: TestClient,
+    state: AppState,
+    service: tuple[CloudBackup, FakeHttp, FakeRclone],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    svc, _, runner = service
+    core = state.core
+    monkeypatch.setattr(core, "cloud", svc)
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", lambda: restarted.append(True))
+    restarted: list[bool] = []
+    setup_restore.forget_all()
+    code, _ = OwnerSetup(core.settings.data_dir).issue()
+    backup, _ = core.backup.service.create(actor="t")
+    runner.source = backup.path
+    recovery = _recovery_b64(state)
+
+    wrong = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": "AAAAA-BBBBB-CCCCC-DDDDD", "source": "google", "recovery": recovery},
+    )
+    assert wrong.json()["error"]["code"] == "wrong_setup_code"
+    begun = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "google", "recovery": recovery},
+    )
+    assert begun.status_code == 200, begun.text
+    session = begun.json()["session"]
+    assert begun.json()["signin"]["user_code"] == "ABCD-EFGH"
+    assert "token" not in json.dumps(begun.json())
+    for _ in range(200):
+        view = client.get(f"/api/auth/setup/restore/{session}").json()
+        if view["signin"]["status"] != "pending":
+            break
+        time.sleep(0.02)
+    assert view["signin"]["status"] == "done", view
+    assert view["signin"]["locations"] == [{"id": "FOLDER9", "name": "Eve Brain Backup"}]
+
+    listed = client.get(f"/api/auth/setup/restore/{session}/archives?location=FOLDER9").json()
+    name = listed["archives"][0]["name"]
+    assert [a["name"] for a in listed["archives"]] == [name]  # "../../etc/passwd" dropped
+    config = runner.configs[-1]
+    assert "root_folder_id = FOLDER9" in config
+    assert "type = crypt" in config  # the code from the recovery file
+
+    unknown = client.post(
+        f"/api/auth/setup/restore/{session}/start",
+        json={"code": code, "name": "eve-backup-20260101T010000Z.tar.gz", "location": "FOLDER9"},
+    )
+    assert unknown.status_code == 404
+    started = client.post(
+        f"/api/auth/setup/restore/{session}/start",
+        json={"code": code, "name": name, "location": "FOLDER9"},
+    )
+    assert started.status_code == 202, started.text
+    assert restarted == [True]
+    pending = restore.pending(core.settings)
+    assert pending is not None
+    assert pending["keys"] is True
+    assert pending["source"] == "google"
+    assert client.get(f"/api/auth/setup/restore/{session}").status_code == 404
+
+
+def test_fresh_install_restore_is_closed_once_an_owner_exists(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    setup_restore.forget_all()
+    code, _ = OwnerSetup(state.core.settings.data_dir).issue()
+    answer = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": _recovery_b64(state)},
+    )
+    assert answer.status_code == 409
+
+
+def test_fresh_install_restore_from_a_local_archive(
+    client: TestClient, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup_restore.forget_all()
+    restarted: list[bool] = []
+    monkeypatch.setitem(cloud_routes.RESTART, "fn", lambda: restarted.append(True))
+    core = state.core
+    code, _ = OwnerSetup(core.settings.data_dir).issue()
+    backup, _ = core.backup.service.create(actor="t")
+    bad = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": base64.b64encode(b"{}").decode()},
+    )
+    assert bad.status_code == 422
+    begun = client.post(
+        "/api/auth/setup/restore/begin",
+        json={"code": code, "source": "local", "recovery": _recovery_b64(state)},
+    ).json()
+    assert [a["name"] for a in begun["archives"]] == [backup.path.name]
+    started = client.post(
+        f"/api/auth/setup/restore/{begun['session']}/start",
+        json={"code": code, "name": backup.path.name},
+    )
+    assert started.status_code == 202, started.text
+    assert restarted == [True]
+
+
+def test_restore_signs_everyone_out_and_never_mixes_with_an_undo(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review 2E, findings 3, 4, 6."""
+    import sqlite3
+
+    core = state.core
+    settings = core.settings
+    login(client, owner_secret)
+    backup, _ = core.backup.service.create(actor="t")
+    restore.stage(settings, backup.path, None, actor="t", source="local")
+    with pytest.raises(restore.RestoreError, match="khôi phục"):
+        restore.ask_undo(settings, actor="t")
+    core.brains.close()
+    core.db.dispose()
+    assert restore.apply_pending(settings) == backup.path.name
+    with sqlite3.connect(settings.data_dir / "core.db") as conn:
+        assert conn.execute("SELECT count(*) FROM auth_sessions").fetchone() == (0,)
+    restore.ask_undo(settings, actor="t")
+    with pytest.raises(restore.RestoreError, match="quay lại"):
+        restore.stage(settings, backup.path, None, actor="t", source="local")
+
+
+def test_no_restore_while_a_backup_or_sync_runs(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    monkeypatch.setattr(state.core.github_sync, "running", True)
+    answer = client.post(
+        "/api/backup/restore",
+        json={"source": "local", "name": "eve-backup-20261201T010000Z.tar.gz", "totp": "000000"},
+    )
+    assert answer.status_code == 409
+    assert restore.pending(state.core.settings) is None

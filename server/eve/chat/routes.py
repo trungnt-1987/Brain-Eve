@@ -30,8 +30,10 @@ import json
 import logging
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
@@ -396,6 +398,10 @@ def _undo(
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):
             state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
+    elif kind == "notify":
+        # A change to the notification filter (2E, eve_notify).
+        if state.core.notify_policy.undo(target) is None:
+            raise ConflictError("this change was undone already or something changed after it")
     else:
         raise ConflictError("this change cannot be undone here")
     state.chat.mark_undone(info.user_id, conversation_id, message_id, index)
@@ -444,6 +450,10 @@ def search(
 
 
 # -- WebSocket -------------------------------------------------------------------------------
+
+
+#: "Eve đã trả lời xong" notices being filed (2E N4); kept so they are not collected mid-way.
+_ANSWER_TASKS: set[asyncio.Task[None]] = set()
 
 
 class _Socket:
@@ -517,6 +527,9 @@ class _Socket:
         if note is not None and _note_path(note) is None:
             await self.error("bad_frame", "note must be the path of a .md note")
             return
+        started = time.monotonic()
+        parts: list[str] = []
+        done: dict[str, Any] | None = None
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -536,12 +549,49 @@ class _Socket:
                 attachments=_attachment_ids(frame.get("attachments")),
                 persona=_persona(frame.get("persona")),
             ):
+                if event.get("type") == "delta":
+                    parts.append(str(event.get("text") or ""))
+                elif event.get("type") == "done":
+                    done = event
                 await self.send(event)
+            if done is not None and done.get("status") == "complete":
+                # In the background: the socket takes the next message at once.
+                task = asyncio.create_task(
+                    asyncio.to_thread(
+                        self._answered, done, "".join(parts), time.monotonic() - started
+                    )
+                )
+                _ANSWER_TASKS.add(task)
+                task.add_done_callback(_ANSWER_TASKS.discard)
         except EveError as exc:
             await self.error(exc.code, exc.message)
         except Exception:
             logger.exception("chat reply failed")
             await self.error("internal_error", "internal server error")
+
+    def _answered(self, done: dict[str, Any], answer: str, seconds: float) -> None:
+        """Tell the owner an answer is ready when they are not reading this chat (2E N4)."""
+        conv_id = str(done.get("conversation_id") or "")
+        if not conv_id:
+            return
+        try:
+            conv = self.state.chat.get(self.info.user_id, conv_id)
+            untrusted = self.state.chat._is_untrusted(conv_id)
+        except Exception:
+            logger.warning("answered notice skipped", exc_info=True)
+            return
+        if conv.persona:
+            path = f"/partners?p={quote(conv.persona, safe=':')}&c={conv_id}"
+        else:
+            path = f"/chat?c={conv_id}"
+        self.state.jobs.chat_answered(
+            conv_id,
+            title=conv.title,
+            answer=answer,
+            seconds=seconds,
+            untrusted=untrusted,
+            path=path,
+        )
 
     async def handle(self, raw: str) -> bool:
         """Process one frame. Returns False when the socket must close."""

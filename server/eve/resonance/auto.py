@@ -666,6 +666,8 @@ class AutoService:
             text[:1200],
             source_ref=f"persona:agent:{agent.slug}",
             untrusted=tainted,
+            # Its own group in the bell's filter (2E), as ma_nguon-mau's "Gợi ý của trợ lý".
+            group="reminder" if kind == "remind" else "suggest",
         )
 
     def opportunities(self, agent: str) -> list[dict[str, str]]:

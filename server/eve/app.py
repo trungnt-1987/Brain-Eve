@@ -19,7 +19,10 @@ from eve import __version__
 from eve.agents.routes import router as agents_router
 from eve.auth.routes import router as auth_router
 from eve.auth.setup_routes import router as setup_router
+from eve.backup.cloud_routes import router as cloud_router
+from eve.backup.github_routes import router as github_sync_router
 from eve.backup.routes import router as backup_router
+from eve.backup.setup_restore import router as setup_restore_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
 from eve.brains.middleware import BrainPathMiddleware
@@ -75,10 +78,17 @@ def create_fastapi(core: CoreState) -> FastAPI:
         tokens = asyncio.create_task(core.models.remind_loop(), name="eve-models-tokens")
         # A new release the host updater found rings the bell once (M9 PR11a, round 13 U3).
         announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
+        # The phone's digest at 11:30 and 17:30 (v0.0.3 Đợt 2, 2E N12).
+        digest = asyncio.create_task(core.digest_loop(), name="eve-notify-digest")
+        # Automatic two-way sync with GitHub, when the owner switched it on (2E).
+        github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
+        # The daily backup at the time chosen on the Backup screen, when switched on (A5).
+        daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
         yield
-        for task in (sweeper, announcer, picks, local, tokens):
+        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily)
+        for task in tasks:
             task.cancel()
-        for task in (sweeper, announcer, picks, local, tokens):
+        for task in tasks:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         # A "Kết nối Claude" left open stops with the server.
@@ -124,6 +134,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(setup_router)
+    app.include_router(setup_restore_router)
     app.include_router(brains_router)
     app.include_router(brain_router)
     app.include_router(files_router)
@@ -141,6 +152,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(agents_router)
     app.include_router(system_router)
     app.include_router(backup_router)
+    app.include_router(github_sync_router)
+    app.include_router(cloud_router)
     return app
 
 

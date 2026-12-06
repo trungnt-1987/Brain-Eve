@@ -81,3 +81,27 @@ def test_backup_push(
     out = capsys.readouterr().out
     assert "OK nas-crypt:eve" in out
     assert "FAILED plain:eve" in out
+
+
+def test_backup_push_reaches_the_clouds_connected_on_the_screen(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """v0.0.3 A5: ``eve-backup.timer`` (``create --push``) also feeds one-click cloud backup."""
+    from eve.backup.cloud import GOOGLE, CloudBackup
+    from eve.backup.rclone import PushResult
+
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
+    pushed: list[str] = []
+
+    def push(
+        self: CloudBackup, backup_dir: Path, *, keep_days: int, actor: str
+    ) -> list[PushResult]:
+        pushed.append(actor)
+        return [PushResult("cloud:google", True, "copied and checked")]
+
+    monkeypatch.setattr(CloudBackup, "connected", lambda self: [GOOGLE])
+    monkeypatch.setattr(CloudBackup, "push", push)
+    assert cli.main(["backup", "create", "--push"]) == 0
+    assert "OK cloud:google: copied and checked" in capsys.readouterr().out
+    assert pushed == ["cli"]

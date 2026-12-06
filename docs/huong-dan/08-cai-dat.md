@@ -8,8 +8,8 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | Mục | Có gì | Lưu ở đâu |
 |---|---|---|
 | **Hiển thị** | **Chế độ màu** (Sáng, Tối, Hệ thống, Theo giờ), **Bảng màu** (6 bảng), **Cỡ chữ**, **Ngôn ngữ**, **Định dạng ngày**, **Định dạng giờ**, **Múi giờ** | Mỗi dòng ghi rõ "Trình duyệt này" hay "Mọi thiết bị" |
-| **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử** | Từng trình duyệt |
-| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mã xác thực 6 số), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Nhật ký bảo mật** | Máy chủ |
+| **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử**; **Bộ lọc thông báo** (mức báo từng nhóm, luật riêng, thay đổi gần đây, thống kê 7 ngày) | Thông báo đẩy: từng trình duyệt; bộ lọc: máy chủ |
+| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mã xác thực 6 số), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Khoá khôi phục sao lưu** (xem mã, tải lại tệp: cần mật khẩu và mã 6 số); **Nhật ký bảo mật** | Máy chủ |
 | **Phím tắt** | Danh sách phím theo màn hình (cũng mở bằng `?`) | |
 
 ## Hệ thống
@@ -19,7 +19,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | **Bộ não** | Tạo, đổi tên, sắp xếp, **Đặt mặc định**, **Tạm dừng** / **Chạy lại**, **Xuất** (**Chỉ tri thức (.zip)** hoặc **Toàn bộ (.eve-brain, mã hoá)**: cần mật khẩu tệp và mã xác thực, tệp tự xoá khỏi máy chủ sau 30 phút), nhập, **Xoá** (vào Thùng rác 30 ngày) |
 | **Models AI** | Model chính (MAIN) và Model dự phòng theo **Thứ tự dùng**, khoá API, đăng nhập gói (Claude, ChatGPT), Ollama, Model cho việc nền. Xem [models/huong-dan-models.md](../models/huong-dan-models.md) |
 | **Công cụ** | Mọi công cụ Eve được dùng: mức quyền (Chỉ đọc, An toàn, Toàn quyền), bật/tắt từng công cụ, plugin trên máy chủ. Xem [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md) |
-| **Sao lưu** | Trạng thái, lịch, các bản sao lưu đã có (giữ tối đa N bản), nơi lưu. Xem [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
+| **Sao lưu** | Trạng thái, sao lưu lên Google Drive / OneDrive bằng link và mã ngắn, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục (có quay lại), đồng bộ GitHub 2 chiều, các bản sao lưu đã có. Xem [13-sao-luu.md](13-sao-luu.md) và [ops/sao-luu-khoi-phuc.md](../ops/sao-luu-khoi-phuc.md) |
 | **Cập nhật** | Bản đang chạy; khung **Kiểm tra bản mới** có "Có gì mới", điều cần biết, nút **Kiểm tra lại** và **Cập nhật ngay** (bấm là chạy); quay lại bản trước; **Lịch sử phiên bản** dạng dòng thời gian (bản mới, bản đang dùng); cuối trang là nhật ký cập nhật trên máy. Xem [ops/trinh-cap-nhat.md](../ops/trinh-cap-nhat.md) |
 
 ## Việc hay làm
@@ -29,6 +29,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |
+| Đưa Eve sang máy mới | Máy mới: **Thiết lập lần đầu** > **Khôi phục từ bản sao lưu** (xem [13-sao-luu.md](13-sao-luu.md)) |
 | Đổi giao diện tối theo giờ | Hiển thị > **Chế độ màu** > Theo giờ > **Sáng từ**, **Tối từ** |
 
 ## Lưu ý an toàn

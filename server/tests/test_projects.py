@@ -724,3 +724,21 @@ def test_chats_of_a_trashed_project_are_hidden(
     assert api.patch(f"/api/chat/conversations/{cid}", json={"project_id": None}).status_code == 404
     assert api.post(f"{API}/{pid}/restore").status_code == 200
     assert api.get(f"/api/chat/conversations/{cid}/messages").status_code == 200
+
+
+def test_graph_labels_list_linked_notes(api: TestClient, state: AppState) -> None:
+    """Project labels over the Second Brain graph (Trung 06/12, 2E)."""
+    pid = new_project(api)["id"]
+    other = new_project(api, name="Lưu trữ")["id"]
+    state.brain.write("notes/vpn.md", "VPN", actor="t")
+    state.brain.write("notes/mang.md", "Mạng", actor="t")
+    for path in ("notes/vpn.md", "notes/mang.md"):
+        assert api.post(f"{API}/{pid}/documents/notes", json={"path": path}).status_code == 201
+    assert api.patch(f"{API}/{other}", json={"archived": True}).status_code == 200
+    labels = api.get(f"{API}/graph")
+    assert labels.status_code == 200, labels.text
+    [label] = [x for x in labels.json() if x["id"] == pid]
+    assert label["notes"] == ["notes/mang.md", "notes/vpn.md"]
+    assert label["folder"] == f"projects/{api.get(f'{API}/{pid}').json()['folder']}/"
+    assert label["color"]
+    assert all(x["id"] != other for x in labels.json())

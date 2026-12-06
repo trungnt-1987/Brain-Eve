@@ -32,6 +32,7 @@ trình duyệt và tự khôi phục khi mở lại.
 | Phần | Nội dung |
 |---|---|
 | **Thư mục lớn nhất** (góc trái) | Tối đa 8 thư mục có nhiều ghi chú nhất, số ghi chú và % bộ não; bấm một nhãn để rọi sáng cụm đó, bấm lại để bỏ |
+| **Dự án** (dưới nhãn thư mục) | Mỗi dự án đang hoạt động có ghi chú trên đồ thị (ghi chú đã gắn vào dự án làm tài liệu, và ghi chú trong thư mục riêng của dự án) có một nhãn màu của dự án, kèm số ghi chú; bấm để rọi sáng các ghi chú đó, bấm lại để bỏ |
 | Dải **Cộng sự · Kỹ năng · Quy trình** (dưới đáy) | Số đang có; bấm để mở đúng trang |
 | Nút **con mắt** | Ẩn/hiện nhãn thư mục và dải năng lực (nhớ trong trình duyệt, các tab cùng theo) |
 | Nút **đồng hồ** | Chiếu lại bộ não lớn lên: ghi chú hiện dần theo ngày vào bộ não, 0,16 giây mỗi ghi chú; liên kết hiện khi đủ hai đầu; bấm lần nữa để dừng |

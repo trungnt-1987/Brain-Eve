@@ -16,6 +16,7 @@ import contextlib
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy import select
@@ -27,6 +28,8 @@ from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
 from eve.auth.models import User
 from eve.auth.service import AuthService
+from eve.backup.cloud import CloudBackup
+from eve.backup.github_sync import GitHubSync
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
@@ -39,12 +42,15 @@ from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
+from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
+from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
-from eve.jobs.push import PushService
+from eve.jobs.presence import Presence
+from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
@@ -73,12 +79,16 @@ from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
 from eve.tools.brain import BrainTools
+from eve.tools.notify import NotifyTools
 from eve.tools.zalo import ZaloTools
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
 
 logger = logging.getLogger("eve.brains")
+
+#: Learning from the pushes nobody opened runs once an hour (digest loop ticks every minute).
+LEARN_EVERY_TICKS = 60
 
 
 @dataclass
@@ -103,8 +113,23 @@ class CoreState:
     #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
     backup: BackupScreen = field(init=False)
     updates: UpdateService = field(init=False)
+    #: The notification filter of the account (2E): every Brain's inbox asks it.
+    notify_policy: NotifyPolicy = field(init=False)
+    #: Two-way sync of every Brain with a private GitHub repository (2E).
+    github_sync: GitHubSync = field(init=False)
+    #: One-click cloud backup to Google Drive and OneDrive (v0.0.3 A5).
+    cloud: CloudBackup = field(init=False)
+    #: Which chat the owner reads right now, on any device (2E table N4).
+    presence: Presence = field(init=False)
 
     def __post_init__(self) -> None:
+        self.notify_policy = NotifyPolicy(
+            self.auth.owner_notify_state,
+            self.auth.save_owner_notify_state,
+            timezone=lambda: self.auth.owner_timezone() or self.settings.timezone,
+        )
+        self.notify_policy.on_change = self._policy_changed
+        self.presence = Presence()
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -120,6 +145,9 @@ class CoreState:
         self.updates = UpdateService(
             self.settings.updater_state_dir, self.settings.updater_requests_dir
         )
+        self.github_sync = GitHubSync(self)
+        self.cloud = CloudBackup(self.settings, self.secrets, self.audit)
+        self.backup.cloud = self.cloud
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
         spec = catalog.card(provider)
@@ -219,6 +247,125 @@ class CoreState:
             },
         )
         return True
+
+    def _policy_changed(self, change: dict[str, Any]) -> None:
+        """Eve moved a group or muted a kind by itself (N11): the audit trail keeps it."""
+        self.audit.record(
+            "notify.policy",
+            "success",
+            actor="eve",
+            target=str(change.get("target") or "")[:100],
+            details={
+                "kind": change.get("kind"),
+                "from": change.get("from"),
+                "to": change.get("to"),
+            },
+        )
+
+    def migrate_notify(self) -> None:
+        """Once: a category whose bell the owner turned off before 2E becomes "Chỉ tin khẩn"
+        for its group."""
+        try:
+            if self.notify_policy.migrate(notify_mod.bell_off(self.auth.owner_notify())):
+                logger.info("notification choices carried over to the filter")
+        except Exception:
+            logger.warning("notification choices not carried over", exc_info=True)
+
+    def take_digest(self) -> PushMessage | None:
+        """At 11:30 and 17:30 (owner's zone) one push counts the notices that did not buzz
+        (N12). Only group names and counts: no notice text reaches the lock screen. None when
+        no slot is due, nothing waited or the owner turned digests off."""
+        slot = self.notify_policy.digest_due()
+        if not slot:
+            return None
+        items = self.notify_policy.take_digest(slot)
+        if not items or not self.auth.owner_notify().digest:
+            return None
+        title, body = digest_text(items)
+        brains = {str(i.get("b") or "") for i in items}
+        prefix = brains.pop() if len(brains) == 1 else ""
+        nid = self.notify_policy.record_push("digest", title, kind="digest")
+        return PushMessage(
+            title, body, url=f"{prefix}/notifications?view=filtered", tag="digest", nid=nid
+        )
+
+    def _seen_elsewhere(self, row: dict[str, Any]) -> bool:
+        """A chat-answer push whose chat the owner read on some device afterwards: not
+        ignored, read another way (N2)."""
+        conv = str(row.get("conv") or "")
+        return bool(
+            row.get("kind") == "answer"
+            and conv
+            and self.presence.seen_after(conv, float(row.get("ts") or 0))
+        )
+
+    def learn_from_pushes(self) -> list[dict[str, Any]]:
+        """Mute the kinds the owner keeps ignoring on the phone (2E table N2, as ma_nguon-mau
+        push_policy): rules set by Eve, undoable in "Thay đổi gần đây"; the default Brain's
+        bell says what changed."""
+        changes = self.notify_policy.apply_learning(self._seen_elsewhere)
+        if changes:
+            text = "\n".join(describe(c) for c in changes)
+            try:
+                self.brains.default().jobs.inbox.add(
+                    InboxKind.SYSTEM,
+                    "Eve đã tắt báo loại tin bạn hay bỏ qua",
+                    f"{text}\nHoàn tác ở Cài đặt > Thông báo > Thay đổi gần đây.",
+                    source_ref="settings:notify",
+                )
+            except EveError:
+                logger.warning("learned mute not shown on the bell", exc_info=True)
+        return changes
+
+    async def digest_loop(self, every: float = 60.0) -> None:
+        """Background task of the server: the phone's digest (N12), and once an hour learning
+        from the pushes nobody opened (N2)."""
+        await asyncio.to_thread(self.migrate_notify)
+        ticks = 0
+        while True:
+            try:
+                message = await asyncio.to_thread(self.take_digest)
+                if message is not None:
+                    await self.push.send_all(message)
+                if ticks % LEARN_EVERY_TICKS == 0:
+                    await asyncio.to_thread(self.learn_from_pushes)
+            except Exception:  # pragma: no cover - logged, tried next minute
+                logger.exception("notification digest failed")
+            ticks += 1
+            await asyncio.sleep(every)
+
+    def scheduled_backup(self, now: datetime | None = None) -> bool:
+        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
+        machine that was off at that time runs it once when it is back."""
+        now = now or datetime.now(UTC)
+        good = [
+            e
+            for e in self.audit.latest(("backup.create",))
+            if e.action == "backup.create" and e.outcome == "success"
+        ]
+        last = None
+        if good:
+            ts = good[0].ts
+            last = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
+        slot = self.cloud.due(now, last)
+        if slot is None:
+            return False
+        self.cloud.mark_slot(slot)
+        try:
+            self.backup.start("backup", actor="lich-sao-luu")
+        except EveError:
+            logger.warning("scheduled backup could not start", exc_info=True)
+            return False
+        return True
+
+    async def backup_loop(self, every: float = 60.0) -> None:
+        """Background task of the server: the in-server backup schedule (A5, D1)."""
+        while True:
+            try:
+                self.scheduled_backup()
+            except Exception:  # pragma: no cover - logged, tried next minute
+                logger.exception("backup schedule failed")
+            await asyncio.sleep(every)
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""
@@ -353,6 +500,8 @@ class AppState:
         # owner chose in Settings > Thông báo (M9 PR8, round 11 T4).
         self.jobs.notify_owner = self.channels.notify_owner
         self.jobs.prefs = self.core.auth.owner_notify
+        self.jobs.policy = self.core.notify_policy
+        self.jobs.presence = self.core.presence
         self.jobs.url_prefix = f"/b/{self.brain_id}"
         # Self-learning tells the owner through the same inbox (M9 PR8b, round 11 H8): a
         # learned instruction waiting for approval, and once a day what Eve remembered.
@@ -515,6 +664,8 @@ class AppState:
         if isinstance(zalo, ZaloPersonalAdapter):
             tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
+        # The bell's filter by talking (2E, G2): account-wide, every change undoable.
+        tooling.hub.register(NotifyTools(core.notify_policy).tool())
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)

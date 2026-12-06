@@ -73,6 +73,7 @@ import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
 import { openBrain, withoutBrain } from '../brains/api';
 import { useBrainsOptional } from '../brains/BrainsContext';
+import { setShownChat } from '../pwa/presence';
 import {
   type CommandName,
   filterSlash,
@@ -381,6 +382,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
       return null;
     }
   }, []);
+
+  // The chat on screen, so an answer in it never buzzes a phone (2E table N4).
+  useEffect(() => {
+    setShownChat(activeId);
+    return () => setShownChat(null);
+  }, [activeId]);
 
   const openChat = useCallback(async (chat: Conversation | null) => {
     if (chat) setAttached(null);

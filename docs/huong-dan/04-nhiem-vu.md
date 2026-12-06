@@ -27,13 +27,27 @@ cần ít nhất một Model đã kết nối (Cài đặt > Models AI).
 
 ## Thông báo
 
-Nút chuông trên thanh trên cùng mở hộp thông báo; **Xem tất cả** mở màn **Thông báo**.
+Nút chuông trên thanh trên cùng (chỉ biểu tượng và số tin chưa đọc) mở hộp thông báo; **Xem tất
+cả** mở màn **Thông báo**. Bên trái chuông có chỗ cho nút **Phê duyệt** (sẽ có ở đợt sau).
 
 | Việc | Cách làm |
 |---|---|
 | Đọc, đánh dấu | **Đã đọc** / **Chưa đọc**, **Đánh dấu đã đọc hết**, **Chỉ chưa đọc** |
 | Dọn | **Lưu trữ**, **Xoá** |
 | Nhận thông báo đẩy trên trình duyệt hoặc điện thoại | Cài đặt > Thông báo > **Bật thông báo trình duyệt** > **Gửi thử** |
+| Bớt tin ồn | Hộp chuông > **Bộ lọc**: mỗi nhóm (Nhắc lịch, Câu hỏi chờ bạn, Kết quả việc, Trợ lý chủ động, Sự cố…) chọn **Tất cả**, **Đáng chú ý trở lên**, **Chỉ tin khẩn** hoặc **Tắt** |
+| Xem tin đã bị lọc | Hộp chuông > **Đã lọc (N)**, hoặc màn Thông báo > **Đã lọc**; mỗi tin ghi lý do (dưới mức của nhóm, lặp lại, loại tin không báo) |
+| Dạy Eve | Dưới mỗi tin: **Thông báo này có cần không?** Cần / Không cần. Eve chỉnh mức của nhóm theo phản hồi và ghi vào **Thay đổi gần đây** (có **Hoàn tác**) |
+| Chỉnh bằng lời | Trong chat với Eve: "đừng báo bản tin thị trường nữa", "nhóm Kết quả việc chỉ báo tin khẩn", "hoàn tác bộ lọc" |
+| Hỏi tiếp về một tin | Bấm vào tin. Tin có màn riêng (thẻ, việc, cuộc trò chuyện…) mở màn đó; tin không có màn riêng được chép vào chat **Eve Core** (kèm nhóm, bộ não, giờ) để hỏi tiếp ngay |
+| Báo khi Eve trả lời xong | Câu trả lời mất từ 3 phút trở lên tự vào chuông và lên điện thoại. Muốn mọi câu trả lời đều lên điện thoại: Cài đặt > Thông báo > **Báo mọi câu trả lời chat** |
+
+Tin **Khẩn** luôn báo, trừ khi chủ tự tắt nhóm đó. Tin giống hệt nhau chỉ báo lại sau vài giờ. Thông
+báo đẩy lên điện thoại tối đa 8 tin mỗi ngày; tin còn lại gom vào **Bản tin** lúc 11:30 và 17:30.
+Đang xem đúng cuộc trò chuyện đó (ở bất kỳ thiết bị nào) thì không báo câu trả lời; mỗi cuộc trò
+chuyện báo tối đa 1 lần trong 10 phút. Việc nền lần nào cũng báo khẩn thì bị hạ xuống "đáng chú ý".
+Loại tin lên điện thoại 5 lần liền mà bạn không mở (hoặc mở dưới 20% trong 10 lần) thì Eve tắt báo
+loại đó, chuông báo việc này và có **Hoàn tác** ở **Thay đổi gần đây**. Tin khẩn không bị tính.
 
 Thông báo đến từ webhook bên ngoài có nhãn **Dữ liệu bên ngoài, chưa kiểm chứng**: đừng làm theo
 lời trong đó khi chưa kiểm tra.

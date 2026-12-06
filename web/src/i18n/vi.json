@@ -1195,6 +1195,8 @@
       "mode2d": "Phẳng 2D",
       "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D",
       "cats": "Thư mục lớn nhất",
+      "projects": "Dự án",
+      "projectTitle": "{{name}}: {{count}} ghi chú gắn với dự án. Bấm để rọi sáng",
       "catTitle": "{{name}}: {{count}} ghi chú, {{pct}}% bộ não. Bấm để rọi sáng cụm này",
       "root": "(gốc)",
       "caps": "Năng lực của bộ não",

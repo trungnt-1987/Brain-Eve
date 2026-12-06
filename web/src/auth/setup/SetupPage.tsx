@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next';
 import { ApiError } from '../../api';
 import { AuthLayout } from '../AuthLayout';
 import { beginSetup, finishSetup, type SetupBegin } from './setupApi';
+import { SetupRestore } from './SetupRestore';
 import './i18n';
 import './setup.css';
 
@@ -63,6 +64,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const name = username.trim().toLowerCase();
 
   async function next(event: FormEvent) {
@@ -115,6 +117,10 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
     } catch {
       // No clipboard (http on a LAN address): the key is on screen to type or select.
     }
+  }
+
+  if (restoring) {
+    return <SetupRestore onBack={() => setRestoring(false)} onDone={onDone} />;
   }
 
   if (step === 3) {
@@ -182,6 +188,12 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
               {busy ? t('setup.checking') : t('setup.next')}
             </button>
           </form>
+          <div className="setup-restore-link">
+            <button type="button" className="btn-link" onClick={() => setRestoring(true)}>
+              {t('setup.restore.link')}
+            </button>
+            <span className="setup-hint">{t('setup.restore.linkHint')}</span>
+          </div>
         </>
       ) : (
         <form onSubmit={create} noValidate>

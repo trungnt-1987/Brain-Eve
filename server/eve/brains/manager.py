@@ -260,10 +260,18 @@ class BrainManager:
         if free < settings.brain_min_free_mb * 1024 * 1024:
             raise DiskFullError(f"less than {settings.brain_min_free_mb} MB free on the data disk")
 
-    async def create(self, label: str, *, actor: str | None) -> BrainInfo:
-        """Add a Brain, open it and start its background work."""
+    async def create(
+        self, label: str, *, actor: str | None, brain_id: str | None = None
+    ) -> BrainInfo:
+        """Add a Brain, open it and start its background work.
+
+        ``brain_id`` is given only by the GitHub sync (2E): a Brain another machine made keeps
+        its id here, so both machines name the same folder of the repository.
+        """
         self._check_disk()
-        info = await asyncio.to_thread(self._core.registry.create, label, actor=actor)
+        info = await asyncio.to_thread(
+            self._core.registry.create, label, actor=actor, brain_id=brain_id
+        )
         state = await asyncio.to_thread(self._open_one, info)
         with self._lock:
             self._open[info.id] = state

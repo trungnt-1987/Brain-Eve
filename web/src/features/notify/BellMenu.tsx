@@ -6,8 +6,10 @@
 // text. A click on a notice opens what it is about and marks it read (T2). On a phone the box
 // covers the screen. M12 D2-35, as in ma_nguon-mau: the box opens on the unread notices with
 // "N chưa đọc" in its head and "Xem N tin đã đọc" under them, each notice has an X (with
-// Hoàn tác) and says how long ago it came ("vừa xong", "5 phút").
-import { Bell, Brain, CheckCheck, Settings, X } from 'lucide-react';
+// Hoàn tác) and says how long ago it came ("vừa xong", "5 phút"). 2E (bell round 2): "Nên báo" /
+// "Không cần báo" under each notice, "Đã lọc (N)" for what the filter kept quiet, and the
+// "Bộ lọc" panel in the box.
+import { Bell, Brain, CheckCheck, Settings, SlidersHorizontal, X } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -18,8 +20,9 @@ import { useBrains } from '../../brains/BrainsContext';
 import { formatDayMonth, formatTime } from '../../ui/datetime';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
-import { type BrainUnread, brainsUnread, inboxCounts, listNotices, sourcePath } from './api';
+import { type BrainUnread, brainsUnread, inboxCounts, listNotices, openTarget } from './api';
 import './i18n';
+import { FeedbackButtons, FilterPanel } from './filter';
 import { CategoryIcon, categoryLabel } from './kinds';
 import './notify.css';
 
@@ -61,6 +64,11 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
   // The box opens on the unread notices; "Xem N tin đã đọc" shows every notice.
   const [showRead, setShowRead] = useState(false);
   const [readCount, setReadCount] = useState(0);
+  // "Đã lọc (N)" (2E): what the filter kept from ringing, opened on demand.
+  const [filteredCount, setFilteredCount] = useState(0);
+  const [showFiltered, setShowFiltered] = useState(false);
+  const [filtered, setFiltered] = useState<InboxItem[] | null>(null);
+  const [showFilter, setShowFilter] = useState(false);
   const [hidden, setHidden] = useState<Set<number>>(() => new Set());
   const undo = useUndo();
   const panelId = useId();
@@ -94,9 +102,17 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
       })
       .catch(() => setFailed(true));
     inboxCounts('all')
-      .then((counts) => setReadCount(Math.max(0, counts.views.all - counts.views.unread)))
+      .then((counts) => {
+        setReadCount(Math.max(0, counts.views.all - counts.views.unread));
+        setFilteredCount(counts.views.filtered ?? 0);
+      })
       .catch(() => undefined);
-  }, [showRead]);
+    if (showFiltered) {
+      listNotices({ view: 'filtered', limit: BELL_ITEMS })
+        .then(setFiltered)
+        .catch(() => setFiltered([]));
+    }
+  }, [showRead, showFiltered]);
 
   useEffect(() => {
     if (open) load();
@@ -118,6 +134,8 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
   function close(focusButton = false) {
     setOpen(false);
     setShowRead(false);
+    setShowFiltered(false);
+    setShowFilter(false);
     if (focusButton) buttonRef.current?.focus();
   }
 
@@ -130,7 +148,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
 
   async function openItem(item: InboxItem) {
     close();
-    navigate(sourcePath(item));
+    navigate(await openTarget(item));
     if (!item.read) {
       try {
         await patchInbox(item.id, { read: true });
@@ -189,11 +207,9 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
         aria-label={total > 0 ? t('notify.bell.labelUnread', { count: total }) : t('notify.bell.label')}
         onClick={() => (open ? close() : setOpen(true))}
       >
+        {/* Only the bell and the count are shown (06/12); the spoken name stays
+            "Thông báo, 3 chưa đọc" through aria-label. */}
         <Bell aria-hidden="true" />
-        <span className="bell-text">{t('notify.bell.label')}</span>
-        {/* A space between the word and the count, so the visible text reads "Thông báo 3" and
-            the spoken name "Thông báo, 3 chưa đọc" starts with it (WCAG 2.5.3). Flex drops it. */}
-        {total > 0 && ' '}
         {total > 0 && (
           <span className="bell-count" aria-hidden="true">
             {totalLabel}
@@ -213,6 +229,16 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
               <CheckCheck aria-hidden="true" />
               {t('notify.bell.readAll')}
             </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-pressed={showFilter}
+              aria-label={t('notify.filter.open')}
+              title={t('notify.filter.open')}
+              onClick={() => setShowFilter((v) => !v)}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </button>
             <Link
               to="/settings/notify"
               className="icon-btn"
@@ -226,15 +252,20 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
               <X aria-hidden="true" />
             </button>
           </div>
-          {failed && (
+          {showFilter && (
+            <div className="nt-pop-filter" role="region" aria-label={t('notify.filter.title')}>
+              <FilterPanel compact />
+            </div>
+          )}
+          {!showFilter && failed && (
             <p className="error" role="alert">
               {t('notify.bell.failed')}
             </p>
           )}
-          {shown !== null && shown.length === 0 && !failed && (
+          {!showFilter && shown !== null && shown.length === 0 && !failed && (
             <p className="nt-pop-empty">{showRead || readCount === 0 ? t('notify.bell.empty') : t('notify.bell.noneUnread')}</p>
           )}
-          {shown !== null && shown.length > 0 && (
+          {!showFilter && shown !== null && shown.length > 0 && (
             <ul className="nt-pop-list">
               {shown.map((item) => (
                 <li key={item.id} className="nt-pop-item">
@@ -269,14 +300,50 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
                   >
                     <X aria-hidden="true" />
                   </button>
+                  <FeedbackButtons item={item} />
                 </li>
               ))}
             </ul>
           )}
-          {!showRead && readCount > 0 && shown !== null && (
+          {!showFilter && !showRead && readCount > 0 && shown !== null && (
             <button type="button" className="nt-pop-more" onClick={() => setShowRead(true)}>
               {t('notify.bell.showRead', { count: readCount })}
             </button>
+          )}
+          {!showFilter && filteredCount > 0 && (
+            <div className="nt-pop-filtered">
+              <button
+                type="button"
+                className="nt-pop-more"
+                aria-expanded={showFiltered}
+                onClick={() => setShowFiltered((v) => !v)}
+              >
+                {t('notify.filter.filteredBox', { count: filteredCount })}
+              </button>
+              {showFiltered && filtered !== null && (
+                <ul className="nt-pop-list">
+                  {filtered.map((item) => (
+                    <li key={item.id} className="nt-pop-item filtered">
+                      <button type="button" className="nt-pop-row" onClick={() => void openItem(item)}>
+                        <CategoryIcon category={item.category} />
+                        <span className="nt-pop-text">
+                          <b>{item.title}</b>
+                          <small>
+                            {t(`notify.groups.${item.group ?? 'other'}`, { defaultValue: categoryLabel(item.category, t) })}
+                            {item.filtered && ` · ${t(`notify.filter.why.${item.filtered}`)}`}
+                            {item.untrusted && ` · ${t('notify.page.untrusted')}`}
+                          </small>
+                        </span>
+                        <time dateTime={item.created_at} className="nt-pop-time">
+                          {ago(item.created_at, t)}
+                        </time>
+                      </button>
+                      <FeedbackButtons item={item} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
           {shownOthers.length > 0 && (
             <div className="nt-pop-others" role="group" aria-label={t('notify.bell.otherBrains')}>

@@ -360,7 +360,7 @@
 .bell {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 34px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -372,7 +372,8 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.bell svg { width: 17px; height: 17px; }
+/* The bell icon is 5% larger than the 17 px icons of the bar (06/12). */
+.bell svg { width: calc(17px * 1.05); height: calc(17px * 1.05); }
 .bell:hover,
 .bell[aria-current='page'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .bell-count {
@@ -480,7 +481,6 @@
   .only-wide { display: none; }
   .content { padding: 16px; }
   .bell { padding: 0 10px; }
-  .bell-text { display: none; }
   /* The count floats on the top right corner of the bell, as in ma_nguon-mau. */
   .bell-count { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; }
 }

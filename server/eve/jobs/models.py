@@ -139,6 +139,15 @@ class InboxItem(Base):
     read_at: Mapped[datetime | None] = mapped_column(default=None)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    #: How the notification filter judged it (2E): group, priority and kind
+    #: (``eve.core.notify_policy``); ``filtered`` says why it did not ring (``mode``,
+    #: ``repeat``, ``muted``) and is None when it rang; ``feedback`` is the owner's
+    #: "Nên báo" (``needed``) or "Không cần báo" (``not_needed``).
+    notice_group: Mapped[str | None] = mapped_column(String(16), default=None)
+    priority: Mapped[str | None] = mapped_column(String(10), default=None)
+    sig: Mapped[str | None] = mapped_column(String(100), default=None)
+    filtered: Mapped[str | None] = mapped_column(String(10), default=None, index=True)
+    feedback: Mapped[str | None] = mapped_column(String(12), default=None)
 
 
 class PushSubscription(Base):

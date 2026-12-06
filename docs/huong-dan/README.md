@@ -18,6 +18,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | 10 | Cộng sự (trợ lý, quy trình, Eve Core) và menu "/" | Thanh bên > Công việc & học tập > **Cộng sự** | [10-cong-su.md](10-cong-su.md) |
 | 11 | Việc định kỳ (việc lặp, sự cố, nhật ký) | Thanh bên > Công việc & học tập > **Việc định kỳ** | [11-viec-dinh-ky.md](11-viec-dinh-ky.md) |
 | 12 | Tệp tin (mọi tệp trong bộ não) | Thanh bên > **Tệp tin** | [12-tep-tin.md](12-tep-tin.md) |
+| 13 | Sao lưu, khôi phục, đồng bộ GitHub | Cài đặt hệ thống > **Sao lưu** | [13-sao-luu.md](13-sao-luu.md) |
 
 ## Quy ước chung trên mọi màn hình
 

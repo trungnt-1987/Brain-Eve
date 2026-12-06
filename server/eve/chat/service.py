@@ -71,6 +71,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.chat")
 
+#: Messages of the Eve Core chat looked at before a notice is copied there again (N1).
+CITE_LOOKBACK = 80
+
 
 @dataclass(frozen=True)
 class ContextUsed:
@@ -837,6 +840,54 @@ class ChatService:
             )
             session.flush()
             return message.id
+
+    def cite_in_core(self, user_id: int, key: str, text: str, *, untrusted: bool) -> str:
+        """Put a notice into the owner's Eve Core chat to ask about it (2E table N1, as
+        ma_nguon-mau's "Javis Core" cite): the newest Eve Core chat gets it as a message of
+        Eve's, with its source and time; a new one is started when there is none. Asking again
+        about the same notice reuses the first copy. A notice that carries text from outside
+        Eve makes that chat untrusted (SR-01), so it cannot speak to the tools as the owner.
+        Returns the conversation id."""
+        with self._db.session() as session:
+            conv = session.scalars(
+                select(Conversation)
+                .where(
+                    Conversation.user_id == user_id,
+                    Conversation.persona == CORE_PERSONA,
+                    Conversation.archived.is_(False),
+                )
+                .order_by(Conversation.updated_at.desc(), Conversation.id)
+                .limit(1)
+            ).first()
+            if conv is None:
+                conv = Conversation(
+                    id=uuid.uuid4().hex,
+                    user_id=user_id,
+                    title="Eve Core",
+                    persona=self._check_persona(CORE_PERSONA),
+                )
+                session.add(conv)
+                session.flush()
+            conv_id = conv.id
+            recent = session.scalars(
+                select(ChatMessage.meta)
+                .where(ChatMessage.conversation_id == conv_id)
+                .order_by(ChatMessage.id.desc())
+                .limit(CITE_LOOKBACK)
+            ).all()
+            if any(isinstance(meta, dict) and meta.get("cite") == key for meta in recent):
+                return conv_id
+        message = ChatMessage(
+            conversation_id=conv_id,
+            role="assistant",
+            content=text,
+            status="complete",
+            meta={"cite": key},
+        )
+        self._finish_turn(conv_id, message)
+        if untrusted:
+            self._mark_untrusted(conv_id)
+        return conv_id
 
     def message_count(self, conversation_id: str) -> int:
         """Number of stored messages (used by tests and the UI)."""

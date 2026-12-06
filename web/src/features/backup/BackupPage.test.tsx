@@ -8,7 +8,7 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
-import type { BackupStatus } from './api';
+import type { BackupStatus, CloudStatus } from './api';
 import { BackupPage, size } from './BackupPage';
 
 const IDLE: BackupStatus = {
@@ -35,11 +35,26 @@ const IDLE: BackupStatus = {
   wait_seconds: { backup: 0, restore_test: 0 },
 };
 
+const CLOUD: CloudStatus = {
+  targets: [
+    { provider: 'google', label: 'Google Drive', role: 'primary', available: true, connected: false, account: '', folder: '', link: '', connected_at: null, needs_login: false, encrypted: true },
+    { provider: 'microsoft', label: 'OneDrive', role: 'standby', available: false, connected: false, account: '', folder: '', link: '', connected_at: null, needs_login: false, encrypted: true },
+  ],
+  encrypt: true,
+  schedule: { enabled: false, time: '02:30' },
+  next_run: null,
+  key: { created: false, downloaded_at: null, confirmed: false, stale_brains: 0 },
+  flows: [],
+  restore_pending: null,
+  restore_done: null,
+};
+
 let api: ReturnType<typeof routedFetch>;
 
 beforeEach(async () => {
   api = routedFetch({
     'GET /api/backup': () => jsonResponse(200, IDLE),
+    'GET /api/backup/cloud': () => jsonResponse(200, CLOUD),
     'POST /api/backup/archives/eve-backup-20261126T023100Z.tar.gz/download': () =>
       jsonResponse(200, { url: '/api/backup/download/tok', expires_in: 60 }),
   });
@@ -62,15 +77,17 @@ describe('BackupPage', () => {
   it('shows status, both cloud targets, Synology in development and the archives', async () => {
     render(<BackupPage />);
     expect(await screen.findByText('Lần sao lưu gần nhất')).toBeInTheDocument();
-    expect(screen.getByText(/mỗi ngày lúc 02:30, giữ 14 bản/)).toBeInTheDocument();
-    const targets = screen.getByRole('heading', { name: 'Đích đám mây' }).closest('section') as HTMLElement;
+    expect(screen.getByText(/giữ 14 bản trên máy chủ/)).toBeInTheDocument();
+    const cloud = (await screen.findByRole('heading', { name: 'Sao lưu lên đám mây' })).closest('section') as HTMLElement;
+    expect(within(cloud).getByText('Đang phát triển')).toBeInTheDocument();
+    const targets = screen.getByRole('heading', { name: 'Đích rclone tự cấu hình' }).closest('section') as HTMLElement;
     expect(within(targets).getByText('Chính')).toBeInTheDocument();
     expect(within(targets).getByText('Google Drive')).toBeInTheDocument();
     expect(within(targets).getByText('Dự phòng')).toBeInTheDocument();
     expect(within(targets).getByText('OneDrive')).toBeInTheDocument();
     expect(within(targets).getByText(/copy failed/)).toBeInTheDocument();
-    expect(within(targets).getByText('Đang phát triển')).toBeInTheDocument();
-    const rows = screen.getAllByRole('row');
+    const table = screen.getByRole('table');
+    const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(3);
     expect(within(rows[1] as HTMLElement).getByText('Đạt')).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText('Chưa kiểm tra')).toBeInTheDocument();
@@ -79,12 +96,11 @@ describe('BackupPage', () => {
     expect(screen.getByText(/giữ tối đa 14 bản/)).toBeInTheDocument();
   });
 
-  it('explains what to do when no cloud target is set and warns when backups stopped', async () => {
+  it('hides the rclone section without hand-set targets and warns when backups stopped', async () => {
     api.queue('GET /api/backup', jsonResponse(200, { ...IDLE, targets: [], stale: true, archives: [] }));
     render(<BackupPage />);
-    expect(await screen.findByText(/Chưa đặt đích đám mây/)).toBeInTheDocument();
-    expect(screen.getByText(/EVE_BACKUP_PRIMARY_REMOTE/)).toBeInTheDocument();
-    expect(screen.getByText(/Chưa có bản sao lưu mới trong 26 giờ qua/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chưa có bản sao lưu mới trong 26 giờ qua/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Đích rclone tự cấu hình' })).toBeNull();
     expect(screen.getByText(/lần chạy trước đã bị lỡ/)).toBeInTheDocument();
     expect(screen.getByText(/Chưa có bản sao lưu nào/)).toBeInTheDocument();
   });

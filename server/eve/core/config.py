@@ -391,6 +391,15 @@ class Settings(BaseSettings):
     push_show_body: bool = Field(
         default=False, description="Put item text in notifications (visible on lock screens)."
     )
+    long_turn_notify_s: int = Field(
+        default=180,
+        ge=0,
+        le=86400,
+        description=(
+            "A chat answer that took at least this many seconds also goes to the bell and the "
+            "phone (2E table N4, ma_nguon-mau turn_done_notice). 0 = never."
+        ),
+    )
     webhook_max_body_bytes: int = Field(default=64 * 1024, ge=1024, le=1024 * 1024)
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)
@@ -439,6 +448,13 @@ class Settings(BaseSettings):
         default=None, description="rclone.conf (secret). Defaults to keys dir/rclone.conf."
     )
     rclone_bin: str = "rclone"
+    # One-click cloud backup (v0.0.3 A5): the Google Cloud and Microsoft Entra apps of Eve. A
+    # device-flow app cannot keep a secret, so these ship with Eve (Google calls its value a
+    # "client secret" but treats it as public for this kind of app). Empty: the button says the
+    # server has no app for that cloud yet.
+    cloud_google_client_id: str = Field(default="", max_length=200)
+    cloud_google_client_secret: str = Field(default="", max_length=200)
+    cloud_microsoft_client_id: str = Field(default="", max_length=200)
 
     # Hệ thống > Cập nhật (M9 PR11a, ADR 0013): folders shared with the updater on the host.
     updater_state_dir: Path | None = Field(

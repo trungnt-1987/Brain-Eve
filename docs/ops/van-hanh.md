@@ -287,7 +287,8 @@ Sau mỗi lần cập nhật (mục 5.2), kiểm tra thêm:
        await self.clients.claim();
      })());
    });
-   // Chép nguyên hai phần self.addEventListener('push', …) và ('notificationclick', …) của sw.js hiện tại vào đây.
+   // Chép nguyên phần từ function askChat(…) tới hết tệp sw.js hiện tại vào đây (thông báo đẩy,
+   // notificationclose và notificationclick).
    ```
 
 2. Build và chạy lại theo mục 5.2. Mỗi máy nhận bản này ở lần mở Eve kế tiếp (`sw.js` không lưu đệm). Kiểm tra trên một máy: Chrome > F12 > Application > Cache storage không còn `eve-shell-v1`. Trên một máy đơn lẻ có thể xoá tay: Chrome > Cài đặt trang web > Xoá dữ liệu.

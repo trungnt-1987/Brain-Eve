@@ -19,6 +19,7 @@ from eve import __version__
 
 if TYPE_CHECKING:
     from eve.auth.service import OwnerEnrollment
+    from eve.backup.rclone import PushResult
     from eve.backup.service import BackupService
     from eve.core.config import Settings
     from eve.state import AppState, CoreState
@@ -82,6 +83,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from eve.brains.split import split_on_start
 
     settings = _settings()
+    # A restore staged from the browser swaps the data in before anything opens it (A5).
+    from eve.backup.restore import apply_pending
+
+    apply_pending(settings)
     split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
     check_layout(settings)
     uvicorn.run(
@@ -413,6 +418,14 @@ def cmd_backup(args: argparse.Namespace) -> int:
         for line in result.errors:
             print(f"  - {line}")
         return 0 if result.ok else 2
+    if args.action == "apply-restore":
+        # The container entrypoint runs this before migrations (v0.0.3 A5).
+        from eve.backup.restore import apply_pending
+
+        applied = apply_pending(settings)
+        if applied:
+            print(f"restore applied: {applied}")
+        return 0
     # restore: extract only; swapping folders is a manual, documented step
     if not args.file or not args.target:
         raise SystemExit("usage: eve backup restore FILE TARGET_DIR")
@@ -422,13 +435,41 @@ def cmd_backup(args: argparse.Namespace) -> int:
 
 
 def _print_push(service: BackupService) -> int:
-    results = service.push()
+    """Push to the remotes set in ``.env`` and to the clouds connected on the Backup screen
+    (v0.0.3 A5), so ``eve-backup.timer`` keeps working for both."""
+    from eve.core.errors import ConfigurationError
+
+    results = service.push() if service.settings.backup_targets else []
+    clouds = _cloud_push(service)
+    if not results and clouds is None:
+        raise ConfigurationError(
+            "no backup remote configured: set EVE_BACKUP_PRIMARY_REMOTE"
+            " (and optionally EVE_BACKUP_STANDBY_REMOTE), or connect a cloud on the Backup screen"
+        )
+    results += clouds or []
     for result in results:
         role = f" ({result.role})" if result.role else ""
         print(f"{'OK' if result.ok else 'FAILED'} {result.remote}{role}: {result.message}")
         for detail in result.details:
             print(f"  {detail.strip()}")
     return 0 if all(r.ok for r in results) else 2
+
+
+def _cloud_push(service: BackupService) -> list[PushResult] | None:
+    """Results of the clouds connected on the Backup screen, ``None`` when there are none."""
+    settings = service.settings
+    if settings.legacy_database_path.exists():
+        return None
+    core = _core()
+    try:
+        if not core.cloud.connected():
+            return None
+        return core.cloud.push(
+            service.backup_dir, keep_days=settings.backup_remote_keep_days, actor="cli"
+        )
+    finally:
+        core.brains.close()
+        core.db.dispose()
 
 
 def cmd_learn(args: argparse.Namespace) -> int:
@@ -534,7 +575,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     backup = sub.add_parser("backup", help="backup, push to remotes, restore test")
     backup.add_argument(
-        "action", choices=["create", "push", "list", "verify", "restore-test", "restore"]
+        "action",
+        choices=["create", "push", "list", "verify", "restore-test", "restore", "apply-restore"],
     )
     backup.add_argument("file", nargs="?")
     backup.add_argument("target", nargs="?")

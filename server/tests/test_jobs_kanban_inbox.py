@@ -80,7 +80,9 @@ def test_update_due_and_labels(state: AppState) -> None:
 
 def test_inbox_flags_counts_and_paging(state: AppState) -> None:
     inbox = state.jobs.inbox
-    ids = [inbox.add(InboxKind.SYSTEM, f"item {i}").id for i in range(5)]
+    # Five different kinds of notice: the same kind a fourth time in 6 hours would be
+    # filtered as a repeat (2E, N10).
+    ids = [inbox.add(InboxKind.SYSTEM, f"item {name}").id for name in "abcde"]
     assert inbox.unread_count() == 5
     inbox.mark(ids[0], read=True)
     inbox.mark(ids[1], archived=True)
