@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2E (06/12)
+
+- **Đồ thị: nhãn Dự án** (chủ yêu cầu 06/12): dưới nhãn thư mục lớn nhất có một nhãn cho mỗi dự án đang hoạt động (màu của dự án, số ghi chú); bấm để rọi sáng các ghi chú gắn với dự án và ghi chú trong thư mục riêng của dự án. API `GET /api/projects/graph`.
+
 ### v0.0.3 Đợt 2, phần 2D: Tệp tin, Task và Dataview, Đồ thị (05/12)
 
 - **Tệp tin** (trang mới ngay dưới Second Brain, theo mã nguồn mẫu): mọi tệp trong bộ não; tìm theo tên hoặc nội dung (không dấu); tạo thư mục, tệp; sửa tệp chữ có chống ghi đè; xem ảnh và PDF; tải lên nhiều tệp (`EVE_FILES_MAX_UPLOAD_MB`, mặc định 100); tải về; nén thư mục thành `.zip` (hỏi trước khi trên 200 MB, tối đa 2 GB / 20.000 tệp); đổi tên; xoá có **Hoàn tác**. Mỗi thay đổi là một commit git.

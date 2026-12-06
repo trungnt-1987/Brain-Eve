@@ -28,7 +28,17 @@ import type { WikiLinks } from '../chat/Markdown';
 import { listAgents, listWorkflows } from '../features/partners/api';
 import { listSkills } from '../features/skills/api';
 import { GraphCanvas, type GraphCanvasHandle, type GraphNodeView } from '../notes/GraphCanvas';
-import { type CapKind, type Caps, GraphCaps, GraphCategories, topCategories, useOverlay } from '../notes/GraphOverlay';
+import {
+  type CapKind,
+  type Caps,
+  GraphCaps,
+  GraphCategories,
+  PROJECT_FOCUS,
+  projectLabels,
+  topCategories,
+  useOverlay,
+} from '../notes/GraphOverlay';
+import { type GraphProjectLabel, graphProjectLabels } from '../features/projects/api';
 import { GraphSphere } from '../notes/GraphSphere';
 import { GraphSearch, type GraphSearchHandle, type ResultRow } from '../notes/GraphSearch';
 import { categoryColors, categoryOf, groupOf, type GroupId, loadShown, saveShown } from '../notes/groups';
@@ -126,6 +136,7 @@ export function BrainPage() {
   const [overlay, setOverlay] = useOverlay();
   const [focusPick, setFocus] = useState<string | null>(null);
   const [caps, setCaps] = useState<Caps | null>(null);
+  const [projects, setProjects] = useState<GraphProjectLabel[]>([]);
   const [timelapse, setTimelapse] = useState<{ order: string[]; shown: number } | null>(null);
   const [graphMode, setGraphMode] = useState<GraphMode>(
     () => readStored<GraphMode>(MODE_KEY, (v) => (v === '3d' || v === '2d' ? v : null)) ?? '3d',
@@ -190,6 +201,11 @@ export function BrainPage() {
     Promise.all([listAgents(), listSkills(), listWorkflows()]).then(
       ([a, sk, wf]) => live && setCaps({ agents: a.agents.length, skills: sk.length, workflows: wf.length }),
       () => live && setCaps(null),
+    );
+    // The projects' labels (Trung 06/12, 2E): their linked notes light up on a click.
+    graphProjectLabels().then(
+      (rows) => live && setProjects(rows),
+      () => live && setProjects([]),
     );
     return () => {
       live = false;
@@ -278,21 +294,31 @@ export function BrainPage() {
     () => notes.map((n) => ({ id: n.path, title: n.title, tags: n.tags })),
     [notes],
   );
-  // A folder label picked to light up its cluster; once that folder is gone it lights nothing.
+  // A folder or project label picked to light up its notes; once they are gone it lights nothing.
+  const inFocus = useMemo(() => {
+    if (focusPick === null) return null;
+    if (focusPick.startsWith(PROJECT_FOCUS)) {
+      const project = projects.find((p) => `${PROJECT_FOCUS}${p.id}` === focusPick);
+      if (!project) return () => false;
+      const linked = new Set(project.notes);
+      return (path: string) => linked.has(path) || path.startsWith(project.folder);
+    }
+    return (path: string) => categoryOf(path) === focusPick;
+  }, [focusPick, projects]);
   const focus = useMemo(
-    () => (focusPick !== null && nodes.some((n) => !n.missing && categoryOf(n.id) === focusPick) ? focusPick : null),
-    [focusPick, nodes],
+    () => (inFocus !== null && nodes.some((n) => !n.missing && inFocus(n.id)) ? focusPick : null),
+    [inFocus, focusPick, nodes],
   );
   const lit = useMemo(() => {
     if (!searching && focus === null) return null;
     const tagsOf = new Map((graph?.nodes ?? []).map((n) => [n.id, n.tags]));
     return new Set(
       nodes
-        .filter((n) => focus === null || (!n.missing && categoryOf(n.id) === focus))
+        .filter((n) => focus === null || (!n.missing && inFocus !== null && inFocus(n.id)))
         .filter((n) => !searching || matches({ id: n.id, title: n.title, tags: tagsOf.get(n.id) ?? [] }, parsed))
         .map((n) => n.id),
     );
-  }, [searching, focus, nodes, graph, parsed]);
+  }, [searching, focus, inFocus, nodes, graph, parsed]);
 
   // ---- over the graph: folder labels, capability strip, timelapse ---------------------------
   const categories = useMemo(
@@ -303,6 +329,14 @@ export function BrainPage() {
         t('sb.graph.root'),
       ),
     [nodes, colors, t],
+  );
+  const projectItems = useMemo(
+    () =>
+      projectLabels(
+        projects,
+        nodes.filter((n) => !n.missing).map((n) => n.id),
+      ),
+    [projects, nodes],
   );
   const playing = timelapse !== null;
   useEffect(() => {
@@ -702,7 +736,7 @@ export function BrainPage() {
             )}
             {overlay && !playing && (
               <>
-                <GraphCategories items={categories} focus={focus} onFocus={setFocus} />
+                <GraphCategories items={categories} projects={projectItems} focus={focus} onFocus={setFocus} />
                 <GraphCaps caps={caps} onOpen={openCaps} />
               </>
             )}

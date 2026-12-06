@@ -1195,6 +1195,8 @@
       "mode2d": "Flat 2D",
       "no3d": "This browser cannot draw 3D (WebGL is needed), so the flat 2D graph is shown",
       "cats": "Largest folders",
+      "projects": "Projects",
+      "projectTitle": "{{name}}: {{count}} notes linked to the project. Click to light them up",
       "catTitle": "{{name}}: {{count}} notes, {{pct}}% of the brain. Click to light up this cluster",
       "root": "(root)",
       "caps": "What this brain can do",

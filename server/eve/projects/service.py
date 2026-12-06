@@ -371,6 +371,42 @@ class ProjectService:
             chats, docs = self._counts(session, [r.id for r in rows])
             return [_view(r, chats.get(r.id, 0), docs.get(r.id, 0)) for r in rows]
 
+    def graph_labels(self, user_id: int) -> list[dict[str, Any]]:
+        """The Second Brain graph's project labels: each active project with the notes linked to
+        it and its own folder (``projects/<folder>/``), pinned first."""
+        with self._db.session() as session:
+            rows = list(
+                session.scalars(
+                    select(Project)
+                    .where(
+                        Project.user_id == user_id,
+                        Project.deleted_at.is_(None),
+                        Project.archived_at.is_(None),
+                    )
+                    .order_by(Project.pinned.desc(), Project.updated_at.desc())
+                )
+            )
+            linked: dict[str, list[str]] = {r.id: [] for r in rows}
+            if rows:
+                for pid, path in session.execute(
+                    select(ProjectDocument.project_id, ProjectDocument.note_path).where(
+                        ProjectDocument.project_id.in_(list(linked)),
+                        ProjectDocument.kind == "note",
+                        ProjectDocument.note_path.is_not(None),
+                    )
+                ):
+                    linked[pid].append(str(path))
+            return [
+                {
+                    "id": r.id,
+                    "name": r.name,
+                    "color": r.color,
+                    "folder": f"projects/{r.folder}/",
+                    "notes": sorted(set(linked[r.id])),
+                }
+                for r in rows
+            ]
+
     def get(self, user_id: int, project_id: str) -> ProjectView:
         """One live project, or 404."""
         with self._db.session() as session:

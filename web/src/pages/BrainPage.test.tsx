@@ -423,6 +423,29 @@ describe('BrainPage over the graph (v0.0.3 2D)', () => {
     expect(within(caps).getByRole('button', { name: '0 Quy trình' })).toBeInTheDocument();
   });
 
+  it('labels each project and lights up the notes linked to it', async () => {
+    api.queue(
+      'GET /api/projects/graph',
+      jsonResponse(200, [
+        { id: 'p1', name: 'Mạng công ty', color: 'teal', folder: 'projects/mang-cong-ty/', notes: [B.path] },
+        { id: 'p2', name: 'Trống', color: 'blue', folder: 'projects/trong/', notes: [] },
+      ]),
+    );
+    renderPage();
+    const list = await screen.findByRole('list', { name: 'Dự án' });
+    const [label, ...rest] = within(list).getAllByRole('button');
+    expect(rest).toEqual([]);
+    expect(label).toHaveTextContent('Mạng công ty1');
+    const user = userEvent.setup();
+    await user.click(label as HTMLElement);
+    expect(label).toHaveAttribute('aria-pressed', 'true');
+    // The folder labels and the project labels share one focus.
+    const folders = within(screen.getByRole('list', { name: 'Thư mục lớn nhất' })).getAllByRole('button');
+    expect(folders.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    await user.click(label as HTMLElement);
+    expect(label).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('hides the overlay with the eye button and remembers it', async () => {
     renderPage();
     await screen.findByRole('list', { name: 'Thư mục lớn nhất' });
