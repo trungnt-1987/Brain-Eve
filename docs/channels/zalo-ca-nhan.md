@@ -53,8 +53,8 @@ Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
   các khoảng mất kết nối chưa bù được; mọi kết quả đọc có mục `sync`: `complete: false` nghĩa
   là có thể thiếu tin trong khoảng đó, không được kết luận khách "chưa trả lời".
 - **Báo Eve có tin mới** (`type: feed`): chỉ là tín hiệu (tài khoản, loại tin, con trỏ), không
-  có nội dung; gom nhiều tin thành một lần báo; Eve từ chối (kênh đang tắt) thì sidecar ngừng
-  báo 10 phút. Dùng cho Hộp thư Chatbot (3A, 3B).
+  có nội dung; tối đa một lần báo mỗi 5 giây cho mọi tài khoản (không chiếm giới hạn tốc độ của
+  tin chat); Eve từ chối (kênh đang tắt) thì sidecar ngừng báo 10 phút, Eve bận thì 1 phút. Dùng cho Hộp thư Chatbot (3A, 3B).
 - **15 công cụ của Eve** (màn hình Công cụ, tắt được từng cái):
 
 | Công cụ | Mức | Việc |
@@ -69,7 +69,7 @@ Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
 | `zalo_join_requests` | Chỉ đọc | Người đang xin vào nhóm (tài khoản phải là quản trị nhóm) |
 | `zalo_mark_read` | An toàn | Đánh dấu đã đọc tới một con trỏ |
 | `zalo_typing` | An toàn | Hiện "đang soạn tin…" vài giây |
-| `zalo_media` | An toàn | Tải ảnh, tin thoại, video, tệp của một tin vào `zalo-media/` của bộ não (ngoài git, tự xoá sau 30 ngày); đọc luôn chữ của PDF, Word, Excel, tệp chữ |
+| `zalo_media` | An toàn | Tải ảnh, tin thoại, video, tệp của một tin vào `zalo-media/` của bộ não (ngoài git, không phải ghi chú, tự xoá sau 30 ngày và khi xoá tài khoản); đọc luôn chữ của PDF, Word, Excel, tệp chữ |
 | `zalo_send` | Toàn quyền | Gửi tin chữ; tuỳ chọn trả lời trích một tin chữ và định dạng (đậm, nghiêng, màu, cỡ, danh sách) |
 | `zalo_send_file` | Toàn quyền | Gửi một tệp của bộ não (như trên trang Tệp tin, tối đa 25 MB) kèm lời nhắn |
 | `zalo_react` | Toàn quyền | Thả hoặc gỡ cảm xúc trên một tin |
@@ -78,11 +78,12 @@ Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
 Công cụ Toàn quyền: chủ xác nhận từng lần trong khung chat web; kênh nhắn tin không gọi được.
 Sidecar tự chặn thêm, kể cả khi Eve bị chiếm: gửi tin, gửi tệp, thả cảm xúc và hiện "đang
 soạn" chỉ tới bạn bè hoặc người/nhóm đã nhắn trong 24 giờ; gửi tin, tệp, cảm xúc, duyệt nhóm
-cộng chung tối đa 20 lần mỗi giờ mỗi tài khoản.
+cộng chung tối đa 20 lần mỗi giờ mỗi tài khoản; "đang soạn" tối đa 60 lần mỗi giờ.
 
 Khác mẫu có chủ đích (an toàn hơn, cùng chức năng): mẫu tự tải mọi ảnh/tệp về máy khi nhận và
 mở bằng trình xem của máy; Eve chỉ tải khi công cụ `zalo_media` được gọi, vào thư mục của bộ
-não, và chỉ tải từ máy chủ nội dung của Zalo qua `https` (không vào mạng nội bộ, tối đa 25 MB);
+não, và chỉ tải từ máy chủ nội dung của Zalo (`zdn.vn`, `zadn.vn`) qua `https` (không vào mạng nội bộ, tối đa
+25 MB);
 Model không thấy địa chỉ tải. Mẫu gửi tệp từ một thư mục "outbox"; Eve gửi tệp của bộ não sau
 khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` riêng; Eve gộp vào
 `zalo_threads` và thêm `zalo_accounts` (nhiều tài khoản, M12a), nên vẫn là 15 công cụ.

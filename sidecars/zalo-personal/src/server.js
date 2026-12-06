@@ -8,12 +8,21 @@ import { createServer } from 'node:http';
 
 import { SidecarError } from './bridge.js';
 import { log } from './log.js';
-import { ReplayGuard, verify } from './signing.js';
+import { ReplayGuard, TOLERANCE_SECONDS, verify } from './signing.js';
 
 const MAX_BODY = 64 * 1024;
 // A file for zalo_send_file travels base64 in the signed body: 25 MB of bytes, plus JSON.
 const MAX_FILE_BODY = 36 * 1024 * 1024;
 const BIG_BODY = new Set(['/accounts/send_file']);
+const BIG_AT_ONCE = 2;
+const SIGNATURE = /^v1=[0-9a-f]{64}$/;
+
+/** Cheap checks before a body is read: a fresh timestamp and a well-formed signature header, so
+ * a caller without the secret's headers cannot make the sidecar buffer big bodies (review 3D, 4). */
+function plausible(headers, now) {
+  const stamp = Number(headers['x-eve-timestamp']);
+  return Number.isFinite(stamp) && Math.abs(now / 1000 - stamp) <= TOLERANCE_SECONDS && SIGNATURE.test(String(headers['x-eve-signature'] ?? ''));
+}
 
 function reply(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -130,7 +139,9 @@ function chatOf(accounts, bridge) {
 export function buildServer({ bridge = null, accounts = null, secret, now = () => Date.now() }) {
   const routes = accounts ? accountRoutes(accounts) : {};
   const replay = new ReplayGuard();
-  return createServer(async (req, res) => {
+  let bigRunning = 0;
+  const server = createServer(async (req, res) => {
+    let big = false;
     try {
       if (req.method === 'GET' && req.url === '/health') {
         reply(res, 200, { ok: true });
@@ -140,7 +151,21 @@ export function buildServer({ bridge = null, accounts = null, secret, now = () =
         reply(res, 405, { error: 'method_not_allowed' });
         return;
       }
-      const body = await readBody(req, BIG_BODY.has(req.url) ? MAX_FILE_BODY : MAX_BODY);
+      if (!plausible(req.headers, now())) {
+        req.resume();
+        reply(res, 401, { error: 'unauthenticated' });
+        return;
+      }
+      if (BIG_BODY.has(req.url)) {
+        if (bigRunning >= BIG_AT_ONCE) {
+          req.resume();
+          reply(res, 409, { error: 'busy' });
+          return;
+        }
+        bigRunning += 1;
+        big = true;
+      }
+      const body = await readBody(req, big ? MAX_FILE_BODY : MAX_BODY);
       if (!verify(secret, req.headers, body, replay, now())) {
         reply(res, 401, { error: 'unauthenticated' });
         return;
@@ -180,6 +205,10 @@ export function buildServer({ bridge = null, accounts = null, secret, now = () =
       const code = error?.code && STATUS[error.code] ? error.code : 'internal';
       if (code === 'internal') log('error', 'request failed', { error: error?.name });
       reply(res, STATUS[code] ?? 500, { error: code });
+    } finally {
+      if (big) bigRunning -= 1;
     }
   });
+  server.requestTimeout = 120_000; // a slow upload cannot hold memory for Node's default 5 minutes
+  return server;
 }

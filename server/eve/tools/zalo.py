@@ -38,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,6 +56,7 @@ UNTRUSTED_NOTE = (
 MEDIA_FOLDER = "zalo-media"
 MEDIA_KEEP_DAYS = 30
 MEDIA_TEXT_MAX = 8000
+PRUNE_EVERY_S = 3600
 _EXTRACTABLE = {"pdf", "docx", "xlsx", "txt", "md", "csv"}
 _TYPE_EXT = {
     "image/jpeg": "jpg",
@@ -163,7 +165,29 @@ class ZaloTools:
     def __init__(self, adapter: ZaloPersonalAdapter, brain: BrainStore | None = None) -> None:
         self._adapter = adapter
         self._brain = brain
+        self._pruned: float | None = None
         self._tools = self._build()
+        if brain is not None:
+            adapter.on_account_removed(self.forget_account)
+
+    def forget_account(self, account_id: str) -> None:
+        """An account was removed: its downloaded media goes too (security review 3D, 7)."""
+        if self._brain is None or not re.fullmatch(r"[a-f0-9]{12}", account_id):
+            return
+        folder = self._brain.root / MEDIA_FOLDER / account_id
+        if folder.is_dir() and not folder.is_symlink():
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def _maybe_prune(self) -> None:
+        """At most hourly, on any Zalo tool call: delete downloads older than 30 days."""
+        if self._brain is None or (
+            self._pruned is not None and time.monotonic() - self._pruned < PRUNE_EVERY_S
+        ):
+            return
+        self._pruned = time.monotonic()
+        root = self._brain.root / MEDIA_FOLDER
+        if root.is_dir() and not root.is_symlink():
+            self._prune_media(root)
 
     def tools(self) -> list[Tool]:
         if not self._adapter.available:
@@ -174,6 +198,7 @@ class ZaloTools:
 
     async def _account(self, wanted: object) -> dict[str, Any]:
         """The account the model named, or the chat account, or the only one logged in."""
+        await asyncio.to_thread(self._maybe_prune)
         try:
             accounts = await self._adapter.accounts()
         except EveError as exc:
@@ -233,6 +258,8 @@ class ZaloTools:
             ext = _TYPE_EXT.get(str(got["content_type"]).split(";")[0].strip().lower(), "")
         if not ext:
             ext = _KIND_EXT.get(str(got["kind"]), "bin")
+        if ext in {"md", "markdown"}:
+            ext = "txt"  # never a note of the Brain (security review 3D, finding 1)
         brain = self._root()
         root = brain / MEDIA_FOLDER
         if root.is_symlink():
@@ -245,7 +272,6 @@ class ZaloTools:
         tmp = target.with_suffix(target.suffix + ".tmp")
         tmp.write_bytes(got["data"])
         tmp.replace(target)
-        self._prune_media(root)
         return target
 
     @staticmethod
@@ -615,6 +641,7 @@ class ZaloTools:
                 required=["cursor"],
                 level=Level.SAFE,
                 handler=mark_read,
+                guard_tainted=True,
             ),
             tool(
                 "zalo_typing",

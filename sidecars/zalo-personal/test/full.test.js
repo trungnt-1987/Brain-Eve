@@ -170,7 +170,8 @@ test('history query: filters, text search, paging back, find', async () => {
   assert.equal(back.has_more, false);
   assert.equal((await h.find('900', '3')).text, 'ok');
   assert.equal(await h.find('42', '3'), null, 'a message id is looked up in its own thread');
-  assert.ok((await h.recentIds(24)).has('photo:2'));
+  assert.ok((await h.recentIds(24)).includes('photo:2'));
+  assert.deepEqual(await h.recentIds(24 * 5, 1), ['text:3'], 'capped to the newest');
   now += 40 * 86_400_000;
   assert.equal((await h.query({})).messages.length, 0, 'retention applies to searches');
 });
@@ -340,7 +341,6 @@ test('bridge: groups, labels, join requests and reviews', async () => {
 
 test('media: only https Zalo hosts, no private addresses, size cap; bridge returns base64', async () => {
   assert.equal(allowedHost('f21-zpc.zdn.vn'), true);
-  assert.equal(allowedHost('zalo.me'), true);
   assert.equal(allowedHost('evilzdn.vn'), false);
   assert.equal(allowedHost('zdn.vn.evil.com'), false);
   assert.equal(allowedHost('127.0.0.1'), false);
@@ -394,7 +394,7 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   const events = [];
   const eve = { async event(e) { events.push(e); return e.type === 'feed' ? statuses.shift() ?? 401 : 200; } };
   let now = T0;
-  const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({ login: async () => api }), eve, limiterFor: () => instant(), now: () => now });
+  const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({ login: async () => api }), eve, limiterFor: () => instant(), now: () => now, feedWindowMs: 100 });
   await accounts.load();
   await accounts.start();
   const [acc] = accounts.list().accounts;
@@ -404,9 +404,8 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   await new Promise((r) => setTimeout(r, 250));
   const feeds = events.filter((e) => e.type === 'feed');
   assert.equal(feeds.length, 1, 'a burst is one wake-up');
-  assert.deepEqual(feeds[0].kinds, ['text']);
-  assert.equal(feeds[0].account, acc.id);
-  assert.equal('text' in feeds[0], false, 'no content in a wake-up');
+  assert.deepEqual(feeds[0].accounts, [{ account: acc.id, kinds: ['text'], cursor: bridge.seq, connected: true }]);
+  assert.equal(JSON.stringify(feeds[0]).includes('"b"'), false, 'no content in a wake-up');
   await bridge.onMessage(text('42', '3', 'c'));
   await new Promise((r) => setTimeout(r, 250));
   await bridge.onMessage(text('42', '4', 'd'));
@@ -433,5 +432,32 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   const [s2, file] = await call('/accounts/send_file', { id: acc.id, thread_id: '42', name: 'a.txt', data: Buffer.from(big).toString('base64') });
   assert.equal(s2, 200);
   assert.equal(file.status, 'sent');
+  server.close();
+});
+
+test('review 3D: lookup answers lists for Node 20+, refuses any private address; unsigned big bodies are not read', async () => {
+  const { safeLookup } = await import('../src/media.js');
+  const fake = (addresses) => (_host, opts, cb) => {
+    assert.equal(opts.all, true);
+    cb(null, addresses);
+  };
+  const ask = (addresses, all) =>
+    new Promise((resolve) => safeLookup('f1.zdn.vn', { all }, (...args) => resolve(args), fake(addresses)));
+  const pub = [{ address: '203.0.113.9', family: 4 }];
+  assert.deepEqual(await ask(pub, true), [null, pub]);
+  assert.deepEqual(await ask(pub, false), [null, '203.0.113.9', 4]);
+  const [error] = await ask([...pub, { address: '10.0.0.5', family: 4 }], true);
+  assert.equal(error.code, 'EPRIVATE');
+  assert.equal(allowedHost('zalo.me'), false, 'only the content hosts');
+  // A big body without plausible signature headers is refused before it is read.
+  const dir = await tmp('zb-');
+  const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({}), eve: { async event() { return 200; } }, limiterFor: () => instant() });
+  await accounts.load();
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const res = await fetch(`http://127.0.0.1:${port}/accounts/send_file`, { method: 'POST', body: 'x'.repeat(1024) });
+  assert.equal(res.status, 401);
+  await res.text();
   server.close();
 });

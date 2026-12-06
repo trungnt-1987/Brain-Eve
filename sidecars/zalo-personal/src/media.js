@@ -13,9 +13,11 @@ import { isIP } from 'node:net';
 
 import { SidecarError } from './bridge.js';
 
-const HOSTS = ['zdn.vn', 'zadn.vn', 'zalo.me', 'zaloapp.com', 'zalo.vn'];
+// Zalo's content delivery hosts only (security review 3D, finding 5: narrower than all of Zalo).
+const HOSTS = ['zdn.vn', 'zadn.vn'];
 const MAX_REDIRECTS = 3;
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 30_000; // idle socket
+const DEADLINE_MS = 60_000; // whole download (a slow drip cannot hold memory longer)
 
 export function allowedHost(hostname) {
   const host = String(hostname ?? '').toLowerCase().replace(/\.$/, '');
@@ -45,12 +47,19 @@ export function privateAddress(address) {
   return true;
 }
 
-/** dns.lookup that refuses private addresses, so the connection goes only where it was checked. */
-function safeLookup(hostname, options, callback) {
-  dnsLookup(hostname, { ...options, all: false }, (error, address, family) => {
+/** dns.lookup that refuses a host when any of its addresses is private, so the connection goes
+ * only where it was checked. Node 20+ asks for every address (``all``, autoSelectFamily): the
+ * answer must then be a list (security review 3D, finding 2). */
+export function safeLookup(hostname, options, callback, resolve = dnsLookup) {
+  const opts = typeof options === 'object' && options ? options : {};
+  resolve(hostname, { ...opts, all: true }, (error, addresses) => {
     if (error) return callback(error);
-    if (privateAddress(address)) return callback(Object.assign(new Error('private address'), { code: 'EPRIVATE' }));
-    return callback(null, address, family);
+    const list = Array.isArray(addresses) ? addresses : [];
+    if (!list.length || list.some((a) => privateAddress(a?.address))) {
+      return callback(Object.assign(new Error('private address'), { code: 'EPRIVATE' }));
+    }
+    if (opts.all) return callback(null, list);
+    return callback(null, list[0].address, list[0].family);
   });
 }
 
@@ -68,10 +77,23 @@ function checkUrl(raw) {
 }
 
 /** Fetch ``rawUrl``: { data: Buffer, content_type, size }. */
-export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = request, lookup = safeLookup } = {}) {
+export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = request, lookup = safeLookup, deadlineMs = DEADLINE_MS } = {}) {
   let url = checkUrl(rawUrl);
+  const ends = Date.now() + deadlineMs;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const result = await new Promise((resolve, reject) => {
+      const left = Math.max(1, ends - Date.now());
+      const timer = setTimeout(() => {
+        req.destroy(new SidecarError('media_unavailable', 'media took too long'));
+        reject(new SidecarError('media_unavailable', 'media took too long'));
+      }, left);
+      timer.unref?.();
+      const done = (fn) => (value) => {
+        clearTimeout(timer);
+        fn(value);
+      };
+      resolve = done(resolve);
+      reject = done(reject);
       const req = get(url, { method: 'GET', timeout: TIMEOUT_MS, lookup, headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400 && res.headers.location) {

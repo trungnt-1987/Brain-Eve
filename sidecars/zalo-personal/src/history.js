@@ -187,24 +187,28 @@ export class MessageHistory {
     return messages[0] ?? null;
   }
 
-  /** Message ids written in the last ``hours`` (to skip a replayed message already kept). */
-  async recentIds(hours = 48) {
-    const ids = new Set();
+  /** Message ids written in the last ``hours``, oldest first, at most ``max`` (the newest), to
+   * skip a replayed message already kept. */
+  async recentIds(hours = 48, max = 50_000) {
+    const ids = [];
     if (!this.enabled) return ids;
     const oldest = new Date(this.now() - hours * 3_600_000).toISOString().slice(0, 10);
-    for (const day of await this.files()) {
-      if (day < oldest) break;
+    const days = (await this.files()).filter((day) => day >= oldest).reverse();
+    for (const day of days) {
       try {
         const lines = createInterface({ input: createReadStream(join(this.dir, `${day}.log`)), crlfDelay: Infinity });
         for await (const line of lines) {
           const m = line ? this.open(line, day) : null;
-          if (m?.msg_id) ids.add(`${m.kind ?? 'text'}:${m.msg_id}`);
+          if (m?.msg_id) {
+            ids.push(`${m.kind ?? 'text'}:${m.msg_id}`);
+            if (ids.length > max * 2) ids.splice(0, ids.length - max);
+          }
         }
       } catch {
         continue;
       }
     }
-    return ids;
+    return ids.slice(-max);
   }
 
   /** Delete day files older than the retention. */

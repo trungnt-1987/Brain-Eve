@@ -102,7 +102,7 @@ def entry_view(item: object) -> dict[str, Any] | None:
         "type": "group" if item.get("thread_type") == "group" else "user",
         "kind": kind if _KIND.match(kind) else "other",
         "msg_id": _opt_id(item.get("msg_id")),
-        "sender_id": str(item.get("sender_id", ""))[:40],
+        "sender_id": _opt_id(item.get("sender_id")) or "",
         "sender_name": _text(item.get("sender_name"), 100),
         "text": item["text"][:4000],
         "at": _stamp(item.get("at")),
@@ -244,6 +244,11 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
         self._feeds: dict[str, dict[str, Any]] = {}
+        self._removed_listeners: list[Callable[[str], None]] = []
+
+    def on_account_removed(self, listener: Callable[[str], None]) -> None:
+        """Call ``listener`` with the account id after an account is removed."""
+        self._removed_listeners.append(listener)
 
     # -- live feed (3D) -----------------------------------------------------------------------
 
@@ -255,6 +260,13 @@ class ZaloPersonalAdapter(ChannelAdapter):
     def feed_state(self) -> dict[str, dict[str, Any]]:
         """The latest wake-up per account."""
         return {key: dict(value) for key, value in self._feeds.items()}
+
+    def _feeds_in(self, data: Mapping[str, Any]) -> None:
+        """One wake-up event lists the accounts with new entries (at most every 5 seconds)."""
+        items = data.get("accounts")
+        for item in (items if isinstance(items, list) else [])[:50]:
+            if isinstance(item, dict):
+                self._feed(item)
 
     def _feed(self, data: Mapping[str, Any]) -> None:
         account = str(data.get("account", ""))
@@ -302,7 +314,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
             self._update_session(data)
             return []
         if data.get("type") == "feed":
-            self._feed(data)
+            self._feeds_in(data)
             return []
         if data.get("type") != "message":
             return []
@@ -428,7 +440,13 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return await self._one("/accounts/chat", {"id": self._account_id(account_id)})
 
     async def account_remove(self, account_id: str) -> None:
-        await self._command("/accounts/remove", {"id": self._account_id(account_id)})
+        aid = self._account_id(account_id)
+        await self._command("/accounts/remove", {"id": aid})
+        for listener in list(self._removed_listeners):
+            try:
+                listener(aid)  # e.g. delete the account's downloaded media (review 3D, 7)
+            except Exception:  # one listener must not fail the removal
+                logger.warning("zalo account removal listener failed", exc_info=True)
 
     async def account_threads(
         self, account_id: str, query: str, kind: str = "all"

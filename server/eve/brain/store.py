@@ -213,6 +213,8 @@ class BrainStore:
             rel_dir = Path(dirpath).relative_to(self.root).parts
             if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
                 dirnames.remove("files")  # uploaded project files are not notes
+            if not rel_dir and ZALO_MEDIA_IGNORE.rstrip("/") in dirnames:
+                dirnames.remove(ZALO_MEDIA_IGNORE.rstrip("/"))  # files from Zalo chats (3D)
             for name in filenames:
                 if name.lower().endswith(".md") and not name.startswith("."):
                     full = Path(dirpath) / name

@@ -38,6 +38,7 @@ const MAX_RECENT = 10_000;
 const BUFFER_MAX = 500;
 const BUFFER_AGE_MS = 2 * 3_600_000;
 const TOOL_MAX_PER_HOUR = 20;
+const TYPING_MAX_PER_HOUR = 60;
 const FRIENDS_TTL_MS = 10 * 60_000;
 const LABELS_TTL_MS = 60_000;
 const IDS_MAX = 50_000;
@@ -101,6 +102,7 @@ export class Bridge {
     this.contacts = new Map(); // thread id -> { type, at }: chats that wrote in the last 24 h
     this.friends = null; // { at, list } cached friend list
     this.toolSent = []; // times of tool sends in the last hour
+    this.typingSent = []; // times of typing indicators in the last hour
     this.syncLog = syncLog;
     this.onFeed = onFeed; // (kinds) -> tells Eve new entries arrived (no content)
     this.replayTimeoutMs = replayTimeoutMs;
@@ -371,7 +373,10 @@ export class Bridge {
     if (!this.idsPrimed && this.history?.enabled) {
       this.idsPrimed = true;
       const hours = feedFrom === null ? 72 : Math.min(Math.ceil((this.now() - feedFrom) / 3_600_000) + 24, 24 * 31);
-      for (const key of await this.history.recentIds(hours)) if (!this.ids.has(key)) this.ids.set(key, 0);
+      // Oldest first, so the newest ids (the ones a replay repeats) are the last to be evicted.
+      const known = await this.history.recentIds(hours, IDS_MAX);
+      for (const key of known) if (!this.ids.has(key)) this.ids.set(key, 0);
+      while (this.ids.size > IDS_MAX) this.ids.delete(this.ids.keys().next().value);
     }
     const runs = [];
     for (const type of [ThreadType.User, ThreadType.Group]) {
@@ -420,6 +425,7 @@ export class Bridge {
       const entries = batch.map((raw) => fromMessage(raw, this.now())).filter(Boolean);
       entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
       for (const entry of entries) {
+        if (generation !== this.replayGeneration || this.api !== api) return null; // logged out meanwhile
         const at = Date.parse(entry.at);
         oldest = oldest === null ? at : Math.min(oldest, at);
         if (feedFrom !== null && at < feedFrom) continue;
@@ -758,9 +764,15 @@ export class Bridge {
     return { status: 'sent' };
   }
 
-  /** Show "typing..." in a chat for a few seconds (same chats as sendTo; not counted). */
+  /** Show "typing..." in a chat for a few seconds (same chats as sendTo; 60 an hour). */
   async typing(threadId, threadType) {
     const { id, type } = await this.requireKnown(threadId, threadType);
+    const now = this.now();
+    this.typingSent = this.typingSent.filter((t) => t > now - 3_600_000);
+    if (this.typingSent.length >= TYPING_MAX_PER_HOUR) {
+      throw new SidecarError('hourly_limit', `at most ${TYPING_MAX_PER_HOUR} typing indicators an hour`);
+    }
+    this.typingSent.push(now);
     await this.api.sendTypingEvent(id, type);
     return { status: 'sent' };
   }
