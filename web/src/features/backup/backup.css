@@ -60,3 +60,24 @@
 /* M12: the next-run tile while the daily run is overdue, and the line on how many are kept. */
 .bk-tile.bk-warn { border-color: var(--warn); }
 .bk-keep { margin: 0 0 8px; font-size: 0.88rem; }
+
+/* Two-way sync with GitHub (v0.0.3 Đợt 2, 2E). */
+.gh-sync { display: grid; gap: 10px; }
+.gh-sync h3 { display: flex; align-items: center; gap: 8px; }
+.gh-icon { width: 18px; height: 18px; color: var(--brand); }
+.gh-help { margin: 0; max-width: 90ch; }
+.gh-steps summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.gh-steps ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.9rem; max-width: 90ch; }
+.gh-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 14px; }
+.gh-form label { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; }
+.gh-form input, .gh-form select { width: 100%; min-width: 0; }
+.gh-switches { display: grid; gap: 6px; }
+.gh-switch { display: inline-flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+.gh-switches small { max-width: 90ch; }
+.gh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.gh-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.88rem; }
+.gh-last { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.gh-last > span:not(.bk-label) { overflow-wrap: anywhere; }
+.gh-conflicts ul, .gh-brains ul { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.88rem; }
+.gh-conflicts code, .gh-brains code { overflow-wrap: anywhere; }
+.gh-brains summary, .gh-conflicts summary { cursor: pointer; font-size: 0.9rem; }

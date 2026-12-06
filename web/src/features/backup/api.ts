@@ -69,3 +69,75 @@ export function offerDownload(name: string): Promise<{ url: string; expires_in: 
     {},
   );
 }
+
+// ---- Two-way sync with a private GitHub repository (v0.0.3 Đợt 2, 2E) ----------------------
+// /api/backup/github. The token is write-only: answers only say whether one is saved.
+
+export interface SyncConflict {
+  path: string;
+  winner: 'local' | 'remote';
+  saved: string;
+}
+
+export interface SyncRound {
+  at: number;
+  summary: string;
+  ok: boolean;
+  pushed: boolean;
+  applied: number;
+  deleted: number;
+  conflicts: SyncConflict[];
+  restored: string[];
+  created: string[];
+  trashed: string[];
+  media_skipped: number;
+  media_bytes: number;
+  warnings: string[];
+  error: string;
+}
+
+export interface GitHubSyncStatus {
+  repo_url: string;
+  branch: string;
+  enabled: boolean;
+  interval_hours: number;
+  sync_images: boolean;
+  token_set: boolean;
+  has_git: boolean;
+  running: boolean;
+  last: SyncRound | null;
+  /** Unix seconds of the next automatic round, when it is on. */
+  next_run: number | null;
+  brains: { id: string; label: string; folder: string | null; synced: boolean }[];
+}
+
+export interface GitHubSyncInput {
+  repo_url?: string;
+  token?: string;
+  branch?: string;
+  enabled?: boolean;
+  interval_hours?: number;
+  sync_images?: boolean;
+}
+
+export const SYNC_INTERVALS = [1, 2, 3, 6, 12, 24] as const;
+
+export function getGitHubSync(background = false): Promise<GitHubSyncStatus> {
+  return request<GitHubSyncStatus>('GET', '/api/backup/github', undefined, { background });
+}
+
+export function saveGitHubSync(input: GitHubSyncInput): Promise<GitHubSyncStatus> {
+  return request<GitHubSyncStatus>('PUT', '/api/backup/github', input);
+}
+
+export function testGitHubSync(): Promise<{ ok: boolean; error?: string; private?: boolean | null }> {
+  return request('POST', '/api/backup/github/test', {});
+}
+
+export function runGitHubSync(): Promise<GitHubSyncStatus> {
+  return request<GitHubSyncStatus>('POST', '/api/backup/github/run', {});
+}
+
+export function disconnectGitHubSync(): Promise<GitHubSyncStatus> {
+  return request<GitHubSyncStatus>('DELETE', '/api/backup/github');
+}

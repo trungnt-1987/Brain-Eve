@@ -6,6 +6,7 @@
 // - cloud targets: a primary and a standby (Google Drive, OneDrive); Synology "in development";
 // - the archives on the server, each downloadable after a confirm (no code since M12).
 // Schedule and retention are only shown (E2). Restoring stays a server command.
+// Below the cloud targets: two-way sync of every Brain with a private GitHub repository (2E).
 import { Archive as ArchiveIcon, Cloud, Download, HardDrive, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import { ApiError } from '../../api';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { formatDateTime } from '../../ui/datetime';
 import { type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
+import { GitHubSync } from './GitHubSync';
 import './backup.css';
 import './i18n';
 
@@ -275,6 +277,8 @@ export function BackupPage() {
           </div>
         </div>
       </section>
+
+      <GitHubSync />
 
       <section className="panel bk-archives">
         <h3>{t('backup.archives')}</h3>
