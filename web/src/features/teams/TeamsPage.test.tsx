@@ -124,7 +124,7 @@ describe('TeamsPage', () => {
     await user.type(screen.getByLabelText('Nhắn cho team'), 'Làm ảnh bìa');
     await user.click(screen.getByRole('button', { name: /Gửi/ }));
     await waitFor(() => expect(bodies(`POST /api/teams/${TID}/messages`)).toHaveLength(1));
-    const [sent] = bodies(`POST /api/teams/${TID}/messages`);
+    const sent = bodies(`POST /api/teams/${TID}/messages`)[0] ?? {};
     expect(sent.text).toBe('Làm ảnh bìa');
     expect(sent.as_job).toBe(true);
     expect(String(sent.client_msg_id)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
@@ -138,7 +138,7 @@ describe('TeamsPage', () => {
     expect(await screen.findByText('Ghi rõ cần sửa gì.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Duyệt' }));
     await waitFor(() => expect(bodies(`POST /api/teams/${TID}/approvals/5`)).toHaveLength(1));
-    const [body] = bodies(`POST /api/teams/${TID}/approvals/5`);
+    const body = bodies(`POST /api/teams/${TID}/approvals/5`)[0] ?? {};
     expect(body.action).toBe('approve');
     expect(String(body.key)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
