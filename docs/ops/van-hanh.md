@@ -132,7 +132,7 @@ của Đợt 4 cũng dùng).
 |---|---|
 | Mạng | Không có (`network_mode: none`) |
 | Quyền | Gốc hệ thống tệp chỉ đọc; bỏ mọi capability trừ CHOWN, SETUID, SETGID, KILL; `no-new-privileges` |
-| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt và thư mục bị xoá |
+| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng tên ngẫu nhiên trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt, thư mục và bộ nhớ dùng chung (System V, POSIX) của nó bị xoá. Không dọn sạch được thì hộp cát tự khởi động lại (nhật ký `restarting for a clean /scratch`) |
 | Kết nối với Eve | Socket Unix trong volume `eve-sandbox-sock`; `eve-server` gắn chỉ đọc, chỉ nhóm 10001 kết nối được |
 | Biến `.env` | `EVE_SANDBOX_MEMORY` (1g), `EVE_SANDBOX_CPUS` (1.0), `EVE_SANDBOX_DISK` (512m), `EVE_SANDBOX_SLOTS` (2), `EVE_SANDBOX_MAX_TIMEOUT` (600 giây), `EVE_SANDBOX_TIMEOUT_S` (300), `EVE_AUDIT_MAX_UPLOAD_MB` (95) |
 

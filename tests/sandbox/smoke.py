@@ -68,6 +68,9 @@ def main() -> None:
     node = client.run(SandboxJob(["node", "-e", "console.log(6*7)"], timeout=30))
     check(node.passed and "42" in node.output, "node runs")
 
+    work = client.run(SandboxJob(["sh", "-c", "echo hi > x && cat x"], cwd="work", timeout=30))
+    check(work.passed and "hi" in work.output, "a job may run in its own work folder")
+
     late = client.run(SandboxJob(["sh", "-c", "sleep 30"], timeout=2))
     check(late.timed_out, "timeout stops the job")
     print("sandbox smoke test passed")

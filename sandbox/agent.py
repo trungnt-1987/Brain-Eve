@@ -27,7 +27,6 @@ Only the Python standard library is used, so the image needs nothing from PyPI.
 from __future__ import annotations
 
 import argparse
-import base64
 import collections
 import contextlib
 import grp
@@ -35,6 +34,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -66,6 +66,9 @@ COLLECT_FILES = 16
 COLLECT_FILE_MAX = 2 * 1024 * 1024
 COLLECT_TOTAL = 8 * 1024 * 1024
 QUEUE_WAIT = 60.0
+#: Exit code that asks Docker for a restart (a fresh /scratch tmpfs): a job left files that
+#: could not be removed (security review 2F, finding 3).
+EXIT_RESTART = 3
 PATH_VALUE = "/usr/local/bin:/usr/bin:/bin"
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 #: Names a request may never set: they change how programs load code or where they write.
@@ -87,6 +90,8 @@ class Slots:
         self.cond = threading.Condition()
         self.first_uid = first_uid
         self.busy = 0
+        #: Slots whose folder could not be emptied: never used again until the restart.
+        self.retired: set[int] = set()
 
     def uid(self, slot: int) -> int:
         return os.getuid() if self.same_uid else self.first_uid + slot
@@ -106,9 +111,19 @@ class Slots:
             yield slot
         finally:
             with self.cond:
-                self.free.append(slot)
+                if slot not in self.retired:
+                    self.free.append(slot)
                 self.busy -= 1
                 self.cond.notify()
+
+    def retire(self, slot: int) -> None:
+        with self.cond:
+            self.retired.add(slot)
+
+    def restart_due(self) -> bool:
+        """A slot is retired and no job runs any more: time to restart with a clean tmpfs."""
+        with self.cond:
+            return bool(self.retired) and self.busy == 0
 
 
 # ------------------------------------------------------------------------------- helpers
@@ -118,7 +133,7 @@ def _as_user(uid: int, same_uid: bool, args: list[str], *, data: bytes | None = 
     kwargs: dict[str, Any] = {}
     if not same_uid:
         kwargs = {"user": uid, "group": uid, "extra_groups": []}
-    return subprocess.run(  # noqa: S603  # fixed interpreter and agent code, no shell
+    return subprocess.run(  # fixed interpreter and agent code, no shell
         [sys.executable, "-I", "-S", *args],
         input=data,
         capture_output=True,
@@ -215,6 +230,8 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
     if not isinstance(tail, int) or not 100 <= tail <= TAIL_MAX:
         raise JobError(f"tail must be 100 to {TAIL_MAX}")
     cwd_rel = rel_path(request.get("cwd") or "src", "cwd")
+    if cwd_rel.split("/", 1)[0] not in ("src", "work"):
+        raise JobError("cwd must be src, work or a folder under one of them")
     writable = bool(request.get("writable"))
     collect = request.get("collect") or []
     if not isinstance(collect, list) or len(collect) > COLLECT_FILES:
@@ -223,7 +240,9 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
 
     with slots.take() as slot:
         uid = slots.uid(slot)
-        job = SCRATCH / f"slot{slot}" / f"job-{os.getpid()}-{time.monotonic_ns()}"
+        # The slot folder is root's and only this slot's group may pass (0710); the name is
+        # random too (security review 2F, finding 1: another job guessed a timestamp name).
+        job = SCRATCH / f"slot{slot}" / f"job-{secrets.token_hex(16)}"
         group: int | None = None
         started = time.monotonic()
         try:
@@ -239,18 +258,19 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
                     chown_tree(src, uid)
                 else:
                     open_tree(src)
-            cwd = (job / cwd_rel).resolve()
-            if job.resolve() not in cwd.parents or not cwd.is_dir():
-                raise JobError("cwd must be a folder inside the job (src/... or work/...)")
             env = env_for(request, work)
-            limits = json.dumps({"cpu": int(timeout) + 5})
+            # limits.py changes into the folder as the job's user: root without
+            # DAC_READ_SEARCH cannot enter the job's own 0700 work/ folder.
+            limits = json.dumps({
+                "cpu": int(timeout) + 5, "cwd": cwd_rel, "root": str(job),
+            })
             kwargs: dict[str, Any] = {}
             if not slots.same_uid:
                 kwargs = {"user": uid, "group": uid, "extra_groups": []}
             try:
-                proc = subprocess.Popen(  # noqa: S603  # the job IS the untrusted command, sandboxed
+                proc = subprocess.Popen(  # the job IS the untrusted command, sandboxed
                     [sys.executable, "-I", "-S", str(HERE / "limits.py"), limits, "--", *argv],
-                    cwd=cwd,
+                    cwd=job,
                     env=env,
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
@@ -300,7 +320,8 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
             }
         finally:
             kill_all(uid, slots.same_uid, group)
-            clean(uid, slots.same_uid, job)
+            if not clean(uid, slots.same_uid, job):
+                slots.retire(slot)
 
 
 def gather(uid: int, same_uid: bool, job: Path, paths: list[str]) -> dict[str, Any]:
@@ -316,15 +337,17 @@ def gather(uid: int, same_uid: bool, job: Path, paths: list[str]) -> dict[str, A
     return found if isinstance(found, dict) else {}
 
 
-def clean(uid: int, same_uid: bool, job: Path) -> None:
-    if not job.exists():
-        return
-    done = _as_user(uid, same_uid, [str(HERE / "helpers.py"), "clean", str(job)], timeout=120)
+def clean(uid: int, same_uid: bool, job: Path) -> bool:
+    """Remove the job folder and the user's IPC objects; False when something was left."""
+    done = _as_user(uid, same_uid, [str(HERE / "helpers.py"), "clean", str(job)], timeout=300)
     if done.returncode != 0:
         print(f"eve-sandbox: clean failed: {done.stderr[-500:]!r}", file=sys.stderr, flush=True)
     shutil.rmtree(job, ignore_errors=True)
-    if job.exists():
-        print(f"eve-sandbox: could not remove {job}", file=sys.stderr, flush=True)
+    if job.exists() or (done.returncode != 0 and not same_uid):
+        print(f"eve-sandbox: could not clean {job}; the slot is retired", file=sys.stderr,
+              flush=True)
+        return False
+    return True
 
 
 # -------------------------------------------------------------------------------- server
@@ -333,7 +356,7 @@ def versions() -> dict[str, str]:
     node = shutil.which("node", path=PATH_VALUE)
     if node:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            out = subprocess.run([node, "--version"], capture_output=True, timeout=10,  # noqa: S603
+            out = subprocess.run([node, "--version"], capture_output=True, timeout=10,
                                  check=False, env={"PATH": PATH_VALUE})
             found["node"] = out.stdout.decode().strip().lstrip("v")
     return found
@@ -359,7 +382,8 @@ class Server:
                 op = request.get("op", "run")
                 if op == "status":
                     reply: dict[str, Any] = {
-                        "ok": True, "version": VERSION, "slots": SLOTS, "busy": self.slots.busy,
+                        "ok": len(self.slots.retired) < SLOTS, "version": VERSION,
+                        "slots": SLOTS - len(self.slots.retired), "busy": self.slots.busy,
                         "max_timeout": MAX_TIMEOUT, "max_input_mb": MAX_INPUT // (1024 * 1024),
                         "network": False, **self.versions,
                     }
@@ -377,12 +401,15 @@ class Server:
                 reply = {"ok": False, "error": str(exc)}
             except (ValueError, tarfile.TarError) as exc:
                 reply = {"ok": False, "error": f"bad request: {exc}"}
-            except Exception as exc:  # noqa: BLE001  # one bad job never stops the agent
+            except Exception as exc:  # one bad job never stops the agent
                 print(f"eve-sandbox: job failed: {exc!r}", file=sys.stderr, flush=True)
                 traceback.print_exc()
                 reply = {"ok": False, "error": f"sandbox error: {type(exc).__name__}"}
             with contextlib.suppress(OSError):
                 conn.sendall(json.dumps(reply).encode() + b"\n")
+        if not self.slots.same_uid and self.slots.restart_due():
+            print("eve-sandbox: restarting for a clean /scratch", file=sys.stderr, flush=True)
+            os._exit(EXIT_RESTART)
 
     def serve(self) -> None:
         with contextlib.suppress(FileNotFoundError):
@@ -440,6 +467,10 @@ def prepare(same_uid: bool) -> None:
         path.mkdir(mode=0o711, exist_ok=True)
         for leftover in path.iterdir():
             shutil.rmtree(leftover, ignore_errors=True)
+        if not same_uid:
+            # Only this slot's user (its own group) may pass; nobody may list it.
+            os.chown(path, 0, FIRST_UID + slot)
+            os.chmod(path, 0o710)
     if not same_uid:
         with contextlib.suppress(KeyError):
             grp.getgrgid(CLIENT_GID)

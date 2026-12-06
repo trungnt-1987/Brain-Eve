@@ -25,6 +25,17 @@ def main(argv: list[str]) -> int:
         return 126
     wanted = json.loads(argv[1])
     cpu = int(wanted.get("cpu", 120))
+    # Enter the job's folder as the job's own user, never through a link out of it.
+    if wanted.get("cwd"):
+        root = os.path.realpath(str(wanted["root"]))
+        try:
+            os.chdir(os.path.join(root, str(wanted["cwd"])))
+        except OSError as exc:
+            print(f"eve-sandbox: cannot enter {wanted['cwd']}: {exc.strerror}", file=sys.stderr)
+            return 126
+        if not os.getcwd().startswith(root + os.sep):
+            print("eve-sandbox: the working folder leaves the job", file=sys.stderr)
+            return 126
     for limit, value in (
         (resource.RLIMIT_CPU, cpu),
         (resource.RLIMIT_CORE, 0),
@@ -34,17 +45,20 @@ def main(argv: list[str]) -> int:
     ):
         resource.setrlimit(limit, (value, value))
     os.umask(0o077)
-    # When the container runs out of memory, the kernel picks the job, never the agent.
-    with contextlib.suppress(OSError):
-        with open("/proc/self/oom_score_adj", "w", encoding="ascii") as handle:
-            handle.write("1000")
+    # No RLIMIT_DATA/RLIMIT_AS: Node (V8) reserves large writable ranges at start and dies
+    # under them. The container's memory limit is the bound; when it is hit, the kernel picks
+    # the job using the most memory, and the job, never the agent.
+    with contextlib.suppress(OSError), open(
+        "/proc/self/oom_score_adj", "w", encoding="ascii"
+    ) as handle:
+        handle.write("1000")
     command = argv[3:]
     found = shutil.which(command[0]) if "/" not in command[0] else command[0]
     if not found:
         print(f"eve-sandbox: command not found: {command[0]}", file=sys.stderr)
         return 127
     try:
-        os.execve(found, command, dict(os.environ))  # noqa: S606  # the sandboxed command itself
+        os.execve(found, command, dict(os.environ))  # the sandboxed command itself
     except OSError as exc:
         print(f"eve-sandbox: cannot run {command[0]}: {exc.strerror}", file=sys.stderr)
         return 126

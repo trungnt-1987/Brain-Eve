@@ -336,12 +336,10 @@ class AuditWorkspaces:
         ws = self.get(ws_id)
         if not pattern or len(pattern) > GREP_PATTERN_MAX:
             raise WorkspaceError(f"pattern must be 1 to {GREP_PATTERN_MAX} characters")
-        if re.search(r"(\([^)]*[+*][^)]*\)[+*{])|(\\\d)", pattern):
-            raise WorkspaceError("nested repetition and back-references are not allowed")
-        try:
-            regex = re.compile(pattern)
-        except re.error as exc:
-            raise WorkspaceError(f"bad pattern: {exc}") from exc
+        # Plain text, never a regex: Python's re holds the GIL, so one slow pattern on a long
+        # line would stall the whole server (security review 2F, finding 5). Regex searches
+        # run in the sandbox (grep -E), which has a time limit.
+        needle = pattern.casefold()
         _, base = self._path(ws, path)
         found: list[str] = []
         for current, dirs, files in os.walk(base, followlinks=False):
@@ -363,7 +361,7 @@ class AuditWorkspaces:
                 if b"\x00" in data[:8192]:
                     continue
                 for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-                    if regex.search(line[:4000]):
+                    if needle in line[:4000].casefold():
                         found.append(f"{rel}:{number}: {line.strip()[:300]}")
                         if len(found) >= GREP_MAX:
                             found.append(f"… (dừng ở {GREP_MAX} kết quả: thu hẹp path/glob)")

@@ -101,6 +101,15 @@ services:
     mem_limit: ${EVE_SANDBOX_MEMORY:-1g}
     cpus: ${EVE_SANDBOX_CPUS:-1.0}
     pids_limit: 256
+    # Shared memory and message queues outlive a job: keep them small (64 MB of shared memory
+    # in all); the agent removes a job's objects when it ends.
+    sysctls:
+      kernel.shmmax: 67108864
+      kernel.shmall: 16384
+      kernel.shmmni: 64
+      kernel.msgmni: 64
+      kernel.msgmnb: 65536
+      fs.mqueue.queues_max: 32
 
   # Cloudflare Tunnel (EVE-052): outbound-only connection to Cloudflare, so no port is opened
   # on FortiGate/MikroTik. Off unless started with:  docker compose --profile tunnel up -d

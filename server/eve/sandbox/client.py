@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from eve.core.errors import EveError
+from eve.mcp.guard import SecretGuard
 
 #: Default end of the output kept (Đợt 4 S2: "giữ mã thoát + 4000 ký tự cuối").
 TAIL = 4000
@@ -119,6 +120,11 @@ def _arcname(raw: str) -> str:
     return str(path)
 
 
+#: Secret files (``.env``, private keys ...) of a folder input never travel to the sandbox: the
+#: model may read only their names (security review 2F, finding 6).
+_SECRETS = SecretGuard()
+
+
 def build_archive(
     job: SandboxJob, limit: int = MAX_INPUT_BYTES
 ) -> tempfile.SpooledTemporaryFile[bytes]:
@@ -159,6 +165,8 @@ def build_archive(
                         raise SandboxError(f"the input has more than {MAX_INPUT_FILES} files")
                     if size + st.st_size > limit:
                         raise SandboxError(f"the input is larger than {limit // 1048576} MB")
+                    if rel and not stat.S_ISDIR(st.st_mode) and _SECRETS.check_path(rel):
+                        continue
                     if stat.S_ISDIR(st.st_mode):
                         info = tarfile.TarInfo(f"{name}/{rel}" if rel else name)
                         info.type = tarfile.DIRTYPE

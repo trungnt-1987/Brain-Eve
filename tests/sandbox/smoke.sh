@@ -20,7 +20,7 @@ docker run -d --name "$name" --network none --read-only \
   --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add KILL \
   --security-opt no-new-privileges:true \
   --tmpfs /scratch:size=256m,mode=0711 \
-  -v "$vol:/run/eve-sandbox" --memory 1g --cpus 1 --pids-limit 256 \
+  -v "$vol:/run/eve-sandbox" --memory 1g --cpus 1 --pids-limit 256 --sysctl kernel.shmmax=67108864 --sysctl kernel.shmall=16384 --sysctl kernel.shmmni=64 --sysctl kernel.msgmni=64 --sysctl kernel.msgmnb=65536 --sysctl fs.mqueue.queues_max=32 \
   "eve-sandbox:$tag" >/dev/null
 i=0
 until docker exec "$name" python3 -I /opt/eve-sandbox/agent.py status >/dev/null 2>&1; do

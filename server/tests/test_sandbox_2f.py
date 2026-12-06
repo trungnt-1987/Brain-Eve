@@ -200,6 +200,33 @@ def test_archive_refuses_bad_names_and_size(tmp_path: Path) -> None:
         build_archive(SandboxJob(argv=["true"], inputs={"d": tmp_path}), limit=50)
 
 
+def test_archive_leaves_secret_files_out(tmp_path: Path) -> None:
+    """Security review 2F, finding 6: `cat .env` in the sandbox must not show what
+    eve_audit_read refuses to read."""
+    import tarfile
+
+    code = tmp_path / "code"
+    (code / "cfg").mkdir(parents=True)
+    (code / ".env").write_text("TOKEN=real")
+    (code / "cfg" / "id_rsa").write_text("-----BEGIN OPENSSH PRIVATE KEY-----")
+    (code / "main.py").write_text("print(1)")
+    spool = build_archive(SandboxJob(argv=["true"], inputs={"target": code}))
+    spool.seek(0)
+    with tarfile.open(fileobj=spool) as tar:
+        names = tar.getnames()
+    assert "target/main.py" in names
+    assert "target/.env" not in names
+    assert "target/cfg/id_rsa" not in names
+
+
+def test_audit_reports_taint_the_chat_that_reads_them() -> None:
+    """Security review 2F, finding 4: reports are written from code the model read."""
+    from eve.tools.brain import is_untrusted
+
+    assert is_untrusted("exports/security-audit/app/run-1/REPORT.md", {})
+    assert not is_untrusted("exports/other/REPORT.md", {})
+
+
 # ---------------------------------------------------------------- skills with scripts
 @pytest.fixture
 def brain(tmp_path: Path) -> BrainStore:
@@ -328,8 +355,9 @@ def test_upload_unpacks_strictly(workspaces: AuditWorkspaces) -> None:
     for bad in ("../x", "/etc/passwd", "src/../../x"):
         with pytest.raises(WorkspaceError):
             workspaces.read(ws.id, bad)
-    with pytest.raises(WorkspaceError):
-        workspaces.grep(ws.id, "(a+)+$")
+    # Plain text, case-insensitive: regex characters match themselves (no backtracking).
+    assert workspaces.grep(ws.id, "(a+)+$") == "Không tìm thấy."
+    assert "src/main.py:2:" in workspaces.grep(ws.id, "ENVIRON")
     assert repo_name(ws.name) == "app-main"
 
 

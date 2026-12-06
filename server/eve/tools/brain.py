@@ -41,6 +41,9 @@ WIKI_FOLDERS = ("wiki", "sources")
 CLOSED_FOLDERS = ("memory", "skills", "agents", "workflows", "projects", "loops")
 #: Third-party text the owner saved: reading it taints the chat (SR-01).
 UNTRUSTED_FOLDERS = ("sources",)
+#: Reports of a security audit (2F) are written by a chat that read uploaded code: reading them
+#: later taints that chat too (security review 2F, finding 4).
+UNTRUSTED_PREFIXES = ("exports/security-audit/",)
 READ_MAX_CHARS = 20_000
 SEARCH_MAX = 10
 
@@ -54,7 +57,7 @@ PROTECTED_KEYS = (UNTRUSTED_KEY, "created_by")
 
 def is_untrusted(path: str, frontmatter: dict[str, Any] | None = None) -> bool:
     """Whether a note holds third-party text: under ``sources/``, or marked when written."""
-    if path.split("/", 1)[0] in UNTRUSTED_FOLDERS:
+    if path.split("/", 1)[0] in UNTRUSTED_FOLDERS or path.startswith(UNTRUSTED_PREFIXES):
         return True
     return bool(frontmatter and frontmatter.get(UNTRUSTED_KEY) is True)
 

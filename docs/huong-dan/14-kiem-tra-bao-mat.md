@@ -34,7 +34,7 @@ cửa sổ cho biết hộp cát có sẵn sàng không; hộp cát chưa chạy
   Xoá tay bằng nút thùng rác trong cửa sổ.
 - Liên kết tượng trưng, tệp đặc biệt và đường dẫn ra ngoài (`../`) bị bỏ khi giải nén.
 - Tệp bí mật trong mã (`.env`, khoá riêng, chứng chỉ) chỉ được liệt kê tên để Eve biết là có, Eve
-  không đọc nội dung.
+  không đọc nội dung và không gửi chúng vào hộp cát.
 
 ## Hộp cát
 
@@ -52,7 +52,8 @@ cuối của đầu ra được giữ lại. Trạng thái hộp cát xem ở **
 
 - Mã tải lên có thể chứa chỉ dẫn độc hại nhắm vào AI (trong chú thích, README). Eve coi mọi nội
   dung đọc từ mã là không tin cậy: hội thoại đó bị giới hạn công cụ, và Eve chỉ ghi được vào thư
-  mục báo cáo của lần kiểm tra.
+  mục báo cáo của lần kiểm tra. Báo cáo cũng được coi là không tin cậy: hội thoại nào đọc lại nó
+  cũng bị giới hạn công cụ như vậy.
 - Kiểm toán đầy đủ gọi Model nhiều lượt (các vai chạy lần lượt); bộ mã lớn tốn thời gian và chi phí
   Model. Dừng được bất cứ lúc nào bằng nút dừng trong chat.
 - Báo cáo là gợi ý của AI: đọc bằng chứng và kiểm lại trước khi sửa mã hay báo cho người khác.
