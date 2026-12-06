@@ -164,7 +164,8 @@ def test_a_note_travels_both_ways_and_lands_in_history(
     (a.vault() / ".obsidian" / "app.json").write_text("{}", encoding="utf-8")
     (a.vault() / "notes" / "anh.png").write_bytes(b"\x89PNG....")
     first = a.run()
-    assert first.ok and first.pushed, first.error
+    assert first.ok, first.error
+    assert first.pushed
     assert first.media_skipped == 1
     files = remote_files(remote, tmp_path)
     assert "main/notes/hello.md" in files
@@ -342,7 +343,7 @@ def test_nothing_from_the_repository_can_reach_outside_a_brain(
     assert report.ok, report.error
     link = b.vault() / "notes" / "link.md"
     assert not link.is_symlink()
-    assert "TOP SECRET" not in link.read_text(encoding="utf-8")
+    assert not link.exists() or "TOP SECRET" not in link.read_text(encoding="utf-8")
     assert not (b.vault() / ".obsidian" / "plugin.js").exists()
     assert (b.vault() / ".gitignore").read_text(encoding="utf-8") != "*\n"
 
