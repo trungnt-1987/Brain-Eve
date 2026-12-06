@@ -74,10 +74,6 @@ logger = logging.getLogger(__name__)
 MAIN = "main"
 META = ".eve-sync"
 TOMBSTONE_DAYS = 180
-#: Seconds a tombstone or commit time may lie in the future (clock skew) and still count.
-FUTURE_SLACK = 3600
-#: New Brains made from repository folders in one round; the rest wait for later rounds.
-NEW_BRAINS_PER_ROUND = 5
 TOKEN_SECRET = "sync.github.token"  # noqa: S105  # nosec B105
 INTERVALS = (1, 2, 3, 6, 12, 24)
 DEFAULT_INTERVAL = 6
@@ -472,8 +468,6 @@ class _Plan:
     pre_head: str | None
     create: list[tuple[str, str]] = field(default_factory=list)  # (folder, label)
     trash: list[tuple[str, str]] = field(default_factory=list)  # (brain id, folder)
-    #: New folders left for the next rounds (at most ``NEW_BRAINS_PER_ROUND`` each round).
-    held: int = 0
 
 
 class Mirror:
@@ -664,11 +658,9 @@ class Mirror:
     def _time(self, ref: str, path: str) -> int:
         result = self.git.run("log", "-1", "--format=%ct", ref, "--", path)
         try:
-            stamp = int(result.stdout.strip() or 0)
+            return int(result.stdout.strip() or 0)
         except ValueError:
             return 0
-        # A commit dated in the future must not win every conflict (security review 2E).
-        return min(stamp, int(time.time()) + FUTURE_SLACK)
 
     def changed(self, pre_head: str | None) -> set[str]:
         if self.git.head() is None:
@@ -716,8 +708,6 @@ class Mirror:
                 when = int(data.get("deleted_at", 0))
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
-            if when > time.time() + FUTURE_SLACK:
-                continue  # dated in the future: never trusted (security review 2E)
             if when < expired:
                 self.git.run("rm", "--quiet", "-f", "--", f"{META}/tombstones/{path.name}")
                 continue
@@ -1179,9 +1169,6 @@ class GitHubSync:
         for folder in sorted(mirror.folders()):
             if folder in mapped or folder in tombs:
                 continue
-            if len(plan.create) >= NEW_BRAINS_PER_ROUND:
-                plan.held += 1
-                continue
             plan.create.append((folder, mirror.label(folder)))
         return plan
 
@@ -1203,11 +1190,6 @@ class GitHubSync:
             report.trashed.append(gone)
         if plan.trash:
             await asyncio.to_thread(mirror.commit, "eve: áp giấy báo xoá Brain")
-        if plan.held:
-            report.warnings.append(
-                f"Còn {plan.held} thư mục bộ não mới trong repository: mỗi lượt chỉ tạo tối đa "
-                f"{NEW_BRAINS_PER_ROUND}, các lượt sau tạo tiếp."
-            )
         for folder, label in plan.create:
             taken = {i.label.casefold() for i in manager.infos()}
             name = free_label(label or f"Brain {folder}", taken)

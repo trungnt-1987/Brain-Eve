@@ -326,17 +326,17 @@ def test_the_default_brain_is_never_trashed_by_a_tombstone(
     assert b.core.brains.default()
 
 
-def test_the_repository_cannot_flood_or_wipe_brains(
+def test_every_new_folder_and_every_tombstone_applies_in_one_round(
     machines: tuple[Machine, Machine], remote: Path, tmp_path: Path
 ) -> None:
-    """Security review 2E, finding 2: a tombstone dated in the future is never trusted, and
-    a round makes at most NEW_BRAINS_PER_ROUND Brains from new repository folders."""
+    """As ma_nguon-mau (Trung, keep/remove 2E G7): every new repository folder becomes a Brain
+    in the same round, and a tombstone is applied whatever date it carries."""
     a, b = machines
     info = asyncio.run(a.core.brains.create("Khách hàng", actor="t"))
     (a.vault(info.id) / "notes" / "k.md").write_text("k\n", encoding="utf-8")
     assert a.run().ok
     assert b.run().ok
-    work = tmp_path / "evil"
+    work = tmp_path / "other"
     git("clone", "-q", str(remote), str(work))
     tombs = work / ".eve-sync" / "tombstones"
     tombs.mkdir(parents=True, exist_ok=True)
@@ -344,8 +344,7 @@ def test_the_repository_cannot_flood_or_wipe_brains(
     (tombs / f"{info.id}.json").write_text(
         f'{{"folder": "{info.id}", "deleted_at": {future}}}', encoding="utf-8"
     )
-    extra = gs.NEW_BRAINS_PER_ROUND + 2
-    for n in range(extra):
+    for n in range(7):
         folder = work / f"lu{n:06d}" / "notes"
         folder.mkdir(parents=True)
         (folder / "x.md").write_text("x\n", encoding="utf-8")
@@ -354,11 +353,9 @@ def test_the_repository_cannot_flood_or_wipe_brains(
     git("push", "-q", "origin", "HEAD:main", cwd=work)
     report = b.run()
     assert report.ok, report.error
-    assert not report.trashed
-    assert "Khách hàng" in b.labels()
-    assert len(report.created) == gs.NEW_BRAINS_PER_ROUND
-    assert any("lượt sau" in w for w in report.warnings)
-    assert len(b.run().created) == 2
+    assert len(report.created) == 7
+    assert report.trashed
+    assert "Khách hàng" not in b.labels()
 
 
 def test_nothing_from_the_repository_can_reach_outside_a_brain(

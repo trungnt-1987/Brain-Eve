@@ -92,8 +92,9 @@ dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ ch
    Bật **Tự đồng bộ mỗi** N giờ nếu muốn.
 
 Khi hai máy cùng sửa một tệp, bản sửa mới hơn được giữ; bản kia lưu thành tệp `.conflict-…` để xem
-và gộp tay. Một máy xoá, một máy sửa thì giữ bản sửa. Mỗi lượt tạo tối đa 5 bộ não mới từ repository,
-phần còn lại tạo ở các lượt sau. Đồng bộ lỗi 2 lần liên tiếp thì chuông báo.
+và gộp tay. Một máy xoá, một máy sửa thì giữ bản sửa. Bộ não mới ở máy khác được tạo ngay ở lượt sau;
+bộ não bị xoá ở máy khác được đưa vào Thùng rác (khôi phục được). Vì vậy chỉ cấp quyền ghi repository
+cho máy của chính bạn. Đồng bộ lỗi 2 lần liên tiếp thì chuông báo.
 Bộ não mở từ thư mục có sẵn trên máy chủ không được đồng bộ. Đồng bộ GitHub không thay cho sao lưu:
 nó không chứa cơ sở dữ liệu chung (tài khoản, trò chuyện) và khoá.
 
