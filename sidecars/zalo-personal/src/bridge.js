@@ -652,11 +652,27 @@ export class Bridge {
   }
 
   /** The chat a tool acts in (logged in, a valid id). Any chat, like ma_nguon-mau (D2): Eve's
-   * owner confirms each send; sends stay paced by SendLimiter. */
-  target(threadId, threadType) {
+   * owner confirms each send; sends stay paced by SendLimiter. A chatbot (purpose "bot") only
+   * reaches chats that wrote in the last 24 hours. */
+  target(threadId, threadType, purpose = null) {
+    if (purpose === 'bot') return this.requireWrote(threadId, threadType);
     this.requireLogin();
     const id = checkThread(threadId);
     const kind = threadType === 'group' ? 'group' : 'user';
+    return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
+  }
+
+  /** A chatbot answers only chats that wrote in the last 24 hours (being a friend is not
+   * enough; keep/remove 3A, A3); its replies are not counted in SendLimiter's hourly cap
+   * (v0.0.3 Đợt 3 Q4). */
+  requireWrote(threadId, threadType) {
+    this.requireLogin();
+    const id = checkThread(threadId);
+    const kind = threadType === 'group' ? 'group' : 'user';
+    const contact = this.contacts.get(id);
+    if (!contact || contact.type !== kind || contact.at < this.now() - REPLY_WINDOW_MS) {
+      throw new SidecarError('not_allowed', 'a chatbot only answers chats that wrote in the last 24 hours');
+    }
     return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
   }
 
@@ -670,13 +686,16 @@ export class Bridge {
     return found;
   }
 
-  /** Send for a Zalo tool. Eve asks the owner for every message; sends are paced. Optional: a reply to an earlier text message (quoted), and text styles. */
-  async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null } = {}) {
+  /** Send for a Zalo tool (any chat, like ma_nguon-mau, D2) or a chatbot's reply (only chats that
+   * wrote in the last 24 hours). Eve asks the owner for every tool message; sends are paced.
+   * Optional: a reply to an earlier text message (quoted), and text styles. */
+  async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null, purpose = null } = {}) {
     if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
     }
-    const { id, type } = this.target(threadId, threadType);
+    const bot = purpose === 'bot';
+    const { id, type } = this.target(threadId, threadType, purpose);
     const content = { msg: text };
     const kept = cleanStyles(styles, text.length);
     if (kept.length) content.styles = kept;
@@ -697,7 +716,7 @@ export class Bridge {
       };
     }
     const api = this.api;
-    const result = await this.limiter.schedule(() => api.sendMessage(content, id, type));
+    const result = await this.limiter.schedule(() => api.sendMessage(content, id, type), { capped: !bot });
     const msgId = result?.message?.msgId;
     return { status: 'sent', msg_id: msgId === undefined || msgId === null ? null : String(msgId) };
   }
@@ -718,21 +737,22 @@ export class Bridge {
   }
 
   /** Put a reaction on a message, or take this account's off ("none"). */
-  async react(threadId, threadType, msgId, reaction, cliMsgId = null) {
+  async react(threadId, threadType, msgId, reaction, cliMsgId = null, purpose = null) {
     const code = reactionCode(reaction);
     if (code === null) throw new SidecarError('invalid_text', 'unknown reaction');
-    const { id, type } = this.target(threadId, threadType);
+    const bot = purpose === 'bot';
+    const { id, type } = this.target(threadId, threadType, purpose);
     let cli = cliMsgId && /^[0-9]{1,40}$/.test(String(cliMsgId)) ? String(cliMsgId) : null;
     if (!cli) cli = (await this.stored(id, msgId)).cli_msg_id;
     if (!cli || !/^[0-9]{1,40}$/.test(String(msgId))) throw new SidecarError('invalid_text', 'the message has no client id');
     const api = this.api;
-    await this.limiter.schedule(() => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }));
+    await this.limiter.schedule(() => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }), { capped: !bot });
     return { status: 'sent' };
   }
 
   /** Show "typing..." in a chat for a few seconds (same chats as sendTo). */
-  async typing(threadId, threadType) {
-    const { id, type } = this.target(threadId, threadType);
+  async typing(threadId, threadType, purpose = null) {
+    const { id, type } = this.target(threadId, threadType, purpose);
     await this.api.sendTypingEvent(id, type);
     return { status: 'sent' };
   }

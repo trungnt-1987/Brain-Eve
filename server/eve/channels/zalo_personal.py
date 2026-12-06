@@ -588,16 +588,27 @@ class ZaloPersonalAdapter(ChannelAdapter):
             if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
         ]
 
-    async def account_typing(self, account_id: str, thread_id: str, kind: str) -> None:
+    async def account_typing(
+        self, account_id: str, thread_id: str, kind: str, *, bot: bool = False
+    ) -> None:
         payload = {
             "id": self._account_id(account_id),
             "thread_id": self._thread(thread_id),
             "thread_type": "group" if kind == "group" else "user",
         }
+        if bot:
+            payload["purpose"] = "bot"
         await self._command("/accounts/typing", payload)
 
     async def account_react(
-        self, account_id: str, thread_id: str, kind: str, msg_id: str, reaction: str
+        self,
+        account_id: str,
+        thread_id: str,
+        kind: str,
+        msg_id: str,
+        reaction: str,
+        *,
+        bot: bool = False,
     ) -> None:
         payload = {
             "id": self._account_id(account_id),
@@ -606,6 +617,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "msg_id": self._thread(msg_id),
             "reaction": reaction[:20],
         }
+        if bot:
+            payload["purpose"] = "bot"
         result = await self._command("/accounts/react", payload)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not react")
@@ -667,8 +680,11 @@ class ZaloPersonalAdapter(ChannelAdapter):
         *,
         reply_to: str | None = None,
         styles: list[dict[str, Any]] | None = None,
+        bot: bool = False,
     ) -> str | None:
-        """Send a text; returns Zalo's id of the sent message when known."""
+        """Send a text; returns Zalo's id of the sent message when known. ``bot``: a chatbot's
+        reply (only to a chat that wrote in the last 24 hours; not counted against the tools'
+        hourly cap, v0.0.3 Đợt 3 Q4)."""
         payload: dict[str, Any] = {
             "id": self._account_id(account_id),
             "thread_id": self._thread(thread_id),
@@ -679,6 +695,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
             payload["reply_to"] = self._thread(reply_to)
         if styles:
             payload["styles"] = styles[:100]
+        if bot:
+            payload["purpose"] = "bot"
         result = await self._command("/accounts/send", payload)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")

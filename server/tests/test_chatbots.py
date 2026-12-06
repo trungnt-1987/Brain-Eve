@@ -1,0 +1,729 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Chatbot page, part 3A (v0.0.3 Đợt 3): store, documents, turns, approvals, channels, API."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import timedelta
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from eve.chatbots.models import ChatbotCustomer, ChatbotMessage
+from eve.chatbots.runtime import Incoming, clean_answer, is_stuck
+from eve.chatbots.store import AccountView, RiskNotConfirmedError, in_hours, parse_hours
+from eve.chatbots.telegram import parse_update
+from eve.chatbots.zalo import ZaloChatbots
+from eve.core.db import utcnow
+from eve.mcp.types import Level, Tool, ToolContext
+from eve.providers.base import ToolCall
+from eve.state import AppState
+from tests.conftest import login
+from tests.fakes import FakeProvider
+
+
+class Script(FakeProvider):
+    """One scripted answer per request; records the requests."""
+
+    def __init__(self, answers: list[str], tool: ToolCall | None = None) -> None:
+        super().__init__([], tool=tool)
+        self.answers = answers
+
+    async def _stream(self, request: Any) -> Any:
+        self.chunks = [self.answers.pop(0) if self.answers else "?"]
+        async for event in super()._stream(request):
+            yield event
+
+
+class FakeSender:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str | None]] = []
+        self.typing_calls = 0
+        self.reactions: list[str] = []
+
+    async def send(
+        self,
+        account: AccountView,
+        chat_id: str,
+        chat_type: str,
+        text: str,
+        *,
+        reply_to: str | None = None,
+        mention: tuple[str, str] | None = None,
+    ) -> str:
+        self.sent.append((chat_id, text, reply_to))
+        return f"m{len(self.sent)}"
+
+    async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
+        self.typing_calls += 1
+
+    async def react(
+        self, account: AccountView, chat_id: str, chat_type: str, msg_id: str, reaction: str
+    ) -> None:
+        self.reactions.append(reaction)
+
+
+@pytest.fixture
+def brain(state: AppState) -> AppState:
+    state.init_vault()
+    return state
+
+
+def make_agent(state: AppState, slug: str = "tu-van") -> str:
+    state.agents.save(
+        slug,
+        name="Tư vấn viên",
+        role="Trả lời khách về sản phẩm",
+        prompt="Lịch sự, ngắn gọn.",
+        skills=[],
+        provider="fake",
+        actor="trung",
+        create_only=True,
+    )
+    return slug
+
+
+def make_bot(state: AppState, **kw: Any) -> tuple[str, str, FakeSender]:
+    agent = make_agent(state)
+    account = state.chatbots.store.add_account(
+        "telegram", "Shop", external_id="shop_bot", external_uid="999", actor="trung"
+    )
+    data = {"name": "Nhi", "agent_slug": agent, "account_ids": [account.id], "quiet_wait_s": 0}
+    data.update(kw)
+    bot = state.chatbots.store.create(data, actor="trung")
+    state.chatbots.store.set_enabled(bot.id, True, actor="trung")
+    sender = FakeSender()
+    state.chatbots.runtime.senders["telegram"] = sender
+    return bot.id, account.id, sender
+
+
+def incoming(bot_id: str, account_id: str, text: str, **kw: Any) -> Incoming:
+    base: dict[str, Any] = {
+        "bot_id": bot_id,
+        "account_id": account_id,
+        "channel": "telegram",
+        "chat_id": "555",
+        "chat_type": "private",
+        "sender_id": "555",
+        "sender_name": "Lan",
+        "text": text,
+        "msg_id": "10",
+    }
+    base.update(kw)
+    return Incoming(**base)
+
+
+def drain(state: AppState) -> None:
+    async def wait() -> None:
+        for _ in range(50):
+            tasks = [t for t in state.chatbots.runtime._tasks if not t.done()]
+            if not tasks:
+                return
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(wait())
+
+
+def receive(state: AppState, item: Incoming) -> None:
+    async def go() -> None:
+        await state.chatbots.runtime.receive(item)
+        for _ in range(50):
+            tasks = [t for t in state.chatbots.runtime._tasks if not t.done()]
+            if not tasks:
+                return
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(go())
+
+
+# -- store ----------------------------------------------------------------------------------
+
+
+def test_create_makes_folder_and_links_it_to_the_cong_su(brain: AppState) -> None:
+    bot_id, _, _ = make_bot(brain)
+    bot = brain.chatbots.store.bot(bot_id)
+    assert bot.folder == "chatbot/nhi"
+    assert brain.brain.exists("chatbot/nhi/README.md")
+    agent = brain.agents.get(bot.agent_slug)
+    assert "chatbot/nhi/README.md" in [f.path for f in agent.files]
+    # A Cộng sự used by a bot cannot be deleted.
+    assert brain.chatbots.store.bots_using_agent(bot.agent_slug) == ["Nhi"]
+
+
+def test_new_bot_is_off_and_raised_levels_need_the_tick(brain: AppState) -> None:
+    agent = make_agent(brain)
+    store = brain.chatbots.store
+    bot = store.create({"name": "A", "agent_slug": agent}, actor="trung")
+    assert bot.enabled is False
+    assert bot.level == "suggest"
+    with pytest.raises(RiskNotConfirmedError):
+        store.update(bot.id, {"level": "auto"}, actor="trung")
+    with pytest.raises(RiskNotConfirmedError):
+        store.update(bot.id, {"audience": "all"}, actor="trung")
+    updated = store.update(bot.id, {"level": "full", "risk_ack": True}, actor="trung")
+    assert updated.level == "full"
+    # Saving again at the same level needs no new tick.
+    store.update(bot.id, {"name": "B"}, actor="trung")
+
+
+def test_one_account_serves_one_bot(brain: AppState) -> None:
+    bot_id, account_id, _ = make_bot(brain)
+    agent = brain.chatbots.store.bot(bot_id).agent_slug
+    from eve.core.errors import ConflictError
+
+    with pytest.raises(ConflictError):
+        brain.chatbots.store.create(
+            {"name": "Khác", "agent_slug": agent, "account_ids": [account_id]}, actor="trung"
+        )
+
+
+def test_hours() -> None:
+    hours = parse_hours({"from": "08:00", "to": "21:00", "days": [0, 1, 2, 3, 4]})
+    monday_9 = utcnow().replace(year=2026, month=12, day=7, hour=9, minute=0)
+    assert in_hours(hours, monday_9)
+    assert not in_hours(hours, monday_9.replace(hour=22))
+    assert not in_hours(hours, monday_9 + timedelta(days=5))  # Saturday
+    night = parse_hours({"from": "22:00", "to": "06:00"})
+    assert in_hours(night, monday_9.replace(hour=23))
+    assert in_hours(night, monday_9.replace(hour=5))
+    assert not in_hours(night, monday_9.replace(hour=12))
+    assert in_hours({}, monday_9)
+
+
+# -- answers --------------------------------------------------------------------------------
+
+
+def test_clean_answer_markers() -> None:
+    assert clean_answer("[IM]") == ("", [], "")
+    _text, parts, reaction = clean_answer("Chào bạn\n[TACH_TIN]\nGiá 100k\n[CAM_XUC:heart]")
+    assert parts == ["Chào bạn", "Giá 100k"]
+    assert reaction == "heart"
+    many = "\n[TACH_TIN]\n".join(str(i) for i in range(7))
+    assert len(clean_answer(many)[1]) == 4
+    assert is_stuck("Dạ hiện em chưa có thông tin về việc này")
+
+
+def test_private_message_is_answered_and_stored_encrypted(brain: AppState) -> None:
+    provider = Script(["Dạ chào chị Lan, sản phẩm giá 100k ạ."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain)
+    brain.brain.write(
+        "chatbot/nhi/bang-gia.md", "# Bảng giá\n\nÁo thun giá 100k.\n", {}, actor="trung"
+    )
+    receive(brain, incoming(bot_id, account_id, "Áo thun giá bao nhiêu?"))
+    assert sender.sent == [("555", "Dạ chào chị Lan, sản phẩm giá 100k ạ.", None)]
+    assert sender.typing_calls == 1
+    system = provider.requests[0].system or ""
+    assert "Áo thun giá 100k" in system  # the bot's own document reached the prompt
+    assert "Lịch sự, ngắn gọn." in system  # the Cộng sự speaks
+    with brain.db.session() as session:
+        rows = session.query(ChatbotMessage).all()
+        assert len(rows) == 2
+        assert all("100k" not in r.text_enc for r in rows)
+        customer = session.query(ChatbotCustomer).one()
+        assert "Lan" not in customer.profile_enc
+    history = brain.chatbots.store.history(bot_id, account_id, "555")
+    assert [m.direction for m in history] == ["in", "out"]
+    assert brain.chatbots.store.profile(account_id, "555")["name"] == "Lan"
+    assert brain.chatbots.store.stats(bot_id)["answer"] == 1
+
+
+def test_bot_off_and_groups_stay_silent(brain: AppState) -> None:
+    provider = Script(["x", "Chào cả nhóm"])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain)
+    store = brain.chatbots.store
+    # A group not allowed yet: waits for "Cho phép", nothing is said.
+    group = incoming(bot_id, account_id, "Bot ơi", chat_id="-100", chat_type="group")
+    receive(brain, group)
+    assert sender.sent == []
+    assert [c.chat_id for c in store.chats(bot_id, pending_only=True)] == ["-100"]
+    # A mention in a group not allowed: Telegram tells how to get the id.
+    receive(brain, incoming(bot_id, account_id, "@shop_bot ơi", chat_id="-100",
+                            chat_type="group", mentioned=True))  # fmt: skip
+    assert len(sender.sent) == 1
+    assert "/id" in sender.sent[0][1]
+    store.allow(bot_id, ["-100"], True, actor="trung")
+    assert store.chats(bot_id, pending_only=True) == []
+    # Allowed, but nobody called the bot: silent.
+    receive(brain, incoming(bot_id, account_id, "Mọi người ăn trưa chưa", chat_id="-100",
+                            chat_type="group", msg_id="11"))  # fmt: skip
+    assert len(sender.sent) == 1
+    # Called by name: answers, quoting the message.
+    receive(brain, incoming(bot_id, account_id, "Nhi ơi giá áo?", chat_id="-100",
+                            chat_type="group", msg_id="12"))  # fmt: skip
+    assert sender.sent[-1][2] == "12"
+    store.set_enabled(bot_id, False, actor="trung")
+    receive(brain, incoming(bot_id, account_id, "Còn hàng không?", msg_id="13"))
+    assert len(sender.sent) == 2
+
+
+def test_owner_by_hand_makes_the_bot_yield(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["ok"]))
+    bot_id, account_id, sender = make_bot(brain)
+    runtime = brain.chatbots.runtime
+
+    async def go() -> None:
+        await runtime.owner_wrote(bot_id, account_id, "555", "Để chị trả lời")
+        await runtime.receive(incoming(bot_id, account_id, "Dạ vâng"))
+        # The answer is held until the yield ends (10 minutes), not sent now.
+        assert list(runtime._held) == [(bot_id, account_id, "555")]
+        runtime.stop()
+
+    asyncio.run(go())
+    assert sender.sent == []
+    events = brain.chatbots.store.events(bot_id, kinds=("skip",))
+    assert events[0].reason == "Nhường vì chủ vừa nhắn tay"
+
+
+def test_model_failure_sends_an_apology_in_private(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: FakeProvider(["x"], fail=True))
+    bot_id, account_id, sender = make_bot(brain)
+    receive(brain, incoming(bot_id, account_id, "Alo"))
+    assert len(sender.sent) == 1
+    assert "Xin lỗi" in sender.sent[0][1]
+    assert brain.chatbots.store.events(bot_id, kinds=("error",))
+
+
+# -- documents ------------------------------------------------------------------------------
+
+
+def test_chat_scoped_documents(brain: AppState) -> None:
+    docs = brain.chatbots.docs
+    brain.brain.write("chatbot/nhi/chung.md", "Giờ mở cửa 8h đến 21h.", {}, actor="t")
+    brain.brain.write(
+        "chatbot/nhi/rieng-theo-nhom/-100/gia-si.md", "Giá sỉ cho nhóm đại lý 70k.", {}, actor="t"
+    )
+    brain.brain.write("ghi-chu-rieng.md", "Mật khẩu wifi nhà riêng.", {}, actor="t")
+    seen = {f.path for f in docs.files([], "chatbot/nhi", "555")}
+    assert "chatbot/nhi/chung.md" in seen
+    assert "chatbot/nhi/rieng-theo-nhom/-100/gia-si.md" not in seen
+    assert "ghi-chu-rieng.md" not in seen
+    group = {f.path for f in docs.files([], "chatbot/nhi", "-100")}
+    assert "chatbot/nhi/rieng-theo-nhom/-100/gia-si.md" in group
+    hits = docs.search([], "chatbot/nhi", "giá sỉ đại lý", "-100")
+    assert hits
+    assert hits[0].path.endswith("gia-si.md")
+    assert docs.search([], "chatbot/nhi", "giá sỉ đại lý", "555") == []
+    assert docs.open([], "chatbot/nhi", "ghi-chu-rieng.md", "555") is None
+
+
+# -- tools and approvals --------------------------------------------------------------------
+
+
+def _tool(name: str, level: Level, **kw: Any) -> Tool:
+    async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
+        return f"{name} ran"
+
+    return Tool(name, "d", {"type": "object"}, level, kw.pop("source", "builtin"), handler, **kw)
+
+
+def test_policy(brain: AppState) -> None:
+    policy = brain.chatbots.runtime.policy
+    note = _tool("note_create", Level.SAFE)
+    # The owner's Brain, tasks and reminders: only through Phê duyệt (review 3A, 1-2).
+    assert policy("auto", note, {"title": "x"}, "chatbot/nhi") == "deny"
+    assert policy("full", note, {"title": "x"}, "chatbot/nhi") == "approve"
+    assert policy("auto", _tool("task_create", Level.SAFE), {}, "chatbot/nhi") == "deny"
+    assert policy("full", _tool("reminder_create", Level.SAFE), {}, "chatbot/nhi") == "approve"
+    assert policy("auto", _tool("brain_read", Level.READONLY), {}, "chatbot/nhi") == "deny"
+    assert policy("full", _tool("brain_read", Level.READONLY), {}, "chatbot/nhi") == "approve"
+    assert policy("auto", _tool("tool_result_get", Level.READONLY), {}, "chatbot/nhi") == "run"
+    web = _tool("web_fetch", Level.READONLY, egress=True)
+    assert policy("auto", web, {}, "chatbot/nhi") == "deny"
+    assert policy("full", web, {}, "chatbot/nhi") == "approve"
+    mcp = _tool("drive_read", Level.READONLY, source="mcp:drive")
+    assert policy("auto", mcp, {}, "chatbot/nhi") == "deny"
+    assert policy("full", _tool("eve_wiki", Level.READONLY), {}, "chatbot/nhi") == "deny"
+    assert policy("read_docs", note, {}, "chatbot/nhi") == "deny"
+
+
+def test_a_decoy_argument_never_skips_the_queue(brain: AppState) -> None:
+    """Security review 3A, finding 1: note_create with a fake ``path`` in the bot folder."""
+    call = ToolCall(
+        id="c1",
+        name="note_create",
+        arguments={"path": "chatbot/nhi/x.md", "title": "owner secret plan", "body": "x"},
+    )
+    provider = Script(["", "ok"], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, level="full", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "ghi giúp"))
+    assert brain.approvals.pending_count() == 0
+    assert not brain.brain.exists("notes/owner secret plan.md")
+    assert not brain.brain.exists("notes/owner-secret-plan.md")
+
+
+def test_auto_level_writes_only_its_own_notes(brain: AppState) -> None:
+    call = ToolCall(
+        id="c1", name="ghi_chep_luu", arguments={"title": "Đơn hàng Lan", "body": "2 áo size M"}
+    )
+    provider = Script(["", "Dạ em đã ghi đơn ạ."], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain, level="auto", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "Chị lấy 2 áo size M"))
+    assert sender.sent[-1][1] == "Dạ em đã ghi đơn ạ."
+    notes = list((brain.brain.root / "chatbot/nhi/ghi-chep").glob("*.md"))
+    assert len(notes) == 1
+    text = notes[0].read_text(encoding="utf-8")
+    assert "2 áo size M" in text
+    assert "untrusted: true" in text
+    # What a customer had written is never a document the bot answers other customers from.
+    files = {f.path for f in brain.chatbots.docs.files([], "chatbot/nhi", "555")}
+    assert not any("ghi-chep" in f for f in files)
+
+
+def test_loop_guard_pauses_a_chat(brain: AppState) -> None:
+    from eve.chatbots import runtime as rt
+
+    brain.chat.registry.override("fake", lambda: Script(["ok"] * 5))
+    bot_id, account_id, sender = make_bot(brain)
+    for _ in range(rt.LOOP_GUARD_PER_HOUR):
+        brain.chatbots.runtime._count_answer(bot_id, account_id, "555")
+    receive(brain, incoming(bot_id, account_id, "Bot khác trả lời tự động"))
+    assert sender.sent == []
+    assert "Quá nhiều" in brain.chatbots.store.events(bot_id, kinds=("skip",))[0].reason
+
+
+def test_full_level_holds_the_call_and_runs_it_once_on_approval(brain: AppState) -> None:
+    runs: list[dict[str, Any]] = []
+
+    async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
+        runs.append(args)
+        return "Đã đặt lịch 9h"
+
+    brain.tooling.hub.register(
+        Tool(
+            "book_slot",
+            "Đặt lịch",
+            {"type": "object", "properties": {"time": {"type": "string"}}},
+            Level.FULL,
+            "builtin",
+            handler,
+        )
+    )
+    call = ToolCall(id="c1", name="book_slot", arguments={"time": "9h"})
+    provider = Script(["", "Dạ việc đặt lịch cần chủ xác nhận ạ.", "Đã đặt lịch 9h cho chị."], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain, level="full", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "Đặt lịch 9h giúp em"))
+    assert runs == []
+    pending = brain.approvals.listing("pending")
+    assert len(pending) == 1
+    assert pending[0].tool == "book_slot"
+    assert pending[0].context["chat_id"] == "555"
+    assert sender.sent[0][1] == "Dạ việc đặt lịch cần chủ xác nhận ạ."
+
+    provider.tool = None  # the follow-up turn asks for nothing
+
+    async def approve() -> None:
+        await brain.approvals.decide(
+            pending[0].id, "approve", actor="trung", idempotency_key="click-0001"
+        )
+        for _ in range(50):
+            tasks = [t for t in brain.chatbots.runtime._tasks if not t.done()]
+            if not tasks:
+                break
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(approve())
+    assert runs == [{"time": "9h"}]
+    assert brain.approvals.get(pending[0].id).status == "done"
+    # The follow-up told the customer, and held nothing new.
+    assert sender.sent[-1][1] == "Đã đặt lịch 9h cho chị."
+    assert brain.approvals.pending_count() == 0
+
+
+def test_auto_level_offers_no_owner_tools(brain: AppState) -> None:
+    provider = Script(["ok"])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, level="auto", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "hi"))
+    names = {t.name for t in provider.requests[0].tools}
+    assert {"tai_lieu_tim", "tai_lieu_doc", "ghi_chep_luu"} <= names
+    assert not names & {
+        "brain_read", "brain_search", "eve_wiki", "eve_notify", "web_fetch", "note_create",
+        "task_create", "reminder_create",
+    }  # fmt: skip
+
+
+# -- customers ------------------------------------------------------------------------------
+
+
+def test_export_and_erase_a_customer(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["Chào Lan"]))
+    bot_id, account_id, _ = make_bot(brain)
+    receive(brain, incoming(bot_id, account_id, "Em là Lan"))
+    store = brain.chatbots.store
+    data = store.export_customer(bot_id, account_id, "555")
+    assert data["profile"]["name"] == "Lan"
+    assert [m["text"] for m in data["messages"]] == ["Em là Lan", "Chào Lan"]
+    counts = brain.chatbots.erase_customer(bot_id, account_id, "555", actor="trung")
+    assert counts["profile"] == 1
+    assert counts["messages"] == 2
+    assert store.history(bot_id, account_id, "555") == []
+    assert store.profile(account_id, "555") == {}
+
+
+def test_profile_writer_keeps_owner_xung_ho(brain: AppState) -> None:
+    writer = Script(['{"xung_ho": "bạn", "ho_so": "Khách hỏi giá áo."}'])
+    brain.chat.registry.override("fake", lambda: writer)
+    brain.chat.registry.override("fake", lambda: writer)
+    bot_id, account_id, _ = make_bot(brain)
+    store = brain.chatbots.store
+    store.seen(bot_id, account_id, "555", "private")
+    store.add_message(bot_id, account_id, "555", "in", "Áo giá sao", sender_id="555")
+    store.save_profile(bot_id, account_id, "555", {"xung_ho": "chị", "xung_ho_from": "owner"})
+    with brain.db.session() as session:
+        from eve.chatbots.models import ChatbotChat
+
+        row = session.query(ChatbotChat).one()
+        row.last_customer_at = utcnow() - timedelta(hours=1)
+    runtime = brain.chatbots.runtime
+
+    def background(tier: str = "mid", **_: Any) -> Any:
+        return brain.chat.registry.route(pin="fake")
+
+    runtime.providers = brain.chat.registry
+    original = brain.chat.registry.background
+    brain.chat.registry.background = background  # type: ignore[method-assign]
+    try:
+        assert asyncio.run(runtime.profile_sweep()) == 1
+    finally:
+        brain.chat.registry.background = original  # type: ignore[method-assign]
+    profile = store.profile(account_id, "555")
+    assert profile["xung_ho"] == "chị"
+    assert profile["notes"] == "Khách hỏi giá áo."
+    # Nothing new: nothing written again.
+    assert asyncio.run(runtime.profile_sweep()) == 0
+
+
+# -- Telegram -------------------------------------------------------------------------------
+
+ACCOUNT = AccountView("acc_1", "telegram", "Shop", "shop_bot", "999", "bot_1", "", None, utcnow())
+
+
+def _update(text: str, chat: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    message = {
+        "message_id": 7,
+        "chat": chat,
+        "from": {"id": 42, "first_name": "Lan", "last_name": "Nguyễn"},
+        "text": text,
+    }
+    message.update(extra)
+    return {"update_id": 1, "message": message}
+
+
+def test_telegram_parse() -> None:
+    item, asked = parse_update(_update("Chào shop", {"id": 42, "type": "private"}), ACCOUNT,
+                               "bot_1", "shop_bot")  # fmt: skip
+    assert asked is None
+    assert item is not None
+    assert (item.chat_type, item.sender_name, item.mentioned) == ("private", "Lan Nguyễn", False)
+    group = {"id": -100, "type": "supergroup", "title": "Đại lý"}
+    tagged = _update(
+        "@shop_bot giá?", group, entities=[{"type": "mention", "offset": 0, "length": 9}]
+    )
+    item, _ = parse_update(tagged, ACCOUNT, "bot_1", "shop_bot")
+    assert item is not None
+    assert item.mentioned
+    assert item.title == "Đại lý"
+    reply = _update("thế còn size L", group, reply_to_message={"from": {"id": 999}})
+    item, _ = parse_update(reply, ACCOUNT, "bot_1", "shop_bot")
+    assert item is not None
+    assert item.mentioned
+    other = _update(
+        "@other_bot hi", group, entities=[{"type": "mention", "offset": 0, "length": 10}]
+    )
+    item, _ = parse_update(other, ACCOUNT, "bot_1", "shop_bot")
+    assert item is not None
+    assert not item.mentioned
+    _, asked = parse_update(_update("/id", group), ACCOUNT, "bot_1", "shop_bot")
+    assert asked == "-100"
+    _, asked = parse_update(_update("/id@other_bot", group), ACCOUNT, "bot_1", "shop_bot")
+    assert asked is None
+    bot_msg = _update("hi", group)
+    bot_msg["message"]["from"]["is_bot"] = True
+    assert parse_update(bot_msg, ACCOUNT, "bot_1", "shop_bot") == (None, None)
+    photo = _update("", {"id": 42, "type": "private"}, photo=[{}], caption="Mẫu này còn không")
+    del photo["message"]["text"]
+    item, _ = parse_update(photo, ACCOUNT, "bot_1", "shop_bot")
+    assert item is not None
+    assert item.kind == "photo"
+    assert item.text == "Mẫu này còn không"
+
+
+def test_telegram_account_api(brain: AppState, client: TestClient, owner_secret: str) -> None:
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        method = request.url.path.rsplit("/", 1)[-1]
+        calls.append(method)
+        if "BAD" in request.url.path:
+            return httpx.Response(401, json={"ok": False})
+        return httpx.Response(
+            200,
+            json={"ok": True, "result": {"id": 999, "is_bot": True, "username": "shop_bot",
+                                         "first_name": "Shop"}},
+        )  # fmt: skip
+
+    brain.chatbots.telegram.transport = httpx.MockTransport(handle)
+    assert client.get("/api/chatbots").status_code == 401
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    bad = client.post(
+        "/api/chatbots-accounts",
+        json={"channel": "telegram", "token": "1:BAD"},
+        headers=headers,
+    )
+    assert bad.status_code == 502
+    assert "BAD" not in bad.text
+    token = "123456:SECRET-token"
+    added = client.post(
+        "/api/chatbots-accounts", json={"channel": "telegram", "token": token}, headers=headers
+    )
+    assert added.status_code == 201, added.text
+    account = added.json()
+    assert account["external_id"] == "shop_bot"
+    assert token not in json.dumps(account)
+    assert brain.secrets.get(f"chatbot.{account['id']}.token") == token
+    # The owner's own Eve bot cannot be a customer bot.
+    brain.secrets.set("channel.telegram.bot_token", "777:owner", actor="t")
+    clash = client.post(
+        "/api/chatbots-accounts", json={"channel": "telegram", "token": "777:x"}, headers=headers
+    )
+    assert clash.status_code == 409
+    listed = client.get("/api/chatbots").json()
+    assert token not in json.dumps(listed)
+    removed = client.delete(f"/api/chatbots-accounts/{account['id']}", headers=headers)
+    assert removed.status_code == 204
+    from eve.core.errors import NotFoundError
+
+    with pytest.raises(NotFoundError):
+        brain.secrets.get(f"chatbot.{account['id']}.token")
+
+
+def test_bot_api_and_try(brain: AppState, client: TestClient, owner_secret: str) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["Dạ shop mở cửa 8h ạ."]))
+    agent = make_agent(brain)
+    csrf = login(client, owner_secret)
+    headers = {"X-CSRF-Token": csrf}
+    created = client.post(
+        "/api/chatbots", json={"name": "Nhi", "agent_slug": agent}, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    bot = created.json()
+    assert bot["enabled"] is False
+    assert bot["folder"] == "chatbot/nhi"
+    raised = client.patch(f"/api/chatbots/{bot['id']}", json={"level": "full"}, headers=headers)
+    assert raised.status_code == 422
+    tried = client.post(
+        f"/api/chatbots/{bot['id']}/try", json={"text": "Mấy giờ mở cửa?"}, headers=headers
+    )
+    assert tried.status_code == 200, tried.text
+    assert tried.json()["parts"] == ["Dạ shop mở cửa 8h ạ."]
+    on = client.post(f"/api/chatbots/{bot['id']}/enabled", json={"on": True}, headers=headers)
+    assert on.json()["enabled"] is True
+    gone = client.delete(f"/api/chatbots/{bot['id']}", headers=headers)
+    assert gone.status_code == 204
+    assert client.get("/api/chatbots").json()["bots"] == []
+
+
+# -- Zalo -----------------------------------------------------------------------------------
+
+
+class FakeZalo:
+    available = True
+
+    def __init__(self, entries: list[dict[str, Any]]) -> None:
+        self.entries = entries
+        self.sent: list[str] = []
+
+    def on_feed(self, listener: Any) -> None:
+        self.listener = listener
+
+    async def account_messages(
+        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+    ) -> dict[str, Any]:
+        rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
+        return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}
+
+    async def account_labels(self, *_: Any) -> list[dict[str, Any]]:
+        return [{"name": "Gia đình", "threads": [{"thread_id": "fam", "type": "user"}]}]
+
+    async def account_send(self, account_id: str, thread_id: str, text: str, kind: str,
+                           **_: Any) -> str:  # fmt: skip
+        self.sent.append(text)
+        return f"z{len(self.sent)}"
+
+
+def _entry(seq: int, text: str, **kw: Any) -> dict[str, Any]:
+    base = {"seq": seq, "thread_id": "u1", "type": "user", "kind": "text", "msg_id": f"x{seq}",
+            "sender_id": "u1", "sender_name": "Khách", "text": text}  # fmt: skip
+    base.update(kw)
+    return base
+
+
+def test_zalo_bridge_filters(brain: AppState) -> None:
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create(
+        {"name": "Nhi", "agent_slug": agent, "account_ids": [account.id],
+         "skip_labels": ["Gia đình"]},
+        actor="t",
+    )  # fmt: skip
+    fake = FakeZalo([_entry(1, "tin cũ trước khi thêm")])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    bridge.owner_ref = lambda: "owner1"
+    handed: list[Incoming] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+    acc = store.account(account.id)
+    # A new account starts at the end: the old message is never answered.
+    assert asyncio.run(bridge.read_once(acc)) == 0
+    assert store.offsets(account.id)[1] == 1
+    fake.entries += [
+        _entry(2, "Cho hỏi giá"),
+        _entry(3, "cũ", replayed=True),
+        _entry(4, "mới khôi phục", replayed=True, recovered=True),
+        _entry(5, "", kind="sticker"),
+        _entry(6, "Anh đây", sender_id="owner1"),
+        _entry(7, "Dạ shop chào", from_self=True, sender_id="me1", msg_id="z9"),
+        _entry(8, "@Shop ơi", thread_id="g1", type="group", mentions=["me1"]),
+    ]
+    store.add_message(bot.id, account.id, "u1", "out", "Dạ shop chào", msg_id="z9")
+
+    async def run() -> int:
+        count = await bridge.read_once(store.account(account.id))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        return count
+
+    assert asyncio.run(run()) == 3
+    assert [i.text for i in handed] == ["Cho hỏi giá", "mới khôi phục", "@Shop ơi"]
+    assert handed[2].mentioned is True  # learned its own uid from the echo
+    assert store.account(account.id).external_uid == "me1"
+    # Typed on the nick by hand (not an echo): the owner; the bot yields there.
+    fake.entries.append(_entry(9, "Để chị gọi lại", from_self=True, sender_id="me1"))
+    asyncio.run(run())
+    chat = store.chat(bot.id, account.id, "u1")
+    assert chat is not None
+    assert chat.last_owner_at is not None
+
+
+def test_zalo_echo_by_text_before_the_send_returns(brain: AppState) -> None:
+    store = brain.chatbots.store
+    fake = FakeZalo([])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    account = AccountView("acc_z", "zalo_personal", "Z", "z1", "me1", "bot_x", "", None, utcnow())
+    asyncio.run(bridge.send(account, "u1", "private", "Xin chào"))
+    assert bridge._is_echo("z1", "u1", "Xin chào")
+    assert not bridge._is_echo("z1", "u1", "Xin chào")  # consumed once

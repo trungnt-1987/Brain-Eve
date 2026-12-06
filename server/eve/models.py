@@ -3,10 +3,19 @@
 """Import every ORM model so that ``metadata`` is complete for Alembic and tests."""
 
 from eve.agents.models import AgentLesson, AgentLessonEvent, PersonaState, WorkflowRun
+from eve.approvals.models import Approval
 from eve.auth.models import AuthSession, User
 from eve.brains.models import BrainRecord
 from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
+from eve.chatbots.models import (
+    Chatbot,
+    ChatbotAccount,
+    ChatbotChat,
+    ChatbotCustomer,
+    ChatbotEvent,
+    ChatbotMessage,
+)
 from eve.core.db import Base
 from eve.jobs.models import (
     CardLink,
@@ -52,12 +61,19 @@ __all__ = [
     "AgentLesson",
     "AgentLessonEvent",
     "AgentPulse",
+    "Approval",
     "AuditEvent",
     "AuthSession",
     "BrainRecord",
     "CardLink",
     "ChannelState",
     "ChatMessage",
+    "Chatbot",
+    "ChatbotAccount",
+    "ChatbotChat",
+    "ChatbotCustomer",
+    "ChatbotEvent",
+    "ChatbotMessage",
     "Conversation",
     "Evidence",
     "Goal",

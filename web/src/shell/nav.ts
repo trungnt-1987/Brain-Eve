@@ -21,6 +21,7 @@ import {
   BriefcaseBusiness,
   FolderOpen,
   FolderTree,
+  Headset,
   LayoutDashboard,
   type LucideIcon,
   MessageCircle,
@@ -28,6 +29,7 @@ import {
   Plug,
   Repeat,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquareKanban,
   Users,
@@ -44,6 +46,7 @@ export type ScreenId =
   | 'files'
   | 'learning'
   | 'partners'
+  | 'chatbots'
   | 'skills'
   | 'tasks'
   | 'teams'
@@ -52,7 +55,8 @@ export type ScreenId =
   | 'channels'
   | 'webhooks'
   | 'settings'
-  | 'notifications';
+  | 'notifications'
+  | 'approvals';
 
 export interface Screen {
   id: ScreenId;
@@ -71,12 +75,16 @@ export const SCREENS: readonly Screen[] = [
   { id: 'files', path: '/files', icon: FolderTree },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'partners', path: '/partners', icon: UsersRound },
+  // Chatbot (v0.0.3 Đợt 3, 3A; Q10): customer bots made from a Cộng sự.
+  { id: 'chatbots', path: '/chatbots', icon: Headset },
   { id: 'skills', path: '/skills', icon: Wand2 },
   { id: 'connections', path: '/connections', icon: Plug },
   { id: 'channels', path: '/channels', icon: MessagesSquare },
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },
+  // Behind the "Phê duyệt" button next to the bell (v0.0.3 Đợt 3, 3A), not in the sidebar.
+  { id: 'approvals', path: '/approvals', icon: ShieldCheck },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;
@@ -95,7 +103,7 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.teams, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.skills] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.teams, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.chatbots, BY_ID.skills] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

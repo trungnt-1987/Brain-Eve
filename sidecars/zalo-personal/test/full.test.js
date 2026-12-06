@@ -461,3 +461,19 @@ test('review 3D: lookup answers lists for Node 20+, refuses any private address;
   await res.text();
   server.close();
 });
+
+test('bridge: a chatbot only answers chats that wrote in 24 hours; Eve tools reach any chat (D2)', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  bridge.attach(api);
+  await bridge.onMessage(text('42', '2001', 'còn hàng không?'));
+  const sent = await bridge.sendTo('42', 'Dạ còn ạ', 'user', { purpose: 'bot' });
+  assert.equal(sent.status, 'sent');
+  await bridge.typing('42', 'user', 'bot');
+  await bridge.react('42', 'user', '2001', 'heart', null, 'bot');
+  // A friend who did not write is not a chat the bot may open; Eve's own tools may (D2).
+  bridge.friendList = async () => [{ id: '888' }];
+  await assert.rejects(bridge.sendTo('888', 'Chào', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+  await assert.rejects(bridge.typing('888', 'user', 'bot'), { code: 'not_allowed' });
+  assert.equal((await bridge.sendTo('888', 'Chào', 'user')).status, 'sent');
+});

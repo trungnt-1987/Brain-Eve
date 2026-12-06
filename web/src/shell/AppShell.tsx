@@ -15,6 +15,8 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
+import '../features/approvals/ApprovalsButton';
+import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
@@ -34,6 +36,7 @@ import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { PartnersPage } from '../features/partners/PartnersPage';
+import { ChatbotsPage } from '../features/chatbots/ChatbotsPage';
 import { TeamsPage } from '../features/teams/TeamsPage';
 import { FilesPage } from '../features/files/FilesPage';
 import { RecurringPage } from '../features/recurring/RecurringPage';
@@ -385,7 +388,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         <header className="topbar">
           <BrainPicker />
           <div className="topbar-actions">
-            {/* Empty until Đợt 3 adds "Phê duyệt" next to the bell (shared approval queue). */}
+            {/* "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A). */}
             <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
             <BellMenu
               unread={unread}
@@ -432,8 +435,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               element={<NotificationsPage liveVersion={liveVersion} stream={stream} onChanged={refresh} />}
             />
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
+            {/* "Phê duyệt" next to the bell (v0.0.3 Đợt 3, 3A): owner only. */}
+            <Route path="approvals" element={<ApprovalsPage liveVersion={liveVersion} />} />
             <Route path="learning" element={<LearningPage />} />
             <Route path="partners" element={<PartnersPage />} />
+            <Route path="chatbots" element={<ChatbotsPage />} />
             <Route path="teams" element={<TeamsPage />} />
             <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
             <Route path="recurring" element={<RecurringPage />} />

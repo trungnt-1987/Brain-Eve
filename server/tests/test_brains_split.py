@@ -161,6 +161,10 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "secrets.ciphertext": 1,
         "mcp_servers.config": 1,
         "tool_results.ciphertext": 1,
+        "approvals.arguments_enc": 0,
+        "chatbot_messages.text_enc": 0,
+        "chatbot_customers.profile_enc": 0,
+        "chatbot_events.text_enc": 0,
     }
     # The backup taken first is a verified format-1 archive.
     archives = list_backups(settings.resolved_backup_dir)
@@ -338,14 +342,16 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0023_teams"
+    assert migrate.current(paths.db_url) == "0025_chatbots"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
     migrate.upgrade(_url(settings.legacy_database_path))
     report = split(settings)
     assert not report.ok
-    assert report.errors == ["eve.db is at revision 0023_teams, expected one up to 0011_chat_list"]
+    assert report.errors == [
+        "eve.db is at revision 0025_chatbots, expected one up to 0011_chat_list"
+    ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
 
@@ -465,7 +471,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     assert cli.main(["serve"]) == 78
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
-    assert "the split of eve.db did not finish: eve.db is at revision 0023_teams" in captured.err
+    assert "the split of eve.db did not finish: eve.db is at revision 0025_chatbots" in captured.err
     assert env.legacy_database_path.exists()
     assert not (env.data_dir / "core.db").exists()
 
@@ -478,6 +484,12 @@ _KNOWN = {
     "eve/security/secrets.py": {"secrets.ciphertext"},
     "eve/mcp/external.py": {"mcp_servers.config"},
     "eve/mcp/results.py": {"tool_results.ciphertext"},
+    "eve/approvals/service.py": {"approvals.arguments_enc"},
+    "eve/chatbots/store.py": {
+        "chatbot_messages.text_enc",
+        "chatbot_customers.profile_enc",
+        "chatbot_events.text_enc",
+    },
 }
 
 

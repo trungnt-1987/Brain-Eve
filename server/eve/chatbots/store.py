@@ -1,0 +1,1152 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""The bots of one Brain, their channel accounts, chats, customers and log (v0.0.3 Đợt 3, 3A).
+
+Rules taken from ma_nguon-mau (``chatbot_store.py``), rewritten:
+
+* a new bot is OFF; switching it on is a separate click;
+* "Được ghi" and "Toàn quyền", and the audience "every chat", need the owner's tick on the
+  risks; the server refuses without it (not only the form);
+* a bad stored value reads as the NARROWEST choice (silence), never the widest;
+* an account serves one bot; a bot may serve several accounts;
+* the bot points to its Cộng sự; the Cộng sự cannot be deleted while a bot uses it.
+
+Eve's own additions (keep/remove table 3A): the folder ``chatbot/<slug>/`` made with the bot
+and added to the Cộng sự's documents (Q1), message text and customer data encrypted (Q5).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import re
+import secrets
+import unicodedata
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, func, select
+
+from eve.agents.store import AgentStore
+from eve.brain.store import BrainStore
+from eve.chatbots.models import (
+    Chatbot,
+    ChatbotAccount,
+    ChatbotChat,
+    ChatbotCustomer,
+    ChatbotEvent,
+    ChatbotMessage,
+)
+from eve.core.db import Database, utcnow
+from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.security.audit import AuditLog
+from eve.security.vault import Vault, VaultError
+
+_log = logging.getLogger(__name__)
+
+
+def _count(result: object) -> int:
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+LEVELS: tuple[str, ...] = ("suggest", "read_docs", "auto", "full")
+LEVEL_NAMES = {
+    "suggest": "Chỉ đọc",
+    "read_docs": "Đọc tài liệu",
+    "auto": "Được ghi",
+    "full": "Toàn quyền",
+}
+#: Levels the owner must confirm after reading the risks.
+RAISED_LEVELS = ("auto", "full")
+AUDIENCES: tuple[str, ...] = ("all", "nhom", "chon")
+AUDIENCE_DEFAULT = "nhom"
+REPLY_WHEN: tuple[str, ...] = ("mention", "always", "auto")
+CHANNELS: tuple[str, ...] = ("telegram", "zalo_personal")
+CHANNEL_NAMES = {"telegram": "Telegram", "zalo_personal": "Zalo cá nhân"}
+NAME_MAX = 60
+MAX_IDS = 500
+#: Accounts one bot may serve, per channel (ma_nguon-mau: 20 per channel).
+MAX_ACCOUNTS_PER_CHANNEL = 20
+#: Events kept per bot.
+KEEP_EVENTS = 2000
+#: Telegram group ids are negative numbers, users positive; Zalo ids are digits.
+_CHAT_ID = re.compile(r"^(-?\d{1,20}|[0-9a-fA-F]{8,40})$")
+_ICON = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+_AGENT_SLUG = re.compile(r"^[^/\\\x00-\x1f\x7f.][^/\\\x00-\x1f\x7f]{0,63}$")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+DOCS_ROOT = "chatbot"
+README = "README.md"
+README_BODY = (
+    "# Tài liệu của bot {name}\n\n"
+    "Bot chỉ đọc các tài liệu trong thư mục này và các tài liệu gắn ở mục Tài liệu của "
+    "Cộng sự {agent}. Mọi người nhắn cho bot đều có thể nhận được nội dung ở đây, nên chỉ "
+    "để những gì được phép nói ra ngoài.\n\n"
+    "Hồ sơ riêng của từng nhóm hoặc từng người đặt trong `rieng-theo-nhom/<id cuộc chat>/`.\n"
+)
+
+
+class InvalidChatbotError(EveError):
+    """A bot or account cannot be saved as given."""
+
+    code = "invalid_chatbot"
+    status_code = 422
+
+
+class RiskNotConfirmedError(EveError):
+    """A raised level or "every chat" without the owner's tick on the risks."""
+
+    code = "risk_not_confirmed"
+    status_code = 422
+
+
+def _json_list(text: str | None) -> list[str]:
+    try:
+        data = json.loads(text or "[]")
+    except ValueError:
+        return []
+    return [str(x) for x in data if isinstance(x, str | int)] if isinstance(data, list) else []
+
+
+def clean_ids(values: Iterable[Any]) -> list[str]:
+    """Chat ids as the channels write them; anything else is dropped."""
+    out: list[str] = []
+    for value in values or []:
+        text = str(value).strip()
+        if _CHAT_ID.fullmatch(text) and text not in out:
+            out.append(text)
+    if len(out) > MAX_IDS:
+        raise InvalidChatbotError("too many chats")
+    return out
+
+
+def clean_labels(values: Iterable[Any]) -> list[str]:
+    out: list[str] = []
+    for value in values or []:
+        text = re.sub(r"\s+", " ", str(value)).strip()[:40]
+        if text and text.casefold() not in {x.casefold() for x in out}:
+            out.append(text)
+    return out[:20]
+
+
+def parse_hours(value: Any) -> dict[str, Any]:
+    """Giờ trực: ``{}`` (all day) or ``{"from": "HH:MM", "to": "HH:MM", "days": [0..6]}``."""
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise InvalidChatbotError("invalid hours")
+    start, end = str(value.get("from", "")), str(value.get("to", ""))
+    if not (_HHMM.fullmatch(start) and _HHMM.fullmatch(end)) or start == end:
+        raise InvalidChatbotError("hours need from and to as HH:MM")
+    days = value.get("days")
+    clean_days = (
+        sorted({int(d) for d in days if isinstance(d, int) and 0 <= d <= 6})
+        if isinstance(days, list)
+        else []
+    )
+    return {"from": start, "to": end, "days": clean_days or list(range(7))}
+
+
+def in_hours(hours: dict[str, Any], now_local: datetime) -> bool:
+    """Whether ``now_local`` is inside the hours (an overnight range is allowed)."""
+    if not hours:
+        return True
+    try:
+        start = hours["from"]
+        end = hours["to"]
+        days = hours.get("days") or list(range(7))
+    except (KeyError, TypeError):
+        return True  # a broken value reads as all day, as in ma_nguon-mau
+    clock = now_local.strftime("%H:%M")
+    if start < end:
+        return now_local.weekday() in days and start <= clock < end
+    # Overnight (22:00-06:00): the part after midnight belongs to the day before.
+    if clock >= start:
+        return now_local.weekday() in days
+    return clock < end and (now_local.weekday() - 1) % 7 in days
+
+
+def slugify(name: str) -> str:
+    text = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    return (text or "bot")[:48]
+
+
+@dataclass(frozen=True)
+class AccountView:
+    id: str
+    channel: str
+    label: str
+    external_id: str
+    external_uid: str
+    bot_id: str | None
+    last_error: str
+    last_ok_at: datetime | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class BotView:
+    id: str
+    slug: str
+    name: str
+    icon: str
+    agent_slug: str
+    enabled: bool
+    audience: str
+    reply_when: str
+    level: str
+    groups: list[str]
+    people: list[str]
+    blocked: list[str]
+    skip_labels: list[str]
+    hours: dict[str, Any]
+    yield_minutes: int | None
+    quiet_wait_s: int
+    group_typing: bool
+    avatar_hint: bool
+    customer_profile: bool
+    accounts: list[AccountView] = field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    @property
+    def folder(self) -> str:
+        return f"{DOCS_ROOT}/{self.slug}"
+
+    @property
+    def channels(self) -> list[str]:
+        return sorted({a.channel for a in self.accounts})
+
+
+@dataclass(frozen=True)
+class ChatView:
+    id: int
+    bot_id: str
+    account_id: str
+    chat_id: str
+    chat_type: str
+    title: str
+    pending: bool
+    pending_count: int
+    ignored: bool
+    last_customer_at: datetime | None
+    last_bot_at: datetime | None
+    last_owner_at: datetime | None
+    taken_over: bool
+    profile_read_id: int = 0
+
+
+@dataclass(frozen=True)
+class MessageView:
+    id: int
+    direction: str
+    sender_id: str
+    sender_name: str
+    text: str
+    kind: str
+    msg_id: str
+    error: str
+    at: datetime
+
+
+@dataclass(frozen=True)
+class EventView:
+    id: int
+    bot_id: str
+    kind: str
+    account_id: str
+    chat_id: str
+    reason: str
+    text: str
+    resolved: bool
+    at: datetime
+
+
+def _account_view(row: ChatbotAccount) -> AccountView:
+    return AccountView(
+        id=row.id,
+        channel=row.channel,
+        label=row.label,
+        external_id=row.external_id,
+        external_uid=row.external_uid,
+        bot_id=row.bot_id,
+        last_error=row.last_error,
+        last_ok_at=row.last_ok_at,
+        created_at=row.created_at,
+    )
+
+
+def _chat_view(row: ChatbotChat) -> ChatView:
+    return ChatView(
+        id=row.id,
+        bot_id=row.bot_id,
+        account_id=row.account_id,
+        chat_id=row.chat_id,
+        chat_type=row.chat_type,
+        title=row.title,
+        pending=row.pending,
+        pending_count=row.pending_count,
+        ignored=row.ignored,
+        last_customer_at=row.last_customer_at,
+        last_bot_at=row.last_bot_at,
+        last_owner_at=row.last_owner_at,
+        taken_over=row.taken_over,
+        profile_read_id=row.profile_read_id,
+    )
+
+
+class ChatbotStore:
+    """Bots, accounts, chats, messages, customers and log of one Brain."""
+
+    def __init__(
+        self,
+        db: Database,
+        vault: Vault,
+        audit: AuditLog,
+        brain: BrainStore,
+        agents: AgentStore,
+    ) -> None:
+        self._db = db
+        self._vault = vault
+        self._audit = audit
+        self.brain = brain
+        self.agents = agents
+        #: Called with a bot id after a change (the runtime restarts pollers).
+        self.changed: list[Callable[[str], None]] = []
+        agents.blockers.append(self.bots_using_agent)
+
+    # ------------------------------------------------------------------ crypto
+    def _enc(self, text: str) -> str:
+        return self._vault.encrypt(text) if text else ""
+
+    def _dec(self, token: str) -> str:
+        if not token:
+            return ""
+        try:
+            return self._vault.decrypt(token)
+        except VaultError:
+            return ""
+
+    def _notify(self, bot_id: str) -> None:
+        for listener in list(self.changed):
+            try:
+                listener(bot_id)
+            except Exception:  # a listener must never fail a save
+                _log.debug("chatbot change listener failed", exc_info=True)
+
+    # ------------------------------------------------------------------ views
+    def _bot_view(self, row: Chatbot, accounts: list[AccountView]) -> BotView:
+        try:
+            hours = json.loads(row.hours or "{}")
+        except ValueError:
+            hours = {}
+        return BotView(
+            id=row.id,
+            slug=row.slug,
+            name=row.name,
+            icon=row.icon,
+            agent_slug=row.agent_slug,
+            enabled=row.enabled,
+            # A broken value reads as the narrowest choice (ma_nguon-mau).
+            audience=row.audience if row.audience in AUDIENCES else "chon",
+            reply_when=row.reply_when if row.reply_when in REPLY_WHEN else "mention",
+            level=row.level if row.level in LEVELS else "suggest",
+            groups=_json_list(row.groups),
+            people=_json_list(row.people),
+            blocked=_json_list(row.blocked),
+            skip_labels=_json_list(row.skip_labels),
+            hours=hours if isinstance(hours, dict) else {},
+            yield_minutes=row.yield_minutes,
+            quiet_wait_s=max(0, min(row.quiet_wait_s, 60)),
+            group_typing=row.group_typing,
+            avatar_hint=row.avatar_hint,
+            customer_profile=row.customer_profile,
+            accounts=accounts,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+
+    def bots(self) -> list[BotView]:
+        with self._db.session() as session:
+            rows = session.scalars(select(Chatbot).order_by(Chatbot.created_at)).all()
+            accounts = session.scalars(select(ChatbotAccount)).all()
+            by_bot: dict[str, list[AccountView]] = {}
+            for acc in accounts:
+                if acc.bot_id:
+                    by_bot.setdefault(acc.bot_id, []).append(_account_view(acc))
+            return [self._bot_view(r, by_bot.get(r.id, [])) for r in rows]
+
+    def bot(self, bot_id: str) -> BotView:
+        with self._db.session() as session:
+            row = session.get(Chatbot, bot_id)
+            if row is None:
+                raise NotFoundError("chatbot not found")
+            accounts = session.scalars(
+                select(ChatbotAccount).where(ChatbotAccount.bot_id == bot_id)
+            ).all()
+            return self._bot_view(row, [_account_view(a) for a in accounts])
+
+    def bots_using_agent(self, slug: str) -> list[str]:
+        with self._db.session() as session:
+            return list(
+                session.scalars(select(Chatbot.name).where(Chatbot.agent_slug == slug)).all()
+            )
+
+    # ------------------------------------------------------------------ saving bots
+    def _check(self, data: dict[str, Any], current: BotView | None) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        name = re.sub(r"\s+", " ", str(data.get("name", current.name if current else ""))).strip()
+        if not name or len(name) > NAME_MAX:
+            raise InvalidChatbotError("the bot needs a name of at most 60 characters")
+        out["name"] = name
+        agent = str(data.get("agent_slug", current.agent_slug if current else "")).strip()
+        if not _AGENT_SLUG.fullmatch(agent) or ".." in agent:
+            raise InvalidChatbotError("choose a Cộng sự")
+        if not self.agents.exists(agent):
+            raise InvalidChatbotError("the Cộng sự does not exist", agent=agent)
+        out["agent_slug"] = agent
+        icon = str(data.get("icon") or (current.icon if current else "headset"))
+        out["icon"] = icon if _ICON.fullmatch(icon) else "headset"
+        level = str(data.get("level", current.level if current else "suggest"))
+        if level not in LEVELS:
+            raise InvalidChatbotError("unknown level")
+        audience = str(data.get("audience", current.audience if current else AUDIENCE_DEFAULT))
+        if audience not in AUDIENCES:
+            raise InvalidChatbotError("unknown audience")
+        reply_when = str(data.get("reply_when", current.reply_when if current else "mention"))
+        if reply_when not in REPLY_WHEN:
+            raise InvalidChatbotError("unknown reply_when")
+        # A raised level or "every chat" needs the tick each time it is newly chosen.
+        newly_raised = level in RAISED_LEVELS and (current is None or current.level != level)
+        newly_all = audience == "all" and (current is None or current.audience != "all")
+        if (newly_raised or newly_all) and data.get("risk_ack") is not True:
+            raise RiskNotConfirmedError("confirm the risks first", level=level, audience=audience)
+        if newly_raised or newly_all:
+            out["risk_ack_at"] = utcnow()
+        out.update(level=level, audience=audience, reply_when=reply_when)
+        for key in ("groups", "people", "blocked"):
+            if key in data or current is None:
+                out[key] = json.dumps(clean_ids(data.get(key) or []))
+        if "skip_labels" in data or current is None:
+            out["skip_labels"] = json.dumps(clean_labels(data.get("skip_labels") or []))
+        if "hours" in data or current is None:
+            out["hours"] = json.dumps(parse_hours(data.get("hours")))
+        if "yield_minutes" in data:
+            value = data.get("yield_minutes")
+            if value is not None and (not isinstance(value, int) or not 0 <= value <= 240):
+                raise InvalidChatbotError("yield minutes must be 0 to 240")
+            out["yield_minutes"] = value
+        if "quiet_wait_s" in data:
+            value = data.get("quiet_wait_s")
+            if not isinstance(value, int) or not 0 <= value <= 60:
+                raise InvalidChatbotError("quiet wait must be 0 to 60 seconds")
+            out["quiet_wait_s"] = value
+        for key in ("group_typing", "avatar_hint", "customer_profile"):
+            if key in data:
+                out[key] = bool(data[key])
+        return out
+
+    def _bind_accounts(self, session: Any, bot_id: str, ids: list[str]) -> None:
+        wanted = list(dict.fromkeys(ids))
+        rows = session.scalars(select(ChatbotAccount).where(ChatbotAccount.id.in_(wanted))).all()
+        if len(rows) != len(wanted):
+            raise InvalidChatbotError("unknown channel account")
+        per_channel: dict[str, int] = {}
+        for row in rows:
+            if row.bot_id and row.bot_id != bot_id:
+                other = session.get(Chatbot, row.bot_id)
+                raise ConflictError(
+                    "this account already serves another bot",
+                    account=row.id,
+                    bot=other.name if other else row.bot_id,
+                )
+            per_channel[row.channel] = per_channel.get(row.channel, 0) + 1
+        if any(n > MAX_ACCOUNTS_PER_CHANNEL for n in per_channel.values()):
+            raise InvalidChatbotError("one bot serves at most 20 accounts per channel")
+        for row in session.scalars(
+            select(ChatbotAccount).where(ChatbotAccount.bot_id == bot_id)
+        ).all():
+            if row.id not in wanted:
+                row.bot_id = None
+        for row in rows:
+            row.bot_id = bot_id
+
+    def create(self, data: dict[str, Any], *, actor: str) -> BotView:
+        """A new bot, OFF, with its folder ``chatbot/<slug>/`` added to the Cộng sự (Q1)."""
+        values = self._check(data, None)
+        with self._db.session() as session:
+            taken = set(session.scalars(select(Chatbot.slug)).all())
+        base = slugify(values["name"])
+        slug, n = base, 2
+        while slug in taken or self.brain.exists(f"{DOCS_ROOT}/{slug}/{README}"):
+            slug, n = f"{base}-{n}", n + 1
+        bot_id = "bot_" + secrets.token_hex(6)
+        readme = f"{DOCS_ROOT}/{slug}/{README}"
+        self.brain.write(
+            readme,
+            README_BODY.format(name=values["name"], agent=values["agent_slug"]),
+            {"title": f"Tài liệu của bot {values['name']}"},
+            actor=actor,
+            message=f"eve: chatbot folder {DOCS_ROOT}/{slug} ({actor})",
+        )
+        # The bot still reads its folder if this fails; the Cộng sự page shows what it holds.
+        with contextlib.suppress(EveError):
+            self.agents.add_file(values["agent_slug"], readme, actor=actor, name=values["name"])
+        with self._db.session() as session:
+            row = Chatbot(id=bot_id, slug=slug, enabled=False, **values)
+            session.add(row)
+            session.flush()
+            self._bind_accounts(session, bot_id, list(data.get("account_ids") or []))
+        self._audit.record(
+            "chatbot.create",
+            "success",
+            actor=actor,
+            target=bot_id,
+            details={"level": values["level"], "audience": values["audience"]},
+        )
+        self._notify(bot_id)
+        return self.bot(bot_id)
+
+    def update(self, bot_id: str, data: dict[str, Any], *, actor: str) -> BotView:
+        current = self.bot(bot_id)
+        values = self._check(data, current)
+        with self._db.session() as session:
+            row = session.get(Chatbot, bot_id)
+            if row is None:
+                raise NotFoundError("chatbot not found")
+            for key, value in values.items():
+                setattr(row, key, value)
+            if "account_ids" in data:
+                self._bind_accounts(session, bot_id, list(data.get("account_ids") or []))
+        changes = {
+            "level": [current.level, values["level"]],
+            "audience": [current.audience, values["audience"]],
+        }
+        self._audit.record("chatbot.update", "success", actor=actor, target=bot_id, details=changes)
+        self._notify(bot_id)
+        return self.bot(bot_id)
+
+    def set_enabled(self, bot_id: str, on: bool, *, actor: str) -> BotView:
+        with self._db.session() as session:
+            row = session.get(Chatbot, bot_id)
+            if row is None:
+                raise NotFoundError("chatbot not found")
+            row.enabled = on
+        self._audit.record(
+            "chatbot.on" if on else "chatbot.off", "success", actor=actor, target=bot_id
+        )
+        self._notify(bot_id)
+        return self.bot(bot_id)
+
+    def delete(self, bot_id: str, *, actor: str) -> None:
+        """Delete the bot and everything it kept about people; its folder of documents stays
+        in the Brain (the owner's notes)."""
+        self.bot(bot_id)
+        with self._db.session() as session:
+            for model in (ChatbotChat, ChatbotMessage, ChatbotCustomer, ChatbotEvent):
+                session.execute(delete(model).where(model.bot_id == bot_id))
+            for acc in session.scalars(
+                select(ChatbotAccount).where(ChatbotAccount.bot_id == bot_id)
+            ).all():
+                acc.bot_id = None
+            row = session.get(Chatbot, bot_id)
+            if row is not None:
+                session.delete(row)
+        self._audit.record("chatbot.delete", "success", actor=actor, target=bot_id)
+        self._notify(bot_id)
+
+    # ------------------------------------------------------------------ allow lists
+    def allow(self, bot_id: str, chat_ids: list[str], on: bool, *, actor: str) -> BotView:
+        """ "Cho phép" (on) or "Tắt ở cuộc chat này" (off) for chats the bot has seen."""
+        ids = clean_ids(chat_ids)
+        bot = self.bot(bot_id)
+        with self._db.session() as session:
+            chats = {
+                c.chat_id: c
+                for c in session.scalars(
+                    select(ChatbotChat).where(
+                        ChatbotChat.bot_id == bot_id, ChatbotChat.chat_id.in_(ids)
+                    )
+                ).all()
+            }
+            groups, people, blocked = list(bot.groups), list(bot.people), list(bot.blocked)
+            for cid in ids:
+                chat = chats.get(cid)
+                is_group = (chat.chat_type == "group") if chat else cid.startswith("-")
+                target = groups if is_group else people
+                if on:
+                    if cid in blocked:
+                        blocked.remove(cid)
+                    if cid not in target:
+                        target.append(cid)
+                    if chat is not None:
+                        chat.pending = False
+                        chat.ignored = False
+                else:
+                    if cid in target:
+                        target.remove(cid)
+                    if cid not in blocked:
+                        blocked.append(cid)
+            row = session.get(Chatbot, bot_id)
+            if row is None:
+                raise NotFoundError("chatbot not found")
+            row.groups = json.dumps(clean_ids(groups))
+            row.people = json.dumps(clean_ids(people))
+            row.blocked = json.dumps(clean_ids(blocked))
+        self._audit.record(
+            "chatbot.allow" if on else "chatbot.block",
+            "success",
+            actor=actor,
+            target=bot_id,
+            details={"chats": len(ids)},
+        )
+        return self.bot(bot_id)
+
+    def ignore(self, bot_id: str, chat_ids: list[str], *, actor: str) -> int:
+        """ "Bỏ qua": off the waiting list until someone calls the bot there again."""
+        ids = clean_ids(chat_ids)
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id, ChatbotChat.chat_id.in_(ids)
+                )
+            ).all()
+            for row in rows:
+                row.pending = False
+                row.ignored = True
+        return len(rows)
+
+    # ------------------------------------------------------------------ accounts
+    def accounts(self) -> list[AccountView]:
+        with self._db.session() as session:
+            rows = session.scalars(select(ChatbotAccount).order_by(ChatbotAccount.created_at)).all()
+            return [_account_view(r) for r in rows]
+
+    def account(self, account_id: str) -> AccountView:
+        with self._db.session() as session:
+            row = session.get(ChatbotAccount, account_id)
+            if row is None:
+                raise NotFoundError("channel account not found")
+            return _account_view(row)
+
+    def find_account(self, channel: str, external_id: str) -> AccountView | None:
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotAccount).where(
+                    ChatbotAccount.channel == channel, ChatbotAccount.external_id == external_id
+                )
+            ).first()
+            return _account_view(row) if row else None
+
+    def add_account(
+        self,
+        channel: str,
+        label: str,
+        *,
+        external_id: str,
+        external_uid: str = "",
+        actor: str,
+    ) -> AccountView:
+        if channel not in CHANNELS:
+            raise InvalidChatbotError("unknown channel")
+        label = re.sub(r"\s+", " ", label).strip()[:NAME_MAX] or CHANNEL_NAMES[channel]
+        if self.find_account(channel, external_id) is not None:
+            raise ConflictError("this account is already added", external_id=external_id)
+        account_id = "acc_" + secrets.token_hex(6)
+        with self._db.session() as session:
+            session.add(
+                ChatbotAccount(
+                    id=account_id,
+                    channel=channel,
+                    label=label,
+                    external_id=external_id[:128],
+                    external_uid=external_uid[:64],
+                )
+            )
+        self._audit.record(
+            "chatbot.account.add", "success", actor=actor, target=account_id,
+            details={"channel": channel},
+        )  # fmt: skip
+        return self.account(account_id)
+
+    def rename_account(self, account_id: str, label: str, *, actor: str) -> AccountView:
+        label = re.sub(r"\s+", " ", label).strip()[:NAME_MAX]
+        if not label:
+            raise InvalidChatbotError("the account needs a name")
+        with self._db.session() as session:
+            row = session.get(ChatbotAccount, account_id)
+            if row is None:
+                raise NotFoundError("channel account not found")
+            row.label = label
+        return self.account(account_id)
+
+    def remove_account(self, account_id: str, *, actor: str) -> AccountView:
+        with self._db.session() as session:
+            row = session.get(ChatbotAccount, account_id)
+            if row is None:
+                raise NotFoundError("channel account not found")
+            view = _account_view(row)
+            session.delete(row)
+        self._audit.record("chatbot.account.remove", "success", actor=actor, target=account_id)
+        if view.bot_id:
+            self._notify(view.bot_id)
+        return view
+
+    def account_state(
+        self,
+        account_id: str,
+        *,
+        offset: int | None = None,
+        cursor: int | None = None,
+        error: str | None = None,
+        external_uid: str | None = None,
+    ) -> None:
+        with self._db.session() as session:
+            row = session.get(ChatbotAccount, account_id)
+            if row is None:
+                return
+            if offset is not None:
+                row.poll_offset = offset
+            if cursor is not None:
+                row.cursor = cursor
+            if external_uid is not None:
+                row.external_uid = external_uid[:64]
+            if error is not None:
+                row.last_error = error[:300]
+                if not error:
+                    row.last_ok_at = utcnow()
+
+    def offsets(self, account_id: str) -> tuple[int, int]:
+        """``(telegram offset, zalo cursor)`` of an account."""
+        with self._db.session() as session:
+            row = session.get(ChatbotAccount, account_id)
+            return (row.poll_offset, row.cursor) if row else (0, 0)
+
+    # ------------------------------------------------------------------ chats
+    def seen(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        chat_type: str,
+        title: str = "",
+        *,
+        customer: bool = True,
+    ) -> ChatView:
+        """Record that the bot saw this chat now."""
+        now = utcnow()
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id,
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_id == chat_id,
+                )
+            ).first()
+            if row is None:
+                row = ChatbotChat(
+                    bot_id=bot_id,
+                    account_id=account_id,
+                    chat_id=chat_id[:128],
+                    chat_type="group" if chat_type == "group" else "private",
+                )
+                session.add(row)
+            if title:
+                row.title = title[:200]
+            if customer:
+                row.last_customer_at = now
+            session.flush()
+            return _chat_view(row)
+
+    def chat(self, bot_id: str, account_id: str, chat_id: str) -> ChatView | None:
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id,
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_id == chat_id,
+                )
+            ).first()
+            return _chat_view(row) if row else None
+
+    def mark_chat(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        *,
+        pending: bool | None = None,
+        bot_spoke: bool = False,
+        owner_spoke: bool = False,
+        taken_over: bool | None = None,
+    ) -> None:
+        now = utcnow()
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id,
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_id == chat_id,
+                )
+            ).first()
+            if row is None:
+                return
+            if pending is True:
+                # "Bỏ qua" lasts until someone calls the bot there again (ma_nguon-mau).
+                row.pending_count += 1
+                row.pending = True
+                row.ignored = False
+            elif pending is False:
+                row.pending = False
+            if bot_spoke:
+                row.last_bot_at = now
+            if owner_spoke:
+                row.last_owner_at = now
+            if taken_over is not None:
+                row.taken_over = taken_over
+
+    def chats(self, bot_id: str, *, pending_only: bool = False, limit: int = 500) -> list[ChatView]:
+        with self._db.session() as session:
+            query = select(ChatbotChat).where(ChatbotChat.bot_id == bot_id)
+            if pending_only:
+                query = query.where(ChatbotChat.pending.is_(True))
+            rows = session.scalars(
+                query.order_by(ChatbotChat.last_customer_at.desc()).limit(limit)
+            ).all()
+            return [_chat_view(r) for r in rows]
+
+    # ------------------------------------------------------------------ messages
+    def add_message(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        direction: str,
+        text: str,
+        *,
+        sender_id: str = "",
+        sender_name: str = "",
+        kind: str = "text",
+        msg_id: str = "",
+        error: str = "",
+    ) -> int:
+        with self._db.session() as session:
+            row = ChatbotMessage(
+                bot_id=bot_id,
+                account_id=account_id,
+                chat_id=chat_id[:128],
+                direction=direction,
+                sender_id=sender_id[:128],
+                sender_name=sender_name[:100],
+                text_enc=self._enc(text[:20_000]),
+                kind=kind[:16],
+                msg_id=msg_id[:128],
+                error=error[:300],
+            )
+            session.add(row)
+            session.flush()
+            return row.id
+
+    def history(
+        self, bot_id: str, account_id: str, chat_id: str, *, limit: int = 30
+    ) -> list[MessageView]:
+        """The newest ``limit`` messages of one chat, oldest first."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ChatbotMessage)
+                .where(
+                    ChatbotMessage.bot_id == bot_id,
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.chat_id == chat_id,
+                )
+                .order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc())
+                .limit(limit)
+            ).all()
+            return [
+                MessageView(
+                    id=r.id,
+                    direction=r.direction,
+                    sender_id=r.sender_id,
+                    sender_name=r.sender_name,
+                    text=self._dec(r.text_enc),
+                    kind=r.kind,
+                    msg_id=r.msg_id,
+                    error=r.error,
+                    at=r.at,
+                )
+                for r in reversed(rows)
+            ]
+
+    def set_profile_read(self, chat_row_id: int, message_id: int) -> None:
+        """The customer-profile writer has read the chat up to ``message_id``."""
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is not None:
+                row.profile_read_id = max(row.profile_read_id, message_id)
+
+    def sent_by_bot(self, account_id: str, msg_id: str) -> bool:
+        """Whether a message id is one the bot itself sent (an echo, not the owner typing)."""
+        if not msg_id:
+            return False
+        with self._db.session() as session:
+            return (
+                session.scalars(
+                    select(ChatbotMessage.id).where(
+                        ChatbotMessage.account_id == account_id,
+                        ChatbotMessage.msg_id == msg_id,
+                        ChatbotMessage.direction == "out",
+                    )
+                ).first()
+                is not None
+            )
+
+    # ------------------------------------------------------------------ customers
+    def profile(self, account_id: str, sender_id: str) -> dict[str, Any]:
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotCustomer).where(
+                    ChatbotCustomer.account_id == account_id,
+                    ChatbotCustomer.sender_id == sender_id,
+                )
+            ).first()
+            if row is None:
+                return {}
+            try:
+                data = json.loads(self._dec(row.profile_enc) or "{}")
+            except ValueError:
+                data = {}
+            data = data if isinstance(data, dict) else {}
+            data["_avatar_checked"] = row.avatar_checked
+            return data
+
+    def save_profile(
+        self,
+        bot_id: str,
+        account_id: str,
+        sender_id: str,
+        changes: dict[str, Any],
+        *,
+        avatar_checked: bool | None = None,
+    ) -> dict[str, Any]:
+        """Merge ``changes`` into a customer's profile (values cut to sane sizes)."""
+        current = self.profile(account_id, sender_id)
+        current.pop("_avatar_checked", None)
+        for key, value in changes.items():
+            if key in ("name", "xung_ho", "xung_ho_from", "notes", "gioi_tinh", "do_tuoi"):
+                text = re.sub(r"\s+", " ", str(value or "")).strip()
+                limit = 1000 if key == "notes" else 60
+                if text:
+                    current[key] = text[:limit]
+                else:
+                    current.pop(key, None)
+        blob = self._enc(json.dumps(current, ensure_ascii=False))
+        with self._db.session() as session:
+            row = session.scalars(
+                select(ChatbotCustomer).where(
+                    ChatbotCustomer.account_id == account_id,
+                    ChatbotCustomer.sender_id == sender_id,
+                )
+            ).first()
+            if row is None:
+                row = ChatbotCustomer(bot_id=bot_id, account_id=account_id, sender_id=sender_id)
+                session.add(row)
+            row.bot_id = bot_id
+            row.profile_enc = blob
+            if avatar_checked is not None:
+                row.avatar_checked = avatar_checked
+        return current
+
+    def customers(self, bot_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ChatbotCustomer)
+                .where(ChatbotCustomer.bot_id == bot_id)
+                .order_by(ChatbotCustomer.updated_at.desc())
+                .limit(limit)
+            ).all()
+            out = []
+            for r in rows:
+                try:
+                    data = json.loads(self._dec(r.profile_enc) or "{}")
+                except ValueError:
+                    data = {}
+                out.append(
+                    {
+                        "account_id": r.account_id,
+                        "sender_id": r.sender_id,
+                        "profile": data if isinstance(data, dict) else {},
+                        "updated_at": r.updated_at,
+                    }
+                )
+            return out
+
+    def export_customer(self, bot_id: str, account_id: str, sender_id: str) -> dict[str, Any]:
+        """Everything kept about one person (Q5: export per customer)."""
+        profile = self.profile(account_id, sender_id)
+        profile.pop("_avatar_checked", None)
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(ChatbotMessage)
+                .where(
+                    ChatbotMessage.bot_id == bot_id,
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.chat_id == sender_id,
+                )
+                .order_by(ChatbotMessage.at)
+            ).all()
+            said = session.scalars(
+                select(ChatbotMessage)
+                .where(
+                    ChatbotMessage.bot_id == bot_id,
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.sender_id == sender_id,
+                    ChatbotMessage.chat_id != sender_id,
+                )
+                .order_by(ChatbotMessage.at)
+            ).all()
+            messages = [
+                {
+                    "at": r.at.isoformat(),
+                    "chat_id": r.chat_id,
+                    "direction": r.direction,
+                    "text": self._dec(r.text_enc),
+                }
+                for r in [*rows, *said]
+            ]
+        self._audit.record(
+            "chatbot.customer.export", "success", actor="owner", target=bot_id,
+            details={"account": account_id},
+        )  # fmt: skip
+        return {
+            "account_id": account_id,
+            "sender_id": sender_id,
+            "profile": profile,
+            "messages": messages,
+        }
+
+    def erase_customer(
+        self, bot_id: str, account_id: str, sender_id: str, *, actor: str
+    ) -> dict[str, int]:
+        """Delete one person's profile, private chat and messages in groups (Q5)."""
+        with self._db.session() as session:
+            counts = {
+                "profile": _count(
+                    session.execute(
+                        delete(ChatbotCustomer).where(
+                            ChatbotCustomer.account_id == account_id,
+                            ChatbotCustomer.sender_id == sender_id,
+                        )
+                    )
+                ),
+                "messages": _count(
+                    session.execute(
+                        delete(ChatbotMessage).where(
+                            ChatbotMessage.bot_id == bot_id,
+                            ChatbotMessage.account_id == account_id,
+                            (ChatbotMessage.chat_id == sender_id)
+                            | (ChatbotMessage.sender_id == sender_id),
+                        )
+                    )
+                ),
+                "events": _count(
+                    session.execute(
+                        delete(ChatbotEvent).where(
+                            ChatbotEvent.bot_id == bot_id,
+                            ChatbotEvent.account_id == account_id,
+                            ChatbotEvent.chat_id == sender_id,
+                        )
+                    )
+                ),
+            }
+            session.execute(
+                delete(ChatbotChat).where(
+                    ChatbotChat.bot_id == bot_id,
+                    ChatbotChat.account_id == account_id,
+                    ChatbotChat.chat_id == sender_id,
+                )
+            )
+        self._audit.record(
+            "chatbot.customer.erase", "success", actor=actor, target=bot_id, details=counts
+        )
+        return counts
+
+    # ------------------------------------------------------------------ log
+    def log(
+        self,
+        bot_id: str,
+        kind: str,
+        reason: str = "",
+        *,
+        account_id: str = "",
+        chat_id: str = "",
+        text: str = "",
+    ) -> None:
+        with self._db.session() as session:
+            session.add(
+                ChatbotEvent(
+                    bot_id=bot_id,
+                    kind=kind[:12],
+                    account_id=account_id[:16],
+                    chat_id=chat_id[:128],
+                    reason=reason[:200],
+                    text_enc=self._enc(text[:1000]),
+                )
+            )
+            session.flush()
+            total = session.scalar(
+                select(func.count()).select_from(ChatbotEvent).where(ChatbotEvent.bot_id == bot_id)
+            )
+            if total and total > KEEP_EVENTS:
+                old = session.scalars(
+                    select(ChatbotEvent.id)
+                    .where(ChatbotEvent.bot_id == bot_id)
+                    .order_by(ChatbotEvent.id)
+                    .limit(total - KEEP_EVENTS)
+                ).all()
+                session.execute(delete(ChatbotEvent).where(ChatbotEvent.id.in_(old)))
+
+    def events(
+        self, bot_id: str, *, kinds: tuple[str, ...] = (), limit: int = 100, open_only: bool = False
+    ) -> list[EventView]:
+        with self._db.session() as session:
+            query = select(ChatbotEvent).where(ChatbotEvent.bot_id == bot_id)
+            if kinds:
+                query = query.where(ChatbotEvent.kind.in_(kinds))
+            if open_only:
+                query = query.where(ChatbotEvent.resolved.is_(False))
+            rows = session.scalars(query.order_by(ChatbotEvent.id.desc()).limit(limit)).all()
+            return [
+                EventView(
+                    id=r.id,
+                    bot_id=r.bot_id,
+                    kind=r.kind,
+                    account_id=r.account_id,
+                    chat_id=r.chat_id,
+                    reason=r.reason,
+                    text=self._dec(r.text_enc),
+                    resolved=r.resolved,
+                    at=r.at,
+                )
+                for r in rows
+            ]
+
+    def resolve_event(self, bot_id: str, event_id: int) -> None:
+        with self._db.session() as session:
+            row = session.get(ChatbotEvent, event_id)
+            if row is None or row.bot_id != bot_id:
+                raise NotFoundError("event not found")
+            row.resolved = True
+
+    def stats(self, bot_id: str, *, days: int = 7) -> dict[str, int]:
+        since = utcnow() - timedelta(days=days)
+        with self._db.session() as session:
+            rows = session.execute(
+                select(ChatbotEvent.kind, func.count())
+                .where(ChatbotEvent.bot_id == bot_id, ChatbotEvent.at >= since)
+                .group_by(ChatbotEvent.kind)
+            ).all()
+            return {str(kind): int(count) for kind, count in rows}

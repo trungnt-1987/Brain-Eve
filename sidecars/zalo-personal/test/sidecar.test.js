@@ -98,6 +98,11 @@ test('limiter paces and caps', async () => {
   await limiter.schedule(async () => 'b');
   assert.deepEqual(waits, [3000]);
   await assert.rejects(limiter.schedule(async () => 'c'), { code: 'hourly_limit' });
+  // A chatbot's reply is paced like the rest but neither capped nor counted.
+  waits.length = 0;
+  assert.equal(await limiter.schedule(async () => 'bot', { capped: false }), 'bot');
+  assert.ok(waits.length === 0 || waits[0] <= 3000);
+  assert.equal(limiter.sent.length, 2);
   clock += 3_600_001;
   assert.equal(await limiter.schedule(async () => 'd'), 'd');
 });

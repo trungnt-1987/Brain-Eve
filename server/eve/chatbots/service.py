@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""The Chatbot page of one Brain (v0.0.3 Đợt 3, 3A): store, documents, runtime and channels.
+
+Adding a channel account is the only place a token enters: it is checked with Telegram first,
+refused when it is the owner's own Eve bot (Settings > Kênh), and stored in the secret store.
+Removing an account deletes its token. Deleting a bot cancels what it still waits on in the
+"Phê duyệt" queue.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+from eve.approvals.service import ApprovalService
+from eve.channels.service import ChannelService
+from eve.chatbots.docs import BotDocs
+from eve.chatbots.runtime import ChatbotRuntime
+from eve.chatbots.store import AccountView, ChatbotStore, InvalidChatbotError
+from eve.chatbots.telegram import TelegramApi, TelegramChatbots, token_secret
+from eve.chatbots.zalo import ZaloChatbots
+from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.security.secrets import SecretStore
+
+logger = logging.getLogger("eve.chatbots")
+
+OWNER_TELEGRAM_TOKEN = "channel.telegram.bot_token"  # noqa: S105  # nosec B105 - a secret name
+
+
+@dataclass
+class Chatbots:
+    """Everything the Chatbot page and its background work need inside one Brain."""
+
+    store: ChatbotStore
+    docs: BotDocs
+    runtime: ChatbotRuntime
+    telegram: TelegramChatbots
+    zalo: ZaloChatbots | None
+    secrets: SecretStore
+    approvals: ApprovalService
+    channels: ChannelService
+    _tasks: list[asyncio.Task[Any]] = field(default_factory=list, repr=False)
+
+    # -- accounts ------------------------------------------------------------------------------
+    async def add_telegram(self, token: str, label: str, *, actor: str) -> AccountView:
+        token = token.strip()
+        if not token or len(token) > 200 or any(c.isspace() for c in token):
+            raise InvalidChatbotError("paste the bot token from @BotFather")
+        try:
+            owner = await asyncio.to_thread(self.secrets.get, OWNER_TELEGRAM_TOKEN)
+        except NotFoundError:
+            owner = ""
+        if owner and owner.split(":", 1)[0] == token.split(":", 1)[0]:
+            raise ConflictError(
+                "this is the owner's Eve bot (Settings > Kênh): create another bot for customers"
+            )
+        me = await TelegramApi(token, self.telegram.transport).me()
+        if not me["username"]:
+            raise InvalidChatbotError("Telegram gave no username for this bot")
+        account = await asyncio.to_thread(
+            self.store.add_account,
+            "telegram",
+            label or me["name"] or "@" + me["username"],
+            external_id=me["username"],
+            external_uid=me["uid"],
+            actor=actor,
+        )
+        try:
+            await asyncio.to_thread(self.secrets.set, token_secret(account.id), token, actor=actor)
+        except EveError:
+            await asyncio.to_thread(self.store.remove_account, account.id, actor=actor)
+            raise
+        return account
+
+    async def add_zalo(self, zalo_account: str, label: str, *, actor: str) -> AccountView:
+        if self.zalo is None or not self.zalo.adapter.available:
+            raise InvalidChatbotError("Zalo cá nhân is off on this server")
+        known = {a["id"]: a for a in await self.zalo.adapter.accounts()}
+        found = known.get(zalo_account)
+        if found is None:
+            raise InvalidChatbotError("this Zalo account is not signed in on this server")
+        return await asyncio.to_thread(
+            self.store.add_account,
+            "zalo_personal",
+            label or found.get("nickname") or found.get("zalo_name") or "Zalo",
+            external_id=zalo_account,
+            actor=actor,
+        )
+
+    async def zalo_accounts(self) -> list[dict[str, Any]]:
+        """Zalo accounts signed in on the sidecar, for the "Thêm kênh" dialog."""
+        if self.zalo is None or not self.zalo.adapter.available:
+            return []
+        try:
+            accounts = await self.zalo.adapter.accounts()
+        except EveError as exc:
+            logger.info("zalo accounts not read: %s", exc.message)
+            return []
+        return [
+            {
+                "id": a["id"],
+                "name": a.get("nickname") or a.get("zalo_name") or a["id"],
+                "state": a.get("state", "unknown"),
+                "owner_chat": a.get("chat") is True,
+            }
+            for a in accounts
+        ]
+
+    async def check_account(self, account_id: str) -> AccountView:
+        account = await asyncio.to_thread(self.store.account, account_id)
+        error = ""
+        try:
+            if account.channel == "telegram":
+                me = await self.telegram.api(account).me()
+                await asyncio.to_thread(
+                    self.store.account_state, account_id, external_uid=me["uid"]
+                )
+            elif self.zalo is not None:
+                states = {a["id"]: a for a in await self.zalo.adapter.accounts()}
+                found = states.get(account.external_id)
+                if found is None:
+                    error = "Tài khoản Zalo này không còn đăng nhập trên máy chủ"
+                elif found.get("state") != "connected":
+                    error = f"Zalo: {found.get('state')}"
+        except EveError as exc:
+            error = exc.message
+        await asyncio.to_thread(self.store.account_state, account_id, error=error)
+        return await asyncio.to_thread(self.store.account, account_id)
+
+    async def remove_account(self, account_id: str, *, actor: str) -> None:
+        view = await asyncio.to_thread(self.store.remove_account, account_id, actor=actor)
+        if view.channel == "telegram":
+            with contextlib.suppress(EveError):
+                await asyncio.to_thread(self.secrets.delete, token_secret(account_id), actor=actor)
+
+    def delete_bot(self, bot_id: str, *, actor: str) -> None:
+        """The bot and everything it kept about people go, its held calls too."""
+        self.store.delete(bot_id, actor=actor)
+        self.approvals.forget("chatbot", bot_id)
+
+    def erase_customer(
+        self, bot_id: str, account_id: str, sender_id: str, *, actor: str
+    ) -> dict[str, int]:
+        """One person's data (Q5), including what waits in Phê duyệt with their message."""
+        counts = self.store.erase_customer(bot_id, account_id, sender_id, actor=actor)
+        counts["approvals"] = self.approvals.forget_where(
+            "chatbot", bot_id, {"account_id": account_id, "sender_id": sender_id}
+        ) + self.approvals.forget_where(
+            "chatbot", bot_id, {"account_id": account_id, "chat_id": sender_id}
+        )
+        return counts
+
+    def on_zalo_account_removed(self, sidecar_id: str) -> None:
+        """A Zalo account was removed from the sidecar: its chatbot account goes too."""
+        found = self.store.find_account("zalo_personal", sidecar_id)
+        if found is not None:
+            self.store.remove_account(found.id, actor="zalo")
+
+    # -- background ----------------------------------------------------------------------------
+    def start(self, name: str) -> list[asyncio.Task[Any]]:
+        if self._tasks:
+            return []
+        self._tasks = [
+            asyncio.create_task(self.telegram.supervise(), name=f"eve-chatbot-tg-{name}"),
+            asyncio.create_task(self.runtime.profile_loop(), name=f"eve-chatbot-profile-{name}"),
+        ]
+        if self.zalo is not None:
+            self._tasks.append(
+                asyncio.create_task(self.zalo.supervise(), name=f"eve-chatbot-zalo-{name}")
+            )
+        return list(self._tasks)
+
+    def stop(self) -> None:
+        self._tasks = []
+        self.runtime.stop()

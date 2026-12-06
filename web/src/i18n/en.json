@@ -526,6 +526,7 @@
     "tasks": "Tasks",
     "learning": "Self-learning",
     "partners": "Cộng sự",
+    "chatbots": "Chatbot",
     "skills": "Skills",
     "settings": "Settings",
     "notifications": "Notifications",
@@ -544,6 +545,7 @@
     },
     "recurring": "Recurring work",
     "files": "Files",
+    "approvals": "Approvals",
     "teams": "Teams"
   },
   "shell": {
@@ -786,6 +788,7 @@
     "brain": "The brain's knowledge graph and notes",
     "learning": "Self-learning proposals: memory, skills (safe, undoable)",
     "partners": "Your own assistants and workflows, coordinated by Eve Core",
+    "chatbots": "Bots that answer customers on Telegram and Zalo as one assistant",
     "skills": "Things Eve knows how to do your way; Eve loads them when needed",
     "tasks": "Your tasks, reminders and the work Eve does",
     "connections": "MCP servers give Eve more tools and data sources",
@@ -795,6 +798,7 @@
     "notifications": "Updates and messages from Eve",
     "recurring": "Loops that run on a rhythm, incidents of background work and the log",
     "files": "Every file in the brain: view, edit, upload, download",
+    "approvals": "What chatbots and Team steps wait for you to decide",
     "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {

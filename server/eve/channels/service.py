@@ -564,6 +564,13 @@ class ChannelService:
         await self.zalo().account_remove(account_id)
         await self._zalo_audit("remove", account_id, actor)
 
+    def owner_ref(self, channel_id: str) -> str | None:
+        """The paired owner's sender id on a channel (None: not paired or channel off). Chatbots
+        on the same Zalo nick leave this person to the owner channel (v0.0.3 Đợt 3 Q7)."""
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            return row.owner_ref if row is not None else None
+
     async def notify_owner(self, text: str) -> int:
         """Send a notice to the owner on every channel that is on and paired (M9 PR6 C5; every
         category the owner routes to channels since PR8, round 11 T4). Like "Gửi test", only

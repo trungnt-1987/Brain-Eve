@@ -526,6 +526,7 @@
     "tasks": "Nhiệm vụ",
     "learning": "Tự học",
     "partners": "Cộng sự",
+    "chatbots": "Chatbot",
     "skills": "Kỹ năng",
     "settings": "Cài đặt",
     "notifications": "Thông báo",
@@ -544,6 +545,7 @@
     },
     "recurring": "Việc định kỳ",
     "files": "Tệp tin",
+    "approvals": "Phê duyệt",
     "teams": "Team"
   },
   "shell": {
@@ -786,6 +788,7 @@
     "brain": "Đồ thị tri thức và ghi chú của bộ não",
     "learning": "Đề xuất tự học: trí nhớ, kỹ năng (an toàn, hoàn tác được)",
     "partners": "Trợ lý và quy trình làm việc riêng, Eve Core điều phối",
+    "chatbots": "Bot trả lời khách trên Telegram và Zalo bằng giọng một Cộng sự",
     "skills": "Việc Eve biết làm theo cách của bạn; Eve tự nạp khi cần",
     "tasks": "Việc của tôi, lời nhắc và việc Eve làm",
     "connections": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu",
@@ -795,6 +798,7 @@
     "notifications": "Cập nhật và tin từ Eve",
     "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
     "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về",
+    "approvals": "Việc chatbot và Team chờ bạn quyết",
     "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"
   },
   "account": {

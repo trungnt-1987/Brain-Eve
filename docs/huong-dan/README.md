@@ -21,6 +21,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | 13 | Sao lưu, khôi phục, đồng bộ GitHub | Cài đặt hệ thống > **Sao lưu** | [13-sao-luu.md](13-sao-luu.md) |
 | 14 | Kiểm tra bảo mật mã nguồn, hộp cát | **Kỹ năng** > Kiểm tra bảo mật mã nguồn | [14-kiem-tra-bao-mat.md](14-kiem-tra-bao-mat.md) |
 | 15 | Team (nhóm trợ lý, việc, duyệt, Cài đặt Team) | Thanh bên > Công việc & học tập > **Team** | [15-team.md](15-team.md) |
+| 16 | Chatbot (bot trả lời khách), Phê duyệt | Thanh bên > Công việc & học tập > **Chatbot**; nút **Phê duyệt** cạnh chuông | [16-chatbot.md](16-chatbot.md) |
 
 ## Quy ước chung trên mọi màn hình
 

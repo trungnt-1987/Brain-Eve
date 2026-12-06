@@ -1,0 +1,466 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""What a bot may read, found before each turn (v0.0.3 Đợt 3, 3A; ma_nguon-mau
+``chatbot_grounding.py`` and ``chatbot_doc_tools.py``, rewritten).
+
+A bot reads ONLY (Q1 of the Đợt 3 questions):
+
+* the files listed under "Tài liệu" of its Cộng sự, and
+* the files in its own folder ``chatbot/<slug>/``,
+
+never the rest of the Brain (private notes, memory, other assistants). Inside the folder,
+``rieng-theo-nhom/<chat id>/`` holds documents of ONE chat (a customer's contract): they reach
+only turns of that chat. A file anywhere in the bot's set may also say ``chat_scope: <id>`` (or a
+list) in its frontmatter; such a file is private to those chats, and an empty ``chat_scope``
+hides it from everyone. The chat of a turn comes from the channel, never from the model or the
+customer, so "show me the other group's file" cannot change it.
+
+Documents are found by keyword with IDF weights (no vectors): explainable, local, enough for a
+few hundred files. The bot gets the best passages in its prompt; at "Đọc tài liệu" and above it
+may also search, list and open documents itself (three read-only tools, limited to the same set).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import threading
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from eve.brain.store import BrainStore, InvalidPathError, normalize_path
+from eve.providers.base import ToolSpec
+
+TEXT_EXT = {"md", "markdown", "txt", "csv"}
+EXTRACT_EXT = {"pdf", "docx", "xlsx"}
+SCOPED_DIR = "rieng-theo-nhom"
+#: What a bot at "Được ghi" writes (orders, requests): for the owner to read, never a document
+#: the bot answers from (a customer could otherwise plant text for every later customer).
+NOTES_DIR = "ghi-chep"
+MAX_FILES = 400
+MAX_SCOPED_FILES = 5000
+MAX_FILE_CHARS = 120_000
+CHUNK_CHARS = 1400
+#: Most document text put in one prompt.
+BUDGET = 5000
+#: Most characters one "open" returns.
+OPEN_MAX = 20_000
+MIN_SCORE = 0.8
+#: A question with three or more meaningful words needs this many of them to match.
+MIN_MATCH = 2
+#: Weight of a word that only matches once accents are dropped.
+WEAK = 0.3
+STOP = frozenset(
+    [
+        "và",
+        "là",
+        "của",
+        "có",
+        "cho",
+        "với",
+        "các",
+        "những",
+        "được",
+        "không",
+        "này",
+        "đó",
+        "thì",
+        "mà",
+        "một",
+        "như",
+        "khi",
+        "để",
+        "từ",
+        "tôi",
+        "bạn",
+        "em",
+        "anh",
+        "chị",
+        "ạ",
+        "à",
+        "ơi",
+        "nhé",
+        "nha",
+        "vậy",
+        "thế",
+        "gì",
+        "ai",
+        "đâu",
+        "nào",
+        "bao",
+        "nhiêu",
+        "sao",
+        "hả",
+        "hở",
+        "the",
+        "a",
+        "an",
+        "of",
+        "to",
+        "in",
+        "is",
+        "are",
+        "and",
+        "or",
+    ]
+)
+_WORD = re.compile(r"[\w]+", re.UNICODE)
+_HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.M)
+
+
+def strip_accents(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def words(text: str) -> list[str]:
+    return [w for w in _WORD.findall(text.lower()) if len(w) > 1 and w not in STOP]
+
+
+@dataclass(frozen=True)
+class Chunk:
+    path: str
+    title: str
+    text: str
+    terms: frozenset[str]
+    plain: frozenset[str]
+
+
+@dataclass(frozen=True)
+class DocFile:
+    path: str
+    title: str
+    #: None: shared with every chat of the bot; else the chats it belongs to.
+    scope: frozenset[str] | None
+
+
+def _frontmatter_scope(text: str) -> tuple[bool, frozenset[str]]:
+    """``(has chat_scope, ids)`` from a file's head."""
+    if not text.startswith("---"):
+        return False, frozenset()
+    end = text.find("\n---", 3)
+    if end < 0:
+        return False, frozenset()
+    try:
+        data = yaml.load(text[3:end], Loader=yaml.BaseLoader)  # noqa: S506  # nosec B506 - BaseLoader: strings only
+    except yaml.YAMLError:
+        return False, frozenset()
+    if not isinstance(data, dict) or "chat_scope" not in data:
+        return False, frozenset()
+    raw = data.get("chat_scope")
+    items = raw if isinstance(raw, list) else [raw]
+    return True, frozenset(str(x).strip() for x in items if str(x or "").strip())
+
+
+class BotDocs:
+    """The documents of one bot, read from the Brain on demand (cached by file stamps)."""
+
+    def __init__(self, brain: BrainStore) -> None:
+        self.brain = brain
+        self._lock = threading.Lock()
+        self._cache: dict[str, tuple[tuple[Any, ...], list[Chunk], list[DocFile]]] = {}
+
+    # ------------------------------------------------------------------ the set
+    def _root(self) -> Path:
+        return self.brain.root
+
+    def _listed(self, agent_files: list[str], folder: str) -> list[str]:
+        """Every file of the bot's set, shared and scoped (vault-relative)."""
+        root = self._root()
+        found: list[str] = []
+        for rel in agent_files:
+            try:
+                clean = normalize_path(rel, notes_only=False)
+            except InvalidPathError:
+                continue
+            if clean not in found:
+                found.append(clean)
+        base = root / folder
+        if base.is_dir() and not base.is_symlink():
+            for path in sorted(base.rglob("*")):
+                if len(found) >= MAX_FILES + MAX_SCOPED_FILES:
+                    break
+                if path.is_symlink() or not path.is_file():
+                    continue
+                rel = path.relative_to(root).as_posix()
+                if any(part.startswith(".") for part in Path(rel).parts):
+                    continue
+                if rel.startswith(f"{folder}/{NOTES_DIR}/"):
+                    continue
+                if rel not in found:
+                    found.append(rel)
+        return found
+
+    def _ext(self, rel: str) -> str:
+        return rel.rsplit(".", 1)[-1].lower() if "." in rel else ""
+
+    def _read(self, rel: str) -> str | None:
+        root = self._root()
+        full = (root / rel).resolve()
+        if not full.is_relative_to(root.resolve()) or not full.is_file():
+            return None
+        ext = self._ext(rel)
+        if ext in TEXT_EXT:
+            try:
+                return full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
+            except OSError:
+                return None
+        if ext in EXTRACT_EXT:
+            from eve.projects.extract import ExtractError, run_extraction
+
+            try:
+                return run_extraction(full, ext, MAX_FILE_CHARS).text
+            except ExtractError:
+                return None
+        return None
+
+    def _scope_of(self, rel: str, folder: str, text: str) -> frozenset[str] | None:
+        has, ids = _frontmatter_scope(text)
+        if has:
+            return ids  # the line decides, also an empty one (nobody)
+        parts = Path(rel).parts
+        base = Path(folder).parts
+        if len(parts) > len(base) and parts[: len(base)] == base and parts[len(base)] == SCOPED_DIR:
+            if len(parts) >= len(base) + 3:
+                return frozenset({parts[len(base) + 1]})
+            return frozenset()  # straight in rieng-theo-nhom/ without a chat: nobody
+        if SCOPED_DIR in parts[:-1]:
+            # A chat folder anywhere else (another bot's) is hidden from everyone, never shared.
+            return frozenset()
+        return None
+
+    def _index(self, agent_files: list[str], folder: str) -> tuple[list[Chunk], list[DocFile]]:
+        root = self._root()
+        listed = self._listed(agent_files, folder)
+        stamps: list[Any] = []
+        for rel in listed:
+            try:
+                st = (root / rel).stat()
+                stamps.append((rel, st.st_mtime_ns, st.st_size))
+            except OSError:
+                stamps.append((rel, 0, 0))
+        key = f"{folder}|{'|'.join(agent_files)}"
+        signature = tuple(stamps)
+        with self._lock:
+            hit = self._cache.get(key)
+            if hit is not None and hit[0] == signature:
+                return hit[1], hit[2]
+        chunks: list[Chunk] = []
+        files: list[DocFile] = []
+        for rel in listed:
+            text = self._read(rel)
+            if text is None:
+                continue
+            scope = self._scope_of(rel, folder, text)
+            title = Path(rel).stem
+            heading = _HEADING.search(text)
+            if heading:
+                title = heading.group(1).strip()[:120]
+            files.append(DocFile(rel, title, scope))
+            for piece in self._split(text):
+                terms = frozenset(words(piece))
+                chunks.append(
+                    Chunk(rel, title, piece, terms, frozenset(strip_accents(t) for t in terms))
+                )
+        with self._lock:
+            if len(self._cache) > 64:
+                self._cache.clear()
+            self._cache[key] = (signature, chunks, files)
+        return chunks, files
+
+    @staticmethod
+    def _split(text: str) -> list[str]:
+        if text.startswith("---"):
+            end = text.find("\n---", 3)
+            if end > 0:
+                text = text[end + 4 :]
+        pieces: list[str] = []
+        current = ""
+        for block in re.split(r"\n\s*\n", text):
+            block = block.strip()
+            if not block:
+                continue
+            if current and len(current) + len(block) + 2 > CHUNK_CHARS:
+                pieces.append(current)
+                current = ""
+            while len(block) > CHUNK_CHARS:
+                pieces.append(block[:CHUNK_CHARS])
+                block = block[CHUNK_CHARS:]
+            current = f"{current}\n\n{block}" if current else block
+        if current:
+            pieces.append(current)
+        return pieces
+
+    # ------------------------------------------------------------------ visibility
+    @staticmethod
+    def _visible(scope: frozenset[str] | None, chat_id: str | None) -> bool:
+        if scope is None:
+            return True
+        return bool(chat_id) and chat_id in scope
+
+    def files(self, agent_files: list[str], folder: str, chat_id: str | None) -> list[DocFile]:
+        _, files = self._index(agent_files, folder)
+        return [f for f in files if self._visible(f.scope, chat_id)]
+
+    # ------------------------------------------------------------------ search
+    def search(
+        self,
+        agent_files: list[str],
+        folder: str,
+        question: str,
+        chat_id: str | None,
+        *,
+        k: int = 4,
+        budget: int = BUDGET,
+    ) -> list[Chunk]:
+        """The best passages for ``question`` that this chat may see."""
+        chunks, files = self._index(agent_files, folder)
+        scopes = {f.path: f.scope for f in files}
+        shown = [c for c in chunks if self._visible(scopes.get(c.path), chat_id)]
+        asked = list(dict.fromkeys(words(question)))
+        if not asked or not shown:
+            return []
+        n = len(shown)
+        df: Counter[str] = Counter()
+        df_plain: Counter[str] = Counter()
+        for c in shown:
+            df.update(c.terms)
+            df_plain.update(c.plain)
+        scored: list[tuple[float, int, Chunk]] = []
+        for c in shown:
+            score, matched = 0.0, 0
+            for word in asked:
+                if word in c.terms:
+                    score += math.log(1 + n / (1 + df[word]))
+                    matched += 1
+                else:
+                    plain = strip_accents(word)
+                    if plain in c.plain:
+                        score += WEAK * math.log(1 + n / (1 + df_plain[plain]))
+                        matched += 1
+            need = MIN_MATCH if len(asked) >= 3 else 1
+            if matched >= need and score >= MIN_SCORE:
+                scored.append((score, matched, c))
+        scored.sort(key=lambda x: (-x[0], -x[1]))
+        out: list[Chunk] = []
+        used = 0
+        for _, _, chunk in scored[: k * 3]:
+            if len(out) >= k or used + len(chunk.text) > budget:
+                continue
+            out.append(chunk)
+            used += len(chunk.text)
+        return out
+
+    def open(
+        self, agent_files: list[str], folder: str, path: str, chat_id: str | None
+    ) -> str | None:
+        """One whole document of the set (``None`` when it is not in it or not for this chat)."""
+        files = self.files(agent_files, folder, chat_id)
+        wanted = path.strip().lstrip("/")
+        for f in files:
+            if f.path == wanted:
+                text = self._read(f.path) or ""
+                return text[:OPEN_MAX] + ("\n[...cắt bớt]" if len(text) > OPEN_MAX else "")
+        return None
+
+
+def passages_block(chunks: list[Chunk]) -> str:
+    """The passages as a block of DATA for the prompt."""
+    parts = [f"[{c.title} · {c.path}]\n{c.text}" for c in chunks]
+    return "\n\n---\n\n".join(parts)
+
+
+# -- the three read-only tools of "Đọc tài liệu" --------------------------------------------------
+
+DOC_TOOLS: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        "tai_lieu_tim",
+        "Tìm trong tài liệu của bot theo từ khoá. Thử lại bằng từ khác nếu lần đầu không ra.",
+        {
+            "type": "object",
+            "properties": {"query": {"type": "string", "maxLength": 300}},
+            "required": ["query"],
+        },
+    ),
+    ToolSpec(
+        "tai_lieu_danh_sach",
+        "Liệt kê tài liệu của bot (đường dẫn và tiêu đề) để chọn tài liệu đúng chủ đề.",
+        {"type": "object", "properties": {}},
+    ),
+    ToolSpec(
+        "tai_lieu_doc",
+        "Mở đọc trọn một tài liệu của bot theo đường dẫn lấy từ danh sách.",
+        {
+            "type": "object",
+            "properties": {"path": {"type": "string", "maxLength": 300}},
+            "required": ["path"],
+        },
+    ),
+)
+DOC_TOOL_NAMES = frozenset(t.name for t in DOC_TOOLS)
+#: "Được ghi": the one write a bot makes by itself, into ``<folder>/ghi-chep/`` only.
+NOTE_TOOL = ToolSpec(
+    "ghi_chep_luu",
+    "Lưu một ghi chép cho chủ (đơn hàng, yêu cầu, thông tin khách để lại) vào thư mục ghi chép "
+    "của bot. Không dùng để sửa tài liệu.",
+    {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "maxLength": 120},
+            "body": {"type": "string", "maxLength": 4000},
+        },
+        "required": ["title", "body"],
+    },
+)
+
+
+def write_note(
+    brain: BrainStore, folder: str, chat_id: str, arguments: dict[str, Any], *, actor: str
+) -> str:
+    """Write a bot's note under ``<folder>/ghi-chep/``; the path is Eve's, never the model's."""
+    from eve.chatbots.store import slugify
+    from eve.core.db import utcnow
+
+    title = re.sub(r"\s+", " ", str(arguments.get("title", ""))).strip()[:120]
+    body = str(arguments.get("body", "")).strip()[:4000]
+    if not title or not body:
+        return "Cần tiêu đề và nội dung."
+    stamp = utcnow().strftime("%Y-%m-%d-%H%M%S")
+    path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}.md"
+    brain.write(
+        path,
+        body + "\n",
+        {"title": title, "chat": chat_id[:128], "untrusted": True, "created_by": actor},
+        actor=actor,
+        message=f"eve: {actor} note",
+    )
+    return f"Đã lưu ghi chép: {path}"
+
+
+def run_doc_tool(
+    docs: BotDocs,
+    agent_files: list[str],
+    folder: str,
+    chat_id: str | None,
+    name: str,
+    arguments: dict[str, Any],
+) -> str:
+    """Run one of the three tools on this bot's set and this chat only."""
+    if name == "tai_lieu_tim":
+        query = str(arguments.get("query", ""))[:300]
+        found = docs.search(agent_files, folder, query, chat_id, k=5, budget=8000)
+        return passages_block(found) if found else "Không tìm thấy đoạn nào khớp."
+    if name == "tai_lieu_danh_sach":
+        files = docs.files(agent_files, folder, chat_id)
+        if not files:
+            return "Bot chưa có tài liệu nào."
+        return "\n".join(f"- {f.path}: {f.title}" for f in files[:300])
+    if name == "tai_lieu_doc":
+        text = docs.open(agent_files, folder, str(arguments.get("path", ""))[:300], chat_id)
+        return text if text is not None else "Không có tài liệu này."
+    return "Không có công cụ này."

@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
+
+- **Nút Phê duyệt** cạnh chuông (câu Q3 ngày 05/12): hàng chờ dùng chung cho Chatbot (và các bước Team của Đợt 4). Mỗi mục hiện đúng thao tác và đối số sẽ chạy; **Duyệt** chạy đúng một lần, **Yêu cầu sửa** (cần ghi chú), **Từ chối** (lý do tuỳ chọn), **Thu hồi**; hết hạn sau 72 giờ; mục mới vào chuông nhóm "Câu hỏi". API `GET /api/approvals`, `GET /api/approvals/count`, `POST /api/approvals/{id}/decide`.
+- **Trang Chatbot** (thanh bên > Công việc & học tập > **Chatbot**, câu Q10): thẻ **Bot** và **Kênh** (Hội thoại, Thống kê ở 3B). Bot nói bằng giọng một Cộng sự, chỉ đọc tài liệu của Cộng sự đó và thư mục `chatbot/<tên-bot>/` (Eve tạo sẵn và thêm vào Tài liệu của Cộng sự, câu Q1); tài liệu trong `rieng-theo-nhom/<mã chat>/` chỉ cho đúng chat đó. Bốn mức quyền Chỉ đọc, Đọc tài liệu, Được ghi (lưu ghi chép cho chủ vào `ghi-chep/` của bot), Toàn quyền (mọi công cụ khác, kể cả tạo việc và lời nhắc, vào Phê duyệt; tối đa 20 việc chờ mỗi bot). Phạm vi trả lời, khi nào nói trong nhóm (gọi tên/tag/trả lời tin, mọi tin, tự đánh giá), giờ trực, nhường khi chủ tự nhắn tay, chờ khách gõ xong, nhãn Zalo bỏ qua, **Chờ cho phép**, **Bot bí**, **Thử**. Bot mới luôn tắt; nâng mức hoặc "mọi cuộc chat" cần xác nhận rủi ro.
+- **Hồ sơ khách** (câu Q6): tên, **Xưng hô**, ghi chú ngắn; Model nền viết lại khi khách im 15 phút; xưng hô chủ đặt không bị ghi đè. Tin nhắn, hồ sơ, câu Bot bí mã hoá; xuất và xoá theo từng khách (câu Q5). API `/api/chatbots`, `/api/chatbots-accounts`.
+- **Telegram cho Chatbot**: mỗi bot một luồng hỏi tin (long polling), `/id` trả mã nhóm, nhận biết tag, trả lời tin của bot, lệnh `/lệnh@tên_bot`; từ chối token trùng bot kênh của chủ.
+- **Zalo cá nhân cho Chatbot**: chạy theo tín hiệu tin mới của 3D; bỏ tin cũ phát lại, sticker, cảm xúc, thu hồi; người đã ghép đôi với Eve vẫn nói chuyện với Eve (câu Q7); tin chính tài khoản tự gõ thì bot nhường; tài khoản mới chỉ trả lời tin từ lúc thêm. Sidecar: tin, "đang soạn", cảm xúc của bot không tính vào giới hạn gửi theo giờ (câu Q4), vẫn giãn cách, chỉ tới chat đã nhắn trong 24 giờ (bảng 3A A3).
+- ISMS: tài sản TS69, TS70; rủi ro R125-R129.
+- Hướng dẫn: `docs/huong-dan/16-chatbot.md`.
+
 ### v0.0.3 Đợt 4, phần 4A: Team (06/12)
 
 - **Team** (thanh bên > Công việc & học tập > **Team**, ngay sau Nhiệm vụ; bảng Đợt 4 U1): nhóm chat giữa người dùng (**Trưởng nhóm**) và các trợ lý của Cộng sự, một trợ lý làm **Điều phối** (R1). Không gọi `@` thì Điều phối trả lời; `@Tên` gọi đúng người, `@all` gọi cả team, tối đa 3 người mỗi tin; lượt trò chuyện chỉ chữ; tin trùng (bấm hai lần) chỉ lưu một lần; **Dừng trả lời**.
