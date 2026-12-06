@@ -19,6 +19,7 @@ from eve import __version__
 
 if TYPE_CHECKING:
     from eve.auth.service import OwnerEnrollment
+    from eve.backup.rclone import PushResult
     from eve.backup.service import BackupService
     from eve.core.config import Settings
     from eve.state import AppState, CoreState
@@ -434,13 +435,41 @@ def cmd_backup(args: argparse.Namespace) -> int:
 
 
 def _print_push(service: BackupService) -> int:
-    results = service.push()
+    """Push to the remotes set in ``.env`` and to the clouds connected on the Backup screen
+    (v0.0.3 A5), so ``eve-backup.timer`` keeps working for both."""
+    from eve.core.errors import ConfigurationError
+
+    results = service.push() if service.settings.backup_targets else []
+    clouds = _cloud_push(service)
+    if not results and clouds is None:
+        raise ConfigurationError(
+            "no backup remote configured: set EVE_BACKUP_PRIMARY_REMOTE"
+            " (and optionally EVE_BACKUP_STANDBY_REMOTE), or connect a cloud on the Backup screen"
+        )
+    results += clouds or []
     for result in results:
         role = f" ({result.role})" if result.role else ""
         print(f"{'OK' if result.ok else 'FAILED'} {result.remote}{role}: {result.message}")
         for detail in result.details:
             print(f"  {detail.strip()}")
     return 0 if all(r.ok for r in results) else 2
+
+
+def _cloud_push(service: BackupService) -> list[PushResult] | None:
+    """Results of the clouds connected on the Backup screen, ``None`` when there are none."""
+    settings = service.settings
+    if settings.legacy_database_path.exists():
+        return None
+    core = _core()
+    try:
+        if not core.cloud.connected():
+            return None
+        return core.cloud.push(
+            service.backup_dir, keep_days=settings.backup_remote_keep_days, actor="cli"
+        )
+    finally:
+        core.brains.close()
+        core.db.dispose()
 
 
 def cmd_learn(args: argparse.Namespace) -> int:
