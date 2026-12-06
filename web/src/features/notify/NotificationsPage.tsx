@@ -28,6 +28,7 @@ import {
   VIEWS,
 } from './api';
 import './i18n';
+import { FeedbackButtons } from './filter';
 import { CategoryIcon, categoryLabel, type DayGroup, dayGroup } from './kinds';
 import './notify.css';
 
@@ -313,6 +314,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                     </div>
                     <p className="nt-meta">
                       <span>{categoryLabel(item.category, t)}</span>
+                      {item.filtered && <span className="nt-why">{t(`notify.filter.why.${item.filtered}`)}</span>}
                       <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
                         {group === 'earlier' ? formatDateTime(item.created_at) : formatTime(item.created_at)}
                       </time>
@@ -324,6 +326,7 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                         {isOpen ? t('notify.page.less') : t('notify.page.more')}
                       </button>
                     )}
+                    <FeedbackButtons item={item} />
                   </div>
                   <div className="nt-actions">
                     <button

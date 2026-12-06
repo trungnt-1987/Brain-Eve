@@ -11,6 +11,8 @@ export type Category = (typeof CATEGORIES)[number];
 
 /** The three ways a notice can reach the owner: the bell, the phone, the messaging channels. */
 export const WAYS = ['bell', 'push', 'channel'] as const;
+/** The switches Settings › Thông báo shows: whether the bell rings is the filter's job (2E). */
+export const SHOWN_WAYS = ['push', 'channel'] as const;
 export type Way = (typeof WAYS)[number];
 export type Route = Record<Way, boolean>;
 
@@ -20,12 +22,18 @@ export interface NotifyPrefs {
   /** Read items are removed after this many days; 0 keeps them (T8). */
   read_days: number;
   archived_days: number;
+  /** Pushes a day before the rest wait for the digest; 0 = no limit (2E, N12). */
+  push_daily: number;
+  /** A push at 11:30 and 17:30 counting the notices that did not buzz. */
+  digest: boolean;
 }
 
 export interface NotifyChange {
   routes?: Partial<Record<Category, Route>>;
   read_days?: number;
   archived_days?: number;
+  push_daily?: number;
+  digest?: boolean;
 }
 
 export const getNotify = () => request<NotifyPrefs>('GET', '/api/auth/notify');
@@ -33,8 +41,8 @@ export const changeNotify = (change: NotifyChange) => request<NotifyPrefs>('PATC
 
 // -- the Thông báo page -------------------------------------------------------------------------
 
-/** Chưa đọc · Tất cả · Đã lưu trữ (T3). */
-export const VIEWS = ['unread', 'all', 'archived'] as const;
+/** Chưa đọc · Tất cả · Đã lưu trữ (T3) · Đã lọc (2E). */
+export const VIEWS = ['unread', 'all', 'archived', 'filtered'] as const;
 export type View = (typeof VIEWS)[number];
 
 export interface InboxCounts {
@@ -120,3 +128,91 @@ export function pagePath(url: string, origin: string, brainId: string): { brain:
   if (/^\/[/\\]/.test(rest)) return null;
   return { brain, path: `${rest}${target.search}` };
 }
+
+// -- the bell's filter (v0.0.3 Đợt 2, 2E) -------------------------------------------------------
+
+export const GROUPS = [
+  'reminder',
+  'question',
+  'job',
+  'agent',
+  'suggest',
+  'team',
+  'incident',
+  'connection',
+  'chatbot',
+  'cost',
+  'update',
+  'answer',
+  'other',
+] as const;
+export type NoticeGroup = (typeof GROUPS)[number];
+export const MODES = ['all', 'important', 'urgent', 'off'] as const;
+export type NoticeMode = (typeof MODES)[number];
+
+export interface PolicyGroup {
+  group: NoticeGroup;
+  mode: NoticeMode;
+  /** owner, eve (moved by feedback) or default. */
+  set_by: string;
+  default: NoticeMode;
+  /** Notices dropped while the group was off. */
+  dropped: number;
+}
+
+export interface PolicyRule {
+  group: NoticeGroup;
+  sig: string;
+  rule: 'mute' | 'always';
+  set_by: string;
+  label: string;
+}
+
+export interface PolicyChange {
+  id: string;
+  at: number;
+  kind: 'group' | 'rule';
+  target: string;
+  from: string | null;
+  to: string | null;
+  set_by: string;
+  reason: string;
+  label: string;
+  undone: boolean;
+  /** One sentence about it, written by the server. */
+  text?: string;
+}
+
+export interface PolicyDay {
+  day: string;
+  loud: number;
+  quiet: number;
+  drop: number;
+  push: number;
+  held: number;
+  digest: number;
+}
+
+export interface NotifyPolicy {
+  groups: PolicyGroup[];
+  rules: PolicyRule[];
+  changes: PolicyChange[];
+  stats: PolicyDay[];
+  push_today: number;
+}
+
+export const getPolicy = () => request<NotifyPolicy>('GET', '/api/notify/policy');
+export const setGroupMode = (group: NoticeGroup, mode: NoticeMode) =>
+  request<NotifyPolicy>('PUT', `/api/notify/policy/groups/${group}`, { mode });
+export const removeRule = (rule: PolicyRule) =>
+  request<NotifyPolicy>('POST', '/api/notify/policy/rules', { group: rule.group, sig: rule.sig, rule: null });
+export const undoChange = (id: string) => request<NotifyPolicy>('POST', '/api/notify/policy/undo', { id });
+
+export interface FeedbackResult {
+  item: InboxItem;
+  changes: PolicyChange[];
+}
+
+/** "Nên báo" / "Không cần báo" under a notice; the same value again takes it back. */
+export const sendFeedback = (id: number, value: 'needed' | 'not_needed') =>
+  request<FeedbackResult>('POST', `/api/inbox/${id}/feedback`, { value });

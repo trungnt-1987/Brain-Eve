@@ -43,9 +43,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 logger = logging.getLogger("eve.notify")
 
 Group = Literal[
-    "job",
     "reminder",
     "question",
+    "job",
     "agent",
     "suggest",
     "team",
@@ -735,7 +735,7 @@ def describe(change: dict[str, Any]) -> str:
     if change.get("kind") == "group":
         name = GROUP_NAMES.get(str(change.get("target")), str(change.get("target")))
         return (
-            f"Nhóm {name}: {MODE_NAMES.get(str(before), str(before))} -> "
+            f"Nhóm {name} chuyển từ {MODE_NAMES.get(str(before), str(before))} sang "
             f"{MODE_NAMES.get(str(to), str(to))}."
         )
     label = str(change.get("label") or "")

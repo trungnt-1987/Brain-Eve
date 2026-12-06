@@ -887,7 +887,7 @@ def notify_set_mode(
     group: NoticeGroup, body: ModeIn, state: StateDep, session: SessionDep
 ) -> PolicyOut:
     """The owner sets a group's mode (Tất cả, Đáng chú ý trở lên, Chỉ tin khẩn, Tắt)."""
-    change = state.core.notify_policy.set_mode(group, body.mode, set_by="owner", reason="Bạn chọn.")
+    change = state.core.notify_policy.set_mode(group, body.mode, set_by="owner", reason="")
     _audit_policy(state, session.username, change, "mode")
     return _policy_out(state)
 
@@ -896,7 +896,7 @@ def notify_set_mode(
 def notify_set_rule(body: RuleIn, state: StateDep, session: SessionDep) -> PolicyOut:
     """The owner sets or removes the rule of one kind."""
     change = state.core.notify_policy.set_rule(
-        body.group, body.sig, body.rule, set_by="owner", label=body.label, reason="Bạn chọn."
+        body.group, body.sig, body.rule, set_by="owner", label=body.label, reason=""
     )
     _audit_policy(state, session.username, change, "rule")
     return _policy_out(state)

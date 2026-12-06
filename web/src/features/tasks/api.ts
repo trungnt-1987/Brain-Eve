@@ -262,6 +262,12 @@ export interface InboxItem {
   read: boolean;
   archived: boolean;
   created_at: string;
+  /** The bell's filter (v0.0.3 Đợt 2, 2E): the group and priority of the notice, why it did
+   * not ring (null: it rang) and the owner's "Nên báo" / "Không cần báo". */
+  group?: string;
+  priority?: 'info' | 'important' | 'urgent';
+  filtered?: 'mode' | 'repeat' | 'muted' | null;
+  feedback?: 'needed' | 'not_needed' | null;
 }
 
 export const listInbox = (params: { unread?: boolean; archived?: boolean } = {}) => {
