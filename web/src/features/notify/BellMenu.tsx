@@ -189,11 +189,9 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
         aria-label={total > 0 ? t('notify.bell.labelUnread', { count: total }) : t('notify.bell.label')}
         onClick={() => (open ? close() : setOpen(true))}
       >
+        {/* Only the bell and the count are shown (06/12); the spoken name stays
+            "Thông báo, 3 chưa đọc" through aria-label. */}
         <Bell aria-hidden="true" />
-        <span className="bell-text">{t('notify.bell.label')}</span>
-        {/* A space between the word and the count, so the visible text reads "Thông báo 3" and
-            the spoken name "Thông báo, 3 chưa đọc" starts with it (WCAG 2.5.3). Flex drops it. */}
-        {total > 0 && ' '}
         {total > 0 && (
           <span className="bell-count" aria-hidden="true">
             {totalLabel}
