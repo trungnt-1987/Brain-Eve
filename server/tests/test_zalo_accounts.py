@@ -201,13 +201,27 @@ def test_off_when_the_sidecar_is_not_deployed(state: AppState) -> None:
 def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, Sidecar]) -> None:
     state, sidecar = zalo
     tools = {t.name: t for t in ZaloTools(adapter_of(state)).tools()}
-    assert set(tools) == {"zalo_accounts", "zalo_threads", "zalo_messages", "zalo_send"}
-    assert tools["zalo_send"].level is Level.FULL
-    assert tools["zalo_send"].egress
-    assert tools["zalo_send"].confirm_each
-    assert tools["zalo_messages"].untrusted_output
-    assert tools["zalo_threads"].untrusted_output
-    assert all(t.level is Level.READONLY for n, t in tools.items() if n != "zalo_send")
+    # 3D: 15 tools; without a Brain the two that use its files are left out.
+    reads = {
+        "zalo_accounts",
+        "zalo_threads",
+        "zalo_messages",
+        "zalo_history",
+        "zalo_search",
+        "zalo_group_joins",
+        "zalo_labels",
+        "zalo_join_requests",
+    }
+    sends = {"zalo_send", "zalo_react", "zalo_review_join_requests"}
+    assert set(tools) == reads | sends | {"zalo_mark_read", "zalo_typing"}
+    for name in sends:
+        assert tools[name].level is Level.FULL
+        assert tools[name].egress
+        assert tools[name].confirm_each
+    assert all(tools[n].untrusted_output for n in reads - {"zalo_accounts"})
+    assert all(tools[n].level is Level.READONLY for n in reads)
+    assert tools["zalo_mark_read"].level is Level.SAFE
+    assert tools["zalo_typing"].level is Level.SAFE
     ctx = ToolContext(actor="trung")
 
     def run(name: str, args: dict[str, Any]) -> str:
@@ -226,7 +240,7 @@ def test_zalo_tools_levels_accounts_and_untrusted_output(zalo: tuple[AppState, S
     assert sidecar.calls[-1][1]["thread_type"] == "user"
     with pytest.raises(ToolError, match="no Zalo account"):
         run("zalo_send", {"account": "nobody", "thread_id": "111", "text": "x"})
-    with pytest.raises(ToolError, match="invalid thread"):
+    with pytest.raises(ToolError, match="must be a Zalo id"):
         run("zalo_send", {"thread_id": "12a", "text": "x"})
     # A name two accounts share is never guessed (review L3); the id still works.
     sidecar.accounts[B]["nickname"] = "Shop"

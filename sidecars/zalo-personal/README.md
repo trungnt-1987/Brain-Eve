@@ -17,9 +17,9 @@ be locked by Zalo (risk R02). Operator guide (Vietnamese): `docs/channels/zalo-c
 | `src/limiter.js` | Outgoing pacing: min interval + jitter, hourly cap |
 
 Safeguards: the channel reads only 1:1 text and replies only to accounts that wrote in the last
-24 hours; the tools read an encrypted 30-day history and can send only to friends of the account
-or chats that wrote in the last 24 hours, at most 20 tool messages an hour per account; at least
-3 s between messages and at most 60 per hour; login data never stored in plain text; no published
+24 hours; the tools read an encrypted 30-day history and can send to any chat of the account
+(Eve's owner confirms each send; like ma_nguon-mau, keep/remove 3D D2); at least 3 s between
+messages and at most 60 per hour; login data never stored in plain text; no published
 port.
 
 ```bash

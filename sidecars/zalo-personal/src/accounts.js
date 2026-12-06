@@ -21,8 +21,14 @@ import { Bridge, SidecarError } from './bridge.js';
 import { log } from './log.js';
 import { MessageHistory } from './history.js';
 import { CredentialStore } from './store.js';
+import { SyncLog } from './synclog.js';
 
 const REGISTRY = 'accounts.json';
+// One wake-up event every 5 seconds at most, for all accounts together, so wake-ups never use up
+// Eve's webhook rate limit, which the owner's own chat messages share (security review 3D, 3).
+const FEED_WINDOW_MS = 5000;
+const FEED_BACKOFF_MS = 10 * 60_000;
+const FEED_BUSY_MS = 60_000;
 const ID = /^[a-f0-9]{12}$/;
 
 export function cleanNickname(value) {
@@ -34,7 +40,7 @@ export function cleanNickname(value) {
 }
 
 export class AccountManager {
-  constructor({ dir, secret, createZalo, eve, limiterFor, now = () => Date.now(), historyDays = 30 }) {
+  constructor({ dir, secret, createZalo, eve, limiterFor, now = () => Date.now(), historyDays = 30, feedWindowMs = FEED_WINDOW_MS }) {
     this.dir = dir;
     this.secret = secret;
     this.createZalo = createZalo;
@@ -44,6 +50,46 @@ export class AccountManager {
     this.historyDays = historyDays;
     this.accounts = new Map(); // id -> { meta, bridge }
     this.saving = Promise.resolve();
+    this.feeds = new Map(); // id -> Set of kinds waiting for the next wake-up
+    this.feedTimer = null;
+    this.feedWindowMs = feedWindowMs;
+    this.feedOffUntil = 0;
+  }
+
+  /** Tell Eve that accounts have new entries (v0.0.3 3D, like the sample's live push): a
+   * wake-up with the kinds and the cursor per account, never content; Eve reads through the
+   * tools. Everything in a 5-second window is one event. When Eve refuses (the channel is off),
+   * pushes pause for 10 minutes; when it is busy (429), for a minute. */
+  feed(id, kind) {
+    if (this.now() < this.feedOffUntil) return;
+    let pending = this.feeds.get(id);
+    if (!pending) {
+      pending = new Set();
+      this.feeds.set(id, pending);
+    }
+    pending.add(kind);
+    if (this.feedTimer) return;
+    this.feedTimer = setTimeout(() => this.flushFeed(), this.feedWindowMs);
+    this.feedTimer.unref?.();
+  }
+
+  flushFeed() {
+    this.feedTimer = null;
+    const accounts = [];
+    for (const [id, kinds] of this.feeds) {
+      const entry = this.accounts.get(id);
+      if (!entry) continue;
+      accounts.push({ account: id, kinds: [...kinds].slice(0, 20), cursor: entry.bridge.seq, connected: Boolean(entry.bridge.api) });
+    }
+    this.feeds.clear();
+    if (!accounts.length) return Promise.resolve();
+    return this.eve.event({ type: 'feed', accounts: accounts.slice(0, 50) }).then(
+      (status) => {
+        if ([401, 403, 404].includes(status)) this.feedOffUntil = this.now() + FEED_BACKOFF_MS;
+        else if (status === 429) this.feedOffUntil = this.now() + FEED_BUSY_MS;
+      },
+      () => undefined,
+    );
   }
 
   get registryPath() {
@@ -69,6 +115,8 @@ export class AccountManager {
         now: this.now,
         label: meta.id,
       }),
+      syncLog: new SyncLog(join(this.dir, 'accounts', meta.id, 'sync.json'), { now: this.now }),
+      onFeed: (kind) => this.feed(meta.id, kind),
     });
   }
 
@@ -289,7 +337,9 @@ export class AccountManager {
       // Another Zalo account logged in here: the old one's messages must not show under it.
       bridge.buffer = [];
       bridge.contacts.clear();
+      bridge.ids.clear();
       await bridge.history?.clear();
+      await bridge.syncLog?.reset();
     }
     entry.meta.own_id = bridge.ownId ?? entry.meta.own_id;
     entry.meta.zalo_name = bridge.displayName ?? entry.meta.zalo_name;

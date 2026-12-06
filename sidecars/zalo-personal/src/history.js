@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 
 import { log } from './log.js';
+import { fold } from './normalize.js';
 
 const DAY = /^(\d{4}-\d{2}-\d{2})\.log$/;
 const DAY_MS = 86_400_000;
@@ -107,12 +108,50 @@ export class MessageHistory {
 
   /** Messages after ``since`` (a seq), one thread when given, at most ``limit``, newest last. */
   async read({ threadId = null, since = 0, limit = 50 } = {}) {
-    const max = Math.max(1, Math.min(Number(limit) || 50, 100));
+    return (await this.query({ threadId, since, limit })).messages;
+  }
+
+  /** Search the history (v0.0.3 3D): entries after ``since`` and before ``before`` (seqs), of
+   * one thread, one sender, some kinds, one message id, a time range on the message's own time
+   * (``from``/``until`` in ms) and a text fragment (accents ignored). At most ``limit`` (cap
+   * ``max``), newest last; ``has_more`` says older matches remain (page back with ``before`` =
+   * the first seq returned). */
+  async query({
+    threadId = null,
+    since = 0,
+    before = null,
+    limit = 50,
+    max = 100,
+    senderId = null,
+    from = null,
+    until = null,
+    kinds = null,
+    text = null,
+    msgId = null,
+    noNoise = false,
+  } = {}) {
+    const cap = Math.max(1, Math.min(Number(limit) || 50, max));
     const after = Number(since) || 0;
+    const below = before === null || before === undefined ? Infinity : Number(before) || Infinity;
     const cutoff = new Date(this.now() - this.days * DAY_MS).toISOString();
+    const wanted = text ? fold(text).trim() : '';
+    const kindSet = kinds && kinds.length ? new Set(kinds) : null;
+    const match = (m) =>
+      m.seq > after &&
+      m.seq < below &&
+      String(m.at) >= cutoff &&
+      (!threadId || m.thread_id === String(threadId)) &&
+      (!senderId || m.sender_id === String(senderId)) &&
+      (!msgId || m.msg_id === String(msgId)) &&
+      (!noNoise || !m.noise) &&
+      (!kindSet || kindSet.has(m.kind ?? 'text')) &&
+      (from === null || Date.parse(m.at) >= from) &&
+      (until === null || Date.parse(m.at) <= until) &&
+      (!wanted || fold(m.text).includes(wanted) || fold(m.sender_name).includes(wanted));
     const picked = [];
-    // Newest day first. A seq grows with time, so a day whose last message is at or before
-    // ``since`` ends the scan. Lines are streamed, keeping only the newest ``max`` matches.
+    let more = false;
+    // Newest day first. A seq grows with write time, so a day whose last message is at or before
+    // ``since`` ends the scan. Lines are streamed, keeping only the newest ``cap + 1`` matches.
     for (const day of await this.files()) {
       const found = [];
       let newest = 0;
@@ -123,18 +162,53 @@ export class MessageHistory {
           const m = this.open(line, day);
           if (!m || typeof m.seq !== 'number') continue;
           newest = Math.max(newest, m.seq);
-          if (m.seq <= after || String(m.at) < cutoff) continue;
-          if (threadId && m.thread_id !== String(threadId)) continue;
+          if (!match(m)) continue;
           found.push(m);
-          if (found.length > max) found.shift();
+          if (found.length > cap + 1) found.shift();
         }
       } catch {
         continue;
       }
-      picked.unshift(...found.slice(-(max - picked.length)));
-      if (picked.length >= max || (newest && newest <= after)) break;
+      picked.unshift(...found);
+      if (picked.length > cap) {
+        more = true;
+        break;
+      }
+      if (newest && newest <= after) break;
     }
-    return picked;
+    if (picked.length > cap) more = true;
+    return { messages: picked.slice(-cap), has_more: more };
+  }
+
+  /** The newest entry of a message id in a thread, or null. */
+  async find(threadId, msgId) {
+    if (!this.enabled || !msgId) return null;
+    const { messages } = await this.query({ threadId, msgId, limit: 1 });
+    return messages[0] ?? null;
+  }
+
+  /** Message ids written in the last ``hours``, oldest first, at most ``max`` (the newest), to
+   * skip a replayed message already kept. */
+  async recentIds(hours = 48, max = 50_000) {
+    const ids = [];
+    if (!this.enabled) return ids;
+    const oldest = new Date(this.now() - hours * 3_600_000).toISOString().slice(0, 10);
+    const days = (await this.files()).filter((day) => day >= oldest).reverse();
+    for (const day of days) {
+      try {
+        const lines = createInterface({ input: createReadStream(join(this.dir, `${day}.log`)), crlfDelay: Infinity });
+        for await (const line of lines) {
+          const m = line ? this.open(line, day) : null;
+          if (m?.msg_id) {
+            ids.push(`${m.kind ?? 'text'}:${m.msg_id}`);
+            if (ids.length > max * 2) ids.splice(0, ids.length - max);
+          }
+        }
+      } catch {
+        continue;
+      }
+    }
+    return ids.slice(-max);
   }
 
   /** Delete day files older than the retention. */

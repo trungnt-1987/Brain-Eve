@@ -437,12 +437,13 @@ test('accounts: a pre-M12a login becomes the chat account; tools read, list and 
   await bridge.onMessage({ type: ThreadType.Group, threadId: '9', isSelf: false, data: { uidFrom: '5', dName: 'An', content: 'họp lúc 3h' } });
   await bridge.onMessage({ type: ThreadType.User, threadId: '42', isSelf: true, data: { content: 'mine' } });
   const read = await bridge.messages({});
-  assert.equal(read.messages.length, 1);
+  assert.equal(read.messages.length, 2, 'own messages are kept too (3D), marked from_self');
   assert.equal(read.messages[0].thread_type, 'group');
+  assert.equal(read.messages[1].from_self, true);
   assert.equal((await bridge.messages({ since: read.cursor })).messages.length, 0);
   const found = await bridge.threads('ha');
   assert.deepEqual(found.threads.map((t) => t.thread_id), ['42']);
-  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent' });
+  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent', msg_id: '1' });
   await assert.rejects(bridge.sendTo('../x', 'hi'), { code: 'invalid_text' });
 
   const server = buildServer({ accounts, secret: SECRET });
@@ -461,29 +462,15 @@ test('accounts: a pre-M12a login becomes the chat account; tools read, list and 
   server.close();
 });
 
-test('tool sends: only friends and chats that wrote in 24 hours, 20 an hour (review M1)', async () => {
-  let now = Date.parse('2026-12-03T08:00:00Z');
+test('tool sends: any chat, no hourly cap, like ma_nguon-mau (keep/remove 3D, D2)', async () => {
   const api = fakeApi();
-  let friendCalls = 0;
-  api.getAllFriends = async () => {
-    friendCalls += 1;
-    return [{ userId: '42', displayName: 'Chị Hà' }];
-  };
-  const bridge = new Bridge({ store: await tempStore(), eve: fakeEve(), limiter: instantLimiter(), now: () => now, chat: false });
+  const bridge = new Bridge({ store: await tempStore(), eve: fakeEve(), limiter: instantLimiter(), chat: false });
+  await assert.rejects(bridge.sendTo('777', 'chào'), { code: 'not_logged_in' });
   bridge.attach(api);
-  await assert.rejects(bridge.sendTo('777', 'chào'), { code: 'not_allowed' }, 'a stranger is refused');
-  await assert.rejects(bridge.sendTo('9', 'chào', 'group'), { code: 'not_allowed' }, 'a group that never wrote is refused');
-  await bridge.onMessage({ type: ThreadType.Group, threadId: '9', isSelf: false, data: { uidFrom: '5', content: 'hi' } });
-  assert.deepEqual(await bridge.sendTo('9', 'chào nhóm', 'group'), { status: 'sent' });
-  await assert.rejects(bridge.sendTo('9', 'x', 'user'), { code: 'not_allowed' }, 'the type must match what wrote');
-  assert.deepEqual(await bridge.sendTo('42', 'chào chị'), { status: 'sent' }, 'a friend is allowed');
-  for (let i = 0; i < 18; i += 1) await bridge.sendTo('42', `tin ${i}`);
-  await assert.rejects(bridge.sendTo('42', 'thêm'), { code: 'hourly_limit' });
-  assert.equal(friendCalls, 1, 'the friend list is asked once per 10 minutes');
-  now += 25 * 3_600_000;
-  await assert.rejects(bridge.sendTo('9', 'muộn', 'group'), { code: 'not_allowed' }, 'the 24-hour window closed');
-  assert.deepEqual(await bridge.sendTo('42', 'hôm sau'), { status: 'sent' });
-  assert.equal(friendCalls, 2);
+  assert.deepEqual(await bridge.sendTo('777', 'chào'), { status: 'sent', msg_id: '1' }, 'a stranger is allowed');
+  assert.deepEqual(await bridge.sendTo('9', 'chào nhóm', 'group'), { status: 'sent', msg_id: '1' }, 'a group that never wrote too');
+  for (let i = 0; i < 30; i += 1) await bridge.sendTo('42', `tin ${i}`);
+  await assert.rejects(bridge.sendTo('abc', 'x'), { code: 'invalid_text' }, 'the id is still checked');
 });
 
 test('memory buffer drops old messages on read too (review L1)', async () => {

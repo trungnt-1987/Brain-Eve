@@ -685,7 +685,7 @@ class AppState:
         channels = ChannelService(db, secrets, audit, chat, settings, accounts=core.db)
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
-            tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
+            tooling.hub.add_provider(ZaloTools(zalo, brain))  # M12a, 3D: as in ma_nguon-mau
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
