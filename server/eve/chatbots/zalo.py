@@ -342,10 +342,13 @@ class ZaloChatbots:
                 msg_id and await asyncio.to_thread(self.store.sent_by_bot, account.id, msg_id)
             ):
                 return False
-            # Someone typed on this nick by hand: the owner. The bot yields in this chat.
-            await self.runtime.owner_wrote(
-                account.bot_id or "", account.id, chat_id, text, chat_type,
-                msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
+            # Someone typed on this nick by hand: the owner. The bot yields in this chat. A task
+            # like every message, so it is written after the customer messages before it.
+            self.runtime.spawn(
+                self.runtime.owner_wrote(
+                    account.bot_id or "", account.id, chat_id, text, chat_type,
+                    msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
+                )
             )  # fmt: skip
             return False
         owner = self.owner_ref()

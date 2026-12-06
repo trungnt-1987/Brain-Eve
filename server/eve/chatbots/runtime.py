@@ -35,7 +35,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
@@ -361,6 +361,8 @@ class ChatbotRuntime:
         self._answered: dict[tuple[str, str, str], list[float]] = {}
         #: Conversations where "Nhờ A.I." is running (one at a time per chat).
         self._busy: set[int] = set()
+        self._order: dict[tuple[str, str], asyncio.Lock] = {}
+        self._order_users: dict[tuple[str, str], int] = {}
         approvals.register(
             "chatbot",
             execute=self._execute_approved,
@@ -387,33 +389,54 @@ class ChatbotRuntime:
         except Exception:
             logger.exception("chatbot turn failed", extra={"bot": item.bot_id})
 
+    @contextlib.asynccontextmanager
+    async def _in_order(self, account_id: str, chat_id: str) -> AsyncIterator[None]:
+        """Messages of one chat are written in the order they came: the channel starts one
+        task per message, and the owner's own message must never land before the customer's
+        message it answers. Held only while writing, never while the Model thinks."""
+        key = (account_id, chat_id)
+        lock = self._order.get(key)
+        if lock is None:
+            lock = self._order[key] = asyncio.Lock()
+        self._order_users[key] = self._order_users.get(key, 0) + 1
+        try:
+            async with lock:
+                yield
+        finally:
+            self._order_users[key] -= 1
+            if not self._order_users[key]:
+                del self._order_users[key]
+                self._order.pop(key, None)
+
     async def _receive(self, item: Incoming) -> None:
         if not item.bot_id:
-            await self._log_only(item)
+            async with self._in_order(item.account_id, item.chat_id):
+                await self._log_only(item)
             return
-        try:
-            bot = await asyncio.to_thread(self.store.bot, item.bot_id)
-        except NotFoundError:
-            return
-        chat = await asyncio.to_thread(
-            self.store.seen, bot.id, item.account_id, item.chat_id, item.chat_type, item.title
-        )
-        row_id = await asyncio.to_thread(
-            functools.partial(
-                self.store.add_message,
-                bot.id,
-                item.account_id,
-                item.chat_id,
-                "in",
-                item.text,
-                sender_id=item.sender_id,
-                sender_name=item.sender_name,
-                kind=item.kind,
-                msg_id=item.msg_id,
-                # In a group a customer waits only when they called the bot.
-                wait=None if item.chat_type == "private" else item.mentioned,
+        async with self._in_order(item.account_id, item.chat_id):
+            try:
+                bot = await asyncio.to_thread(self.store.bot, item.bot_id)
+            except NotFoundError:
+                return
+            chat = await asyncio.to_thread(
+                self.store.seen, bot.id, item.account_id, item.chat_id, item.chat_type, item.title
             )
-        )
+            row_id = await asyncio.to_thread(
+                functools.partial(
+                    self.store.add_message,
+                    bot.id,
+                    item.account_id,
+                    item.chat_id,
+                    "in",
+                    item.text,
+                    sender_id=item.sender_id,
+                    sender_name=item.sender_name,
+                    kind=item.kind,
+                    msg_id=item.msg_id,
+                    # In a group a customer waits only when they called the bot.
+                    wait=None if item.chat_type == "private" else item.mentioned,
+                )
+            )
         if item.text.strip() and item.chat_type == "private":
             await self._fill_profile(bot.id, item)
         # Off the event loop: auto mode searches the documents (security review 3A, 3).
@@ -621,22 +644,47 @@ class ChatbotRuntime:
         msg_id: str = "",
         title: str = "",
     ) -> None:
-        """The owner wrote in a chat by hand (same Zalo nick): the bot yields there."""
-        await asyncio.to_thread(
-            functools.partial(
-                self.store.seen, bot_id, account_id, chat_id, chat_type, title, customer=False
+        """The owner wrote in a chat by hand (same Zalo nick): the bot yields there. Never
+        raises (the channel runs it as a task)."""
+        try:
+            await self._owner_wrote(bot_id, account_id, chat_id, text, chat_type, msg_id, title)
+        except Exception:
+            logger.exception("owner message not recorded", extra={"bot": bot_id})
+
+    async def _owner_wrote(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        text: str,
+        chat_type: str,
+        msg_id: str,
+        title: str,
+    ) -> None:
+        async with self._in_order(account_id, chat_id):
+            await asyncio.to_thread(
+                functools.partial(
+                    self.store.seen, bot_id, account_id, chat_id, chat_type, title, customer=False
+                )
             )
-        )
-        await asyncio.to_thread(self.store.mark_chat, bot_id, account_id, chat_id, owner_spoke=True)
-        await asyncio.to_thread(
-            functools.partial(
-                self.store.add_message, bot_id, account_id, chat_id, "owner", text, msg_id=msg_id
+            await asyncio.to_thread(
+                self.store.mark_chat, bot_id, account_id, chat_id, owner_spoke=True
             )
-        )
-        key = (bot_id, account_id, chat_id)
-        waiting = self._waiting.pop(key, None)
-        if waiting is not None:
-            waiting[1].cancel()
+            await asyncio.to_thread(
+                functools.partial(
+                    self.store.add_message,
+                    bot_id,
+                    account_id,
+                    chat_id,
+                    "owner",
+                    text,
+                    msg_id=msg_id,
+                )
+            )
+            key = (bot_id, account_id, chat_id)
+            waiting = self._waiting.pop(key, None)
+            if waiting is not None:
+                waiting[1].cancel()
 
     def _hold(self, bot: BotView, item: Incoming, chat: ChatView) -> None:
         """A customer wrote while the bot yields: answer when the yield ends if the owner did

@@ -718,7 +718,13 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     assert store.account(account.id).external_uid == "me1"
     # Typed on the nick by hand (not an echo): the owner; the bot yields there.
     fake.entries.append(_entry(9, "Để chị gọi lại", from_self=True, sender_id="me1"))
-    asyncio.run(run())
+
+    async def run_all() -> None:
+        await bridge.read_once(store.account(account.id))
+        # The owner's message is a task too, written in order after the customer's.
+        await asyncio.gather(*brain.chatbots.runtime._tasks)
+
+    asyncio.run(run_all())
     chat = store.chat(bot.id, account.id, "u1")
     assert chat is not None
     assert chat.last_owner_at is not None
