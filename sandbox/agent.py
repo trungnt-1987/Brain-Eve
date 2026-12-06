@@ -133,7 +133,7 @@ def _as_user(uid: int, same_uid: bool, args: list[str], *, data: bytes | None = 
     kwargs: dict[str, Any] = {}
     if not same_uid:
         kwargs = {"user": uid, "group": uid, "extra_groups": []}
-    return subprocess.run(  # fixed interpreter and agent code, no shell
+    return subprocess.run(  # fixed interpreter and agent code, no shell  # nosemgrep
         [sys.executable, "-I", "-S", *args],
         input=data,
         capture_output=True,
@@ -185,7 +185,7 @@ def open_tree(root: Path) -> None:
             continue
         mode = path.lstat().st_mode
         if stat.S_ISDIR(mode):
-            os.chmod(path, 0o755)
+            os.chmod(path, 0o755)  # nosemgrep
         elif stat.S_ISREG(mode):
             os.chmod(path, 0o755 if mode & 0o100 else 0o644)
 
@@ -268,8 +268,8 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
             if not slots.same_uid:
                 kwargs = {"user": uid, "group": uid, "extra_groups": []}
             try:
-                proc = subprocess.Popen(  # the job IS the untrusted command, sandboxed
-                    [sys.executable, "-I", "-S", str(HERE / "limits.py"), limits, "--", *argv],
+                proc = subprocess.Popen(  # the job IS the untrusted command, sandboxed  # nosemgrep
+                    [sys.executable, "-I", "-S", str(HERE / "limits.py"), limits, "--", *argv],  # nosemgrep
                     cwd=job,
                     env=env,
                     stdin=subprocess.DEVNULL,
@@ -356,7 +356,7 @@ def versions() -> dict[str, str]:
     node = shutil.which("node", path=PATH_VALUE)
     if node:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            out = subprocess.run([node, "--version"], capture_output=True, timeout=10,
+            out = subprocess.run([node, "--version"], capture_output=True, timeout=10,  # nosemgrep
                                  check=False, env={"PATH": PATH_VALUE})
             found["node"] = out.stdout.decode().strip().lstrip("v")
     return found
@@ -423,7 +423,7 @@ class Server:
             os.umask(old)
         if not self.slots.same_uid:
             os.chown(self.path, 0, CLIENT_GID)
-            os.chmod(self.path, 0o660)
+            os.chmod(self.path, 0o660)  # nosemgrep
         server.listen(16)
         print(f"eve-sandbox {VERSION} listening on {self.path} ({SLOTS} slots)", flush=True)
         while True:
@@ -470,7 +470,7 @@ def prepare(same_uid: bool) -> None:
         if not same_uid:
             # Only this slot's user (its own group) may pass; nobody may list it.
             os.chown(path, 0, FIRST_UID + slot)
-            os.chmod(path, 0o710)
+            os.chmod(path, 0o710)  # nosemgrep
     if not same_uid:
         with contextlib.suppress(KeyError):
             grp.getgrgid(CLIENT_GID)

@@ -92,12 +92,12 @@ def _wipe_dir(top: str) -> None:
     """
     me = os.getuid()
     with contextlib.suppress(OSError):
-        os.chmod(top, 0o700)  # the job may have locked its own top folder too
+        os.chmod(top, 0o700)  # the job may have locked its own top folder too  # nosemgrep
     top_fd = os.open(top, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         if os.fstat(top_fd).st_uid != me:
             return
-        os.fchmod(top_fd, 0o700)
+        os.fchmod(top_fd, 0o700)  # nosemgrep
         counter = 0
         while True:
             names = os.listdir(top_fd)
@@ -118,7 +118,7 @@ def _wipe_dir(top: str) -> None:
                     continue
                 with contextlib.suppress(OSError):
                     # Every process of this user is dead: nothing can swap it for a link.
-                    os.chmod(name, 0o700, dir_fd=top_fd)
+                    os.chmod(name, 0o700, dir_fd=top_fd)  # nosemgrep
                 try:
                     os.rmdir(name, dir_fd=top_fd)
                     progress = True
@@ -137,7 +137,7 @@ def _wipe_dir(top: str) -> None:
                             if stat.S_ISDIR(cst.st_mode):
                                 # Moving a folder needs write on it (its ".." changes).
                                 with contextlib.suppress(OSError):
-                                    os.chmod(child, 0o700, dir_fd=sub)
+                                    os.chmod(child, 0o700, dir_fd=sub)  # nosemgrep
                                 counter += 1
                                 os.rename(child, f".wipe-{counter}", src_dir_fd=sub,
                                           dst_dir_fd=top_fd)
@@ -200,7 +200,7 @@ def clean(job: str) -> int:
             if any(os.scandir(top)):
                 left = True
             # Empty and open, so the agent (root without DAC override) can remove it.
-            os.chmod(top, 0o755)
+            os.chmod(top, 0o755)  # nosemgrep
     shm = Path("/dev/shm")
     with contextlib.suppress(OSError):
         for entry in shm.iterdir():

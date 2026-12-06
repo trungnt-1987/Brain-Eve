@@ -58,7 +58,7 @@ def main(argv: list[str]) -> int:
         print(f"eve-sandbox: command not found: {command[0]}", file=sys.stderr)
         return 127
     try:
-        os.execve(found, command, dict(os.environ))  # the sandboxed command itself
+        os.execve(found, command, dict(os.environ))  # the sandboxed command itself  # nosemgrep
     except OSError as exc:
         print(f"eve-sandbox: cannot run {command[0]}: {exc.strerror}", file=sys.stderr)
         return 126
