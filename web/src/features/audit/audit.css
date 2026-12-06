@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* The security-audit panel and the sandbox line (v0.0.3 2F). */
+.sbx-line { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.sbx-ok { border-left-color: var(--ok); }
+.sbx-down { border-left-color: var(--warn); background: var(--warn-soft); }
+.audit-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.audit-upload button svg, .audit-list button svg { width: 16px; height: 16px; }
+.audit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.audit-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
+.audit-list li > svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.audit-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.audit-main b { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .audit-list li { flex-wrap: wrap; }
+  .audit-main { flex-basis: calc(100% - 30px); }
+}

@@ -13,6 +13,7 @@ import {
   MessageSquarePlus,
   Pencil,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -25,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { formatDate } from '../../ui/datetime';
+import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
@@ -56,7 +58,8 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function SkillsPage() {
+/** ``owner``: the security-audit row gets its code panel (the server allows only the owner). */
+export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const undo = useUndo();
@@ -69,6 +72,7 @@ export function SkillsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [auditing, setAuditing] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -278,6 +282,17 @@ export function SkillsPage() {
                             <span aria-hidden="true" />
                           </span>
                         </label>
+                        {owner && skill.slug === AUDIT_SKILL && skill.enabled && (
+                          <button
+                            type="button"
+                            className="icon"
+                            title={t('audit.open')}
+                            aria-label={t('audit.openNamed', { name: skill.name })}
+                            onClick={() => setAuditing(true)}
+                          >
+                            <ShieldCheck aria-hidden="true" />
+                          </button>
+                        )}
                         {skill.readonly ? (
                           <button
                             type="button"
@@ -361,6 +376,7 @@ export function SkillsPage() {
           }}
         />
       )}
+      {auditing && <AuditPanel onClose={() => setAuditing(false)} />}
       <UndoToasts undo={undo} />
     </section>
   );
