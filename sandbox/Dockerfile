@@ -40,5 +40,9 @@ RUN chown -R root:root /opt/eve-sandbox \
 WORKDIR /
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["python3", "-I", "/opt/eve-sandbox/agent.py", "status"]
+# Root on purpose: the agent starts each job as its own user (SETUID/SETGID); it holds only
+# CHOWN, SETUID, SETGID and KILL, no network, and refuses to run jobs unless it is root.
+# nosemgrep
 ENTRYPOINT ["python3", "-I", "/opt/eve-sandbox/agent.py"]
+# nosemgrep
 CMD ["serve"]
