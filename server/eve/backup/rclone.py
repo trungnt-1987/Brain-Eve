@@ -12,6 +12,7 @@ to the master key, never in the data folder or a backup.
 from __future__ import annotations
 
 import configparser
+import json
 import os
 import shutil
 import subprocess  # nosec B404
@@ -20,7 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from eve.backup.archive import PREFIX
+from eve.backup.archive import _NAME, PREFIX
 from eve.core.errors import ConfigurationError, EveError
 
 Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
@@ -136,14 +137,25 @@ class Rclone:
         return types
 
     def push(
-        self, source_dir: Path, remotes: list[str], *, keep_days: int | None = None
+        self,
+        source_dir: Path,
+        remotes: list[str],
+        *,
+        keep_days: int | None = None,
+        allow_plain: bool = False,
     ) -> list[PushResult]:
-        """Copy every archive to each remote, then delete remote archives older than keep_days."""
+        """Copy every archive to each remote, then delete remote archives older than keep_days.
+
+        ``allow_plain``: the owner switched encryption off for the one-click cloud backup
+        (v0.0.3 A5, TOTP and a ticked risk box); then a plain remote is taken and checked with
+        ``check`` instead of ``cryptcheck``.
+        """
         types = self.remote_types()
         results = []
         for remote in remotes:
             name = remote.split(":", 1)[0]
-            if types.get(name) != "crypt":
+            plain = allow_plain and types.get(name) in PROVIDERS
+            if types.get(name) != "crypt" and not plain:
                 results.append(
                     PushResult(
                         remote,
@@ -165,7 +177,7 @@ class Rclone:
                 continue
             # cryptcheck compares checksums through the crypt layer (plain check only sizes).
             check = self._cmd(
-                "cryptcheck", str(source_dir), remote, "--one-way",
+                "check" if plain else "cryptcheck", str(source_dir), remote, "--one-way",
                 "--include", f"{PREFIX}*.tar.gz",
             )  # fmt: skip
             if check.returncode != 0:
@@ -184,3 +196,35 @@ class Rclone:
                     result.details.append(prune.stderr[-300:])
             results.append(result)
         return results
+
+    def list(self, remote: str) -> list[dict[str, object]]:
+        """Archives on ``remote``, newest first: ``{"name", "size", "modified"}``."""
+        result = self._cmd(
+            "lsjson", remote, "--files-only", "--no-mimetype", "--include", f"{PREFIX}*.tar.gz"
+        )
+        if result.returncode != 0:
+            raise RcloneError("rclone lsjson failed", stderr=result.stderr.strip()[-300:])
+        try:
+            items = json.loads(result.stdout or "[]")
+        except ValueError as exc:
+            raise RcloneError("rclone lsjson gave no list") from exc
+        out = [
+            {
+                "name": str(i.get("Name")),
+                "size": int(i.get("Size") or 0),
+                "modified": i.get("ModTime"),
+            }
+            for i in items
+            if isinstance(i, dict) and _NAME.fullmatch(str(i.get("Name", "")))
+        ]
+        return sorted(out, key=lambda i: str(i["name"]), reverse=True)
+
+    def fetch(self, remote: str, name: str, target_dir: Path) -> Path:
+        """Copy one archive from ``remote`` into ``target_dir`` and return its path."""
+        if not _NAME.fullmatch(name):
+            raise RcloneError("not an archive name")
+        target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        result = self._cmd("copyto", f"{remote}{name}", str(target_dir / name), "--retries", "3")
+        if result.returncode != 0:
+            raise RcloneError("rclone copy failed", stderr=result.stderr.strip()[-300:])
+        return target_dir / name

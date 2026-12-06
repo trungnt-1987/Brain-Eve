@@ -28,6 +28,7 @@ from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
 from eve.auth.models import User
 from eve.auth.service import AuthService
+from eve.backup.cloud import CloudBackup
 from eve.backup.github_sync import GitHubSync
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
@@ -112,6 +113,8 @@ class CoreState:
     notify_policy: NotifyPolicy = field(init=False)
     #: Two-way sync of every Brain with a private GitHub repository (2E).
     github_sync: GitHubSync = field(init=False)
+    #: One-click cloud backup to Google Drive and OneDrive (v0.0.3 A5).
+    cloud: CloudBackup = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -136,6 +139,8 @@ class CoreState:
             self.settings.updater_state_dir, self.settings.updater_requests_dir
         )
         self.github_sync = GitHubSync(self)
+        self.cloud = CloudBackup(self.settings, self.secrets, self.audit)
+        self.backup.cloud = self.cloud
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
         spec = catalog.card(provider)
@@ -284,6 +289,39 @@ class CoreState:
                     await self.push.send_all(message)
             except Exception:  # pragma: no cover - logged, tried next minute
                 logger.exception("notification digest failed")
+            await asyncio.sleep(every)
+
+    def scheduled_backup(self, now: datetime | None = None) -> bool:
+        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
+        machine that was off at that time runs it once when it is back."""
+        now = now or datetime.now(UTC)
+        good = [
+            e
+            for e in self.audit.latest(("backup.create",))
+            if e.action == "backup.create" and e.outcome == "success"
+        ]
+        last = None
+        if good:
+            ts = good[0].ts
+            last = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
+        slot = self.cloud.due(now, last)
+        if slot is None:
+            return False
+        self.cloud.mark_slot(slot)
+        try:
+            self.backup.start("backup", actor="lich-sao-luu")
+        except EveError:
+            logger.warning("scheduled backup could not start", exc_info=True)
+            return False
+        return True
+
+    async def backup_loop(self, every: float = 60.0) -> None:
+        """Background task of the server: the in-server backup schedule (A5, D1)."""
+        while True:
+            try:
+                self.scheduled_backup()
+            except Exception:  # pragma: no cover - logged, tried next minute
+                logger.exception("backup schedule failed")
             await asyncio.sleep(every)
 
     def update_busy(self) -> bool:

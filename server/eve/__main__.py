@@ -82,6 +82,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from eve.brains.split import split_on_start
 
     settings = _settings()
+    # A restore staged from the browser swaps the data in before anything opens it (A5).
+    from eve.backup.restore import apply_pending
+
+    apply_pending(settings)
     split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
     check_layout(settings)
     uvicorn.run(
@@ -413,6 +417,14 @@ def cmd_backup(args: argparse.Namespace) -> int:
         for line in result.errors:
             print(f"  - {line}")
         return 0 if result.ok else 2
+    if args.action == "apply-restore":
+        # The container entrypoint runs this before migrations (v0.0.3 A5).
+        from eve.backup.restore import apply_pending
+
+        applied = apply_pending(settings)
+        if applied:
+            print(f"restore applied: {applied}")
+        return 0
     # restore: extract only; swapping folders is a manual, documented step
     if not args.file or not args.target:
         raise SystemExit("usage: eve backup restore FILE TARGET_DIR")
@@ -534,7 +546,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     backup = sub.add_parser("backup", help="backup, push to remotes, restore test")
     backup.add_argument(
-        "action", choices=["create", "push", "list", "verify", "restore-test", "restore"]
+        "action",
+        choices=["create", "push", "list", "verify", "restore-test", "restore", "apply-restore"],
     )
     backup.add_argument("file", nargs="?")
     backup.add_argument("target", nargs="?")
