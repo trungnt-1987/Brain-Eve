@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
+
+- **Nút Phê duyệt** cạnh chuông (câu Q3 ngày 05/12): hàng chờ dùng chung cho Chatbot (và các bước Team của Đợt 4). Mỗi mục hiện đúng thao tác và đối số sẽ chạy; **Duyệt** chạy đúng một lần, **Yêu cầu sửa** (cần ghi chú), **Từ chối** (lý do tuỳ chọn), **Thu hồi**; hết hạn sau 72 giờ; mục mới vào chuông nhóm "Câu hỏi". API `GET /api/approvals`, `GET /api/approvals/count`, `POST /api/approvals/{id}/decide`.
+- **Trang Chatbot** (thanh bên > Công việc & học tập > **Chatbot**, câu Q10): thẻ **Bot** và **Kênh** (Hội thoại, Thống kê ở 3B). Bot nói bằng giọng một Cộng sự, chỉ đọc tài liệu của Cộng sự đó và thư mục `chatbot/<tên-bot>/` (Eve tạo sẵn và thêm vào Tài liệu của Cộng sự, câu Q1); tài liệu trong `rieng-theo-nhom/<mã chat>/` chỉ cho đúng chat đó. Bốn mức quyền Chỉ đọc, Đọc tài liệu, Được ghi, Toàn quyền; Toàn quyền gửi mọi công cụ khác vào Phê duyệt. Phạm vi trả lời, khi nào nói trong nhóm (gọi tên/tag/trả lời tin, mọi tin, tự đánh giá), giờ trực, nhường khi chủ tự nhắn tay, chờ khách gõ xong, nhãn Zalo bỏ qua, **Chờ cho phép**, **Bot bí**, **Thử**. Bot mới luôn tắt; nâng mức hoặc "mọi cuộc chat" cần xác nhận rủi ro.
+- **Hồ sơ khách** (câu Q6): tên, **Xưng hô**, ghi chú ngắn; Model nền viết lại khi khách im 15 phút; xưng hô chủ đặt không bị ghi đè. Tin nhắn, hồ sơ, câu Bot bí mã hoá; xuất và xoá theo từng khách (câu Q5). API `/api/chatbots`, `/api/chatbots-accounts`.
+- **Telegram cho Chatbot**: mỗi bot một luồng hỏi tin (long polling), `/id` trả mã nhóm, nhận biết tag, trả lời tin của bot, lệnh `/lệnh@tên_bot`; từ chối token trùng bot kênh của chủ.
+- **Zalo cá nhân cho Chatbot**: chạy theo tín hiệu tin mới của 3D; bỏ tin cũ phát lại, sticker, cảm xúc, thu hồi; người đã ghép đôi với Eve vẫn nói chuyện với Eve (câu Q7); tin chính tài khoản tự gõ thì bot nhường; tài khoản mới chỉ trả lời tin từ lúc thêm. Sidecar: tin, "đang soạn", cảm xúc của bot không tính vào giới hạn 20 thao tác/giờ và giới hạn gửi theo giờ (câu Q4), vẫn giãn cách, chỉ tới chat đã nhắn trong 24 giờ.
+- ISMS: tài sản TS68, TS69; rủi ro R122-R126.
+- Hướng dẫn: `docs/huong-dan/15-chatbot.md`.
+
 ### v0.0.3 Đợt 3, phần 3D: Zalo cá nhân đầy đủ (06/12)
 
 - **Zalo cá nhân đầy đủ như javis-zalo** (câu Q11 ngày 05/12): sidecar giữ mọi loại tin (ảnh, tệp, tin thoại, video, sticker, liên kết, tin của chính tài khoản, tin trả lời kèm tin được trích, nhắc tên, cảm xúc, thu hồi, vào/rời nhóm, xin vào nhóm) trong lịch sử mã hoá 30 ngày; sau mỗi lần kết nối lấy lại tin trong lúc mất kết nối; nhật ký đồng bộ cho biết khoảng nào có thể thiếu tin (`sync` trong mọi kết quả đọc); báo Eve khi có tin mới (chỉ tín hiệu, không nội dung) cho Hộp thư Chatbot.
