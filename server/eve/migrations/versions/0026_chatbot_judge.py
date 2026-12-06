@@ -69,6 +69,7 @@ def upgrade() -> None:
         sa.Column("bot_id", sa.String(length=16), nullable=False),
         sa.Column("account_id", sa.String(length=16), nullable=False),
         sa.Column("chat_id", sa.String(length=128), nullable=False),
+        sa.Column("sender_id", sa.String(length=128), nullable=False),
         sa.Column("at", _TS, nullable=False),
         sa.Column("text_enc", sa.Text(), nullable=False),
         sa.Column("features", sa.Text(), nullable=False),
@@ -82,6 +83,7 @@ def upgrade() -> None:
     with op.batch_alter_table("chatbot_judge_cases", schema=None) as batch_op:
         batch_op.create_index("ix_judge_case_bot", ["bot_id", "at"])
         batch_op.create_index("ix_chatbot_judge_cases_decision_id", ["decision_id"])
+        batch_op.create_index("ix_judge_case_sender", ["account_id", "sender_id"])
     op.create_table(
         "chatbot_judge_watches",
         sa.Column("decision_id", sa.Integer(), nullable=False),

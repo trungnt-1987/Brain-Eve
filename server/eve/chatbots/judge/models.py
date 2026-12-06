@@ -6,7 +6,8 @@ The judge decides only whether a bot speaks or stays silent on a group message (
 ``chatbot_reply_policy``); what it keeps is per bot and per chat. Message text, sender names,
 the model's reasons, learned cases, lessons and the role profile are what outside people wrote
 or what was written about them: they are encrypted with the Brain's key (ISO/IEC 27001:2022
-A.5.34, A.8.24). Unlabelled decisions are kept 14 days, labelled ones and learned cases 180 days.
+A.5.34, A.8.24). Unlabelled decisions are kept 14 days; labelled ones, learned cases and the
+change log 180 days.
 """
 
 from __future__ import annotations
@@ -51,7 +52,8 @@ class JudgeDecision(Base):
     threshold: Mapped[float | None] = mapped_column(Float, default=None)
     reason_enc: Mapped[str] = mapped_column(Text, default="")
     #: Why the bot stayed silent (no_signal, junk, addressed_other, no_grounding, judge_silent,
-    #: below_threshold, policy_error, owner_typing, taken_over, agent_silent), or "" / called.
+    #: below_threshold, policy_error, owner_typing, rate_limited, taken_over, agent_silent), or
+    #: "" / called.
     code: Mapped[str] = mapped_column(String(24), default="")
     #: correct, missed, intruded (learning), None until labelled.
     label: Mapped[str | None] = mapped_column(String(10), default=None)
@@ -65,13 +67,18 @@ class JudgeCase(Base):
     """A learned example: a message and whether the bot should have spoken."""
 
     __tablename__ = "chatbot_judge_cases"
-    __table_args__ = (Index("ix_judge_case_bot", "bot_id", "at"),)
+    __table_args__ = (
+        Index("ix_judge_case_bot", "bot_id", "at"),
+        Index("ix_judge_case_sender", "account_id", "sender_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bot_id: Mapped[str] = mapped_column(String(16))
     #: "" for cases that hold for every chat of the bot (bootstrap, review).
     account_id: Mapped[str] = mapped_column(String(16), default="")
     chat_id: Mapped[str] = mapped_column(String(128), default="")
+    #: Who wrote the message ("" for bootstrap cases): a customer's erasure finds their cases.
+    sender_id: Mapped[str] = mapped_column(String(128), default="")
     at: Mapped[datetime] = mapped_column(default=utcnow)
     text_enc: Mapped[str] = mapped_column(Text, default="")
     #: {"level": ..., "follow_up": bool, "question": bool}, JSON.

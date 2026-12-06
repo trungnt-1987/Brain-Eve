@@ -633,7 +633,9 @@ def judge_forget(
     state.chatbots.store.bot(bot_id)
     if bool(body.account_id) != bool(body.chat_id):
         raise InvalidChatbotError("give both account_id and chat_id, or neither")
-    counts = _judge(state).store.forget(bot_id, body.account_id or "", body.chat_id or "")
+    judge = _judge(state)
+    counts = judge.store.forget(bot_id, body.account_id or "", body.chat_id or "")
+    judge.judge.drop_bot(bot_id, body.account_id or "", body.chat_id or "")
     state.audit.record(
         "chatbot.judge.forget", "success", actor=info.username, target=bot_id,
         details={"chat": bool(body.chat_id)},

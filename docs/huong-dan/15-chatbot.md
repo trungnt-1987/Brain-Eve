@@ -129,23 +129,31 @@ phản ứng trong nhóm và nút **Đúng/Sai** của bạn.
 | Không có tài liệu thì im | Tự lên tiếng cần tài liệu của bot nói về chuyện đó |
 
 Lỗi gì (Model chậm, trả lời sai khuôn) thì bot **im** cho an toàn, trừ khi được gọi chắc chắn.
+Nhóm quá dồn dập (hơn 30 lần hỏi Model trong 10 phút ở một nhóm, hoặc 8 lần cho cùng một người)
+thì bot tạm im ở những tin chưa gọi nó ("Nhóm quá dồn dập, tạm im"); gọi bot vẫn được trả lời.
 
 **Bot học thế nào**
 
 - Khách hỏi lại "sao không trả lời" sau khi bot im: lần im đó là **lẽ ra nên nói**, ngưỡng của nhóm
   hạ một chút. Ai đó nói "đừng chen", "ai hỏi bot": lần nói đó là **chen ngang**, ngưỡng tăng.
   Khách cảm ơn hoặc nói tiếp với bot: **đúng**.
-- Mỗi người lạ tạo tối đa 3 nhãn mỗi giờ; mỗi bot tối đa 50 ca mới mỗi ngày.
+- Mỗi người lạ tạo tối đa 3 nhãn mỗi giờ; mỗi nhóm tối đa 15 ca mới mỗi ngày, mỗi bot 50. Điều
+  người lạ dạy chỉ có tác dụng trong chính nhóm đó. Nhóm bot bị tắt hoặc chưa được phép thì không
+  dạy được bot.
 - Bạn **Tiếp quản** một nhóm (trả lời tay từ Hội thoại): những lần bot tự lên tiếng 10 phút trước
   đó tính là chen ngang. **Nhờ A.I. trả lời** tin bot đã im: lần im đó là lẽ ra nên nói.
 - Zalo: khách thả tim, like... vào câu bot vừa tự lên tiếng là tín hiệu "đúng"; thả giận là "chen
-  ngang". Bot cũng có thể thả cảm xúc vào tin khách khi im.
+  ngang". Bot cũng có thể thả cảm xúc vào tin khách khi im (tối đa 3 lần mỗi 10 phút mỗi nhóm,
+  không thả khi cuộc chat đang ở chế độ duyệt nháp).
 - **Chủ bot**: người được dạy bot ngay trong nhóm. Ở bảng Bộ phán xử, bấm **Đặt làm chủ bot** trên
   một dòng của người đó. Chủ bot gọi bot và nói như "đừng chen chuyện phiếm" hoặc "ai gọi Bé Na là
-  gọi em": Eve rút thành bài học hoặc tên gọi mới. Người khác không dạy được.
+  gọi em": Eve rút thành bài học hoặc tên gọi mới (tên gọi cần ít nhất 4 chữ cái và không phải từ
+xưng hô như "em", "anh ơi"). Người khác không dạy được.
 - **Tự soát hằng ngày**: khi có đủ 8 nhãn mới hoặc 40 lần im, tối đa mỗi ngày một lần, Model chính
   đọc báo cáo của bot đó và sửa tối đa 3 chỗ (bài học, ca, ngưỡng một nhóm, mức hăng hái), mỗi chỗ
-  có bằng chứng. Không xoá những gì bạn viết, không đổi núm bạn vừa chỉnh. Chuông báo bạn mỗi lần.
+  có bằng chứng; đổi ngưỡng hay mức hăng hái cần ít nhất 2 lần đã chấm. Bài học tự soát viết ra chỉ
+  là dữ liệu tham khảo, không phải luật như bài học của bạn. Không xoá những gì bạn viết, không đổi
+  núm bạn vừa chỉnh. Chuông báo bạn mỗi lần.
   Sau đó Eve tự đo: tỉ lệ sai tăng quá 15% thì tự hoàn lại.
 
 **Bảng Bộ phán xử** (thẻ Bot > nút **Bộ phán xử**): số lần cân nhắc, im, đã chấm; danh sách từng
@@ -157,9 +165,11 @@ Hỏi Eve trong chat ("bộ phán xử của Nhi dạo này thế nào", "đặt
 cũng được: Eve dùng hai công cụ chỉ dành cho chủ, đề xuất trước rồi mới đổi. Bot khách không bao
 giờ có hai công cụ này.
 
-**Dữ liệu**: mỗi tin giữ tối đa 400 ký tự, mã hoá, 14 ngày (đã chấm 180 ngày); ca đã học tối đa
-180 ngày. Xoá dữ liệu khách, xoá cuộc chat, xoá kênh, xoá bot hoặc **Quên hết** là xoá theo. Chat
-riêng không qua bộ phán xử.
+**Dữ liệu**: mỗi tin giữ tối đa 400 ký tự, mã hoá, 14 ngày (đã chấm 180 ngày); ca đã học và nhật
+ký thay đổi tối đa 180 ngày (dọn mỗi giờ). Xoá dữ liệu khách, xoá cuộc chat, xoá kênh, xoá bot hoặc
+**Quên hết** là xoá theo, kể cả ca bạn hay tự soát đã thêm từ tin của người đó và chữ còn lưu trong
+nhật ký thay đổi (thay đổi đó thôi hoàn lại được). Xuất dữ liệu khách có cả ca đã học từ tin của họ.
+Chat riêng không qua bộ phán xử.
 
 ## Lưu ý an toàn
 

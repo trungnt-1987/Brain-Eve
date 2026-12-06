@@ -6,7 +6,9 @@ from what people did next.
 
 Per bot, always: every table is keyed by the bot, cases and the role profile come from the bot's
 own Cộng sự, nothing one bot learned reaches another. Only "chủ bot" ids may teach in a group;
-everyone else gives weak signals, at most 3 an hour each and 50 new cases a day per bot.
+everyone else gives weak signals, at most 3 an hour each, 15 new cases a day per chat and 50 per
+bot. Judge Model calls are limited per chat (30 / 10 minutes) and per sender (8 / 10 minutes), and
+at most 20 wait for a free slot: a flood stays silent ("rate_limited") instead of queueing.
 """
 
 from __future__ import annotations
@@ -41,6 +43,11 @@ WATCH_SECONDS = 600
 WATCH_MESSAGES = 8
 LABELS_PER_SENDER_HOUR = 3
 NEW_CASES_PER_DAY = 50
+NEW_CASES_PER_CHAT_DAY = 15
+CALL_WINDOW_S = 600.0
+CALLS_PER_CHAT = 30
+CALLS_PER_SENDER = 8
+MAX_WAITING = 20
 OWNER_WEIGHT = 1.5
 TAKEOVER_WEIGHT = 0.7
 PACE_S = 20.0
@@ -115,6 +122,9 @@ class JudgeService:
         self._last_reply: dict[tuple[str, str, str], _LastReply] = {}
         self._known: dict[tuple[str, str, str], float] = {}
         self._sem: asyncio.Semaphore | None = None
+        self._waiting = 0
+        #: (bot, account, chat) or (bot, account, "@" + sender) -> recent judge call times.
+        self._calls: dict[tuple[str, str, str], deque[float]] = {}
         self._profile_checked: dict[str, float] = {}
         self._profile_busy: set[str] = set()
 
@@ -157,6 +167,8 @@ class JudgeService:
         self._window(key).append(
             P.WindowLine("__bot__", "bot", clean(text, P.WINDOW_TEXT_MAX), time.time(), True)
         )
+        if key not in self._last_reply and len(self._last_reply) >= MAX_CHATS:
+            self._last_reply.pop(next(iter(self._last_reply)))
         self._last_reply[key] = _LastReply(time.time(), addressee)
         if addressee:
             self._remember_known(bot_id, account_id, addressee)
@@ -206,6 +218,50 @@ class JudgeService:
         for known in list(self._known):
             if known[1] == account_id and (whole_account or known[2] == sender_id):
                 del self._known[known]
+
+    def drop_bot(self, bot_id: str, account_id: str = "", chat_id: str = "") -> None:
+        """A bot's judge forgotten (one chat, or all) or the bot deleted: its memory goes too."""
+
+        def hit(key: tuple[str, str, str]) -> bool:
+            if key[0] != bot_id:
+                return False
+            if not account_id:
+                return True
+            return key[1] == account_id and (not chat_id or key[2] == chat_id)
+
+        for key in [k for k in self._windows if hit(k)]:
+            del self._windows[key]
+        for key in [k for k in self._last_reply if hit(k)]:
+            del self._last_reply[key]
+        for key in [k for k in self._calls if hit(k)]:
+            del self._calls[key]
+        if not account_id:
+            for known in [k for k in self._known if k[0] == bot_id]:
+                del self._known[known]
+        self._profile_checked.pop(bot_id, None)
+
+    def _spend_call(self, ev: JudgeEvent) -> bool:
+        """One judge Model call for this chat and sender; False when either is over its limit
+        (nothing is counted then)."""
+        now = time.monotonic()
+        keys = (
+            (ev.key, CALLS_PER_CHAT),
+            ((ev.bot.id, ev.account_id, "@" + ev.sender_id), CALLS_PER_SENDER),
+        )
+        for key, cap in keys:
+            times = self._calls.get(key)
+            while times and now - times[0] > CALL_WINDOW_S:
+                times.popleft()
+            if times is not None and len(times) >= cap:
+                return False
+        if len(self._calls) >= MAX_KNOWN:
+            for old in [k for k, v in self._calls.items() if not v or now - v[-1] > CALL_WINDOW_S]:
+                del self._calls[old]
+            while len(self._calls) >= MAX_KNOWN:
+                self._calls.pop(next(iter(self._calls)))
+        for key, _cap in keys:
+            self._calls.setdefault(key, deque()).append(now)
+        return True
 
     # ------------------------------------------------------------------ tiers G, T, C
     def address(self, ev: JudgeEvent) -> tuple[str, str]:
@@ -305,7 +361,14 @@ class JudgeService:
             return JudgeResult(True, "certain", "", decision, score=1.0)
         cases = await asyncio.to_thread(self._cases, ev, feats)
         tuning = await asyncio.to_thread(self.store.tuning, ev.bot.id)
-        has_positive = any(c.verdict == "reply" and c.sim >= P.POSITIVE_CASE_SIM for c in cases)
+        # What strangers taught counts only in their own chat; the owner's, the review's and the
+        # starting cases hold for every chat of the bot.
+        has_positive = any(
+            c.verdict == "reply"
+            and c.sim >= P.POSITIVE_CASE_SIM
+            and (c.same_chat or c.source != "auto")
+            for c in cases
+        )
         tag_case = any(
             c.verdict == "reply"
             and c.source in ("owner", "review")
@@ -337,9 +400,14 @@ class JudgeService:
         ):
             decision = await self._log(ev, sig, True, "silent", None, None, "", "no_grounding")
             return JudgeResult(False, sig.level, "no_grounding", decision)
+        if not self._spend_call(ev) or self._waiting >= MAX_WAITING:
+            decision = await self._log(ev, sig, True, "silent", None, None, "", "rate_limited")
+            return JudgeResult(False, sig.level, "rate_limited", decision)
         role, _hash, _owner = await asyncio.to_thread(self.store.profile, ev.bot.id)
         role = role or role_fallback
-        lessons = [x["text"] for x in await asyncio.to_thread(self.store.lessons, ev.bot.id)]
+        lessons = [
+            (x["text"], x["source"]) for x in await asyncio.to_thread(self.store.lessons, ev.bot.id)
+        ]
         if len(cases) < P.CASES_IN_PROMPT:
             topic = _topic(role)
             cases = (
@@ -401,13 +469,19 @@ class JudgeService:
     async def _judge(self, prompt: str) -> P.Verdict | None:
         if self._sem is None:
             self._sem = asyncio.Semaphore(CONCURRENCY)
-        async with self._sem:
-            try:
-                text = await asyncio.wait_for(
-                    self.ask(P.JUDGE_SYSTEM, prompt, "judge", JUDGE_TIMEOUT_S), JUDGE_TIMEOUT_S + 5
-                )
-            except TimeoutError:
-                return None
+        self._waiting += 1
+        try:
+            await self._sem.acquire()
+        finally:
+            self._waiting -= 1
+        try:
+            text = await asyncio.wait_for(
+                self.ask(P.JUDGE_SYSTEM, prompt, "judge", JUDGE_TIMEOUT_S), JUDGE_TIMEOUT_S + 5
+            )
+        except TimeoutError:
+            return None
+        finally:
+            self._sem.release()
         return P.parse_verdict(text or "")
 
     async def _log(
@@ -492,7 +566,13 @@ class JudgeService:
                 d.bot_id, f"sender:{sender_id}", now.strftime("%Y-%m-%dT%H"), LABELS_PER_SENDER_HOUR
             ):
                 return False
-            if not self.store.bump(d.bot_id, "cases", now.strftime("%Y-%m-%d"), NEW_CASES_PER_DAY):
+            day = now.strftime("%Y-%m-%d")
+            # One busy group cannot spend the bot's whole day of learning.
+            if not self.store.bump(
+                d.bot_id, f"chat:{d.account_id}:{d.chat_id}", day, NEW_CASES_PER_CHAT_DAY
+            ):
+                return False
+            if not self.store.bump(d.bot_id, "cases", day, NEW_CASES_PER_DAY):
                 return False
         before = self.store.set_label(d.id, label, weight, force=force)
         if before is None:
@@ -511,7 +591,7 @@ class JudgeService:
         self.store.add_case(
             d.bot_id, text=d.text, verdict=verdict, reason=f"label:{label}", source=source,
             weight=weight, features=feats, account_id=d.account_id, chat_id=d.chat_id,
-            decision_id=d.id,
+            sender_id=d.sender_id, decision_id=d.id,
         )  # fmt: skip
         self.store.fade_bootstrap_like(d.bot_id, d.text)
         self.store.close_watch(d.id)
@@ -625,8 +705,8 @@ class JudgeService:
     async def ensure_profile(self, bot: JudgeBot, agent_text: str, doc_titles: list[str]) -> bool:
         """Write the role profile and about 12 seed cases from the bot's Cộng sự when it changed
         (the owner's own profile is kept)."""
-        digest = hashlib.sha1(  # noqa: S324 - a change marker, not security
-            (agent_text + "\n" + "\n".join(doc_titles)).encode()
+        digest = hashlib.sha1(
+            (agent_text + "\n" + "\n".join(doc_titles)).encode(), usedforsecurity=False
         ).hexdigest()[:16]
         current, old_hash, by_owner = await asyncio.to_thread(self.store.profile, bot.id)
         if old_hash == digest and current:

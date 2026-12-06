@@ -287,10 +287,17 @@ SKIP_REASONS = {
     "no_grounding": "Bộ phán xử: tài liệu không nói về chuyện này",
     "policy_error": "Bộ phán xử không chạy được, bot im cho an toàn",
     "owner_typing": "Chủ đang gõ trả lời",
+    "rate_limited": "Bộ phán xử: nhóm đang quá dồn dập, bot tạm im",
 }
 
 #: Judge codes written under the customer's message in the Hộp thư.
-JUDGE_SKIP = frozenset({"judge_silent", "below_threshold", "no_grounding", "policy_error"})
+JUDGE_SKIP = frozenset(
+    {"judge_silent", "below_threshold", "no_grounding", "policy_error", "rate_limited"}
+)
+#: Emoji the judge may put on group messages: at most this many per chat in 10 minutes.
+JUDGE_REACTIONS_PER_10_MIN = 3
+#: The judge's clean-up (retention) runs this often from the review loop.
+PURGE_EVERY_S = 3600.0
 #: Reactions on the bot's own message that tell the judge something (3C).
 GOOD_REACTIONS = frozenset({"heart", "like", "haha", "wow", "love", "ok", "thanks", "handclap"})
 BAD_REACTIONS = frozenset({"angry", "dislike"})
@@ -385,6 +392,8 @@ class ChatbotRuntime:
         self._held: dict[tuple[str, str, str], asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._answered: dict[tuple[str, str, str], list[float]] = {}
+        #: (bot, account, chat) -> times the judge put an emoji there (3 per 10 minutes).
+        self._reacted: dict[tuple[str, str, str], list[float]] = {}
         #: Conversations where "Nhờ A.I." is running (one at a time per chat).
         self._busy: set[int] = set()
         self._order: dict[tuple[str, str], asyncio.Lock] = {}
@@ -483,7 +492,7 @@ class ChatbotRuntime:
                 pushed = self.judge.push(ev)
         if item.text.strip() and item.chat_type == "private":
             await self._fill_profile(bot.id, item)
-        if ev is not None and self.judge is not None:
+        if ev is not None and self.judge is not None and self._learnable(bot, chat, item.chat_id):
             await asyncio.to_thread(self.judge.observe, ev, level)
             on_duty = bot.enabled and not self.paused()
             if on_duty and ev.sender_id in bot.judge_trainers:
@@ -696,12 +705,28 @@ class ChatbotRuntime:
         return {b.id: b.name for b in self.store.bots() if b.reply_when == "auto"}
 
     async def review_loop(self) -> None:
-        """The daily Tự soát of the Bộ phán xử (it works at most every 30 minutes)."""
+        """The daily Tự soát of the Bộ phán xử (it works at most every 30 minutes), and the
+        judge's clean-up at start and then every hour (retention does not wait for writes)."""
+        last_purge = -PURGE_EVERY_S
         await asyncio.sleep(300)
         while True:
+            if self.judge is not None and time.monotonic() - last_purge >= PURGE_EVERY_S:
+                last_purge = time.monotonic()
+                try:
+                    await asyncio.to_thread(self.judge.store.purge)
+                except Exception:
+                    logger.warning("judge clean-up failed", exc_info=True)
             if self.reviewer is not None and not self.paused() and self.providers is not None:
                 await self.reviewer.tick()
             await asyncio.sleep(60)
+
+    @staticmethod
+    def _learnable(bot: BotView, chat: ChatView | None, chat_id: str) -> bool:
+        """The judge learns only in a group the bot may speak in: not blocked there, and allowed
+        (a blocked or foreign group cannot teach it or label its decisions)."""
+        if chat_id in bot.blocked or (chat is not None and chat.blocked):
+            return False
+        return bot.audience == "all" or chat_id in bot.groups
 
     def _judged(self, bot: BotView, item: Incoming) -> bool:
         """ "Tự đánh giá" in a group: the Bộ phán xử decides (else the old first two tiers)."""
@@ -828,10 +853,25 @@ class ChatbotRuntime:
         return not self.judge.people_after((bot.id, item.account_id, item.chat_id), pushed)
 
     async def _judge_react(self, bot: BotView, item: Incoming, reaction: str) -> None:
+        """An emoji instead of words: not in draft mode (the owner reviews what the bot says),
+        not when the bot should be silent now, at most 3 per chat in 10 minutes."""
         account = self._account(bot, item.account_id)
         sender = self.senders.get(account.channel) if account else None
         if sender is None or account is None or not item.msg_id:
             return
+        if await self._now_silent(bot.id, item):
+            return
+        chat = await asyncio.to_thread(self.store.chat, bot.id, item.account_id, item.chat_id)
+        if chat is not None and chat.mode == "draft":
+            return
+        key = (bot.id, item.account_id, item.chat_id)
+        now = time.monotonic()
+        recent = [t for t in self._reacted.get(key, []) if now - t < 600]
+        if len(recent) >= JUDGE_REACTIONS_PER_10_MIN:
+            return
+        if len(self._reacted) >= 5000:
+            self._reacted.clear()
+        self._reacted[key] = [*recent, now]
         with contextlib.suppress(Exception):
             await sender.react(account, item.chat_id, item.chat_type, item.msg_id, reaction)
 
@@ -874,6 +914,10 @@ class ChatbotRuntime:
         if name not in GOOD_REACTIONS and name not in BAD_REACTIONS:
             return
         try:
+            bot = await asyncio.to_thread(self.store.bot, account.bot_id)
+            chat = await asyncio.to_thread(self.store.chat, bot.id, account.id, chat_id)
+            if not self._learnable(bot, chat, chat_id):
+                return
             if not await asyncio.to_thread(self.store.sent_by_bot, account.id, target_msg_id):
                 return
             await asyncio.to_thread(

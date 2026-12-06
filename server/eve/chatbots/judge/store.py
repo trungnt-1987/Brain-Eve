@@ -2,9 +2,10 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """What the Bộ phán xử keeps, per bot and per chat, in the Brain's database (3C).
 
-Text is encrypted with the Brain's key. Unlabelled decisions go after 14 days; labelled ones and
-learned cases after 180 days (the owner's cases stay); expired watches and old questions go too.
-The clean-up runs lazily, every 400 writes. Caps: 500 cases per bot, 200 per chat, 15 lessons.
+Text is encrypted with the Brain's key. Unlabelled decisions go after 14 days; labelled ones,
+learned cases (the owner's too, only the starting cases stay) and the change log after 180 days;
+expired watches and old questions go too. The clean-up runs every 400 writes and every hour from
+the review loop. Caps: 500 cases per bot, 200 per chat, 15 lessons.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -44,6 +46,10 @@ MAX_CASES_PER_CHAT = 200
 MAX_LESSONS = 15
 PURGE_EVERY = 400
 CASE_SCAN = 600
+#: Decrypted cases of a bot are reused this long (any change to the cases drops them).
+CASE_CACHE_S = 60.0
+CHANGE_DAYS = 180
+LIVE_CHANGES = ("applied", "kept")
 
 
 @dataclass
@@ -110,6 +116,12 @@ class JudgeStore:
         self._vault = vault
         self._writes = 0
         self._lock = threading.Lock()
+        #: bot id -> (monotonic time, rows): the cases decrypted once, not on every message.
+        self._case_cache: dict[str, tuple[float, list[tuple[Any, ...]]]] = {}
+
+    def _cases_changed(self) -> None:
+        with self._lock:
+            self._case_cache.clear()
 
     # ------------------------------------------------------------------ helpers
     def _enc(self, text: str) -> str:
@@ -339,8 +351,11 @@ class JudgeStore:
             session.execute(delete(JudgeWatch).where(JudgeWatch.decision_id == decision_id))
 
     # ------------------------------------------------------------------ cases
-    def cases(self, bot_id: str, account_id: str, chat_id: str) -> list[Case]:
-        now = utcnow()
+    def _case_rows(self, bot_id: str) -> list[tuple[Any, ...]]:
+        with self._lock:
+            hit = self._case_cache.get(bot_id)
+        if hit is not None and time.monotonic() - hit[0] < CASE_CACHE_S:
+            return hit[1]
         with self._db.session() as session:
             rows = session.scalars(
                 select(JudgeCase)
@@ -348,21 +363,36 @@ class JudgeStore:
                 .order_by(JudgeCase.id.desc())
                 .limit(CASE_SCAN)
             ).all()
-            out = []
+            out: list[tuple[Any, ...]] = []
             for r in rows:
                 try:
                     feats = json.loads(r.features or "{}")
                 except ValueError:
                     feats = {}
                 out.append(
-                    Case(
+                    (
                         r.id, self._dec(r.text_enc), r.verdict, self._dec(r.reason_enc), r.source,
-                        r.weight, _age_days(r.at, now),
-                        bool(r.chat_id) and r.chat_id == chat_id and r.account_id == account_id,
+                        r.weight, r.at, r.account_id, r.chat_id,
                         feats if isinstance(feats, dict) else {},
                     )
                 )  # fmt: skip
+        with self._lock:
+            if len(self._case_cache) >= 200:
+                self._case_cache.clear()
+            self._case_cache[bot_id] = (time.monotonic(), out)
         return out
+
+    def cases(self, bot_id: str, account_id: str, chat_id: str) -> list[Case]:
+        now = utcnow()
+        return [
+            Case(
+                cid, text, verdict, reason, source, weight, _age_days(at, now),
+                bool(c_chat) and c_chat == chat_id and c_account == account_id, dict(feats),
+            )
+            for cid, text, verdict, reason, source, weight, at, c_account, c_chat, feats in (
+                self._case_rows(bot_id)
+            )
+        ]  # fmt: skip
 
     def case_list(self, bot_id: str, limit: int = 100) -> list[dict[str, Any]]:
         with self._db.session() as session:
@@ -375,7 +405,8 @@ class JudgeStore:
             return [
                 {
                     "id": r.id, "account_id": r.account_id, "chat_id": r.chat_id,
-                    "at": r.at.isoformat(), "text": self._dec(r.text_enc), "verdict": r.verdict,
+                    "sender_id": r.sender_id, "at": r.at.isoformat(),
+                    "text": self._dec(r.text_enc), "verdict": r.verdict,
                     "reason": self._dec(r.reason_enc), "source": r.source, "weight": r.weight,
                 }
                 for r in rows
@@ -404,11 +435,13 @@ class JudgeStore:
         features: dict[str, Any],
         account_id: str = "",
         chat_id: str = "",
+        sender_id: str = "",
         decision_id: int | None = None,
     ) -> int:
         with self._db.session() as session:
             row = JudgeCase(
                 bot_id=bot_id, account_id=account_id, chat_id=chat_id[:128],
+                sender_id=sender_id[:128],
                 text_enc=self._enc(text[:STORE_TEXT_MAX]), features=json.dumps(features),
                 verdict=verdict, reason_enc=self._enc(reason[:200]), source=source[:10],
                 weight=weight, decision_id=decision_id,
@@ -417,6 +450,7 @@ class JudgeStore:
             session.flush()
             new_id = row.id
         self._trim_cases(bot_id, account_id, chat_id)
+        self._cases_changed()
         self._wrote()
         return new_id
 
@@ -450,6 +484,7 @@ class JudgeStore:
                     session.delete(r)
 
     def delete_case(self, bot_id: str, case_id: int) -> bool:
+        self._cases_changed()
         with self._db.session() as session:
             return (
                 _count(
@@ -461,12 +496,14 @@ class JudgeStore:
             )
 
     def delete_cases_of(self, decision_id: int) -> None:
+        self._cases_changed()
         with self._db.session() as session:
             session.execute(delete(JudgeCase).where(JudgeCase.decision_id == decision_id))
 
     def fade_bootstrap_like(self, bot_id: str, text: str) -> None:
         """A real case like a bootstrap one halves that one's weight (gone below 0.1)."""
         mine = tokens(text)
+        self._cases_changed()
         with self._db.session() as session:
             for r in session.scalars(
                 select(JudgeCase).where(JudgeCase.bot_id == bot_id, JudgeCase.source == "bootstrap")
@@ -477,6 +514,7 @@ class JudgeStore:
                         session.delete(r)
 
     def replace_bootstrap(self, bot_id: str, cases: list[tuple[str, str, str]]) -> None:
+        self._cases_changed()
         with self._db.session() as session:
             session.execute(
                 delete(JudgeCase).where(JudgeCase.bot_id == bot_id, JudgeCase.source == "bootstrap")
@@ -749,6 +787,7 @@ class JudgeStore:
         """ "Quên hết": everything learned and the decision log; bootstrap cases and the role
         profile stay. With a chat, only that chat."""
         out: dict[str, int] = {}
+        self._cases_changed()
         with self._db.session() as session:
             if chat_id:
                 in_chat = (JudgeCase.account_id == account_id, JudgeCase.chat_id == chat_id)
@@ -789,6 +828,11 @@ class JudgeStore:
                         JudgeQuestion.chat_id == chat_id,
                     )
                 )
+                self._scrub_changes(
+                    session,
+                    lambda c: c.get("account_id") == account_id and c.get("chat_id") == chat_id,
+                    bot_id,
+                )
                 return out
             out["cases"] = _count(
                 session.execute(
@@ -816,6 +860,7 @@ class JudgeStore:
         return out  # fmt: skip
 
     def delete_bot(self, bot_id: str) -> None:
+        self._cases_changed()
         with self._db.session() as session:
             for model in (
                 JudgeDecision, JudgeCase, JudgeWatch, JudgeProfile, JudgeOffset, JudgeLesson,
@@ -825,7 +870,9 @@ class JudgeStore:
 
     def forget_chat_text(self, account_id: str, chat_id: str = "", sender_id: str = "") -> int:
         """A customer's data erased (Q5) or a chat deleted: decisions and cases of that chat (or
-        from that person) go, so their words do not stay in the judge."""
+        from that person) go, so their words do not stay in the judge: their cases (the owner's
+        and the review's too), and the text a logged change kept of them."""
+        self._cases_changed()
         with self._db.session() as session:
             if sender_id:
                 where_d: tuple[Any, ...] = (
@@ -854,7 +901,44 @@ class JudgeStore:
                     )
                 )
                 session.execute(delete(JudgeCount).where(JudgeCount.key == f"sender:{sender_id}"))
+                session.execute(
+                    delete(JudgeCase).where(
+                        JudgeCase.account_id == account_id, JudgeCase.sender_id == sender_id
+                    )
+                )
+                # A private chat's id is the person's id: their chat's cases go as well.
+                session.execute(
+                    delete(JudgeCase).where(
+                        JudgeCase.account_id == account_id, JudgeCase.chat_id == sender_id
+                    )
+                )
+
+            def theirs(c: dict[str, Any]) -> bool:
+                if c.get("account_id") != account_id:
+                    return False
+                if sender_id and sender_id in (c.get("sender_id"), c.get("chat_id")):
+                    return True
+                return bool(chat_id) and c.get("chat_id") == chat_id
+
+            self._scrub_changes(session, theirs)
             return len(ids)  # fmt: skip
+
+    def _scrub_changes(self, session: Any, match: Any, bot_id: str = "") -> int:
+        """Blank what logged changes kept of erased text (a removed case's words); such a change
+        can no longer be undone (``superseded``), so the words do not come back."""
+        stmt = select(JudgeChange).where(JudgeChange.op == "case_remove")
+        if bot_id:
+            stmt = stmt.where(JudgeChange.bot_id == bot_id)
+        n = 0
+        for row in session.scalars(stmt).all():
+            before = _loads(self._dec(row.before_enc))
+            if not isinstance(before, dict) or not match(before):
+                continue
+            row.before_enc = ""
+            if row.status in LIVE_CHANGES:
+                row.status, row.status_at = "superseded", utcnow()
+            n += 1
+        return n
 
     def export_sender(self, account_id: str, sender_id: str) -> list[dict[str, Any]]:
         """What the judge kept of one person's messages (Q5 export)."""
@@ -865,14 +949,29 @@ class JudgeStore:
                 .order_by(JudgeDecision.id)
                 .limit(5000)
             ).all()
-            return [
+            out: list[dict[str, Any]] = [
                 {k: v for k, v in self._decision(r).public().items() if k != "sender_id"}
                 for r in rows
             ]
+            cases = session.scalars(
+                select(JudgeCase)
+                .where(JudgeCase.account_id == account_id, JudgeCase.sender_id == sender_id)
+                .order_by(JudgeCase.id)
+                .limit(2000)
+            ).all()
+            out += [
+                {
+                    "case": r.id, "chat_id": r.chat_id, "at": r.at.isoformat(),
+                    "text": self._dec(r.text_enc), "verdict": r.verdict, "source": r.source,
+                }
+                for r in cases
+            ]  # fmt: skip
+            return out
 
     def forget_account(self, account_id: str) -> int:
         """A channel account removed: every judge row of its chats goes (its conversations are
         deleted too)."""
+        self._cases_changed()
         with self._db.session() as session:
             n = len(
                 list(
@@ -883,9 +982,11 @@ class JudgeStore:
             )
             for model in (JudgeDecision, JudgeCase, JudgeWatch, JudgeOffset, JudgeQuestion):
                 session.execute(delete(model).where(model.account_id == account_id))
+            self._scrub_changes(session, lambda c: c.get("account_id") == account_id)
             return n
 
     def purge(self) -> None:
+        self._cases_changed()
         now = utcnow()
         short = now - timedelta(days=UNLABELLED_DAYS)
         long = now - timedelta(days=LABELLED_DAYS)
@@ -899,6 +1000,8 @@ class JudgeStore:
                 # cases are written by the Model from the Cộng sự (no customer text) and stay.
                 delete(JudgeCase).where(JudgeCase.source != "bootstrap", JudgeCase.at < long)
             )
+            # The change log keeps lessons and removed cases' words: 180 days too.
+            session.execute(delete(JudgeChange).where(JudgeChange.at < long))
             session.execute(delete(JudgeWatch).where(JudgeWatch.expires_at < now))
             session.execute(
                 delete(JudgeQuestion).where(JudgeQuestion.asked_at < now - timedelta(days=1))

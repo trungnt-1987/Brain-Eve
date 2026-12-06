@@ -14,6 +14,7 @@
 - Bảng **Bộ phán xử** ở thẻ Bot; lý do im ở Hội thoại; hai công cụ chat chỉ của chủ `eve_chatbot_judge`, `eve_chatbot_judge_tune` (bot khách không có).
 - Sửa: tin chủ nhắn tay trên Zalo có thể được ghi trước tin khách ở Hội thoại (nay ghi đúng thứ tự).
 - Cơ sở dữ liệu: migration `0026_chatbot_judge` (11 bảng, chữ mã hoá). Xuất dữ liệu khách có thêm phần bộ phán xử.
+- Rà soát bảo mật độc lập 3C (0 Cao, 4 Trung bình, 5 Thấp, đã sửa hết): xoá dữ liệu khách xoá cả ca chủ/tự soát thêm từ tin của họ và chữ trong nhật ký thay đổi; dọn dữ liệu mỗi giờ, nhật ký thay đổi 180 ngày; thay đổi sai khuôn của tự soát không làm hỏng cả lần; giới hạn lượt hỏi Model mỗi nhóm/mỗi người (`rate_limited`); khối dữ liệu không giả được (NFKC, đổi `<` `>`), vai người nói do Eve đặt; tự soát đổi ngưỡng cần nhãn; tên gọi dạy trong nhóm ≥ 4 chữ cái; thả cảm xúc có giới hạn; nhóm bị chặn không học.
 - ISMS: tài sản TS71; rủi ro R131-R133.
 
 ### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)

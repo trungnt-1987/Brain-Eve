@@ -22,7 +22,7 @@ import logging
 import secrets
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -71,6 +71,9 @@ OWNER_OPS = (*REVIEW_OPS, "role_profile_set")
 #: Ops whose target the owner may hold (the review leaves it alone).
 HELD_OPS = ("offset_set", "eagerness_set", "consider_tagged_set", "role_profile_set")
 LIVE = ("applied", "kept")
+#: Ops that move how willing the bot is to speak: the review needs labelled evidence for them.
+WEIGHTY_OPS = ("offset_set", "eagerness_set", "consider_tagged_set")
+MIN_LABELLED_EVIDENCE = 2
 
 REVIEW_SYSTEM = (
     "Bạn là người rà soát bộ phán xử của một bot chat nhóm. Bạn chỉ đọc báo cáo và đề xuất tối đa "
@@ -99,6 +102,19 @@ class Report:
     text: str
     evidence: set[int]
     chats: dict[str, tuple[str, str]]
+    #: Decision ids in the report that people labelled, and each decision's chat key.
+    labelled: set[int] = field(default_factory=set)
+    evidence_chat: dict[int, str] = field(default_factory=dict)
+
+
+def _int(value: Any) -> int:
+    """An id from the Model's JSON; anything else is refused, never a crash."""
+    if isinstance(value, bool):
+        raise ChangeRefusedError("an id must be a whole number")
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        raise ChangeRefusedError("an id must be a whole number") from None
 
 
 def _chat_key(account_id: str, chat_id: str) -> str:
@@ -166,6 +182,8 @@ class JudgeReviewer:
     def build_report(self, bot_id: str, days: int = 7) -> Report:
         since = utcnow() - timedelta(days=max(1, min(days, 30)))
         evidence: set[int] = set()
+        labelled: set[int] = set()
+        evidence_chat: dict[int, str] = {}
         chats: dict[str, tuple[str, str]] = {}
         counts = self.store.counts(bot_id, since)
         lines = [
@@ -220,6 +238,9 @@ class JudgeReviewer:
         def row(d: Any) -> str:
             evidence.add(d.id)
             key = _chat_key(d.account_id, d.chat_id)
+            evidence_chat[d.id] = key
+            if d.label is not None:
+                labelled.add(d.id)
             chats.setdefault(key, (d.account_id, d.chat_id))
             score = "-" if d.score is None else f"{d.score:.2f}/{(d.threshold or 0):.2f}"
             return (
@@ -243,7 +264,7 @@ class JudgeReviewer:
             lines += [row(d) for d in silent[:SAMPLES_SILENT]]
             lines.append(f"</{FENCE}>")
         text = "\n".join(lines)[:REPORT_MAX]
-        return Report(text, evidence, chats)
+        return Report(text, evidence, chats, labelled, evidence_chat)
 
     # ------------------------------------------------------------------ changes
     def _owner_holds(self, bot_id: str, op: str, target: str) -> bool:
@@ -275,12 +296,15 @@ class JudgeReviewer:
         if op not in allowed:
             raise ChangeRefusedError(f"unknown op {op!r}")
         reason = clean(str(change.get("reason") or ""), 300)
-        evidence = [int(x) for x in change.get("evidence") or [] if isinstance(x, int)][:20]
+        raw = change.get("evidence")
+        evidence = [int(x) for x in (raw if isinstance(raw, list) else []) if type(x) is int][:20]
         if actor == "review":
             if not reason:
                 raise ChangeRefusedError("a review change needs a reason")
             if report is None or not evidence or not set(evidence) <= report.evidence:
                 raise ChangeRefusedError("evidence must be decision ids from the report")
+            if op in WEIGHTY_OPS and len(set(evidence) & report.labelled) < MIN_LABELLED_EVIDENCE:
+                raise ChangeRefusedError("this change needs at least 2 labelled decisions")
         target, before, after = self._do(bot_id, op, change, actor, report)
         change_id = self.store.add_change(
             bot_id, actor=actor, op=op, target=target, before=before, after=after,
@@ -301,7 +325,7 @@ class JudgeReviewer:
                 raise ChangeRefusedError("the lesson is there already or the list is full")
             return f"lesson:{lesson_id}", None, {"id": lesson_id, "text": text}
         if op == "lesson_remove":
-            lesson_id = int(change.get("id") or 0)
+            lesson_id = _int(change.get("id"))
             current = next((x for x in self.store.lessons(bot_id) if x["id"] == lesson_id), None)
             if current is None:
                 raise ChangeRefusedError("no such lesson")
@@ -310,7 +334,7 @@ class JudgeReviewer:
             self.store.remove_lesson(bot_id, lesson_id)
             return f"lesson:{lesson_id}", current, None
         if op == "case_add":
-            decision_id = int(change.get("decision_id") or 0)
+            decision_id = _int(change.get("decision_id"))
             verdict = str(change.get("verdict") or "")
             if verdict not in ("reply", "silent"):
                 raise ChangeRefusedError("verdict must be reply or silent")
@@ -328,11 +352,12 @@ class JudgeReviewer:
             case_id = self.store.add_case(
                 bot_id, text=d.text, verdict=verdict, reason=f"{source}:{decision_id}",
                 source=source, weight=1.0 if review else 1.5, features=feats,
-                account_id=d.account_id, chat_id=d.chat_id, decision_id=None,
+                account_id=d.account_id, chat_id=d.chat_id, sender_id=d.sender_id,
+                decision_id=None,
             )  # fmt: skip
             return f"case:{case_id}", None, {"id": case_id, "decision_id": decision_id}
         if op == "case_remove":
-            case_id = int(change.get("id") or 0)
+            case_id = _int(change.get("id"))
             current = next(
                 (c for c in self.store.case_list(bot_id, 500) if c["id"] == case_id), None
             )
@@ -344,7 +369,18 @@ class JudgeReviewer:
             return f"case:{case_id}", current, None
         if op == "offset_set":
             key = str(change.get("chat") or "")
-            pair = (report.chats.get(key) if report else None) or self._chat_of(key)
+            if review:
+                # Only a chat the report showed, with labelled evidence from that chat.
+                pair = report.chats.get(key) if report else None
+                cited = {int(x) for x in change.get("evidence") or [] if type(x) is int}
+                if (
+                    pair is not None
+                    and report is not None
+                    and not any(report.evidence_chat.get(i) == key for i in cited & report.labelled)
+                ):
+                    raise ChangeRefusedError("the evidence must come from that chat")
+            else:
+                pair = self._chat_of(key)
             if pair is None:
                 raise ChangeRefusedError("unknown chat")
             value = change.get("value")
@@ -406,6 +442,7 @@ class JudgeReviewer:
                 weight=float(before.get("weight") or 1.0), features={},
                 account_id=str(before.get("account_id") or ""),
                 chat_id=str(before.get("chat_id") or ""),
+                sender_id=str(before.get("sender_id") or ""),
             )  # fmt: skip
         elif op == "offset_set":
             pair = self._chat_of(str(c["target"]).removeprefix("offset:"))
@@ -466,27 +503,40 @@ class JudgeReviewer:
             return None
         review_id = "r" + secrets.token_hex(4)
         applied: list[dict[str, Any]] = []
-        for change in [c for c in data["changes"] if isinstance(c, dict)][:MAX_CHANGES]:
-            try:
-                applied.append(
-                    await asyncio.to_thread(
-                        functools.partial(
-                            self.apply_change, bot_id, change, actor="review",
-                            review_id=review_id, report=report,
+        feedback = clean(str(data.get("code_feedback") or ""), 1200)
+        try:
+            for change in [c for c in data["changes"] if isinstance(c, dict)][:MAX_CHANGES]:
+                try:
+                    applied.append(
+                        await asyncio.to_thread(
+                            functools.partial(
+                                self.apply_change, bot_id, change, actor="review",
+                                review_id=review_id, report=report,
+                            )
                         )
+                    )  # fmt: skip
+                except ChangeRefusedError as exc:
+                    logger.info("judge review change refused: %s", exc)
+                except Exception:
+                    # A malformed change is skipped; the others still go (and are told).
+                    logger.warning("judge review change failed", exc_info=True)
+            if feedback:
+                await asyncio.to_thread(
+                    lambda: self.store.add_change(
+                        bot_id, actor="review", op="code_feedback", target="", before=None,
+                        after={"text": feedback}, reason="", evidence=[], review_id=review_id,
+                        status="noted",
                     )
                 )  # fmt: skip
-            except ChangeRefusedError as exc:
-                logger.info("judge review change refused: %s", exc)
-        feedback = clean(str(data.get("code_feedback") or ""), 1200)
-        if feedback:
-            await asyncio.to_thread(
-                lambda: self.store.add_change(
-                    bot_id, actor="review", op="code_feedback", target="", before=None,
-                    after={"text": feedback}, reason="", evidence=[], review_id=review_id,
-                    status="noted",
-                )
-            )  # fmt: skip
+        finally:
+            self._tell(name, review_id, applied, feedback)
+        return {"review_id": review_id, "summary": clean(str(data.get("summary") or ""), 300),
+                "applied": applied}  # fmt: skip
+
+    def _tell(
+        self, name: str, review_id: str, applied: list[dict[str, Any]], feedback: str
+    ) -> None:
+        """What a review changed, to the owner's bell (also when it stopped half way)."""
         if applied or feedback:
             body = [f"Bộ phán xử của {name} vừa tự soát và chỉnh {len(applied)} chỗ:"]
             body += [f"- {describe(c)}" for c in applied]
@@ -495,8 +545,6 @@ class JudgeReviewer:
             body.append(f'Muốn hoàn lại: mở Chatbot > bot {name} > Bộ phán xử, hoặc nói với Eve '
                         f'"hoàn lại lần tự soát {review_id} của {name}".')  # fmt: skip
             self.notify(f"Bộ phán xử của {name} đã tự soát", "\n".join(body))
-        return {"review_id": review_id, "summary": clean(str(data.get("summary") or ""), 300),
-                "applied": applied}  # fmt: skip
 
     def evaluate_due(self, bot_id: str, name: str, now: datetime | None = None) -> list[str]:
         """Measure each review that still has live changes: worse by 0.15 with 3 errors or
@@ -560,7 +608,8 @@ def describe(change: dict[str, Any]) -> str:
     if op == "case_add":
         return f"thêm ca học từ quyết định {after.get('decision_id')}"
     if op == "case_remove":
-        return f'bỏ ca "{clean(str(before.get("text", "")), 80)}"'
+        # Never the case's words: they are a customer's message (and may be erased later).
+        return f"bỏ ca học #{before.get('id', '')} ({before.get('verdict', '')})"
     if op == "offset_set":
         return f"đổi độ lệch ngưỡng chat {change.get('target', '')[7:]} thành {after.get('value')}"
     if op == "eagerness_set":

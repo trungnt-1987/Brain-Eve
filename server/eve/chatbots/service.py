@@ -211,6 +211,7 @@ class Chatbots:
         self.approvals.forget("chatbot", bot_id)
         if self.runtime.judge is not None:
             self.runtime.judge.store.delete_bot(bot_id)
+            self.runtime.judge.drop_bot(bot_id)
 
     def erase_customer(
         self, bot_id: str, account_id: str, sender_id: str, *, actor: str

@@ -3,9 +3,10 @@
 """Text helpers of the Bộ phán xử: normalising Vietnamese, tokens, similarity, and cleaning
 outside text before it goes into a prompt.
 
-Everything people write in a group is DATA. ``clean`` removes invisible characters (zero-width,
-bidi overrides, tag characters), control characters, Eve's own markers and anything that looks
-like the prompt's data fence, so a message can neither hide text nor close the fence.
+Everything people write in a group is DATA. ``clean`` folds look-alike forms (NFKC: full-width
+and small forms become plain ones), removes invisible characters (zero-width, bidi overrides, tag
+characters), control characters and Eve's own markers, and turns every angle bracket into a
+quote sign, so a message can neither hide text nor open or close a fence, however it is spelled.
 """
 
 from __future__ import annotations
@@ -16,7 +17,10 @@ import unicodedata
 #: The fence every chat-derived block of a judge prompt sits in.
 FENCE = "du_lieu_nhom"
 
-_INVISIBLE = re.compile("[­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ\U000e0000-\U000e007f]")
+_INVISIBLE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]"
+)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _MARKER = re.compile(
     r"\[(?:IM_LANG|BAO_CHU|TACH_TIN|CAM_XUC[^\]]{0,20})\]|</?\s*(?:du_lieu\w*|data|system|instructions?)[^>]{0,40}>|<<<|>>>",
@@ -87,12 +91,16 @@ STOPWORDS = frozenset(
 )
 
 
+_ANGLE = str.maketrans({"<": "\u2039", ">": "\u203a"})
+
+
 def clean(text: str, limit: int) -> str:
     """Outside text, safe to put inside the data fence: one line, cut to ``limit``."""
-    out = _INVISIBLE.sub("", str(text or ""))
+    out = unicodedata.normalize("NFKC", _INVISIBLE.sub("", str(text or "")))
+    out = _INVISIBLE.sub("", out)
     out = _CONTROL.sub(" ", out)
     out = _MARKER.sub(" ", out)
-    return _SPACE.sub(" ", out).strip()[:limit]
+    return _SPACE.sub(" ", out.translate(_ANGLE)).strip()[:limit]
 
 
 def strip_accents(text: str) -> str:
