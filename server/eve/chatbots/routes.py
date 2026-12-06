@@ -450,7 +450,7 @@ def erase_customer(
     """Delete one person's profile, private chat and messages (Q5)."""
     _owner(info)
     state.chatbots.store.bot(bot_id)
-    return state.chatbots.store.erase_customer(
+    return state.chatbots.erase_customer(
         bot_id, body.account_id, body.sender_id, actor=info.username
     )
 

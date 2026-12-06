@@ -325,20 +325,68 @@ def _tool(name: str, level: Level, **kw: Any) -> Tool:
 def test_policy(brain: AppState) -> None:
     policy = brain.chatbots.runtime.policy
     note = _tool("note_create", Level.SAFE)
-    assert policy("auto", note, {"path": "chatbot/nhi/don-hang.md"}, "chatbot/nhi") == "run"
-    assert policy("auto", note, {"path": "chatbot/nhi/../x.md"}, "chatbot/nhi") == "deny"
-    assert policy("auto", note, {"path": "ca-nhan.md"}, "chatbot/nhi") == "deny"
-    assert policy("full", note, {"path": "ca-nhan.md"}, "chatbot/nhi") == "approve"
+    # The owner's Brain, tasks and reminders: only through Phê duyệt (review 3A, 1-2).
+    assert policy("auto", note, {"title": "x"}, "chatbot/nhi") == "deny"
+    assert policy("full", note, {"title": "x"}, "chatbot/nhi") == "approve"
+    assert policy("auto", _tool("task_create", Level.SAFE), {}, "chatbot/nhi") == "deny"
+    assert policy("full", _tool("reminder_create", Level.SAFE), {}, "chatbot/nhi") == "approve"
     assert policy("auto", _tool("brain_read", Level.READONLY), {}, "chatbot/nhi") == "deny"
     assert policy("full", _tool("brain_read", Level.READONLY), {}, "chatbot/nhi") == "approve"
-    assert policy("auto", _tool("task_create", Level.SAFE), {}, "chatbot/nhi") == "run"
+    assert policy("auto", _tool("tool_result_get", Level.READONLY), {}, "chatbot/nhi") == "run"
     web = _tool("web_fetch", Level.READONLY, egress=True)
     assert policy("auto", web, {}, "chatbot/nhi") == "deny"
     assert policy("full", web, {}, "chatbot/nhi") == "approve"
     mcp = _tool("drive_read", Level.READONLY, source="mcp:drive")
     assert policy("auto", mcp, {}, "chatbot/nhi") == "deny"
     assert policy("full", _tool("eve_wiki", Level.READONLY), {}, "chatbot/nhi") == "deny"
-    assert policy("read_docs", note, {"path": "chatbot/nhi/a.md"}, "chatbot/nhi") == "deny"
+    assert policy("read_docs", note, {}, "chatbot/nhi") == "deny"
+
+
+def test_a_decoy_argument_never_skips_the_queue(brain: AppState) -> None:
+    """Security review 3A, finding 1: note_create with a fake ``path`` in the bot folder."""
+    call = ToolCall(
+        id="c1",
+        name="note_create",
+        arguments={"path": "chatbot/nhi/x.md", "title": "owner secret plan", "body": "x"},
+    )
+    provider = Script(["", "ok"], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, _ = make_bot(brain, level="full", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "ghi giúp"))
+    assert brain.approvals.pending_count() == 0
+    assert not brain.brain.exists("notes/owner secret plan.md")
+    assert not brain.brain.exists("notes/owner-secret-plan.md")
+
+
+def test_auto_level_writes_only_its_own_notes(brain: AppState) -> None:
+    call = ToolCall(
+        id="c1", name="ghi_chep_luu", arguments={"title": "Đơn hàng Lan", "body": "2 áo size M"}
+    )
+    provider = Script(["", "Dạ em đã ghi đơn ạ."], call)
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain, level="auto", risk_ack=True)
+    receive(brain, incoming(bot_id, account_id, "Chị lấy 2 áo size M"))
+    assert sender.sent[-1][1] == "Dạ em đã ghi đơn ạ."
+    notes = list((brain.brain.root / "chatbot/nhi/ghi-chep").glob("*.md"))
+    assert len(notes) == 1
+    text = notes[0].read_text(encoding="utf-8")
+    assert "2 áo size M" in text
+    assert "untrusted: true" in text
+    # What a customer had written is never a document the bot answers other customers from.
+    files = {f.path for f in brain.chatbots.docs.files([], "chatbot/nhi", "555")}
+    assert not any("ghi-chep" in f for f in files)
+
+
+def test_loop_guard_pauses_a_chat(brain: AppState) -> None:
+    from eve.chatbots import runtime as rt
+
+    brain.chat.registry.override("fake", lambda: Script(["ok"] * 5))
+    bot_id, account_id, sender = make_bot(brain)
+    for _ in range(rt.LOOP_GUARD_PER_HOUR):
+        brain.chatbots.runtime._count_answer(bot_id, account_id, "555")
+    receive(brain, incoming(bot_id, account_id, "Bot khác trả lời tự động"))
+    assert sender.sent == []
+    assert "Quá nhiều" in brain.chatbots.store.events(bot_id, kinds=("skip",))[0].reason
 
 
 def test_full_level_holds_the_call_and_runs_it_once_on_approval(brain: AppState) -> None:
@@ -349,7 +397,14 @@ def test_full_level_holds_the_call_and_runs_it_once_on_approval(brain: AppState)
         return "Đã đặt lịch 9h"
 
     brain.tooling.hub.register(
-        Tool("book_slot", "Đặt lịch", {"type": "object"}, Level.FULL, "builtin", handler)
+        Tool(
+            "book_slot",
+            "Đặt lịch",
+            {"type": "object", "properties": {"time": {"type": "string"}}},
+            Level.FULL,
+            "builtin",
+            handler,
+        )
     )
     call = ToolCall(id="c1", name="book_slot", arguments={"time": "9h"})
     provider = Script(["", "Dạ việc đặt lịch cần chủ xác nhận ạ.", "Đã đặt lịch 9h cho chị."], call)
@@ -389,8 +444,11 @@ def test_auto_level_offers_no_owner_tools(brain: AppState) -> None:
     bot_id, account_id, _ = make_bot(brain, level="auto", risk_ack=True)
     receive(brain, incoming(bot_id, account_id, "hi"))
     names = {t.name for t in provider.requests[0].tools}
-    assert {"tai_lieu_tim", "tai_lieu_doc", "note_create"} <= names
-    assert not names & {"brain_read", "brain_search", "eve_wiki", "eve_notify", "web_fetch"}
+    assert {"tai_lieu_tim", "tai_lieu_doc", "ghi_chep_luu"} <= names
+    assert not names & {
+        "brain_read", "brain_search", "eve_wiki", "eve_notify", "web_fetch", "note_create",
+        "task_create", "reminder_create",
+    }  # fmt: skip
 
 
 # -- customers ------------------------------------------------------------------------------
@@ -404,7 +462,7 @@ def test_export_and_erase_a_customer(brain: AppState) -> None:
     data = store.export_customer(bot_id, account_id, "555")
     assert data["profile"]["name"] == "Lan"
     assert [m["text"] for m in data["messages"]] == ["Em là Lan", "Chào Lan"]
-    counts = store.erase_customer(bot_id, account_id, "555", actor="trung")
+    counts = brain.chatbots.erase_customer(bot_id, account_id, "555", actor="trung")
     assert counts["profile"] == 1
     assert counts["messages"] == 2
     assert store.history(bot_id, account_id, "555") == []

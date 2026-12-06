@@ -45,8 +45,8 @@ Bot mới luôn **tắt**. Bấm **Bật bot** khi đã thử xong.
 |---|---|
 | Chỉ đọc | Trả lời bằng đoạn tài liệu Eve tra sẵn cho câu hỏi |
 | Đọc tài liệu | Tự tìm và mở tài liệu của bot |
-| Được ghi | Như trên, thêm ghi chú trong thư mục của bot, tạo việc và lời nhắc cho chủ |
-| Toàn quyền | Như trên; mọi công cụ khác (gửi ra ngoài, đọc ghi chú khác, công cụ MCP) **chờ duyệt** ở nút **Phê duyệt** cạnh chuông |
+| Được ghi | Như trên, thêm lưu ghi chép cho chủ (đơn hàng, yêu cầu khách để lại) vào `chatbot/<tên-bot>/ghi-chep/` |
+| Toàn quyền | Như trên; mọi công cụ khác (tạo việc, lời nhắc, ghi chú ngoài thư mục bot, gửi ra ngoài, đọc ghi chú khác, công cụ MCP) **chờ duyệt** ở nút **Phê duyệt** cạnh chuông. Mỗi bot có tối đa 20 việc chờ duyệt cùng lúc |
 
 Chọn **Được ghi**, **Toàn quyền** hoặc **Mọi cuộc chat** lần đầu cần đánh dấu ô xác nhận rủi ro.
 
@@ -59,7 +59,8 @@ thì bot báo lại khách lịch sự. Việc chờ quá 3 ngày tự hết h�
 |---|---|
 | Tài liệu của Cộng sự | Mọi khách của bot |
 | `chatbot/<tên-bot>/` (Eve tạo sẵn, có `README.md`) | Mọi khách của bot |
-| `chatbot/<tên-bot>/rieng-theo-nhom/<mã chat>/` | Chỉ cuộc chat có mã đó (ví dụ bảng giá sỉ cho nhóm đại lý) |
+| `chatbot/<tên-bot>/rieng-theo-nhom/<mã chat>/` | Chỉ cuộc chat có mã đó (ví dụ bảng giá sỉ cho nhóm đại lý). Tên thư mục phải viết đúng `rieng-theo-nhom` |
+| `chatbot/<tên-bot>/ghi-chep/` | Ghi chép bot lưu cho chủ; bot không dùng làm tài liệu để trả lời |
 
 Mã chat của nhóm Telegram: gõ `/id` trong nhóm. Mã chat Zalo: xem ở mục **Chờ cho phép**.
 
@@ -82,3 +83,5 @@ Bấm **Thử · Chờ cho phép · Bot bí** trên thẻ bot:
   hết lịch sử chat và hồ sơ khách của bot (thư mục tài liệu giữ lại).
 - Zalo cá nhân dùng API không chính thức: nên dùng tài khoản phụ, báo cho khách biết đang nói
   chuyện với bot.
+- Một cuộc chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó (chặn hai
+  bot tự trả lời nhau mãi).

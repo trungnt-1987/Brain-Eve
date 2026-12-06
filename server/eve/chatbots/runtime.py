@@ -32,6 +32,7 @@ import contextlib
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
@@ -42,7 +43,15 @@ from zoneinfo import ZoneInfo
 from eve.agents.lessons import LessonStore
 from eve.agents.store import AgentStore
 from eve.approvals.service import ApprovalService, ApprovalView
-from eve.chatbots.docs import DOC_TOOL_NAMES, DOC_TOOLS, BotDocs, passages_block, run_doc_tool
+from eve.chatbots.docs import (
+    DOC_TOOL_NAMES,
+    DOC_TOOLS,
+    NOTE_TOOL,
+    BotDocs,
+    passages_block,
+    run_doc_tool,
+    write_note,
+)
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     LEVEL_NAMES,
@@ -92,6 +101,12 @@ GROUP_CONTEXT = 30
 GROUP_LINE = 300
 GROUP_BLOCK = 6000
 PRIVATE_HISTORY = 20
+#: Answers in one chat within an hour before the bot pauses there: two auto-responders (another
+#: bot nick, an auto-reply account) would otherwise talk forever (security review 3A, finding 6).
+#: Not a cap on customers: a person rarely needs more than this in one chat in one hour.
+LOOP_GUARD_PER_HOUR = 60
+#: Held calls one bot may have waiting at once (security review 3A, finding 5).
+MAX_PENDING_PER_BOT = 20
 MAX_ROUNDS = 6
 #: Customer profile writer (ma_nguon-mau ``customer_profile.py``).
 PROFILE_IDLE = timedelta(minutes=15)
@@ -231,16 +246,16 @@ SKIP_REASONS = {
     "not_called": "Trong nhóm, không ai gọi bot",
     "empty": "Tin không có chữ",
     "silent": "Bot tự chọn im lặng",
+    "too_many": "Quá nhiều câu trả lời trong 1 giờ ở chat này (có thể đang nói với bot khác)",
 }
 
 #: Tools a customer bot never gets: the owner's own settings and assistants (Đợt 2: no eve_wiki
 #: for customer bots).
 NEVER = frozenset({"eve_wiki", "eve_notify"})
-#: Tools that run directly at "Được ghi" and "Toàn quyền" (plus note_create inside the bot's
-#: folder). Reading the owner's notes is not among them: the bot knows its documents only.
-BOT_SAFE = frozenset({"tool_result_get", "task_create", "reminder_create"})
-#: Writes whose ``path`` must stay in the bot's folder to run without approval.
-PATH_WRITES = frozenset({"note_create", "note_update", "note_delete"})
+#: Hub tools that run directly at "Được ghi" and "Toàn quyen": paging through a long result of
+#: this same turn. Everything that writes to the owner's Brain, tasks or reminders waits for the
+#: owner at "Toàn quyền" (security review 3A, findings 1-2): the bot's own write is ghi_chep_luu.
+BOT_SAFE = frozenset({"tool_result_get"})
 
 
 def clean_answer(text: str) -> tuple[str, list[str], str]:
@@ -322,6 +337,7 @@ class ChatbotRuntime:
         self._waiting: dict[tuple[str, str, str], tuple[list[Incoming], asyncio.Task[None]]] = {}
         self._held: dict[tuple[str, str, str], asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._answered: dict[tuple[str, str, str], list[float]] = {}
         approvals.register(
             "chatbot",
             execute=self._execute_approved,
@@ -378,7 +394,8 @@ class ChatbotRuntime:
                     item.sender_id,
                     {"name": item.sender_name},
                 )
-        reason = self.silent_reason(bot, chat, item)
+        # Off the event loop: auto mode searches the documents (security review 3A, 3).
+        reason = await asyncio.to_thread(self.silent_reason, bot, chat, item)
         if reason:
             await self._skip(bot, item, chat, reason)
             return
@@ -407,8 +424,10 @@ class ChatbotRuntime:
         except NotFoundError:
             return
         # The owner may have written by hand, or switched the bot off, meanwhile.
-        if chat is not None and self.silent_reason(bot, chat, batch[-1]):
-            return
+        if chat is not None:
+            reason: str = await asyncio.to_thread(self.silent_reason, bot, chat, batch[-1])
+            if reason:
+                return
         await self._answer(bot, batch)
 
     async def _skip(self, bot: BotView, item: Incoming, chat: ChatView, reason: str) -> None:
@@ -450,6 +469,8 @@ class ChatbotRuntime:
             return "blocked"
         if chat.taken_over:
             return "taken_over"
+        if self._looping(bot.id, item.account_id, item.chat_id):
+            return "too_many"
         if item.chat_type == "group":
             if bot.audience != "all" and item.chat_id not in bot.groups:
                 return "not_allowed"
@@ -468,6 +489,22 @@ class ChatbotRuntime:
         if item.chat_type == "group" and not self._called(bot, item):
             return "not_called"
         return ""
+
+    def _looping(self, bot_id: str, account_id: str, chat_id: str) -> bool:
+        key = (bot_id, account_id, chat_id)
+        now = time.monotonic()
+        recent = [t for t in self._answered.get(key, []) if now - t < 3600]
+        if recent:
+            self._answered[key] = recent
+        else:
+            self._answered.pop(key, None)
+        return len(recent) >= LOOP_GUARD_PER_HOUR
+
+    def _count_answer(self, bot_id: str, account_id: str, chat_id: str) -> None:
+        self._answered.setdefault((bot_id, account_id, chat_id), []).append(time.monotonic())
+        if len(self._answered) > 5000:  # forget the quietest chats first
+            for old in sorted(self._answered, key=lambda k: self._answered[k][-1])[:1000]:
+                del self._answered[old]
 
     def yielding(self, bot: BotView, chat: ChatView, now: datetime | None = None) -> bool:
         minutes = DEFAULT_YIELD_MIN if bot.yield_minutes is None else bot.yield_minutes
@@ -572,7 +609,7 @@ class ChatbotRuntime:
             text="\n".join(m.text for m in waiting if m.text),
             msg_id=last.msg_id,
         )
-        if not self.silent_reason(bot, chat, item):
+        if not await asyncio.to_thread(self.silent_reason, bot, chat, item):
             await self._answer(
                 bot,
                 [item],
@@ -702,6 +739,18 @@ class ChatbotRuntime:
             block = block.split("\n", 1)[1]
         return block
 
+    async def _now_silent(self, bot_id: str, item: Incoming) -> bool:
+        """Re-read just before sending: the owner may have typed by hand, taken the chat over,
+        blocked it or switched the bot off while the Model was thinking (review 3A, 7)."""
+        try:
+            bot = await asyncio.to_thread(self.store.bot, bot_id)
+        except NotFoundError:
+            return True
+        chat = await asyncio.to_thread(self.store.chat, bot.id, item.account_id, item.chat_id)
+        if not bot.enabled or self.paused() or item.chat_id in bot.blocked:
+            return True
+        return chat is not None and (chat.taken_over or self.yielding(bot, chat))
+
     async def _answer(self, bot: BotView, items: list[Incoming], *, note: str = "") -> TurnResult:
         item = items[-1]
         account = self._account(bot, item.account_id)
@@ -723,7 +772,10 @@ class ChatbotRuntime:
                     account_id=item.account_id, chat_id=item.chat_id,
                 )  # fmt: skip
             return result
+        if await self._now_silent(bot.id, item):
+            return TurnResult("skip", "changed")
         await self._send(bot, account, item, result.parts)
+        self._count_answer(bot.id, item.account_id, item.chat_id)
         if result.status == "stuck":
             await asyncio.to_thread(
                 self.store.log, bot.id, "stuck", "Tài liệu chưa có câu trả lời",
@@ -823,6 +875,8 @@ class ChatbotRuntime:
         specs: list[ToolSpec] = []
         if level in ("read_docs", "auto", "full"):
             specs.extend(DOC_TOOLS)
+        if level in ("auto", "full") and not trial:
+            specs.append(NOTE_TOOL)
         if level in ("auto", "full") and not trial and self.hub is not None:
             mode = Mode.FULL if level == "full" else Mode.SAFE
             for spec in self.hub.specs(mode):
@@ -830,7 +884,7 @@ class ChatbotRuntime:
                     continue
                 # "Được ghi" is offered only what it may run; "Toàn quyền" sees the rest too
                 # (each such call waits for the owner).
-                if level == "auto" and spec.name not in BOT_SAFE | {"note_create"}:
+                if level == "auto" and spec.name not in BOT_SAFE:
                     continue
                 specs.append(spec)
         return specs
@@ -845,12 +899,6 @@ class ChatbotRuntime:
         if tool is None or tool.name in NEVER or level not in ("auto", "full"):
             return "deny"
         name = tool.name
-        if name in PATH_WRITES:
-            path = str(arguments.get("path", "")).strip().lstrip("/")
-            inside = path.startswith(folder + "/") and ".." not in path.split("/")
-            if inside and name == "note_create" and tool.level is not Level.FULL:
-                return "run"
-            return "approve" if level == "full" else "deny"
         if name in BOT_SAFE and not tool.egress and tool.level is not Level.FULL:
             return "run"
         return "approve" if level == "full" else "deny"
@@ -890,15 +938,38 @@ class ChatbotRuntime:
                     call.arguments,
                 )
                 return text, "ok"
+            if call.name == NOTE_TOOL.name and level in ("auto", "full") and not trial:
+                text = await asyncio.to_thread(
+                    write_note,
+                    self.docs.brain,
+                    bot.folder,
+                    item.chat_id,
+                    call.arguments,
+                    actor=f"chatbot:{bot.slug}",
+                )
+                return text, "ok"
             if self.hub is None or level not in ("auto", "full") or trial:
                 result.refused.append(call.name)
                 return f"Tool {call.name} is not available to this bot.", "denied"
             tool = await asyncio.to_thread(self.hub.find, call.name)
+            # The hub does not check arguments against the schema: a call carrying keys the tool
+            # does not declare is refused, so nothing the policy reads can be a decoy.
+            declared = (tool.parameters.get("properties") or {}) if tool else {}
+            if tool is not None and set(call.arguments) - set(declared):
+                result.refused.append(call.name)
+                return f"Tool {call.name}: unknown arguments.", "denied"
             decision = self.policy(level, tool, call.arguments, bot.folder)
             if decision == "deny":
                 result.refused.append(call.name)
                 return f"Tool {call.name} is not available to this bot.", "denied"
             if decision == "approve":
+                waiting = await asyncio.to_thread(self.approvals.pending_of, "chatbot", bot.id)
+                if waiting >= MAX_PENDING_PER_BOT:
+                    result.refused.append(call.name)
+                    return (
+                        f"Tool {call.name}: too many requests are already waiting for the owner.",
+                        "denied",
+                    )
                 view = await asyncio.to_thread(
                     self._hold_call, bot, item, call, tool.description if tool else ""
                 )
@@ -1033,8 +1104,10 @@ class ChatbotRuntime:
         account = self._account(bot, item.account_id)
         if account is None:
             return
+        if await self._now_silent(bot.id, item):
+            return
         result = await self.run_turn(bot, [item], level=level, note=note)
-        if result.parts:
+        if result.parts and not await self._now_silent(bot.id, item):
             await self._send(bot, account, item, result.parts)
 
     # ------------------------------------------------------------------ sending

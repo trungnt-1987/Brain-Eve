@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from eve.approvals.models import Approval
 from eve.core.db import Database, utcnow
@@ -487,6 +487,42 @@ class ApprovalService:
         if count:
             self._changed()
         return count
+
+    def pending_of(self, source: str, ref: str) -> int:
+        """How many items of ``ref`` wait for a decision."""
+        with self._db.session() as session:
+            return int(
+                session.scalar(
+                    select(func.count())
+                    .select_from(Approval)
+                    .where(
+                        Approval.source == source,
+                        Approval.ref == ref,
+                        Approval.status == "pending",
+                    )
+                )
+                or 0
+            )
+
+    def forget_where(self, source: str, ref: str, context: dict[str, str]) -> int:
+        """Delete the items of ``ref`` whose context holds all of ``context`` (a customer's
+        data erased, Q5)."""
+        removed = 0
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(Approval).where(Approval.source == source, Approval.ref == ref)
+            ).all()
+            for row in rows:
+                try:
+                    ctx = json.loads(row.context or "{}")
+                except ValueError:
+                    ctx = {}
+                if isinstance(ctx, dict) and all(ctx.get(k) == v for k, v in context.items()):
+                    session.delete(row)
+                    removed += 1
+        if removed:
+            self._changed()
+        return removed
 
     def cancel(self, source: str, ref: str) -> int:
         """Everything still open for ``ref`` (a deleted bot, a stopped job) is cancelled."""

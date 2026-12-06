@@ -53,7 +53,7 @@ const vi = {
       lv: {
         suggest: "Chỉ đọc: chỉ trả lời bằng phần tài liệu tra sẵn",
         read_docs: "Đọc tài liệu: tự tìm và mở tài liệu của bot",
-        auto: "Được ghi: thêm ghi chú trong thư mục bot, tạo việc và lời nhắc cho chủ",
+        auto: "Được ghi: lưu ghi chép cho chủ (đơn hàng, yêu cầu) vào thư mục ghi-chep của bot",
         full: "Toàn quyền: mọi công cụ khác đều chờ duyệt ở nút Phê duyệt",
       },
       risk: "Tôi hiểu rủi ro: bot trả lời người ngoài thay mặt tài khoản này, và người ngoài có thể cố lừa bot làm việc ngoài ý muốn.",
@@ -180,7 +180,7 @@ const en = {
       lv: {
         suggest: "Read only: answers from the passages found for it",
         read_docs: "Read documents: searches and opens its documents",
-        auto: "Can write: notes in the bot folder, tasks and reminders for the owner",
+        auto: "Can write: saves notes for the owner (orders, requests) in the bot’s ghi-chep folder",
         full: "Full: every other tool waits on the Approvals button",
       },
       risk: "I understand the risk: the bot answers outsiders on behalf of this account, and outsiders may try to trick it.",

@@ -138,8 +138,21 @@ class Chatbots:
                 await asyncio.to_thread(self.secrets.delete, token_secret(account_id), actor=actor)
 
     def delete_bot(self, bot_id: str, *, actor: str) -> None:
+        """The bot and everything it kept about people go, its held calls too."""
         self.store.delete(bot_id, actor=actor)
-        self.approvals.cancel("chatbot", bot_id)
+        self.approvals.forget("chatbot", bot_id)
+
+    def erase_customer(
+        self, bot_id: str, account_id: str, sender_id: str, *, actor: str
+    ) -> dict[str, int]:
+        """One person's data (Q5), including what waits in Phê duyệt with their message."""
+        counts = self.store.erase_customer(bot_id, account_id, sender_id, actor=actor)
+        counts["approvals"] = self.approvals.forget_where(
+            "chatbot", bot_id, {"account_id": account_id, "sender_id": sender_id}
+        ) + self.approvals.forget_where(
+            "chatbot", bot_id, {"account_id": account_id, "chat_id": sender_id}
+        )
+        return counts
 
     def on_zalo_account_removed(self, sidecar_id: str) -> None:
         """A Zalo account was removed from the sidecar: its chatbot account goes too."""

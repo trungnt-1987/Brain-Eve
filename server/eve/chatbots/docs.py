@@ -39,6 +39,9 @@ from eve.providers.base import ToolSpec
 TEXT_EXT = {"md", "markdown", "txt", "csv"}
 EXTRACT_EXT = {"pdf", "docx", "xlsx"}
 SCOPED_DIR = "rieng-theo-nhom"
+#: What a bot at "Được ghi" writes (orders, requests): for the owner to read, never a document
+#: the bot answers from (a customer could otherwise plant text for every later customer).
+NOTES_DIR = "ghi-chep"
 MAX_FILES = 400
 MAX_SCOPED_FILES = 5000
 MAX_FILE_CHARS = 120_000
@@ -186,6 +189,8 @@ class BotDocs:
                     continue
                 rel = path.relative_to(root).as_posix()
                 if any(part.startswith(".") for part in Path(rel).parts):
+                    continue
+                if rel.startswith(f"{folder}/{NOTES_DIR}/"):
                     continue
                 if rel not in found:
                     found.append(rel)
@@ -398,6 +403,43 @@ DOC_TOOLS: tuple[ToolSpec, ...] = (
     ),
 )
 DOC_TOOL_NAMES = frozenset(t.name for t in DOC_TOOLS)
+#: "Được ghi": the one write a bot makes by itself, into ``<folder>/ghi-chep/`` only.
+NOTE_TOOL = ToolSpec(
+    "ghi_chep_luu",
+    "Lưu một ghi chép cho chủ (đơn hàng, yêu cầu, thông tin khách để lại) vào thư mục ghi chép "
+    "của bot. Không dùng để sửa tài liệu.",
+    {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "maxLength": 120},
+            "body": {"type": "string", "maxLength": 4000},
+        },
+        "required": ["title", "body"],
+    },
+)
+
+
+def write_note(
+    brain: BrainStore, folder: str, chat_id: str, arguments: dict[str, Any], *, actor: str
+) -> str:
+    """Write a bot's note under ``<folder>/ghi-chep/``; the path is Eve's, never the model's."""
+    from eve.chatbots.store import slugify
+    from eve.core.db import utcnow
+
+    title = re.sub(r"\s+", " ", str(arguments.get("title", ""))).strip()[:120]
+    body = str(arguments.get("body", "")).strip()[:4000]
+    if not title or not body:
+        return "Cần tiêu đề và nội dung."
+    stamp = utcnow().strftime("%Y-%m-%d-%H%M%S")
+    path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}.md"
+    brain.write(
+        path,
+        body + "\n",
+        {"title": title, "chat": chat_id[:128], "untrusted": True, "created_by": actor},
+        actor=actor,
+        message=f"eve: {actor} note",
+    )
+    return f"Đã lưu ghi chép: {path}"
 
 
 def run_doc_tool(
