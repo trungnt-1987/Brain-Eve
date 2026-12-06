@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3C: Bộ phán xử nhóm (06/12)
+
+- **Tự đánh giá** trong nhóm nay đi qua **Bộ phán xử** như mẫu: nhận ra bot được gọi (tag, trả lời, tên khác do chủ đặt, tên tài khoản), lọc thô không tốn Model, Model nền cho điểm so với ngưỡng của từng nhóm (mặc định 0,60, tự chỉnh trong ±0,25), chờ 20 giây khi tự lên tiếng, không có tài liệu thì im, lỗi thì im.
+- **Học**: hỏi lại sau khi bot im, "đừng chen", cảm ơn, thả cảm xúc Zalo vào câu bot, Tiếp quản, Nhờ A.I. trả lời, nút **Đúng/Sai**; **chủ bot** dạy bài học và tên gọi ngay trong nhóm; giới hạn 3 nhãn/giờ mỗi người lạ, 50 ca/ngày mỗi bot.
+- **Hồ sơ vai** và 12 ca khởi đầu soạn từ Cộng sự (Model nền), soạn lại khi Cộng sự đổi; chủ sửa được.
+- **Tự soát hằng ngày** bằng Model chính: tối đa 3 thay đổi có bằng chứng, chuông báo, tự hoàn lại khi tệ hơn; **Hoàn lại** bằng tay.
+- Bảng **Bộ phán xử** ở thẻ Bot; lý do im ở Hội thoại; hai công cụ chat chỉ của chủ `eve_chatbot_judge`, `eve_chatbot_judge_tune` (bot khách không có).
+- Sửa: tin chủ nhắn tay trên Zalo có thể được ghi trước tin khách ở Hội thoại (nay ghi đúng thứ tự).
+- Cơ sở dữ liệu: migration `0026_chatbot_judge` (11 bảng, chữ mã hoá). Xuất dữ liệu khách có thêm phần bộ phán xử.
+- ISMS: tài sản TS71; rủi ro R131-R133.
+
 ### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
 
 - **Hội thoại** (thẻ mặc định của trang Chatbot, số "Cần bạn" trên thẻ): mọi cuộc chat của các kênh, chia **Cần bạn**, **A.I. đang xử lý**, **Bạn đang xử lý**, **Chỉ ghi lại** (máy chủ tính, như mẫu); lọc theo tài khoản, thẻ, trạng thái, loại chat; tìm theo tên, số điện thoại, email, tin cuối. Ba chế độ mỗi chat: **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (nháp mã hoá; Gửi, Bỏ, Viết lại theo ý), **Tôi trả lời**. Gửi tay ở chat A.I. đang trả lời là **tiếp quản**. **Nhờ A.I. trả lời tin này**, **A.I. soạn theo ý này**. Câu chủ duyệt có thể cho bot học (`chatbot/<tên-bot>/da-xac-nhan.md`, 300 câu).

@@ -895,7 +895,9 @@ class JudgeStore:
             )
             session.execute(delete(JudgeDecision).where(JudgeDecision.at < long))
             session.execute(
-                delete(JudgeCase).where(JudgeCase.source != "owner", JudgeCase.at < long)
+                # Learned cases carry customers' words: 180 days for all of them. The starting
+                # cases are written by the Model from the Cộng sự (no customer text) and stay.
+                delete(JudgeCase).where(JudgeCase.source != "bootstrap", JudgeCase.at < long)
             )
             session.execute(delete(JudgeWatch).where(JudgeWatch.expires_at < now))
             session.execute(
