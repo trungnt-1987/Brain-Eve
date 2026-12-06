@@ -16,6 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.app import build_app
+from eve.auth import totp
+from eve.auth.models import User
 from eve.backup import github_sync as gs
 from eve.backup.github_sync import GitHubSync, Report, SyncError, check_branch, check_url
 from eve.core import migrate
@@ -472,6 +474,14 @@ def test_another_repository_starts_from_a_clean_mirror(
 
 
 # ------------------------------------------------------------------------------- HTTP
+def fresh(state: AppState, secret: str) -> str:
+    """A TOTP code that the replay guard accepts again."""
+    with state.core.db.session() as session:
+        for user in session.query(User):
+            user.totp_last_step = None
+    return totp.current_code(secret)
+
+
 def test_routes_are_owner_only_and_never_show_the_token(
     app_and_state: tuple[object, AppState], owner_secret: str, client: TestClient
 ) -> None:
@@ -485,17 +495,26 @@ def test_routes_are_owner_only_and_never_show_the_token(
     no_token = client.put("/api/backup/github", json={"enabled": True})
     assert no_token.status_code == 422
     token = "github_pat_NOT_REAL_123456"
-    saved = client.put(
-        "/api/backup/github",
-        json={"repo_url": "https://github.com/a/b", "token": token, "interval_hours": 12},
-    )
+    config = {"repo_url": "https://github.com/a/b", "token": token, "interval_hours": 12}
+    asked = client.put("/api/backup/github", json=config)
+    assert asked.status_code == 400, asked.text
+    assert asked.json()["error"]["code"] == "totp_required"
+    assert state.core.github_sync.config()["repo_url"] == ""
+    saved = client.put("/api/backup/github", json={**config, "totp": fresh(state, owner_secret)})
     assert saved.status_code == 200, saved.text
     assert token not in saved.text
     assert saved.json()["token_set"] is True
     assert saved.json()["interval_hours"] == 12
     assert client.put("/api/backup/github", json={"interval_hours": 5}).status_code == 422
+    # Same repository, same branch, no new token: no code needed.
+    same = {"repo_url": "https://github.com/a/b/", "branch": "main", "interval_hours": 6}
+    assert client.put("/api/backup/github", json=same).status_code == 200
+    other = client.put("/api/backup/github", json={"branch": "backup"})
+    assert other.json()["error"]["code"] == "totp_required"
     assert client.get("/api/b/x/backup/github").status_code == 404
-    gone = client.delete("/api/backup/github")
+    assert client.post("/api/backup/github/disconnect", json={}).status_code == 400
+    gone = client.post("/api/backup/github/disconnect", json={"totp": fresh(state, owner_secret)})
+    assert gone.status_code == 200, gone.text
     assert gone.json()["token_set"] is False
     assert gone.json()["repo_url"] == ""
     with state.core.db.session() as session:

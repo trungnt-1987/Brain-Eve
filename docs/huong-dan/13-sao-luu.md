@@ -88,8 +88,11 @@ dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ ch
 1. Tạo repository mới trên github.com, chọn **Private** (bắt buộc: Eve chỉ nhận github.com và từ
    chối repository công khai).
 2. Tạo **Fine-grained token** chỉ cho repository đó, quyền **Contents: Read and write**.
-3. Dán địa chỉ repository và token, bấm **Lưu cấu hình**, **Kiểm tra kết nối**, rồi **Đồng bộ ngay**.
-   Bật **Tự đồng bộ mỗi** N giờ nếu muốn.
+3. Dán địa chỉ repository và token, bấm **Lưu cấu hình**, nhập mã xác thực 6 số, rồi
+   **Kiểm tra kết nối** và **Đồng bộ ngay**. Bật **Tự đồng bộ mỗi** N giờ nếu muốn.
+
+Đổi repository, nhánh hoặc token và **Ngắt kết nối** đều cần mã xác thực 6 số. Đổi chu kỳ, bật tắt
+**Tự động** hoặc đồng bộ ảnh thì không cần.
 
 Khi hai máy cùng sửa một tệp, bản sửa mới hơn được giữ; bản kia lưu thành tệp `.conflict-…` để xem
 và gộp tay. Một máy xoá, một máy sửa thì giữ bản sửa. Mỗi lượt tạo tối đa 5 bộ não mới từ repository,
