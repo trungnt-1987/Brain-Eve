@@ -139,6 +139,10 @@ def test_settings_are_checked() -> None:
         "file:///tmp/x",
         "ext::sh -c id",
         "https://github.com/me/brain?x=1",
+        # Only github.com: no other host may receive the notes (security review 2E).
+        "https://gitlab.com/me/brain",
+        "https://git.example.net/me/brain",
+        "https://github.com:8443/me/brain",
     ):
         with pytest.raises(SyncError):
             check_url(bad)
@@ -320,6 +324,41 @@ def test_the_default_brain_is_never_trashed_by_a_tombstone(
     assert report.ok
     assert not report.trashed
     assert b.core.brains.default()
+
+
+def test_the_repository_cannot_flood_or_wipe_brains(
+    machines: tuple[Machine, Machine], remote: Path, tmp_path: Path
+) -> None:
+    """Security review 2E, finding 2: a tombstone dated in the future is never trusted, and
+    a round makes at most NEW_BRAINS_PER_ROUND Brains from new repository folders."""
+    a, b = machines
+    info = asyncio.run(a.core.brains.create("Khách hàng", actor="t"))
+    (a.vault(info.id) / "notes" / "k.md").write_text("k\n", encoding="utf-8")
+    assert a.run().ok
+    assert b.run().ok
+    work = tmp_path / "evil"
+    git("clone", "-q", str(remote), str(work))
+    tombs = work / ".eve-sync" / "tombstones"
+    tombs.mkdir(parents=True, exist_ok=True)
+    future = int(time.time()) + 30 * 86400
+    (tombs / f"{info.id}.json").write_text(
+        f'{{"folder": "{info.id}", "deleted_at": {future}}}', encoding="utf-8"
+    )
+    extra = gs.NEW_BRAINS_PER_ROUND + 2
+    for n in range(extra):
+        folder = work / f"lu{n:06d}" / "notes"
+        folder.mkdir(parents=True)
+        (folder / "x.md").write_text("x\n", encoding="utf-8")
+    git("add", "-A", cwd=work)
+    git("commit", "-qm", "x", cwd=work)
+    git("push", "-q", "origin", "HEAD:main", cwd=work)
+    report = b.run()
+    assert report.ok, report.error
+    assert not report.trashed
+    assert "Khách hàng" in b.labels()
+    assert len(report.created) == gs.NEW_BRAINS_PER_ROUND
+    assert any("lượt sau" in w for w in report.warnings)
+    assert len(b.run().created) == 2
 
 
 def test_nothing_from_the_repository_can_reach_outside_a_brain(

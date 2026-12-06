@@ -116,6 +116,11 @@ class BackupScreen:
 
     # -- status -----------------------------------------------------------------------------
 
+    @property
+    def busy(self) -> bool:
+        """A backup or restore test is running (a restore waits for it)."""
+        return self._running is not None
+
     def next_run(self, now: datetime | None = None) -> datetime:
         """Next daily run of eve-backup.timer in the owner's zone (it adds up to 10 min)."""
         zone = ZoneInfo(self.settings.timezone)

@@ -26,7 +26,9 @@ import json
 import logging
 import os
 import shutil
+import sqlite3
 import tarfile
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +49,8 @@ DONE = "restore-done.json"
 STAGING = ".khoi-phuc"
 BEFORE = ".truoc-khoi-phuc-"
 MAX_RECOVERY_BYTES = 256 * 1024
+#: One restore is prepared at a time (owner screen and first setup alike).
+_LOCK = threading.Lock()
 
 
 class RestoreError(EveError):
@@ -147,9 +151,27 @@ def stage(
     source: str,
 ) -> dict[str, Any]:
     """Check and unpack ``archive`` beside the backups and mark it for the next start."""
+    if not _LOCK.acquire(blocking=False):
+        raise RestoreError("Đang có một lần khôi phục khác được chuẩn bị.")
+    try:
+        return _stage(settings, archive, recovery, actor=actor, source=source)
+    finally:
+        _LOCK.release()
+
+
+def _stage(
+    settings: Settings,
+    archive: Path,
+    recovery: RecoveryFile | None,
+    *,
+    actor: str,
+    source: str,
+) -> dict[str, Any]:
     backups = settings.resolved_backup_dir
     if pending(settings) is not None:
         raise RestoreError("Đã có một lần khôi phục đang chờ khởi động lại.")
+    if _read(backups / UNDO) is not None:
+        raise RestoreError("Đang chờ khởi động lại để quay lại dữ liệu trước khôi phục.")
     try:
         manifest = _manifest(archive)
     except (OSError, tarfile.TarError, ValueError) as exc:
@@ -234,6 +256,11 @@ def apply_pending(settings: Settings) -> str | None:
         (backups / PENDING).unlink(missing_ok=True)
         logger.error("restore: staged files are gone, nothing swapped")
         return None
+    same_machine = not (folder / "keys").is_dir()
+    if same_machine and not settings.resolved_master_key_file.is_file():
+        (backups / PENDING).unlink(missing_ok=True)
+        logger.error("restore: this machine has no master key to keep, nothing swapped")
+        return None
     old_data, old_keys = _swap_out(settings, stamp)
     data = settings.data_dir
     _move(folder / "data" / "core" / "core.db", data / "core.db")
@@ -245,7 +272,11 @@ def apply_pending(settings: Settings) -> str | None:
         # Same machine: the keys come back as they were.
         settings.brain_keys_dir.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         shutil.copy2(old_keys / "master.key", settings.resolved_master_key_file)
-        shutil.copytree(old_keys / "brains", settings.brain_keys_dir, dirs_exist_ok=True)
+        if (old_keys / "brains").is_dir():
+            shutil.copytree(old_keys / "brains", settings.brain_keys_dir, dirs_exist_ok=True)
+        else:
+            settings.brain_keys_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _end_sessions(data / "core.db")
     shutil.rmtree(backups / STAGING, ignore_errors=True)
     result = {**info, "old_data": old_data.name, "old_keys": old_keys.name}
     _write(backups / DONE, result)
@@ -254,8 +285,20 @@ def apply_pending(settings: Settings) -> str | None:
     return str(info.get("archive"))
 
 
+def _end_sessions(db: Path) -> None:
+    """Sign every device out of the restored data: a session revoked after the archive was made
+    must not come back (security review 2E, finding 3)."""
+    try:
+        with contextlib.closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("DELETE FROM auth_sessions")
+    except sqlite3.Error:
+        logger.exception("restore: could not end the restored sessions")
+
+
 def ask_undo(settings: Settings, *, actor: str) -> dict[str, Any]:
     """Mark the last restore to be taken back at the next start."""
+    if pending(settings) is not None:
+        raise RestoreError("Đang có một lần khôi phục chờ khởi động lại.")
     info = done(settings)
     if info is None or not (settings.data_dir / str(info.get("old_data", "-"))).is_dir():
         raise RestoreError("Không còn dữ liệu trước lần khôi phục để quay lại.")
@@ -280,6 +323,7 @@ def _undo(settings: Settings, info: dict[str, Any]) -> str | None:
     with contextlib.suppress(OSError):
         old_data.rmdir()
         old_keys.rmdir()
+    _end_sessions(settings.data_dir / "core.db")
     (backups / DONE).unlink(missing_ok=True)
     logger.warning("restore taken back")
     return "undo"

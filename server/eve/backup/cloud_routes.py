@@ -25,7 +25,7 @@ from eve.auth.routes import SessionDep
 from eve.auth.service import SessionInfo
 from eve.backup import restore
 from eve.backup.cloud import PROVIDERS, CloudError
-from eve.core.errors import NotFoundError, PermissionDeniedError
+from eve.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from eve.state import CoreState, get_core
 
 router = APIRouter(tags=["backup"])
@@ -60,6 +60,13 @@ def restart_server() -> None:
 
 #: Tests replace this.
 RESTART = {"fn": restart_server}
+
+
+def ensure_quiet(core: CoreState) -> None:
+    """No restore while a backup, a cloud copy or a GitHub sync round runs: the restart would
+    cut it off half-way (security review 2E, finding 6)."""
+    if core.backup.busy or core.cloud.busy or core.github_sync.running:
+        raise ConflictError("Đang có sao lưu, gửi lên đám mây hoặc đồng bộ GitHub; thử lại sau.")
 
 
 class TotpIn(BaseModel):
@@ -211,6 +218,7 @@ async def start_restore(
 ) -> dict[str, Any]:
     """Stage an archive and restart the server; the old data is kept to go back to."""
     _owner(info)
+    ensure_quiet(core)
     confirm_with_totp(core, request, info.user_id, body.totp)
     recovery = None
     if body.recovery:
@@ -246,6 +254,7 @@ async def start_restore(
 @router.post("/api/backup/restore/undo", status_code=202)
 def undo_restore(body: TotpIn, request: Request, core: CoreDep, info: SessionDep) -> dict[str, Any]:
     _owner(info)
+    ensure_quiet(core)
     confirm_with_totp(core, request, info.user_id, body.totp)
     staged = restore.ask_undo(core.settings, actor=info.username)
     core.audit.record(

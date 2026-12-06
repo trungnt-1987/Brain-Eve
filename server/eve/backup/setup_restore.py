@@ -35,8 +35,8 @@ from pydantic import BaseModel, Field
 
 from eve.auth.setup_code import OwnerSetup
 from eve.backup import restore
-from eve.backup.cloud import PROVIDERS, Flow
-from eve.backup.cloud_routes import RESTART
+from eve.backup.cloud import PROVIDERS, CloudError, Flow
+from eve.backup.cloud_routes import RESTART, ensure_quiet
 from eve.core.errors import ConflictError, NotFoundError, RateLimitedError
 from eve.security.web import client_ip
 from eve.state import CoreState, get_core
@@ -172,13 +172,19 @@ async def restore_archives(session: str, core: CoreDep, location: str = "") -> d
     if item.source == "local":
         return {"archives": _local(core)}
     flow = _flow(core, item)
-    found = await asyncio.to_thread(
-        core.cloud.list_archives,
-        item.source,
-        flow=flow,
-        location=location,
-        code=item.recovery.code,
-    )
+    try:
+        found = await asyncio.to_thread(
+            core.cloud.list_archives,
+            item.source,
+            flow=flow,
+            location=location,
+            code=item.recovery.code,
+        )
+    except CloudError:
+        raise
+    except Exception as exc:
+        # No rclone output before an owner exists: it can name paths and provider errors.
+        raise CloudError("Không đọc được danh sách bản sao lưu trên đám mây.") from exc
     item.archives[location] = [str(a["name"]) for a in found]
     return {"archives": found}
 
@@ -190,6 +196,7 @@ async def restore_start(
     _guard(request, core)
     item = _session(core, session)
     OwnerSetup(core.settings.data_dir).check(body.code)
+    ensure_quiet(core)
     if not _START.acquire(blocking=False):
         raise ConflictError("a restore is already starting")
     try:
@@ -198,15 +205,20 @@ async def restore_start(
         else:
             if body.name not in item.archives.get(body.location, []):
                 raise NotFoundError("archive not found in that folder")
-            path = await asyncio.to_thread(
-                core.cloud.fetch,
-                item.source,
-                body.name,
-                core.settings.resolved_backup_dir,
-                flow=_flow(core, item),
-                location=body.location,
-                code=item.recovery.code,
-            )
+            try:
+                path = await asyncio.to_thread(
+                    core.cloud.fetch,
+                    item.source,
+                    body.name,
+                    core.settings.resolved_backup_dir,
+                    flow=_flow(core, item),
+                    location=body.location,
+                    code=item.recovery.code,
+                )
+            except CloudError:
+                raise
+            except Exception as exc:
+                raise CloudError("Không tải được bản sao lưu từ đám mây.") from exc
         ip = client_ip(request.scope, core.settings.trusted_proxy_header)
         staged = await asyncio.to_thread(
             restore.stage,

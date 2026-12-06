@@ -539,3 +539,39 @@ def test_fresh_install_restore_from_a_local_archive(
     )
     assert started.status_code == 202, started.text
     assert restarted == [True]
+
+
+def test_restore_signs_everyone_out_and_never_mixes_with_an_undo(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Security review 2E, findings 3, 4, 6."""
+    import sqlite3
+
+    core = state.core
+    settings = core.settings
+    login(client, owner_secret)
+    backup, _ = core.backup.service.create(actor="t")
+    restore.stage(settings, backup.path, None, actor="t", source="local")
+    with pytest.raises(restore.RestoreError, match="khôi phục"):
+        restore.ask_undo(settings, actor="t")
+    core.brains.close()
+    core.db.dispose()
+    assert restore.apply_pending(settings) == backup.path.name
+    with sqlite3.connect(settings.data_dir / "core.db") as conn:
+        assert conn.execute("SELECT count(*) FROM auth_sessions").fetchone() == (0,)
+    restore.ask_undo(settings, actor="t")
+    with pytest.raises(restore.RestoreError, match="quay lại"):
+        restore.stage(settings, backup.path, None, actor="t", source="local")
+
+
+def test_no_restore_while_a_backup_or_sync_runs(
+    client: TestClient, owner_secret: str, state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.headers["X-CSRF-Token"] = login(client, owner_secret)
+    monkeypatch.setattr(state.core.github_sync, "running", True)
+    answer = client.post(
+        "/api/backup/restore",
+        json={"source": "local", "name": "eve-backup-20261201T010000Z.tar.gz", "totp": "000000"},
+    )
+    assert answer.status_code == 409
+    assert restore.pending(state.core.settings) is None

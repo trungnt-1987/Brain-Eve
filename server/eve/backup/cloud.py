@@ -327,6 +327,11 @@ class CloudBackup:
     def _audit(self, action: str, actor: str, ok: bool = True, **details: Any) -> None:
         self.audit.record(action, "success" if ok else "failure", actor=actor, details=details)
 
+    @property
+    def busy(self) -> bool:
+        """rclone is copying to or from a cloud right now."""
+        return self._rclone.locked()
+
     def client_id(self, provider: str) -> str:
         if provider == "google":
             return self.settings.cloud_google_client_id

@@ -85,13 +85,15 @@ không đi theo bản sao lưu).
 này đi lên, thay đổi từ máy khác đi xuống. Dùng để có bản ngoài máy chủ và để nhiều máy (máy nhà, VPS)
 dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn; video, âm thanh, PDF không bao giờ.
 
-1. Tạo repository mới, chọn **Private** (bắt buộc: Eve từ chối repository công khai).
+1. Tạo repository mới trên github.com, chọn **Private** (bắt buộc: Eve chỉ nhận github.com và từ
+   chối repository công khai).
 2. Tạo **Fine-grained token** chỉ cho repository đó, quyền **Contents: Read and write**.
 3. Dán địa chỉ repository và token, bấm **Lưu cấu hình**, **Kiểm tra kết nối**, rồi **Đồng bộ ngay**.
    Bật **Tự đồng bộ mỗi** N giờ nếu muốn.
 
 Khi hai máy cùng sửa một tệp, bản sửa mới hơn được giữ; bản kia lưu thành tệp `.conflict-…` để xem
-và gộp tay. Một máy xoá, một máy sửa thì giữ bản sửa. Đồng bộ lỗi 2 lần liên tiếp thì chuông báo.
+và gộp tay. Một máy xoá, một máy sửa thì giữ bản sửa. Mỗi lượt tạo tối đa 5 bộ não mới từ repository,
+phần còn lại tạo ở các lượt sau. Đồng bộ lỗi 2 lần liên tiếp thì chuông báo.
 Bộ não mở từ thư mục có sẵn trên máy chủ không được đồng bộ. Đồng bộ GitHub không thay cho sao lưu:
 nó không chứa cơ sở dữ liệu chung (tài khoản, trò chuyện) và khoá.
 
