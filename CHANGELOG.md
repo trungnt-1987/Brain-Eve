@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 4, phần 4A: Team (06/12)
+
+- **Team** (thanh bên > Công việc & học tập > **Team**, ngay sau Nhiệm vụ; bảng Đợt 4 U1): nhóm chat giữa người dùng (**Trưởng nhóm**) và các trợ lý của Cộng sự, một trợ lý làm **Điều phối** (R1). Không gọi `@` thì Điều phối trả lời; `@Tên` gọi đúng người, `@all` gọi cả team, tối đa 3 người mỗi tin; lượt trò chuyện chỉ chữ; tin trùng (bấm hai lần) chỉ lưu một lần; **Dừng trả lời**.
+- **Giao việc:** Điều phối lập kế hoạch và giao từng phần (`<!-- EVE_TEAM: {"op": "assign", ...} -->`), thành viên làm phần của mình với công cụ của Eve, nhờ đồng đội (`request_help`), xin ý kiến (`ask_approval`), Điều phối tổng hợp **Kết quả việc**. Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu**, **Huỷ việc**, **Thử lại**, **Cho thêm lượt**, xem từng bước. Chuông báo khi xong việc, khi việc dừng, khi Điều phối gọi `@Trưởng nhóm` hay đề xuất việc.
+- **Cài đặt Team** trong mỗi team (R2-R5, V1): 4 chế độ duyệt (**Chỉ hành động ra ngoài** mặc định, **Thêm duyệt kế hoạch**, **Duyệt mọi bước**, **Team tự làm, không hỏi** phải xác nhận); 3 mức của Điều phối (**Hỏi tôi trước** cho team mới, **Tự làm, báo tôi**, **Tự quản cả team** phải xác nhận); giới hạn lượt, bước, độ sâu nhờ nhau mặc định **Không giới hạn**; thành viên; **Quyết định đã ghim** (tối đa 20, mọi lượt đọc); lưu trữ, xoá (xác nhận).
+- **Cổng duyệt của team:** đọc, tìm, ghi ghi chú, tạo thẻ việc chạy tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu bị giữ trước khi chạy thành thẻ ở tab **Chờ duyệt** (**Duyệt**, **Yêu cầu sửa**, **Từ chối**), quyết một lần; Eve chạy đúng lời gọi đã duyệt một lần. Phần 4B chuyển các thẻ này sang nút **Phê duyệt** dùng chung của Đợt 3.
+- **Khởi động lại** (V4): lượt chưa gọi Model chạy lại, phần đang làm tự chạy tiếp (tối đa 2 lần), hành động ra ngoài đã chạy không lặp lại. **Model không dùng được công cụ** (V3): việc dừng và báo đổi Model trong Cộng sự. Mỗi Model tối đa 3 lượt cùng lúc (gói thuê bao) hoặc 6 (khoá API); tạo từ team thứ 5 trở lên thì trang báo nguy cơ quá tải (V2).
+- API mới `/api/teams*` (chỉ phiên của chủ, có CSRF), nhật ký kiểm toán `team.*`; migration `0023_teams`. Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự.
+- ADR 0018; ISMS: tài sản TS68, rủi ro R122-R124. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
 ### v0.0.3 Đợt 2, phần 2F: hộp cát dùng chung, Kiểm tra bảo mật mã nguồn (06/12)
 
 - **Hộp cát `eve-sandbox`** (container mới, bảng 4 V5): chạy lệnh không tin cậy cho Eve, không có mạng, gốc chỉ đọc, mỗi lệnh một người dùng riêng trên bản sao tạm, giới hạn thời gian, bộ nhớ, CPU, dung lượng, số tiến trình; giữ mã thoát và 4.000 ký tự cuối của đầu ra. Dùng chung cho cả máy chủ (Team của Đợt 4 dùng lại). Biến `.env`: `EVE_SANDBOX_MEMORY`, `EVE_SANDBOX_CPUS`, `EVE_SANDBOX_DISK`, `EVE_SANDBOX_SLOTS`, `EVE_SANDBOX_MAX_TIMEOUT`, `EVE_SANDBOX_TIMEOUT_S`. Trình cập nhật theo dõi thêm container này. Trạng thái ở **Cài đặt > Công cụ**; API `GET /api/sandbox/status`.

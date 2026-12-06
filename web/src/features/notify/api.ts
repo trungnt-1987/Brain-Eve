@@ -102,6 +102,8 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   // An assistant spoke by itself or a goal reports (Auto, Cộng hưởng).
   if (kind === 'persona' && ident) return `/partners?p=${encodeURIComponent(ident)}`;
   if (kind === 'job' && ident) return `/tasks?tab=eve&job=${encodeURIComponent(ident)}`;
+  // A team finished a job, waits for a decision or needs the owner (v0.0.3 A4).
+  if (kind === 'team' && ident) return `/teams?team=${encodeURIComponent(ident)}`;
   // Self-learning (M9 PR8b, H8): a proposal waiting for approval, or the day's memories.
   if (kind === 'proposal' && ident) return `/learning?proposal=${encodeURIComponent(ident)}`;
   if (kind === 'learning' && ident === 'memories') return '/learning?tab=memories';
@@ -119,7 +121,7 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
 /** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
   return (
-    /^(card|loop|incident|persona|job|proposal|chat|models|update):./.test(item.source_ref ?? '') ||
+    /^(card|loop|incident|persona|job|team|proposal|chat|models|update):./.test(item.source_ref ?? '') ||
     item.source_ref === 'learning:memories' ||
     item.source_ref === 'settings:notify'
   );

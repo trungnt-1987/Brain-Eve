@@ -1,0 +1,405 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""Team API (v0.0.3 A4). Owner session only, with the CSRF header on every change: a line in
+a chat never approves anything, changes a setting or deletes a team."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Path, Query
+from pydantic import BaseModel, Field
+
+from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
+from eve.teams.service import (
+    CAP_RANGES,
+    OVERLOAD_AT,
+    ApprovalView,
+    JobView,
+    MessageView,
+    StepView,
+    TeamView,
+)
+
+router = APIRouter(tags=["teams"])
+
+TeamPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
+SlugPath = Annotated[str, Path(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
+Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
+
+
+class MemberOut(BaseModel):
+    slug: str
+    name: str
+    role: str
+    leader: bool
+    missing: bool
+
+
+class TeamOut(BaseModel):
+    id: str
+    name: str
+    purpose: str
+    leader: str
+    status: str
+    approval: str
+    level: int
+    caps: dict[str, int | None]
+    rev: int
+    members: list[MemberOut]
+    jobs_open: int
+    approvals: int
+    last_message_id: int
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def of(cls, view: TeamView) -> TeamOut:
+        data = dict(view.__dict__)
+        data["members"] = [MemberOut(**m.__dict__) for m in view.members]
+        return cls(**data)
+
+
+class TeamList(BaseModel):
+    teams: list[TeamOut]
+    count: int
+    overload_at: int
+    cap_ranges: dict[str, list[int]]
+
+
+class TeamIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    purpose: str = Field(default="", max_length=2000)
+    members: list[Slug] = Field(min_length=1, max_length=12)
+    leader: Slug | Literal[""] = ""
+
+
+class TeamPatch(BaseModel):
+    rev: int
+    name: str | None = Field(default=None, max_length=120)
+    purpose: str | None = Field(default=None, max_length=2000)
+    leader: Slug | None = None
+    approval: Literal["outside", "plan", "step", "auto"] | None = None
+    level: Literal[1, 2, 3] | None = None
+    caps: dict[str, int | None] | None = None
+    #: The owner confirmed "Team tự làm, không hỏi" or "Tự quản cả team" in the dialog.
+    confirm: bool = False
+
+
+class MemberIn(BaseModel):
+    agent: Slug
+
+
+class ArchiveIn(BaseModel):
+    on: bool
+
+
+class MessageOut(BaseModel):
+    id: int
+    author: str
+    author_name: str
+    kind: str
+    text: str
+    meta: dict[str, Any]
+    job_id: int | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, view: MessageView) -> MessageOut:
+        return cls(**view.__dict__)
+
+
+class MessagesOut(BaseModel):
+    messages: list[MessageOut]
+    pending: list[dict[str, Any]]
+
+
+class PostIn(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+    client_msg_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    as_job: bool = False
+
+
+class StepOut(BaseModel):
+    id: int
+    kind: str
+    agent: str
+    brief: str
+    status: str
+    output: str
+    seq: int
+    depth: int
+    job_rev: int
+    started_at: datetime | None
+    finished_at: datetime | None
+
+    @classmethod
+    def of(cls, view: StepView) -> StepOut:
+        return cls(**view.__dict__)
+
+
+class ApprovalOut(BaseModel):
+    id: int
+    job_id: int
+    step_id: int | None
+    kind: str
+    title: str
+    detail: str
+    held_ops: list[dict[str, Any]]
+    status: str
+    note: str
+    decided_by: str
+    decided_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, view: ApprovalView) -> ApprovalOut:
+        return cls(**view.__dict__)
+
+
+class JobOut(BaseModel):
+    id: int
+    team_id: str
+    title: str
+    brief: str
+    status: str
+    blocked: str
+    blocked_note: str
+    prio: int
+    rev: int
+    opened_by: str
+    result: str
+    caps: dict[str, int | None]
+    turns: int
+    steps: int
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None
+    step_list: list[StepOut] = []
+    approval_list: list[ApprovalOut] = []
+
+    @classmethod
+    def of(cls, view: JobView) -> JobOut:
+        data = dict(view.__dict__)
+        data["step_list"] = [StepOut.of(s) for s in view.step_list]
+        data["approval_list"] = [ApprovalOut.of(a) for a in view.approval_list]
+        return cls(**data)
+
+
+class PostOut(BaseModel):
+    message: MessageOut
+    job: JobOut | None
+    replies: list[str]
+    created: bool
+
+
+class CommandIn(BaseModel):
+    action: Literal["top", "up", "down", "edit", "cancel", "retry", "extend"]
+    brief: str | None = Field(default=None, max_length=8000)
+
+
+class DecisionIn(BaseModel):
+    action: Literal["approve", "changes", "reject"]
+    note: str = Field(default="", max_length=1000)
+    #: One per click on the card: the same click sent twice decides once.
+    key: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+
+
+class ProposalIn(BaseModel):
+    accept: bool
+
+
+class PinIn(BaseModel):
+    text: str = Field(default="", max_length=500)
+    message_id: int | None = None
+
+
+class PinOut(BaseModel):
+    id: int
+    text: str
+    message_id: int | None
+    created_at: datetime
+
+
+class TeamDetail(BaseModel):
+    team: TeamOut
+    decisions: list[PinOut]
+
+
+@router.get("/api/teams")
+def list_teams(state: StateDep, info: BackgroundSessionDep, archived: bool = False) -> TeamList:
+    return TeamList(
+        teams=[TeamOut.of(t) for t in state.teams.all(archived=archived)],
+        count=state.teams.count(),
+        overload_at=OVERLOAD_AT,
+        cap_ranges={k: list(v) for k, v in CAP_RANGES.items()},
+    )
+
+
+@router.post("/api/teams", status_code=201)
+def create_team(body: TeamIn, state: StateDep, info: SessionDep) -> TeamOut:
+    return TeamOut.of(
+        state.teams.create(
+            body.name,
+            purpose=body.purpose,
+            members=list(body.members),
+            leader=body.leader,
+            actor=info.username,
+        )
+    )
+
+
+@router.get("/api/teams/approvals")
+def all_approvals(state: StateDep, info: BackgroundSessionDep) -> list[ApprovalOut]:
+    """What waits for the owner in every team (the shared "Phê duyệt" list comes later)."""
+    return [ApprovalOut.of(a) for a in state.teams.approvals()]
+
+
+@router.get("/api/teams/{team_id}")
+def get_team(team_id: TeamPath, state: StateDep, info: BackgroundSessionDep) -> TeamDetail:
+    return TeamDetail(
+        team=TeamOut.of(state.teams.get(team_id)),
+        decisions=[PinOut(**d) for d in state.teams.decisions(team_id)],
+    )
+
+
+@router.patch("/api/teams/{team_id}")
+def update_team(team_id: TeamPath, body: TeamPatch, state: StateDep, info: SessionDep) -> TeamOut:
+    """ "Cài đặt Team": name, purpose, coordinator, approval mode, level and limits."""
+    return TeamOut.of(
+        state.teams.update(
+            team_id,
+            body.rev,
+            actor=info.username,
+            name=body.name,
+            purpose=body.purpose,
+            leader=body.leader,
+            approval=body.approval,
+            level=body.level,
+            caps=body.caps,
+            confirm=body.confirm,
+        )
+    )
+
+
+@router.post("/api/teams/{team_id}/members")
+def add_member(team_id: TeamPath, body: MemberIn, state: StateDep, info: SessionDep) -> TeamOut:
+    return TeamOut.of(state.teams.add_member(team_id, body.agent, actor=info.username))
+
+
+@router.delete("/api/teams/{team_id}/members/{slug}")
+def remove_member(team_id: TeamPath, slug: SlugPath, state: StateDep, info: SessionDep) -> TeamOut:
+    return TeamOut.of(state.teams.remove_member(team_id, slug, actor=info.username))
+
+
+@router.post("/api/teams/{team_id}/archive")
+def archive_team(team_id: TeamPath, body: ArchiveIn, state: StateDep, info: SessionDep) -> TeamOut:
+    return TeamOut.of(state.teams.archive(team_id, body.on, actor=info.username))
+
+
+@router.delete("/api/teams/{team_id}", status_code=204)
+def delete_team(
+    team_id: TeamPath, state: StateDep, info: SessionDep, confirm: bool = False
+) -> None:
+    state.teams.delete(team_id, confirm=confirm, actor=info.username)
+
+
+@router.get("/api/teams/{team_id}/messages")
+def messages(
+    team_id: TeamPath,
+    state: StateDep,
+    info: BackgroundSessionDep,
+    after: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> MessagesOut:
+    rows = state.teams.messages(team_id, after=after, limit=limit)
+    return MessagesOut(
+        messages=[MessageOut.of(m) for m in rows],
+        pending=state.teams.pending_replies(team_id),
+    )
+
+
+@router.post("/api/teams/{team_id}/messages")
+def post_message(team_id: TeamPath, body: PostIn, state: StateDep, info: SessionDep) -> PostOut:
+    result = state.teams.post(
+        team_id,
+        body.text,
+        client_msg_id=body.client_msg_id,
+        as_job=body.as_job,
+        actor=info.username,
+    )
+    return PostOut(
+        message=MessageOut.of(result.message),
+        job=JobOut.of(result.job) if result.job else None,
+        replies=result.replies,
+        created=result.created,
+    )
+
+
+@router.post("/api/teams/{team_id}/stop")
+def stop(team_id: TeamPath, state: StateDep, info: SessionDep) -> dict[str, int]:
+    """ "Dừng trả lời": replies that have not started are dropped."""
+    return {"stopped": state.teams.stop_replies(team_id, actor=info.username)}
+
+
+@router.post("/api/teams/{team_id}/proposals/{message_id}")
+def proposal(
+    team_id: TeamPath, message_id: int, body: ProposalIn, state: StateDep, info: SessionDep
+) -> MessageOut:
+    return MessageOut.of(
+        state.teams.proposal(team_id, message_id, body.accept, actor=info.username)
+    )
+
+
+@router.get("/api/teams/{team_id}/jobs")
+def jobs(team_id: TeamPath, state: StateDep, info: BackgroundSessionDep) -> list[JobOut]:
+    return [JobOut.of(j) for j in state.teams.jobs(team_id)]
+
+
+@router.get("/api/teams/{team_id}/jobs/{job_id}")
+def job(team_id: TeamPath, job_id: int, state: StateDep, info: BackgroundSessionDep) -> JobOut:
+    return JobOut.of(state.teams.job(team_id, job_id))
+
+
+@router.post("/api/teams/{team_id}/jobs/{job_id}/commands")
+def job_command(
+    team_id: TeamPath, job_id: int, body: CommandIn, state: StateDep, info: SessionDep
+) -> JobOut:
+    """Ưu tiên, Sửa yêu cầu, Huỷ, Thử lại, Cho thêm lượt."""
+    return JobOut.of(
+        state.teams.command(team_id, job_id, body.action, actor=info.username, brief=body.brief)
+    )
+
+
+@router.get("/api/teams/{team_id}/approvals")
+def team_approvals(
+    team_id: TeamPath, state: StateDep, info: BackgroundSessionDep, all: bool = False
+) -> list[ApprovalOut]:
+    state.teams.get(team_id)
+    return [ApprovalOut.of(a) for a in state.teams.approvals(team_id, pending=not all)]
+
+
+@router.post("/api/teams/{team_id}/approvals/{approval_id}")
+def decide(
+    team_id: TeamPath, approval_id: int, body: DecisionIn, state: StateDep, info: SessionDep
+) -> ApprovalOut:
+    """ "Duyệt", "Yêu cầu sửa", "Từ chối": once per card (compare-and-set and the click's
+    key)."""
+    return ApprovalOut.of(
+        state.teams.decide(
+            team_id, approval_id, body.action, actor=info.username, key=body.key, note=body.note
+        )
+    )
+
+
+@router.post("/api/teams/{team_id}/decisions", status_code=201)
+def pin(team_id: TeamPath, body: PinIn, state: StateDep, info: SessionDep) -> PinOut:
+    return PinOut(
+        **state.teams.pin(team_id, actor=info.username, text=body.text, message_id=body.message_id)
+    )
+
+
+@router.delete("/api/teams/{team_id}/decisions/{decision_id}", status_code=204)
+def unpin(team_id: TeamPath, decision_id: int, state: StateDep, info: SessionDep) -> None:
+    state.teams.unpin(team_id, decision_id, actor=info.username)

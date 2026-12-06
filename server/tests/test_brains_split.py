@@ -338,7 +338,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0022_inbox_filter"
+    assert migrate.current(paths.db_url) == "0023_teams"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -346,7 +346,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0022_inbox_filter, expected one up to 0011_chat_list"
+        "eve.db is at revision 0023_teams, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -468,7 +468,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0022_inbox_filter"
+        "the split of eve.db did not finish: eve.db is at revision 0023_teams"
         in captured.err
     )
     assert env.legacy_database_path.exists()

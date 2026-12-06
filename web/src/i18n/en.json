@@ -543,7 +543,8 @@
       "chat": "Work"
     },
     "recurring": "Recurring work",
-    "files": "Files"
+    "files": "Files",
+    "teams": "Teams"
   },
   "shell": {
     "sidebar": "Sidebar",
@@ -793,7 +794,8 @@
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
     "recurring": "Loops that run on a rhythm, incidents of background work and the log",
-    "files": "Every file in the brain: view, edit, upload, download"
+    "files": "Every file in the brain: view, edit, upload, download",
+    "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {
     "later": "Password change and device management come in a later step.",

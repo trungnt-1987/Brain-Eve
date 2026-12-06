@@ -20,6 +20,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | 12 | Tệp tin (mọi tệp trong bộ não) | Thanh bên > **Tệp tin** | [12-tep-tin.md](12-tep-tin.md) |
 | 13 | Sao lưu, khôi phục, đồng bộ GitHub | Cài đặt hệ thống > **Sao lưu** | [13-sao-luu.md](13-sao-luu.md) |
 | 14 | Kiểm tra bảo mật mã nguồn, hộp cát | **Kỹ năng** > Kiểm tra bảo mật mã nguồn | [14-kiem-tra-bao-mat.md](14-kiem-tra-bao-mat.md) |
+| 15 | Team (nhóm trợ lý, việc, duyệt, Cài đặt Team) | Thanh bên > Công việc & học tập > **Team** | [15-team.md](15-team.md) |
 
 ## Quy ước chung trên mọi màn hình
 
