@@ -215,17 +215,20 @@ test('bridge: kinds kept, own messages and reactions not forwarded to the channe
   await bridge.onMessage({ ...text('42', '1003', null), data: { msgId: '1003', msgType: 'chat.sticker', content: { id: 1 }, ts: String(T0) } });
   api.listener.emit('reaction', { threadId: '42', isGroup: false, data: { msgId: '8', uidFrom: '42', content: { rIcon: '/-strong', rMsg: [{ gMsgID: '1002', cMsgID: '91002' }] } } });
   await new Promise((r) => setImmediate(r));
+  await bridge.onMessage(text('42', '1004', '👍'));
   const { messages } = await bridge.messages({});
-  assert.deepEqual(messages.map((m) => m.kind), ['text', 'text', 'sticker', 'reaction']);
-  assert.equal(bridge.eve.events.filter((e) => e.type === 'message').length, 2, 'own message and reaction are not chat');
-  assert.deepEqual(bridge.feedSeen, ['text', 'text', 'sticker', 'reaction']);
+  assert.deepEqual(messages.map((m) => m.kind), ['text', 'text', 'reaction'], 'stickers and emoji scraps are not new messages');
+  const all = await bridge.historyQuery({ threadId: '42' });
+  assert.deepEqual(all.messages.map((m) => m.kind), ['text', 'text', 'sticker', 'reaction', 'text'], 'the history keeps them');
+  assert.equal(bridge.eve.events.filter((e) => e.type === 'message').length, 3, 'own message and reaction are not chat');
+  assert.deepEqual(bridge.feedSeen, ['text', 'text', 'reaction']);
   await bridge.onMessage(text('42', '1001', 'chào'));
-  assert.equal((await bridge.messages({})).messages.length, 4, 'the same message id is kept once');
+  assert.equal((await bridge.messages({})).messages.length, 3, 'the same message id is kept once');
   // mark_read: later reads without since start after it.
-  const read = bridge.markRead(messages[2].seq);
-  assert.equal(read.discarded, 3);
+  const read = bridge.markRead(messages[1].seq);
+  assert.equal(read.discarded, 2);
   assert.deepEqual((await bridge.messages({})).messages.map((m) => m.kind), ['reaction']);
-  assert.equal((await bridge.messages({ since: 0 })).messages.length, 1, 'memory dropped what was read');
+  assert.equal((await bridge.historyQuery({})).messages.length, 3, 'memory dropped what was read');
 });
 
 test('bridge: replay after the first connect and after a drop, deduplicated, sync recovered', async () => {

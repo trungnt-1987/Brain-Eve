@@ -339,6 +339,9 @@ export class Bridge {
     const kept = { seq: this.seq, ...entry };
     if (replayed) kept.replayed = true;
     if (recovered) kept.recovered = true;
+    // Like the sample's live feed: stickers and emoji-only scraps (under 3 characters) stay in
+    // the history but are not new messages (zalo_messages skips them; no wake-up).
+    if (isNoise(kept)) kept.noise = true;
     this.buffer.push(kept);
     const kind = kept.kind ?? 'text';
     if (!kept.from_self && MESSAGE_KINDS.has(kind) && (!replayed || recovered)) {
@@ -346,7 +349,7 @@ export class Bridge {
     }
     this.prune();
     await this.history?.append(kept); // never rejects: a failed write is logged
-    if (!replayed || recovered) this.onFeed(kind);
+    if ((!replayed || recovered) && !kept.noise) this.onFeed(kind);
     return true;
   }
 
@@ -519,6 +522,7 @@ export class Bridge {
         (!filter.threadId || m.thread_id === String(filter.threadId)) &&
         (!filter.senderId || m.sender_id === String(filter.senderId)) &&
         (!filter.msgId || m.msg_id === String(filter.msgId)) &&
+        (!filter.noNoise || !m.noise) &&
         (!filter.kinds?.length || filter.kinds.includes(m.kind ?? 'text')) &&
         (filter.from == null || Date.parse(m.at) >= filter.from) &&
         (filter.until == null || Date.parse(m.at) <= filter.until) &&
@@ -535,7 +539,7 @@ export class Bridge {
    * last; one thread when given. */
   async messages({ threadId = null, since = null, limit = 50 } = {}) {
     const after = since === null || since === undefined ? this.readMark : Number(since) || 0;
-    const { messages } = await this.select({ threadId, since: after, limit });
+    const { messages } = await this.select({ threadId, since: after, limit, noNoise: true });
     const last = messages.at(-1)?.seq ?? 0;
     return { messages, cursor: Math.max(this.seq, last, after), sync: this.sync() };
   }
@@ -827,6 +831,12 @@ function note(map, key, value, now) {
     if (at >= now - REPLY_WINDOW_MS && map.size <= MAX_RECENT) break;
     map.delete(id); // Map keeps insertion order: oldest first
   }
+}
+
+function isNoise(entry) {
+  if (entry.kind === 'sticker') return true;
+  const text = entry.kind === 'text' ? String(entry.text ?? '') : '';
+  return text.length > 0 && text.length < 3 && /^[\s\p{Extended_Pictographic}\u200d\ufe0f]*$/u.test(text);
 }
 
 function checkThread(value) {

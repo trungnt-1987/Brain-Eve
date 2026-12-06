@@ -128,6 +128,7 @@ export class MessageHistory {
     kinds = null,
     text = null,
     msgId = null,
+    noNoise = false,
   } = {}) {
     const cap = Math.max(1, Math.min(Number(limit) || 50, max));
     const after = Number(since) || 0;
@@ -142,6 +143,7 @@ export class MessageHistory {
       (!threadId || m.thread_id === String(threadId)) &&
       (!senderId || m.sender_id === String(senderId)) &&
       (!msgId || m.msg_id === String(msgId)) &&
+      (!noNoise || !m.noise) &&
       (!kindSet || kindSet.has(m.kind ?? 'text')) &&
       (from === null || Date.parse(m.at) >= from) &&
       (until === null || Date.parse(m.at) <= until) &&

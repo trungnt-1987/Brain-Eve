@@ -52,9 +52,12 @@ PROJECT_FILES_IGNORE = "projects/*/files/"
 AGENT_RUNS_IGNORE = "memory/agents/*/runs/"
 #: The daily log of loop rounds (v0.0.3 C8, 2C table K4): read on the Tệp tin page, not history.
 LOOP_LOG_IGNORE = "loops/log/"
+#: Photos, voice and files downloaded from Zalo chats (v0.0.3 3D): kept out of the vault's git
+#: history; deleted after 30 days.
+ZALO_MEDIA_IGNORE = "zalo-media/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
-    f"{LOOP_LOG_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n"
 )
 
 
@@ -144,7 +147,12 @@ class BrainStore:
             # Vaults made before projects (or Cộng sự) existed get the newer lines.
             missing = [
                 x
-                for x in (PROJECT_FILES_IGNORE, AGENT_RUNS_IGNORE, LOOP_LOG_IGNORE)
+                for x in (
+                    PROJECT_FILES_IGNORE,
+                    AGENT_RUNS_IGNORE,
+                    LOOP_LOG_IGNORE,
+                    ZALO_MEDIA_IGNORE,
+                )
                 if x not in lines
             ]
             if missing:
