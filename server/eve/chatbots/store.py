@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from eve.agents.store import AgentStore
 from eve.brain.store import BrainStore
@@ -843,7 +844,25 @@ class ChatbotStore:
         *,
         customer: bool = True,
     ) -> ChatView:
-        """Record that the bot saw this chat now."""
+        """Record that the bot saw this chat now. Two messages of a new chat may arrive at the
+        same moment (a customer and the owner): the second insert finds the first row."""
+        for attempt in (1, 2):
+            try:
+                return self._seen(bot_id, account_id, chat_id, chat_type, title, customer)
+            except IntegrityError:
+                if attempt == 2:
+                    raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _seen(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        chat_type: str,
+        title: str,
+        customer: bool,
+    ) -> ChatView:
         now = utcnow()
         with self._db.session() as session:
             row = session.scalars(

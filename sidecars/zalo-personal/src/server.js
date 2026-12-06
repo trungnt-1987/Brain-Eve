@@ -99,6 +99,7 @@ function accountRoutes(accounts) {
         replyTo: input.reply_to ?? null,
         styles: input.styles ?? null,
         purpose: purposeOf(input),
+        mention: input.mention ?? null,
       }),
     // v0.0.3 3D: Zalo cá nhân đầy đủ (the sample's 15 tools).
     '/accounts/mark_read': (input) => accounts.entry(input.id).bridge.markRead(input.cursor),
@@ -131,12 +132,18 @@ function accountRoutes(accounts) {
         caption: input.caption ?? '',
       }),
     '/accounts/media': (input) => accounts.entry(input.id).bridge.media(input.thread_id, input.msg_id),
+    // v0.0.3 3B: Hộp thư (owner only on Eve's side) and friend requests for chatbots.
+    '/accounts/block': (input) => accounts.entry(input.id).bridge.block(input.user_id, input.on === true),
+    '/accounts/leave_group': (input) => accounts.entry(input.id).bridge.leaveGroup(input.thread_id),
+    '/accounts/friend_requests': (input) => accounts.entry(input.id).bridge.friendRequests(),
+    '/accounts/friend_accept': (input) => accounts.entry(input.id).bridge.acceptFriend(input.user_id),
   };
 }
 
-/** "bot": a chatbot answering a chat that wrote (v0.0.3 Đợt 3, 3A); anything else is a tool. */
+/** "bot": a chatbot answering a chat that wrote (v0.0.3 Đợt 3, 3A); "owner": the owner's own
+ * reply from Eve's Hộp thư (3B); anything else is a tool. */
 function purposeOf(input) {
-  return input.purpose === 'bot' ? 'bot' : null;
+  return input.purpose === 'bot' || input.purpose === 'owner' ? input.purpose : null;
 }
 
 /** The chat account's bridge for the channel's own commands; a login makes the first account. */

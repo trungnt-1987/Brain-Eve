@@ -12,12 +12,22 @@ from fastapi.testclient import TestClient
 
 from eve.chatbots.inbox import who_state
 from eve.chatbots.models import ChatbotChat, ChatbotMessage
-from eve.chatbots.runtime import InboxActionError
+from eve.chatbots.runtime import InboxActionError, Incoming
 from eve.chatbots.service import split_agent_answer
 from eve.chatbots.store import ChatView, find_email, find_phone
+from eve.chatbots.zalo import ZaloChatbots
 from eve.state import AppState
 from tests.conftest import login
-from tests.test_chatbots import FakeSender, Script, incoming, make_bot, receive
+from tests.test_chatbots import (
+    FakeSender,
+    FakeZalo,
+    Script,
+    _entry,
+    incoming,
+    make_agent,
+    make_bot,
+    receive,
+)
 
 
 @pytest.fixture
@@ -298,3 +308,97 @@ def test_inbox_api(brain: AppState, client: TestClient, owner_secret: str) -> No
     r = client.post(f"/api/chatbot-inbox/{row}/erase", headers=headers)
     assert r.json()["messages"] == 3
     assert client.get("/api/chatbot-inbox").json()["total"] == 0
+
+
+class FriendZalo(FakeZalo):
+    def __init__(self) -> None:
+        super().__init__([])
+        self.accepted: list[str] = []
+        self.kwargs: list[dict[str, Any]] = []
+        self.requests = [
+            {
+                "user_id": "61",
+                "name": "Mẹ An",
+                "message": "Em là mẹ An lớp 2K10",
+                "at": "2026-12-06",
+            },
+            {"user_id": "62", "name": "Bố Bình", "message": "", "at": "2026-12-07"},
+        ]
+
+    async def account_friend_requests(self, account_id: str) -> list[dict[str, Any]]:
+        return [r for r in self.requests if r["user_id"] not in self.accepted]
+
+    async def account_accept_friend(self, account_id: str, user_id: str) -> None:
+        self.accepted.append(user_id)
+
+    async def account_send(self, account_id: str, thread_id: str, text: str, kind: str,
+                           **kw: Any) -> str:  # fmt: skip
+        self.kwargs.append(kw)
+        return await super().account_send(account_id, thread_id, text, kind)
+
+
+def test_zalo_friend_requests_and_group_tag(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import eve.chatbots.zalo as zalo_mod
+
+    monkeypatch.setattr(zalo_mod, "FRIEND_GAP_S", 0.0)
+    store = brain.chatbots.store
+    agent = make_agent(brain)
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    bot = store.create({"name": "Nhi", "agent_slug": agent, "account_ids": [account.id]}, actor="t")
+    fake = FriendZalo()
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    handed: list[Incoming] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+    acc = store.account(account.id)
+    # Off by default, and a bot that is off accepts nobody.
+    assert run(bridge.friend_round(acc)) == 0
+    store.update(bot.id, {"accept_friends": True}, actor="t")
+    assert run(bridge.friend_round(acc)) == 0
+    store.set_enabled(bot.id, True, actor="t")
+
+    async def round_once() -> int:
+        count = await bridge.friend_round(acc)
+        await asyncio.sleep(0)
+        return count
+
+    assert run(round_once()) == 2
+    assert fake.accepted == ["61", "62"]
+    assert handed[0].text == "Em là mẹ An lớp 2K10"
+    assert handed[1].text.startswith("(Vừa kết bạn")
+    assert handed[0].msg_id.startswith("friend-61-")
+    # The bot's group reply carries the tag; the owner's reply goes as the owner.
+    run(bridge.send(acc, "g1", "group", "Dạ có", mention=("55", "Lan")))
+    assert fake.kwargs[-1]["mention"] == ("55", "Lan")
+    assert fake.kwargs[-1]["bot"] is True
+    run(bridge.send(acc, "g1", "group", "Chủ đây", mention=("55", "Lan"), owner=True))
+    assert fake.kwargs[-1]["mention"] is None
+    assert fake.kwargs[-1]["owner"] is True
+
+
+def test_zalo_account_without_bot_is_logged(brain: AppState) -> None:
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo riêng", external_id="z2", actor="t")
+    fake = FakeZalo([_entry(1, "cũ")])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    run(bridge.read_once(store.account(account.id)))
+    fake.entries += [_entry(2, "Chào bạn"), _entry(3, "Ừ chào", from_self=True, sender_id="me")]
+
+    async def go() -> None:
+        await bridge.read_once(store.account(account.id))
+        for _ in range(20):
+            tasks = [t for t in brain.chatbots.runtime._tasks if not t.done()]
+            if not tasks:
+                return
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    run(go())
+    page = brain.chatbots.inbox.conversations()
+    assert page["total"] == 1
+    msgs = brain.chatbots.inbox.messages(page["items"][0]["id"])
+    assert [(m["direction"], m["text"]) for m in msgs] == [("in", "Chào bạn"), ("owner", "Ừ chào")]
