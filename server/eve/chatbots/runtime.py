@@ -57,6 +57,16 @@ from eve.chatbots.docs import (
     write_learned,
     write_note,
 )
+from eve.chatbots.judge.policy import WindowLine
+from eve.chatbots.judge.service import (
+    PACE_S,
+    Grounding,
+    JudgeBot,
+    JudgeEvent,
+    JudgeResult,
+    JudgeService,
+)
+from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     LEVEL_NAMES,
@@ -251,6 +261,8 @@ class TurnResult:
     docs: list[str] = field(default_factory=list)
     approvals: list[str] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
+    #: At least the first part reached the customer.
+    sent: bool = False
 
 
 #: Reasons not written under the customer's message (every group message would carry one).
@@ -268,7 +280,19 @@ SKIP_REASONS = {
     "empty": "Tin không có chữ",
     "silent": "Bot tự chọn im lặng",
     "too_many": "Quá nhiều câu trả lời trong 1 giờ ở chat này (có thể đang nói với bot khác)",
+    # Bộ phán xử nhóm (3C): only messages it weighed carry one.
+    "judge_silent": "Bộ phán xử: tin này không cần bot",
+    "below_threshold": "Bộ phán xử: chưa đủ chắc để lên tiếng",
+    "no_grounding": "Bộ phán xử: tài liệu không nói về chuyện này",
+    "policy_error": "Bộ phán xử không chạy được, bot im cho an toàn",
+    "owner_typing": "Chủ đang gõ trả lời",
 }
+
+#: Judge codes written under the customer's message in the Hộp thư.
+JUDGE_SKIP = frozenset({"judge_silent", "below_threshold", "no_grounding", "policy_error"})
+#: Reactions on the bot's own message that tell the judge something (3C).
+GOOD_REACTIONS = frozenset({"heart", "like", "haha", "wow", "love", "ok", "thanks", "handclap"})
+BAD_REACTIONS = frozenset({"angry", "dislike"})
 
 #: Tools a customer bot never gets: the owner's own settings and assistants (Đợt 2: no eve_wiki
 #: for customer bots).
@@ -339,6 +363,7 @@ class ChatbotRuntime:
         approvals: ApprovalService,
         *,
         brain_id: str,
+        judge: JudgeStore | None = None,
     ) -> None:
         self.store = store
         self.docs = docs
@@ -363,6 +388,9 @@ class ChatbotRuntime:
         self._busy: set[int] = set()
         self._order: dict[tuple[str, str], asyncio.Lock] = {}
         self._order_users: dict[tuple[str, str], int] = {}
+        #: Bộ phán xử nhóm (3C): "Tự đánh giá" in groups.
+        self.judge: JudgeService | None = JudgeService(judge, self._judge_ask) if judge else None
+        self.judge_pace_s = PACE_S
         approvals.register(
             "chatbot",
             execute=self._execute_approved,
@@ -421,6 +449,11 @@ class ChatbotRuntime:
             chat = await asyncio.to_thread(
                 self.store.seen, bot.id, item.account_id, item.chat_id, item.chat_type, item.title
             )
+            level, evidence = ("", "")
+            ev: JudgeEvent | None = None
+            if self._judged(bot, item):
+                ev = self._judge_event(bot, item)
+                level, evidence = self._judge_address(ev)
             row_id = await asyncio.to_thread(
                 functools.partial(
                     self.store.add_message,
@@ -434,17 +467,33 @@ class ChatbotRuntime:
                     kind=item.kind,
                     msg_id=item.msg_id,
                     # In a group a customer waits only when they called the bot.
-                    wait=None if item.chat_type == "private" else item.mentioned,
+                    wait=None
+                    if item.chat_type == "private"
+                    else (item.mentioned or level == "certain"),
                 )
             )
+            pushed: WindowLine | None = None
+            if ev is not None and self.judge is not None:
+                # In the window in arrival order, like the Hộp thư.
+                pushed = self.judge.push(ev)
         if item.text.strip() and item.chat_type == "private":
             await self._fill_profile(bot.id, item)
+        if ev is not None and self.judge is not None:
+            await asyncio.to_thread(self.judge.observe, ev, level)
+            on_duty = bot.enabled and not self.paused()
+            if on_duty and ev.sender_id in bot.judge_trainers:
+                self.spawn(self._judge_teach(bot, ev, level))
+            if on_duty and self.judge.profile_due(bot.id):
+                self.spawn(self._judge_profile(bot))
         # Off the event loop: auto mode searches the documents (security review 3A, 3).
         reason = await asyncio.to_thread(self.silent_reason, bot, chat, item)
         if reason:
             if reason not in QUIET_REASONS:
                 await asyncio.to_thread(self.store.set_skip_reason, row_id, reason)
             await self._skip(bot, item, chat, reason)
+            return
+        if ev is not None and pushed is not None:
+            await self._judge_turn(bot, item, ev, level, evidence, row_id, pushed)
             return
         key = (bot.id, item.account_id, item.chat_id)
         if item.chat_type == "private" and bot.quiet_wait_s > 0:
@@ -572,7 +621,11 @@ class ChatbotRuntime:
             return "owner_yield"
         if not item.text.strip() and item.kind == "text":
             return "empty"
-        if item.chat_type == "group" and not self._called(bot, item):
+        if (
+            item.chat_type == "group"
+            and not self._judged(bot, item)
+            and not self._called(bot, item)
+        ):
             return "not_called"
         return ""
 
@@ -632,6 +685,187 @@ class ChatbotRuntime:
             )
         )
 
+    # ------------------------------------------------------------------ Bộ phán xử nhóm (3C)
+    def _judged(self, bot: BotView, item: Incoming) -> bool:
+        """ "Tự đánh giá" in a group: the Bộ phán xử decides (else the old first two tiers)."""
+        return self.judge is not None and item.chat_type == "group" and bot.reply_when == "auto"
+
+    def _judge_event(self, bot: BotView, item: Incoming) -> JudgeEvent:
+        account = self._account(bot, item.account_id)
+        automatic = [account.label] if account and account.label else []
+        return JudgeEvent(
+            bot=JudgeBot(bot.id, bot.name, list(bot.judge_aliases), list(bot.judge_trainers)),
+            account_id=item.account_id,
+            chat_id=item.chat_id,
+            msg_id=item.msg_id,
+            sender_id=item.sender_id,
+            sender_name=item.sender_name,
+            text=item.text,
+            mentioned=item.mentioned,
+            automatic_aliases=automatic,
+            can_react=item.channel == "zalo_personal" and bool(item.msg_id),
+        )
+
+    def _judge_address(self, ev: JudgeEvent) -> tuple[str, str]:
+        if self.judge is None:
+            return ("none", "")
+        try:
+            return self.judge.address(ev)
+        except Exception:
+            logger.warning("judge address failed", exc_info=True)
+            return ("certain" if ev.mentioned else "none", "tag" if ev.mentioned else "")
+
+    async def _judge_ask(self, system: str, prompt: str, kind: str, timeout: float) -> str | None:
+        """The judge's Model call: the background Model ("light") for judging, teaching and
+        the role profile; the main Model for the daily self-review. None on any failure."""
+        try:
+            models = self._models()
+            if kind == "review":
+                steps = await asyncio.to_thread(models.route)
+            else:
+                steps = await asyncio.to_thread(models.background, "light")
+            completion, _ = await asyncio.wait_for(
+                models.complete(
+                    ProviderRequest(
+                        messages=[Message(Role.USER, prompt)],
+                        system=system,
+                        max_tokens=1500 if kind in ("profile", "review") else 400,
+                    ),
+                    steps,
+                ),
+                timeout,
+            )
+        except (EveError, TimeoutError):
+            return None
+        return completion.text
+
+    async def _grounding(self, bot: BotView, item: Incoming) -> Grounding:
+        def work() -> Grounding:
+            files = self._agent_files(bot)
+            listed = self.docs.files(files, bot.folder, item.chat_id)
+            passages = self.docs.search(files, bot.folder, item.text, item.chat_id, k=2)
+            passage = "\n\n".join(f"[{p.title}] {p.text}" for p in passages)[:2500]
+            toc = "; ".join(f.title for f in listed[:40])[:1500]
+            return Grounding(passage, toc, bool(listed))
+
+        try:
+            return await asyncio.to_thread(work)
+        except Exception:
+            logger.warning("judge grounding failed", exc_info=True)
+            return Grounding()
+
+    def _role_fallback(self, bot: BotView) -> str:
+        try:
+            agent = self.agents.get(bot.agent_slug)
+        except EveError:
+            return ""
+        return f"Đảm nhiệm:\n- {agent.role}" if agent.role else ""
+
+    async def _judge_turn(
+        self,
+        bot: BotView,
+        item: Incoming,
+        ev: JudgeEvent,
+        level: str,
+        evidence: str,
+        row_id: int,
+        pushed: WindowLine,
+    ) -> None:
+        judge = self.judge
+        if judge is None:
+            return
+        result: JudgeResult = await judge.decide(
+            ev,
+            level=level,
+            evidence=evidence,
+            grounding=functools.partial(self._grounding, bot, item),
+            role_fallback=self._role_fallback(bot),
+        )
+        if not result.reply:
+            if result.code in JUDGE_SKIP:
+                await asyncio.to_thread(self.store.set_skip_reason, row_id, result.code)
+            if result.reaction:
+                await self._judge_react(bot, item, result.reaction)
+            return
+        if result.level != "certain" and not await self._judge_pace(bot, item, pushed):
+            await asyncio.to_thread(judge.retract, result.decision_id, "pace_changed")
+            return
+        answer = await self._answer(bot, [item])
+        if answer.sent:
+            judge.note_bot_reply(
+                bot.id, item.account_id, item.chat_id, "\n".join(answer.parts), item.sender_id
+            )
+        else:
+            code = "draft" if answer.status == "draft" else "agent_silent"
+            await asyncio.to_thread(judge.retract, result.decision_id, code)
+
+    async def _judge_pace(self, bot: BotView, item: Incoming, pushed: WindowLine) -> bool:
+        """Speaking unprompted waits a little: if the owner or anyone else writes meanwhile,
+        the moment has passed (a newer message gets its own decision)."""
+        if self.judge is None:
+            return False
+        if self.judge_pace_s > 0:
+            await asyncio.sleep(self.judge_pace_s)
+        if await self._now_silent(bot.id, item):
+            return False
+        return not self.judge.people_after((bot.id, item.account_id, item.chat_id), pushed)
+
+    async def _judge_react(self, bot: BotView, item: Incoming, reaction: str) -> None:
+        account = self._account(bot, item.account_id)
+        sender = self.senders.get(account.channel) if account else None
+        if sender is None or account is None or not item.msg_id:
+            return
+        with contextlib.suppress(Exception):
+            await sender.react(account, item.chat_id, item.chat_type, item.msg_id, reaction)
+
+    async def _judge_teach(self, bot: BotView, ev: JudgeEvent, level: str) -> None:
+        if self.judge is None:
+            return
+        try:
+            teaching = await self.judge.maybe_teach(ev, level)
+            if teaching is not None and teaching.kind == "alias" and teaching.alias:
+                await asyncio.to_thread(self.store.add_judge_alias, bot.id, teaching.alias)
+        except Exception:
+            logger.warning("judge teaching failed", exc_info=True, extra={"bot": bot.id})
+
+    async def _judge_profile(self, bot: BotView) -> None:
+        if self.judge is None or self.providers is None:
+            return
+        try:
+            agent = await asyncio.to_thread(self.agents.get, bot.agent_slug)
+            files = self._agent_files(bot)
+            titles = [
+                f.title for f in await asyncio.to_thread(self.docs.files, files, bot.folder, None)
+            ]
+            text = f"{agent.name}\n{agent.role}\n{agent.prompt}"
+            await self.judge.ensure_profile(
+                JudgeBot(bot.id, bot.name, list(bot.judge_aliases), list(bot.judge_trainers)),
+                text,
+                titles,
+            )
+        except Exception:
+            logger.warning("judge role profile failed", exc_info=True, extra={"bot": bot.id})
+
+    async def reaction_seen(
+        self, account: AccountView, chat_id: str, sender_id: str, target_msg_id: str, name: str
+    ) -> None:
+        """Someone reacted to a message in a group: on the bot's own unprompted reply, a weak
+        label for the judge (thanks-like = correct, angry = intruded)."""
+        judge = self.judge
+        if judge is None or not account.bot_id or not target_msg_id:
+            return
+        if name not in GOOD_REACTIONS and name not in BAD_REACTIONS:
+            return
+        try:
+            if not await asyncio.to_thread(self.store.sent_by_bot, account.id, target_msg_id):
+                return
+            await asyncio.to_thread(
+                judge.reaction_label, account.bot_id, account.id, chat_id, sender_id,
+                "correct" if name in GOOD_REACTIONS else "intruded",
+            )  # fmt: skip
+        except Exception:
+            logger.warning("judge reaction failed", exc_info=True)
+
     # ------------------------------------------------------------------ owner by hand
     async def owner_wrote(
         self,
@@ -643,11 +877,17 @@ class ChatbotRuntime:
         *,
         msg_id: str = "",
         title: str = "",
+        reply_to_sender: str = "",
     ) -> None:
         """The owner wrote in a chat by hand (same Zalo nick): the bot yields there. Never
-        raises (the channel runs it as a task)."""
+        raises (the channel runs it as a task). ``reply_to_sender``: the person the owner
+        quoted (the judge's open question in a group)."""
         try:
             await self._owner_wrote(bot_id, account_id, chat_id, text, chat_type, msg_id, title)
+            if self.judge is not None and bot_id and chat_type == "group":
+                await asyncio.to_thread(
+                    self.judge.staff_wrote, bot_id, account_id, chat_id, text, reply_to_sender
+                )
         except Exception:
             logger.exception("owner message not recorded", extra={"bot": bot_id})
 
@@ -919,7 +1159,7 @@ class ChatbotRuntime:
             )  # fmt: skip
             result.status = "draft"
             return result
-        await self._send(bot, account, item, result.parts)
+        result.sent = await self._send(bot, account, item, result.parts)
         self._count_answer(bot.id, item.account_id, item.chat_id)
         if result.status == "stuck":
             await asyncio.to_thread(
@@ -1421,8 +1661,14 @@ class ChatbotRuntime:
             )
             return {"silent": False, "text": text, "draft": True}
         self._drop_waiting(chat)
-        await self._send(bot, account, item, result.parts)
+        sent = await self._send(bot, account, item, result.parts)
         self._count_answer(bot.id, chat.account_id, chat.chat_id)
+        if sent and self.judge is not None and chat.chat_type == "group":
+            # The bot had stayed silent on a message the owner wanted answered: missed.
+            await asyncio.to_thread(
+                self.judge.manual_done, bot.id, chat.account_id, chat.chat_id, item.msg_id
+            )
+            self.judge.note_bot_reply(bot.id, chat.account_id, chat.chat_id, text, item.sender_id)
         await asyncio.to_thread(
             self.store.log, bot.id, "answer", "Chủ nhờ A.I. trả lời",
             account_id=chat.account_id, chat_id=chat.chat_id,
@@ -1480,6 +1726,16 @@ class ChatbotRuntime:
             )
         )
         await asyncio.to_thread(self.store.clear_draft, chat.id)
+        if self.judge is not None and chat.bot_id and chat.chat_type == "group":
+            addressee = last_in.sender_id if last_in else ""
+            await asyncio.to_thread(
+                self.judge.staff_wrote, chat.bot_id, chat.account_id, chat.chat_id, body, addressee
+            )
+            if taken:
+                # "Tiếp quản" in a group: the bot's recent unprompted replies there intruded.
+                await asyncio.to_thread(
+                    self.judge.note_takeover, chat.bot_id, chat.account_id, chat.chat_id
+                )
         return {"taken_over": taken}
 
     async def send_draft(self, chat_row_id: int, text: str, *, learn: bool) -> dict[str, Any]:
@@ -1514,6 +1770,8 @@ class ChatbotRuntime:
         if not sent:
             await asyncio.to_thread(self.store.restore_draft, chat.id, draft)
             raise InboxActionError("the message was not sent", reason="send_failed")
+        if self.judge is not None and chat.chat_type == "group":
+            self.judge.note_bot_reply(bot.id, chat.account_id, chat.chat_id, body, item.sender_id)
         learned = ""
         if learn:
             order = str(draft.get("instruction") or "")

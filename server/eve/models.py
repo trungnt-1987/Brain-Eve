@@ -8,6 +8,19 @@ from eve.auth.models import AuthSession, User
 from eve.brains.models import BrainRecord
 from eve.channels.models import ChannelState
 from eve.chat.models import ChatMessage, Conversation
+from eve.chatbots.judge.models import (
+    JudgeCase,
+    JudgeChange,
+    JudgeCount,
+    JudgeDecision,
+    JudgeLesson,
+    JudgeOffset,
+    JudgeProfile,
+    JudgeQuestion,
+    JudgeReview,
+    JudgeTuning,
+    JudgeWatch,
+)
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
@@ -77,6 +90,17 @@ __all__ = [
     "InboxItem",
     "Incident",
     "JobRun",
+    "JudgeCase",
+    "JudgeChange",
+    "JudgeCount",
+    "JudgeDecision",
+    "JudgeLesson",
+    "JudgeOffset",
+    "JudgeProfile",
+    "JudgeQuestion",
+    "JudgeReview",
+    "JudgeTuning",
+    "JudgeWatch",
     "KanbanCard",
     "LearnedMemory",
     "LearningRun",

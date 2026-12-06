@@ -169,6 +169,16 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "chatbot_chats.draft_enc": 0,
         "chatbot_chats.last_preview_enc": 0,
         "chatbot_agent_notes.text_enc": 0,
+        "chatbot_judge_decisions.text_enc": 0,
+        "chatbot_judge_decisions.sender_enc": 0,
+        "chatbot_judge_decisions.reason_enc": 0,
+        "chatbot_judge_cases.text_enc": 0,
+        "chatbot_judge_cases.reason_enc": 0,
+        "chatbot_judge_profiles.text_enc": 0,
+        "chatbot_judge_lessons.text_enc": 0,
+        "chatbot_judge_changes.before_enc": 0,
+        "chatbot_judge_changes.after_enc": 0,
+        "chatbot_judge_changes.reason_enc": 0,
     }
     # The backup taken first is a verified format-1 archive.
     archives = list_backups(settings.resolved_backup_dir)
@@ -346,7 +356,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0025_chatbot_inbox"
+    assert migrate.current(paths.db_url) == "0026_chatbot_judge"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -354,7 +364,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0025_chatbot_inbox, expected one up to 0011_chat_list"
+        "eve.db is at revision 0026_chatbot_judge, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -476,7 +486,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0025_chatbot_inbox"
+        "the split of eve.db did not finish: eve.db is at revision 0026_chatbot_judge"
         in captured.err
     )
     assert env.legacy_database_path.exists()
@@ -500,6 +510,18 @@ _KNOWN = {
         "chatbot_chats.draft_enc",
         "chatbot_chats.last_preview_enc",
         "chatbot_agent_notes.text_enc",
+    },
+    "eve/chatbots/judge/store.py": {
+        "chatbot_judge_decisions.text_enc",
+        "chatbot_judge_decisions.sender_enc",
+        "chatbot_judge_decisions.reason_enc",
+        "chatbot_judge_cases.text_enc",
+        "chatbot_judge_cases.reason_enc",
+        "chatbot_judge_profiles.text_enc",
+        "chatbot_judge_lessons.text_enc",
+        "chatbot_judge_changes.before_enc",
+        "chatbot_judge_changes.after_enc",
+        "chatbot_judge_changes.reason_enc",
     },
 }
 

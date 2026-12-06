@@ -91,6 +91,22 @@ class Chatbots:
     inbox: Inbox
     _tasks: list[asyncio.Task[Any]] = field(default_factory=list, repr=False)
 
+    def __post_init__(self) -> None:
+        self.inbox.deleted.append(self._chat_deleted)
+
+    def _chat_deleted(self, account_id: str, chat_id: str) -> None:
+        self._judge_forget(account_id, chat_id)
+
+    def _judge_forget(self, account_id: str, chat_id: str = "", sender_id: str = "") -> int:
+        """What the Bộ phán xử kept of a chat, a person or a whole account (3C)."""
+        judge = self.runtime.judge
+        if judge is None:
+            return 0
+        judge.drop(account_id, chat_id, sender_id)
+        if not chat_id and not sender_id:
+            return judge.store.forget_account(account_id)
+        return judge.store.forget_chat_text(account_id, chat_id, sender_id)
+
     # -- accounts ------------------------------------------------------------------------------
     async def add_telegram(self, token: str, label: str, *, actor: str) -> AccountView:
         token = token.strip()
@@ -179,6 +195,7 @@ class Chatbots:
 
     async def remove_account(self, account_id: str, *, actor: str) -> None:
         view = await asyncio.to_thread(self.store.remove_account, account_id, actor=actor)
+        await asyncio.to_thread(self._judge_forget, account_id)
         if view.bot_id:
             # Its conversations are gone, so are the held calls carrying their messages.
             await asyncio.to_thread(
@@ -192,6 +209,8 @@ class Chatbots:
         """The bot and its held calls go; its conversations stay in the Hộp thư (log only)."""
         self.store.delete(bot_id, actor=actor)
         self.approvals.forget("chatbot", bot_id)
+        if self.runtime.judge is not None:
+            self.runtime.judge.store.delete_bot(bot_id)
 
     def erase_customer(
         self, bot_id: str, account_id: str, sender_id: str, *, actor: str
@@ -205,6 +224,8 @@ class Chatbots:
                 counts["learned"] = forget_learned(
                     self.store.brain, folder, learned_source(account_id, sender_id), actor=actor
                 )
+        # Private chat id = the person's id on both channels.
+        counts["judge"] = self._judge_forget(account_id, sender_id, sender_id)
         counts["approvals"] = self.approvals.forget_where(
             "chatbot", bot_id, {"account_id": account_id, "sender_id": sender_id}
         ) + self.approvals.forget_where(
@@ -217,6 +238,7 @@ class Chatbots:
         found = self.store.find_account("zalo_personal", sidecar_id)
         if found is not None:
             self.store.remove_account(found.id, actor="zalo")
+            self._judge_forget(found.id)
 
     # -- Hộp thư (3B) --------------------------------------------------------------------------
     async def block(self, chat_row_id: int, on: bool, *, actor: str) -> dict[str, Any]:

@@ -118,6 +118,10 @@ def _json_list(text: str | None) -> list[str]:
     return [str(x) for x in data if isinstance(x, str | int)] if isinstance(data, list) else []
 
 
+MAX_ALIASES = 10
+MAX_TRAINERS = 20
+
+
 def clean_ids(values: Iterable[Any]) -> list[str]:
     """Chat ids as the channels write them; anything else is dropped."""
     out: list[str] = []
@@ -219,6 +223,8 @@ class BotView:
     customer_profile: bool
     accounts: list[AccountView] = field(default_factory=list)
     accept_friends: bool = False
+    judge_aliases: list[str] = field(default_factory=list)
+    judge_trainers: list[str] = field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -462,6 +468,8 @@ class ChatbotStore:
             avatar_hint=row.avatar_hint,
             customer_profile=row.customer_profile,
             accept_friends=row.accept_friends,
+            judge_aliases=_json_list(row.judge_aliases)[:MAX_ALIASES],
+            judge_trainers=_json_list(row.judge_trainers)[:MAX_TRAINERS],
             accounts=accounts,
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -530,6 +538,17 @@ class ChatbotStore:
                 out[key] = json.dumps(clean_ids(data.get(key) or []))
         if "skip_labels" in data or current is None:
             out["skip_labels"] = json.dumps(clean_labels(data.get("skip_labels") or []))
+        # Bộ phán xử: other names customers call the bot by, and who may teach it in a group.
+        if "judge_aliases" in data or current is None:
+            aliases = clean_labels(data.get("judge_aliases") or [])
+            if len(aliases) > MAX_ALIASES:
+                raise InvalidChatbotError("at most 10 other names")
+            out["judge_aliases"] = json.dumps(aliases)
+        if "judge_trainers" in data or current is None:
+            trainers = clean_ids(data.get("judge_trainers") or [])
+            if len(trainers) > MAX_TRAINERS:
+                raise InvalidChatbotError("at most 20 trainers")
+            out["judge_trainers"] = json.dumps(trainers)
         if "hours" in data or current is None:
             out["hours"] = json.dumps(parse_hours(data.get("hours")))
         if "yield_minutes" in data:
@@ -629,6 +648,26 @@ class ChatbotStore:
         self._audit.record("chatbot.update", "success", actor=actor, target=bot_id, details=changes)
         self._notify(bot_id)
         return self.bot(bot_id)
+
+    def add_judge_alias(self, bot_id: str, alias: str) -> bool:
+        """A chủ bot taught a new name in a group ("gọi em là ..."): kept with the owner's
+        names, up to the limit. False when it was there already or the list is full."""
+        name = re.sub(r"\s+", " ", alias).strip()[:40]
+        if not name:
+            return False
+        with self._db.session() as session:
+            row = session.get(Chatbot, bot_id)
+            if row is None:
+                return False
+            names = _json_list(row.judge_aliases)
+            if name.casefold() in {x.casefold() for x in names} or len(names) >= MAX_ALIASES:
+                return False
+            row.judge_aliases = json.dumps([*names, name])
+        self._audit.record(
+            "chatbot.judge.alias", "success", actor="trainer", target=bot_id, details={"n": 1}
+        )
+        self._notify(bot_id)
+        return True
 
     def set_enabled(self, bot_id: str, on: bool, *, actor: str) -> BotView:
         with self._db.session() as session:

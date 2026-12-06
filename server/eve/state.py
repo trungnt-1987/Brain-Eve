@@ -48,6 +48,7 @@ from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
 from eve.chatbots.docs import BotDocs
 from eve.chatbots.inbox import Inbox
+from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
@@ -773,7 +774,13 @@ class AppState:
         chatbot_store = ChatbotStore(db, vault, audit, brain, agents)
         chatbot_docs = BotDocs(brain)
         chatbot_runtime = ChatbotRuntime(
-            chatbot_store, chatbot_docs, agents, lessons, approvals, brain_id=paths.id
+            chatbot_store,
+            chatbot_docs,
+            agents,
+            lessons,
+            approvals,
+            brain_id=paths.id,
+            judge=JudgeStore(db, vault),
         )
         chatbots = Chatbots(
             store=chatbot_store,
