@@ -29,6 +29,7 @@ PATTERNS = {
     "sidecars/zalo-personal": ("*.js", "*.mjs", "*.ts", "Dockerfile"),
     "tests/e2e": ("*.ts", "*.py", "*.sh"),
     "tests/security": ("*.sh",),
+    "tests/sandbox": ("*.sh", "*.py"),
     "deploy": ("*.yml", "*.yaml", "*.sh", "*.conf", "Dockerfile*"),
     "server": ("Dockerfile", "pyproject.toml"),
     "sandbox": ("*.py", "Dockerfile"),
