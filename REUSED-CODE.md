@@ -27,6 +27,7 @@ Mức độ: `verbatim` (nguyên văn), `adapted` (sửa đổi), `inspired` (ch
 | Thư mục | Nguồn | Giấy phép | Trạng thái |
 |---|---|---|---|
 | `third_party/harness2/` | harness2 (Google LLC), github.com/google-research/harness2 commit `1cfe254e8d25b15f37048c3730134686abe60335` | Apache-2.0 | Đã vendor nguyên văn 19/11/2026 (EVE-041, PR #7); danh sách tệp và SHA-256 trong `third_party/harness2/EVE-VENDOR.md` |
+| `server/eve/skills/system/security-audit/` | Kỹ năng security-audit của Cloudflare, Inc. (github.com/cloudflare/security-audit-skill), bản đi kèm mã nguồn mẫu 0.692.0 `.claude/skills/security-audit/` (mẫu chỉ đổi gạch dài thành gạch ngắn) | MIT (`LICENSE.txt` cạnh kỹ năng, `licenses/cloudflare-security-audit-skill-MIT.txt`) | 20/21 tệp nguyên văn; `SKILL.md` giữ nguyên thân, thêm phần đầu của Eve (front matter, "Khi nào dùng", "Chạy trong Eve"). v0.0.3 Đợt 2 PR 2F, 06/12/2026, quyết định G3 của chủ dự án. THIRD_PARTY_NOTICES mục 6 |
 
 ## 3. Ứng viên đã xét (câu N11, đã đóng)
 
