@@ -452,6 +452,10 @@ def search(
 # -- WebSocket -------------------------------------------------------------------------------
 
 
+#: "Eve đã trả lời xong" notices being filed (2E N4); kept so they are not collected mid-way.
+_ANSWER_TASKS: set[asyncio.Task[None]] = set()
+
+
 class _Socket:
     """One chat connection: authentication, one running answer at a time, cancellation."""
 
@@ -551,9 +555,14 @@ class _Socket:
                     done = event
                 await self.send(event)
             if done is not None and done.get("status") == "complete":
-                await asyncio.to_thread(
-                    self._answered, done, "".join(parts), time.monotonic() - started
+                # In the background: the socket takes the next message at once.
+                task = asyncio.create_task(
+                    asyncio.to_thread(
+                        self._answered, done, "".join(parts), time.monotonic() - started
+                    )
                 )
+                _ANSWER_TASKS.add(task)
+                task.add_done_callback(_ANSWER_TASKS.discard)
         except EveError as exc:
             await self.error(exc.code, exc.message)
         except Exception:
@@ -568,7 +577,8 @@ class _Socket:
         try:
             conv = self.state.chat.get(self.info.user_id, conv_id)
             untrusted = self.state.chat._is_untrusted(conv_id)
-        except EveError:
+        except Exception:
+            logger.warning("answered notice skipped", exc_info=True)
             return
         if conv.persona:
             path = f"/partners?p={quote(conv.persona, safe=':')}&c={conv_id}"

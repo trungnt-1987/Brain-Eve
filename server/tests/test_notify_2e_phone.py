@@ -6,10 +6,12 @@ phone (presence, one buzz per chat per 10 minutes)."""
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.core import notify
@@ -19,6 +21,7 @@ from eve.jobs.presence import FRESH, Presence
 from eve.jobs.push import PushMessage
 from eve.state import AppState
 from tests.conftest import login
+from tests.test_chat import WS_URL, fake, ws_headers  # noqa: F401  (fixture)
 from tests.test_notify_2e import Clock, _policy
 
 CONV = "a" * 32
@@ -216,3 +219,34 @@ def test_eve_says_on_the_bell_what_it_muted(state: AppState) -> None:
     assert item.title == "Eve đã tắt báo loại tin bạn hay bỏ qua"
     assert item.source_ref == "settings:notify"
     assert change["to"] == "mute"
+
+
+@pytest.mark.usefixtures("fake")
+def test_a_finished_chat_turn_reports_its_answer(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """The chat socket hands each complete answer to the phone notice (N4), off the socket's
+    own task so the next message is taken at once."""
+    calls: list[dict[str, Any]] = []
+
+    def answered(conversation_id: str, **kwargs: Any) -> None:
+        calls.append({"conversation_id": conversation_id, **kwargs})
+
+    state.jobs.chat_answered = answered  # type: ignore[method-assign]
+    csrf = login(client, owner_secret)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_json({"type": "hello", "csrf": csrf})
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_json({"type": "send", "text": "Xin chào Eve", "provider": "fake"})
+        while (event := ws.receive_json())["type"] not in {"done", "error"}:
+            pass
+        assert event["type"] == "done"
+    for _ in range(50):
+        if calls:
+            break
+        time.sleep(0.02)
+    [call] = calls
+    assert call["conversation_id"] == event["conversation_id"]
+    assert call["path"] == f"/chat?c={event['conversation_id']}"
+    assert call["answer"]
+    assert call["untrusted"] is False
