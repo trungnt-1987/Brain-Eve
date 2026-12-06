@@ -118,8 +118,6 @@ export interface GitHubSyncInput {
   enabled?: boolean;
   interval_hours?: number;
   sync_images?: boolean;
-  /** Needed when the repository, branch or token changes. */
-  totp?: string;
 }
 
 export const SYNC_INTERVALS = [1, 2, 3, 6, 12, 24] as const;
@@ -140,9 +138,8 @@ export function runGitHubSync(): Promise<GitHubSyncStatus> {
   return request<GitHubSyncStatus>('POST', '/api/backup/github/run', {});
 }
 
-/** Forgetting the repository and token needs the owner's TOTP code (keep/remove 2E, G1). */
-export function disconnectGitHubSync(totp: string): Promise<GitHubSyncStatus> {
-  return request<GitHubSyncStatus>('POST', '/api/backup/github/disconnect', { totp });
+export function disconnectGitHubSync(): Promise<GitHubSyncStatus> {
+  return request<GitHubSyncStatus>('DELETE', '/api/backup/github');
 }
 
 // ---- One-click cloud backup and restoring (v0.0.3 Đợt 2, 2E, design A1-D2) -----------------

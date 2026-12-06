@@ -4,15 +4,11 @@
 // two-way brain sync (docs 18): a private repository, a fine-grained token with Contents
 // read/write, a branch, automatic rounds every N hours, "Đồng bộ ngay", "Kiểm tra kết nối".
 // Every Brain goes in one repository; a Brain opened from a server folder stays out.
-// Pointing the sync at another repository, branch or token, and disconnecting, ask for the
-// owner's TOTP code (keep/remove 2E, G1): the notes would otherwise go wherever a stolen
-// session says.
 import { GitBranch, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
-import { TotpPrompt } from '../../components/TotpPrompt';
 import { useBrainsOptional } from '../../brains/BrainsContext';
 import { formatDateTime } from '../../ui/datetime';
 import {
@@ -25,15 +21,6 @@ import {
   SYNC_INTERVALS,
   testGitHubSync,
 } from './api';
-
-const trimUrl = (value: string) => value.trim().replace(/\/+$/, '');
-
-/** True when saving moves the sync to another repository, branch or token (needs a TOTP code). */
-export function needsSyncTotp(saved: GitHubSyncStatus, input: GitHubSyncInput): boolean {
-  if (input.token?.trim()) return true;
-  if (input.repo_url !== undefined && trimUrl(input.repo_url) !== saved.repo_url) return true;
-  return input.branch !== undefined && (input.branch.trim() || 'main') !== saved.branch;
-}
 
 function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -50,11 +37,7 @@ export function GitHubSync() {
   const [interval, setInterval_] = useState(6);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  // Waiting for the TOTP code: the save that moves the sync, or the disconnect.
-  const [asking, setAsking] = useState<{ kind: 'save'; input: GitHubSyncInput } | { kind: 'disconnect' } | null>(
-    null,
-  );
-  const [totpError, setTotpError] = useState<string | null>(null);
+  const [confirmGone, setConfirmGone] = useState(false);
 
   const take = useCallback((next: GitHubSyncStatus) => {
     setData(next);
@@ -90,47 +73,13 @@ export function GitHubSync() {
     }
   }
 
-  const save = () => {
-    const input: GitHubSyncInput = { repo_url: url, branch, interval_hours: interval };
-    if (token.trim()) input.token = token.trim();
-    if (data && needsSyncTotp(data, input)) {
-      setTotpError(null);
-      setAsking({ kind: 'save', input });
-      return;
-    }
-    void act('save', async () => {
-      try {
-        take(await saveGitHubSync(input));
-        setMessage({ ok: true, text: t('ghsync.saved') });
-      } catch (err) {
-        // The server saw a move this page did not (another tab saved meanwhile): ask for the code.
-        if (!(err instanceof ApiError) || err.code !== 'totp_required') throw err;
-        setAsking({ kind: 'save', input });
-      }
+  const save = (extra: GitHubSyncInput = {}) =>
+    act('save', async () => {
+      const input: GitHubSyncInput = { repo_url: url, branch, interval_hours: interval, ...extra };
+      if (token.trim()) input.token = token.trim();
+      take(await saveGitHubSync(input));
+      setMessage({ ok: true, text: t('ghsync.saved') });
     });
-  };
-
-  async function confirm(code: string) {
-    if (!asking) return;
-    setBusy(asking.kind);
-    setTotpError(null);
-    setMessage(null);
-    try {
-      if (asking.kind === 'save') {
-        take(await saveGitHubSync({ ...asking.input, totp: code }));
-        setMessage({ ok: true, text: t('ghsync.saved') });
-      } else {
-        take(await disconnectGitHubSync(code));
-        setMessage({ ok: true, text: t('ghsync.disconnected') });
-      }
-      setAsking(null);
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'wrong_code') setTotpError(t('totp.wrong'));
-      else setTotpError(errorText(err));
-    } finally {
-      setBusy(null);
-    }
-  }
 
   const flip = (key: 'enabled' | 'sync_images', value: boolean) =>
     act(key, async () => {
@@ -153,6 +102,13 @@ export function GitHubSync() {
       take(next);
       if (next.last) setMessage({ ok: next.last.ok, text: next.last.summary });
       if (next.last?.created.length || next.last?.trashed.length) await brains?.reload();
+    });
+
+  const disconnect = () =>
+    act('disconnect', async () => {
+      take(await disconnectGitHubSync());
+      setConfirmGone(false);
+      setMessage({ ok: true, text: t('ghsync.disconnected') });
     });
 
   if (!data) {
@@ -258,7 +214,7 @@ export function GitHubSync() {
       </div>
 
       <div className="gh-actions">
-        <button type="button" className="btn-soft" disabled={working || asking !== null} onClick={save}>
+        <button type="button" className="btn-soft" disabled={working} onClick={() => void save()}>
           {t('ghsync.save')}
         </button>
         <button type="button" className="btn-soft" disabled={working || !ready} onClick={() => void test()}>
@@ -268,35 +224,23 @@ export function GitHubSync() {
           <RefreshCw aria-hidden="true" className={busy === 'run' || data.running ? 'bk-spin' : undefined} />
           {busy === 'run' || data.running ? t('ghsync.running') : t('ghsync.run')}
         </button>
-        {(data.repo_url || data.token_set) && (
-          <button
-            type="button"
-            className="btn-soft gh-gone"
-            disabled={working || asking !== null}
-            onClick={() => {
-              setTotpError(null);
-              setAsking({ kind: 'disconnect' });
-            }}
-          >
-            {t('ghsync.disconnect')}
-          </button>
-        )}
+        {(data.repo_url || data.token_set) &&
+          (confirmGone ? (
+            <span className="gh-confirm">
+              {t('ghsync.disconnectAsk')}
+              <button type="button" className="btn-danger bk-small" disabled={working} onClick={() => void disconnect()}>
+                {t('ghsync.disconnect')}
+              </button>
+              <button type="button" className="btn-soft bk-small" onClick={() => setConfirmGone(false)}>
+                {t('ghsync.cancel')}
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn-soft gh-gone" disabled={working} onClick={() => setConfirmGone(true)}>
+              {t('ghsync.disconnect')}
+            </button>
+          ))}
       </div>
-
-      {asking && (
-        <TotpPrompt
-          title={t(asking.kind === 'save' ? 'ghsync.moveAsk' : 'ghsync.disconnectAsk')}
-          help={t(asking.kind === 'save' ? 'ghsync.moveHelp' : 'ghsync.disconnectHelp')}
-          confirmLabel={t(asking.kind === 'save' ? 'ghsync.save' : 'ghsync.disconnect')}
-          busy={busy !== null}
-          error={totpError}
-          onConfirm={(code) => void confirm(code)}
-          onCancel={() => {
-            setAsking(null);
-            setTotpError(null);
-          }}
-        />
-      )}
 
       {message && (
         <p className={message.ok ? 'bk-notice' : 'error'} role={message.ok ? 'status' : 'alert'}>

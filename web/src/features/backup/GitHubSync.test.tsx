@@ -67,18 +67,12 @@ describe('GitHubSync', () => {
     await user.type(screen.getByLabelText('Địa chỉ repository (https)'), 'https://github.com/me/eve-brain');
     await user.type(screen.getByLabelText('Token GitHub (fine-grained, quyền Contents)'), 'github_pat_x');
     await user.click(screen.getByRole('button', { name: 'Lưu cấu hình' }));
-    // A new repository and token: the TOTP code is asked first.
-    expect(bodies('PUT /api/backup/github')).toHaveLength(0);
-    expect(screen.getByText('Đổi repository, nhánh hoặc token')).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Mã xác thực/), '123456');
-    await user.click(screen.getAllByRole('button', { name: 'Lưu cấu hình' }).at(-1) as HTMLElement);
     expect(await screen.findByText('Đã lưu cấu hình.')).toBeInTheDocument();
     expect(bodies('PUT /api/backup/github')[0]).toEqual({
       repo_url: 'https://github.com/me/eve-brain',
       branch: 'main',
       interval_hours: 6,
       token: 'github_pat_x',
-      totp: '123456',
     });
     const token = screen.getByLabelText('Token GitHub (fine-grained, quyền Contents)');
     expect(token).toHaveValue('');
@@ -122,34 +116,16 @@ describe('GitHubSync', () => {
     expect(screen.getByText(/Bỏ qua 3 tệp không phải chữ \(3\.3 MB\)/)).toBeInTheDocument();
   });
 
-  it('changes only the schedule without a code', async () => {
+  it('asks before disconnecting and keeps the repository on GitHub', async () => {
     api = routedFetch({ 'GET /api/backup/github': () => jsonResponse(200, READY) });
     vi.stubGlobal('fetch', api.fn);
-    api.queue('PUT /api/backup/github', jsonResponse(200, { ...READY, interval_hours: 12 }));
-    render(<GitHubSync />);
-    const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText('Tự đồng bộ mỗi'), '12');
-    await user.click(screen.getByRole('button', { name: 'Lưu cấu hình' }));
-    expect(await screen.findByText('Đã lưu cấu hình.')).toBeInTheDocument();
-    expect(bodies('PUT /api/backup/github')[0]).toEqual({
-      repo_url: 'https://github.com/me/eve-brain',
-      branch: 'main',
-      interval_hours: 12,
-    });
-  });
-
-  it('asks for the code before disconnecting and keeps the repository on GitHub', async () => {
-    api = routedFetch({ 'GET /api/backup/github': () => jsonResponse(200, READY) });
-    vi.stubGlobal('fetch', api.fn);
-    api.queue('POST /api/backup/github/disconnect', jsonResponse(200, EMPTY));
+    api.queue('DELETE /api/backup/github', jsonResponse(200, EMPTY));
     render(<GitHubSync />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Ngắt kết nối' }));
     expect(screen.getByText(/Repository trên GitHub giữ nguyên\./)).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Mã xác thực/), '654321');
-    await user.click(screen.getAllByRole('button', { name: 'Ngắt kết nối' }).at(-1) as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Ngắt kết nối' }));
     await waitFor(() => expect(screen.getByLabelText('Địa chỉ repository (https)')).toHaveValue(''));
-    expect(bodies('POST /api/backup/github/disconnect')[0]).toEqual({ totp: '654321' });
     expect(screen.getByText('Đã ngắt kết nối. Repository trên GitHub giữ nguyên.')).toBeInTheDocument();
   });
 
