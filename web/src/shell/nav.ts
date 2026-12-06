@@ -7,6 +7,7 @@
 // "Học và kết nối"; MCP, channels and webhooks are the three tabs of one "Kết nối" screen; the
 // admin screens (Brains, Models, Tools, Backup) are sections of Settings, opened from the
 // account button at the foot. Screens that are not built yet are not in the menu.
+// v0.0.3 A4 (owner 05/12 U1): Team sits in "Công việc & học tập", right after Nhiệm vụ.
 // M12 (owner, 02/12): Dự án and Nhiệm vụ fold into a group "Công việc" above "Học và kết nối".
 // M12 (owner, 03/12): "Kết nối" splits into three screens of that group: Kết nối MCP, Kênh nhắn tin
 // and Webhook; the old tab addresses /connections/channels and /connections/webhooks send there.
@@ -31,6 +32,7 @@ import {
   ShieldCheck,
   Sparkles,
   SquareKanban,
+  Users,
   UsersRound,
   Wand2,
   Webhook,
@@ -47,6 +49,7 @@ export type ScreenId =
   | 'chatbots'
   | 'skills'
   | 'tasks'
+  | 'teams'
   | 'recurring'
   | 'connections'
   | 'channels'
@@ -66,6 +69,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'chat', path: '/chat', icon: MessageCircle },
   { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
+  { id: 'teams', path: '/teams', icon: Users },
   { id: 'recurring', path: '/recurring', icon: Repeat },
   { id: 'brain', path: '/brain', icon: Brain },
   { id: 'files', path: '/files', icon: FolderTree },
@@ -99,7 +103,7 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.chatbots, BY_ID.skills] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.teams, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.chatbots, BY_ID.skills] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

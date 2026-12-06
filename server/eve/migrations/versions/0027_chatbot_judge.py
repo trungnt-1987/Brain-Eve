@@ -4,8 +4,8 @@
 role profiles, per-chat thresholds, lessons, knobs, changes (to undo), self-review times, open
 questions and learning limits; a bot's other names and "chủ bot" ids.
 
-Revision ID: 0026_chatbot_judge
-Revises: 0025_chatbot_inbox
+Revision ID: 0027_chatbot_judge
+Revises: 0026_chatbot_inbox
 Create Date: 2026-12-06
 """
 
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0026_chatbot_judge"
-down_revision: str | None = "0025_chatbot_inbox"
+revision: str = "0027_chatbot_judge"
+down_revision: str | None = "0026_chatbot_inbox"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

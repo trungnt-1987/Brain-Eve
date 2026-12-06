@@ -5,8 +5,8 @@ pins, tags, notes, drafts, "Bot im: lý do", "Không cần bot", friend requests
 
 ``chatbot_chats.taken_over`` becomes ``mode`` ("human" where it was set).
 
-Revision ID: 0025_chatbot_inbox
-Revises: 0024_chatbots
+Revision ID: 0026_chatbot_inbox
+Revises: 0025_chatbots
 Create Date: 2026-12-06
 """
 
@@ -17,8 +17,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0025_chatbot_inbox"
-down_revision: str | None = "0024_chatbots"
+revision: str = "0026_chatbot_inbox"
+down_revision: str | None = "0025_chatbots"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

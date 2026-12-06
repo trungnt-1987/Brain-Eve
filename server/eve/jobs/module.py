@@ -476,6 +476,9 @@ def notice_url(item: InboxView) -> str:
         return f"/partners?p={quote(ident, safe='')}"
     if kind == "job" and ident:
         return f"/tasks?tab=eve&job={quote(ident, safe='')}"
+    # A team finished, waits for a decision or needs the owner (v0.0.3 A4).
+    if kind == "team" and ident:
+        return f"/teams?team={quote(ident, safe='')}"
     if kind == "proposal" and ident:
         return f"/learning?proposal={quote(ident, safe='')}"
     if kind == "learning" and ident == "memories":

@@ -13,11 +13,11 @@
 - **Tự soát hằng ngày** bằng Model chính: tối đa 3 thay đổi có bằng chứng, chuông báo, tự hoàn lại khi tệ hơn; **Hoàn lại** bằng tay.
 - Bảng **Bộ phán xử** ở thẻ Bot; lý do im ở Hội thoại; hai công cụ chat chỉ của chủ `eve_chatbot_judge`, `eve_chatbot_judge_tune` (bot khách không có).
 - Sửa: tin chủ nhắn tay trên Zalo có thể được ghi trước tin khách ở Hội thoại (nay ghi đúng thứ tự).
-- Cơ sở dữ liệu: migration `0026_chatbot_judge` (10 bảng, chữ thường như mẫu, bảng 3C C1). Xuất dữ liệu khách có thêm phần bộ phán xử.
+- Cơ sở dữ liệu: migration `0027_chatbot_judge` (10 bảng, chữ thường như mẫu, bảng 3C C1). Xuất dữ liệu khách có thêm phần bộ phán xử.
 - **Bản sao "đã học"** trong bộ não (bảng 3C, C8, như mẫu): `memory/learned/bots/<bot>.json` (hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; theo bộ não lên GitHub) và `<bot>.private.json` (ca học từ chat của khách; không vào git, không lên GitHub). Chép bộ não sang máy khác hoặc khôi phục: bot cùng tên nhận lại những phần còn trống. Xoá khách, Quên hết, xoá bot cập nhật bản sao ngay.
 - Theo bảng 3C: chữ lưu thường, ca của chủ và nhật ký thay đổi giữ mãi (C1); không giới hạn lượt hỏi Model (C2); học như mẫu, đếm trong bộ nhớ, 50 ca/ngày mỗi bot (C3); tên gọi dạy trong nhóm nhận mọi tên (C5); thả cảm xúc chỉ dặn Model (C6).
 - Rà soát bảo mật độc lập 3C (0 Cao, 4 Trung bình, 5 Thấp, đã sửa hết): xoá dữ liệu khách xoá cả ca chủ/tự soát thêm từ tin của họ và chữ trong nhật ký thay đổi; dọn dữ liệu mỗi giờ; thay đổi sai khuôn của tự soát không làm hỏng cả lần; khối dữ liệu không giả được (NFKC, đổi `<` `>`), vai người nói do Eve đặt; tự soát đổi ngưỡng cần nhãn; nhóm bị chặn không học. (Giới hạn lượt hỏi Model, tên gọi ≥ 4 chữ cái và giới hạn thả cảm xúc đã bỏ theo bảng 3C.)
-- ISMS: tài sản TS71; rủi ro R131-R133.
+- ISMS: tài sản TS72; rủi ro R134-R136.
 
 ### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
 
@@ -27,8 +27,8 @@
 - **Kênh**: kênh chưa gắn bot vẫn ghi lại hội thoại (chỉ ghi lại); **Không cần bot**; số cuộc chat và số cần bạn. Xoá bot giữ hội thoại; xoá kênh xoá hội thoại của kênh.
 - **Thống kê**: hôm nay / 7 / 30 ngày, theo tài khoản; tin khách, câu A.I., câu chủ, thời gian chờ trung bình, so với kỳ trước, theo bot và theo kênh.
 - **Zalo**: câu trả lời trong nhóm gắn tên người vừa nhắn; chủ trả lời từ Hội thoại tới mọi người đã có trong lịch sử (không tính vào giới hạn của công cụ); bot tự nhận lời mời kết bạn khi bật (tắt mặc định, tối đa 10 mỗi giờ).
-- API `/api/chatbot-inbox/*` (chỉ chủ). Cơ sở dữ liệu: migration `0025_chatbot_inbox`.
-- ISMS: tài sản TS70; rủi ro R127-R130; TS68, R123 cập nhật.
+- API `/api/chatbot-inbox/*` (chỉ chủ). Cơ sở dữ liệu: migration `0026_chatbot_inbox`.
+- ISMS: tài sản TS71; rủi ro R130-R133; TS69, R126 cập nhật.
 
 ### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
 
@@ -37,8 +37,18 @@
 - **Hồ sơ khách** (câu Q6): tên, **Xưng hô**, ghi chú ngắn; Model nền viết lại khi khách im 15 phút; xưng hô chủ đặt không bị ghi đè. Tin nhắn, hồ sơ, câu Bot bí mã hoá; xuất và xoá theo từng khách (câu Q5). API `/api/chatbots`, `/api/chatbots-accounts`.
 - **Telegram cho Chatbot**: mỗi bot một luồng hỏi tin (long polling), `/id` trả mã nhóm, nhận biết tag, trả lời tin của bot, lệnh `/lệnh@tên_bot`; từ chối token trùng bot kênh của chủ.
 - **Zalo cá nhân cho Chatbot**: chạy theo tín hiệu tin mới của 3D; bỏ tin cũ phát lại, sticker, cảm xúc, thu hồi; người đã ghép đôi với Eve vẫn nói chuyện với Eve (câu Q7); tin chính tài khoản tự gõ thì bot nhường; tài khoản mới chỉ trả lời tin từ lúc thêm. Sidecar: tin, "đang soạn", cảm xúc của bot không tính vào giới hạn gửi theo giờ (câu Q4), vẫn giãn cách, chỉ tới chat đã nhắn trong 24 giờ (bảng 3A A3).
-- ISMS: tài sản TS68, TS69; rủi ro R122-R126.
-- Hướng dẫn: `docs/huong-dan/15-chatbot.md`.
+- ISMS: tài sản TS69, TS70; rủi ro R125-R129.
+- Hướng dẫn: `docs/huong-dan/16-chatbot.md`.
+
+### v0.0.3 Đợt 4, phần 4A: Team (06/12)
+
+- **Team** (thanh bên > Công việc & học tập > **Team**, ngay sau Nhiệm vụ; bảng Đợt 4 U1): nhóm chat giữa người dùng (**Trưởng nhóm**) và các trợ lý của Cộng sự, một trợ lý làm **Điều phối** (R1). Không gọi `@` thì Điều phối trả lời; `@Tên` gọi đúng người, `@all` gọi cả team, tối đa 3 người mỗi tin; lượt trò chuyện chỉ chữ; tin trùng (bấm hai lần) chỉ lưu một lần; **Dừng trả lời**.
+- **Giao việc:** Điều phối lập kế hoạch và giao từng phần (`<!-- EVE_TEAM: {"op": "assign", ...} -->`), thành viên làm phần của mình với công cụ của Eve, nhờ đồng đội (`request_help`), xin ý kiến (`ask_approval`), Điều phối tổng hợp **Kết quả việc**. Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu**, **Huỷ việc**, **Thử lại**, **Cho thêm lượt**, xem từng bước. Chuông báo khi xong việc, khi việc dừng, khi Điều phối gọi `@Trưởng nhóm` hay đề xuất việc.
+- **Cài đặt Team** trong mỗi team (R2-R5, V1): 4 chế độ duyệt (**Chỉ hành động ra ngoài** mặc định, **Thêm duyệt kế hoạch**, **Duyệt mọi bước**, **Team tự làm, không hỏi** phải xác nhận); 3 mức của Điều phối (**Hỏi tôi trước** cho team mới, **Tự làm, báo tôi**, **Tự quản cả team** phải xác nhận); giới hạn lượt, bước, độ sâu nhờ nhau mặc định **Không giới hạn**; thành viên; **Quyết định đã ghim** (tối đa 20, mọi lượt đọc); lưu trữ, xoá (xác nhận).
+- **Cổng duyệt của team:** đọc, tìm, ghi ghi chú, tạo thẻ việc chạy tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu bị giữ trước khi chạy thành thẻ ở tab **Chờ duyệt** (**Duyệt**, **Yêu cầu sửa**, **Từ chối**), quyết một lần; Eve chạy đúng lời gọi đã duyệt một lần. Phần 4B chuyển các thẻ này sang nút **Phê duyệt** dùng chung của Đợt 3.
+- **Khởi động lại** (V4): lượt chưa gọi Model chạy lại, phần đang làm tự chạy tiếp (tối đa 2 lần), hành động ra ngoài đã chạy không lặp lại. **Model không dùng được công cụ** (V3): việc dừng và báo đổi Model trong Cộng sự. Mỗi Model tối đa 3 lượt cùng lúc (gói thuê bao) hoặc 6 (khoá API); tạo từ team thứ 5 trở lên thì trang báo nguy cơ quá tải (V2).
+- API mới `/api/teams*` (chỉ phiên của chủ, có CSRF), nhật ký kiểm toán `team.*`; migration `0023_teams`. Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự.
+- ADR 0018; ISMS: tài sản TS68, rủi ro R122-R124. Hướng dẫn: `docs/huong-dan/15-team.md`.
 
 ### v0.0.3 Đợt 3, phần 3D: Zalo cá nhân đầy đủ (06/12)
 

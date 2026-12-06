@@ -244,6 +244,7 @@ describe('AppShell', () => {
       'Tệp tin',
       'Dự án',
       'Nhiệm vụ',
+      'Team',
       'Việc định kỳ',
       'Tự học',
       'Cộng sự',

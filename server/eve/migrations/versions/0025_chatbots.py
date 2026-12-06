@@ -4,8 +4,8 @@
 
 Downgrade drops the tables (and with them every stored customer conversation).
 
-Revision ID: 0024_chatbots
-Revises: 0023_approvals
+Revision ID: 0025_chatbots
+Revises: 0024_approvals
 Create Date: 2026-12-06
 """
 
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0024_chatbots"
-down_revision: str | None = "0023_approvals"
+revision: str = "0025_chatbots"
+down_revision: str | None = "0024_approvals"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

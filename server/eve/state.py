@@ -94,6 +94,8 @@ from eve.skills.store import SkillStore
 from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
+from eve.teams.runner import TeamRunner
+from eve.teams.service import TeamService
 from eve.tools.brain import BrainTools
 from eve.tools.notify import NotifyTools
 from eve.tools.zalo import ZaloTools
@@ -469,6 +471,9 @@ class AppState:
     approvals: ApprovalService
     #: The Chatbot page (v0.0.3 Đợt 3, 3A): customer bots on Telegram and Zalo cá nhân.
     chatbots: Chatbots
+    #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
+    teams: TeamService
+    team_runner: TeamRunner
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -521,6 +526,12 @@ class AppState:
             service.paused = lambda: self.paused
             service.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.auto.owner_id = self._owner_user_id
+        self.team_runner.providers = self.chat.registry
+        self.team_runner.hub = self.tooling.hub
+        self.team_runner.persona = self.persona
+        self.team_runner.paused = lambda: self.paused
+        self.team_runner.tools_enabled = lambda: self.settings.chat_tools_enabled
+        self.team_runner.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -731,6 +742,7 @@ class AppState:
         auto = AutoService(db, jobs.inbox, audit, agents, brain_id=paths.id)
         goals = GoalService(db, jobs.inbox, audit, agents, brain, auto, brain_id=paths.id)
         resonance_tools = ResonanceTools(db, auto, goals)
+        teams = TeamService(db, jobs.inbox, audit, agents, brain_id=paths.id)
         resonance_tools.zone = lambda: jobs.tasks.tz
         for tool in resonance_tools.tools():
             tooling.hub.register(tool)
@@ -862,6 +874,8 @@ class AppState:
             audit_workspaces=audit_ws,
             approvals=approvals,
             chatbots=chatbots,
+            teams=teams,
+            team_runner=TeamRunner(teams),
         )
 
     # ------------------------------------------------------------------- background work
@@ -903,6 +917,9 @@ class AppState:
         self._tasks.append(asyncio.create_task(self.loops.loop_forever(), name=f"eve-loops-{name}"))
         self._tasks.append(asyncio.create_task(self.auto.loop_forever(), name=f"eve-auto-{name}"))
         self._tasks.append(asyncio.create_task(self.goals.loop_forever(), name=f"eve-goals-{name}"))
+        self._tasks.append(
+            asyncio.create_task(self.team_runner.loop_forever(), name=f"eve-teams-{name}")
+        )
         self._tasks.append(
             asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
         )
