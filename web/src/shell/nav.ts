@@ -24,6 +24,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Plug,
+  Repeat,
   Settings,
   Sparkles,
   SquareKanban,
@@ -41,6 +42,7 @@ export type ScreenId =
   | 'partners'
   | 'skills'
   | 'tasks'
+  | 'recurring'
   | 'connections'
   | 'channels'
   | 'webhooks'
@@ -58,6 +60,7 @@ export const SCREENS: readonly Screen[] = [
   { id: 'chat', path: '/chat', icon: MessageCircle },
   { id: 'projects', path: '/projects', icon: FolderOpen },
   { id: 'tasks', path: '/tasks', icon: SquareKanban },
+  { id: 'recurring', path: '/recurring', icon: Repeat },
   { id: 'brain', path: '/brain', icon: Brain },
   { id: 'learning', path: '/learning', icon: Sparkles },
   { id: 'partners', path: '/partners', icon: UsersRound },
@@ -85,7 +88,7 @@ export const NAV_TOP: readonly Screen[] = [BY_ID.overview, BY_ID.chat, BY_ID.bra
 /** Notifications sit behind the bell, Settings behind the account button, so neither is in a
  * group. Kỹ năng and Cộng sự sit in "Công việc & học tập" (v0.0.3, owner 05/12 C1: no "Năng lực" group). */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.learning, BY_ID.partners, BY_ID.skills] },
+  { id: 'work', icon: BriefcaseBusiness, items: [BY_ID.projects, BY_ID.tasks, BY_ID.recurring, BY_ID.learning, BY_ID.partners, BY_ID.skills] },
   { id: 'learn', icon: Plug, items: [BY_ID.connections, BY_ID.channels, BY_ID.webhooks] },
 ];
 

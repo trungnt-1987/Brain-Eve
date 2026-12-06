@@ -6,7 +6,7 @@ import { request } from '../../api';
 import type { InboxItem } from '../tasks/api';
 
 /** The six kinds of notice, in the order the table and the filter show them (T4). */
-export const CATEGORIES = ['reminder', 'job', 'job_error', 'webhook', 'system', 'learning', 'learning_digest'] as const;
+export const CATEGORIES = ['reminder', 'job', 'job_error', 'webhook', 'system', 'learning', 'learning_digest', 'loop'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The three ways a notice can reach the owner: the bell, the phone, the messaging channels. */

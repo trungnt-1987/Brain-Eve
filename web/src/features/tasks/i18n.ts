@@ -313,6 +313,15 @@ const vi = {
       save: 'Lưu',
       create: 'Tạo',
       cancel: 'Huỷ',
+      level: 'Được phép làm gì',
+      levels: { readonly: 'Chỉ đọc', safe: 'Được ghi ghi chú', full: 'Toàn quyền' },
+      levelHint: {
+        readonly: 'Tra cứu và đọc, không thay đổi gì.',
+        safe: 'Được ghi ghi chú và việc trong bộ não, không thao tác ra ngoài.',
+        full: 'Mọi công cụ đã kết nối, kể cả gửi tin hay đăng bài.',
+      },
+      rememberLast: 'Nhớ kết quả lần trước (chỉ báo cái mới hoặc cái thay đổi)',
+      nextRuns: 'Ba lần chạy tới',
     },
     schedule: {
       every: 'Mỗi',
@@ -660,6 +669,15 @@ const en: typeof vi = {
       save: 'Save',
       create: 'Create',
       cancel: 'Cancel',
+      level: 'What it may do',
+      levels: { readonly: 'Read only', safe: 'May write notes', full: 'Full access' },
+      levelHint: {
+        readonly: 'Looks things up and reads, changes nothing.',
+        safe: 'May write notes and tasks in the Brain, nothing outside.',
+        full: 'Every connected tool, including sending or posting.',
+      },
+      rememberLast: 'Remember the last result (report only what is new or changed)',
+      nextRuns: 'Next three runs',
     },
     schedule: {
       every: 'Every',

@@ -18,16 +18,30 @@ from eve.jobs.models import (
     WebhookEndpoint,
 )
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
+from eve.loops.models import Incident, LoopRun, LoopState
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.models import ModelsSettingRecord
+from eve.resonance.models import (
+    AgentCheckback,
+    AgentPulse,
+    Goal,
+    GoalEvent,
+    MessageFeedback,
+    MessageReaction,
+    PresentationLesson,
+    ProactiveMessage,
+    PulseSignal,
+)
 from eve.security.models import AuditEvent, SecretRecord
 
 metadata = Base.metadata
 
 __all__ = [
+    "AgentCheckback",
     "AgentLesson",
     "AgentLessonEvent",
+    "AgentPulse",
     "AuditEvent",
     "AuthSession",
     "BrainRecord",
@@ -36,19 +50,29 @@ __all__ = [
     "ChatMessage",
     "Conversation",
     "Evidence",
+    "Goal",
+    "GoalEvent",
     "InboxItem",
+    "Incident",
     "JobRun",
     "KanbanCard",
     "LearnedMemory",
     "LearningRun",
+    "LoopRun",
+    "LoopState",
     "McpServer",
+    "MessageFeedback",
+    "MessageReaction",
     "ModelsSettingRecord",
     "PersonaState",
     "PluginState",
+    "PresentationLesson",
+    "ProactiveMessage",
     "Project",
     "ProjectChunk",
     "ProjectDocument",
     "Proposal",
+    "PulseSignal",
     "PushSubscription",
     "ScheduledJob",
     "SecretRecord",

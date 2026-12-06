@@ -19,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import type { ChatMessage, ChatReceipt, ContextNote } from '../api';
+import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
+import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
@@ -47,6 +49,10 @@ interface Props {
   labels?: Record<string, string>;
   /** "Hoàn tác" on a change a tool made for this answer (v0.0.3 B3). */
   onUndo?: (message: ChatMessage, index: number) => Promise<void>;
+  /** An assistant's own chat: emoji, "Nên im" and "Tin này thế nào?" (v0.0.3 Q4). */
+  resonance?: MessageResonanceProps;
+  /** "Theo đuổi tin này" under the owner's message in an assistant's chat (bảng 2C B5). */
+  pursue?: PursueMessageProps;
 }
 
 /**
@@ -110,7 +116,7 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo }: Props) {
+export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo, resonance, pursue }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -225,6 +231,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           <>
             <MessageError message={message} />
             <MessageFooter message={message} />
+            {resonance && message.id > 0 && message.status === 'complete' && <MessageResonance {...resonance} />}
           </>
         )}
 
@@ -263,6 +270,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             )}
           </div>
         )}
+        {mine && pursue && !live && editing === null && message.id > 0 && <PursueMessage {...pursue} />}
         {saved && (
           <p className="cx-saved" role="status">
             {t('chat.savedAs')} <Link to={`/brain?note=${encodeURIComponent(saved)}`}>{saved}</Link>

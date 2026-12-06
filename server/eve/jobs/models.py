@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -46,6 +47,10 @@ class ScheduledJob(Base):
     card_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
     # "Skip the next run" (PR6, E3): runs due up to this moment are skipped once.
     skip_until: Mapped[datetime | None] = mapped_column(default=None)
+    #: "Tự làm rồi báo": what the run may do (readonly/safe/full) and whether it gets the last
+    #: report back ("Nhớ kết quả lần trước"), v0.0.3 C8.
+    tool_mode: Mapped[str] = mapped_column(String(8), default="readonly", server_default="readonly")
+    remember_last: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

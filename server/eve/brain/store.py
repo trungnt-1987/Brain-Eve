@@ -50,8 +50,11 @@ Thư mục ghi chú của Eve, mở được bằng Obsidian. Mỗi thay đổi 
 PROJECT_FILES_IGNORE = "projects/*/files/"
 #: An assistant's raw run log stays out of git, as in ma_nguon-mau (v0.0.3 A1).
 AGENT_RUNS_IGNORE = "memory/agents/*/runs/"
+#: The daily log of loop rounds (v0.0.3 C8, 2C table K4): read on the Tệp tin page, not history.
+LOOP_LOG_IGNORE = "loops/log/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n"
 )
 
 
@@ -126,7 +129,11 @@ class BrainStore:
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()
             # Vaults made before projects (or Cộng sự) existed get the newer lines.
-            missing = [x for x in (PROJECT_FILES_IGNORE, AGENT_RUNS_IGNORE) if x not in lines]
+            missing = [
+                x
+                for x in (PROJECT_FILES_IGNORE, AGENT_RUNS_IGNORE, LOOP_LOG_IGNORE)
+                if x not in lines
+            ]
             if missing:
                 with ignore.open("a", encoding="utf-8", newline="\n") as handle:
                     prefix = "" if not lines or lines[-1] == "" else "\n"

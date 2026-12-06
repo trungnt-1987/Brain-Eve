@@ -45,6 +45,53 @@ Gõ `/` ở đầu ô chat hoặc sau một dấu cách: một menu hiện phía
 
 Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, không gửi cho Model và không lưu vào hội thoại.
 
+## Auto và Cộng hưởng
+
+Ở cột phải của mỗi trợ lý có thêm các mục:
+
+| Mục | Nội dung |
+|---|---|
+| **Nhịp chủ động (Auto)** | Công tắc **Bật Auto** (hỏi xác nhận mỗi lần bật). Khi bật, trợ lý tự thức theo nhịp để xem có gì mới trong vai của mình và chỉ nhắn khi đáng; tối đa 12 lần thức mỗi ngày. Khi tự thức, trợ lý dùng mọi công cụ đã kết nối ở mức Toàn quyền, không hỏi lại. Auto chỉ tắt khi bạn tắt. Nhịp bắt đầu 1 ngày, nhanh nhất 1 giờ; tin nhắn ít được đón nhận thì nhịp giãn dần tới 1 tháng rồi ngủ đông cho tới khi bạn trả lời. Mục tiêu của trợ lý chờ bạn quá 24 giờ được nhắc lại một lần trong lần thức. Bên dưới là **Mốc tự kiểm lại** trợ lý tự đặt (ví dụ sáng hôm trước một cuộc hẹn), bấm ✕ để huỷ |
+| **Mục tiêu** | **Giao mục tiêu**: tên, cách hiểu (không bắt buộc), tiêu chí đạt (tối đa 8, mỗi tiêu chí chọn **Ai kiểm**), kiểu mục tiêu (**Đạt một lần** hoặc **Duy trì**), ràng buộc, ghi chú kết quả (không bắt buộc), hạn, số lượt làm tối đa, **Điều kiện phải giữ**. Trợ lý làm dần trong nền, tự chấm theo tiêu chí và báo trong chat. Thẻ mục tiêu hiện khung mục tiêu (cách hiểu, lời của bạn, thời hạn, giả định, ràng buộc, chỉ tiêu, câu hỏi còn mở), lý do đang chờ, cách làm đang dùng, **Sản phẩm đã nộp** (bấm **Xem trước**) và **Diễn biến** |
+| **Người review** | Chọn một trợ lý khác để duyệt sản phẩm của các mục tiêu **mới**. Hạn mức chia đôi giữa người làm và người review; người review yêu cầu sửa tối đa 2 lần, lần thứ 3 thì mục tiêu dừng chờ bạn |
+| **Cách làm đã thử** | Khi một mục tiêu làm mãi chưa đạt, trợ lý thử cách **Rà đủ ý trước khi trả** trên một trường hợp cũ và trường hợp hiện tại; chỉ áp dụng khi cách mới tốt hơn. Danh sách này ghi lại các lần thử và kết quả |
+| **Bài học trình bày** | Khi bạn bấm **Chưa ổn** cùng một kiểu hai lần, trợ lý đề xuất cách trình bày mới (**Nhắn ngắn gọn hơn** hoặc **Nhắn ít hơn**, có bản trước và sau). Chỉ áp dụng khi bạn bấm **Áp dụng**; **Thu hồi** để bỏ. Đề xuất chưa duyệt tự hết hạn sau 14 ngày |
+
+### Ai kiểm tiêu chí
+
+| Ai kiểm | Cách hoạt động |
+|---|---|
+| **Code kiểm** | Điền **Ít nhất bao nhiêu ký tự** và/hoặc **Phải có các cụm từ**; Eve tự đếm và tìm, không tốn lượt Model |
+| **Chủ xác nhận** | Khi các tiêu chí khác đã đạt, mục tiêu chờ bạn bấm **Đạt** hoặc **Cần chỉnh** (ghi góp ý để trợ lý sửa). Xác nhận chỉ áp dụng cho đúng bản sản phẩm bạn đã xem. Tiêu chí viết bằng một câu bình thường (và tiêu chí kiểu "Model chấm" của bản cũ) đều thuộc loại này |
+
+### Nút trên thẻ mục tiêu
+
+| Nút | Ý nghĩa |
+|---|---|
+| **Cho phép ghi** / **Không** / **Thu hồi quyền ghi** | Cho hay không cho trợ lý ghi sản phẩm vào ghi chú kết quả |
+| **Tạm dừng** / **Làm tiếp** / **Huỷ mục tiêu** | Dừng, chạy tiếp hoặc dừng hẳn |
+| **Nới hạn mức (+3)** | Thêm lượt làm (có người review thì +4) |
+| **Góp ý** / **Sửa cách hiểu** | Góp ý cho lần làm tiếp, hoặc sửa tên và tiêu chí (làm lại từ đầu) |
+| **Bỏ** (ở Điều kiện phải giữ) | Bỏ một điều kiện; mục tiêu đang dừng vì điều kiện đó thì chạy tiếp |
+| **Bỏ hạn chót** | Hạn chót bạn đặt chỉ bạn đổi hay bỏ được; bỏ thì mục tiêu chuyển sang tự rà định kỳ |
+| **Bỏ yêu cầu review** | Từ giờ chỉ tiêu chí quyết định mục tiêu đạt hay chưa |
+| **Quay lại cách cũ** | Bỏ cách làm mới đã áp dụng cho mục tiêu này |
+
+Trong chat riêng với trợ lý, bạn có thể giao mục tiêu bằng lời ("đặt mục tiêu viết 5 bài trước thứ Sáu"). Hạn
+chót và chỉ tiêu chỉ được ghi nhận khi trợ lý trích đúng lời bạn; không thì đó chỉ là mốc tự rà
+hoặc giả định. Trợ lý cũng có thể nộp sản phẩm ngay trong chat; sản phẩm vẫn phải qua tiêu chí và
+chờ **Cho phép ghi** trước khi vào ghi chú.
+
+Trong chat với trợ lý, dưới mỗi câu trả lời có 6 biểu tượng cảm xúc (❤️ 😮 👍 😂 😢 😡): cảm xúc
+tốt làm nhịp Auto dày lên, cảm xúc xấu hoặc để một ngày không phản hồi làm nhịp giãn ra. Tin trợ lý
+tự nhắn có thêm **Đáng lẽ nên nói** / **Nên im**. Tin báo kết quả mục tiêu có **Tin này thế nào?**
+(**Hữu ích** / **Chưa ổn** kèm lý do Dài quá, Nhắn nhiều quá, Khó hiểu).
+
+Dưới mỗi tin bạn gửi trong chat với trợ lý có nút **Theo đuổi tin này**: trợ lý đọc tin (một lượt
+gọi Model) và lập một mục tiêu, cách hiểu phải trích đúng một đoạn trong tin của bạn. Mỗi tin chỉ
+một mục tiêu; bấm lại không lập thêm. Mục tiêu mới hiện ở mục **Mục tiêu** bên cạnh, chưa được ghi
+ghi chú cho tới khi bạn bấm **Cho phép ghi**.
+
 ## Lưu ý an toàn
 
 - Trợ lý tự học bài học từ hội thoại (tối đa 12 bài học mỗi nơi nạp vào một lượt, 40 bài đang dùng
@@ -64,3 +111,14 @@ Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, khôn
   bấm **Lưu và tin cậy** trong biểu mẫu để bỏ dấu này.
 - Mọi thay đổi trợ lý, quy trình, tag, tài liệu là một commit của bộ não: lấy lại được từ lịch sử
   ghi chú.
+- **Auto** cho trợ lý dùng mọi công cụ đã kết nối ở mức Toàn quyền khi tự thức (bạn xác nhận mỗi lần
+  bật). Khi lần tự thức đã đọc nội dung bên ngoài (hoặc mốc kiểm lại được đặt từ một hội thoại có
+  nội dung lạ), các công cụ cần hỏi không chạy nữa và bạn nhận thông báo "Cần thêm quyền". Trợ lý bị
+  sửa ở nơi khác ngoài biểu mẫu Cài đặt trợ lý (qua chat, sửa ghi chú, hoàn tác) thì Auto tự tắt và
+  báo bạn bật lại; trợ lý mang dấu chưa tin cậy thì chưa bật Auto được. Lời nói trong chat
+  không bật được Auto, không cho mục tiêu quyền ghi và không áp dụng bài học trình bày: chỉ nút
+  trên trang này làm được.
+- Mục tiêu tạo qua chat luôn chờ bạn bấm **Cho phép ghi** trước khi ghi ghi chú kết quả. Trợ lý không
+  ghi đè ghi chú bạn đã sửa tay hay ghi chú có sẵn từ trước mà giữ bản nháp và báo bạn; bấm **Ghi bản
+  nháp (ghi đè)** nếu muốn ghi đè. **Làm tiếp** không trả lại quyền ghi đã thu hồi. Ba lần lỗi liên
+  tiếp thì mục tiêu dừng ở **Bị chặn**.

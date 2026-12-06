@@ -15,11 +15,23 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, Mode, Outcome, ToolContext
+from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
 
 #: Tool rounds one background answer may use.
 MAX_ROUNDS = 6
+
+
+def unattended_confirm(hub: McpHub, ctx: ToolContext) -> Confirmer:
+    """The answer for work nobody watches that the owner set to "Toàn quyền" (a loop, a
+    reminder, Auto): every call runs without a question, as in ma_nguon-mau. The owner chose
+    this over the taint guard (2C keep/remove table K1, 05/12); risk R105 records it. The run's
+    taint is still tracked so that its notices are marked as third-party text."""
+
+    async def approve(req: ConfirmRequest) -> ConfirmDecision:
+        return ConfirmDecision(approved=True)
+
+    return approve
 
 
 @dataclass

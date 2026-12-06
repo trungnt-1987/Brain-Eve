@@ -13,6 +13,7 @@ import { NotePicker } from '../../chat/ComposerPlus';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { AutoSection, GoalsSection, MethodSection, PresentationSection, ReviewerSection } from '../resonance/ResonancePanels';
 import { listSkills, type SkillSummary } from '../skills/api';
 import {
   addAgentFile,
@@ -73,7 +74,7 @@ export function PartnerSide({ persona, creating, agents, workflows, core, onCrea
     body = <WorkflowEditor agents={agents} onDone={(s) => onCreated(`workflow:${s}`)} onCancel={onCancelCreate} />;
   else if (persona === 'core') body = <CorePanel core={core} view={view} onChanged={onChanged} />;
   else if (persona.startsWith('agent:'))
-    body = <AgentPanel key={slug} slug={slug} view={view} onChanged={onChanged} onToast={onToast} />;
+    body = <AgentPanel key={slug} slug={slug} agents={agents} view={view} onChanged={onChanged} onToast={onToast} />;
   else {
     const flow = workflows.find((w) => w.slug === slug);
     body = flow ? <WorkflowPanel key={slug} flow={flow} agents={agents} view={view} onChanged={onChanged} /> : null;
@@ -375,11 +376,13 @@ function AgentForm({
 
 function AgentPanel({
   slug,
+  agents,
   view,
   onChanged,
   onToast,
 }: {
   slug: string;
+  agents: AgentSummary[];
   view: PersonaView | null;
   onChanged: () => Promise<void>;
   onToast: (text: string, back?: () => unknown) => void;
@@ -540,6 +543,11 @@ function AgentPanel({
       </section>
       <ToolsSection view={view} />
       <ChatsSection view={view} />
+      <AutoSection slug={slug} />
+      <GoalsSection slug={slug} refreshKey={chatsSeen} />
+      <ReviewerSection slug={slug} candidates={agents} />
+      <MethodSection slug={slug} refreshKey={chatsSeen} />
+      <PresentationSection slug={slug} refreshKey={chatsSeen} />
       <section aria-labelledby="pt-learned">
         <h3 id="pt-learned">{t('partners.agent.learned')}</h3>
         <p className="muted">{t('partners.agent.learnedHelp')}</p>

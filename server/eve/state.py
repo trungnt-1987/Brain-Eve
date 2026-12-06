@@ -18,12 +18,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Request
+from sqlalchemy import select
 from starlette.requests import HTTPConnection
 
 from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
+from eve.auth.models import User
 from eve.auth.service import AuthService
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
@@ -43,16 +45,24 @@ from eve.core.errors import EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.push import PushService
+from eve.jobs.service import JobView
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
+from eve.loops.incidents import IncidentService
+from eve.loops.service import LoopService, RunView
+from eve.loops.store import Loop, LoopStore
+from eve.loops.tools import LoopTools
 from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
 from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
 from eve.providers.service import ModelsService
+from eve.resonance.auto import AutoService
+from eve.resonance.goals import GoalService
+from eve.resonance.tools import ResonanceTools
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -281,6 +291,10 @@ class AppState:
     workflows: WorkflowStore
     persona: PersonaService
     workflow_runner: WorkflowRunner
+    loops: LoopService
+    incidents: IncidentService
+    auto: AutoService
+    goals: GoalService
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -307,6 +321,32 @@ class AppState:
         if self.settings.chat_tools_enabled:
             # Scheduled prompts may look things up, never change them (v0.0.3 B4).
             self.jobs.jobs.background_tools = BackgroundTools(self.tooling.hub)
+        # Việc định kỳ (v0.0.3 C8): loops run with Eve's tools at their own mode; failed
+        # background work goes to Eve Core, which retries once, tells the owner or stays quiet.
+        self.loops.providers = self.chat.registry
+        self.loops.tools = (
+            BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
+        )
+        self.loops.zone = lambda: self.jobs.tasks.tz
+        self.loops.paused = lambda: self.paused
+        self.loops.max_tokens = lambda: self.settings.chat_max_output_tokens
+        self.loops.on_paused = self._loop_paused
+        self.incidents.providers = self.chat.registry
+        self.incidents.retry = self._retry_job
+        self.jobs.jobs.on_error = self._job_failed
+        # Auto and Cộng hưởng (v0.0.3 Q4): assistants that look around by themselves and goals
+        # worked on in the background, in each assistant's own chat.
+        resonance_tools = (
+            BackgroundTools(self.tooling.hub) if self.settings.chat_tools_enabled else None
+        )
+        for service in (self.auto, self.goals):
+            service.providers = self.chat.registry
+            service.tools = resonance_tools
+            service.persona = self.persona
+            service.zone = lambda: self.jobs.tasks.tz
+            service.paused = lambda: self.paused
+            service.max_tokens = lambda: self.settings.chat_max_output_tokens
+        self.auto.owner_id = self._owner_user_id
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -326,6 +366,38 @@ class AppState:
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
+
+    def _owner_user_id(self) -> int | None:
+        with self.core.db.session() as session:
+            found = session.scalar(
+                select(User.id)
+                .where(User.role == "owner", User.is_active.is_(True))
+                .order_by(User.id)
+                .limit(1)
+            )
+            return int(found) if found is not None else None
+
+    async def _loop_paused(self, loop: Loop, run: RunView) -> None:
+        await self.incidents.report(
+            "loop",
+            loop.slug,
+            loop.name,
+            run.error or run.verify_reason or "kiểm chứng không đạt",
+            tell=False,
+        )
+
+    async def _job_failed(self, job: JobView, error: str) -> None:
+        source, ref = ("card", job.card_id) if job.card_id else ("job", job.id)
+        await self.incidents.report(source, ref, job.name, error)
+
+    async def _retry_job(self, source: str, ref: str) -> None:
+        """Run a failed reminder or card job again, once (Eve Core's "retry")."""
+        if source == "job":
+            self.jobs.jobs.run_again(ref)
+            return
+        for job in await asyncio.to_thread(self.jobs.jobs.for_card, ref):
+            self.jobs.jobs.run_again(job.id)
+            return
 
     def _proposal_notice(self, proposal: ProposalView) -> None:
         """A learned instruction waits for the owner (H8). Its title, written from a chat,
@@ -460,6 +532,17 @@ class AppState:
             BackgroundTools(tooling.hub) if settings.chat_tools_enabled else None,
             max_tokens=lambda: settings.chat_max_output_tokens,
         )
+        # Việc định kỳ (v0.0.3 C8): loops are notes, their state and incidents live here.
+        loops = LoopService(db, LoopStore(brain), audit, jobs.inbox, brain_id=paths.id)
+        for tool in LoopTools(loops).tools():
+            tooling.hub.register(tool)
+        incidents = IncidentService(db, jobs.inbox)
+        auto = AutoService(db, jobs.inbox, audit, agents, brain_id=paths.id)
+        goals = GoalService(db, jobs.inbox, audit, agents, brain, auto, brain_id=paths.id)
+        resonance_tools = ResonanceTools(db, auto, goals)
+        resonance_tools.zone = lambda: jobs.tasks.tz
+        for tool in resonance_tools.tools():
+            tooling.hub.register(tool)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -486,6 +569,10 @@ class AppState:
             workflows=workflows,
             persona=persona,
             workflow_runner=runner,
+            loops=loops,
+            incidents=incidents,
+            auto=auto,
+            goals=goals,
         )
 
     # ------------------------------------------------------------------- background work
@@ -498,6 +585,8 @@ class AppState:
             if self.skills.migrate_flat():
                 logger.info("skills moved into folders", extra={"brain": self.brain_id})
             # Runs cut short by a restart are marked stopped, never run again by themselves.
+            if self.loops.recover():
+                logger.info("loop rounds stopped by a restart", extra={"brain": self.brain_id})
             if self.workflow_runner.recover():
                 logger.info("workflow runs stopped by a restart", extra={"brain": self.brain_id})
         except EveError as exc:
@@ -519,6 +608,9 @@ class AppState:
                 asyncio.create_task(self.learning.loop(), name=f"eve-learning-{name}")
             )
         await self.jobs.start()
+        self._tasks.append(asyncio.create_task(self.loops.loop_forever(), name=f"eve-loops-{name}"))
+        self._tasks.append(asyncio.create_task(self.auto.loop_forever(), name=f"eve-auto-{name}"))
+        self._tasks.append(asyncio.create_task(self.goals.loop_forever(), name=f"eve-goals-{name}"))
         self._tasks.append(
             asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
         )

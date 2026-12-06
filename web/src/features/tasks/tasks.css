@@ -355,3 +355,6 @@
 .tk-phone .tk-ptitle {
   margin: 0; overflow: hidden; font-size: 1.1rem; text-align: center; text-overflow: ellipsis; white-space: nowrap;
 }
+.tk-check { display: flex; gap: 8px; align-items: center; }
+.tk-level { align-self: flex-start; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.76rem; }
+.tk-level-full { border-color: var(--warn, var(--line)); font-weight: 600; }

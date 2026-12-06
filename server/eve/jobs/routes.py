@@ -84,6 +84,10 @@ class JobCreate(BaseModel):
     payload: str = Field(min_length=1, max_length=4000)
     provider: str | None = Field(default=None, max_length=32)
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    #: "Tự làm rồi báo": Chỉ đọc / Được ghi / Toàn quyền, and "Nhớ kết quả lần trước". A new
+    #: one is "Toàn quyền" as in ma_nguon-mau (2C keep/remove table K2, 05/12).
+    tool_mode: Literal["readonly", "safe", "full"] = "full"
+    remember_last: bool = False
 
 
 class JobPatch(BaseModel):
@@ -95,6 +99,8 @@ class JobPatch(BaseModel):
     provider: str | None = Field(default=None, max_length=32)
     enabled: bool | None = None
     project_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    tool_mode: Literal["readonly", "safe", "full"] | None = None
+    remember_last: bool | None = None
 
 
 class JobOut(BaseModel):
@@ -121,6 +127,9 @@ class JobOut(BaseModel):
     card_id: str | None = None
     skip_until: datetime | None = None
     running: bool = False
+    tool_mode: str = "readonly"
+    remember_last: bool = False
+    next_runs: list[datetime] = []
 
     @classmethod
     def of(cls, view: JobView) -> JobOut:
@@ -257,6 +266,8 @@ def create_job(body: JobCreate, state: StateDep, session: SessionDep) -> JobOut:
         provider=body.provider,
         actor=session.username,
         project_id=body.project_id,
+        tool_mode=body.tool_mode,
+        remember_last=body.remember_last,
     )
     return JobOut.of(view)
 
@@ -283,6 +294,8 @@ def patch_job(job_id: str, body: JobPatch, state: StateDep, session: SessionDep)
         provider=body.provider,
         enabled=body.enabled,
         actor=session.username,
+        tool_mode=body.tool_mode,
+        remember_last=body.remember_last,
         **extra,
     )
     return JobOut.of(view)

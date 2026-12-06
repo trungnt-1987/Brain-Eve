@@ -430,6 +430,10 @@ export interface ChatMessage {
     receipts?: ChatReceipt[];
     /** Files attached to this question (v0.0.3 Wiki). */
     attachments?: ChatAttachment[];
+    /** A report of a goal the assistant works on (v0.0.3 Q4). */
+    goal?: { id: number; revision: number; report: string };
+    /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
+    auto?: { kind: string };
   } | null;
   created_at: string;
 }
