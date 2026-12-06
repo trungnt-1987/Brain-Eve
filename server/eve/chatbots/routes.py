@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
 from eve.auth.service import SessionInfo
+from eve.chatbots.judge.review import ChangeRefusedError, JudgeReviewer
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     LEVEL_NAMES,
@@ -23,8 +24,9 @@ from eve.chatbots.store import (
     BotView,
     ChatView,
     EventView,
+    InvalidChatbotError,
 )
-from eve.core.errors import PermissionDeniedError
+from eve.core.errors import NotFoundError, PermissionDeniedError
 
 if TYPE_CHECKING:
     from eve.state import AppState
@@ -90,6 +92,8 @@ class BotOut(BaseModel):
     avatar_hint: bool
     customer_profile: bool
     accept_friends: bool
+    judge_aliases: list[str] = []
+    judge_trainers: list[str] = []
     account_ids: list[str]
     pending: int = 0
     stuck: int = 0
@@ -121,6 +125,8 @@ class BotOut(BaseModel):
             avatar_hint=view.avatar_hint,
             customer_profile=view.customer_profile,
             accept_friends=view.accept_friends,
+            judge_aliases=view.judge_aliases,
+            judge_trainers=view.judge_trainers,
             account_ids=[a.id for a in view.accounts],
             pending=pending,
             stuck=stuck,
@@ -156,6 +162,9 @@ class BotIn(BaseModel):
     avatar_hint: bool | None = None
     customer_profile: bool | None = None
     accept_friends: bool | None = None
+    judge_aliases: list[Annotated[str, Field(max_length=40)]] | None = Field(
+        default=None, max_length=10
+    )
     account_ids: list[Annotated[str, Field(pattern=r"^acc_[0-9a-f]{12}$")]] | None = Field(
         default=None, max_length=40
     )
@@ -443,7 +452,11 @@ def export_customer(
     _owner(info)
     response.headers["Cache-Control"] = "no-store"
     state.chatbots.store.bot(bot_id)
-    return state.chatbots.store.export_customer(bot_id, body.account_id, body.sender_id)
+    out = state.chatbots.store.export_customer(bot_id, body.account_id, body.sender_id)
+    judge = state.chatbots.runtime.judge
+    if judge is not None:
+        out["bo_phan_xu"] = judge.store.export_sender(body.account_id, body.sender_id)
+    return out
 
 
 @router.post("/api/chatbots/{bot_id}/customers/erase")
@@ -496,3 +509,179 @@ async def remove_account(account_id: AccountPath, state: StateDep, info: Session
     _owner(info)
     await state.chatbots.remove_account(account_id, actor=info.username)
     return Response(status_code=204)
+
+
+# ----------------------------------------------------------------------------------- Bộ phán xử
+class ThumbIn(BaseModel):
+    decision_id: int = Field(ge=1)
+    thumb: Literal["up", "down"]
+
+
+class TrainerIn(BaseModel):
+    sender_id: ChatId
+    on: bool
+
+
+class ForgetIn(BaseModel):
+    account_id: Annotated[str, Field(pattern=r"^acc_[0-9a-f]{12}$")] | None = None
+    chat_id: ChatId | None = None
+
+
+class RevertIn(BaseModel):
+    change_id: int = Field(default=0, ge=0)
+    review_id: str = Field(default="", max_length=16, pattern=r"^[0-9a-z]*$")
+
+
+class ProfileTextIn(BaseModel):
+    text: str = Field(min_length=20, max_length=3000)
+
+
+def _judge(state: AppState) -> JudgeReviewer:
+    reviewer = state.chatbots.runtime.reviewer
+    if reviewer is None:
+        raise PermissionDeniedError("the Bộ phán xử is not available")
+    return reviewer
+
+
+@router.get("/api/chatbots/{bot_id}/judge")
+def judge_panel(
+    bot_id: BotPath,
+    state: StateDep,
+    info: SessionDep,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    only_silent: bool = False,
+) -> dict[str, Any]:
+    """The "Bộ phán xử" panel of one bot: numbers, decisions, owners, lessons, cases, profile."""
+    _owner(info)
+    response.headers["Cache-Control"] = "no-store"
+    bot = state.chatbots.store.bot(bot_id)
+    store = _judge(state).store
+    decisions = store.decisions(bot_id, limit=limit, only_silent=only_silent)
+    counts = store.counts(bot_id)
+    names = {d.sender_id: d.sender for d in decisions if d.sender_id}
+    profile, _hash, by_owner = store.profile(bot_id)
+    return {
+        "active": bot.reply_when == "auto",
+        "stats": {
+            "decisions": counts["total"],
+            "silent": counts["verdict"].get("silent", 0),
+            "labeled": sum(counts["label"].values()),
+            "cases": sum(store.case_counts(bot_id).values()),
+            "lessons": len(store.lessons(bot_id)),
+        },
+        "decisions": [d.public() for d in decisions],
+        "trainers": [{"id": t, "name": names.get(t, "")} for t in bot.judge_trainers],
+        "aliases": bot.judge_aliases,
+        "lessons": store.lessons(bot_id),
+        "cases": store.case_list(bot_id, 100),
+        "offsets": store.offsets(bot_id),
+        "tuning": store.tuning(bot_id),
+        "profile": {"text": profile, "by_owner": by_owner},
+        "changes": [
+            {**c, "at": c["at"].isoformat() if isinstance(c["at"], datetime) else c["at"]}
+            for c in store.changes(bot_id, limit=20)
+        ],
+        "last_review": (lr.isoformat() if (lr := store.last_review(bot_id)) else None),
+    }
+
+
+@router.post("/api/chatbots/{bot_id}/judge/label")
+def judge_label(
+    bot_id: BotPath, body: ThumbIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Đúng / Sai on one weighed decision (the strongest label)."""
+    _owner(info)
+    state.chatbots.store.bot(bot_id)
+    judge = state.chatbots.runtime.judge
+    if judge is None:
+        raise PermissionDeniedError("the Bộ phán xử is not available")
+    try:
+        view = judge.owner_label(bot_id, body.decision_id, body.thumb)
+    except LookupError as exc:
+        raise NotFoundError("decision not found") from exc
+    except ValueError as exc:
+        raise InvalidChatbotError(str(exc)) from exc
+    state.audit.record(
+        "chatbot.judge.label", "success", actor=info.username, target=bot_id,
+        details={"decision": body.decision_id, "thumb": body.thumb},
+    )  # fmt: skip
+    return view.public()
+
+
+@router.delete("/api/chatbots/{bot_id}/judge/cases/{case_id}", status_code=204)
+def judge_delete_case(
+    bot_id: BotPath,
+    case_id: Annotated[int, Path(ge=1)],
+    state: StateDep,
+    info: SessionDep,
+) -> Response:
+    _owner(info)
+    state.chatbots.store.bot(bot_id)
+    if not _judge(state).store.delete_case(bot_id, case_id):
+        raise NotFoundError("case not found")
+    return Response(status_code=204)
+
+
+@router.post("/api/chatbots/{bot_id}/judge/forget")
+def judge_forget(
+    bot_id: BotPath, body: ForgetIn, state: StateDep, info: SessionDep
+) -> dict[str, int]:
+    """ "Quên hết": what the judge learned and its decision log (the role profile and the
+    starting cases stay). With a chat, only that chat."""
+    _owner(info)
+    state.chatbots.store.bot(bot_id)
+    if bool(body.account_id) != bool(body.chat_id):
+        raise InvalidChatbotError("give both account_id and chat_id, or neither")
+    counts = _judge(state).store.forget(bot_id, body.account_id or "", body.chat_id or "")
+    state.audit.record(
+        "chatbot.judge.forget", "success", actor=info.username, target=bot_id,
+        details={"chat": bool(body.chat_id)},
+    )  # fmt: skip
+    return counts
+
+
+@router.post("/api/chatbots/{bot_id}/judge/trainers")
+def judge_trainer(bot_id: BotPath, body: TrainerIn, state: StateDep, info: SessionDep) -> BotOut:
+    """ "Đặt làm chủ bot" / "Bỏ": who may teach the bot in a group (max 20)."""
+    _owner(info)
+    store = state.chatbots.store
+    bot = store.bot(bot_id)
+    trainers = [t for t in bot.judge_trainers if t != body.sender_id]
+    if body.on:
+        trainers.append(body.sender_id)
+    view = store.update(bot_id, {"judge_trainers": trainers}, actor=info.username)
+    return BotOut.of(view)
+
+
+@router.post("/api/chatbots/{bot_id}/judge/revert")
+def judge_revert(
+    bot_id: BotPath, body: RevertIn, state: StateDep, info: SessionDep
+) -> dict[str, int]:
+    """Undo one change or a whole review of the judge."""
+    _owner(info)
+    state.chatbots.store.bot(bot_id)
+    if not body.change_id and not body.review_id:
+        raise InvalidChatbotError("give change_id or review_id")
+    undone = _judge(state).revert(bot_id, change_id=body.change_id, review_id=body.review_id)
+    state.audit.record(
+        "chatbot.judge.revert", "success", actor=info.username, target=bot_id,
+        details={"n": len(undone)},
+    )  # fmt: skip
+    return {"undone": len(undone)}
+
+
+@router.put("/api/chatbots/{bot_id}/judge/profile")
+def judge_profile(
+    bot_id: BotPath, body: ProfileTextIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """The owner writes the role profile (kept when the Cộng sự changes; undoable)."""
+    _owner(info)
+    state.chatbots.store.bot(bot_id)
+    try:
+        change = _judge(state).apply_change(
+            bot_id, {"op": "role_profile_set", "text": body.text}, actor="owner"
+        )
+    except ChangeRefusedError as exc:
+        raise InvalidChatbotError(str(exc)) from exc
+    return {"id": change["id"]}

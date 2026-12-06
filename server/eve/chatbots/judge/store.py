@@ -856,6 +856,20 @@ class JudgeStore:
                 session.execute(delete(JudgeCount).where(JudgeCount.key == f"sender:{sender_id}"))
             return len(ids)  # fmt: skip
 
+    def export_sender(self, account_id: str, sender_id: str) -> list[dict[str, Any]]:
+        """What the judge kept of one person's messages (Q5 export)."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(JudgeDecision)
+                .where(JudgeDecision.account_id == account_id, JudgeDecision.sender_id == sender_id)
+                .order_by(JudgeDecision.id)
+                .limit(5000)
+            ).all()
+            return [
+                {k: v for k, v in self._decision(r).public().items() if k != "sender_id"}
+                for r in rows
+            ]
+
     def forget_account(self, account_id: str) -> int:
         """A channel account removed: every judge row of its chats goes (its conversations are
         deleted too)."""

@@ -9,6 +9,7 @@ import json
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from eve.chatbots.judge import policy as P  # noqa: N812 - short name for the rule module
 from eve.chatbots.judge.models import JudgeDecision
@@ -18,6 +19,7 @@ from eve.chatbots.runtime import NEVER, Incoming
 from eve.core.db import utcnow
 from eve.mcp.types import Mode
 from eve.state import AppState
+from tests.conftest import login
 from tests.test_chatbots import Script, incoming, make_bot, receive
 
 GROUP = "-100"
@@ -471,3 +473,57 @@ def test_owner_tools_read_and_tune(brain: AppState) -> None:
     change_id = reviewer_of(brain).store.changes(bot_id)[0]["id"]
     assert "Đã hoàn lại" in tools.tune({"op": "revert", "bot": "Nhi", "change_id": change_id})
     assert reviewer_of(brain).store.lessons(bot_id) == []
+
+
+def test_judge_api(brain: AppState, client: TestClient, owner_secret: str) -> None:
+    asked = Asked(judge=verdict("reply", 0.9))
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    receive(brain, group_msg(bot_id, account_id, "Áo thun có giao Cần Thơ không vậy?"))
+    assert client.get(f"/api/chatbots/{bot_id}/judge").status_code == 401
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    panel = client.get(f"/api/chatbots/{bot_id}/judge").json()
+    assert panel["active"] is True
+    assert panel["stats"]["decisions"] == 1
+    [d] = panel["decisions"]
+    assert d["text"].startswith("Áo thun")
+    r = client.post(
+        f"/api/chatbots/{bot_id}/judge/label",
+        json={"decision_id": d["id"], "thumb": "down"},
+        headers=headers,
+    )
+    assert r.json()["label"] == "intruded"
+    r = client.post(
+        f"/api/chatbots/{bot_id}/judge/trainers",
+        json={"sender_id": "555", "on": True},
+        headers=headers,
+    )
+    assert "555" in r.json()["judge_trainers"]
+    panel = client.get(f"/api/chatbots/{bot_id}/judge").json()
+    assert {"id": "555", "name": "Lan"} in panel["trainers"]
+    case = next(c for c in panel["cases"] if c["source"] == "owner")
+    r = client.delete(f"/api/chatbots/{bot_id}/judge/cases/{case['id']}", headers=headers)
+    assert r.status_code == 204
+    r = client.put(
+        f"/api/chatbots/{bot_id}/judge/profile",
+        json={"text": "Đảm nhiệm:\n- tư vấn áo thun cho khách"},
+        headers=headers,
+    )
+    change_id = r.json()["id"]
+    assert client.get(f"/api/chatbots/{bot_id}/judge").json()["profile"]["by_owner"] is True
+    r = client.post(
+        f"/api/chatbots/{bot_id}/judge/revert", json={"change_id": change_id}, headers=headers
+    )
+    assert r.json() == {"undone": 1}
+    r = client.patch(
+        f"/api/chatbots/{bot_id}", json={"judge_aliases": ["Bé Na", "Shop"]}, headers=headers
+    )
+    assert r.json()["judge_aliases"] == ["Bé Na", "Shop"]
+    export = client.post(
+        f"/api/chatbots/{bot_id}/customers/export",
+        json={"account_id": account_id, "sender_id": "555"},
+        headers=headers,
+    ).json()
+    assert export["bo_phan_xu"][0]["text"].startswith("Áo thun")
+    r = client.post(f"/api/chatbots/{bot_id}/judge/forget", json={}, headers=headers)
+    assert r.status_code == 200
+    assert client.get(f"/api/chatbots/{bot_id}/judge").json()["decisions"] == []
