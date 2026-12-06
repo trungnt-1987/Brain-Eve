@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 4, phần 4B: Team dùng nút Phê duyệt, giao việc và quản lý team bằng lời (06/12)
+
+- **Thẻ duyệt của Team vào nút Phê duyệt** dùng chung của Đợt 3: mỗi lời gọi bị giữ là một mục riêng (đúng công cụ và tham số sẽ chạy, tối đa 5 mỗi bước), cùng kế hoạch, kết quả bước, câu hỏi của trợ lý. Quyết ở nút **Phê duyệt** hay tab **Chờ duyệt** của team đều đi qua một chỗ (so-và-đặt, khoá mỗi lần bấm), chạy đúng một lần; **Thu hồi** thẻ đã duyệt chưa chạy; thẻ hết hạn (72 giờ) thì việc dừng với lý do "hết hạn duyệt", bấm **Thử lại** để xin lại. Sửa yêu cầu, huỷ việc, lưu trữ, xoá team rút các mục còn chờ khỏi Phê duyệt. Quyết thẻ Team chỉ chủ Brain.
+- **Giao việc từ chat** (bảng Đợt 4 F2): trong chat chính, Telegram, Zalo cá nhân, "giao cho team … làm …" thành một việc của team như **Giao việc** (nhắm một người: "Giao cho @Tên"); gửi lại cùng yêu cầu không tạo việc thứ hai; mỗi chat tối đa 3 việc đang mở. Việc báo về đúng chat đã giao một lần cho mỗi trạng thái (xong kèm kết quả, chờ Phê duyệt, dừng, huỷ); việc giao từ kênh thì kênh chỉ nhận dòng trạng thái, báo cáo đầy đủ ở chat web.
+- **Quản lý team bằng lời** (F3), công cụ `eve_team` (như `javis_team` của mẫu): xem team, trợ lý, tạo team (kèm tạo trợ lý mới), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục, hỏi việc tới đâu; bớt thành viên và xoá team (chỉ team đã lưu trữ) cần chủ đồng ý rõ. Chỉ lượt của chủ và việc hẹn giờ của chủ được dùng; trợ lý trong team và Chatbot thì không. Chat đã đọc nội dung ngoài (mọi kênh) chỉ xem và giao việc; việc giao từ đó bị coi là đã đọc nội dung ngoài.
+- Migration `0026_team_queue` (`team_approvals.queue_id`, `team_jobs.origin`). ISMS: tài sản TS73, rủi ro R137-R139. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
 ### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
 
 - **Nút Phê duyệt** cạnh chuông (câu Q3 ngày 05/12): hàng chờ dùng chung cho Chatbot (và các bước Team của Đợt 4). Mỗi mục hiện đúng thao tác và đối số sẽ chạy; **Duyệt** chạy đúng một lần, **Yêu cầu sửa** (cần ghi chú), **Từ chối** (lý do tuỳ chọn), **Thu hồi**; hết hạn sau 72 giờ; mục mới vào chuông nhóm "Câu hỏi". API `GET /api/approvals`, `GET /api/approvals/count`, `POST /api/approvals/{id}/decide`.

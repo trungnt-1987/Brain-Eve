@@ -92,6 +92,7 @@ from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
 from eve.teams.runner import TeamRunner
 from eve.teams.service import TeamService
+from eve.teams.tools import TeamTools, chat_reporter
 from eve.tools.brain import BrainTools
 from eve.tools.notify import NotifyTools
 from eve.tools.zalo import ZaloTools
@@ -528,6 +529,10 @@ class AppState:
         self.team_runner.paused = lambda: self.paused
         self.team_runner.tools_enabled = lambda: self.settings.chat_tools_enabled
         self.team_runner.max_tokens = lambda: self.settings.chat_max_output_tokens
+        # Team cards go to the shared "Phê duyệt" queue; the owner decides there (4B).
+        self.teams.queue = self.approvals
+        self.approvals.register("team", on_decided=self.teams.on_queue_decided, label="Team")
+        self.team_runner.report = chat_reporter(self.teams, self.db, self.channels.send_owner)
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
         # Each notice reaches the bell, the phone and this Brain's paired channels as the
@@ -738,6 +743,9 @@ class AppState:
         goals = GoalService(db, jobs.inbox, audit, agents, brain, auto, brain_id=paths.id)
         resonance_tools = ResonanceTools(db, auto, goals)
         teams = TeamService(db, jobs.inbox, audit, agents, brain_id=paths.id)
+        # Manage teams and give them jobs by talking, from the chat or a channel (4B, F2/F3).
+        for tool in TeamTools(teams, agents, db).tools():
+            tooling.hub.register(tool)
         resonance_tools.zone = lambda: jobs.tasks.tz
         for tool in resonance_tools.tools():
             tooling.hub.register(tool)

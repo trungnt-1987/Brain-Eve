@@ -746,6 +746,7 @@ function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void 
   return (
     <div className="tm-pane">
       {error ? <p className="error">{error}</p> : null}
+      <p className="muted">{t('teams.approval.shared')}</p>
       {rows.length === 0 ? <p className="muted">{t('teams.approval.empty')}</p> : null}
       <ul className="sk-list">
         {rows.map((row) => (

@@ -64,6 +64,11 @@ def team_with(brain: AppState, provider: FakeProvider, *names: str) -> tuple[str
     return team.id, slugs
 
 
+def decide(brain: AppState, *args: Any, **kw: Any) -> Any:
+    """The owner's click on a team card (through the shared "Phê duyệt" queue, 4B)."""
+    return asyncio.run(brain.teams.decide_card(*args, **kw))
+
+
 def drain(brain: AppState) -> None:
     asyncio.run(brain.team_runner.drain())
 
@@ -234,12 +239,12 @@ def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) ->
     [card] = brain.teams.approvals(tid)
     assert card.kind == "action"
     assert card.held_ops == [{"tool": "send_mail", "arguments": {"to": "khach@example.com"}}]
-    decided = brain.teams.decide(tid, card.id, "approve", actor="t", key="k-00000001")
+    decided = decide(brain, tid, card.id, "approve", actor="t", key="k-00000001")
     assert decided.status == "approved"
     # The same click again: same answer; another click: refused.
-    assert brain.teams.decide(tid, card.id, "approve", actor="t", key="k-00000001").id == card.id
+    assert decide(brain, tid, card.id, "approve", actor="t", key="k-00000001").id == card.id
     with pytest.raises(ConflictError):
-        brain.teams.decide(tid, card.id, "reject", actor="t", key="k-00000002")
+        decide(brain, tid, card.id, "reject", actor="t", key="k-00000002")
     drain(brain)
     assert calls == [{"to": "khach@example.com"}]
     job = brain.teams.job(tid, job_id)
@@ -279,12 +284,12 @@ def test_plan_approval_changes_and_approve(brain: AppState) -> None:
     [card] = brain.teams.approvals(tid)
     assert card.kind == "plan"
     with pytest.raises(InvalidTeamError):
-        brain.teams.decide(tid, card.id, "changes", actor="t", key="k-00000003")
-    brain.teams.decide(tid, card.id, "changes", actor="t", key="k-00000003", note="thêm giá")
+        decide(brain, tid, card.id, "changes", actor="t", key="k-00000003")
+    decide(brain, tid, card.id, "changes", actor="t", key="k-00000003", note="thêm giá")
     drain(brain)
     assert "thêm giá" in provider.requests[1].messages[0].content
     [card2] = brain.teams.approvals(tid)
-    brain.teams.decide(tid, card2.id, "approve", actor="t", key="k-00000004")
+    decide(brain, tid, card2.id, "approve", actor="t", key="k-00000004")
     drain(brain)
     job = brain.teams.job(tid, job_id)
     assert job.status == "done"
@@ -363,7 +368,7 @@ def test_edit_voids_older_steps_and_cancel(brain: AppState) -> None:
     assert edited.rev == 2
     assert edited.status == "queued"
     with pytest.raises(ConflictError):
-        brain.teams.decide(tid, card.id, "approve", actor="t", key="k-00000005")
+        decide(brain, tid, card.id, "approve", actor="t", key="k-00000005")
     brain.teams.command(tid, job_id, "cancel", actor="t")
     assert brain.teams.job(tid, job_id).status == "cancelled"
 
@@ -467,7 +472,7 @@ def test_rejected_action_is_never_run(brain: AppState) -> None:
     ).job.id  # type: ignore[union-attr]
     drain(brain)
     [card] = brain.teams.approvals(tid)
-    brain.teams.decide(tid, card.id, "reject", actor="t", key="k-00000006", note="không gửi")
+    decide(brain, tid, card.id, "reject", actor="t", key="k-00000006", note="không gửi")
     drain(brain)
     assert calls == []
     assert brain.teams.job(tid, job_id).status == "done"
@@ -551,7 +556,7 @@ def test_job_taint_is_stored_and_holds_egress_after_a_restart(brain: AppState) -
     [card] = brain.teams.approvals(tid)
     assert card.held_ops[0]["tool"] == "post_page"
     # Its notices never reach the phone or channels as text.
-    assert any(i.untrusted for i in brain.jobs.inbox.items() if "chờ duyệt" in i.title)
+    assert any(i.untrusted for i in brain.jobs.inbox.items() if "Cần bạn duyệt" in i.title)
 
 
 def test_cancelled_job_runs_no_more_tools_and_secrets_are_not_held(brain: AppState) -> None:
@@ -585,6 +590,6 @@ def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:
     brain.teams.post(tid, "Gửi mail", client_msg_id="c-0000019", as_job=True, actor="t")
     drain(brain)
     [card] = brain.teams.approvals(tid)
-    brain.teams.decide(tid, card.id, "reject", actor="t", key="k-00000009", note="không")
+    decide(brain, tid, card.id, "reject", actor="t", key="k-00000009", note="không")
     with pytest.raises(NotFoundError):
-        brain.teams.decide(other.id, card.id, "reject", actor="t", key="k-00000009")
+        decide(brain, other.id, card.id, "reject", actor="t", key="k-00000009")

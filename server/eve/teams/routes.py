@@ -12,7 +12,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
-from eve.core.errors import RateLimitedError
+from eve.core.errors import PermissionDeniedError, RateLimitedError
 from eve.teams.service import (
     CAP_RANGES,
     OVERLOAD_AT,
@@ -155,6 +155,8 @@ class ApprovalOut(BaseModel):
     decided_by: str
     decided_at: datetime | None
     created_at: datetime
+    #: The item in the shared "Phê duyệt" queue (4B).
+    queue_id: str | None = None
 
     @classmethod
     def of(cls, view: ApprovalView) -> ApprovalOut:
@@ -388,13 +390,15 @@ def team_approvals(
 
 
 @router.post("/api/teams/{team_id}/approvals/{approval_id}")
-def decide(
+async def decide(
     team_id: TeamPath, approval_id: IdPath, body: DecisionIn, state: StateDep, info: SessionDep
 ) -> ApprovalOut:
-    """ "Duyệt", "Yêu cầu sửa", "Từ chối": once per card (compare-and-set and the click's
-    key)."""
+    """ "Duyệt", "Yêu cầu sửa", "Từ chối": once per card, through the shared "Phê duyệt"
+    queue (compare-and-set and the click's key). Only the owner decides."""
+    if info.role != "owner":
+        raise PermissionDeniedError("only the owner decides approvals")
     return ApprovalOut.of(
-        state.teams.decide(
+        await state.teams.decide_card(
             team_id, approval_id, body.action, actor=info.username, key=body.key, note=body.note
         )
     )
