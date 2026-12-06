@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// v0.0.3 Đợt 3, 3D: Zalo cá nhân đầy đủ (every message kind, reactions, group events, replay
+// after a connect, sync log, search, labels, join requests, files, media, live feed).
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { AccountManager } from '../src/accounts.js';
+import { Bridge, ThreadType, cleanFilename } from '../src/bridge.js';
+import { MessageHistory } from '../src/history.js';
+import { SendLimiter } from '../src/limiter.js';
+import { allowedHost, fetchMedia, privateAddress } from '../src/media.js';
+import {
+  fold,
+  fromGroupEvent,
+  fromMessage,
+  fromReaction,
+  fromUndo,
+  kindOf,
+  labelsFrom,
+  reactionCode,
+  reviewOutcome,
+} from '../src/normalize.js';
+import { buildServer } from '../src/server.js';
+import { signedHeaders } from '../src/signing.js';
+import { CredentialStore } from '../src/store.js';
+import { SyncLog } from '../src/synclog.js';
+
+const SECRET = 'y'.repeat(40);
+const T0 = Date.parse('2026-12-06T08:00:00Z');
+
+class FakeListener extends EventEmitter {
+  start() {
+    this.started = true;
+  }
+  stop() {
+    this.stopped = true;
+  }
+}
+
+function fakeApi() {
+  const api = { listener: new FakeListener(), sent: [], reactions: [], typing: [] };
+  api.sendMessage = async (content, threadId, type) => {
+    api.sent.push({ content, threadId, type });
+    return { message: { msgId: 77 } };
+  };
+  api.addReaction = async (icon, dest) => api.reactions.push({ icon, dest });
+  api.sendTypingEvent = async (threadId, type) => api.typing.push({ threadId, type });
+  api.getAllFriends = async () => [{ userId: '42', displayName: 'Chị Hà' }];
+  return api;
+}
+
+const instant = () => new SendLimiter({ minIntervalMs: 0, jitterMs: 0, sleep: async () => {} });
+
+async function tmp(prefix) {
+  return mkdtemp(join(tmpdir(), prefix));
+}
+
+function text(threadId, msgId, content, extra = {}) {
+  return {
+    type: extra.group ? ThreadType.Group : ThreadType.User,
+    threadId,
+    isSelf: extra.self === true,
+    data: { msgId, cliMsgId: `c${msgId}`.replace('c', '9'), uidFrom: extra.from ?? threadId, dName: extra.name ?? 'Khách', content, ts: String(extra.ts ?? T0), msgType: 'webchat', ...extra.data },
+  };
+}
+
+async function bridgeWith({ now = () => T0, history = null, syncLog = null, fetch, chat = false } = {}) {
+  const feed = [];
+  const bridge = new Bridge({
+    store: new CredentialStore(await tmp('zs-'), SECRET),
+    eve: { events: [], async event(e) { this.events.push(e); return 200; } },
+    limiter: instant(),
+    now,
+    chat,
+    history,
+    syncLog,
+    onFeed: (kind) => feed.push(kind),
+    replayTimeoutMs: 50,
+    fetch,
+  });
+  bridge.feedSeen = feed;
+  return bridge;
+}
+
+test('normalize: every message kind, quote, mentions, own messages', () => {
+  const photo = fromMessage({
+    type: ThreadType.Group,
+    threadId: '900',
+    isSelf: false,
+    data: {
+      msgId: '1001',
+      cliMsgId: '2001',
+      uidFrom: '5',
+      dName: 'An',
+      msgType: 'chat.photo',
+      ts: String(T0),
+      content: { title: 'ảnh', href: 'https://f21-zpc.zdn.vn/a.jpg', thumb: 'https://f21-zpc.zdn.vn/t.jpg', params: '{"hd":"https://f21-zpc.zdn.vn/hd.jpg"}' },
+      quote: { ownerId: '7', fromD: 'Bình', msg: 'giá bao nhiêu?', globalMsgId: 999 },
+      mentions: [{ uid: '42', pos: 0, len: 3 }, { uid: '../x' }],
+    },
+  });
+  assert.equal(photo.kind, 'photo');
+  assert.equal(photo.attachment.url, 'https://f21-zpc.zdn.vn/a.jpg');
+  assert.deepEqual(photo.reply_to, { msg_id: '999', sender_id: '7', sender_name: 'Bình', text: 'giá bao nhiêu?' });
+  assert.deepEqual(photo.mentions, ['42']);
+  assert.equal(photo.at, new Date(T0).toISOString());
+  const file = fromMessage({ type: 0, threadId: '42', isSelf: true, data: { msgId: '3', msgType: 'share.file', content: { title: 'bao-gia.pdf', href: 'http://evil/x', params: '{"fileSize":"1234","fileExt":"pdf"}' } } }, T0);
+  assert.equal(file.kind, 'file');
+  assert.equal(file.from_self, true);
+  assert.equal(file.attachment.url, null, 'http links are not kept as media');
+  assert.equal(file.attachment.size, 1234);
+  assert.equal(file.sender_id, '42');
+  assert.equal(kindOf('chat.sticker', {}), 'sticker');
+  assert.equal(kindOf('chat.voice', {}), 'voice');
+  assert.equal(kindOf('weird', {}), 'other');
+  assert.equal(fromMessage({ type: 0, threadId: 'abc', data: {} }), null, 'a bad thread id is dropped');
+});
+
+test('normalize: reactions, recalls, group events, labels, outcomes', () => {
+  const r = fromReaction({ threadId: '42', isGroup: false, isSelf: false, data: { msgId: '5', uidFrom: '42', ts: String(T0), content: { rIcon: '/-heart', rMsg: [{ gMsgID: '1001', cMsgID: '2001' }] } } });
+  assert.equal(r.kind, 'reaction');
+  assert.deepEqual(r.reaction, { name: 'heart', code: '/-heart', removed: false });
+  assert.deepEqual(r.target, { msg_id: '1001', cli_msg_id: '2001' });
+  const off = fromReaction({ threadId: '42', data: { content: { rIcon: '', rMsg: [{ gMsgID: '1' }] } } });
+  assert.equal(off.reaction.removed, true);
+  const u = fromUndo({ threadId: '42', isGroup: false, data: { msgId: '6', content: { globalMsgId: 1001, cliMsgId: 2001 } } });
+  assert.equal(u.kind, 'undo');
+  assert.equal(u.target.msg_id, '1001');
+  const joins = fromGroupEvent({ type: 'join', threadId: '900', data: { sourceId: '1', groupName: 'Khách VIP', time: String(T0), updateMembers: [{ id: '50', dName: 'Mới' }, { id: 'me' }, { id: '1' }] } }, '1');
+  assert.deepEqual(joins.map((j) => [j.kind, j.sender_id, j.sender_name, j.group_name]), [['group.join', '50', 'Mới', 'Khách VIP']], 'own join skipped');
+  assert.equal(joins[0].actor_id, '1');
+  const asks = fromGroupEvent({ type: 'join_request', threadId: '900', data: { uids: ['60', '61', 'bad'], time: String(T0) } });
+  assert.deepEqual(asks.map((a) => a.sender_id), ['60', '61']);
+  assert.deepEqual(fromGroupEvent({ type: 'update_board', threadId: '900', data: {} }), []);
+  const labels = labelsFrom({ labelData: [{ id: 2, text: 'Khách', offset: 2, conversations: ['42', 'g900', '42', 'x'] }, { id: 1, text: 'Nhà', offset: 1, conversations: [] }, { text: '  ' }] });
+  assert.deepEqual(labels.map((l) => l.name), ['Nhà', 'Khách']);
+  assert.deepEqual(labels[1].threads, [{ thread_id: '42', thread_type: 'user' }, { thread_id: '900', thread_type: 'group' }]);
+  assert.deepEqual([0, 170, 178, 166, 9].map(reviewOutcome), ['done', 'not_pending', 'already_member', 'no_permission', 'error_9']);
+  assert.equal(reactionCode('heart'), '/-heart');
+  assert.equal(reactionCode('👍'), '/-strong');
+  assert.equal(reactionCode('none'), '');
+  assert.equal(reactionCode('<script>'), null);
+  assert.equal(fold('Đặng Thị Hà'), 'dang thi ha');
+});
+
+test('history query: filters, text search, paging back, find', async () => {
+  let now = T0;
+  const h = new MessageHistory(await tmp('zq-'), SECRET, { now: () => now, label: 'a' });
+  const rows = [
+    { seq: 1, at: new Date(T0 - 3 * 86_400_000).toISOString(), thread_id: '42', sender_id: '42', sender_name: 'Hà', text: 'Báo giá nhé', kind: 'text', msg_id: '1' },
+    { seq: 2, at: new Date(T0 - 2 * 86_400_000).toISOString(), thread_id: '900', sender_id: '42', sender_name: 'Hà', text: 'ảnh', kind: 'photo', msg_id: '2' },
+    { seq: 3, at: new Date(T0 - 86_400_000).toISOString(), thread_id: '900', sender_id: '5', sender_name: 'An', text: 'ok', kind: 'text', msg_id: '3' },
+    { seq: 4, at: new Date(T0).toISOString(), thread_id: '900', sender_id: '60', sender_name: '', text: '[join]', kind: 'group.join', msg_id: null },
+  ];
+  for (const r of rows) await h.append(r);
+  assert.deepEqual((await h.query({ senderId: '42' })).messages.map((m) => m.seq), [1, 2], 'one person across chats');
+  assert.deepEqual((await h.query({ text: 'bao gia' })).messages.map((m) => m.seq), [1], 'accents ignored');
+  assert.deepEqual((await h.query({ from: T0 - 2.5 * 86_400_000, until: T0 - 1 })).messages.map((m) => m.seq), [2, 3]);
+  assert.deepEqual((await h.query({ kinds: ['group.join'] })).messages.map((m) => m.seq), [4]);
+  const page = await h.query({ limit: 2 });
+  assert.deepEqual(page.messages.map((m) => m.seq), [3, 4]);
+  assert.equal(page.has_more, true);
+  const back = await h.query({ limit: 2, before: 3 });
+  assert.deepEqual(back.messages.map((m) => m.seq), [1, 2]);
+  assert.equal(back.has_more, false);
+  assert.equal((await h.find('900', '3')).text, 'ok');
+  assert.equal(await h.find('42', '3'), null, 'a message id is looked up in its own thread');
+  assert.ok((await h.recentIds(24)).has('photo:2'));
+  now += 40 * 86_400_000;
+  assert.equal((await h.query({})).messages.length, 0, 'retention applies to searches');
+});
+
+test('sync log: gaps after a drop or a restart, recovered by the replay', async () => {
+  let now = T0;
+  const path = join(await tmp('zl-'), 'sync.json');
+  const log = new SyncLog(path, { now: () => now });
+  assert.equal(await log.connected(), null, 'the first connect starts coverage');
+  assert.equal(log.status().complete, true);
+  now += 60_000;
+  await log.disconnected();
+  now += 2_000;
+  assert.equal(await log.connected(), null, 'a 2-second drop is not a gap');
+  now += 10_000;
+  await log.disconnected();
+  assert.equal(log.status().complete, false, 'while down, coverage is open');
+  now += 120_000;
+  const gap = await log.connected();
+  assert.ok(gap);
+  assert.equal(log.status().complete, false);
+  await log.replayed([{ oldest: gap.from - 1, exhausted: false }, { oldest: null, exhausted: true }]);
+  assert.equal(log.status().complete, true, 'the replay reached back past the gap');
+  assert.equal(log.status(T0 - 86_400_000).complete, false, 'before coverage began is unknown');
+  // A restart: the gap starts at the last heartbeat on disk.
+  now += 30_000;
+  await log.beat();
+  now += 600_000;
+  const again = new SyncLog(path, { now: () => now });
+  const restart = await again.connected();
+  assert.equal(restart.to - restart.from, 600_000);
+  assert.equal(again.status().gaps.length, 1);
+  assert.match(await readFile(path, 'utf8'), /tracking_since/);
+});
+
+test('bridge: kinds kept, own messages and reactions not forwarded to the channel, feed woken', async () => {
+  const bridge = await bridgeWith({ chat: true });
+  const api = fakeApi();
+  bridge.attach(api);
+  await bridge.onMessage(text('42', '1001', 'chào'));
+  await bridge.onMessage(text('42', '1002', 'mine', { self: true }));
+  await bridge.onMessage({ ...text('42', '1003', null), data: { msgId: '1003', msgType: 'chat.sticker', content: { id: 1 }, ts: String(T0) } });
+  api.listener.emit('reaction', { threadId: '42', isGroup: false, data: { msgId: '8', uidFrom: '42', content: { rIcon: '/-strong', rMsg: [{ gMsgID: '1002', cMsgID: '91002' }] } } });
+  await new Promise((r) => setImmediate(r));
+  const { messages } = await bridge.messages({});
+  assert.deepEqual(messages.map((m) => m.kind), ['text', 'text', 'sticker', 'reaction']);
+  assert.equal(bridge.eve.events.filter((e) => e.type === 'message').length, 2, 'own message and reaction are not chat');
+  assert.deepEqual(bridge.feedSeen, ['text', 'text', 'sticker', 'reaction']);
+  await bridge.onMessage(text('42', '1001', 'chào'));
+  assert.equal((await bridge.messages({})).messages.length, 4, 'the same message id is kept once');
+  // mark_read: later reads without since start after it.
+  const read = bridge.markRead(messages[2].seq);
+  assert.equal(read.discarded, 3);
+  assert.deepEqual((await bridge.messages({})).messages.map((m) => m.kind), ['reaction']);
+  assert.equal((await bridge.messages({ since: 0 })).messages.length, 1, 'memory dropped what was read');
+});
+
+test('bridge: replay after the first connect and after a drop, deduplicated, sync recovered', async () => {
+  let now = T0;
+  const dir = await tmp('zr-');
+  const history = new MessageHistory(join(dir, 'h'), SECRET, { now: () => now, label: 'a' });
+  const syncLog = new SyncLog(join(dir, 'sync.json'), { now: () => now });
+  const bridge = await bridgeWith({ now: () => now, history, syncLog });
+  const api = fakeApi();
+  const pages = { 0: [[text('42', '11', 'cũ 1', { ts: T0 - 86_400_000 }), text('42', '12', 'cũ 2', { ts: T0 - 3_600_000 })], []], 1: [[]] };
+  api.listener.requestOldMessages = (type, cursor) => {
+    const batch = pages[type].shift() ?? [];
+    setImmediate(() => api.listener.emit('old_messages', batch, type));
+    assert.ok(cursor === null || cursor === '12');
+  };
+  bridge.attach(api);
+  await bridge.onConnected(api);
+  let all = await bridge.messages({ since: 0 });
+  assert.deepEqual(all.messages.map((m) => [m.msg_id, m.replayed, m.recovered]), [['11', true, undefined], ['12', true, undefined]]);
+  assert.deepEqual(bridge.feedSeen, [], 'old history does not wake the feed');
+  assert.equal(syncLog.status().complete, true);
+  // A drop of 10 minutes; the replay brings one message from the drop and repeats an old one.
+  now += 60_000;
+  await bridge.onMessage(text('42', '13', 'live'));
+  now += 60_000;
+  await bridge.onDropped();
+  now += 600_000;
+  pages[0] = [[text('42', '12', 'cũ 2', { ts: T0 - 3_600_000 }), text('42', '14', 'trong lúc mất kết nối', { ts: now - 300_000 })], []];
+  pages[1] = [[]];
+  await bridge.onConnected(api);
+  all = await bridge.messages({ since: 0 });
+  assert.deepEqual(all.messages.map((m) => m.msg_id), ['11', '12', '13', '14']);
+  assert.equal(all.messages[3].recovered, true);
+  assert.deepEqual(bridge.feedSeen, ['text', 'text']);
+  assert.equal(all.sync.complete, true, 'the replay covered the drop');
+});
+
+test('bridge: quote replies, styles, reactions, typing, files, all within the contact rules', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  bridge.attach(api);
+  await bridge.onMessage(text('42', '1001', 'giá bao nhiêu?'));
+  const sent = await bridge.sendTo('42', 'Dạ 100k', 'user', { replyTo: '1001', styles: [{ start: 3, len: 4, st: 'b' }, { start: 5, len: 50, st: 'b' }, { start: 0, len: 1, st: 'evil' }] });
+  assert.equal(sent.msg_id, '77');
+  const content = api.sent[0].content;
+  assert.deepEqual(content.styles, [{ start: 3, len: 4, st: 'b' }], 'styles past the end or unknown are dropped');
+  assert.equal(content.quote.msgId, '1001');
+  assert.equal(content.quote.cliMsgId, '91001');
+  assert.equal(content.quote.content, 'giá bao nhiêu?');
+  await assert.rejects(bridge.sendTo('42', 'x', 'user', { replyTo: '5555' }), { code: 'not_found' });
+  await bridge.react('42', 'user', '1001', '❤️');
+  assert.deepEqual(api.reactions[0], { icon: '/-heart', dest: { data: { msgId: '1001', cliMsgId: '91001' }, threadId: '42', type: ThreadType.User } });
+  await assert.rejects(bridge.react('42', 'user', '1001', 'bogus'), { code: 'invalid_text' });
+  await assert.rejects(bridge.react('777', 'user', '1', 'heart', '2'), { code: 'not_allowed' }, 'strangers: no reactions');
+  await bridge.typing('42', 'user');
+  assert.equal(api.typing.length, 1);
+  await assert.rejects(bridge.typing('777', 'user'), { code: 'not_allowed' });
+  await bridge.sendFile('42', 'user', { name: '../../bao-gia.pdf', data: Buffer.from('%PDF').toString('base64'), caption: 'Báo giá' });
+  const att = api.sent.at(-1).content.attachments[0];
+  assert.equal(att.filename, 'bao-gia.pdf');
+  assert.equal(att.metadata.totalSize, 4);
+  await assert.rejects(bridge.sendFile('42', 'user', { name: 'noext', data: 'QQ==' }), { code: 'invalid_text' });
+  await assert.rejects(bridge.sendFile('42', 'user', { name: 'a.txt', data: '' }), { code: 'too_large' });
+  await assert.rejects(bridge.sendFile('777', 'user', { name: 'a.txt', data: 'QQ==' }), { code: 'not_allowed' });
+  assert.equal(cleanFilename('C:\\x\\y.docx'), 'y.docx');
+  // 20 actions an hour, all tools together.
+  for (let i = bridge.toolSent.length; i < 20; i += 1) await bridge.sendTo('42', `tin ${i}`);
+  await assert.rejects(bridge.react('42', 'user', '1001', 'like'), { code: 'hourly_limit' });
+});
+
+test('bridge: groups, labels, join requests and reviews', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  api.getAllGroups = async () => ({ gridVerMap: { 900: '1', bad: '1' } });
+  api.getGroupInfo = async (ids) => ({ gridInfoMap: Object.fromEntries(ids.map((id) => [id, { name: 'Khách VIP Đà Nẵng', totalMember: 12 }])) });
+  let labelCalls = 0;
+  api.getLabels = async () => {
+    labelCalls += 1;
+    return { labelData: [{ id: 1, text: 'Khách', conversations: ['g900', '42'] }] };
+  };
+  api.getPendingGroupMembers = async () => ({ time: 1, users: [{ uid: '60', dpn: 'Người mới' }, { uid: 'x' }] });
+  api.reviewPendingMemberRequest = async ({ members, isApprove }) => {
+    assert.equal(isApprove, true);
+    return Object.fromEntries(members.map((m, i) => [m, [0, 170][i] ?? 166]));
+  };
+  bridge.attach(api);
+  const groups = await bridge.threads('da nang', 'group');
+  assert.deepEqual(groups.threads, [{ thread_id: '900', thread_type: 'group', name: 'Khách VIP Đà Nẵng', last_at: null, members: 12 }]);
+  assert.equal((await bridge.labels({ threadId: '900' })).labels[0].name, 'Khách');
+  await bridge.labels({});
+  assert.equal(labelCalls, 1, 'labels cached for a minute');
+  await bridge.labels({ refresh: true });
+  assert.equal(labelCalls, 2);
+  assert.deepEqual((await bridge.joinRequests('900')).requests, [{ user_id: '60', name: 'Người mới' }]);
+  const reviewed = await bridge.reviewJoin('900', ['60', '61', '60', 'bad'], 'approve');
+  assert.deepEqual(reviewed.results, [{ user_id: '60', outcome: 'done' }, { user_id: '61', outcome: 'not_pending' }]);
+  await assert.rejects(bridge.reviewJoin('900', ['60'], 'ban'), { code: 'invalid_text' });
+  api.getPendingGroupMembers = async () => {
+    throw new Error('no admin');
+  };
+  await assert.rejects(bridge.joinRequests('900'), { code: 'not_allowed' });
+  // A join request event: kept with the newcomer as sender (no name without admin rights).
+  api.listener.emit('group_event', { type: 'join_request', threadId: '900', data: { uids: ['70'], time: String(T0) } });
+  await new Promise((r) => setTimeout(r, 10));
+  const last = (await bridge.messages({ since: 0 })).messages.at(-1);
+  assert.equal(last.kind, 'group.join_request');
+  assert.equal(last.sender_id, '70');
+});
+
+test('media: only https Zalo hosts, no private addresses, size cap; bridge returns base64', async () => {
+  assert.equal(allowedHost('f21-zpc.zdn.vn'), true);
+  assert.equal(allowedHost('zalo.me'), true);
+  assert.equal(allowedHost('evilzdn.vn'), false);
+  assert.equal(allowedHost('zdn.vn.evil.com'), false);
+  assert.equal(allowedHost('127.0.0.1'), false);
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.5', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0']) {
+    assert.equal(privateAddress(ip), true, ip);
+  }
+  assert.equal(privateAddress('8.8.8.8'), false);
+  await assert.rejects(fetchMedia('http://f21-zpc.zdn.vn/a.jpg'), { code: 'bad_media' });
+  await assert.rejects(fetchMedia('https://user:pw@zdn.vn/a'), { code: 'bad_media' });
+  await assert.rejects(fetchMedia('https://zdn.vn:8443/a'), { code: 'bad_media' });
+  // A fake https.request: a redirect to another host is refused; a body over the cap too.
+  const fakeGet = (responses) => (url, _opts, onResponse) => {
+    const req = new EventEmitter();
+    req.end = () => {
+      const r = responses.shift();
+      const res = new EventEmitter();
+      res.statusCode = r.status;
+      res.headers = r.headers ?? {};
+      res.resume = () => {};
+      res.destroy = () => {};
+      onResponse(res);
+      setImmediate(() => {
+        if (r.body) res.emit('data', Buffer.from(r.body));
+        res.emit('end');
+      });
+    };
+    req.destroy = () => {};
+    return req;
+  };
+  await assert.rejects(fetchMedia('https://zdn.vn/a', { get: fakeGet([{ status: 302, headers: { location: 'https://169.254.169.254/' } }]) }), { code: 'bad_media' });
+  await assert.rejects(fetchMedia('https://zdn.vn/a', { maxBytes: 3, get: fakeGet([{ status: 200, body: 'abcdef' }]) }), { code: 'too_large' });
+  const ok = await fetchMedia('https://zdn.vn/a', { get: fakeGet([{ status: 302, headers: { location: '/b' } }, { status: 200, headers: { 'content-type': 'image/jpeg' }, body: 'img' }]) });
+  assert.equal(ok.data.toString(), 'img');
+  // The bridge looks the message up and fetches its address.
+  const urls = [];
+  const bridge = await bridgeWith({ fetch: async (url) => (urls.push(url), { data: Buffer.from('img'), content_type: 'image/jpeg', size: 3 }) });
+  bridge.attach(fakeApi());
+  await bridge.onMessage({ type: 0, threadId: '42', data: { msgId: '5', msgType: 'chat.photo', content: { href: 'https://f21-zpc.zdn.vn/a.jpg' } } });
+  await bridge.onMessage(text('42', '6', 'chữ'));
+  const media = await bridge.media('42', '5');
+  assert.equal(media.data, Buffer.from('img').toString('base64'));
+  assert.deepEqual(urls, ['https://f21-zpc.zdn.vn/a.jpg']);
+  await assert.rejects(bridge.media('42', '6'), { code: 'not_found' }, 'a text message has no media');
+});
+
+test('server: new signed routes, big bodies only for send_file; feed pushes coalesce and back off', async () => {
+  const dir = await tmp('zv-');
+  await new CredentialStore(dir, SECRET).save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  const api = fakeApi();
+  const statuses = [200];
+  const events = [];
+  const eve = { async event(e) { events.push(e); return e.type === 'feed' ? statuses.shift() ?? 401 : 200; } };
+  let now = T0;
+  const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({ login: async () => api }), eve, limiterFor: () => instant(), now: () => now });
+  await accounts.load();
+  await accounts.start();
+  const [acc] = accounts.list().accounts;
+  const bridge = accounts.entry(acc.id).bridge;
+  await bridge.onMessage(text('42', '1', 'a'));
+  await bridge.onMessage(text('42', '2', 'b', { self: true, from: '1' }));
+  await new Promise((r) => setTimeout(r, 250));
+  const feeds = events.filter((e) => e.type === 'feed');
+  assert.equal(feeds.length, 1, 'a burst is one wake-up');
+  assert.deepEqual(feeds[0].kinds, ['text']);
+  assert.equal(feeds[0].account, acc.id);
+  assert.equal('text' in feeds[0], false, 'no content in a wake-up');
+  await bridge.onMessage(text('42', '3', 'c'));
+  await new Promise((r) => setTimeout(r, 250));
+  await bridge.onMessage(text('42', '4', 'd'));
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(events.filter((e) => e.type === 'feed').length, 2, 'after a refusal pushes pause');
+
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const call = async (path, payload) => {
+    const body = Buffer.from(JSON.stringify({ ...payload, op: path }));
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    return [res.status, await res.json()];
+  };
+  const [s1, hist] = await call('/accounts/history', { id: acc.id, sender_id: '42', limit: 10 });
+  assert.equal(s1, 200);
+  assert.deepEqual(hist.messages.map((m) => m.msg_id), ['1', '3', '4']);
+  assert.equal(hist.sync.connected, false, 'no connect event in this fake');
+  assert.equal((await call('/accounts/react', { id: acc.id, thread_id: '42', msg_id: '1', reaction: 'nope' }))[0], 400);
+  assert.equal((await call('/accounts/typing', { id: acc.id, thread_id: '777' }))[0], 403);
+  assert.equal((await call('/accounts/mark_read', { id: acc.id, cursor: hist.messages[0].seq }))[1].discarded, 1);
+  const big = 'A'.repeat(100 * 1024);
+  assert.equal((await call('/accounts/send', { id: acc.id, thread_id: '42', text: big }))[0], 413, 'only send_file takes a big body');
+  const [s2, file] = await call('/accounts/send_file', { id: acc.id, thread_id: '42', name: 'a.txt', data: Buffer.from(big).toString('base64') });
+  assert.equal(s2, 200);
+  assert.equal(file.status, 'sent');
+  server.close();
+});

@@ -11,6 +11,9 @@ import { log } from './log.js';
 import { ReplayGuard, verify } from './signing.js';
 
 const MAX_BODY = 64 * 1024;
+// A file for zalo_send_file travels base64 in the signed body: 25 MB of bytes, plus JSON.
+const MAX_FILE_BODY = 36 * 1024 * 1024;
+const BIG_BODY = new Set(['/accounts/send_file']);
 
 function reply(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -22,16 +25,16 @@ function reply(res, status, payload) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size <= MAX_BODY) chunks.push(chunk); // over the cap: drain, then answer 413
+      if (size <= max) chunks.push(chunk); // over the cap: drain, then answer 413
     });
     req.on('end', () =>
-      size > MAX_BODY
+      size > max
         ? reject(new SidecarError('too_large', 'body too large'))
         : resolve(Buffer.concat(chunks)),
     );
@@ -48,7 +51,24 @@ const STATUS = {
   hourly_limit: 429,
   too_large: 413,
   not_found: 404,
+  bad_media: 400,
+  media_unavailable: 502,
 };
+
+/** A time boundary from Eve: epoch ms, or null. */
+function ms(value) {
+  const n = Number(value);
+  return value === null || value === undefined || value === '' || !Number.isFinite(n) ? null : n;
+}
+
+function int(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isInteger(n) ? Math.max(min, Math.min(n, max)) : fallback;
+}
+
+function kindsOf(value) {
+  return Array.isArray(value) ? value.map((k) => String(k).slice(0, 30)).slice(0, 20) : null;
+}
 
 /** Account commands (M12a): one function per signed endpoint, each gets the parsed body. */
 function accountRoutes(accounts) {
@@ -61,11 +81,44 @@ function accountRoutes(accounts) {
     '/accounts/rename': (input) => accounts.rename(input.id, input.nickname),
     '/accounts/chat': (input) => accounts.setChat(input.id),
     '/accounts/remove': (input) => accounts.remove(input.id),
-    '/accounts/threads': (input) => accounts.entry(input.id).bridge.threads(input.query),
+    '/accounts/threads': (input) =>
+      accounts.entry(input.id).bridge.threads(input.query, ['user', 'group'].includes(input.type) ? input.type : 'all'),
     '/accounts/messages': (input) =>
-      accounts.entry(input.id).bridge.messages({ threadId: input.thread_id, since: input.since, limit: input.limit }),
+      accounts.entry(input.id).bridge.messages({ threadId: input.thread_id, since: ms(input.since), limit: int(input.limit, 50, 1, 100) }),
     '/accounts/send': (input) =>
-      accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type),
+      accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type, {
+        replyTo: input.reply_to ?? null,
+        styles: input.styles ?? null,
+      }),
+    // v0.0.3 3D: Zalo cá nhân đầy đủ (the sample's 15 tools).
+    '/accounts/mark_read': (input) => accounts.entry(input.id).bridge.markRead(input.cursor),
+    '/accounts/history': (input) =>
+      accounts.entry(input.id).bridge.historyQuery({
+        threadId: input.thread_id ?? null,
+        senderId: input.sender_id ?? null,
+        from: ms(input.from),
+        until: ms(input.until),
+        text: typeof input.text === 'string' ? input.text.slice(0, 200) : null,
+        kinds: kindsOf(input.kinds),
+        limit: int(input.limit, 50, 1, 500),
+        before: ms(input.before),
+        max: Array.isArray(input.kinds) && input.kinds.length === 1 && input.kinds[0] === 'group.join' ? 500 : 200,
+      }),
+    '/accounts/labels': (input) =>
+      accounts.entry(input.id).bridge.labels({ threadId: input.thread_id ?? null, refresh: input.refresh === true }),
+    '/accounts/join_requests': (input) => accounts.entry(input.id).bridge.joinRequests(input.thread_id),
+    '/accounts/review_join': (input) =>
+      accounts.entry(input.id).bridge.reviewJoin(input.thread_id, input.user_ids, input.action),
+    '/accounts/typing': (input) => accounts.entry(input.id).bridge.typing(input.thread_id, input.thread_type),
+    '/accounts/react': (input) =>
+      accounts.entry(input.id).bridge.react(input.thread_id, input.thread_type, input.msg_id, input.reaction, input.cli_msg_id ?? null),
+    '/accounts/send_file': (input) =>
+      accounts.entry(input.id).bridge.sendFile(input.thread_id, input.thread_type, {
+        name: input.name,
+        data: input.data,
+        caption: input.caption ?? '',
+      }),
+    '/accounts/media': (input) => accounts.entry(input.id).bridge.media(input.thread_id, input.msg_id),
   };
 }
 
@@ -87,7 +140,7 @@ export function buildServer({ bridge = null, accounts = null, secret, now = () =
         reply(res, 405, { error: 'method_not_allowed' });
         return;
       }
-      const body = await readBody(req);
+      const body = await readBody(req, BIG_BODY.has(req.url) ? MAX_FILE_BODY : MAX_BODY);
       if (!verify(secret, req.headers, body, replay, now())) {
         reply(res, 401, { error: 'unauthenticated' });
         return;
