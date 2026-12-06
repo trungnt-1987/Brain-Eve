@@ -462,23 +462,31 @@ function ChatPane({
   const [showInfo, setShowInfo] = useState(false);
   const draftAt = useRef("");
 
-  const load = useCallback(() => {
-    Promise.all([getConversation(id), listMessages(id)])
-      .then(([d, m]) => {
-        setDetail(d);
-        setMessages(m);
-        if (d.draft && d.draft.at !== draftAt.current) {
-          draftAt.current = d.draft.at;
-          setDraftText(d.draft.text);
-        }
-        if (d.unread > 0) void markRead(id).then(onListChanged);
-      })
-      .catch((err: unknown) => setMsg(errorText(err)));
-  }, [id, onListChanged]);
+  // `background`: the timed refresh (it must not count as the owner being active).
+  const load = useCallback(
+    (background = false) => {
+      Promise.all([
+        getConversation(id, background),
+        listMessages(id, 0, background),
+      ])
+        .then(([d, m]) => {
+          setDetail(d);
+          setMessages(m);
+          if (d.draft && d.draft.at !== draftAt.current) {
+            draftAt.current = d.draft.at;
+            setDraftText(d.draft.text);
+          }
+          if (d.unread > 0)
+            void markRead(id, true, background).then(() => onListChanged());
+        })
+        .catch((err: unknown) => setMsg(errorText(err)));
+    },
+    [id, onListChanged],
+  );
 
   useEffect(() => {
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
+    const timer = window.setInterval(() => load(true), REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [load]);
 
@@ -901,15 +909,19 @@ export function InboxTab({
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
 
-  const load = useCallback(() => {
-    listConversations(filter)
-      .then((p) => {
-        setPage(p);
-        onNeedsYou(p.you_total);
-        setError("");
-      })
-      .catch((err: unknown) => setError(errorText(err)));
-  }, [filter, onNeedsYou]);
+  const load = useCallback(
+    (background = false) => {
+      listConversations(filter, background)
+        .then((p) => {
+          setPage(p);
+          onNeedsYou(p.you_total);
+          setError("");
+        })
+        .catch((err: unknown) => setError(errorText(err)));
+    },
+    [filter, onNeedsYou],
+  );
+  const reload = useCallback(() => load(), [load]);
 
   const loadTags = useCallback(() => {
     listTags()
@@ -919,7 +931,7 @@ export function InboxTab({
 
   useEffect(() => {
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
+    const timer = window.setInterval(() => load(true), REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [load]);
   useEffect(loadTags, [loadTags]);
@@ -1039,7 +1051,7 @@ export function InboxTab({
           id={open}
           tags={tags}
           onBack={() => setOpen(null)}
-          onListChanged={load}
+          onListChanged={reload}
           onTagsChanged={loadTags}
         />
       ) : (

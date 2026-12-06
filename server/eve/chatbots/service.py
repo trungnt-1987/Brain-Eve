@@ -20,7 +20,7 @@ from typing import Any
 from eve.agents.lessons import CUSTOMER_SCOPE
 from eve.approvals.service import ApprovalService
 from eve.channels.service import ChannelService
-from eve.chatbots.docs import BotDocs
+from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.runtime import ChatbotRuntime, InboxActionError
 from eve.chatbots.store import AccountView, ChatbotStore, InvalidChatbotError
@@ -179,12 +179,17 @@ class Chatbots:
 
     async def remove_account(self, account_id: str, *, actor: str) -> None:
         view = await asyncio.to_thread(self.store.remove_account, account_id, actor=actor)
+        if view.bot_id:
+            # Its conversations are gone, so are the held calls carrying their messages.
+            await asyncio.to_thread(
+                self.approvals.forget_where, "chatbot", view.bot_id, {"account_id": account_id}
+            )
         if view.channel == "telegram":
             with contextlib.suppress(EveError):
                 await asyncio.to_thread(self.secrets.delete, token_secret(account_id), actor=actor)
 
     def delete_bot(self, bot_id: str, *, actor: str) -> None:
-        """The bot and everything it kept about people go, its held calls too."""
+        """The bot and its held calls go; its conversations stay in the Hộp thư (log only)."""
         self.store.delete(bot_id, actor=actor)
         self.approvals.forget("chatbot", bot_id)
 
@@ -193,6 +198,13 @@ class Chatbots:
     ) -> dict[str, int]:
         """One person's data (Q5), including what waits in Phê duyệt with their message."""
         counts = self.store.erase_customer(bot_id, account_id, sender_id, actor=actor)
+        counts["learned"] = 0
+        if bot_id:
+            with contextlib.suppress(NotFoundError):
+                folder = self.store.bot(bot_id).folder
+                counts["learned"] = forget_learned(
+                    self.store.brain, folder, learned_source(account_id, sender_id), actor=actor
+                )
         counts["approvals"] = self.approvals.forget_where(
             "chatbot", bot_id, {"account_id": account_id, "sender_id": sender_id}
         ) + self.approvals.forget_where(
@@ -244,10 +256,8 @@ class Chatbots:
         chat = self.store.chat_by_row(chat_row_id)
         if chat.chat_type != "private":
             raise InvalidChatbotError("erase works on a private chat")
-        counts = self.erase_customer(chat.bot_id, chat.account_id, chat.chat_id, actor=actor)
-        with contextlib.suppress(NotFoundError):
-            self.inbox.delete(chat_row_id, actor=actor)
-        return counts
+        # erase_customer removes the chat row with its tags and Cộng sự notes as well.
+        return self.erase_customer(chat.bot_id, chat.account_id, chat.chat_id, actor=actor)
 
     async def agent_chat(self, chat_row_id: int, text: str) -> dict[str, Any]:
         """ "Bàn với Cộng sự" about one customer: the owner asks, the Cộng sự answers the owner
@@ -275,10 +285,16 @@ class Chatbots:
         profile = await asyncio.to_thread(self.inbox.detail, chat_row_id)
         rules = await asyncio.to_thread(runtime.lessons.customer_rules, bot.agent_slug)
         who = {"in": "Khách", "out": "Bot", "owner": "Chủ"}
+
+        def line(text: str, limit: int) -> str:
+            # One line per message, block markers removed: a customer cannot close the data
+            # block or forge a "[Chủ]" line (security review 3B).
+            return " ".join(strip_markers(text).split())[:limit]
+
         transcript = "\n".join(
             f"[{who.get(m.direction, m.direction)}"
-            + (f" {m.sender_name[:40]}" if m.direction == "in" and m.sender_name else "")
-            + f"] {m.text[:800]}"
+            + (f" {line(m.sender_name, 40)}" if m.direction == "in" and m.sender_name else "")
+            + f"] {line(m.text, 800)}"
             for m in history
             if m.text
         )

@@ -68,7 +68,14 @@ def upgrade() -> None:
     op.execute(
         "UPDATE chatbot_chats SET last_at = COALESCE(last_customer_at, last_bot_at, last_owner_at)"
     )
-    with op.batch_alter_table("chatbot_chats", schema=None) as batch_op:
+    # Rebuilt with AUTOINCREMENT: a deleted conversation's row id is never given to a new one,
+    # so nothing keyed by it (tags, "Bàn với Cộng sự" notes) can reach another customer.
+    with op.batch_alter_table(
+        "chatbot_chats",
+        schema=None,
+        recreate="always",
+        table_kwargs={"sqlite_autoincrement": True},
+    ) as batch_op:
         batch_op.drop_column("taken_over")
     with op.batch_alter_table("chatbot_messages", schema=None) as batch_op:
         batch_op.add_column(

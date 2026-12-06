@@ -321,7 +321,10 @@ export interface AgentAnswer {
 
 const inbox = "/api/chatbot-inbox";
 
-export function listConversations(f: InboxFilter = {}) {
+// `background`: the 5-second refresh of the Hội thoại tab, which must not keep Eve from locking.
+const bg = (background: boolean) => ({ background });
+
+export function listConversations(f: InboxFilter = {}, background = false) {
   const q = new URLSearchParams();
   if (f.who) q.set("who", f.who);
   if (f.accounts?.length) q.set("accounts", f.accounts.join(","));
@@ -331,19 +334,31 @@ export function listConversations(f: InboxFilter = {}) {
   if (f.sort) q.set("sort", f.sort);
   if (f.offset) q.set("offset", String(f.offset));
   const qs = q.toString();
-  return request<InboxPage>("GET", qs ? `${inbox}?${qs}` : inbox);
+  return request<InboxPage>(
+    "GET",
+    qs ? `${inbox}?${qs}` : inbox,
+    undefined,
+    bg(background),
+  );
 }
 export const needsYou = () =>
   request<{ count: number }>("GET", `${inbox}/needs-you`);
-export const getConversation = (id: number) =>
-  request<ConversationDetail>("GET", `${inbox}/${id}`);
-export const listMessages = (id: number, before = 0) =>
+export const getConversation = (id: number, background = false) =>
+  request<ConversationDetail>(
+    "GET",
+    `${inbox}/${id}`,
+    undefined,
+    bg(background),
+  );
+export const listMessages = (id: number, before = 0, background = false) =>
   request<InboxMessage[]>(
     "GET",
     `${inbox}/${id}/messages${before ? `?before=${before}` : ""}`,
+    undefined,
+    bg(background),
   );
-export const markRead = (id: number, read = true) =>
-  request<null>("POST", `${inbox}/${id}/read`, { read });
+export const markRead = (id: number, read = true, background = false) =>
+  request<null>("POST", `${inbox}/${id}/read`, { read }, bg(background));
 export const setFlags = (
   id: number,
   flags: { hidden?: boolean; pinned?: boolean },

@@ -102,7 +102,11 @@ class ChatbotChat(Base):
     there (``bot_id`` "" when the account has no bot: "Chỉ ghi lại")."""
 
     __tablename__ = "chatbot_chats"
-    __table_args__ = (UniqueConstraint("bot_id", "account_id", "chat_id", name="uq_chatbot_chat"),)
+    # AUTOINCREMENT: row ids of deleted conversations are never reused (security review 3B).
+    __table_args__ = (
+        UniqueConstraint("bot_id", "account_id", "chat_id", name="uq_chatbot_chat"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bot_id: Mapped[str] = mapped_column(String(16), index=True)

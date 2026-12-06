@@ -35,7 +35,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
@@ -47,8 +47,10 @@ from eve.approvals.service import ApprovalService, ApprovalView
 from eve.chatbots.docs import (
     DOC_TOOL_NAMES,
     DOC_TOOLS,
+    MARKERS,
     NOTE_TOOL,
     BotDocs,
+    learned_source,
     passages_block,
     run_doc_tool,
     should_learn,
@@ -121,7 +123,7 @@ PROFILE_IDLE = timedelta(minutes=15)
 PROFILE_FORCE = 30
 PROFILE_PER_SWEEP = 5
 PROFILE_EVERY_S = 300.0
-_MARKERS = re.compile(r"</?(du_lieu|data|system|instructions?)[^>]*>|<<<|>>>", re.I)
+_MARKERS = MARKERS
 
 LANG_RULE = "\nNGÔN NGỮ: trả lời bằng đúng ngôn ngữ khách đang nhắn."
 ZALO_PERSONAL_RULE = (
@@ -1303,13 +1305,26 @@ class ChatbotRuntime:
         self, chat_row_id: int, *, send: bool, instruction: str = ""
     ) -> dict[str, Any]:
         """ "Nhờ A.I. trả lời" (send) or "Eve soạn" (a draft, with the owner's order)."""
+        with self._one_at_a_time(chat_row_id):
+            return await self._manual_answer(chat_row_id, send=send, instruction=instruction)
+
+    @contextlib.contextmanager
+    def _one_at_a_time(self, chat_row_id: int) -> Iterator[None]:
+        """One owner action per conversation at a time ("Nhờ A.I.", Gửi, gửi câu soạn): a
+        double click or two open tabs never send the customer two replies."""
         if chat_row_id in self._busy:
-            raise InboxActionError("the A.I. is already writing here", reason="busy")
+            raise InboxActionError("another action is running in this chat", reason="busy")
         self._busy.add(chat_row_id)
         try:
-            return await self._manual_answer(chat_row_id, send=send, instruction=instruction)
+            yield
         finally:
             self._busy.discard(chat_row_id)
+
+    def _drop_waiting(self, chat: ChatView) -> None:
+        """Cancel the bot's own answer held for this chat (quiet wait)."""
+        waiting = self._waiting.pop((chat.bot_id, chat.account_id, chat.chat_id), None)
+        if waiting is not None:
+            waiting[1].cancel()
 
     async def _manual_answer(
         self, chat_row_id: int, *, send: bool, instruction: str
@@ -1357,6 +1372,7 @@ class ChatbotRuntime:
                 )
             )
             return {"silent": False, "text": text, "draft": True}
+        self._drop_waiting(chat)
         await self._send(bot, account, item, result.parts)
         self._count_answer(bot.id, chat.account_id, chat.chat_id)
         await asyncio.to_thread(
@@ -1371,6 +1387,10 @@ class ChatbotRuntime:
         body = text.strip()
         if not body or len(body) > MAX_OWNER_TEXT:
             raise InboxActionError("the message is empty or too long", reason="bad_text")
+        with self._one_at_a_time(chat_row_id):
+            return await self._owner_reply(chat_row_id, body)
+
+    async def _owner_reply(self, chat_row_id: int, body: str) -> dict[str, Any]:
         chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
         account = await asyncio.to_thread(self.store.account, chat.account_id)
         sender = self.senders.get(account.channel)
@@ -1380,6 +1400,12 @@ class ChatbotRuntime:
             self.store.history, chat.bot_id, chat.account_id, chat.chat_id, limit=5
         )
         last_in = next((m for m in reversed(history) if m.direction == "in"), None)
+        # Taken over BEFORE sending: a bot turn that checks silence again right before its
+        # own send then sees the owner, so the customer never gets both replies.
+        taken = bool(chat.bot_id) and chat.mode == "ai"
+        if taken:
+            await asyncio.to_thread(self.store.set_mode, chat.id, "human")
+        self._drop_waiting(chat)
         try:
             msg_id = await sender.send(
                 account,
@@ -1390,6 +1416,8 @@ class ChatbotRuntime:
                 owner=True,
             )
         except EveError as exc:
+            if taken:
+                await asyncio.to_thread(self.store.set_mode, chat.id, "ai")
             raise InboxActionError(exc.message[:300], reason="send_failed") from exc
         await asyncio.to_thread(
             functools.partial(
@@ -1403,37 +1431,41 @@ class ChatbotRuntime:
                 sender_name="Chủ",
             )
         )
-        taken = bool(chat.bot_id) and chat.mode == "ai"
-        if taken:
-            await asyncio.to_thread(self.store.set_mode, chat.id, "human")
         await asyncio.to_thread(self.store.clear_draft, chat.id)
-        waiting = self._waiting.pop((chat.bot_id, chat.account_id, chat.chat_id), None)
-        if waiting is not None:
-            waiting[1].cancel()
         return {"taken_over": taken}
 
     async def send_draft(self, chat_row_id: int, text: str, *, learn: bool) -> dict[str, Any]:
-        """Send the bot's waiting draft (maybe edited by the owner) as the bot's reply."""
+        """Send the bot's waiting draft (maybe edited by the owner) as the bot's reply. The
+        draft is claimed first: it is sent once, and only while one is waiting."""
         body = text.strip()
         if not body or len(body) > MAX_OWNER_TEXT:
             raise InboxActionError("the message is empty or too long", reason="bad_text")
+        with self._one_at_a_time(chat_row_id):
+            return await self._send_draft(chat_row_id, body, learn=learn)
+
+    async def _send_draft(self, chat_row_id: int, body: str, *, learn: bool) -> dict[str, Any]:
         chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
         if not chat.bot_id:
             raise InboxActionError("no bot is on duty in this chat", reason="no_bot")
+        if chat.blocked:
+            raise InboxActionError("this chat is blocked", reason="blocked")
         bot = await asyncio.to_thread(self.store.bot, chat.bot_id)
         account = self._account(bot, chat.account_id)
         if account is None:
             raise InboxActionError("the channel account is gone", reason="no_account")
-        draft = await asyncio.to_thread(self.store.draft, chat.id) or {}
+        draft = await asyncio.to_thread(self.store.take_draft, chat.id)
+        if draft is None:
+            raise InboxActionError("there is no draft waiting here", reason="no_draft")
         history = await asyncio.to_thread(
             self.store.history, bot.id, chat.account_id, chat.chat_id, limit=PRIVATE_HISTORY
         )
         item, items = self._target(chat, history)
         item = replace(item, channel=account.channel)
+        self._drop_waiting(chat)
         sent = await self._send(bot, account, item, [body])
         if not sent:
+            await asyncio.to_thread(self.store.restore_draft, chat.id, draft)
             raise InboxActionError("the message was not sent", reason="send_failed")
-        await asyncio.to_thread(self.store.clear_draft, chat.id)
         learned = ""
         if learn:
             order = str(draft.get("instruction") or "")
@@ -1448,6 +1480,7 @@ class ChatbotRuntime:
                         order,
                         body,
                         actor="owner",
+                        source=learned_source(chat.account_id, chat.chat_id),
                     )
                 )
         return {"learned": bool(learned), "path": learned}

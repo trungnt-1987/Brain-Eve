@@ -22,6 +22,7 @@ may also search, list and open documents itself (three read-only tools, limited 
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import threading
@@ -34,6 +35,7 @@ from typing import Any
 import yaml
 
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
+from eve.chatbots.store import redact_contacts
 from eve.providers.base import ToolSpec
 
 TEXT_EXT = {"md", "markdown", "txt", "csv"}
@@ -369,9 +371,21 @@ class BotDocs:
         return None
 
 
+#: Markers of the prompt's own blocks; removed from any third-party text put in a block.
+MARKERS = re.compile(r"</?(du_lieu|data|system|instructions?)[^>]*>|<<<|>>>", re.I)
+
+
+def strip_markers(text: str) -> str:
+    return MARKERS.sub(" ", text or "")
+
+
 def passages_block(chunks: list[Chunk]) -> str:
-    """The passages as a block of DATA for the prompt."""
-    parts = [f"[{c.title} · {c.path}]\n{c.text}" for c in chunks]
+    """The passages as a block of DATA for the prompt (block markers removed: a document may
+    hold a customer's words, e.g. ``da-xac-nhan.md``)."""
+    parts = [
+        f"[{strip_markers(c.title)} · {strip_markers(c.path)}]\n{strip_markers(c.text)}"
+        for c in chunks
+    ]
     return "\n\n---\n\n".join(parts)
 
 
@@ -473,7 +487,15 @@ LEARNED_FIELD_MAX = 1500
 
 
 def _learn_line(text: str) -> str:
-    return re.sub(r"\s+", " ", str(text or "")).strip()[:LEARNED_FIELD_MAX]
+    """One line, no block markers, phone numbers and emails hidden: the file is read by the bot
+    in every chat, so one customer's contact details must not reach another."""
+    line = re.sub(r"\s+", " ", strip_markers(str(text or "")).replace("<!--", " ")).strip()
+    return redact_contacts(line)[:LEARNED_FIELD_MAX]
+
+
+def learned_source(account_id: str, chat_id: str) -> str:
+    """The tag of the chat a learned entry came from (so erasing the customer removes it)."""
+    return hashlib.sha256(f"{account_id}\x00{chat_id}".encode()).hexdigest()[:16]
 
 
 def should_learn(sent: str, instruction: str = "", draft: str = "") -> bool:
@@ -485,7 +507,14 @@ def should_learn(sent: str, instruction: str = "", draft: str = "") -> bool:
 
 
 def write_learned(
-    brain: BrainStore, folder: str, question: str, instruction: str, sent: str, *, actor: str
+    brain: BrainStore,
+    folder: str,
+    question: str,
+    instruction: str,
+    sent: str,
+    *,
+    actor: str,
+    source: str = "",
 ) -> str:
     """Add one confirmed reply at the top of ``<folder>/da-xac-nhan.md`` (the bot's folder is in
     its Cộng sự's documents, so the bot finds it next time). The same order said again
@@ -496,6 +525,8 @@ def write_learned(
     ask, order, said = _learn_line(question), _learn_line(instruction), _learn_line(sent)
     title = (order or ask or said)[:80]
     entry = f"## {utcnow().strftime('%Y-%m-%d')} · {title}\n"
+    if source:
+        entry += f"<!-- nguon: {source} -->\n"
     if ask:
         entry += f"- Khách hỏi: {ask}\n"
     if order:
@@ -516,3 +547,23 @@ def write_learned(
         message=f"eve: {actor} learned a reply",
     )
     return path
+
+
+def forget_learned(brain: BrainStore, folder: str, source: str, *, actor: str) -> int:
+    """Remove the learned entries that came from one chat (a customer's data erased, Q5)."""
+    path = f"{folder}/{LEARNED_FILE}"
+    if not source or not brain.exists(path):
+        return 0
+    note = brain.read(path)
+    parts = re.split(r"(?m)^(?=## )", note.body)
+    keep = [x for x in parts[1:] if f"<!-- nguon: {source} -->" not in x]
+    removed = len(parts) - 1 - len(keep)
+    if removed:
+        brain.write(
+            path,
+            parts[0] + "".join(keep),
+            {"title": "Câu trả lời chủ đã xác nhận", "type": "chatbot-knowledge"},
+            actor=actor,
+            message=f"eve: {actor} erased learned replies of one customer",
+        )
+    return removed

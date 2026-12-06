@@ -361,6 +361,11 @@ def find_phone(text: str) -> str:
     return "0" + re.sub(r"\D", "", match.group(1)) if match else ""
 
 
+def redact_contacts(text: str) -> str:
+    """Phone numbers and emails replaced by placeholders."""
+    return _EMAIL.sub("[email]", _PHONE.sub("[số điện thoại]", text or ""))
+
+
 def find_email(text: str) -> str:
     match = _EMAIL.search(text or "")
     return match.group(0).lower() if match else ""
@@ -970,14 +975,19 @@ class ChatbotStore:
         with self._db.session() as session:
             if msg_id:
                 known = session.scalars(
-                    select(ChatbotMessage.id).where(
+                    select(ChatbotMessage).where(
                         ChatbotMessage.account_id == account_id,
                         ChatbotMessage.chat_id == chat_id[:128],
                         ChatbotMessage.msg_id == msg_id[:128],
                     )
                 ).first()
                 if known is not None:
-                    return known
+                    if known.direction == "owner" and direction == "out":
+                        # The bot's own message whose echo arrived first and was taken for the
+                        # owner typing: it is the bot's.
+                        known.direction = "out"
+                        known.sender_name = sender_name[:100]
+                    return known.id
             row = ChatbotMessage(
                 bot_id=bot_id,
                 account_id=account_id,
@@ -1095,6 +1105,37 @@ class ChatbotStore:
         if not isinstance(data, dict) or not str(data.get("text") or "").strip():
             return None
         return data
+
+    def take_draft(self, chat_row_id: int) -> dict[str, Any] | None:
+        """Claim the waiting draft: it is cleared in the same step (compare-and-set), so two
+        "Gửi" clicks never both get it. None when no draft waits."""
+        with self._db.session() as session:
+            token = session.scalars(
+                select(ChatbotChat.draft_enc).where(ChatbotChat.id == chat_row_id)
+            ).first()
+            if not token:
+                return None
+            claimed = session.execute(
+                update(ChatbotChat)
+                .where(ChatbotChat.id == chat_row_id, ChatbotChat.draft_enc == token)
+                .values(draft_enc="")
+            )
+            if _count(claimed) != 1:
+                return None
+        try:
+            data = json.loads(self._dec(token) or "null")
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not str(data.get("text") or "").strip():
+            return None
+        return data
+
+    def restore_draft(self, chat_row_id: int, data: dict[str, Any]) -> None:
+        """Put a claimed draft back (its send failed), unless a newer one is waiting."""
+        with self._db.session() as session:
+            row = session.get(ChatbotChat, chat_row_id)
+            if row is not None and not row.draft_enc:
+                row.draft_enc = self._enc(json.dumps(data, ensure_ascii=False))
 
     def clear_draft(self, chat_row_id: int) -> None:
         with self._db.session() as session:
@@ -1297,13 +1338,16 @@ class ChatbotStore:
                     )
                 ),
             }
-            session.execute(
-                delete(ChatbotChat).where(
-                    ChatbotChat.bot_id == bot_id,
-                    ChatbotChat.account_id == account_id,
-                    ChatbotChat.chat_id == sender_id,
+            ids = list(
+                session.scalars(
+                    select(ChatbotChat.id).where(
+                        ChatbotChat.account_id == account_id,
+                        ChatbotChat.chat_id == sender_id,
+                    )
                 )
             )
+            _delete_chat_rows(session, ids)
+            counts["chats"] = len(ids)
         self._audit.record(
             "chatbot.customer.erase", "success", actor=actor, target=bot_id, details=counts
         )

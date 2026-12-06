@@ -120,8 +120,14 @@ class ZaloChatbots:
         mention: tuple[str, str] | None = None,
         owner: bool = False,
     ) -> str:
-        # Recorded before sending: the echo may come back before the send returns.
+        # Recorded before sending: the echo may come back before the send returns. A tag in a
+        # group comes back as "@Name text" (the sidecar puts it in front), so that is kept too.
+        tag = mention if chat_type == "group" and not owner else None
         self._remember(account, chat_id, text)
+        if tag is not None:
+            name = " ".join(str(tag[1] or "").split())[:80]
+            if name:
+                self._remember(account, chat_id, f"@{name} {text}")
         msg_id = await self.adapter.account_send(
             account.external_id,
             chat_id,
@@ -130,7 +136,7 @@ class ZaloChatbots:
             reply_to=reply_to or None,
             bot=not owner,
             owner=owner,
-            mention=mention if chat_type == "group" and not owner else None,
+            mention=tag,
         )
         return msg_id or ""
 
