@@ -433,7 +433,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="inbox" element={<Navigate to="/notifications" replace />} />
             <Route path="learning" element={<LearningPage />} />
             <Route path="partners" element={<PartnersPage />} />
-            <Route path="skills" element={<SkillsPage />} />
+            <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
             <Route path="recurring" element={<RecurringPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />

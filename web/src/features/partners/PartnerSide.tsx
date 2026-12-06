@@ -8,11 +8,12 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, us
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ApiError, listProviders, type ProviderInfo } from '../../api';
+import { ApiError } from '../../api';
 import { NotePicker } from '../../chat/ComposerPlus';
 import type { ToolMode } from '../../chat/socket';
 import { type PersonaView, usePersonaView } from '../../pages/ChatPage';
 import { formatDateTime } from '../../ui/datetime';
+import { ModelSelect, useProviders } from '../models/ModelSelect';
 import { AutoSection, GoalsSection, MethodSection, PresentationSection, ReviewerSection } from '../resonance/ResonancePanels';
 import { listSkills, type SkillSummary } from '../skills/api';
 import {
@@ -46,7 +47,6 @@ import {
 } from './api';
 
 const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
-const SEP = '\u0001';
 const VARS = { input: '{{input}}', prev: '{{prev}}', interpolation: { escapeValue: false } };
 
 interface Props {
@@ -80,64 +80,6 @@ export function PartnerSide({ persona, creating, agents, workflows, core, onCrea
     body = flow ? <WorkflowPanel key={slug} flow={flow} agents={agents} view={view} onChanged={onChanged} /> : null;
   }
   return <aside className="cx-side pt-side">{body}</aside>;
-}
-
-/** Providers for the Model menus, read once per panel. */
-function useProviders(): ProviderInfo[] {
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  useEffect(() => {
-    let live = true;
-    listProviders()
-      .then((list) => live && setProviders(list.providers.filter((p) => p.configured)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return providers;
-}
-
-function ModelSelect({
-  id,
-  providers,
-  provider,
-  model,
-  onChange,
-  emptyLabel,
-}: {
-  id: string;
-  providers: ProviderInfo[];
-  provider: string;
-  model: string;
-  onChange: (provider: string, model: string) => void;
-  emptyLabel: string;
-}) {
-  const { t } = useTranslation();
-  const value = provider ? `${provider}${SEP}${model}` : '';
-  const known = providers.some((p) => p.id === provider && (!model || (p.models ?? [p.default_model]).includes(model)));
-  return (
-    <select
-      id={id}
-      value={value}
-      onChange={(e) => {
-        const [p = '', m = ''] = e.target.value.split(SEP);
-        onChange(p, m);
-      }}
-    >
-      <option value="">{emptyLabel}</option>
-      {provider && !known && <option value={value}>{model ? `${provider} · ${model}` : provider}</option>}
-      {providers.map((p) => (
-        <optgroup key={p.id} label={p.label}>
-          <option value={`${p.id}${SEP}`}>{t('partners.agent.modelDefaultOf', { label: p.label })}</option>
-          {(p.models ?? []).map((m) => (
-            <option key={m} value={`${p.id}${SEP}${m}`}>
-              {m}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
 }
 
 function ChatsSection({ view }: { view: PersonaView | null }) {

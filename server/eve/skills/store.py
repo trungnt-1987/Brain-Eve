@@ -53,8 +53,11 @@ FILLER = re.compile(
     r"|activate\s+when)",
     re.IGNORECASE,
 )
-#: Files an imported skill may carry: text only (scripts wait for the sandbox, PR 2F).
-IMPORT_SUFFIXES = (".md",)
+#: Files a skill may carry next to SKILL.md: references and, since PR 2F (2A table K4), the
+#: scripts the shared sandbox runs (eve_sandbox_run). Text only; nothing here runs on the server.
+SCRIPT_SUFFIXES = (".py", ".js", ".cjs", ".mjs", ".sh")
+IMPORT_SUFFIXES = (".md", ".txt", ".json", ".yaml", ".yml", ".csv", ".toml", *SCRIPT_SUFFIXES)
+REFERENCE_MAX_BYTES = 400_000
 IMPORT_MAX_FILES = 40
 IMPORT_MAX_BYTES = 2_000_000
 LEARNED_MAX = 12
@@ -146,6 +149,24 @@ def _skill(slug: str, text: str, source: str, path: str, refs: tuple[str, ...] =
     )
 
 
+def _extra_files(folder: Path) -> tuple[str, ...]:
+    """The skill's files besides SKILL.md that a model may read: accepted types, no links,
+    no hidden parts, at most 40."""
+    found: list[str] = []
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if (
+            path.name == "SKILL.md"
+            or path.is_symlink()
+            or not path.is_file()
+            or any(p.startswith(".") for p in rel.parts)
+            or not path.name.lower().endswith(IMPORT_SUFFIXES)
+        ):
+            continue
+        found.append(rel.as_posix())
+    return tuple(found[:IMPORT_MAX_FILES])
+
+
 class SkillStore:
     """The skills of one Brain plus Eve's system skills."""
 
@@ -190,18 +211,21 @@ class SkillStore:
                     text = smd.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                refs = tuple(
-                    p.relative_to(smd.parent).as_posix()
-                    for p in sorted(smd.parent.rglob("*.md"))
-                    if p.name != "SKILL.md" and not p.is_symlink()
-                )[:40]
-                found[slug] = _skill(slug, text, "brain", f"skills/{slug}/SKILL.md", refs)
+                found[slug] = _skill(
+                    slug, text, "brain", f"skills/{slug}/SKILL.md", _extra_files(smd.parent)
+                )
         off = set(self.state().get("system_off", []))
         for smd in sorted(SYSTEM_DIR.glob("*/SKILL.md")):
             slug = smd.parent.name
             if slug in found:
                 continue
-            skill = _skill(slug, smd.read_text(encoding="utf-8"), "system", f"system:{slug}")
+            skill = _skill(
+                slug,
+                smd.read_text(encoding="utf-8"),
+                "system",
+                f"system:{slug}",
+                _extra_files(smd.parent),
+            )
             found[slug] = Skill(**{**skill.__dict__, "enabled": slug not in off})
         result = sorted(found.values(), key=lambda s: (s.group.casefold(), s.slug))
         self._cache = (sig, result)
@@ -216,12 +240,25 @@ class SkillStore:
                 return skill
         raise NotFoundError("skill not found", slug=slug)
 
+    def folder(self, slug: str) -> Path:
+        """Where the skill's files are: Eve's own folder for a system skill, else the Brain's."""
+        skill = self.get(slug)
+        return SYSTEM_DIR / slug if skill.readonly else self.brain.root / "skills" / slug
+
     def reference(self, slug: str, name: str) -> str:
-        """One extra file of a Brain skill (``references/x.md``)."""
+        """One extra file of a skill (``references/x.md``, ``scripts/check.py``)."""
         skill = self.get(slug)
         if name not in skill.references:
             raise NotFoundError("no such file in this skill", slug=slug)
-        return self.brain.read(f"skills/{slug}/{name}").body
+        if not skill.readonly and name.lower().endswith(".md"):
+            return self.brain.read(f"skills/{slug}/{name}").body
+        path = self.folder(slug) / name
+        if path.is_symlink() or not path.is_file():
+            raise NotFoundError("no such file in this skill", slug=slug)
+        with path.open("rb") as handle:
+            data = handle.read(REFERENCE_MAX_BYTES + 1)
+        text = data[:REFERENCE_MAX_BYTES].decode("utf-8", errors="replace")
+        return text + ("\n[...cắt bớt]" if len(data) > REFERENCE_MAX_BYTES else "")
 
     # ----------------------------------------------------------------- writing
     def save(
@@ -367,9 +404,14 @@ class SkillStore:
         )
         files = {path: render_note(frontmatter, body.strip() + "\n")}
         for ref, text in list(references.items())[:IMPORT_MAX_FILES]:
+            if not ref.lower().endswith(IMPORT_SUFFIXES):
+                raise InvalidSkillError(f"file type not accepted in a skill: {ref}")
             files[f"skills/{slug}/{ref}"] = text
         commit = self.brain.write_many(
-            files, message=f"eve: import skill {slug} ({actor})", create_only=not replace
+            files,
+            message=f"eve: import skill {slug} ({actor})",
+            create_only=not replace,
+            notes_only=False,
         )
         self._cache = None
         return commit
@@ -428,16 +470,10 @@ class SkillStore:
         skill = self.get(slug)
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            if skill.readonly:
-                text = (SYSTEM_DIR / slug / "SKILL.md").read_text(encoding="utf-8")
-                archive.writestr(f"{slug}/SKILL.md", text)
-            else:
-                folder = self.brain.root / "skills" / slug
-                archive.writestr(
-                    f"{slug}/SKILL.md", (folder / "SKILL.md").read_text(encoding="utf-8")
-                )
-                for ref in skill.references:
-                    archive.writestr(f"{slug}/{ref}", (folder / ref).read_text(encoding="utf-8"))
+            folder = self.folder(slug)
+            archive.writestr(f"{slug}/SKILL.md", (folder / "SKILL.md").read_text(encoding="utf-8"))
+            for ref in skill.references:
+                archive.writestr(f"{slug}/{ref}", (folder / ref).read_text(encoding="utf-8"))
         return buffer.getvalue()
 
     # -------------------------------------------------------------- sidecar
@@ -486,7 +522,8 @@ class SkillStore:
 def read_import(data: bytes, filename: str) -> dict[str, Any]:
     """Unpack a ``.zip``/``.skill`` archive or a single ``SKILL.md`` for the preview.
 
-    Only text files are taken (``.md``); anything else is listed as skipped, never written.
+    Only text files are taken (:data:`IMPORT_SUFFIXES`: references and the scripts the sandbox
+    runs); anything else is listed as skipped, never written.
     """
     files: dict[str, str] = {}
     skipped: list[str] = []

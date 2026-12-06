@@ -26,6 +26,9 @@ from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
+from eve.audit.tools import DELEGATE_ROUNDS as AUDIT_DELEGATE_ROUNDS
+from eve.audit.tools import AuditTools
+from eve.audit.workspace import AuditWorkspaces
 from eve.auth.models import User
 from eve.auth.service import AuthService
 from eve.backup.cloud import CloudBackup
@@ -69,6 +72,8 @@ from eve.providers.service import ModelsService
 from eve.resonance.auto import AutoService
 from eve.resonance.goals import GoalService
 from eve.resonance.tools import ResonanceTools
+from eve.sandbox.client import SandboxClient
+from eve.sandbox.tools import SandboxTools
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
@@ -121,6 +126,8 @@ class CoreState:
     cloud: CloudBackup = field(init=False)
     #: Which chat the owner reads right now, on any device (2E table N4).
     presence: Presence = field(init=False)
+    #: The shared eve-sandbox container (2F, V5): skill scripts, audit checks, Team commands.
+    sandbox: SandboxClient = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -130,6 +137,9 @@ class CoreState:
         )
         self.notify_policy.on_change = self._policy_changed
         self.presence = Presence()
+        self.sandbox = SandboxClient(
+            self.settings.sandbox_socket, max_timeout=self.settings.sandbox_timeout_s
+        )
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -442,6 +452,8 @@ class AppState:
     incidents: IncidentService
     auto: AutoService
     goals: GoalService
+    #: Code uploaded for the security-audit skill (2F, V4), outside the vault.
+    audit_workspaces: AuditWorkspaces
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -694,6 +706,33 @@ class AppState:
         resonance_tools.zone = lambda: jobs.tasks.tz
         for tool in resonance_tools.tools():
             tooling.hub.register(tool)
+        # The shared sandbox and the security-audit skill (2F): uploaded code stays outside
+        # the vault, in the Brain's own folder, for at most 7 days.
+        audit_ws = AuditWorkspaces(paths.root / "audit")
+        tooling.hub.register(
+            SandboxTools(
+                core.sandbox,
+                skills=skills,
+                workspaces=audit_ws,
+                brain=brain,
+                max_timeout=settings.sandbox_timeout_s,
+            ).tool()
+        )
+        audit_tools = AuditTools(
+            audit_ws,
+            brain,
+            skills,
+            core.sandbox,
+            background=lambda: (
+                BackgroundTools(tooling.hub, rounds=AUDIT_DELEGATE_ROUNDS)
+                if settings.chat_tools_enabled
+                else None
+            ),
+            registry=registry,
+            max_tokens=lambda: settings.chat_max_output_tokens,
+        )
+        for tool in audit_tools.tools():
+            tooling.hub.register(tool)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -724,6 +763,7 @@ class AppState:
             incidents=incidents,
             auto=auto,
             goals=goals,
+            audit_workspaces=audit_ws,
         )
 
     # ------------------------------------------------------------------- background work

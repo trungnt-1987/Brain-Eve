@@ -126,12 +126,19 @@ def test_import_preview_only_text(tmp_path: Path) -> None:
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("my-skill/SKILL.md", "---\nname: Mẫu\ndescription: Làm mẫu.\n---\nBước 1")
         archive.writestr("my-skill/references/a.md", "tham khảo")
-        archive.writestr("my-skill/scripts/run.sh", "rm -rf /")
+        # Scripts come along since PR 2F (2A table K4): they only ever run in the sandbox.
+        archive.writestr("my-skill/scripts/run.sh", "echo chạy trong hộp cát")
+        archive.writestr("my-skill/bin/tool.exe", b"MZ")
+        archive.writestr("my-skill/.hidden/x.md", "x")
         archive.writestr("my-skill/../evil.md", "x")
     data = read_import(buffer.getvalue(), "my-skill.zip")
     assert data["name"] == "Mẫu"
-    assert data["references"] == {"references/a.md": "tham khảo"}
-    assert "my-skill/scripts/run.sh" in data["skipped"]
+    assert data["references"] == {
+        "references/a.md": "tham khảo",
+        "scripts/run.sh": "echo chạy trong hộp cát",
+    }
+    assert "my-skill/bin/tool.exe" in data["skipped"]
+    assert "my-skill/.hidden/x.md" in data["skipped"]
     with pytest.raises(InvalidSkillError):
         read_import(b"not a zip", "x.zip")
 
@@ -235,7 +242,7 @@ def test_skills_api(client: TestClient, owner_secret: str, state: AppState) -> N
 
 def test_system_skills_are_well_formed(store: SkillStore) -> None:
     system = [s for s in store.all() if s.readonly]
-    assert len(system) == 5
+    assert len(system) == 6
     for skill in system:
         assert skill.group == "Hệ thống", skill.slug
         assert skill.name != skill.slug

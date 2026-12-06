@@ -194,6 +194,8 @@ jobs:
       - name: Check nginx config in the web image
         # nginx -t needs the upstream name to resolve; the real eve-server is not running here.
         run: docker run --rm --add-host eve-server:127.0.0.1 eve-web:local nginx -t
+      - name: Smoke test the sandbox (no network, own uid per job, timeout)
+        run: sh tests/sandbox/smoke.sh local
 
   images-strict-modes:
     # v0.0.3 K9: a checkout made with umask 077 or a default ACL other::--- has 0600/0700 files
@@ -218,6 +220,7 @@ jobs:
         run: |
           docker build -f server/Dockerfile -t eve-server:classic .
           docker build -f web/Dockerfile -t eve-web:classic .
+          docker build -f sandbox/Dockerfile -t eve-sandbox:classic .
       - name: Check modes, owners and that the images run
         run: |
           set -eu
@@ -229,6 +232,9 @@ jobs:
             echo "== eve-web:$tag"
             test "$(docker run --rm --entrypoint stat eve-web:$tag -c '%a %U' /etc/nginx/conf.d/default.conf)" = "644 root"
             docker run --rm --add-host eve-server:127.0.0.1 eve-web:$tag nginx -t
+            echo "== eve-sandbox:$tag"
+            test "$(docker run --rm --entrypoint stat eve-sandbox:$tag -c '%a %U' /opt/eve-sandbox/agent.py)" = "644 root"
+            sh tests/sandbox/smoke.sh "$tag"
           done
 
   installer:

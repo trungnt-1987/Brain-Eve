@@ -7,7 +7,7 @@ the first release (ADR 0011). No Apache-2.0 version of Eve One was released.
 
 All source code of Eve One is original work, written from scratch for this
 project (ADR 0003). The table below lists the third-party works that Eve One
-includes (entries 2 to 5), and the one work it studied for reference only (entry 1),
+includes (entries 2 to 6), and the one work it studied for reference only (entry 1),
 which is kept as an acknowledgement. Each work keeps its own copyright notice
 and license. The full license texts are in the `licenses/` folder. Per-file
 details of any reused code are recorded in `REUSED-CODE.md`.
@@ -19,6 +19,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 | 3 | Be Vietnam Pro font (The Be Vietnam Pro Project Authors), via `@fontsource/be-vietnam-pro` 5.3.0 | OFL-1.1 | `licenses/be-vietnam-pro-OFL-1.1.txt` | Font files bundled into the built web assets (weights 400–700); the license is also shipped at `/licenses/be-vietnam-pro-OFL-1.1.txt` | Added in M9 PR1 (2026-11-25), unmodified |
 | 4 | highlight.js 11.11.1 (Ivan Sagalaev and contributors) | BSD-3-Clause | `licenses/highlight.js-BSD-3-Clause.txt` | Code colouring in Eve's chat answers: the core and 17 language files are bundled into the built web assets through `rehype-highlight`; the license is also shipped at `/licenses/highlight.js-BSD-3-Clause.txt` | Added in M9 PR4 (2026-11-26), unmodified |
 | 5 | Simple Icons 16.39.0 and 15.22.0 (Simple Icons Collaborators), path data of 10 logos: Claude, Anthropic, DeepSeek, Google Gemini, OpenRouter, Telegram, WhatsApp, Messenger, Zalo (16.39.0) and OpenAI (15.22.0, the last release with it) | CC0-1.0 | `licenses/simple-icons-CC0-1.0.txt` | `web/src/features/models/logos.ts`: the SVG path of each logo, shown small beside the provider's name on the Models page and the channel's name on "Kênh nhắn tin"; the license is also shipped at `/licenses/simple-icons-CC0-1.0.txt` | Added in M12 D2-10 (2026-12-03), channels and OpenAI added in D2-16/D2-19; unmodified |
+| 6 | security-audit skill (Cloudflare, Inc., github.com/cloudflare/security-audit-skill), as shipped in the reference project's `.claude/skills/security-audit/` | MIT | `licenses/cloudflare-security-audit-skill-MIT.txt` (also `LICENSE.txt` beside the skill) | `server/eve/skills/system/security-audit/`: 20 of its 21 files copied verbatim (14 reference notes, the report schema, 2 validators and their tests, `LICENSE.txt`); `SKILL.md` keeps Cloudflare's text below its title as the reference project ships it (there, long dashes were replaced by short ones; nothing else changed) and adds an Eve front matter, "Khi nào dùng" and "Chạy trong Eve" above it | Added in v0.0.3 Đợt 2 PR 2F (2026-12-06), owner decision G3; only `SKILL.md` has Eve's added header |
 
 ## Notes
 
@@ -32,9 +33,18 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   so the MIT conditions are not triggered. Its license text is kept only as an
   acknowledgement. If any part were ever reused, it must first be approved by
   the owner, recorded in `REUSED-CODE.md`, and carry the MIT notice.
-- Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style) and the
-  security-audit skill (MIT), because the voice and security-audit features
-  are out of scope for Eve One.
+- Removed on 2026-11-18: CMU Pronouncing Dictionary (BSD-style), because the
+  voice feature is out of scope for Eve One. The security-audit skill (MIT),
+  removed the same day, came back as entry 6 in v0.0.3 (owner decision G3,
+  2026-12-05): Cloudflare's own work, not the reference project's.
+- MIT (#6): the copyright notice and license text travel with the skill
+  (`LICENSE.txt` in its folder) and in `licenses/`. The skill's scripts
+  (`validate-*.cjs`) run only inside the eve-sandbox container.
+- Sandbox image (v0.0.3 2F): `sandbox/Dockerfile` copies the `node` binary
+  (Node.js, MIT, with bundled dependencies under their own permissive
+  licenses) and `libatomic.so.1` (GCC runtime library exception) from the
+  official `node:26-bookworm-slim` image at build time. Nothing of Node.js is
+  in this repository; images are built by each user (decision D2).
 - Not copied into the repository, installed from npm at image build time:
   the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,

@@ -62,16 +62,23 @@ class BackgroundTools:
         mode: Mode = Mode.READONLY,
         confirm: Confirmer | None = None,
         on_call: Callable[[ToolCall, Outcome], None] | None = None,
+        allow: frozenset[str] | None = None,
     ) -> BackgroundResult:
         """``providers.complete`` in a loop: run the tool calls, feed the results back.
 
         Scheduled work stays ``readonly`` with nobody to ask. A workflow step run by the owner
         passes the run's own ``mode`` and ``confirm`` (v0.0.3 A8, K4), and ``on_call`` sees
-        every call for the run history."""
+        every call for the run history. ``allow`` limits the tools to those names."""
         specs = tuple(self.hub.specs(mode)) if mode is not Mode.OFF else ()
+        if allow is not None:
+            # A narrow helper (an audit hunter, PR 2F) sees and may call only these tools.
+            specs = tuple(s for s in specs if s.name in allow)
         result = BackgroundResult(text="")
 
         async def run(call: ToolCall) -> tuple[str, str]:
+            if allow is not None and call.name not in allow:
+                result.refused.append(call.name)
+                return f"Tool {call.name} is not available in this task.", "denied"
             outcome = await self.hub.call(call, ctx, mode, confirm)
             (result.refused if outcome.status == "denied" else result.used).append(call.name)
             if outcome.receipt is not None:

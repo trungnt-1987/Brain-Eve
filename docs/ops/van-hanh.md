@@ -47,6 +47,7 @@
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
 | Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
+| Hộp cát | `docker inspect --format '{{.State.Health.Status}}' eve-eve-sandbox-1`; trong giao diện: Cài đặt > Công cụ (dòng **Hộp cát**) | Chỉ chủ xem được trên giao diện. `unhealthy` thì tập lệnh của kỹ năng và kiểm tra bảo mật mã nguồn không chạy, phần còn lại của Eve vẫn chạy |
 
 ## 4. Thao tác thường gặp
 
@@ -120,6 +121,35 @@ Tệp xuất nằm tạm trong `data/.brain-io/exports/` và tự xoá sau 30 ph
 xoá sau 24 giờ. Nhật ký kiểm toán ghi `brain.trash`, `brain.restore`, `brain.purge`,
 `brain.export`, `brain.export_download`, `brain.import_upload`, `brain.import`,
 `brain.open_folder` (kể cả lần bị từ chối, kết quả `denied`).
+
+### 4.5. Hộp cát eve-sandbox (v0.0.3 2F)
+
+Container `eve-sandbox` chạy lệnh không tin cậy cho Eve: tập lệnh (`scripts/`) của kỹ năng và lệnh
+kiểm tra của kỹ năng **Kiểm tra bảo mật mã nguồn**. Một hộp cát dùng chung cho cả máy chủ (Team
+của Đợt 4 cũng dùng).
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Mạng | Không có (`network_mode: none`) |
+| Quyền | Gốc hệ thống tệp chỉ đọc; bỏ mọi capability trừ CHOWN, SETUID, SETGID, KILL; `no-new-privileges` |
+| Mỗi việc | uid riêng (20001 trở đi), thư mục tạm riêng tên ngẫu nhiên trên tmpfs `/scratch`, môi trường rỗng, giới hạn CPU, kích thước tệp, số tệp mở, số tiến trình; xong việc mọi tiến trình của uid đó bị diệt, thư mục và bộ nhớ dùng chung (System V, POSIX) của nó bị xoá. Không dọn sạch được thì hộp cát tự khởi động lại (nhật ký `restarting for a clean /scratch`) |
+| Kết nối với Eve | Socket Unix trong volume `eve-sandbox-sock`; `eve-server` gắn chỉ đọc, chỉ nhóm 10001 kết nối được |
+| Biến `.env` | `EVE_SANDBOX_MEMORY` (1g), `EVE_SANDBOX_CPUS` (1.0), `EVE_SANDBOX_DISK` (512m), `EVE_SANDBOX_SLOTS` (2), `EVE_SANDBOX_MAX_TIMEOUT` (600 giây), `EVE_SANDBOX_TIMEOUT_S` (300), `EVE_AUDIT_MAX_UPLOAD_MB` (95) |
+
+Kiểm tra nhanh sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml ps eve-sandbox
+docker compose -f deploy/docker-compose.yml exec eve-sandbox python3 -I /opt/eve-sandbox/agent.py status
+```
+
+Lệnh thứ hai in một dòng JSON có `"ok": true` cùng phiên bản Python và Node. Máy chủ ít RAM (vd
+VPS 4 GB chạy cả dịch vụ khác) có thể hạ `EVE_SANDBOX_MEMORY=512m` và `EVE_SANDBOX_SLOTS=1`.
+
+Mã nguồn tải lên để kiểm tra bảo mật nằm ở `<thư mục bộ não>/audit/<mã>/` (ngoài ghi chú, không vào
+git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ (bộ mới thay bộ cũ nhất). Model của các vai phụ lưu ở
+`<thư mục bộ não>/audit/settings.json`. Nhật ký kiểm toán ghi `audit.upload`, `audit.delete`,
+`audit.settings`. Báo cáo kiểm tra nằm trong bộ não ở `exports/security-audit/<tên mã>/run-<N>/`.
 
 ## 5. Cập nhật phiên bản và rollback
 

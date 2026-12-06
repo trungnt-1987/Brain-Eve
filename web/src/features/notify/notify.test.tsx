@@ -364,7 +364,8 @@ describe('the Thông báo page (T2, T3)', () => {
     expect(calls('POST /api/inbox/2/ask-core')).toHaveLength(1);
     expect(calls('PATCH /api/inbox/2')).toHaveLength(0); // it was read already
     await user.click(screen.getByRole('button', { name: 'Nhắc việc: Trả phí' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1');
+    // The move happens after the click's async handler: wait for it (flaky under load before).
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1'));
     await waitFor(() => expect(calls('PATCH /api/inbox/3')).toEqual([{ url: '/api/inbox/3', body: { read: true } }]));
     expect(changed).toHaveBeenCalled();
   });
