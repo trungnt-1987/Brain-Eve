@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
+
+- **Hội thoại** (thẻ mặc định của trang Chatbot, số "Cần bạn" trên thẻ): mọi cuộc chat của các kênh, chia **Cần bạn**, **A.I. đang xử lý**, **Bạn đang xử lý**, **Chỉ ghi lại** (máy chủ tính, như mẫu); lọc theo tài khoản, thẻ, trạng thái, loại chat; tìm theo tên, số điện thoại, email. Ba chế độ mỗi chat: **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (nháp mã hoá; Gửi, Bỏ, Viết lại theo ý), **Tôi trả lời**. Gửi tay ở chat A.I. đang trả lời là **tiếp quản**. **Nhờ A.I. trả lời tin này**, **A.I. soạn theo ý này**. Câu chủ duyệt có thể cho bot học (`chatbot/<tên-bot>/da-xac-nhan.md`, 300 câu).
+- **Thông tin** mỗi chat: số điện thoại và email bot tự nhận ra, hồ sơ, ghi chú riêng của chủ (mã hoá), thẻ màu, tin đã ghim (tối đa 20), **Chỉ dặn cho khách này** (tối đa 10 câu, đưa vào lời dặn bot). Ghim, ẩn, chưa đọc, chặn (Zalo chặn luôn trên Zalo), rời nhóm Zalo, xoá, xuất JSON, xoá dữ liệu khách.
+- **Bàn với Cộng sự**: hỏi riêng Cộng sự về một khách, nhận tin gợi ý và bài học; lưu bài học cho mọi khách (phạm vi "customers" của Cộng sự) hoặc chỉ khách này.
+- **Kênh**: kênh chưa gắn bot vẫn ghi lại hội thoại (chỉ ghi lại); **Không cần bot**; số cuộc chat và số cần bạn. Xoá bot giữ hội thoại; xoá kênh xoá hội thoại của kênh.
+- **Thống kê**: hôm nay / 7 / 30 ngày, theo tài khoản; tin khách, câu A.I., câu chủ, thời gian chờ trung bình, so với kỳ trước, theo bot và theo kênh.
+- **Zalo**: câu trả lời trong nhóm gắn tên người vừa nhắn; chủ trả lời từ Hội thoại tới mọi người đã có trong lịch sử (không tính vào giới hạn của công cụ); bot tự nhận lời mời kết bạn khi bật (tắt mặc định, tối đa 10 mỗi giờ).
+- API `/api/chatbot-inbox/*` (chỉ chủ). Cơ sở dữ liệu: migration `0025_chatbot_inbox`.
+- ISMS: tài sản TS70; rủi ro R127-R130; TS68, R123 cập nhật.
+
 ### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
 
 - **Nút Phê duyệt** cạnh chuông (câu Q3 ngày 05/12): hàng chờ dùng chung cho Chatbot (và các bước Team của Đợt 4). Mỗi mục hiện đúng thao tác và đối số sẽ chạy; **Duyệt** chạy đúng một lần, **Yêu cầu sửa** (cần ghi chú), **Từ chối** (lý do tuỳ chọn), **Thu hồi**; hết hạn sau 72 giờ; mục mới vào chuông nhóm "Câu hỏi". API `GET /api/approvals`, `GET /api/approvals/count`, `POST /api/approvals/{id}/decide`.

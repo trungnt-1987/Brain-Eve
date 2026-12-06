@@ -5,7 +5,8 @@ Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, h�
 riêng của bot, không đọc ghi chú khác trong bộ não. Mở ở: thanh bên > Công việc & học tập >
 **Chatbot**. Chỉ chủ (người quản trị chính) mở được trang này.
 
-Phần này có thẻ **Bot** và **Kênh**. **Hội thoại** và **Thống kê** có ở bản cập nhật tiếp theo.
+Trang có bốn thẻ: **Hội thoại** (mở mặc định), **Bot**, **Kênh**, **Thống kê**. Số đỏ trên thẻ
+Hội thoại là số cuộc chat đang cần bạn.
 
 ## Chuẩn bị
 
@@ -36,6 +37,7 @@ Thẻ **Bot** > **Tạo bot**:
 | Chờ khách gõ xong | Chat riêng: gom các tin liên tiếp rồi trả lời một lần |
 | Ghi hồ sơ ngắn cho mỗi khách | Bot nhớ khách là ai, cần gì, cách xưng hô (mã hoá) |
 | Nhãn Zalo bot không tham gia | Ví dụ "Gia đình": chat gắn nhãn này bot không trả lời |
+| Zalo: tự nhận lời mời kết bạn | Tắt mặc định. Bật thì mỗi giờ Eve nhận tối đa 10 lời mời (trong giờ trực, khi bot đang bật, trừ chế độ "Chỉ người và nhóm được cho phép"); người mới hiện ở Hội thoại với thẻ "Bạn mới" |
 
 Bot mới luôn **tắt**. Bấm **Bật bot** khi đã thử xong.
 
@@ -74,13 +76,51 @@ Bấm **Thử · Chờ cho phép · Bot bí** trên thẻ bot:
 | Bot bí | Câu khách hỏi mà tài liệu chưa có. Bổ sung vào thư mục bot rồi bấm **Đã xử lý** |
 | Thử | Gõ câu khách có thể hỏi, xem bot trả lời và tài liệu đã dùng. Không gửi gì cho ai |
 
+## Hội thoại
+
+Mọi cuộc chat của các kênh, kể cả kênh chưa gắn bot (chỉ ghi lại). Danh sách tự làm mới mỗi 5 giây.
+
+| Nhóm | Nghĩa là |
+|---|---|
+| **Cần bạn** | Khách đang chờ mà chưa ai trả lời, A.I. đã soạn câu chờ bạn duyệt, có người gọi bot ở chat chưa được cho phép, hoặc bạn đang tiếp quản và khách đang chờ bạn |
+| **A.I. đang xử lý** | Bot tự trả lời, hoặc soạn sẵn cho bạn duyệt |
+| **Bạn đang xử lý** | Bạn đã tiếp quản, bot im ở chat này |
+| **Chỉ ghi lại** | Kênh không có bot, bot tắt, chat chưa được cho phép hoặc đã chặn |
+
+Lọc theo tài khoản, thẻ, trạng thái (chưa đọc, khách đang chờ, đã ghim, đã ẩn/chặn), loại chat; tìm
+theo tên, số điện thoại, email (nội dung tin được mã hoá nên không tìm theo chữ trong tin).
+
+Trong một cuộc chat:
+
+| Việc | Cách làm |
+|---|---|
+| Chọn ai trả lời | **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (A.I. viết sẵn, bạn bấm Gửi, Bỏ hoặc Viết lại theo ý), **Tôi trả lời** |
+| Tự trả lời | Gõ vào ô **Nhập tin gửi khách**, bấm **Gửi**. Gửi tay ở chat bot đang tự trả lời là **tiếp quản**: bot im ở đây tới khi bạn chọn lại A.I. Trong nhóm Zalo, tin được gắn tên người vừa nhắn |
+| Nhờ A.I. | **Nhờ A.I. trả lời tin này** dưới tin cuối của khách; hoặc gõ ý rồi bấm **A.I. soạn theo ý này** |
+| Bot học câu bạn duyệt | Khi gửi câu A.I. soạn, để dấu **Bot học câu này**: câu hỏi và câu đã gửi được lưu vào `chatbot/<tên-bot>/da-xac-nhan.md` (giữ 300 câu mới nhất) và bot dùng làm tài liệu |
+| Thông tin | Số điện thoại, email (bot tự nhận ra khi khách gửi), hồ sơ bot viết, **Ghi chú của bạn** (chỉ bạn thấy), **Thẻ**, **Tin đã ghim**, **Chỉ dặn cho khách này** (tối đa 10 câu, bot luôn làm theo với khách này) |
+| Bàn với Cộng sự | Hỏi riêng Cộng sự của bot về khách này (ví dụ "nên trả lời thế nào?"). Không gì ở đây gửi cho khách. Câu gợi ý có thể **Đưa vào ô soạn**; bài học có thể **Lưu cho mọi khách** (bài học "khách hàng" của Cộng sự) hoặc **Chỉ cho khách này** |
+| Khác | Ghim, Ẩn, Đánh dấu chưa đọc, **Chặn** (bot im; chat riêng Zalo bị chặn luôn trên Zalo), **Rời nhóm** (Zalo), **Xoá khỏi Eve**, **Xuất JSON**, **Xoá mọi dữ liệu của khách** |
+
+## Kênh
+
+Mỗi kênh hiện số cuộc chat và số đang cần bạn. Kênh chưa gắn bot vẫn ghi lại hội thoại vào Hội
+thoại để bạn tự trả lời; đánh dấu **Không cần bot** thì các chat đó không vào nhóm "Cần bạn".
+
+## Thống kê
+
+Hôm nay, 7 ngày hoặc 30 ngày, cho mọi tài khoản hoặc một tài khoản: tin khách nhắn, câu A.I. trả
+lời, câu bạn trả lời, thời gian khách chờ trung bình, số cuộc chat có tin, số đang cần bạn; mỗi số
+kèm số của kỳ trước. Bên dưới chia theo bot và theo kênh.
+
 ## Lưu ý an toàn
 
 - Bot trả lời người ngoài thay mặt tài khoản của bạn. Người ngoài có thể cố lừa bot; vì vậy bot
   không đọc ghi chú khác, không tự gửi ra ngoài, và mọi việc ngoài phạm vi phải qua **Phê duyệt**.
   Lời nhắn trong chat không bao giờ duyệt thay bạn.
-- Tin nhắn, hồ sơ khách và câu "Bot bí" được mã hoá trong cơ sở dữ liệu của bộ não. Xoá bot là xoá
-  hết lịch sử chat và hồ sơ khách của bot (thư mục tài liệu giữ lại).
+- Tin nhắn, hồ sơ khách, ghi chú, câu A.I. soạn và câu "Bot bí" được mã hoá trong cơ sở dữ liệu
+  của bộ não. Xoá bot thì hội thoại vẫn ở Hội thoại (chỉ ghi lại), thư mục tài liệu giữ lại. Xoá
+  kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó.
 - Zalo cá nhân dùng API không chính thức: nên dùng tài khoản phụ, báo cho khách biết đang nói
   chuyện với bot.
 - Một cuộc chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó (chặn hai
