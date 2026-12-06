@@ -362,6 +362,30 @@ def test_round_11_bell_switches_carried_over_once(state: AppState, owner_secret:
 # -- the API ----------------------------------------------------------------------------------
 
 
+def test_a_notice_without_a_screen_opens_in_eve_core_n1(api: TestClient, state: AppState) -> None:
+    item = state.jobs.inbox.add(InboxKind.SYSTEM, "Ổ đĩa sắp đầy", "Còn 2 GB trống.")
+    res = api.post(f"/api/inbox/{item.id}/ask-core")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    conv_id = body["conversation_id"]
+    assert body["path"] == f"/partners?p=core&c={conv_id}"
+    messages = api.get(f"/api/chat/conversations/{conv_id}/messages").json()
+    assert len(messages) == 1
+    text = messages[0]["content"]
+    assert "**Ổ đĩa sắp đầy**\nCòn 2 GB trống." in text
+    assert text.startswith("**Thông báo hệ thống** · Khác")
+    assert "không phải trạng thái hiện tại" in text
+    assert state.jobs.inbox.get(item.id).read
+    # Asking again reuses the copy; another notice goes into the same Eve Core chat.
+    assert api.post(f"/api/inbox/{item.id}/ask-core").json()["conversation_id"] == conv_id
+    other = state.jobs.inbox.add(InboxKind.WEBHOOK, "Đơn hàng mới", "x", untrusted=True)
+    assert api.post(f"/api/inbox/{other.id}/ask-core").json()["conversation_id"] == conv_id
+    assert len(api.get(f"/api/chat/conversations/{conv_id}/messages").json()) == 2
+    # Text from outside Eve makes that chat untrusted (SR-01).
+    assert state.chat._is_untrusted(conv_id)
+    assert api.post("/api/inbox/999999/ask-core").status_code == 404
+
+
 def test_feedback_api_and_policy_api(api: TestClient, state: AppState) -> None:
     item = state.jobs.inbox.add(InboxKind.JOB, "Bản tin thị trường 5")
     res = api.post(f"/api/inbox/{item.id}/feedback", json={"value": "not_needed"})

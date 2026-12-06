@@ -94,6 +94,10 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   const kind = at < 0 ? ref : ref.slice(0, at);
   const ident = at < 0 ? '' : ref.slice(at + 1);
   if (kind === 'card' && ident) return `/tasks?card=${encodeURIComponent(ident)}`;
+  if (kind === 'loop' && ident) return `/recurring?loop=${encodeURIComponent(ident)}`;
+  if (kind === 'incident' && ident) return '/recurring?tab=incidents';
+  // An assistant spoke by itself or a goal reports (Auto, Cộng hưởng).
+  if (kind === 'persona' && ident) return `/partners?p=${encodeURIComponent(ident)}`;
   if (kind === 'job' && ident) return `/tasks?tab=eve&job=${encodeURIComponent(ident)}`;
   // Self-learning (M9 PR8b, H8): a proposal waiting for approval, or the day's memories.
   if (kind === 'proposal' && ident) return `/learning?proposal=${encodeURIComponent(ident)}`;
@@ -109,7 +113,25 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
 
 /** Whether a click opens another screen (a card, a job or Tự học), not just this notice. */
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
-  return /^(card|job|proposal|chat|models|update):./.test(item.source_ref ?? '') || item.source_ref === 'learning:memories';
+  return (
+    /^(card|loop|incident|persona|job|proposal|chat|models|update):./.test(item.source_ref ?? '') ||
+    item.source_ref === 'learning:memories'
+  );
+}
+
+/** A notice with no screen of its own opens in the Eve Core chat, copied there once with its
+ * group, Brain and time (2E table N1, as ma_nguon-mau). */
+export const askCore = (id: number) =>
+  request<{ conversation_id: string; path: string }>('POST', `/api/inbox/${id}/ask-core`, {});
+
+/** Where a click on a notice goes: its own screen, or the Eve Core chat (N1). */
+export async function openTarget(item: Pick<InboxItem, 'id' | 'source_ref'>): Promise<string> {
+  if (hasSource(item)) return sourcePath(item);
+  try {
+    return (await askCore(item.id)).path;
+  } catch {
+    return sourcePath(item);
+  }
 }
 
 /** A page path in a push link, inside this site and this Brain's frame, or ``null``. */

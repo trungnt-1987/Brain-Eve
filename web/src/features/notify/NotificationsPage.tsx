@@ -23,7 +23,7 @@ import {
   listNotices,
   MAX_QUERY,
   PAGE_SIZE,
-  sourcePath,
+  openTarget,
   type View,
   VIEWS,
 } from './api';
@@ -177,14 +177,10 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
     });
   }
 
-  function open(item: InboxItem) {
-    if (hasSource(item)) {
-      if (!item.read) void act(() => patchInbox(item.id, { read: true }), false);
-      navigate(sourcePath(item));
-      return;
-    }
-    toggle(item.id);
-    if (!item.read) void act(() => patchInbox(item.id, { read: true }));
+  async function open(item: InboxItem) {
+    if (!item.read) void act(() => patchInbox(item.id, { read: true }), false);
+    // A notice with no screen of its own opens in the Eve Core chat (2E table N1).
+    navigate(await openTarget(item));
   }
 
   function remove(item: InboxItem) {
@@ -301,8 +297,8 @@ export function NotificationsPage({ liveVersion, stream, onChanged }: Props) {
                       <button
                         type="button"
                         className="nt-title"
-                        aria-expanded={hasSource(item) ? undefined : isOpen}
-                        onClick={() => open(item)}
+                        title={hasSource(item) ? undefined : t('notify.page.askCore')}
+                        onClick={() => void open(item)}
                       >
                         {item.title}
                       </button>

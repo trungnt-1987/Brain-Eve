@@ -20,7 +20,7 @@ import { useBrains } from '../../brains/BrainsContext';
 import { formatDayMonth, formatTime } from '../../ui/datetime';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
-import { type BrainUnread, brainsUnread, inboxCounts, listNotices, sourcePath } from './api';
+import { type BrainUnread, brainsUnread, inboxCounts, listNotices, openTarget } from './api';
 import './i18n';
 import { FeedbackButtons, FilterPanel } from './filter';
 import { CategoryIcon, categoryLabel } from './kinds';
@@ -148,7 +148,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
 
   async function openItem(item: InboxItem) {
     close();
-    navigate(sourcePath(item));
+    navigate(await openTarget(item));
     if (!item.read) {
       try {
         await patchInbox(item.id, { read: true });

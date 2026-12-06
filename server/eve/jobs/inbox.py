@@ -15,16 +15,17 @@ import logging
 import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, update
 
 from eve.core.db import Database, fold_text, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.notify import CATEGORIES, category_of
-from eve.core.notify_policy import Decision, group_of, priority_of, signature
+from eve.core.notify_policy import GROUP_NAMES, Decision, group_of, priority_of, signature
 from eve.jobs.models import InboxItem
 
 logger = logging.getLogger("eve.jobs.inbox")
@@ -468,3 +469,28 @@ def _category_filter(category: str) -> ColumnElement[bool]:
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+CITE_NOTE = (
+    "Nội dung tại thời điểm thông báo, không phải trạng thái hiện tại. Hỏi gì tiếp cứ nhắn ở đây."
+)
+
+
+def cite_text(item: InboxView, *, brain: str = "", zone: str = "UTC") -> str:
+    """A notice put into the Eve Core chat to ask about it (2E table N1, as ma_nguon-mau's
+    "Javis Core" cite): its group, Brain and time, then the notice itself, said to be a
+    snapshot so Eve checks the live state before talking about "now"."""
+    try:
+        tz = ZoneInfo(zone or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("UTC")
+    created = item.created_at if item.created_at.tzinfo else item.created_at.replace(tzinfo=UTC)
+    when = created.astimezone(tz).strftime("%d/%m/%Y %H:%M")
+    head = "Thông báo hệ thống" if item.kind == "system" else "Thông báo"
+    meta = " · ".join(x for x in (GROUP_NAMES.get(item.group, ""), brain, when) if x)
+    title = item.title.strip()
+    body = item.body.strip()
+    if title and body.startswith(title):
+        body = body[len(title) :].strip()
+    notice = f"**{title}**" + (f"\n{body}" if body else "")
+    return "\n\n".join((f"**{head}** · {meta}", notice, f"_{CITE_NOTE}_"))

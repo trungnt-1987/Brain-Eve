@@ -354,12 +354,13 @@ describe('the Thông báo page (T2, T3)', () => {
     expect(calls('GET /api/inbox/counts').at(-1)?.url).toBe('/api/inbox/counts?view=all');
   });
 
-  it('opens the source of a notice and marks it read; a notice with no source unfolds', async () => {
+  it('opens the source of a notice and marks it read; a notice with no source opens in Eve Core', async () => {
     const user = setup();
+    api.queue('POST /api/inbox/2/ask-core', jsonResponse(200, { conversation_id: 'c'.repeat(32), path: '/partners?p=core&c=cc' }));
     const changed = page();
     await user.click(await screen.findByRole('button', { name: 'Tóm tắt xong' }));
-    expect(screen.getByRole('button', { name: 'Tóm tắt xong' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Thu gọn' })).toBeInTheDocument();
+    expect(await screen.findByTestId('where')).toHaveTextContent('/partners?p=core&c=cc');
+    expect(calls('POST /api/inbox/2/ask-core')).toHaveLength(1);
     expect(calls('PATCH /api/inbox/2')).toHaveLength(0); // it was read already
     await user.click(screen.getByRole('button', { name: 'Nhắc việc: Trả phí' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/tasks?card=c1');
@@ -405,7 +406,9 @@ describe('the Thông báo page (T2, T3)', () => {
 
   it('shows the notice a push points to, under "Tất cả"', async () => {
     page('/notifications?item=2');
-    expect(await screen.findByRole('button', { name: 'Tóm tắt xong' })).toHaveAttribute('aria-expanded', 'true');
+    const title = await screen.findByRole('button', { name: 'Tóm tắt xong' });
+    expect(title.closest('li')).toHaveClass('focus');
+    expect(title.closest('li')?.querySelector('.nt-body')).toHaveClass('open');
     expect(calls('GET /api/inbox')[0]?.url).toBe('/api/inbox?view=all&limit=50');
   });
 });

@@ -27,7 +27,7 @@ from eve.core.notify import Category
 from eve.core.notify_policy import Group as NoticeGroup
 from eve.core.notify_policy import Mode as NoticeMode
 from eve.core.notify_policy import describe
-from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View
+from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View, cite_text
 from eve.jobs.kanban import (
     MAX_CARDS_PER_COLUMN,
     MAX_LINKS,
@@ -874,6 +874,33 @@ def inbox_feedback(
         change["text"] = describe(change)
     view = state.jobs.inbox.set_feedback(item_id, body.value)
     return FeedbackOut(item=InboxOut.of(view), changes=changes)
+
+
+class CiteOut(BaseModel):
+    conversation_id: str
+    path: str
+
+
+@router.post("/api/inbox/{item_id}/ask-core")
+def inbox_ask_core(item_id: int, state: StateDep, session: SessionDep) -> CiteOut:
+    """A notice with no screen of its own opens in the Eve Core chat (2E table N1, as
+    ma_nguon-mau): it is copied there once with its group, Brain and time, so the owner can
+    ask about it at once. The notice itself never changes."""
+    item = state.jobs.inbox.get(item_id)
+    try:
+        brain = state.core.registry.get(state.brain_id).label
+    except EveError:
+        brain = ""
+    zone = state.core.auth.owner_timezone() or state.settings.timezone
+    conv_id = state.chat.cite_in_core(
+        session.user_id,
+        f"inbox:{item.id}",
+        cite_text(item, brain=brain, zone=zone),
+        untrusted=item.untrusted,
+    )
+    if not item.read:
+        state.jobs.inbox.mark(item.id, read=True)
+    return CiteOut(conversation_id=conv_id, path=f"/partners?p=core&c={conv_id}")
 
 
 @router.get("/api/notify/policy")

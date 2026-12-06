@@ -318,9 +318,7 @@ class NotifyPolicy:
             "since": float(stored.get("since") or 0),
         }
 
-    def decide(
-        self, group: str, priority: str, title: str, source: str | None = None
-    ) -> Decision:
+    def decide(self, group: str, priority: str, title: str, source: str | None = None) -> Decision:
         """The verdict on one notice, recorded for the repeat rule and the day's numbers.
         ``source`` names the job behind a work result (its ``source_ref``), for the crying-wolf
         check. Never raises: a broken filter rings."""
