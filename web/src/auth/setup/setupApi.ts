@@ -33,3 +33,53 @@ export function finishSetup(body: {
 }): Promise<undefined> {
   return request<undefined>('POST', '/api/auth/setup/finish', body);
 }
+
+// ---- Restore an earlier Eve before any account exists (v0.0.3 Đợt 2, 2E, design C2) -------
+// /api/auth/setup/restore: setup code + recovery file, then a cloud sign-in or an archive
+// already in the server's backups folder.
+
+export type SetupRestoreSource = 'local' | 'google' | 'microsoft';
+
+export interface SetupRestoreArchive {
+  name: string;
+  size: number | null;
+  created: string | null;
+}
+
+export interface SetupRestoreView {
+  session: string;
+  source: SetupRestoreSource;
+  archives?: SetupRestoreArchive[];
+  signin?: {
+    user_code: string;
+    verification_url: string;
+    qr: string;
+    expires_at: number;
+    status: 'pending' | 'done' | 'denied' | 'expired' | 'error';
+    message: string;
+    account: string;
+    locations: { id: string; name: string }[];
+  };
+}
+
+export function beginSetupRestore(code: string, source: SetupRestoreSource, recovery: string): Promise<SetupRestoreView> {
+  return request<SetupRestoreView>('POST', '/api/auth/setup/restore/begin', { code, source, recovery });
+}
+
+export function getSetupRestore(session: string): Promise<SetupRestoreView> {
+  return request<SetupRestoreView>('GET', `/api/auth/setup/restore/${encodeURIComponent(session)}`, undefined, {
+    background: true,
+  });
+}
+
+export function listSetupRestore(session: string, location: string): Promise<{ archives: SetupRestoreArchive[] }> {
+  const query = new URLSearchParams({ location }).toString();
+  return request('GET', `/api/auth/setup/restore/${encodeURIComponent(session)}/archives?${query}`);
+}
+
+export function startSetupRestore(
+  session: string,
+  body: { code: string; name: string; location?: string },
+): Promise<{ restarting: boolean }> {
+  return request('POST', `/api/auth/setup/restore/${encodeURIComponent(session)}/start`, body);
+}

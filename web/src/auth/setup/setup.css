@@ -36,3 +36,15 @@
   font-size: 0.85rem;
 }
 .setup-cmd code { font-family: var(--f-mono); user-select: all; }
+/* "Khôi phục từ bản sao lưu" (v0.0.3 Đợt 2, 2E). */
+.setup-restore-link { display: grid; gap: 2px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); justify-items: start; }
+.setup-restore { display: grid; gap: 12px; }
+.setup-sources { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.setup-sources legend { padding: 0 4px; font-weight: 600; font-size: 0.9rem; }
+.setup-radio { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+.setup-radio input { margin-top: 3px; width: auto; }
+.setup-qr a { overflow-wrap: anywhere; font-size: 0.9rem; }
+.setup-usercode { font-size: 1.4rem !important; font-weight: 700; letter-spacing: 0.08em !important; }
+.setup-spin { width: 16px; height: 16px; vertical-align: -3px; animation: setup-spin 1.2s linear infinite; }
+@keyframes setup-spin { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .setup-spin { animation: none; } }

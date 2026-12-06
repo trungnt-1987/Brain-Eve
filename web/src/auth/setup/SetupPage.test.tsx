@@ -183,4 +183,37 @@ describe('SetupPage', () => {
     await stepOne(userEvent.setup());
     expect(await screen.findByRole('alert')).toHaveTextContent('5 phút');
   });
+  it('restores an earlier Eve from a backup before any account exists', async () => {
+    const begin = vi.fn<Handler>(() =>
+      jsonResponse(200, {
+        session: 'S1',
+        source: 'local',
+        archives: [{ name: 'eve-backup-20261201T010000Z.tar.gz', size: 10, created: '2026-12-01T01:00:00Z' }],
+      }),
+    );
+    const start = vi.fn<Handler>(() => jsonResponse(202, { restarting: true }));
+    serve(PENDING, {
+      'POST /api/auth/setup/restore/begin': begin,
+      'POST /api/auth/setup/restore/S1/start': start,
+    });
+    const user = userEvent.setup();
+    render(<SignInGate onSignedIn={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Khôi phục từ bản sao lưu' }));
+    await user.type(screen.getByLabelText(/^Mã thiết lập/), CODE);
+    const recovery = new File(['{"format":"eve-recovery/1"}'], 'eve-tep-khoa-khoi-phuc-20261206.json', { type: 'application/json' });
+    await user.upload(screen.getByLabelText(/^Tệp khoá khôi phục/), recovery);
+    await user.click(screen.getByLabelText(/^Thư mục sao lưu của máy chủ này/));
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    await waitFor(() => expect(begin).toHaveBeenCalled());
+    const sent = begin.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(sent.code).toBe(CODE);
+    expect(sent.source).toBe('local');
+    expect(atob(String(sent.recovery))).toBe('{"format":"eve-recovery/1"}');
+    const go = await screen.findByRole('button', { name: 'Khôi phục' });
+    expect(go).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /2026/ }));
+    await user.click(go);
+    expect(await screen.findByText(/đang khởi động lại với dữ liệu đã khôi phục/)).toBeInTheDocument();
+    expect(start.mock.calls[0]?.[0]).toEqual({ code: CODE, name: 'eve-backup-20261201T010000Z.tar.gz', location: '' });
+  });
 });

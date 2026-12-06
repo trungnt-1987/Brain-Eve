@@ -20,6 +20,7 @@ import { PasswordForm } from './PasswordForm';
 import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './ProfileEditor';
 import { SecurityLog } from './SecurityLog';
 import { PageIntro } from '../../ui/PageIntro';
+import { RecoveryKeyActions } from '../backup/CloudBackup';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
@@ -81,9 +82,23 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
       )}
       <LockTime session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
+      {session.role === 'owner' && <RecoveryKeySection />}
       <DeviceList />
       <SecurityLog />
     </>
+  );
+}
+
+/** View or download the cloud backup recovery key again (2E, design C1: password + TOTP). */
+function RecoveryKeySection() {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <section className="panel acct-sec" aria-labelledby={`${id}-t`}>
+      <h3 id={`${id}-t`}>{t('cloud.accountTitle')}</h3>
+      <p className="muted">{t('cloud.accountLead')}</p>
+      <RecoveryKeyActions again />
+    </section>
   );
 }
 
