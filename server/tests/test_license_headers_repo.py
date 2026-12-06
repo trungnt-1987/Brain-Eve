@@ -31,6 +31,7 @@ PATTERNS = {
     "tests/security": ("*.sh",),
     "deploy": ("*.yml", "*.yaml", "*.sh", "*.conf", "Dockerfile*"),
     "server": ("Dockerfile", "pyproject.toml"),
+    "sandbox": ("*.py", "Dockerfile"),
     ".github": ("*.yml", "*.yaml"),
 }
 

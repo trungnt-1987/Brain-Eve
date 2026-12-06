@@ -74,8 +74,11 @@ class WriteResult:
     merged: bool = False
 
 
-def normalize_path(path: str) -> str:
-    """Validate a vault-relative note path and return it in canonical form."""
+def normalize_path(path: str, *, notes_only: bool = True) -> str:
+    """Validate a vault-relative note path and return it in canonical form.
+
+    ``notes_only=False`` accepts any extension (a skill's scripts, an audit report's JSON);
+    the segment rules are the same."""
     raw = path.replace("\\", "/").strip()
     pure = PurePosixPath(raw)
     if not raw or pure.is_absolute() or len(raw) > 400:
@@ -84,7 +87,7 @@ def normalize_path(path: str) -> str:
     for part in parts:
         if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
             raise InvalidPathError("path has a forbidden segment")
-    if not raw.lower().endswith(".md"):
+    if notes_only and not raw.lower().endswith(".md"):
         raise InvalidPathError("only .md notes are allowed")
     return "/".join(parts)
 
@@ -162,8 +165,8 @@ class BrainStore:
         return self.root.is_dir() and self.repo.is_repo()
 
     # ----------------------------------------------------------------- reads
-    def _file(self, path: str) -> tuple[str, Path]:
-        rel = normalize_path(path)
+    def _file(self, path: str, *, notes_only: bool = True) -> tuple[str, Path]:
+        rel = normalize_path(path, notes_only=notes_only)
         full = self.root / rel
         root = self.root.resolve()
         for parent in [full, *full.parents]:
@@ -291,11 +294,17 @@ class BrainStore:
         return WriteResult(parse_note(rel, text), commit)
 
     def write_many(
-        self, files: dict[str, str], *, message: str, create_only: bool = True
+        self,
+        files: dict[str, str],
+        *,
+        message: str,
+        create_only: bool = True,
+        notes_only: bool = True,
     ) -> str | None:
         """Write several whole files (already rendered) as ONE commit, so one "Hoàn tác"
-        takes them all back (an imported skill with its references, v0.0.3 A8)."""
-        targets = [self._file(path) for path in files]
+        takes them all back (an imported skill with its references, v0.0.3 A8).
+        ``notes_only=False``: other text files too (a skill's ``scripts/``, PR 2F)."""
+        targets = [self._file(path, notes_only=notes_only) for path in files]
         texts = list(files.values())
         if any(len(t.encode("utf-8")) > MAX_NOTE_BYTES for t in texts):
             raise EveError("note is larger than 1 MB")

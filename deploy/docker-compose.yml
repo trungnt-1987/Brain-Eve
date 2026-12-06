@@ -41,6 +41,8 @@ services:
       # and may only drop "check again" requests. No Docker socket, no host folder beyond these.
       - ${EVE_UPDATER_PATH:-./volumes/updater}/state:/var/lib/eve/updater/state:ro
       - ${EVE_UPDATER_PATH:-./volumes/updater}/requests:/var/lib/eve/updater/requests
+      # The shared sandbox's socket (v0.0.3 2F): connect only, the sandbox owns the folder.
+      - eve-sandbox-sock:/run/eve-sandbox:ro
       # Notes folders "Mở thư mục" may open (EVE_BRAIN_OPEN_ROOTS=/srv/ghi-chu in .env). The host
       # folder must be writable by uid 10001: sudo chown -R 10001:10001 /srv/ghi-chu
       # - /srv/ghi-chu:/srv/ghi-chu
@@ -70,6 +72,35 @@ services:
     tmpfs: [/tmp, /var/cache/nginx]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+  # Shared sandbox (v0.0.3 Đợt 2 PR 2F, V5): runs skill scripts, security-audit checks and
+  # Team acceptance commands for eve-server. No network at all; eve-server reaches it over a
+  # Unix socket in the eve-sandbox-sock volume. Each job runs as its own user id in a fresh
+  # folder of the /scratch tmpfs, with limits; see sandbox/agent.py and docs/ops/van-hanh.md.
+  # Always on, on every machine (VM = VPS). Idle it uses about 20 MB of memory.
+  eve-sandbox:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile
+    image: eve-sandbox:${EVE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    network_mode: none
+    environment:
+      SANDBOX_SLOTS: ${EVE_SANDBOX_SLOTS:-2}
+      SANDBOX_MAX_TIMEOUT: ${EVE_SANDBOX_MAX_TIMEOUT:-600}
+    volumes:
+      - eve-sandbox-sock:/run/eve-sandbox
+    read_only: true
+    # Job folders live here; the size is also memory, so keep it under mem_limit.
+    tmpfs: ["/scratch:size=${EVE_SANDBOX_DISK:-512m},mode=0711"]
+    # Root inside the container only to start each job as its own user: every other
+    # capability is dropped.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${EVE_SANDBOX_MEMORY:-1g}
+    cpus: ${EVE_SANDBOX_CPUS:-1.0}
+    pids_limit: 256
 
   # Cloudflare Tunnel (EVE-052): outbound-only connection to Cloudflare, so no port is opened
   # on FortiGate/MikroTik. Off unless started with:  docker compose --profile tunnel up -d
@@ -120,6 +151,10 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+volumes:
+  # Holds only the sandbox's Unix socket.
+  eve-sandbox-sock: {}
 
 networks:
   internal:

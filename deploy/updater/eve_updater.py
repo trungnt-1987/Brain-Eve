@@ -1292,7 +1292,7 @@ STEP_ERRORS = {
     "revert": "revert_failed",
 }
 #: Services whose health counts, when the compose file has them.
-WATCHED = ("eve-server", "eve-web")
+WATCHED = ("eve-server", "eve-web", "eve-sandbox")
 
 
 class StepError(Exception):

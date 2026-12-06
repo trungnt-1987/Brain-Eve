@@ -17,6 +17,7 @@ from starlette.types import ASGIApp
 
 from eve import __version__
 from eve.agents.routes import router as agents_router
+from eve.audit.routes import router as audit_router
 from eve.auth.routes import router as auth_router
 from eve.auth.setup_routes import router as setup_router
 from eve.backup.cloud_routes import router as cloud_router
@@ -154,6 +155,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(backup_router)
     app.include_router(github_sync_router)
     app.include_router(cloud_router)
+    app.include_router(audit_router)
     return app
 
 

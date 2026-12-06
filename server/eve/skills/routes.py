@@ -20,6 +20,7 @@ from eve.security.web import client_ip
 from eve.skills.store import (
     DEFAULT_GROUP,
     IMPORT_MAX_BYTES,
+    IMPORT_SUFFIXES,
     STALE_DAYS,
     InvalidSkillError,
     Skill,
@@ -262,11 +263,15 @@ def import_skill(
     for ref in body.references:
         if (
             len(ref) > 200
-            or not ref.endswith(".md")
+            or not ref.lower().endswith(IMPORT_SUFFIXES)
             or ref == "SKILL.md"
             or ref.startswith(("/", "."))
+            or any(p in ("", ".", "..") or p.startswith(".") for p in ref.split("/"))
         ):
-            raise InvalidSkillError("only .md reference files can be imported")
+            raise InvalidSkillError(
+                "only text references and scripts (" + " ".join(IMPORT_SUFFIXES) + ") "
+                "can be imported"
+            )
     slug = state.skills.base_slug(body.name) if body.replace else state.skills.free_slug(body.name)
     if body.replace and not any(s.slug == slug and not s.readonly for s in state.skills.all()):
         slug = state.skills.free_slug(body.name)

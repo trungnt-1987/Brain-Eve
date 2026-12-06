@@ -318,6 +318,25 @@ class Settings(BaseSettings):
         description="Sidecar control URL on the private Docker network.",
     )
     messenger_graph_version: str = Field(default="v23.0", pattern=r"^v\d{1,2}\.\d$")
+    sandbox_socket: Path = Field(
+        default=Path("/run/eve-sandbox/agent.sock"),
+        description=(
+            "Unix socket of the shared eve-sandbox container (v0.0.3 2F, V5): runs skill "
+            "scripts, audit checks and Team acceptance commands with no network."
+        ),
+    )
+    audit_max_upload_mb: int = Field(
+        default=95,
+        ge=1,
+        le=100,
+        description=(
+            "Largest .zip of code uploaded for the security-audit skill (2F). Kept under 100 MB "
+            "so it passes a Cloudflare Tunnel; nginx allows 101 MB on that route."
+        ),
+    )
+    sandbox_timeout_s: int = Field(
+        default=300, ge=5, le=3600, description="Longest a sandbox command may run."
+    )
 
     @field_validator("public_url")
     @classmethod
