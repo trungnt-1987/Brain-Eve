@@ -210,7 +210,7 @@ def test_eve_says_on_the_bell_what_it_muted(state: AppState) -> None:
         policy.record_push("job", f"Tin thị trường {i}")
     clock = Clock(datetime.now(UTC))
     clock.advance(LEARN_IGNORE_AFTER + 60)
-    policy._clock = clock  # type: ignore[method-assign]
+    policy._clock = clock
     [change] = state.core.learn_from_pushes()
     [item] = state.jobs.inbox.items(view="all")
     assert item.title == "Eve đã tắt báo loại tin bạn hay bỏ qua"
