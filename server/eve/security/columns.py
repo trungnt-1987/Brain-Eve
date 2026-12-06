@@ -39,6 +39,9 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("mcp_servers", "id", "config"),
     EncryptedColumn("tool_results", "id", "ciphertext"),
     EncryptedColumn("approvals", "id", "arguments_enc"),
+    EncryptedColumn("chatbot_messages", "id", "text_enc"),
+    EncryptedColumn("chatbot_customers", "id", "profile_enc"),
+    EncryptedColumn("chatbot_events", "id", "text_enc"),
 )
 
 

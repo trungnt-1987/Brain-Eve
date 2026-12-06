@@ -31,6 +31,7 @@ from eve.brains.middleware import BrainPathMiddleware
 from eve.brains.routes import router as brains_router
 from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
+from eve.chatbots.routes import router as chatbots_router
 from eve.core.config import Environment, Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
@@ -153,6 +154,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(skills_router)
     app.include_router(agents_router)
     app.include_router(approvals_router)
+    app.include_router(chatbots_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

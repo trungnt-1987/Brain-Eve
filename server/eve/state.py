@@ -46,6 +46,12 @@ from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
+from eve.chatbots.docs import BotDocs
+from eve.chatbots.runtime import ChatbotRuntime
+from eve.chatbots.service import Chatbots
+from eve.chatbots.store import ChatbotStore
+from eve.chatbots.telegram import TelegramChatbots
+from eve.chatbots.zalo import ZaloChatbots
 from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
@@ -457,6 +463,8 @@ class AppState:
     audit_workspaces: AuditWorkspaces
     #: The "Phê duyệt" queue next to the bell (v0.0.3 Đợt 3, 3A): chatbots and Team steps.
     approvals: ApprovalService
+    #: The Chatbot page (v0.0.3 Đợt 3, 3A): customer bots on Telegram and Zalo cá nhân.
+    chatbots: Chatbots
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -527,6 +535,18 @@ class AppState:
         self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
         self.channels.peers = self._channel_peers
+        # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
+        # tools (within the bot's own limits, runtime.policy).
+        bots = self.chatbots.runtime
+        bots.providers = self.chat.registry
+        bots.hub = self.tooling.hub if self.settings.chat_tools_enabled else None
+        bots.zone = lambda: self.jobs.tasks.tz
+        bots.paused = lambda: self.paused
+        bots.max_tokens = lambda: self.settings.chat_max_output_tokens
+        self.chatbots.telegram.paused = lambda: self.paused
+        if self.chatbots.zalo is not None:
+            self.chatbots.zalo.paused = lambda: self.paused
+            self.chatbots.zalo.owner_ref = lambda: self.channels.owner_ref("zalo_personal")
         # Webhook URLs are shown with the Brain id. A URL without it (made before the split)
         # still reaches the Brain marked ``legacy_webhooks`` (ADR 0012 section 4).
         self.channels.path_prefix = self.jobs.webhooks.path_prefix = f"/b/{self.brain_id}"
@@ -747,6 +767,28 @@ class AppState:
             group="question",
             priority="important",
         )
+        # Chatbot (v0.0.3 Đợt 3, 3A): bots that answer customers as one Cộng sự.
+        chatbot_store = ChatbotStore(db, vault, audit, brain, agents)
+        chatbot_docs = BotDocs(brain)
+        chatbot_runtime = ChatbotRuntime(
+            chatbot_store, chatbot_docs, agents, lessons, approvals, brain_id=paths.id
+        )
+        chatbots = Chatbots(
+            store=chatbot_store,
+            docs=chatbot_docs,
+            runtime=chatbot_runtime,
+            telegram=TelegramChatbots(chatbot_store, chatbot_runtime, secrets),
+            zalo=(
+                ZaloChatbots(chatbot_store, chatbot_runtime, zalo)
+                if isinstance(zalo, ZaloPersonalAdapter)
+                else None
+            ),
+            secrets=secrets,
+            approvals=approvals,
+            channels=channels,
+        )
+        if isinstance(zalo, ZaloPersonalAdapter):
+            zalo.on_account_removed(chatbots.on_zalo_account_removed)
         return cls(
             core=core,
             brain_id=paths.id,
@@ -779,6 +821,7 @@ class AppState:
             goals=goals,
             audit_workspaces=audit_ws,
             approvals=approvals,
+            chatbots=chatbots,
         )
 
     # ------------------------------------------------------------------- background work
@@ -823,6 +866,8 @@ class AppState:
         self._tasks.append(
             asyncio.create_task(self.projects.purge_loop(), name=f"eve-project-trash-{name}")
         )
+        # Customer bots (3A): Telegram long polls, Zalo cá nhân feed, customer profiles.
+        self._tasks.extend(self.chatbots.start(name))
         # Telegram / Zalo Bot without a public address: Eve asks for new messages itself.
         for cid in self.channels.pollable():
             self._tasks.append(
@@ -848,6 +893,7 @@ class AppState:
         for task in tasks:
             task.cancel()
         self.channels.cancel_pending()
+        self.chatbots.stop()
         self.jobs.shutdown()
         for task in tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
