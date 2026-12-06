@@ -26,9 +26,9 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Giao việc | Bật **Giao việc**, mô tả việc và thế nào là xong, **Gửi**. Điều phối lập kế hoạch, giao từng phần; mỗi thành viên làm phần của mình với công cụ của Eve; xong thì Điều phối gửi **Kết quả việc** vào chat và chuông báo |
 | Đề xuất việc của Điều phối | Ở mức **Hỏi tôi trước**, Điều phối không tự mở việc mà gửi thẻ **Đề xuất việc**: bấm **Tạo việc** hoặc **Bỏ qua** |
 | Duyệt | Nút **Phê duyệt** cạnh chuông, hoặc tab **Chờ duyệt** của team > đọc thẻ > **Duyệt**, **Yêu cầu sửa** (ghi rõ cần sửa gì) hoặc **Từ chối**. Quyết ở đâu cũng được, mỗi thẻ chỉ quyết một lần. Mỗi lời gọi bị giữ là một thẻ riêng (tối đa 5 thẻ cho một bước). Hành động ra ngoài được duyệt thì Eve chạy đúng lời gọi đó một lần rồi trợ lý làm tiếp. Ở nút Phê duyệt còn **Thu hồi** được thẻ đã duyệt mà chưa chạy |
-| Giao việc từ chat | Trong chat chính của Eve, Telegram hay Zalo cá nhân đã ghép đôi: "Giao cho team Marketing viết 3 bài về …". Eve gửi việc vào team như bấm **Giao việc**, nói trước "Giao cho @Tên" nếu muốn giao đúng một người. Gửi lại cùng yêu cầu trong 30 phút không tạo việc thứ hai. Mỗi chat tối đa 3 việc đang làm cùng lúc |
+| Giao việc từ chat | Trong chat chính của Eve, Telegram hay Zalo cá nhân đã ghép đôi: "Giao cho team Marketing viết 3 bài về …". Eve gửi việc vào team như bấm **Giao việc**, nói trước "Giao cho @Tên" nếu muốn giao đúng một người. Gửi lại cùng yêu cầu trong 30 phút không tạo việc thứ hai. Mỗi chat tối đa 3 việc đang làm cùng lúc, cả Brain tối đa 20 việc giao bằng lời đang làm. Việc hẹn giờ, lời nhắc của Eve cũng giao việc được (mỗi loại tối đa 3 việc đang làm) nhưng không tạo, sửa, xoá team |
 | Hỏi việc tới đâu | "Việc #12 của team Marketing tới đâu rồi?": Eve đọc trạng thái, các bước và kết quả |
-| Nhận báo cáo | Việc giao từ chat báo về đúng chat đó một lần cho mỗi trạng thái: xong, đang chờ bạn quyết ở Phê duyệt, dừng, huỷ. Việc giao từ Telegram/Zalo: báo cáo đầy đủ nằm trong chat web tương ứng, kênh chỉ nhận một dòng trạng thái ("Team Marketing: việc #12 đã xong. Xem ở trang Team.") |
+| Nhận báo cáo | Việc giao từ chat báo về đúng chat đó một lần cho mỗi trạng thái: xong, đang chờ bạn quyết ở Phê duyệt, dừng, huỷ. Việc giao từ Telegram/Zalo: kênh (và chat web của kênh đó) chỉ nhận một dòng trạng thái ("Team Marketing: việc #12 đã xong. Xem ở trang Team."); kết quả đầy đủ xem ở trang Team |
 | Quản lý team bằng lời | Trong chat web chưa đọc nội dung ngoài: tạo team (kèm tạo trợ lý mới nếu cần), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục. **Bớt thành viên** và **xoá team** Eve hỏi lại, chỉ làm khi bạn đồng ý; xoá chỉ được team đã lưu trữ |
 | Điều khiển việc | Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu** (team làm lại theo yêu cầu mới), **Huỷ việc**, **Thử lại** (việc dừng vì lỗi hay vì Model), **Cho thêm lượt** (việc chạm giới hạn) |
 | Ghim quyết định | Nút ghim trên một tin, hoặc **Cài đặt Team** > **Ghim quyết định**: mọi lượt của team đọc các quyết định này (tối đa 20) |
@@ -54,7 +54,8 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 - Telegram, Zalo và chat web đã đọc nội dung bên ngoài (trang web, tin chuyển tiếp) chỉ xem team
   và giao việc được; tạo, sửa, xoá team phải làm ở trang Team hoặc một chat web mới. Việc giao từ
   đó được coi là "đã đọc nội dung ngoài": mọi hành động ra ngoài và mọi lần ghi đều chờ duyệt, kênh
-  chỉ nhận dòng trạng thái, không nhận nội dung việc.
+  chỉ nhận dòng trạng thái, không nhận nội dung việc. Team đặt **Team tự làm, không hỏi** vẫn giữ
+  hành động ra ngoài của những việc này lại chờ duyệt.
 - Một trợ lý trong team hay một Chatbot không giao việc hay quản lý team được.
 - Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.

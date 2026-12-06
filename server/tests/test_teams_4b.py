@@ -268,7 +268,13 @@ def test_channel_gives_jobs_and_hears_only_the_state(brain: AppState, owner_id: 
         assert convo is not None
         assert convo.untrusted is True
         said = session.query(ChatMessage).filter(ChatMessage.conversation_id == chat).all()
-    assert len(said) == 1  # the full report stays in the web chat
+    assert len(said) == 1
+    # That chat goes back to the model on the next channel turn: the state line only.
+    assert "bí mật" not in said[0].content
+    # Reading a job from a channel gives its state, never its text.
+    status = call(brain, ctx, op="job", team=tid, job=str(job.id))
+    assert "done" in status
+    assert "bài A" not in status
 
 
 def test_one_chat_has_at_most_three_open_jobs(brain: AppState, owner_id: int) -> None:
@@ -280,3 +286,96 @@ def test_one_chat_has_at_most_three_open_jobs(brain: AppState, owner_id: int) ->
     assert "no second job" in call(brain, ctx, op="dispatch", team=tid, objective="Việc 0")
     assert "already has 3" in call(brain, ctx, op="dispatch", team=tid, objective="Việc 3")
     assert len(brain.teams.jobs(tid)) == 3
+
+
+def test_tainted_job_is_gated_even_in_an_auto_team(brain: AppState, owner_id: int) -> None:
+    calls: list[dict[str, Any]] = []
+    sent_tool(brain, calls)
+    provider = Calls(
+        [
+            "Kế hoạch: tự làm.",
+            ToolCall(id="a", name="send_mail", arguments={"to": "x@example.com"}),
+            "Đã gửi.",
+            "Tổng kết.",
+        ]
+    )
+    tid, _ = team_with(brain, provider, "Viết bài")
+    team = brain.teams.get(tid)
+    brain.teams.update(tid, team.rev, actor="t", approval="auto", confirm=True)
+    ctx = ToolContext(
+        actor="channel:telegram", user_id=owner_id, conversation_id=conversation(brain, owner_id)
+    )
+    assert "Gave the job" in call(brain, ctx, op="dispatch", team=tid, objective="gửi thư")
+    drain(brain)
+    assert calls == []
+    [item] = brain.approvals.listing("pending")
+    assert item.tool == "send_mail"
+
+
+def test_scheduled_work_only_reads_and_gives_capped_jobs(brain: AppState, owner_id: int) -> None:
+    tid, _ = team_with(brain, Play([]), "Viết bài")
+    ctx = ToolContext(actor="eve", conversation_id="loop:x:y:z")
+    assert "scheduled work" in call(brain, ctx, op="archive", team=tid)
+    assert "scheduled work" in call(brain, ctx, op="create", name="X", members=["writer"])
+    assert "Marketing" in call(brain, ctx, op="list")
+    for n in range(3):
+        run = ToolContext(actor="eve", conversation_id=f"job:1:{n}")
+        assert "Gave the job" in call(brain, run, op="dispatch", team=tid, objective=f"V {n}")
+    late = ToolContext(actor="eve", conversation_id="job:1:9")
+    assert "already has 3" in call(brain, late, op="dispatch", team=tid, objective="V 9")
+    assert len(brain.teams.jobs(tid)) == 3
+
+
+def test_request_id_is_scoped_to_the_chat(brain: AppState, owner_id: int) -> None:
+    tid, _ = team_with(brain, Play([]), "Viết bài")
+    for objective in ("A", "B"):
+        chat = conversation(brain, owner_id)
+        ctx = ToolContext(actor="trung", user_id=owner_id, conversation_id=chat)
+        out = call(brain, ctx, op="dispatch", team=tid, objective=objective, request_id="r1")
+        assert "Gave the job" in out
+    assert len(brain.teams.jobs(tid)) == 2
+
+
+def test_same_call_in_two_jobs_is_two_queue_items(brain: AppState, owner_id: int) -> None:
+    calls: list[dict[str, Any]] = []
+    sent_tool(brain, calls)
+    mail = ToolCall(id="a", name="send_mail", arguments={"to": "a@example.com"})
+    provider = Calls(["Kế hoạch.", mail, "Chờ.", "Kế hoạch.", mail, "Chờ."])
+    tid, _ = team_with(brain, provider, "Viết bài")
+    brain.teams.post(tid, "Việc 1", client_msg_id="m-1", as_job=True, actor="t")
+    brain.teams.post(tid, "Việc 2", client_msg_id="m-2", as_job=True, actor="t")
+    drain(brain)
+    items = brain.approvals.listing("pending")
+    assert len(items) == 2
+    assert len({item.id for item in items}) == 2
+
+
+def test_decision_missed_by_the_team_is_applied_later(brain: AppState, owner_id: int) -> None:
+    calls: list[dict[str, Any]] = []
+    sent_tool(brain, calls)
+    provider = Calls(
+        [
+            "Kế hoạch.",
+            ToolCall(id="a", name="send_mail", arguments={"to": "a@example.com"}),
+            "Chờ.",
+            "Đã gửi.",
+            "Tổng kết.",
+        ]
+    )
+    tid, _ = team_with(brain, provider, "Viết bài")
+    brain.teams.post(tid, "Gửi thư", client_msg_id="m-1", as_job=True, actor="t")
+    drain(brain)
+    [item] = brain.approvals.listing("pending")
+    real = brain.teams.on_queue_decided
+
+    def broken(_: Any) -> None:
+        raise RuntimeError("boom")
+
+    brain.teams.on_queue_decided = broken  # type: ignore[method-assign, assignment]
+    brain.approvals.register("team", on_decided=broken, label="Team")
+    asyncio.run(brain.approvals.decide(item.id, "approve", actor="trung", idempotency_key="k1"))
+    brain.teams.on_queue_decided = real  # type: ignore[method-assign]
+    brain.approvals.register("team", on_decided=real, label="Team")
+    assert brain.teams.sync_queue() == 0
+    drain(brain)
+    assert calls == [{"to": "a@example.com"}]

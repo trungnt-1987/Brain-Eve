@@ -299,6 +299,7 @@ class TeamRunner:
         #: Reports jobs given from a chat back to that chat (wired by the app, 4B F2).
         self.report: Callable[[], Coroutine[Any, Any, object]] | None = None
         self._kept_at = -HOUSEKEEP_SECONDS
+        self._reporting: asyncio.Task[None] | None = None
         teams.kick = self.kick
 
     # ------------------------------------------------------------------ scheduling
@@ -376,10 +377,18 @@ class TeamRunner:
         try:
             await asyncio.to_thread(self.teams.flush_queue)
             await asyncio.to_thread(self.teams.sync_queue)
-            if self.report is not None:
-                await self.report()
         except Exception:  # upkeep never stops the team loop
             logger.warning("team upkeep failed", exc_info=True)
+        if self.report is not None and (self._reporting is None or self._reporting.done()):
+            # In its own task: a slow channel never holds up the teams (security review 4B, 7).
+            self._reporting = asyncio.create_task(self._report_once(), name="eve-team-report")
+
+    async def _report_once(self) -> None:
+        try:
+            if self.report is not None:
+                await self.report()
+        except Exception:
+            logger.warning("team reports failed", exc_info=True)
 
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
         def done(_: asyncio.Task[None]) -> None:
@@ -389,14 +398,18 @@ class TeamRunner:
 
     async def drain(self, rounds: int = 50) -> None:
         """Run every queue until nothing is left (tests and the CLI)."""
-        for _ in range(rounds):
-            await self.tick()
-            if not self._tasks:
-                replies, jobs = await asyncio.to_thread(self._queues)
-                if not replies and not jobs:
-                    return
-                continue
-            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+        try:
+            for _ in range(rounds):
+                await self.tick()
+                if not self._tasks:
+                    replies, jobs = await asyncio.to_thread(self._queues)
+                    if not replies and not jobs:
+                        return
+                    continue
+                await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+        finally:
+            if self._reporting is not None:
+                await asyncio.gather(self._reporting, return_exceptions=True)
 
     async def _replies(self, team_id: str) -> None:
         while True:
@@ -1042,7 +1055,13 @@ class TeamRunner:
                 "steps": job.steps,
                 "caps": caps,
                 "leader": team.leader,
-                "approval": team.approval,
+                # A job given from a chat that read third-party content is gated even in a
+                # team that acts without asking (security review 4B, 1).
+                "approval": (
+                    "outside"
+                    if team.approval == "auto" and (job.origin or {}).get("tainted")
+                    else team.approval
+                ),
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
             }
@@ -1750,9 +1769,13 @@ class TeamRunner:
             untrusted = bool(untrusted or job.untrusted)
             session.flush()
             new_cards = [c.id for c in ([approval, *extra] if approval is not None else [])]
-        if new_cards and self.teams.queue is not None:
-            # The shared queue rings the bell for each card ("Cần bạn duyệt").
-            self.teams.mirror(new_cards)
+        lost = self.teams.mirror(new_cards) if new_cards else []
+        if new_cards and len(lost) < len(new_cards):
+            # The shared queue rings the bell for each card it took ("Cần bạn duyệt").
+            if lost:
+                self.teams.notify(
+                    team_id, "chờ duyệt", approval_title, warn=True, untrusted=untrusted
+                )
         elif result == "blocked":
             self.teams.notify(team_id, "chờ duyệt", approval_title, warn=True, untrusted=untrusted)
         elif result == "done":

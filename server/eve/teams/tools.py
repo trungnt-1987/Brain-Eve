@@ -18,10 +18,11 @@ Rules (ISO/IEC 27001:2022 A.5.15, A.8.2):
 
 * only the owner's turns (web chat, a paired channel) and the owner's scheduled work may use it;
   a team step or a chatbot never can (a team giving itself work, a customer driving teams);
-* a chat that read third-party content (every channel counts as one, SR-01) may only read and
-  give jobs; the job is then tainted, so the team's gate holds every outside action and every
-  write for the owner, and the channel hears only the job's state, never its text. At most
-  ``FROM_CHAT_OPEN`` jobs from one chat are open at once.
+* a chat that read third-party content (every channel counts as one, SR-01) and scheduled work
+  (no owner in the turn) may only read and give jobs. A job from a tainted chat is tainted at
+  once and gated even in a team that acts without asking; the channel hears only its state,
+  never its text. At most ``FROM_CHAT_OPEN`` open jobs per chat (or per scheduled caller) and
+  ``OPEN_DISPATCHED`` in the Brain.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
-from eve.teams.service import TeamService, TeamView
+from eve.teams.service import TeamService, TeamView, TooManyJobsError
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +65,12 @@ OPS = (
 LIST_MAX = 30
 #: A channel turn has no message id: the same goal again within 30 minutes is the same job.
 BUCKET_SECONDS = 1800
+#: How long one report may wait on a channel's API.
+SEND_SECONDS = 20.0
 #: Jobs one chat may have open at once (a forwarded message in a channel cannot flood teams).
 FROM_CHAT_OPEN = 3
+#: Jobs given by talking (any chat, any scheduled run) open at once in one Brain.
+OPEN_DISPATCHED = 20
 #: What a chat that read third-party content may still do: read, and give a job (the job is
 #: tainted, so the team's gate holds every outside action and every write for the owner).
 TAINTED_OPS = frozenset({"list", "get", "list_agents", "job", "dispatch"})
@@ -86,14 +91,34 @@ def check_caller(ctx: ToolContext) -> None:
         raise ToolError("only the owner manages teams")
 
 
+def check_op(op: str, ctx: ToolContext) -> None:
+    """What this caller may do. Changing teams needs the owner in the turn, in a chat that
+    read no third-party content; scheduled work (no owner present) and every channel (always
+    third-party text in Eve, SR-01) only read and give jobs."""
+    if op in TAINTED_OPS:
+        return
+    if ctx.user_id is None:
+        raise ToolError(
+            "scheduled work can only list teams and give them jobs; creating, changing or "
+            "deleting a team needs the owner in a chat"
+        )
+    if ctx.untrusted:
+        raise ToolError(
+            "this chat holds third-party content, so it can only list teams and give "
+            "them jobs; to create, change or delete a team, use the Team page or a new "
+            "chat in the Eve web app"
+        )
+
+
 def correlation(ctx: ToolContext, team_id: str, objective: str, given: str = "") -> str:
     """The id that ties a job to the call that gave it: the same call again (a retry after a
     network error) gets the same id, so no second job."""
-    given = re.sub(r"[^A-Za-z0-9_.:-]", "", given or "")[:50]
-    if given:
-        return given
-    digest = hashlib.sha256(f"{team_id}\n{objective.strip()}".encode()).hexdigest()[:10]
+    given = re.sub(r"[^A-Za-z0-9_.:-]", "", given or "")[:40]
     chat = hashlib.sha256((ctx.conversation_id or ctx.actor or "").encode()).hexdigest()[:8]
+    if given:
+        # Scoped to the chat: a request id never reaches a job another chat gave.
+        return f"r-{chat}-{given}"
+    digest = hashlib.sha256(f"{team_id}\n{objective.strip()}".encode()).hexdigest()[:10]
     bucket = int(time.time() // BUCKET_SECONDS)
     return f"c-{chat}-{bucket}-{digest}"
 
@@ -152,24 +177,10 @@ class TeamTools:
             found = session.get(Conversation, ctx.conversation_id)
         return f"conv:{ctx.conversation_id}" if found is not None else ""
 
-    def _known(self, team_id: str, cid: str) -> Any:
-        """The job given before with this correlation id (a retry), if any."""
-        try:
-            return self.teams.job_by_ref(team_id, cid)
-        except EveError:
-            return None
-
     # ------------------------------------------------------------------ ops
     def run(self, op: str, args: dict[str, Any], ctx: ToolContext) -> str:
         actor = ctx.actor or "eve"
-        if ctx.untrusted and op not in TAINTED_OPS:
-            # Channels always count as third-party text in Eve (SR-01): from there, and from a
-            # web chat that read outside content, only reading and giving jobs.
-            raise ToolError(
-                "this chat holds third-party content, so it can only list teams and give "
-                "them jobs; to create, change or delete a team, use the Team page or a new "
-                "chat in the Eve web app"
-            )
+        check_op(op, ctx)
         if op == "list":
             teams = self.teams.all() + (
                 self.teams.all(archived=True) if args.get("archived") else []
@@ -218,26 +229,26 @@ class TeamTools:
             objective = _s(args.get("objective") or args.get("description"), 8000)
             cid = correlation(ctx, team.id, objective, _s(args.get("request_id"), 80))
             report_to = self._report_to(ctx)
-            if report_to and self.teams.open_from(report_to) >= FROM_CHAT_OPEN:
-                existing = self._known(team.id, cid)
-                if existing is None:
-                    raise ToolError(
-                        f"this chat already has {FROM_CHAT_OPEN} team jobs in progress; "
-                        "wait for one to finish or cancel one on the Team page"
-                    )
-            job, fresh = self.teams.dispatch(
-                team.id,
-                objective,
-                correlation=cid,
-                origin={
-                    "report_to": report_to,
-                    "channel": actor[8:] if actor.startswith("channel:") else "",
-                    "via": actor,
-                },
-                actor=actor,
-                assignee=_s(args.get("assignee"), 120),
-                untrusted=bool(ctx.untrusted),
-            )
+            try:
+                job, fresh = self.teams.dispatch(
+                    team.id,
+                    objective,
+                    correlation=cid,
+                    origin={
+                        "report_to": report_to,
+                        "channel": actor[8:] if actor.startswith("channel:") else "",
+                        "via": actor,
+                        # The cap counts per chat; scheduled work has no chat: per caller.
+                        "cap_key": report_to or f"via:{actor}",
+                    },
+                    actor=actor,
+                    assignee=_s(args.get("assignee"), 120),
+                    untrusted=bool(ctx.untrusted),
+                    per_chat=FROM_CHAT_OPEN,
+                    overall=OPEN_DISPATCHED,
+                )
+            except TooManyJobsError as exc:
+                raise ToolError(exc.message) from None
             head = (
                 f"Gave the job to the team {team.name}."
                 if fresh
@@ -250,7 +261,17 @@ class TeamTools:
                 "Outside actions still wait on the Phê duyệt button: never say they are approved."
             )
         if op == "job":
-            job = self.teams.job_by_ref(team.id, _s(args.get("job") or args.get("request_id"), 80))
+            ref = _s(args.get("job"), 80)
+            if not ref.lstrip("#").isdigit() and _s(args.get("request_id"), 80):
+                ref = correlation(ctx, team.id, "", _s(args.get("request_id"), 80))
+            job = self.teams.job_by_ref(team.id, ref)
+            if actor.startswith("channel:"):
+                # A channel reply leaves Eve: the state only, never the job's text (SR-01).
+                return (
+                    f"Job #{job.id} of {team.name}: {job.status}"
+                    + (f" ({job.blocked})" if job.blocked else "")
+                    + ". Its text and result are on the Team page of the Eve web app."
+                )
             lines = [
                 f"Job #{job.id} of {team.name}: {job.title}",
                 f"Status: {job.status}"
@@ -398,15 +419,18 @@ def chat_reporter(
 ) -> Callable[[], Coroutine[Any, Any, int]]:
     """Tell the chat that gave a job how it went (done, stopped, waiting for the owner), once
     per state, like ``team_dispatch`` of ma_nguon-mau. The report goes into the web chat; a job
-    given from a channel (Telegram, Zalo) also goes back to that channel, to the paired owner
-    only. A job that read third-party text marks that chat as having seen it and sends the
-    channel only its state, never its text (SR-01)."""
+    given from a channel (Telegram, Zalo) goes back to that channel too, to the paired owner
+    only, as one state line (the channel and its chat never get the job's text, SR-01). A job
+    that read third-party text marks the chat as having seen it."""
 
     def _post(item: dict[str, Any]) -> bool:
         target = item["report_to"]
         if not target.startswith("conv:"):
             return False
         conversation_id = target[5:]
+        # The chat of a channel goes back to the model on the next channel turn, and its
+        # reply leaves Eve: such a chat gets the state line only (security review 4B, 4).
+        content = item["short"] if item["channel"] else item["text"]
         with db.session() as session:
             if session.get(Conversation, conversation_id) is None:
                 return False
@@ -414,7 +438,7 @@ def chat_reporter(
                 ChatMessage(
                     conversation_id=conversation_id,
                     role="assistant",
-                    content=item["text"],
+                    content=content,
                     status="complete",
                     meta={"team_report": {"job": item["job_id"]}},
                 )
@@ -438,9 +462,8 @@ def chat_reporter(
                 sent += 1
             channel = item["channel"]
             if channel and send_owner is not None:
-                text = item["short"] if item["untrusted"] else item["text"]
                 try:
-                    await send_owner(channel, text)
+                    await asyncio.wait_for(send_owner(channel, item["short"]), SEND_SECONDS)
                 except Exception:  # a channel error never stops the team loop
                     logger.warning("team report to channel failed", exc_info=True)
         return sent
@@ -448,4 +471,4 @@ def chat_reporter(
     return report
 
 
-__all__ = ["OPS", "TeamTools", "chat_reporter", "check_caller", "correlation"]
+__all__ = ["OPS", "TeamTools", "chat_reporter", "check_caller", "check_op", "correlation"]

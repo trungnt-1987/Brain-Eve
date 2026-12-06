@@ -92,6 +92,11 @@ QUEUE_KINDS = {"action": "action", "question": "question", "plan": "plan", "step
 logger = logging.getLogger("eve.teams")
 
 
+def card_ref(team_id: str, card_id: int) -> str:
+    """The shared queue's ``ref`` of one team card."""
+    return f"{team_id}:card:{card_id}"
+
+
 def binding_of(team_id: str, job_id: int) -> str:
     """What a team card is bound to in the shared queue: a newer revision of the job voids it."""
     return f"team:{team_id}:job:{job_id}"
@@ -113,6 +118,13 @@ JOB_COMMANDS = (
 class InvalidTeamError(EveError):
     code = "invalid_team"
     status_code = 422
+
+
+class TooManyJobsError(EveError):
+    """Too many jobs given by talking are still open (per chat, or in the whole Brain)."""
+
+    code = "too_many_jobs"
+    status_code = 429
 
 
 class TeamConfirmError(EveError):
@@ -390,6 +402,8 @@ class TeamService:
         #: after the team's own transaction is committed (two writers on one SQLite file).
         self._void: list[tuple[str, int]] = []
         self._void_lock = threading.Lock()
+        #: One dispatch at a time: the open-job caps are counted and the job made together.
+        self._dispatch_lock = threading.Lock()
         # An assistant in a team cannot be deleted from Cộng sự (its turns would break).
         agents.blockers.append(self.teams_of)
 
@@ -791,6 +805,13 @@ class TeamService:
             raise TeamConfirmError("deleting a team removes its chat and jobs: confirm first")
         with self._db.session() as session:
             self._team(session, team_id)
+            cards = list(
+                session.scalars(
+                    select(TeamApproval.id).where(
+                        TeamApproval.team_id == team_id, TeamApproval.queue_id.is_not(None)
+                    )
+                ).all()
+            )
             for model in (
                 TeamDecision,
                 TeamApproval,
@@ -806,8 +827,9 @@ class TeamService:
             self._void = [v for v in self._void if not v[0].startswith(f"team:{team_id}:")]
         if self.queue is not None:
             # The team's history is gone: so are its items in the shared queue.
-            self.queue.cancel(QUEUE_SOURCE, team_id)
-            self.queue.forget(QUEUE_SOURCE, team_id)
+            for card in cards:
+                self.queue.cancel(QUEUE_SOURCE, card_ref(team_id, card))
+                self.queue.forget(QUEUE_SOURCE, card_ref(team_id, card))
         self._audit.record("team.delete", "success", actor=actor, target=team_id)
 
     def _stop_all(self, session: Any, team_id: str, why: str) -> None:
@@ -1338,11 +1360,13 @@ class TeamService:
                 logger.warning("team queue items not voided", exc_info=True)
         return count
 
-    def mirror(self, approval_ids: list[int]) -> None:
+    def mirror(self, approval_ids: list[int]) -> list[int]:
         """Put new team cards in the shared "Phê duyệt" queue (one item per card; a held
-        action is exactly one tool call). The queue rings the bell for each."""
+        action is exactly one tool call). The queue rings the bell for each. Returns the cards
+        the queue did not take: they stay on the team's tab only (the caller rings the bell)."""
+        failed: list[int] = []
         if self.queue is None:
-            return
+            return list(approval_ids)
         for approval_id in approval_ids:
             with self._db.session() as session:
                 row = session.get(TeamApproval, approval_id)
@@ -1366,25 +1390,33 @@ class TeamService:
                     "card_kind": row.kind,
                 }
                 binding, rev, untrusted = binding_of(team.id, job.id), row.job_rev, job.untrusted
-            item = self.queue.request(
-                QUEUE_SOURCE,
-                kind,  # type: ignore[arg-type]
-                title,
-                summary=summary,
-                ref=str(context["team_id"]),
-                tool=tool,
-                arguments=arguments,
-                context=context,
-                binding=binding,
-                rev=rev,
-                untrusted=bool(untrusted),
-            )
+            try:
+                item = self.queue.request(
+                    QUEUE_SOURCE,
+                    kind,  # type: ignore[arg-type]
+                    title,
+                    summary=summary,
+                    # One item per card: the queue never merges two cards that hold the same
+                    # call (security review 4B, 5).
+                    ref=card_ref(str(context["team_id"]), approval_id),
+                    tool=tool,
+                    arguments=arguments,
+                    context=context,
+                    binding=binding,
+                    rev=rev,
+                    untrusted=bool(untrusted),
+                )
+            except Exception:  # too long, vault error: the card stays on the team's tab
+                logger.warning("team card not put in the shared queue", exc_info=True)
+                failed.append(approval_id)
+                continue
             with self._db.session() as session:
                 session.execute(
                     update(TeamApproval)
                     .where(TeamApproval.id == approval_id)
                     .values(queue_id=item.id)
                 )
+        return failed
 
     def on_queue_decided(self, item: QueueItem) -> None:
         """The owner decided a team card in the shared queue (or on the team's tab, which
@@ -1412,7 +1444,10 @@ class TeamService:
                     done = rows_of(
                         session.execute(
                             update(TeamApproval)
-                            .where(TeamApproval.id == row.id, TeamApproval.status == "approved")
+                            .where(
+                                TeamApproval.id == row.id,
+                                TeamApproval.status.in_(("approved", "pending")),
+                            )
                             .values(status="rejected", note="Trưởng nhóm đã thu hồi duyệt")
                         )
                     )
@@ -1476,13 +1511,24 @@ class TeamService:
                 )
             ).all()
         gone: list[int] = []
+        decided: list[QueueItem] = []
         for approval_id, queue_id in rows:
             try:
-                status = self.queue.get(str(queue_id)).status
+                item = self.queue.get(str(queue_id))
+                status = item.status
             except NotFoundError:
                 status = "cancelled"
             if status in ("expired", "cancelled", "superseded"):
                 gone.append(int(approval_id))
+            elif status in ("approved", "changes_requested", "rejected", "revoked"):
+                # Decided in the queue but the team missed it (an error in the callback):
+                # apply it now instead of leaving the job blocked (security review 4B, 6).
+                decided.append(item)
+        for item in decided:
+            try:
+                self.on_queue_decided(item)
+            except Exception:
+                logger.warning("team card decision not applied", exc_info=True)
         for approval_id in gone:
             with self._db.session() as session:
                 row = session.get(TeamApproval, approval_id)
@@ -1578,6 +1624,8 @@ class TeamService:
         actor: str,
         assignee: str = "",
         untrusted: bool = False,
+        per_chat: int | None = None,
+        overall: int | None = None,
     ) -> tuple[JobView, bool]:
         """Give ONE job to a team from the main chat or a channel (as in ma_nguon-mau
         ``team_dispatch``): the same path as "Giao việc" on the team page. The same
@@ -1604,15 +1652,30 @@ class TeamService:
                 raise InvalidTeamError(f"{assignee!r} is not in the team {team.name!r}")
             text = f"Giao cho @{self._name(slug)}: {objective}"
         key = re.sub(r"[^A-Za-z0-9_.:-]", "", correlation)[:59]
-        result = self.post(
-            team_id,
-            text,
-            client_msg_id=f"core:{key}",
-            as_job=True,
-            actor=actor,
-            origin={**origin, "correlation": key, "said": ""},
-            untrusted=untrusted,
-        )
+        with self._dispatch_lock:
+            if not self._given(team_id, key):
+                mine, total = self._open_dispatched(str(origin.get("cap_key") or ""))
+                if per_chat is not None and mine >= per_chat:
+                    raise TooManyJobsError(
+                        f"this chat already has {per_chat} team jobs in progress; wait for one "
+                        "to finish or cancel one on the Team page"
+                    )
+                if overall is not None and total >= overall:
+                    raise TooManyJobsError(
+                        f"{overall} team jobs given by talking are still open; wait for some "
+                        "to finish or cancel them on the Team page"
+                    )
+            result = self.post(
+                team_id,
+                text,
+                client_msg_id=f"core:{key}",
+                as_job=True,
+                actor=actor,
+                # "tainted": given from a chat that read third-party content; such a job is
+                # gated even in a team set to act without asking (security review 4B, 1).
+                origin={**origin, "correlation": key, "said": "", "tainted": bool(untrusted)},
+                untrusted=untrusted,
+            )
         with self._db.session() as session:
             message = session.get(TeamMessage, result.message.id)
             job = session.get(TeamJob, message.job_id) if message and message.job_id else None
@@ -1621,18 +1684,29 @@ class TeamService:
             view = _job_view(job)
         return view, result.created
 
-    def open_from(self, report_to: str) -> int:
-        """Jobs given from this chat that are not over yet (the cap of :data:`FROM_CHAT_OPEN`)."""
-        if not report_to:
-            return 0
+    def _given(self, team_id: str, key: str) -> bool:
+        with self._db.session() as session:
+            return (
+                session.scalar(
+                    select(TeamMessage.id).where(
+                        TeamMessage.team_id == team_id,
+                        TeamMessage.client_msg_id == f"core:{key}",
+                    )
+                )
+                is not None
+            )
+
+    def _open_dispatched(self, cap_key: str) -> tuple[int, int]:
+        """(jobs given by ``cap_key`` still open, every job given by talking still open)."""
         with self._db.session() as session:
             rows = session.scalars(
-                select(TeamJob).where(
+                select(TeamJob.origin).where(
                     TeamJob.origin.is_not(None),
                     TeamJob.status.not_in(("done", "cancelled", "failed")),
                 )
             ).all()
-            return sum(1 for job in rows if (job.origin or {}).get("report_to") == report_to)
+        mine = sum(1 for origin in rows if cap_key and (origin or {}).get("cap_key") == cap_key)
+        return mine, len(rows)
 
     def job_by_ref(self, team_id: str, ref: str) -> JobView:
         """A job of the team by its number or the correlation id it was given with."""
