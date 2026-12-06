@@ -1,0 +1,1310 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// Team (v0.0.3 A4), as ma_nguon-mau's teams page: the list of teams on the left, one team on the
+// right with three tabs (Trò chuyện, Việc, Chờ duyệt) and "Cài đặt Team" (owner 05/12 R2). On a
+// phone the list and the team take the whole width in turn. Messages poll every 3 s while the
+// page is open; every change goes through the owner's session with its CSRF header.
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleStop,
+  ListTodo,
+  Pin,
+  Plus,
+  Send,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+
+import { formatDateTime } from '../../ui/datetime';
+import { useDialogKeys } from '../learning/dialog';
+import { type AgentSummary, listAgents } from '../partners/api';
+import '../settings/settings.css';
+import '../skills/skills.css';
+import {
+  addMember,
+  type Approval,
+  type ApprovalMode,
+  archiveTeam,
+  type CapName,
+  clickKey,
+  createTeam,
+  decide,
+  decideProposal,
+  type Decision,
+  deleteTeam,
+  getJob,
+  getTeam,
+  type Job,
+  type JobAction,
+  jobCommand,
+  listApprovals,
+  listJobs,
+  listMessages,
+  listTeams,
+  type Pending,
+  pinDecision,
+  postMessage,
+  removeMember,
+  stopReplies,
+  type Team,
+  type TeamList,
+  type TeamMessage,
+  unpinDecision,
+  updateTeam,
+} from './api';
+import './i18n';
+import './teams.css';
+
+type Tab = 'chat' | 'jobs' | 'approvals';
+const MODES: ApprovalMode[] = ['outside', 'plan', 'step', 'auto'];
+const LEVELS = [1, 2, 3] as const;
+const CAPS: CapName[] = ['task_turns', 'task_steps', 'help_depth', 'mentions'];
+const MESSAGE_POLL = 3000;
+const LIST_POLL = 15000;
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Call ``work`` now and every ``ms`` while mounted; state is set in its callbacks only. */
+function usePoll(work: () => Promise<unknown>, ms: number): void {
+  useEffect(() => {
+    let timer = 0;
+    const tick = () => {
+      void work().finally(() => {
+        timer = window.setTimeout(tick, ms);
+      });
+    };
+    timer = window.setTimeout(tick, 0);
+    return () => window.clearTimeout(timer);
+  }, [work, ms]);
+}
+
+export function TeamsPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('team');
+  const [archived, setArchived] = useState(false);
+  const [list, setList] = useState<TeamList | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setList(await listTeams(archived));
+      setFailed(null);
+    } catch (err) {
+      setFailed(t('teams.loadFailed', { message: message(err) }));
+    }
+  }, [archived, t]);
+
+  usePoll(load, LIST_POLL);
+
+  function open(id: string | null) {
+    const p = new URLSearchParams(params);
+    if (id) p.set('team', id);
+    else p.delete('team');
+    p.delete('tab');
+    setParams(p);
+  }
+
+  const teams = list?.teams ?? [];
+  return (
+    <section className={`page tm-page${selected ? ' tm-has-team' : ''}`}>
+      <aside className="tm-list" aria-label={t('nav.teams')}>
+        <div className="tm-list-head">
+          <div className="rc-tabs tm-scope" role="tablist">
+            {[false, true].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                role="tab"
+                aria-selected={archived === on}
+                className={archived === on ? 'on' : ''}
+                onClick={() => setArchived(on)}
+              >
+                {on ? t('teams.archived') : t('teams.active')}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="sk-btn" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" /> {t('teams.add')}
+          </button>
+        </div>
+        {failed ? <p className="error">{failed}</p> : null}
+        {list && teams.length === 0 ? (
+          <p className="muted tm-pad">{archived ? t('teams.emptyArchived') : t('teams.empty')}</p>
+        ) : null}
+        <ul className="tm-rows">
+          {teams.map((team) => (
+            <li key={team.id}>
+              <button
+                type="button"
+                className={`tm-row${team.id === selected ? ' on' : ''}`}
+                onClick={() => open(team.id)}
+                aria-current={team.id === selected ? 'true' : undefined}
+              >
+                <Users aria-hidden="true" />
+                <span className="tm-row-text">
+                  <span className="tm-row-name">{team.name}</span>
+                  <span className="tm-row-sub">
+                    {t('teams.members', { count: team.members.length })}
+                    {team.jobs_open ? ` · ${t('teams.tab.jobs')} ${team.jobs_open}` : ''}
+                  </span>
+                </span>
+                {team.approvals ? (
+                  <span className="tm-count" title={t('teams.tab.approvals')}>
+                    {team.approvals}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted tm-pad tm-help">{t('teams.help')}</p>
+      </aside>
+      <div className="tm-main">
+        {selected ? (
+          <TeamPane
+            key={selected}
+            teamId={selected}
+            capRanges={list?.cap_ranges}
+            onBack={() => open(null)}
+            onChanged={() => void load()}
+            onGone={() => {
+              open(null);
+              void load();
+            }}
+          />
+        ) : (
+          <p className="muted tm-pad">{t('teams.pick')}</p>
+        )}
+      </div>
+      {creating ? (
+        <CreateDialog
+          count={list?.count ?? 0}
+          overloadAt={list?.overload_at ?? 5}
+          onClose={() => setCreating(false)}
+          onCreated={(team) => {
+            setCreating(false);
+            setArchived(false);
+            void load();
+            open(team.id);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+// -- one team ------------------------------------------------------------------------------------
+
+function TeamPane({
+  teamId,
+  capRanges,
+  onBack,
+  onChanged,
+  onGone,
+}: {
+  teamId: string;
+  capRanges?: TeamList['cap_ranges'];
+  onBack: () => void;
+  onChanged: () => void;
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const tab = (['chat', 'jobs', 'approvals'].includes(params.get('tab') ?? '') ? params.get('tab') : 'chat') as Tab;
+  const [team, setTeam] = useState<Team | null>(null);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const detail = await getTeam(teamId);
+      setTeam(detail.team);
+      setDecisions(detail.decisions);
+      setFailed(null);
+    } catch (err) {
+      setFailed(message(err));
+    }
+  }, [teamId]);
+
+  usePoll(reload, 10000);
+
+  function setTab(next: Tab) {
+    const p = new URLSearchParams(params);
+    p.set('tab', next);
+    setParams(p, { replace: true });
+  }
+
+  if (!team) return <div className="tm-pad">{failed ? <p className="error">{failed}</p> : null}</div>;
+  const leader = team.members.find((m) => m.leader);
+  return (
+    <div className="tm-team">
+      <header className="tm-head">
+        <button type="button" className="icon tm-back" onClick={onBack} aria-label={t('teams.back')}>
+          <ArrowLeft aria-hidden="true" />
+        </button>
+        <div className="tm-head-text">
+          <h2>{team.name}</h2>
+          <p className="muted">
+            {team.members.map((m) => (
+              <span key={m.slug} className={`tm-member${m.missing ? ' gone' : ''}`}>
+                {m.name}
+                {m.leader ? ` (${t('teams.leader')})` : ''}
+              </span>
+            ))}
+          </p>
+        </div>
+        <button type="button" className="secondary sk-btn" onClick={() => setSettings(true)}>
+          <Settings2 aria-hidden="true" /> {t('teams.settings')}
+        </button>
+      </header>
+      <div className="rc-tabs tm-tabs" role="tablist" aria-label={t('teams.tabs')}>
+        {(['chat', 'jobs', 'approvals'] as Tab[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'on' : ''}
+            onClick={() => setTab(id)}
+          >
+            {t(`teams.tab.${id}`)}
+            {id === 'jobs' && team.jobs_open ? <span className="tm-count">{team.jobs_open}</span> : null}
+            {id === 'approvals' && team.approvals ? <span className="tm-count warn">{team.approvals}</span> : null}
+          </button>
+        ))}
+      </div>
+      {tab === 'chat' ? (
+        <ChatPane team={team} leaderName={leader?.name ?? ''} onChanged={() => void reload()} />
+      ) : tab === 'jobs' ? (
+        <JobsPane team={team} onChanged={() => void reload()} />
+      ) : (
+        <ApprovalsPane team={team} onChanged={() => void reload()} />
+      )}
+      {settings ? (
+        <SettingsDialog
+          team={team}
+          decisions={decisions}
+          capRanges={capRanges}
+          onClose={() => setSettings(false)}
+          onSaved={(next) => {
+            setTeam(next);
+            void reload();
+            onChanged();
+          }}
+          onDecisions={() => void reload()}
+          onGone={onGone}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// -- chat ----------------------------------------------------------------------------------------
+
+function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: string; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [messages, setMessages] = useState<TeamMessage[]>([]);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [text, setText] = useState('');
+  const [asJob, setAsJob] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const draftKey = useRef(clickKey());
+  const bottom = useRef<HTMLDivElement>(null);
+  const last = useRef(0);
+  const archived = team.status === 'archived';
+
+  const poll = useCallback(async () => {
+    try {
+      const page = await listMessages(team.id, last.current);
+      const newest = page.messages.at(-1);
+      if (newest) {
+        last.current = newest.id;
+        setMessages((old) => {
+          const seen = new Set(old.map((m) => m.id));
+          return [...old, ...page.messages.filter((m) => !seen.has(m.id))];
+        });
+      }
+      setPending(page.pending);
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id]);
+
+  usePoll(poll, MESSAGE_POLL);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: 'end' });
+  }, [messages.length]);
+
+  async function send() {
+    const body = text.trim();
+    if (!body || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await postMessage(team.id, body, draftKey.current, asJob);
+      draftKey.current = clickKey();
+      setText('');
+      setAsJob(false);
+      await poll();
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function proposal(msg: TeamMessage, accept: boolean) {
+    try {
+      const next = await decideProposal(team.id, msg.id, accept);
+      setMessages((old) => old.map((m) => (m.id === next.id ? next : m)));
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  async function pin(msg: TeamMessage) {
+    try {
+      await pinDecision(team.id, { message_id: msg.id });
+      setMessages((old) => old.map((m) => (m.id === msg.id ? { ...m, meta: { ...m.meta, pinnedHere: true } } : m)));
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  const running = pending.filter((p) => p.status === 'running');
+  const queued = pending.filter((p) => p.status === 'queued' && p.job_id === null);
+  return (
+    <div className="tm-chat">
+      <ol className="tm-msgs" aria-live="polite">
+        {messages.length === 0 ? <li className="muted tm-pad">{t('teams.noMessages')}</li> : null}
+        {messages.map((msg) => (
+          <MessageRow key={msg.id} msg={msg} onProposal={proposal} onPin={pin} archived={archived} />
+        ))}
+        <div ref={bottom} />
+      </ol>
+      {running.length || queued.length ? (
+        <div className="tm-typing muted" role="status">
+          {running.map((p) => (
+            <span key={`${p.agent}-${p.role}`}>
+              {p.job_id === null ? t('teams.typingReply', { name: p.name }) : t('teams.typingWork', { name: p.name })}
+            </span>
+          ))}
+          {queued.length ? <span>{t('teams.waiting', { names: queued.map((p) => p.name).join(', ') })}</span> : null}
+          {queued.length ? (
+            <button type="button" className="secondary tm-small" onClick={() => void stopReplies(team.id).then(poll)}>
+              <CircleStop aria-hidden="true" /> {t('teams.stop')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? <p className="error tm-pad">{error}</p> : null}
+      {archived ? null : (
+        <form
+          className="tm-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <label className="visually-hidden" htmlFor={`tm-text-${team.id}`}>
+            {t('teams.composer')}
+          </label>
+          <textarea
+            id={`tm-text-${team.id}`}
+            value={text}
+            rows={2}
+            maxLength={8000}
+            placeholder={asJob ? t('teams.placeholderJob') : t('teams.placeholder')}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <div className="tm-composer-bar">
+            <label className="tm-asjob" title={t('teams.asJobHint')}>
+              <span className="switch">
+                <input type="checkbox" role="switch" checked={asJob} onChange={(e) => setAsJob(e.target.checked)} />
+                <span />
+              </span>
+              <ListTodo aria-hidden="true" /> {t('teams.asJob')}
+            </label>
+            <span className="muted tm-route">{leaderName ? t('teams.routeHint') : ''}</span>
+            <button type="submit" className="sk-btn" disabled={busy || !text.trim()}>
+              <Send aria-hidden="true" /> {t('teams.send')}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function MessageRow({
+  msg,
+  onProposal,
+  onPin,
+  archived,
+}: {
+  msg: TeamMessage;
+  onProposal: (msg: TeamMessage, accept: boolean) => void;
+  onPin: (msg: TeamMessage) => void;
+  archived: boolean;
+}) {
+  const { t } = useTranslation();
+  const mine = msg.author === 'owner';
+  const system = msg.author === 'system';
+  const who = mine ? t('teams.owner') : system ? t('teams.system') : msg.author_name;
+  const cls = `tm-msg ${mine ? 'mine' : system ? 'sys' : 'agent'} kind-${msg.kind}${msg.meta.asks_owner ? ' asks' : ''}`;
+  return (
+    <li className={cls}>
+      <div className="tm-msg-head">
+        <strong>{who}</strong>
+        {msg.kind === 'result' ? <span className="sk-badge">{t('teams.result')}</span> : null}
+        {msg.kind === 'job' ? <span className="sk-badge">{t('teams.asJob')}</span> : null}
+        {msg.meta.asks_owner ? <span className="sk-badge warn">{t('teams.asksOwner')}</span> : null}
+        {msg.meta.untrusted ? <span className="sk-badge soft">{t('teams.untrusted')}</span> : null}
+        <time className="muted" dateTime={msg.created_at}>
+          {formatDateTime(msg.created_at)}
+        </time>
+        {!system && !archived ? (
+          <button
+            type="button"
+            className="icon tm-pin"
+            title={msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin')}
+            aria-label={t('teams.pin')}
+            disabled={Boolean(msg.meta.pinnedHere)}
+            onClick={() => onPin(msg)}
+          >
+            <Pin aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      <div className="tm-msg-text">{msg.text}</div>
+      {msg.kind === 'proposal' ? (
+        <div className="tm-proposal">
+          {msg.meta.brief ? <p className="muted">{msg.meta.brief}</p> : null}
+          {msg.meta.status === 'open' && !archived ? (
+            <div className="tm-actions">
+              <button type="button" className="sk-btn" onClick={() => onProposal(msg, true)}>
+                <Check aria-hidden="true" /> {t('teams.proposalAccept')}
+              </button>
+              <button type="button" className="secondary" onClick={() => onProposal(msg, false)}>
+                {t('teams.proposalDismiss')}
+              </button>
+            </div>
+          ) : (
+            <p className="muted">
+              {msg.meta.status === 'accepted' ? t('teams.proposalAccepted') : t('teams.proposalDismissed')}
+            </p>
+          )}
+        </div>
+      ) : null}
+      {msg.meta.tools?.length ? <p className="muted tm-note">{t('teams.tools', { tools: msg.meta.tools.join(', ') })}</p> : null}
+      {msg.meta.notes?.length ? (
+        <ul className="muted tm-note">
+          {msg.meta.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+// -- jobs ----------------------------------------------------------------------------------------
+
+function JobsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setJobs(await listJobs(team.id));
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id]);
+
+  usePoll(load, 5000);
+
+  async function act(job: Job, action: JobAction, brief?: string) {
+    if (action === 'cancel' && !window.confirm(t('teams.job.cancelConfirm', { title: job.title }))) return;
+    setError(null);
+    try {
+      await jobCommand(team.id, job.id, action, brief);
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  if (!jobs) return error ? <p className="error tm-pad">{error}</p> : null;
+  return (
+    <div className="tm-pane">
+      {error ? <p className="error">{error}</p> : null}
+      {jobs.length === 0 ? <p className="muted">{t('teams.job.empty')}</p> : null}
+      <ul className="sk-list">
+        {jobs.map((job) => (
+          <JobRow
+            key={job.id}
+            team={team}
+            job={job}
+            open={open === job.id}
+            onToggle={() => setOpen(open === job.id ? null : job.id)}
+            onAct={(action, brief) => void act(job, action, brief)}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function JobRow({
+  team,
+  job,
+  open,
+  onToggle,
+  onAct,
+}: {
+  team: Team;
+  job: Job;
+  open: boolean;
+  onToggle: () => void;
+  onAct: (action: JobAction, brief?: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [detail, setDetail] = useState<Job | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const live = ['queued', 'running', 'blocked'].includes(job.status);
+  const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
+  const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^agent:/, '')] ?? job.opened_by;
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    const fetch = () => void getJob(team.id, job.id).then((d) => alive && setDetail(d)).catch(() => undefined);
+    fetch();
+    const timer = window.setInterval(fetch, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [open, team.id, job.id, job.updated_at]);
+
+  return (
+    <li className={`sk-item tm-job st-${job.status}`}>
+      <div className="sk-main">
+        <div className="sk-title">
+          <button type="button" className="icon" onClick={onToggle} aria-expanded={open} aria-label={job.title}>
+            {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+          <strong>
+            #{job.id} {job.title}
+          </strong>
+          <span className={`sk-badge tm-st-${job.status}`}>{t(`teams.job.status.${job.status}`)}</span>
+          {job.status === 'blocked' && job.blocked ? (
+            <span className="sk-badge warn">{t(`teams.job.blocked.${job.blocked}`, { defaultValue: job.blocked })}</span>
+          ) : null}
+        </div>
+        <p className="muted sk-meta">
+          <span>{t('teams.job.by', { name: opener })}</span>
+          <span>{t('teams.job.usage', { turns: job.turns, steps: job.steps })}</span>
+          <time dateTime={job.updated_at}>{formatDateTime(job.updated_at)}</time>
+        </p>
+        {job.blocked_note && job.status !== 'done' ? <p className="tm-blocked">{job.blocked_note}</p> : null}
+        {editing !== null ? (
+          <div className="sk-form tm-edit">
+            <textarea value={editing} rows={4} maxLength={8000} onChange={(e) => setEditing(e.target.value)} />
+            <p className="muted">{t('teams.job.editHint')}</p>
+            <div className="tm-actions">
+              <button
+                type="button"
+                disabled={!editing.trim()}
+                onClick={() => {
+                  onAct('edit', editing);
+                  setEditing(null);
+                }}
+              >
+                {t('teams.job.editSave')}
+              </button>
+              <button type="button" className="secondary" onClick={() => setEditing(null)}>
+                {t('teams.form.cancel')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {open ? (
+          <div className="tm-steps">
+            <p className="muted">{job.brief}</p>
+            {job.result ? (
+              <>
+                <h4>{t('teams.job.result')}</h4>
+                <div className="tm-output">{job.result}</div>
+              </>
+            ) : null}
+            <h4>{t('teams.job.steps')}</h4>
+            {detail && detail.step_list.length ? (
+              <ol className="tm-step-list">
+                {detail.step_list.map((s) => (
+                  <li key={s.id} className={`st-${s.status}`}>
+                    <div>
+                      <strong>{t(`teams.job.kind.${s.kind}`)}</strong> · {names[s.agent] ?? s.agent} ·{' '}
+                      <span className="muted">{t(`teams.job.stepStatus.${s.status}`, { defaultValue: s.status })}</span>
+                    </div>
+                    {s.brief ? <div className="muted">{s.brief}</div> : null}
+                    {s.output ? (
+                      <details>
+                        <summary>{t('teams.job.result')}</summary>
+                        <div className="tm-output">{s.output}</div>
+                      </details>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="muted">{t('teams.job.noSteps')}</p>
+            )}
+          </div>
+        ) : null}
+      </div>
+      {team.status === 'active' ? (
+        <div className="sk-actions tm-job-actions">
+          {live ? (
+            <button type="button" className="secondary tm-small" onClick={() => onAct('top')}>
+              {t('teams.job.top')}
+            </button>
+          ) : null}
+          {live ? (
+            <button type="button" className="secondary tm-small" onClick={() => setEditing(job.brief)}>
+              {t('teams.job.edit')}
+            </button>
+          ) : null}
+          {job.status === 'blocked' && job.blocked === 'limit' ? (
+            <button type="button" className="tm-small" onClick={() => onAct('extend')}>
+              {t('teams.job.extend')}
+            </button>
+          ) : null}
+          {(job.status === 'blocked' && job.blocked !== 'approval' && job.blocked !== 'limit') || job.status === 'failed' ? (
+            <button type="button" className="tm-small" onClick={() => onAct('retry')}>
+              {t('teams.job.retry')}
+            </button>
+          ) : null}
+          {live ? (
+            <button type="button" className="secondary tm-small tm-danger" onClick={() => onAct('cancel')}>
+              {t('teams.job.cancel')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+// -- approvals -----------------------------------------------------------------------------------
+
+function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<Approval[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await listApprovals(team.id));
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id]);
+
+  usePoll(load, 5000);
+
+  if (!rows) return error ? <p className="error tm-pad">{error}</p> : null;
+  return (
+    <div className="tm-pane">
+      {error ? <p className="error">{error}</p> : null}
+      {rows.length === 0 ? <p className="muted">{t('teams.approval.empty')}</p> : null}
+      <ul className="sk-list">
+        {rows.map((row) => (
+          <ApprovalCard
+            key={row.id}
+            team={team}
+            row={row}
+            onDone={() => {
+              void load();
+              onChanged();
+            }}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // One key per click: a retry of the same click (network) decides once.
+  const keys = useRef<Record<string, string>>({});
+  const noteId = useId();
+
+  async function go(action: 'approve' | 'changes' | 'reject') {
+    if (action === 'changes' && !note.trim()) {
+      setError(t('teams.approval.needNote'));
+      return;
+    }
+    keys.current[action] ??= clickKey();
+    setBusy(true);
+    setError(null);
+    try {
+      await decide(team.id, row.id, action, keys.current[action], note.trim());
+      onDone();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="sk-item tm-approval">
+      <ShieldCheck aria-hidden="true" className="tm-approval-icon" />
+      <div className="sk-main">
+        <div className="sk-title">
+          <span className="sk-badge">{t(`teams.approval.kind.${row.kind}`)}</span>
+          <strong>{row.title}</strong>
+        </div>
+        <p className="muted sk-meta">
+          <span>{t('teams.approval.job', { id: row.job_id })}</span>
+          <time dateTime={row.created_at}>{formatDateTime(row.created_at)}</time>
+        </p>
+        {row.detail ? <div className="tm-output">{row.detail}</div> : null}
+        {row.held_ops.length ? (
+          <div className="tm-calls">
+            <p className="muted">{t('teams.approval.calls')}</p>
+            <ul>
+              {row.held_ops.map((op, i) => (
+                <li key={i}>
+                  <code>{op.tool}</code>
+                  <pre>{JSON.stringify(op.arguments, null, 2)}</pre>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {team.status === 'active' ? (
+          <div className="sk-form">
+            <label htmlFor={noteId} className="muted">
+              {t('teams.approval.note')}
+            </label>
+            <textarea id={noteId} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            {error ? <p className="error">{error}</p> : null}
+            <div className="tm-actions">
+              <button type="button" disabled={busy} onClick={() => void go('approve')}>
+                {t('teams.approval.approve')}
+              </button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => void go('changes')}>
+                {t('teams.approval.changes')}
+              </button>
+              <button type="button" className="secondary tm-danger" disabled={busy} onClick={() => void go('reject')}>
+                {t('teams.approval.reject')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+// -- dialogs -------------------------------------------------------------------------------------
+
+function Dialog({
+  title,
+  onClose,
+  first,
+  children,
+  foot,
+}: {
+  title: string;
+  onClose: () => void;
+  first: RefObject<HTMLElement | null>;
+  children: ReactNode;
+  foot?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useDialogKeys(box, first, onClose);
+  return createPortal(
+    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="key-dialog sk-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
+        <div className="key-dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="icon" onClick={onClose} aria-label={t('teams.form.close')}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        <div className="key-dialog-body sk-dialog-body">{children}</div>
+        {foot ? <div className="sk-dialog-foot">{foot}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function useAgents(): { agents: AgentSummary[]; error: string | null } {
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    listAgents()
+      .then((list) => setAgents(list.agents))
+      .catch((err: unknown) => setError(message(err)));
+  }, []);
+  return { agents, error };
+}
+
+function CreateDialog({
+  count,
+  overloadAt,
+  onClose,
+  onCreated,
+}: {
+  count: number;
+  overloadAt: number;
+  onClose: () => void;
+  onCreated: (team: Team) => void;
+}) {
+  const { t } = useTranslation();
+  const first = useRef<HTMLInputElement>(null);
+  const { agents, error: agentsError } = useAgents();
+  const [name, setName] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [members, setMembers] = useState<string[]>([]);
+  const [leader, setLeader] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lead = members.includes(leader) ? leader : members[0] ?? '';
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      onCreated(await createTeam({ name: name.trim(), purpose: purpose.trim(), members, leader: lead }));
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={t('teams.add')}
+      onClose={onClose}
+      first={first}
+      foot={
+        <>
+          <button type="button" className="secondary" onClick={onClose}>
+            {t('teams.form.cancel')}
+          </button>
+          <button type="button" disabled={busy || !name.trim() || members.length === 0} onClick={() => void save()}>
+            {t('teams.form.create')}
+          </button>
+        </>
+      }
+    >
+      <div className="sk-form">
+        {count + 1 >= overloadAt ? (
+          <p className="rc-warn tm-warn" role="alert">
+            {t('teams.form.overload', { count, at: overloadAt })}
+          </p>
+        ) : null}
+        <label>
+          {t('teams.form.name')}
+          <input ref={first} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          {t('teams.form.purpose')}
+          <textarea value={purpose} rows={2} maxLength={2000} onChange={(e) => setPurpose(e.target.value)} />
+        </label>
+        <fieldset className="tm-pick">
+          <legend>{t('teams.form.members')}</legend>
+          {agentsError ? <p className="error">{agentsError}</p> : null}
+          {agents.length === 0 && !agentsError ? <p className="muted">{t('teams.form.noAgents')}</p> : null}
+          {agents.map((a) => (
+            <label key={a.slug} className="tm-check">
+              <input
+                type="checkbox"
+                checked={members.includes(a.slug)}
+                disabled={!members.includes(a.slug) && members.length >= 12}
+                onChange={(e) =>
+                  setMembers((old) => (e.target.checked ? [...old, a.slug] : old.filter((s) => s !== a.slug)))
+                }
+              />
+              <span>
+                {a.name}
+                {a.role ? <span className="muted"> · {a.role}</span> : null}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {members.length ? (
+          <label>
+            {t('teams.form.leader')}
+            <select value={lead} onChange={(e) => setLeader(e.target.value)}>
+              {members.map((slug) => (
+                <option key={slug} value={slug}>
+                  {agents.find((a) => a.slug === slug)?.name ?? slug}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {error ? <p className="error">{error}</p> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+function SettingsDialog({
+  team,
+  decisions,
+  capRanges,
+  onClose,
+  onSaved,
+  onDecisions,
+  onGone,
+}: {
+  team: Team;
+  decisions: Decision[];
+  capRanges?: TeamList['cap_ranges'];
+  onClose: () => void;
+  onSaved: (team: Team) => void;
+  onDecisions: () => void;
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
+  const first = useRef<HTMLInputElement>(null);
+  const { agents } = useAgents();
+  const [name, setName] = useState(team.name);
+  const [purpose, setPurpose] = useState(team.purpose);
+  const [leader, setLeader] = useState(team.leader);
+  const [approval, setApproval] = useState<ApprovalMode>(team.approval);
+  const [level, setLevel] = useState<1 | 2 | 3>(team.level);
+  const [caps, setCaps] = useState<Record<CapName, number | null>>({ ...team.caps });
+  const [adding, setAdding] = useState('');
+  const [decision, setDecision] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const archived = team.status === 'archived';
+  const outside = agents.filter((a) => !team.members.some((m) => m.slug === a.slug));
+
+  async function run(work: () => Promise<unknown>, done?: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await work();
+      if (done) setNotice(done);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    const confirm =
+      (approval === 'auto' && team.approval !== 'auto' && window.confirm(t('teams.set.autoConfirm'))) ||
+      (level === 3 && team.level !== 3 && window.confirm(t('teams.set.level3Confirm')));
+    if (approval === 'auto' && team.approval !== 'auto' && !confirm) return;
+    if (level === 3 && team.level !== 3 && !confirm) return;
+    await run(async () => {
+      const next = await updateTeam(team.id, {
+        rev: team.rev,
+        name: name.trim(),
+        purpose,
+        leader,
+        approval,
+        level,
+        caps,
+        confirm: Boolean(confirm),
+      });
+      onSaved(next);
+    }, t('teams.set.saved'));
+  }
+
+  return (
+    <Dialog
+      title={`${t('teams.settings')}: ${team.name}`}
+      onClose={onClose}
+      first={first}
+      foot={
+        <>
+          {notice ? <span className="muted tm-notice">{notice}</span> : null}
+          <button type="button" className="secondary" onClick={onClose}>
+            {t('teams.form.close')}
+          </button>
+          {archived ? null : (
+            <button type="button" disabled={busy || !name.trim()} onClick={() => void save()}>
+              {t('teams.set.save')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="sk-form tm-settings">
+        {error ? <p className="error" role="alert">{error}</p> : null}
+        <h3>{t('teams.set.general')}</h3>
+        <label>
+          {t('teams.form.name')}
+          <input ref={first} value={name} maxLength={120} disabled={archived} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          {t('teams.form.purpose')}
+          <textarea value={purpose} rows={2} maxLength={2000} disabled={archived} onChange={(e) => setPurpose(e.target.value)} />
+        </label>
+        <label>
+          {t('teams.form.leader')}
+          <select value={leader} disabled={archived} onChange={(e) => setLeader(e.target.value)}>
+            {team.members.map((m) => (
+              <option key={m.slug} value={m.slug}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <fieldset className="tm-radio">
+          <legend>{t('teams.set.approvalTitle')}</legend>
+          {MODES.map((mode) => (
+            <label key={mode} className="tm-check">
+              <input
+                type="radio"
+                name={`approval-${team.id}`}
+                checked={approval === mode}
+                disabled={archived}
+                onChange={() => setApproval(mode)}
+              />
+              <span>
+                <strong>{t(`teams.set.approval.${mode}`)}</strong>
+                <span className="muted"> {t(`teams.set.approvalHint.${mode}`)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <fieldset className="tm-radio">
+          <legend>{t('teams.set.levelTitle')}</legend>
+          {LEVELS.map((n) => (
+            <label key={n} className="tm-check">
+              <input
+                type="radio"
+                name={`level-${team.id}`}
+                checked={level === n}
+                disabled={archived}
+                onChange={() => setLevel(n)}
+              />
+              <span>
+                <strong>{t(`teams.set.level.${n}`)}</strong>
+                <span className="muted"> {t(`teams.set.levelHint.${n}`)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <fieldset className="tm-caps">
+          <legend>{t('teams.set.limitsTitle')}</legend>
+          <p className="muted">{t('teams.set.limitsHint')}</p>
+          {CAPS.map((cap) => {
+            const [lo, hi] = capRanges?.[cap] ?? [1, 1000];
+            const value = caps[cap];
+            return (
+              <div key={cap} className="tm-cap">
+                <label htmlFor={`cap-${cap}`}>{t(`teams.set.cap.${cap}`)}</label>
+                {cap !== 'mentions' ? (
+                  <label className="tm-check">
+                    <input
+                      type="checkbox"
+                      checked={value === null}
+                      disabled={archived}
+                      onChange={(e) => setCaps((old) => ({ ...old, [cap]: e.target.checked ? null : Math.max(lo, 12) }))}
+                    />
+                    {t('teams.set.unlimited')}
+                  </label>
+                ) : null}
+                <input
+                  id={`cap-${cap}`}
+                  type="number"
+                  min={lo}
+                  max={hi}
+                  value={value ?? ''}
+                  disabled={archived || value === null}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setCaps((old) => ({ ...old, [cap]: Number.isFinite(n) && e.target.value !== '' ? n : lo }));
+                  }}
+                />
+              </div>
+            );
+          })}
+        </fieldset>
+
+        <h3>{t('teams.set.membersTitle')}</h3>
+        <ul className="tm-member-list">
+          {team.members.map((m) => (
+            <li key={m.slug}>
+              <span>
+                {m.name}
+                {m.leader ? <span className="muted"> ({t('teams.leader')})</span> : null}
+                {m.missing ? <span className="error"> ({t('teams.missing')})</span> : null}
+              </span>
+              {archived || team.members.length <= 1 ? null : (
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={t('teams.set.removeMember')}
+                  title={t('teams.set.removeMember')}
+                  onClick={() => {
+                    if (window.confirm(t('teams.set.removeConfirm', { name: m.name })))
+                      void run(async () => onSaved(await removeMember(team.id, m.slug)));
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {archived || outside.length === 0 ? null : (
+          <div className="tm-inline">
+            <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={t('teams.set.addMember')}>
+              <option value="">{t('teams.set.addMember')}</option>
+              {outside.map((a) => (
+                <option key={a.slug} value={a.slug}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!adding || busy}
+              onClick={() =>
+                void run(async () => {
+                  onSaved(await addMember(team.id, adding));
+                  setAdding('');
+                })
+              }
+            >
+              <Plus aria-hidden="true" /> {t('teams.set.addMember')}
+            </button>
+          </div>
+        )}
+
+        <h3>{t('teams.set.decisionsTitle')}</h3>
+        <p className="muted">{t('teams.set.decisionsHint')}</p>
+        <ul className="tm-member-list">
+          {decisions.map((d) => (
+            <li key={d.id}>
+              <span>{d.text}</span>
+              {archived ? null : (
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={t('teams.set.unpin')}
+                  title={t('teams.set.unpin')}
+                  onClick={() => void run(async () => {
+                    await unpinDecision(team.id, d.id);
+                    onDecisions();
+                  })}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {archived ? null : (
+          <div className="tm-inline">
+            <input
+              value={decision}
+              maxLength={500}
+              placeholder={t('teams.set.decisionPlaceholder')}
+              aria-label={t('teams.set.decisionAdd')}
+              onChange={(e) => setDecision(e.target.value)}
+            />
+            <button
+              type="button"
+              className="secondary"
+              disabled={!decision.trim() || busy}
+              onClick={() =>
+                void run(async () => {
+                  await pinDecision(team.id, { text: decision.trim() });
+                  setDecision('');
+                  onDecisions();
+                })
+              }
+            >
+              <Pin aria-hidden="true" /> {t('teams.set.decisionAdd')}
+            </button>
+          </div>
+        )}
+
+        <div className="tm-actions tm-danger-zone">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              if (!archived && !window.confirm(t('teams.set.archiveConfirm'))) return;
+              void run(async () => onSaved(await archiveTeam(team.id, !archived)));
+            }}
+          >
+            {archived ? t('teams.set.restore') : t('teams.set.archive')}
+          </button>
+          <button
+            type="button"
+            className="secondary tm-danger"
+            onClick={() => {
+              if (!window.confirm(t('teams.set.deleteConfirm', { name: team.name }))) return;
+              void run(async () => {
+                await deleteTeam(team.id);
+                onClose();
+                onGone();
+              });
+            }}
+          >
+            <Trash2 aria-hidden="true" /> {t('teams.set.delete')}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

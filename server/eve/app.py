@@ -50,6 +50,7 @@ from eve.security.web import client_ip, install_web_security
 from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.system.routes import router as system_router
+from eve.teams.routes import router as teams_router
 
 logger = logging.getLogger("eve.app")
 
@@ -155,6 +156,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(agents_router)
     app.include_router(approvals_router)
     app.include_router(chatbots_router)
+    app.include_router(teams_router)
     app.include_router(system_router)
     app.include_router(backup_router)
     app.include_router(github_sync_router)

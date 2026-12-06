@@ -4,8 +4,8 @@
 
 Downgrade drops the table.
 
-Revision ID: 0023_approvals
-Revises: 0022_inbox_filter
+Revision ID: 0024_approvals
+Revises: 0023_teams
 Create Date: 2026-12-06
 """
 
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0023_approvals"
-down_revision: str | None = "0022_inbox_filter"
+revision: str = "0024_approvals"
+down_revision: str | None = "0023_teams"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
