@@ -172,7 +172,7 @@ class InboxService:
         self.listeners: list[Callable[[InboxView], None]] = []
         #: The notification filter (2E, ``NotifyPolicy.decide``): whether a notice rings, is
         #: stored quietly (already read, under "Đã lọc") or, for a group turned off, dropped.
-        self.decide: Callable[[str, str, str], Decision] | None = None
+        self.decide: Callable[[str, str, str, str | None], Decision] | None = None
 
     def add(
         self,
@@ -219,7 +219,7 @@ class InboxService:
                 ).first()
                 if same is not None:
                     return InboxView.of(same)
-        decision = self._decide(group, priority, title)
+        decision = self._decide(group, priority, title, source_ref)
         if decision.verdict == "drop":
             return InboxView(
                 id=0,
@@ -261,11 +261,11 @@ class InboxService:
                 logger.exception("inbox listener failed")
         return view
 
-    def _decide(self, group: str, priority: str, title: str) -> Decision:
+    def _decide(self, group: str, priority: str, title: str, source: str | None) -> Decision:
         if self.decide is None:
             return Decision(group, priority, signature(title))
         try:
-            return self.decide(group, priority, title)
+            return self.decide(group, priority, title, source)
         except Exception:
             # A filter that cannot be read must not silence a reminder.
             logger.warning("notification filter unreadable; ringing", exc_info=True)

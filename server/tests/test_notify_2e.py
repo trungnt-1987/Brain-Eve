@@ -126,6 +126,27 @@ def test_repeat_rule_n10() -> None:
     assert policy.decide("job", "important", "Đồng bộ lần 11").verdict == "loud"
 
 
+def test_a_job_that_cries_wolf_loses_urgent_n3() -> None:
+    policy, _, _ = _policy()
+    # A job that fails on every run: the first CLAIM_MIN - 1 failures are urgent and ring.
+    first = [policy.decide("job", "urgent", f"Lỗi lần {i}", "job:j1") for i in range(5)]
+    assert all(d.priority == "urgent" and not d.lowered for d in first)
+    sixth = policy.decide("job", "urgent", "Lỗi lần 6", "job:j1")
+    assert sixth.lowered
+    assert sixth.priority == "important"
+    # Lowered, the repeat rule applies again: the job stops ringing at every run.
+    assert (sixth.verdict, sixth.why) == ("quiet", "repeat")
+    # Another job keeps its claim; a job that fails now and then keeps it too.
+    assert not policy.decide("job", "urgent", "Lỗi", "job:j2").lowered
+    for i in range(7):
+        policy.decide("job", "urgent" if i % 2 else "important", "Báo cáo", "job:j3")
+    assert policy.decide("job", "urgent", "Báo cáo", "job:j3").priority == "urgent"
+    # Reminders, questions and incidents are never lowered.
+    for _ in range(9):
+        assert policy.decide("reminder", "urgent", "Họp", "reminder:1").priority == "urgent"
+        assert policy.decide("incident", "urgent", "Sự cố", "incident:1").priority == "urgent"
+
+
 def test_not_needed_mutes_the_kind_and_undo_restores_it() -> None:
     policy, _, _ = _policy()
     [change] = policy.react(

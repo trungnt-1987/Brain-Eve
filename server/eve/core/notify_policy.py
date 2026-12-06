@@ -35,7 +35,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -111,6 +111,17 @@ LOUD_KINDS = 1000
 DAYS_KEEP = 14
 DROPPED_KEEP = 1000
 
+#: "Crying wolf" (keep/remove 2E, N3, ma_nguon-mau push_policy E): a background job whose
+#: notices were urgent on more than ``CLAIM_SHARE`` of its last ``CLAIM_WINDOW`` notices (once
+#: it has ``CLAIM_MIN`` of them) is lowered to important, so the repeat rule and the group's mode
+#: apply again. Only work results: a reminder, a question, an incident or a security notice
+#: stays urgent.
+CLAIM_GROUPS = ("job", "agent")
+CLAIM_WINDOW = 8
+CLAIM_MIN = 6
+CLAIM_SHARE = 0.5
+CLAIM_KINDS = 500
+
 #: The phone (N12): a daily budget (0 = no limit, at most ``PUSH_DAILY_MAX``) and two digests.
 DEFAULT_PUSH_DAILY = 8
 PUSH_DAILY_MAX = 50
@@ -131,6 +142,8 @@ class Decision:
     sig: str
     verdict: Verdict = "loud"
     why: str = ""
+    #: The notice claimed urgent but its job cries wolf: ``priority`` was lowered (N3).
+    lowered: bool = False
 
     @property
     def filtered(self) -> str | None:
@@ -207,6 +220,7 @@ def _blank() -> dict[str, Any]:
         "digest": {"queue": [], "last_slot": ""},
         "days": {},
         "migrated": False,
+        "claims": {},
     }
 
 
@@ -304,22 +318,47 @@ class NotifyPolicy:
             "since": float(stored.get("since") or 0),
         }
 
-    def decide(self, group: str, priority: str, title: str) -> Decision:
-        """The verdict on one notice, recorded for the repeat rule and the day's numbers. Never
-        raises: a broken filter rings."""
+    def decide(
+        self, group: str, priority: str, title: str, source: str | None = None
+    ) -> Decision:
+        """The verdict on one notice, recorded for the repeat rule and the day's numbers.
+        ``source`` names the job behind a work result (its ``source_ref``), for the crying-wolf
+        check. Never raises: a broken filter rings."""
         group = group if group in GROUPS else "other"
         priority = priority if priority in PRIORITIES else "important"
         sig = signature(title)
         try:
             with self._lock:
                 data = self._data()
+                lowered = self._claim(data, group, priority, source or sig)
+                if lowered:
+                    priority = "important"
                 decision = self._decide(data, group, priority, sig, self._clock())
+                if lowered:
+                    decision = replace(decision, lowered=True)
                 self._count(data, self._clock(), decision.verdict)
                 self._save()
                 return decision
         except Exception:
             logger.warning("notification filter failed; ringing", exc_info=True)
             return Decision(group, priority, sig)
+
+    @staticmethod
+    def _claim(data: dict[str, Any], group: str, priority: str, source: str) -> bool:
+        """Record one work result's urgent claim. True when the claim does not stand: the job
+        claimed urgent on more than half of its recent notices."""
+        if group not in CLAIM_GROUPS:
+            return False
+        claims: dict[str, list[int]] = data["claims"]
+        key = _key(group, source[:140])
+        runs = [*(claims.pop(key, None) or []), 1 if priority == "urgent" else 0][-CLAIM_WINDOW:]
+        claims[key] = runs
+        if len(claims) > CLAIM_KINDS:
+            for stale in list(claims)[: CLAIM_KINDS // 5]:
+                claims.pop(stale, None)
+        if priority != "urgent" or len(runs) < CLAIM_MIN:
+            return False
+        return sum(runs) / len(runs) > CLAIM_SHARE
 
     def _decide(
         self, data: dict[str, Any], group: str, priority: str, sig: str, now: float
