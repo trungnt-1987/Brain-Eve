@@ -329,7 +329,7 @@ def workspaces(tmp_path: Path) -> AuditWorkspaces:
 
 
 def test_upload_unpacks_strictly(workspaces: AuditWorkspaces) -> None:
-    ws = workspaces.create(
+    ws, _ = workspaces.create(
         _zip(
             {
                 "app-main/src/main.py": "import os\nTOKEN = os.environ['X']\n",
@@ -355,10 +355,36 @@ def test_upload_unpacks_strictly(workspaces: AuditWorkspaces) -> None:
     for bad in ("../x", "/etc/passwd", "src/../../x"):
         with pytest.raises(WorkspaceError):
             workspaces.read(ws.id, bad)
-    # Plain text, case-insensitive: regex characters match themselves (no backtracking).
-    assert workspaces.grep(ws.id, "(a+)+$") == "Không tìm thấy."
-    assert "src/main.py:2:" in workspaces.grep(ws.id, "ENVIRON")
+    # Bảng 2F A6: a regex, run in a child process with a time limit.
+    assert "src/main.py:2:" in workspaces.grep(ws.id, r"os\.environ\[")
+    with pytest.raises(WorkspaceError):
+        workspaces.grep(ws.id, "(a+)+$")
     assert repo_name(ws.name) == "app-main"
+
+
+def test_a_slow_regex_is_stopped_not_the_server(
+    workspaces: AuditWorkspaces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bảng 2F A6 + security review finding 5: catastrophic backtracking runs out of process."""
+    import eve.audit.workspace as wsmod
+
+    monkeypatch.setattr(wsmod, "GREP_SECONDS", 1)
+    ws, _ = workspaces.create(_zip({"min.js": "x" * 900 + "\n"}), "min.zip")
+    started = time.monotonic()
+    with pytest.raises(WorkspaceError, match="took over 1 seconds"):
+        workspaces.grep(ws.id, "(x|x)*y")
+    assert time.monotonic() - started < 5
+
+
+def test_delegate_model_setting(workspaces: AuditWorkspaces) -> None:
+    """Bảng 2F A4: the owner may pick a Model for the delegated roles."""
+    assert workspaces.settings() == {"provider": None, "model": None}
+    workspaces.save_settings("anthropic", "claude-sonnet-5-5")
+    assert workspaces.settings() == {"provider": "anthropic", "model": "claude-sonnet-5-5"}
+    workspaces.save_settings(None, None)
+    assert workspaces.settings() == {"provider": None, "model": None}
+    with pytest.raises(WorkspaceError):
+        workspaces.save_settings("bad id!", None)
 
 
 def test_upload_refuses_escapes_bombs_and_non_zip(workspaces: AuditWorkspaces) -> None:
@@ -375,7 +401,7 @@ def test_upload_refuses_escapes_bombs_and_non_zip(workspaces: AuditWorkspaces) -
 
 
 def test_workspaces_expire_and_are_capped(workspaces: AuditWorkspaces) -> None:
-    first = workspaces.create(_zip({"a.py": "1"}), "a.zip")
+    first, _ = workspaces.create(_zip({"a.py": "1"}), "a.zip")
     meta = first.root / "meta.json"
     data = json.loads(meta.read_text())
     data["expires"] = int(time.time()) - 1
@@ -384,10 +410,14 @@ def test_workspaces_expire_and_are_capped(workspaces: AuditWorkspaces) -> None:
     assert not first.root.exists()
     for n in range(5):
         workspaces.create(_zip({"a.py": "1"}), f"a{n}.zip")
+    # Bảng 2F A2: the sixth upload removes the oldest, once it is unpacked.
     with pytest.raises(WorkspaceError):
-        workspaces.create(_zip({"a.py": "1"}), "a6.zip")
-    one = workspaces.all()[0]
-    workspaces.delete(one.id)
+        workspaces.create(io.BytesIO(b"not a zip"), "bad.zip")
+    assert len(workspaces.all()) == 5
+    newest, removed = workspaces.create(_zip({"a.py": "1"}), "a6.zip")
+    assert removed == ["a0.zip"]
+    assert [w.name for w in workspaces.all()] == ["a6.zip", "a4.zip", "a3.zip", "a2.zip", "a1.zip"]
+    workspaces.delete(newest.id)
     assert len(workspaces.all()) == 4
 
 
@@ -395,7 +425,7 @@ def test_workspaces_expire_and_are_capped(workspaces: AuditWorkspaces) -> None:
 def test_report_folder_and_validators(
     agent: SandboxClient, brain: BrainStore, workspaces: AuditWorkspaces
 ) -> None:
-    ws = workspaces.create(_zip({"app/x.py": "print(1)"}), "app.zip")
+    ws, _ = workspaces.create(_zip({"app/x.py": "print(1)"}), "app.zip")
     tools = AuditTools(
         workspaces,
         brain,
@@ -472,9 +502,15 @@ def test_routes_upload_list_delete_owner_only(
     empty = client.get("/api/audit/workspaces").json()
     assert empty["workspaces"] == []
     assert empty["keep_days"] == 7
+    assert empty["delegate"] == {"provider": None, "model": None}
+    picked = client.put("/api/audit/settings", json={"provider": "ollama", "model": "qwen3:8b"})
+    assert picked.json() == {"provider": "ollama", "model": "qwen3:8b"}
+    assert client.get("/api/audit/workspaces").json()["delegate"]["provider"] == "ollama"
+    assert client.put("/api/audit/settings", json={"provider": "a b"}).status_code == 400
     data = _zip({"repo/app.py": "print(1)"}).getvalue()
     made = client.post("/api/audit/workspaces?name=repo.zip", content=data)
     assert made.status_code == 201, made.text
+    assert made.json()["removed"] == []
     ws_id = made.json()["id"]
     assert [w["id"] for w in client.get("/api/audit/workspaces").json()["workspaces"]] == [ws_id]
     state.settings.audit_max_upload_mb = 1

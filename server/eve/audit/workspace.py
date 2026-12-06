@@ -24,6 +24,8 @@ import re
 import secrets
 import shutil
 import stat
+import subprocess  # nosec B404  # runs this interpreter with fixed code (the regex search)
+import sys
 import threading
 import time
 import zipfile
@@ -46,9 +48,34 @@ TREE_MAX = 800
 GREP_MAX = 200
 GREP_FILE_MAX = 2 * 1024 * 1024
 GREP_PATTERN_MAX = 200
+GREP_SECONDS = 10
+GREP_LINE_MAX = 1000
+#: The regex search, run by a child Python (``-I -S``): JSON job on stdin, JSON list on stdout.
+_GREP_CHILD = """
+import json, re, sys
+job = json.loads(sys.stdin.buffer.read())
+regex = re.compile(job["pattern"])
+found = []
+for rel, path in job["files"]:
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        continue
+    if b"\\x00" in data[:8192]:
+        continue
+    for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+        if regex.search(line[: job["line"]]):
+            found.append(f"{rel}:{number}: {line.strip()[:300]}")
+            if len(found) >= job["max"]:
+                sys.stdout.write(json.dumps(found))
+                sys.exit(0)
+sys.stdout.write(json.dumps(found))
+"""
 SKIP_DIRS = frozenset({".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv"})
 _ID = re.compile(r"^[0-9a-f]{12}$")
 _NAME = re.compile(r"[^\w .@+-]+")
+_MODEL_ID = re.compile(r"^[\w.:/@+-]{1,120}$")
 
 
 class WorkspaceError(EveError):
@@ -66,6 +93,8 @@ class Workspace:
     created: int
     expires: int
     root: Path
+    #: Upload time in nanoseconds: orders uploads made within the same second.
+    stamp: int = 0
 
     @property
     def code(self) -> Path:
@@ -109,6 +138,7 @@ class AuditWorkspaces:
                 created=int(meta["created"]),
                 expires=int(meta["expires"]),
                 root=folder,
+                stamp=int(meta.get("stamp", int(meta["created"]) * 10**9)),
             )
         except (OSError, ValueError, KeyError, TypeError):
             return None
@@ -123,7 +153,7 @@ class AuditWorkspaces:
             if _ID.match(folder.name) and folder.is_dir() and not folder.is_symlink()
             if (ws := self._load(folder)) is not None
         ]
-        return sorted(found, key=lambda w: w.created, reverse=True)
+        return sorted(found, key=lambda w: w.stamp, reverse=True)
 
     def get(self, ws_id: str) -> Workspace:
         if not _ID.match(ws_id or ""):
@@ -158,17 +188,42 @@ class AuditWorkspaces:
         ws = self.get(ws_id)
         shutil.rmtree(ws.root, ignore_errors=True)
 
+    # ------------------------------------------------------------------ settings
+    def settings(self) -> dict[str, str | None]:
+        """The Model the delegated roles use (bảng 2F A4); None = the chat's order of use."""
+        try:
+            raw = json.loads((self.root / "settings.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        provider = raw.get("provider") if isinstance(raw, dict) else None
+        model = raw.get("model") if isinstance(raw, dict) else None
+        ok = isinstance(provider, str) and _MODEL_ID.match(provider)
+        return {
+            "provider": provider if ok else None,
+            "model": model if ok and isinstance(model, str) and _MODEL_ID.match(model) else None,
+        }
+
+    def save_settings(self, provider: str | None, model: str | None) -> None:
+        for value in (provider, model):
+            if value is not None and not _MODEL_ID.match(value):
+                raise WorkspaceError("provider and model must be plain ids")
+        if not provider:
+            provider, model = None, None
+        with self._lock:
+            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp = self.root / ".settings.json.tmp"
+            tmp.write_text(json.dumps({"provider": provider, "model": model}), encoding="utf-8")
+            os.replace(tmp, self.root / "settings.json")
+
     # ------------------------------------------------------------------ upload
-    def create(self, upload: BinaryIO, filename: str) -> Workspace:
-        """Unpack an uploaded ``.zip`` into a new workspace."""
+    def create(self, upload: BinaryIO, filename: str) -> tuple[Workspace, list[str]]:
+        """Unpack an uploaded ``.zip`` into a new workspace; with :data:`MAX_WORKSPACES` already
+        there, the oldest are removed once the new one is ready (bảng 2F A2). Returns the new
+        workspace and the names of those removed."""
         name = _NAME.sub("-", PurePosixPath(filename.replace("\\", "/")).name).strip()[:120]
         if not name.lower().endswith(".zip"):
             raise WorkspaceError("Chỉ nhận tệp .zip chứa mã nguồn.")
         with self._lock:
-            if len(self.all()) >= MAX_WORKSPACES:
-                raise WorkspaceError(
-                    f"Đã có {MAX_WORKSPACES} bộ mã chờ kiểm. Xoá bớt một bộ rồi tải lên lại."
-                )
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             ws_id = secrets.token_hex(6)
             tmp = self.root / f".up-{ws_id}"
@@ -182,13 +237,22 @@ class AuditWorkspaces:
                 "bytes": size,
                 "created": now,
                 "expires": now + KEEP_DAYS * 86400,
+                "stamp": time.time_ns(),
             }
             (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
             os.replace(tmp, self.root / ws_id)
         except BaseException:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
-        return self.get(ws_id)
+        removed: list[str] = []
+        with self._lock:
+            others = [w for w in self.all() if w.id != ws_id]
+            # Oldest first, until the new one fits under the cap.
+            extra = max(0, len(others) + 1 - MAX_WORKSPACES)
+            for old in sorted(others, key=lambda w: w.stamp)[:extra]:
+                shutil.rmtree(old.root, ignore_errors=True)
+                removed.append(old.name)
+        return self.get(ws_id), removed
 
     @staticmethod
     def _unpack(upload: BinaryIO, dest: Path) -> tuple[int, int]:
@@ -333,19 +397,24 @@ class AuditWorkspaces:
         return f"{rel}\n" + "\n".join(out)
 
     def grep(self, ws_id: str, pattern: str, path: str = "", glob: str = "") -> str:
+        """A Python regex over the code's text files. The match runs in a child process with a
+        time limit and shorter lines (bảng 2F A6): Python's ``re`` holds the GIL, so one slow
+        pattern inside eve-server would stall every Brain (security review 2F, finding 5)."""
         ws = self.get(ws_id)
         if not pattern or len(pattern) > GREP_PATTERN_MAX:
             raise WorkspaceError(f"pattern must be 1 to {GREP_PATTERN_MAX} characters")
-        # Plain text, never a regex: Python's re holds the GIL, so one slow pattern on a long
-        # line would stall the whole server (security review 2F, finding 5). Regex searches
-        # run in the sandbox (grep -E), which has a time limit.
-        needle = pattern.casefold()
+        if re.search(r"(\([^)]*[+*][^)]*\)[+*{])|(\\\d)", pattern):
+            raise WorkspaceError("nested repetition and back-references are not allowed")
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise WorkspaceError(f"bad pattern: {exc}") from exc
         _, base = self._path(ws, path)
-        found: list[str] = []
-        for current, dirs, files in os.walk(base, followlinks=False):
+        files: list[tuple[str, str]] = []
+        for current, dirs, names in os.walk(base, followlinks=False):
             here = Path(current)
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (here / d).is_symlink())
-            for name in sorted(files):
+            for name in sorted(names):
                 full = here / name
                 rel = full.relative_to(ws.code).as_posix()
                 if glob and not PurePosixPath(rel).match(glob):
@@ -353,17 +422,35 @@ class AuditWorkspaces:
                 if full.is_symlink() or self.secret(rel):
                     continue
                 try:
-                    if full.stat().st_size > GREP_FILE_MAX:
-                        continue
-                    data = full.read_bytes()
+                    st = full.stat()
                 except OSError:
                     continue
-                if b"\x00" in data[:8192]:
-                    continue
-                for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-                    if needle in line[:4000].casefold():
-                        found.append(f"{rel}:{number}: {line.strip()[:300]}")
-                        if len(found) >= GREP_MAX:
-                            found.append(f"… (dừng ở {GREP_MAX} kết quả: thu hẹp path/glob)")
-                            return "\n".join(found)
+                if stat.S_ISREG(st.st_mode) and st.st_size <= GREP_FILE_MAX:
+                    files.append((rel, str(full)))
+                if len(files) >= MAX_FILES:
+                    break
+        if not files:
+            return "Không tìm thấy."
+        job = json.dumps(
+            {"pattern": pattern, "files": files, "max": GREP_MAX, "line": GREP_LINE_MAX}
+        )
+        try:
+            done = subprocess.run(  # noqa: S603  # nosec B603  # this interpreter, fixed code
+                [sys.executable, "-I", "-S", "-c", _GREP_CHILD],
+                input=job.encode(),
+                capture_output=True,
+                timeout=GREP_SECONDS,
+                env={"LANG": "C.UTF-8"},
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise WorkspaceError(
+                f"the search took over {GREP_SECONDS} seconds: use a simpler pattern or "
+                "narrow path/glob (or run grep -rnE in eve_sandbox_run)"
+            ) from exc
+        if done.returncode != 0:
+            raise WorkspaceError("the search failed")
+        found: list[str] = json.loads(done.stdout or b"[]")
+        if len(found) >= GREP_MAX:
+            found.append(f"… (dừng ở {GREP_MAX} kết quả: thu hẹp path/glob)")
         return "\n".join(found) if found else "Không tìm thấy."

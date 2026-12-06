@@ -28,7 +28,13 @@ const AUDIT: SkillSummary = {
 };
 
 const WS: AuditWorkspace = { id: 'a1b2c3d4e5f6', name: 'shop-api', files: 42, bytes: 2048, created: 1_796_000_000, expires: 1_796_600_000 };
-const LIST = { workspaces: [WS], max_upload_bytes: 1024 * 1024, keep_days: 7, max_workspaces: 5 };
+const LIST = {
+  workspaces: [WS],
+  max_upload_bytes: 1024 * 1024,
+  keep_days: 7,
+  max_workspaces: 5,
+  delegate: { provider: null, model: null },
+};
 const READY = { ok: true, detail: '', python: '3.12.12', node: 'v26.1.0', slots: 2, busy: 0, max_timeout: 600, network: false };
 
 let api: ReturnType<typeof routedFetch>;
@@ -37,7 +43,13 @@ beforeEach(async () => {
   api = routedFetch({
     'GET /api/skills': () => jsonResponse(200, [AUDIT]),
     'GET /api/audit/workspaces': () => jsonResponse(200, LIST),
-    'POST /api/audit/workspaces': () => jsonResponse(201, WS),
+    'POST /api/audit/workspaces': () => jsonResponse(201, { ...WS, removed: ['old-api.zip'] }),
+    'PUT /api/audit/settings': (init) => jsonResponse(200, JSON.parse(String(init?.body ?? '{}')) as object),
+    'GET /api/models': () =>
+      jsonResponse(200, {
+        default: 'ollama',
+        providers: [{ id: 'ollama', label: 'Ollama', configured: true, default_model: 'qwen3:8b', models: ['qwen3:8b'] }],
+      }),
     'DELETE /api/audit/workspaces/a1b2c3d4e5f6': () => new Response(null, { status: 204 }),
     'GET /api/sandbox/status': () => jsonResponse(200, READY),
   });
@@ -97,8 +109,19 @@ describe('security-audit panel', () => {
     await userEvent.upload(screen.getByTestId('audit-file'), zip);
     await waitFor(() => expect(calls('POST /api/audit/workspaces')).toHaveLength(1));
     expect(String(calls('POST /api/audit/workspaces')[0]?.[0])).toContain('name=shop-api.zip');
+    expect(await screen.findByText(/Đã xoá bộ mã cũ nhất để giữ tối đa 5 bộ: old-api\.zip/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Xoá bộ mã shop-api' }));
     await waitFor(() => expect(calls('DELETE /api/audit/workspaces/a1b2c3d4e5f6')).toHaveLength(1));
+  });
+
+  it('saves the Model of the helper roles', async () => {
+    renderPage(true);
+    await userEvent.click(await screen.findByRole('button', { name: /Mã cần kiểm tra cho kỹ năng/ }));
+    const select = await screen.findByLabelText('Model cho các vai phụ (tìm lỗi, kiểm chứng)');
+    await screen.findByRole('option', { name: 'qwen3:8b' });
+    await userEvent.selectOptions(select, 'qwen3:8b');
+    await waitFor(() => expect(calls('PUT /api/audit/settings')).toHaveLength(1));
+    expect(JSON.parse(String(calls('PUT /api/audit/settings')[0]?.[1]?.body))).toEqual({ provider: 'ollama', model: 'qwen3:8b' });
   });
 
   it('refuses a file that is not a .zip or too large, and blocks the start when the sandbox is down', async () => {

@@ -55,11 +55,24 @@ class WorkspaceOut(BaseModel):
     expires: int
 
 
+class UploadOut(WorkspaceOut):
+    #: Names of the oldest uploads removed to keep the cap (bảng 2F A2).
+    removed: list[str] = []
+
+
+class DelegateModel(BaseModel):
+    """The Model of the delegated audit roles (bảng 2F A4); null = the order of use."""
+
+    provider: str | None = None
+    model: str | None = None
+
+
 class WorkspacesOut(BaseModel):
     workspaces: list[WorkspaceOut]
     max_upload_bytes: int
     keep_days: int
     max_workspaces: int
+    delegate: DelegateModel
 
 
 def _record(state: AppState, request: Request, action: str, actor: str, **details: Any) -> None:
@@ -78,6 +91,7 @@ def _listing(state: AppState) -> WorkspacesOut:
         max_upload_bytes=state.settings.audit_max_upload_mb * 1024 * 1024,
         keep_days=KEEP_DAYS,
         max_workspaces=MAX_WORKSPACES,
+        delegate=DelegateModel(**state.audit_workspaces.settings()),
     )
 
 
@@ -93,7 +107,7 @@ async def upload(
     state: StateDep,
     info: SessionDep,
     name: Annotated[str, Query(min_length=5, max_length=255)],
-) -> WorkspaceOut:
+) -> UploadOut:
     """The raw body is the ``.zip``; ``name`` is its file name."""
     _owner(info)
     limit = state.settings.audit_max_upload_mb * 1024 * 1024
@@ -120,12 +134,32 @@ async def upload(
                 with part.open("rb") as handle:
                     return state.audit_workspaces.create(handle, name)
 
-            ws = await asyncio.to_thread(unpack)
+            ws, removed = await asyncio.to_thread(unpack)
         finally:
             with contextlib.suppress(OSError):
                 part.unlink(missing_ok=True)
-    _record(state, request, "upload", info.username, workspace=ws.id, files=ws.files, bytes=size)
-    return WorkspaceOut(**ws.as_dict())
+    _record(
+        state,
+        request,
+        "upload",
+        info.username,
+        workspace=ws.id,
+        files=ws.files,
+        bytes=size,
+        removed=len(removed),
+    )
+    return UploadOut(**ws.as_dict(), removed=removed)
+
+
+@router.put("/api/audit/settings")
+async def save_settings(
+    body: DelegateModel, request: Request, state: StateDep, info: SessionDep
+) -> DelegateModel:
+    """Pick the Model of the delegated roles (hunter, verifier) of a full audit."""
+    _owner(info)
+    await asyncio.to_thread(state.audit_workspaces.save_settings, body.provider, body.model)
+    _record(state, request, "settings", info.username, provider=body.provider, model=body.model)
+    return DelegateModel(**state.audit_workspaces.settings())
 
 
 @router.delete("/api/audit/workspaces/{ws_id}", status_code=204)

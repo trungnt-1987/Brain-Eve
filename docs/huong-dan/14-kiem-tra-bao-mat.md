@@ -23,6 +23,10 @@ dòng **Kiểm tra bảo mật mã nguồn**.
 | 4. Theo dõi | Eve đọc mã, chạy lệnh kiểm tra trong hộp cát, ghi từng tệp báo cáo (mỗi lần ghi có **Hoàn tác**) |
 | 5. Đọc báo cáo | Mở **Second Brain** > `exports/security-audit/<tên mã>/run-<N>/`. Tệp chính: báo cáo tổng hợp và `findings.json` |
 
+Cuối cửa sổ có ô **Model cho các vai phụ (tìm lỗi, kiểm chứng)**: các vai phụ của kiểm toán đầy đủ
+chạy lần lượt, mỗi vai một lượt mới; chọn một Model rẻ hơn để giảm chi phí, hoặc để **Theo thứ tự sử
+dụng**. Model đã chọn không còn kết nối thì Eve dùng thứ tự sử dụng.
+
 Nút khiên chỉ hiện với chủ (người quản trị chính) và khi kỹ năng đang bật. Dòng **Hộp cát** trong
 cửa sổ cho biết hộp cát có sẵn sàng không; hộp cát chưa chạy thì nút **Bắt đầu kiểm tra** bị khoá.
 
@@ -30,8 +34,8 @@ cửa sổ cho biết hộp cát có sẵn sàng không; hộp cát chưa chạy
 
 - Giải nén vào thư mục làm việc riêng của bộ não, **ngoài** ghi chú: không vào lịch sử git, không
   vào bản sao lưu, không đồng bộ lên GitHub hay đám mây.
-- Tự xoá sau 7 ngày; giữ tối đa 5 bộ (đã đủ 5 thì Eve từ chối tải thêm, xoá bớt một bộ trước).
-  Xoá tay bằng nút thùng rác trong cửa sổ.
+- Tự xoá sau 7 ngày; giữ tối đa 5 bộ: tải bộ thứ 6 thì bộ cũ nhất bị xoá (sau khi bộ mới giải nén
+  xong; cửa sổ báo tên bộ đã xoá). Xoá tay bằng nút thùng rác trong cửa sổ.
 - Liên kết tượng trưng, tệp đặc biệt và đường dẫn ra ngoài (`../`) bị bỏ khi giải nén.
 - Tệp bí mật trong mã (`.env`, khoá riêng, chứng chỉ) chỉ được liệt kê tên để Eve biết là có, Eve
   không đọc nội dung và không gửi chúng vào hộp cát.

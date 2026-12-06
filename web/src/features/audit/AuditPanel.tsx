@@ -14,11 +14,13 @@ import { useNavigate } from 'react-router';
 import { formatSize } from '../../brains/format';
 import { formatDate } from '../../ui/datetime';
 import { useDialogKeys } from '../learning/dialog';
+import { ModelSelect, useProviders } from '../models/ModelSelect';
 import {
   type AuditWorkspace,
   type AuditWorkspaces,
   deleteWorkspace,
   listWorkspaces,
+  saveDelegateModel,
   sandboxStatus,
   type SandboxStatus,
   uploadWorkspace,
@@ -82,6 +84,8 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const providers = useProviders();
 
   const load = useCallback(async () => {
     try {
@@ -112,8 +116,12 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
       return;
     }
     setUploading(true);
+    setNotice(null);
     try {
-      await uploadWorkspace(file);
+      const made = await uploadWorkspace(file);
+      if (made.removed.length > 0) {
+        setNotice(t('audit.removed', { max: list?.max_workspaces ?? 5, names: made.removed.join(', ') }));
+      }
       await load();
     } catch (err) {
       setError(t('audit.uploadFailed', { message: message(err) }));
@@ -132,6 +140,16 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
       setError(t('audit.deleteFailed', { message: message(err) }));
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function pickModel(provider: string, model: string) {
+    setError(null);
+    try {
+      const saved = await saveDelegateModel({ provider: provider || null, model: model || null });
+      setList((now) => (now ? { ...now, delegate: saved } : now));
+    } catch (err) {
+      setError(t('audit.modelFailed', { message: message(err) }));
     }
   }
 
@@ -193,6 +211,11 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
               {error}
             </p>
           )}
+          {notice && (
+            <p className="muted" role="status">
+              {notice}
+            </p>
+          )}
           {list && list.workspaces.length === 0 && <p className="muted">{t('audit.empty')}</p>}
           {list && list.workspaces.length > 0 && (
             <ul className="audit-list">
@@ -229,6 +252,20 @@ export function AuditPanel({ onClose }: { onClose: () => void }) {
                 </li>
               ))}
             </ul>
+          )}
+          {list && (
+            <div className="audit-model">
+              <label htmlFor="audit-model">{t('audit.model')}</label>
+              <ModelSelect
+                id="audit-model"
+                providers={providers}
+                provider={list.delegate.provider ?? ''}
+                model={list.delegate.model ?? ''}
+                emptyLabel={t('audit.modelOrder')}
+                onChange={(p, m) => void pickModel(p, m)}
+              />
+              <p className="muted">{t('audit.modelHint')}</p>
+            </div>
           )}
         </div>
       </div>

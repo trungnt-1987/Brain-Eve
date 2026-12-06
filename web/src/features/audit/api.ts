@@ -17,11 +17,23 @@ export interface AuditWorkspace {
   expires: number;
 }
 
+/** The Model of the delegated audit roles (hunter, verifier); null = the order of use. */
+export interface DelegateModel {
+  provider: string | null;
+  model: string | null;
+}
+
 export interface AuditWorkspaces {
   workspaces: AuditWorkspace[];
   max_upload_bytes: number;
   keep_days: number;
   max_workspaces: number;
+  delegate: DelegateModel;
+}
+
+export interface UploadResult extends AuditWorkspace {
+  /** The oldest uploads removed to stay under the cap. */
+  removed: string[];
 }
 
 export interface SandboxStatus {
@@ -41,8 +53,8 @@ const base = '/api/audit/workspaces';
 
 export const listWorkspaces = () => request<AuditWorkspaces>('GET', base);
 
-export function uploadWorkspace(file: File, signal?: AbortSignal): Promise<AuditWorkspace> {
-  return requestBytes<AuditWorkspace>(
+export function uploadWorkspace(file: File, signal?: AbortSignal): Promise<UploadResult> {
+  return requestBytes<UploadResult>(
     'POST',
     `${base}?name=${encodeURIComponent(file.name)}`,
     file,
@@ -52,5 +64,7 @@ export function uploadWorkspace(file: File, signal?: AbortSignal): Promise<Audit
 }
 
 export const deleteWorkspace = (id: string) => request<undefined>('DELETE', `${base}/${encodeURIComponent(id)}`);
+
+export const saveDelegateModel = (pick: DelegateModel) => request<DelegateModel>('PUT', '/api/audit/settings', pick);
 
 export const sandboxStatus = () => request<SandboxStatus>('GET', '/api/sandbox/status');

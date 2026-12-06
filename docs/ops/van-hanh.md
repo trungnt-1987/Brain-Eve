@@ -147,8 +147,9 @@ Lệnh thứ hai in một dòng JSON có `"ok": true` cùng phiên bản Python 
 VPS 4 GB chạy cả dịch vụ khác) có thể hạ `EVE_SANDBOX_MEMORY=512m` và `EVE_SANDBOX_SLOTS=1`.
 
 Mã nguồn tải lên để kiểm tra bảo mật nằm ở `<thư mục bộ não>/audit/<mã>/` (ngoài ghi chú, không vào
-git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ. Nhật ký kiểm toán ghi `audit.upload`,
-`audit.delete`. Báo cáo kiểm tra nằm trong bộ não ở `exports/security-audit/<tên mã>/run-<N>/`.
+git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ (bộ mới thay bộ cũ nhất). Model của các vai phụ lưu ở
+`<thư mục bộ não>/audit/settings.json`. Nhật ký kiểm toán ghi `audit.upload`, `audit.delete`,
+`audit.settings`. Báo cáo kiểm tra nằm trong bộ não ở `exports/security-audit/<tên mã>/run-<N>/`.
 
 ## 5. Cập nhật phiên bản và rollback
 

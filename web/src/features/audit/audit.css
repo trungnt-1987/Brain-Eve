@@ -15,3 +15,6 @@
   .audit-list li { flex-wrap: wrap; }
   .audit-main { flex-basis: calc(100% - 30px); }
 }
+.audit-model { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.audit-model p { margin: 0; font-size: 0.85rem; }
+.audit-model select { max-width: 100%; }
