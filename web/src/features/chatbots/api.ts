@@ -38,6 +38,8 @@ export interface Bot {
   avatar_hint: boolean;
   customer_profile: boolean;
   accept_friends: boolean;
+  judge_aliases: string[];
+  judge_trainers: string[];
   account_ids: string[];
   pending: number;
   stuck: number;
@@ -78,6 +80,7 @@ export interface BotInput {
   avatar_hint?: boolean;
   customer_profile?: boolean;
   accept_friends?: boolean;
+  judge_aliases?: string[];
   account_ids?: string[];
 }
 
@@ -177,6 +180,104 @@ export const removeAccount = (id: string) =>
 
 /** Levels that need the owner's tick on the risks each time they are newly chosen. */
 export const RAISED: readonly Level[] = ["auto", "full"];
+
+// ------------------------------------------------------------------ Bộ phán xử (3C)
+export interface JudgeDecision {
+  id: number;
+  account_id: string;
+  chat_id: string;
+  at: string;
+  text: string;
+  sender: string;
+  sender_id: string;
+  sender_role: string;
+  level: string;
+  candidate: boolean;
+  verdict: "reply" | "silent";
+  score: number | null;
+  threshold: number | null;
+  reason: string;
+  code: string;
+  label: "correct" | "missed" | "intruded" | null;
+  reaction: string;
+}
+
+export interface JudgeCase {
+  id: number;
+  text: string;
+  verdict: "reply" | "silent";
+  reason: string;
+  source: string;
+  weight: number;
+}
+
+export interface JudgeLesson {
+  id: number;
+  text: string;
+  source: string;
+  at: string;
+}
+
+export interface JudgeChange {
+  id: number;
+  at: string;
+  actor: string;
+  review_id: string;
+  op: string;
+  target: string;
+  status: string;
+  reason: string;
+}
+
+export interface JudgePanel {
+  active: boolean;
+  stats: {
+    decisions: number;
+    silent: number;
+    labeled: number;
+    cases: number;
+    lessons: number;
+  };
+  decisions: JudgeDecision[];
+  trainers: { id: string; name: string }[];
+  aliases: string[];
+  lessons: JudgeLesson[];
+  cases: JudgeCase[];
+  tuning: Record<string, string>;
+  profile: { text: string; by_owner: boolean };
+  changes: JudgeChange[];
+  last_review: string | null;
+}
+
+export const judgePanel = (id: string, onlySilent = false) =>
+  request<JudgePanel>(
+    "GET",
+    `${base}/${id}/judge?limit=100${onlySilent ? "&only_silent=true" : ""}`,
+  );
+export const judgeLabel = (
+  id: string,
+  decisionId: number,
+  thumb: "up" | "down",
+) =>
+  request<JudgeDecision>("POST", `${base}/${id}/judge/label`, {
+    decision_id: decisionId,
+    thumb,
+  });
+export const judgeTrainer = (id: string, senderId: string, on: boolean) =>
+  request<Bot>("POST", `${base}/${id}/judge/trainers`, {
+    sender_id: senderId,
+    on,
+  });
+export const judgeDeleteCase = (id: string, caseId: number) =>
+  request<null>("DELETE", `${base}/${id}/judge/cases/${caseId}`);
+export const judgeForget = (id: string) =>
+  request<Record<string, number>>("POST", `${base}/${id}/judge/forget`, {});
+export const judgeRevert = (id: string, changeId: number) =>
+  request<{ undone: number }>("POST", `${base}/${id}/judge/revert`, {
+    change_id: changeId,
+  });
+export const judgeSaveProfile = (id: string, text: string) =>
+  request<{ id: number }>("PUT", `${base}/${id}/judge/profile`, { text });
 
 // ------------------------------------------------------------------------------------ Hộp thư (3B)
 export type Who = "you" | "ai" | "owner" | "log";

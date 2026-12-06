@@ -55,6 +55,8 @@ function bot(extra: Partial<Bot> = {}): Bot {
     avatar_hint: true,
     customer_profile: true,
     accept_friends: false,
+    judge_aliases: [],
+    judge_trainers: [],
     account_ids: [],
     pending: 1,
     stuck: 0,
@@ -188,6 +190,47 @@ beforeEach(async () => {
       parts: ["Dạ shop mở 8h"],
       docs: ["chatbot/nhi/gio.md"],
     }),
+    "GET /api/chatbots/bot_000000000001/judge": () =>
+      jsonResponse(200, {
+        active: true,
+        stats: { decisions: 1, silent: 1, labeled: 0, cases: 0, lessons: 1 },
+        decisions: [
+          {
+            id: 5,
+            account_id: ACCOUNT.id,
+            chat_id: "-100",
+            at: "2026-12-06T10:00:00Z",
+            text: "Áo thun còn size XL không?",
+            sender: "Lan",
+            sender_id: "555",
+            sender_role: "new",
+            level: "none",
+            candidate: true,
+            verdict: "silent",
+            score: 0.5,
+            threshold: 0.6,
+            reason: "",
+            code: "below_threshold",
+            label: null,
+            reaction: "",
+          },
+        ],
+        trainers: [],
+        aliases: [],
+        lessons: [
+          { id: 1, text: "Không chen chuyện riêng", source: "", at: "" },
+        ],
+        cases: [],
+        tuning: {},
+        profile: { text: "Đảm nhiệm:\n- tư vấn áo thun", by_owner: false },
+        changes: [],
+        last_review: null,
+      }),
+    "POST /api/chatbots/bot_000000000001/judge/label": record("label", {}),
+    "POST /api/chatbots/bot_000000000001/judge/trainers": record(
+      "trainers",
+      bot(),
+    ),
     "POST /api/chatbots-accounts": record("account", ACCOUNT),
     "GET /api/chatbot-inbox": () =>
       jsonResponse(200, {
@@ -283,6 +326,33 @@ describe("ChatbotsPage", () => {
     expect(
       screen.getByText("Tài liệu đã dùng: chatbot/nhi/gio.md"),
     ).toBeInTheDocument();
+  });
+
+  it("opens the Bộ phán xử, labels a silence and makes a bot owner", async () => {
+    const user = userEvent.setup();
+    page("/chatbots?tab=bots");
+    await user.click(await screen.findByRole("button", { name: "Bộ phán xử" }));
+    expect(
+      await screen.findByText("Áo thun còn size XL không?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Chưa đủ chắc · điểm 0.50 \/ ngưỡng 0.60/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Không chen chuyện riêng")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sai" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "label")?.body).toEqual({
+        decision_id: 5,
+        thumb: "down",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Đặt làm chủ bot" }));
+    await waitFor(() =>
+      expect(posted.find((p) => p.path === "trainers")?.body).toEqual({
+        sender_id: "555",
+        on: true,
+      }),
+    );
   });
 
   it("needs the risk tick for Toàn quyền before creating", async () => {
