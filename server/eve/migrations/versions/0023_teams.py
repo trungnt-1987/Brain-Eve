@@ -101,6 +101,7 @@ def upgrade() -> None:
         sa.Column("caps", sa.JSON(), nullable=False),
         sa.Column("turns", sa.Integer(), nullable=False),
         sa.Column("steps", sa.Integer(), nullable=False),
+        sa.Column("untrusted", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("created_at", TZ, nullable=False),
         sa.Column("updated_at", TZ, nullable=False),
         sa.Column("finished_at", TZ, nullable=True),

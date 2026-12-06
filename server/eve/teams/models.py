@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -129,6 +129,9 @@ class TeamJob(Base):
     caps: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     turns: Mapped[int] = mapped_column(Integer, default=0)
     steps: Mapped[int] = mapped_column(Integer, default=0)
+    #: The job has seen third-party text (a tainted chat, a web page in a step): kept on the
+    #: row so every later step, and an approved call, runs as untrusted after a restart too.
+    untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)

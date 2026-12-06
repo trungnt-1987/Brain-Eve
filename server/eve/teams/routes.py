@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
+from eve.core.errors import RateLimitedError
 from eve.teams.service import (
     CAP_RANGES,
     OVERLOAD_AT,
@@ -26,6 +27,8 @@ router = APIRouter(tags=["teams"])
 
 TeamPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 SlugPath = Annotated[str, Path(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
+#: Row ids in a path: a too-large number is a 422, not a database error.
+IdPath = Annotated[int, Path(ge=1, le=2**31 - 1)]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 
 
@@ -212,7 +215,7 @@ class ProposalIn(BaseModel):
 
 class PinIn(BaseModel):
     text: str = Field(default="", max_length=500)
-    message_id: int | None = None
+    message_id: int | None = Field(default=None, ge=1, le=2**31 - 1)
 
 
 class PinOut(BaseModel):
@@ -322,6 +325,10 @@ def messages(
 
 @router.post("/api/teams/{team_id}/messages")
 def post_message(team_id: TeamPath, body: PostIn, state: StateDep, info: SessionDep) -> PostOut:
+    # Each message can start several model turns: the same per-user limit as the chat.
+    wait = state.chat_limiter.hit(f"chat:{info.user_id}")
+    if wait:
+        raise RateLimitedError("too many messages", retry_after=wait)
     result = state.teams.post(
         team_id,
         body.text,
@@ -345,7 +352,7 @@ def stop(team_id: TeamPath, state: StateDep, info: SessionDep) -> dict[str, int]
 
 @router.post("/api/teams/{team_id}/proposals/{message_id}")
 def proposal(
-    team_id: TeamPath, message_id: int, body: ProposalIn, state: StateDep, info: SessionDep
+    team_id: TeamPath, message_id: IdPath, body: ProposalIn, state: StateDep, info: SessionDep
 ) -> MessageOut:
     return MessageOut.of(
         state.teams.proposal(team_id, message_id, body.accept, actor=info.username)
@@ -358,13 +365,13 @@ def jobs(team_id: TeamPath, state: StateDep, info: BackgroundSessionDep) -> list
 
 
 @router.get("/api/teams/{team_id}/jobs/{job_id}")
-def job(team_id: TeamPath, job_id: int, state: StateDep, info: BackgroundSessionDep) -> JobOut:
+def job(team_id: TeamPath, job_id: IdPath, state: StateDep, info: BackgroundSessionDep) -> JobOut:
     return JobOut.of(state.teams.job(team_id, job_id))
 
 
 @router.post("/api/teams/{team_id}/jobs/{job_id}/commands")
 def job_command(
-    team_id: TeamPath, job_id: int, body: CommandIn, state: StateDep, info: SessionDep
+    team_id: TeamPath, job_id: IdPath, body: CommandIn, state: StateDep, info: SessionDep
 ) -> JobOut:
     """Ưu tiên, Sửa yêu cầu, Huỷ, Thử lại, Cho thêm lượt."""
     return JobOut.of(
@@ -382,7 +389,7 @@ def team_approvals(
 
 @router.post("/api/teams/{team_id}/approvals/{approval_id}")
 def decide(
-    team_id: TeamPath, approval_id: int, body: DecisionIn, state: StateDep, info: SessionDep
+    team_id: TeamPath, approval_id: IdPath, body: DecisionIn, state: StateDep, info: SessionDep
 ) -> ApprovalOut:
     """ "Duyệt", "Yêu cầu sửa", "Từ chối": once per card (compare-and-set and the click's
     key)."""
@@ -401,5 +408,5 @@ def pin(team_id: TeamPath, body: PinIn, state: StateDep, info: SessionDep) -> Pi
 
 
 @router.delete("/api/teams/{team_id}/decisions/{decision_id}", status_code=204)
-def unpin(team_id: TeamPath, decision_id: int, state: StateDep, info: SessionDep) -> None:
+def unpin(team_id: TeamPath, decision_id: IdPath, state: StateDep, info: SessionDep) -> None:
     state.teams.unpin(team_id, decision_id, actor=info.username)

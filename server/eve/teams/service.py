@@ -443,7 +443,17 @@ class TeamService:
                 ).id
             )
 
-    def notify(self, team_id: str, title: str, body: str = "", *, warn: bool = False) -> None:
+    def notify(
+        self,
+        team_id: str,
+        title: str,
+        body: str = "",
+        *,
+        warn: bool = False,
+        untrusted: bool = False,
+    ) -> None:
+        """A bell item. ``untrusted``: the text may carry third-party instructions, so the
+        phone and paired channels get a fixed notice instead of it (G8)."""
         with self._db.session() as session:
             team = session.get(Team, team_id)
             name = team.name if team else team_id
@@ -453,6 +463,7 @@ class TeamService:
             body[:1200],
             level=Level.WARNING if warn else Level.INFO,
             source_ref=f"team:{team_id}",
+            untrusted=untrusted,
         )
 
     # ------------------------------------------------------------------ teams
@@ -893,6 +904,7 @@ class TeamService:
                     opened_by=OWNER,
                     source=row.id,
                     title=str(meta.get("title") or ""),
+                    untrusted=bool(meta.get("untrusted")),
                 )
                 meta["job_id"] = job.id
                 row.job_id = job.id
@@ -977,6 +989,7 @@ class TeamService:
         source: int | None,
         title: str = "",
         caps: dict[str, int | None] | None = None,
+        untrusted: bool = False,
     ) -> TeamJob:
         first = text.strip().splitlines()[0] if text.strip() else "Việc mới"
         now = self._clock()
@@ -995,6 +1008,7 @@ class TeamService:
             caps=caps or {},
             turns=0,
             steps=0,
+            untrusted=untrusted,
             created_at=now,
             updated_at=now,
         )
@@ -1020,11 +1034,19 @@ class TeamService:
         source: int | None = None,
         title: str = "",
         caps: dict[str, int | None] | None = None,
+        untrusted: bool = False,
     ) -> JobView:
         with self._db.session() as session:
             team = self._team(session, team_id)
             row = self._open_job(
-                session, team, text, opened_by=opened_by, source=source, title=title, caps=caps
+                session,
+                team,
+                text,
+                opened_by=opened_by,
+                source=source,
+                title=title,
+                caps=caps,
+                untrusted=untrusted,
             )
             view = _job_view(row)
         self.kick()
@@ -1234,6 +1256,8 @@ class TeamService:
         with self._db.session() as session:
             same = session.scalar(select(TeamApproval).where(TeamApproval.decision_key == key))
             if same is not None:
+                if same.team_id != team_id:
+                    raise NotFoundError("approval not found")
                 if same.id != approval_id:
                     raise ConflictError("this click key belongs to another decision")
                 return _approval_view(same)
@@ -1247,19 +1271,26 @@ class TeamService:
             if action == "approve" and row.kind != "action":
                 # Nothing held to run: an approved plan, step or answer is used at once.
                 status = "consumed"
-            done = rows_of(
-                session.execute(
-                    update(TeamApproval)
-                    .where(
-                        TeamApproval.id == approval_id,
-                        TeamApproval.status == "pending",
-                        TeamApproval.job_rev == job.rev,
-                    )
-                    .values(
-                        status=status, note=note, decided_by=actor, decided_at=now, decision_key=key
+            try:
+                done = rows_of(
+                    session.execute(
+                        update(TeamApproval)
+                        .where(
+                            TeamApproval.id == approval_id,
+                            TeamApproval.status == "pending",
+                            TeamApproval.job_rev == job.rev,
+                        )
+                        .values(
+                            status=status,
+                            note=note,
+                            decided_by=actor,
+                            decided_at=now,
+                            decision_key=key,
+                        )
                     )
                 )
-            )
+            except IntegrityError as exc:  # the same click sent twice at once
+                raise ConflictError("this click is already being handled") from exc
             if not done:
                 raise ConflictError("this card was already decided or replaced")
             self._after_decision(session, job, row, action, note)
