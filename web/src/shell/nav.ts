@@ -27,6 +27,7 @@ import {
   Plug,
   Repeat,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquareKanban,
   UsersRound,
@@ -49,7 +50,8 @@ export type ScreenId =
   | 'channels'
   | 'webhooks'
   | 'settings'
-  | 'notifications';
+  | 'notifications'
+  | 'approvals';
 
 export interface Screen {
   id: ScreenId;
@@ -73,6 +75,8 @@ export const SCREENS: readonly Screen[] = [
   { id: 'webhooks', path: '/webhooks', icon: Webhook },
   { id: 'settings', path: '/settings', icon: Settings },
   { id: 'notifications', path: '/notifications', icon: Bell },
+  // Behind the "Phê duyệt" button next to the bell (v0.0.3 Đợt 3, 3A), not in the sidebar.
+  { id: 'approvals', path: '/approvals', icon: ShieldCheck },
 ];
 
 const BY_ID = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as Record<ScreenId, Screen>;

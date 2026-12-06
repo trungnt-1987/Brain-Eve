@@ -38,6 +38,7 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("secrets", "name", "ciphertext"),
     EncryptedColumn("mcp_servers", "id", "config"),
     EncryptedColumn("tool_results", "id", "ciphertext"),
+    EncryptedColumn("approvals", "id", "arguments_enc"),
 )
 
 

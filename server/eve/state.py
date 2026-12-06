@@ -26,6 +26,7 @@ from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
+from eve.approvals.service import ApprovalService
 from eve.audit.tools import DELEGATE_ROUNDS as AUDIT_DELEGATE_ROUNDS
 from eve.audit.tools import AuditTools
 from eve.audit.workspace import AuditWorkspaces
@@ -454,6 +455,8 @@ class AppState:
     goals: GoalService
     #: Code uploaded for the security-audit skill (2F, V4), outside the vault.
     audit_workspaces: AuditWorkspaces
+    #: The "Phê duyệt" queue next to the bell (v0.0.3 Đợt 3, 3A): chatbots and Team steps.
+    approvals: ApprovalService
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -733,6 +736,17 @@ class AppState:
         )
         for tool in audit_tools.tools():
             tooling.hub.register(tool)
+        approvals = ApprovalService(db, vault, audit)
+        approvals.notify = lambda view: jobs.inbox.add(
+            InboxKind.SYSTEM,
+            f"Cần bạn duyệt: {view.title}",
+            view.summary[:600],
+            level=Level.WARNING,
+            source_ref=f"approval:{view.id}",
+            untrusted=view.untrusted,
+            group="question",
+            priority="important",
+        )
         return cls(
             core=core,
             brain_id=paths.id,
@@ -764,6 +778,7 @@ class AppState:
             auto=auto,
             goals=goals,
             audit_workspaces=audit_ws,
+            approvals=approvals,
         )
 
     # ------------------------------------------------------------------- background work
@@ -780,6 +795,9 @@ class AppState:
                 logger.info("loop rounds stopped by a restart", extra={"brain": self.brain_id})
             if self.workflow_runner.recover():
                 logger.info("workflow runs stopped by a restart", extra={"brain": self.brain_id})
+            # An approved action cut short by a restart is never run again (3A).
+            if self.approvals.recover():
+                logger.info("approved actions stopped by a restart", extra={"brain": self.brain_id})
         except EveError as exc:
             logger.warning("vault not ready: %s", exc.message, extra={"brain": self.brain_id})
         except OSError as exc:
