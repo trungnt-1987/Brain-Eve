@@ -12,7 +12,11 @@ import pytest
 
 from eve.chatbots.judge import policy as P  # noqa: N812 - short name for the rule module
 from eve.chatbots.judge.models import JudgeDecision
-from eve.chatbots.runtime import Incoming
+from eve.chatbots.judge.review import ChangeRefusedError
+from eve.chatbots.judge.tools import JudgeTools
+from eve.chatbots.runtime import NEVER, Incoming
+from eve.core.db import utcnow
+from eve.mcp.types import Mode
 from eve.state import AppState
 from tests.test_chatbots import Script, incoming, make_bot, receive
 
@@ -330,3 +334,140 @@ def test_judge_text_is_encrypted_and_forgotten(brain: AppState) -> None:
     receive(brain, group_msg(bot_id, account_id, "Áo polo còn không?", msg_id="17"))
     brain.chatbots.delete_bot(bot_id, actor="owner")
     assert decisions(brain, bot_id) == []
+
+
+# -- daily self-review and owner tools --------------------------------------------------------
+
+
+def add_decision(brain: AppState, bot_id: str, account_id: str, text: str, **kw: Any) -> int:
+    judge = brain.chatbots.runtime.judge
+    assert judge is not None
+    base: dict[str, Any] = {
+        "bot_id": bot_id, "account_id": account_id, "chat_id": GROUP, "msg_id": "", "text": text,
+        "sender": "Lan", "sender_id": "555", "sender_role": "new", "level": "none",
+        "signals": {"question": 0.9}, "candidate": True, "verdict": "silent", "score": 0.4,
+        "threshold": 0.6, "reason": "", "code": "below_threshold",
+    }  # fmt: skip
+    base.update(kw)
+    return judge.store.add_decision(**base)
+
+
+def reviewer_of(brain: AppState) -> Any:
+    reviewer = brain.chatbots.runtime.reviewer
+    assert reviewer is not None
+    notes: list[tuple[str, str]] = []
+    reviewer.notify = lambda title, body: notes.append((title, body))
+    reviewer.notes = notes  # type: ignore[attr-defined]
+    return reviewer
+
+
+def test_review_makes_at_most_three_changes_with_evidence(brain: AppState) -> None:
+    asked = Asked()
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    ids = [add_decision(brain, bot_id, account_id, f"Áo thun size {n} còn không?") for n in "SML"]
+    reviewer = reviewer_of(brain)
+    owner_lesson = reviewer.store.add_lesson(bot_id, "Không chen chuyện riêng", "owner")
+    asked.answers["review"] = json.dumps(
+        {
+            "summary": "Bot im quá nhiều với câu hỏi size",
+            "changes": [
+                {"op": "lesson_remove", "id": owner_lesson, "reason": "x", "evidence": [ids[0]]},
+                {"op": "lesson_add", "text": "Câu hỏi về size áo là việc của bot", "reason": "lặp",
+                 "evidence": ids},
+                {"op": "case_add", "decision_id": ids[0], "verdict": "reply", "reason": "lặp",
+                 "evidence": [ids[0]]},
+                {"op": "eagerness_set", "value": "high", "reason": "im nhiều", "evidence": [999]},
+                {"op": "eagerness_set", "value": "high", "reason": "im nhiều",
+                 "evidence": [ids[1]]},
+            ],
+            "code_feedback": "Nên xem lại ngưỡng",
+        }
+    )  # fmt: skip
+    result = asyncio.run(reviewer.review(bot_id, "Nhi"))
+    assert result is not None
+    store = reviewer.store
+    # Owner lessons are never removed by the review; the 4th and 5th changes are past the 3 cap.
+    assert [c["op"] for c in result["applied"]] == ["lesson_add", "case_add"]
+    assert any(x["source"] == "owner" for x in store.lessons(bot_id))
+    assert store.tuning(bot_id).get("eagerness") is None
+    changes = store.changes(bot_id)
+    assert {c["review_id"] for c in changes} == {result["review_id"]}
+    assert any(c["op"] == "code_feedback" and c["status"] == "noted" for c in changes)
+    title, body = reviewer.notes[0]
+    assert "đã tự soát" in title
+    assert result["review_id"] in body
+    # Undo the whole review: the lesson and the case go.
+    undone = reviewer.revert(bot_id, review_id=result["review_id"])
+    assert {c["op"] for c in undone} == {"lesson_add", "case_add"}
+    assert all(x["source"] != "review" for x in store.lessons(bot_id))
+    assert all(c["source"] != "review" for c in store.case_list(bot_id))
+
+
+def test_review_leaves_what_the_owner_set_and_undoes_itself_when_worse(brain: AppState) -> None:
+    asked = Asked()
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    reviewer = reviewer_of(brain)
+    store = reviewer.store
+    owner = reviewer.apply_change(bot_id, {"op": "eagerness_set", "value": "low"}, actor="owner")
+    assert owner["after"] == {"value": "low"}
+    d = add_decision(brain, bot_id, account_id, "Áo polo có màu xanh không?")
+    report = reviewer.build_report(bot_id)
+    assert d in report.evidence
+    with pytest.raises(ChangeRefusedError):
+        reviewer.apply_change(
+            bot_id, {"op": "eagerness_set", "value": "high", "reason": "r", "evidence": [d]},
+            actor="review", review_id="r1", report=report,
+        )  # fmt: skip
+    applied = reviewer.apply_change(
+        bot_id, {"op": "consider_tagged_set", "value": "1", "reason": "r", "evidence": [d]},
+        actor="review", review_id="r1", report=report,
+    )  # fmt: skip
+    assert store.tuning(bot_id)["consider_tagged"] == "1"
+    # After the review, 6 labels and all wrong: worse by far more than 0.15 -> undone by itself.
+    for n in range(6):
+        dec = add_decision(brain, bot_id, account_id, f"tin {n} sau lần tự soát")
+        store.set_label(dec, "intruded", 1.0, force=True)
+    notes = reviewer.evaluate_due(bot_id, "Nhi")
+    assert notes
+    assert "tự hoàn lại" in reviewer.notes[-1][0]
+    assert store.tuning(bot_id).get("consider_tagged") is None
+    assert store.changes(bot_id)[0]["status"] == "auto_reverted"
+    assert applied["id"] == store.changes(bot_id)[0]["id"]
+    # An undone change is not made again by the review for 14 days.
+    with pytest.raises(ChangeRefusedError):
+        reviewer.apply_change(
+            bot_id, {"op": "consider_tagged_set", "value": "1", "reason": "r", "evidence": [d]},
+            actor="review", review_id="r2", report=report,
+        )  # fmt: skip
+
+
+def test_due_needs_labels_or_silences_and_a_day_gap(brain: AppState) -> None:
+    asked = Asked()
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    reviewer = reviewer_of(brain)
+    assert reviewer.due_bots() == []
+    for n in range(8):
+        dec = add_decision(brain, bot_id, account_id, f"câu hỏi {n} về áo?")
+        reviewer.store.set_label(dec, "missed", 1.0, force=True)
+    assert reviewer.due_bots() == [bot_id]
+    reviewer.store.set_last_review(bot_id, utcnow())
+    assert reviewer.due_bots() == []
+
+
+def test_owner_tools_read_and_tune(brain: AppState) -> None:
+    asked = Asked()
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    add_decision(brain, bot_id, account_id, "Áo thun BÍMẬT giá sao?")
+    names = {t.name for t in brain.tooling.hub.tools(Mode.FULL)}
+    assert {"eve_chatbot_judge", "eve_chatbot_judge_tune"} <= names
+    assert {"eve_chatbot_judge", "eve_chatbot_judge_tune"} <= NEVER  # customer bots never
+    tools = JudgeTools(brain.chatbots.store, reviewer_of(brain))
+    assert "Nhi" in tools.read({"op": "bots"})
+    assert "BÍMẬT" in tools.read({"op": "decisions", "bot": "nhi"})  # by name, any case
+    assert "<du_lieu_nhom>" in tools.read({"op": "decisions", "bot": bot_id})
+    out = tools.tune({"op": "apply", "bot": "Nhi", "action": "lesson_add",
+                      "text": "Không trả lời chuyện ăn uống", "reason": "chủ dặn"})  # fmt: skip
+    assert "#" in out
+    change_id = reviewer_of(brain).store.changes(bot_id)[0]["id"]
+    assert "Đã hoàn lại" in tools.tune({"op": "revert", "bot": "Nhi", "change_id": change_id})
+    assert reviewer_of(brain).store.lessons(bot_id) == []

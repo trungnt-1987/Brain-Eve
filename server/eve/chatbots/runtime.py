@@ -58,6 +58,7 @@ from eve.chatbots.docs import (
     write_note,
 )
 from eve.chatbots.judge.policy import WindowLine
+from eve.chatbots.judge.review import JudgeReviewer
 from eve.chatbots.judge.service import (
     PACE_S,
     Grounding,
@@ -296,7 +297,7 @@ BAD_REACTIONS = frozenset({"angry", "dislike"})
 
 #: Tools a customer bot never gets: the owner's own settings and assistants (Đợt 2: no eve_wiki
 #: for customer bots).
-NEVER = frozenset({"eve_wiki", "eve_notify"})
+NEVER = frozenset({"eve_wiki", "eve_notify", "eve_chatbot_judge", "eve_chatbot_judge_tune"})
 #: Hub tools that run directly at "Được ghi" and "Toàn quyen": paging through a long result of
 #: this same turn. Everything that writes to the owner's Brain, tasks or reminders waits for the
 #: owner at "Toàn quyền" (security review 3A, findings 1-2): the bot's own write is ghi_chep_luu.
@@ -391,6 +392,10 @@ class ChatbotRuntime:
         #: Bộ phán xử nhóm (3C): "Tự đánh giá" in groups.
         self.judge: JudgeService | None = JudgeService(judge, self._judge_ask) if judge else None
         self.judge_pace_s = PACE_S
+        self.reviewer: JudgeReviewer | None = None
+        if self.judge is not None:
+            self.reviewer = JudgeReviewer(self.judge)
+            self.reviewer.bots = self._auto_bots
         approvals.register(
             "chatbot",
             execute=self._execute_approved,
@@ -686,6 +691,18 @@ class ChatbotRuntime:
         )
 
     # ------------------------------------------------------------------ Bộ phán xử nhóm (3C)
+    def _auto_bots(self) -> dict[str, str]:
+        """Bots whose groups the Bộ phán xử decides now (the daily review looks at these)."""
+        return {b.id: b.name for b in self.store.bots() if b.reply_when == "auto"}
+
+    async def review_loop(self) -> None:
+        """The daily Tự soát of the Bộ phán xử (it works at most every 30 minutes)."""
+        await asyncio.sleep(300)
+        while True:
+            if self.reviewer is not None and not self.paused() and self.providers is not None:
+                await self.reviewer.tick()
+            await asyncio.sleep(60)
+
     def _judged(self, bot: BotView, item: Incoming) -> bool:
         """ "Tự đánh giá" in a group: the Bộ phán xử decides (else the old first two tiers)."""
         return self.judge is not None and item.chat_type == "group" and bot.reply_when == "auto"

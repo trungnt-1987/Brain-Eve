@@ -379,6 +379,7 @@ class Chatbots:
         self._tasks = [
             asyncio.create_task(self.telegram.supervise(), name=f"eve-chatbot-tg-{name}"),
             asyncio.create_task(self.runtime.profile_loop(), name=f"eve-chatbot-profile-{name}"),
+            asyncio.create_task(self.runtime.review_loop(), name=f"eve-chatbot-review-{name}"),
         ]
         if self.zalo is not None:
             self._tasks.append(

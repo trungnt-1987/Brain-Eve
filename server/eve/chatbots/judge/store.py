@@ -263,6 +263,37 @@ class JudgeStore:
             out["total"] = int(session.scalar(select(func.count()).select_from(sub)) or 0)
         return out
 
+    def window_counts(
+        self, bot_id: str, start: datetime, end: datetime | None = None
+    ) -> dict[str, Any]:
+        """Labels, silent decisions and all decisions made in ``[start, end)`` (the review)."""
+        where = [JudgeDecision.bot_id == bot_id, JudgeDecision.at >= start]
+        if end is not None:
+            where.append(JudgeDecision.at < end)
+        with self._db.session() as session:
+            labels = {
+                str(k): int(n)
+                for k, n in session.execute(
+                    select(JudgeDecision.label, func.count())
+                    .where(*where, JudgeDecision.label.is_not(None))
+                    .group_by(JudgeDecision.label)
+                ).all()
+            }
+            silent = session.scalar(
+                select(func.count()).where(*where, JudgeDecision.verdict == "silent")
+            )
+            total = session.scalar(select(func.count()).where(*where))
+        return {"labels": labels, "silent": int(silent or 0), "total": int(total or 0)}
+
+    def active_bots(self, since: datetime) -> list[str]:
+        with self._db.session() as session:
+            return [
+                str(b)
+                for b in session.scalars(
+                    select(JudgeDecision.bot_id).where(JudgeDecision.at >= since).distinct()
+                ).all()
+            ]
+
     # ------------------------------------------------------------------ watches
     def open_watch(
         self, decision_id: int, bot_id: str, account_id: str, chat_id: str, seconds: int, left: int

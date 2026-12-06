@@ -49,6 +49,7 @@ from eve.chat.service import ChatService
 from eve.chatbots.docs import BotDocs
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.judge.store import JudgeStore
+from eve.chatbots.judge.tools import JudgeTools
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
@@ -799,6 +800,25 @@ class AppState:
         )
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)
+        # Bộ phán xử nhóm (3C): the daily review tells the owner; owner-only chat tools.
+        reviewer = chatbot_runtime.reviewer
+        if reviewer is not None:
+
+            def judge_notice(title: str, body: str) -> None:
+                jobs.inbox.add(
+                    InboxKind.SYSTEM,
+                    title,
+                    body[:1500],
+                    level=Level.INFO,
+                    source_ref="chatbot-judge",
+                    untrusted=True,
+                    group="chatbot",
+                    priority="important",
+                )
+
+            reviewer.notify = judge_notice
+            for tool in JudgeTools(chatbot_store, reviewer).tools():
+                tooling.hub.register(tool)
         return cls(
             core=core,
             brain_id=paths.id,
