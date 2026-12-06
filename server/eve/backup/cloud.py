@@ -119,16 +119,23 @@ DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
 # ------------------------------------------------------------------------------- small helpers
 def obscure(text: str, iv: bytes | None = None) -> str:
-    """rclone's ``obscure``: AES-256-CTR with its fixed key, base64url without padding."""
+    """rclone's ``obscure``: AES-256-CTR with its fixed key, base64url without padding.
+
+    This is NOT protection: rclone's key is public and its config format fixes the mode, so an
+    authenticated mode would break rclone. The real secrets live in Eve's encrypted secret store
+    and this text only exists in a temporary rclone config file (0600) for one run.
+    """
     nonce = iv if iv is not None else os.urandom(16)
-    encryptor = Cipher(algorithms.AES(_OBSCURE_KEY), modes.CTR(nonce)).encryptor()  # nosec B305
+    ctr = modes.CTR(nonce)  # nosec B305  # rclone's fixed format, see above
+    encryptor = Cipher(algorithms.AES(_OBSCURE_KEY), ctr).encryptor()  # nosemgrep
     data = nonce + encryptor.update(text.encode()) + encryptor.finalize()
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
 def reveal(text: str) -> str:
     raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    decryptor = Cipher(algorithms.AES(_OBSCURE_KEY), modes.CTR(raw[:16])).decryptor()  # nosec B305
+    ctr = modes.CTR(raw[:16])  # nosec B305  # rclone's fixed format, see obscure()
+    decryptor = Cipher(algorithms.AES(_OBSCURE_KEY), ctr).decryptor()  # nosemgrep
     return (decryptor.update(raw[16:]) + decryptor.finalize()).decode()
 
 
