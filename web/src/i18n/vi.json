@@ -545,7 +545,8 @@
     },
     "recurring": "Việc định kỳ",
     "files": "Tệp tin",
-    "approvals": "Phê duyệt"
+    "approvals": "Phê duyệt",
+    "teams": "Team"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -797,7 +798,8 @@
     "notifications": "Cập nhật và tin từ Eve",
     "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
     "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về",
-    "approvals": "Việc chatbot và Team chờ bạn quyết"
+    "approvals": "Việc chatbot và Team chờ bạn quyết",
+    "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
