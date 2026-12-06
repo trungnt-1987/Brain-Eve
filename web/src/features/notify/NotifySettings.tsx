@@ -87,7 +87,7 @@ export function NotifySettings() {
     void save({ [field]: days }, { ...prefs, [field]: days }, setKeepStatus);
   }
 
-  function phone(change: { push_daily?: number; digest?: boolean }) {
+  function phone(change: { push_daily?: number; digest?: boolean; turn_done?: 'long' | 'all' }) {
     if (!prefs) return;
     void save(change, { ...prefs, ...change }, setPhoneStatus);
   }
@@ -201,6 +201,24 @@ export function NotifySettings() {
                   className="nt-switch"
                   checked={prefs.digest}
                   onChange={() => phone({ digest: !prefs.digest })}
+                />
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="set-label">
+                <span className="set-name">
+                  <label htmlFor="nt-turn-done">{t('notify.settings.turnDone')}</label>
+                </span>
+                <span className="set-hint">{t('notify.settings.turnDoneHint')}</span>
+              </div>
+              <div className="set-control">
+                <input
+                  id="nt-turn-done"
+                  type="checkbox"
+                  role="switch"
+                  className="nt-switch"
+                  checked={prefs.turn_done === 'all'}
+                  onChange={() => phone({ turn_done: prefs.turn_done === 'all' ? 'long' : 'all' })}
                 />
               </div>
             </div>

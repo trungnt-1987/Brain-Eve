@@ -54,6 +54,7 @@ import { BottomBar } from './BottomBar';
 import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
 import { BRAND_NAME, EveLockup } from './Logo';
+import { startPresence } from '../pwa/presence';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
 import './shell.css';
 
@@ -197,6 +198,9 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
     },
     [navigate, refresh],
   );
+
+  // Which chat this page shows, for the phone (2E table N4).
+  useEffect(() => startPresence(), []);
 
   useEffect(() => {
     refresh();

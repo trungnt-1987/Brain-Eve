@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future
 from urllib.parse import quote
@@ -14,9 +15,10 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError
 from eve.core.notify import NotifyPrefs
-from eve.core.notify_policy import RANK, Decision, NotifyPolicy, signature
-from eve.jobs.inbox import InboxHub, InboxService, InboxView
+from eve.core.notify_policy import ANSWER_TITLE, RANK, Decision, NotifyPolicy, signature
+from eve.jobs.inbox import InboxHub, InboxKind, InboxService, InboxView
 from eve.jobs.kanban import KanbanService
+from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.schedule import InvalidScheduleError, zone
 from eve.jobs.service import JobsService
@@ -86,6 +88,8 @@ class JobsModule:
         self.url_prefix = ""
         #: The account's notification filter (2E), shared by every Brain (AppState).
         self.policy: NotifyPolicy | None = None
+        #: Which chat the owner reads right now, on any device (2E table N4, AppState).
+        self.presence: Presence | None = None
         inbox.decide = self._decide
         inbox.listeners.append(self._on_new_item)
 
@@ -227,7 +231,10 @@ class JobsModule:
             return
         prefs = self._prefs()
         route = prefs.route(item.category)
-        if route.push:
+        chat = _answer_chat(item)
+        if route.push and chat and (self._reading(chat) or self._chat_throttled(chat)):
+            pass  # the owner reads that chat, or it buzzed a moment ago (N4)
+        elif route.push:
             if item.filtered is None:
                 if self._push_allowed(item, prefs):
                     self._start(self.push.send_all(self._push_message(item)), loop)
@@ -257,11 +264,95 @@ class JobsModule:
 
     def _push_message(self, item: InboxView) -> PushMessage:
         url = self.url_prefix + notice_url(item)
+        chat = _answer_chat(item)
+        nid = None
+        if self.policy is not None:
+            nid = self.policy.record_push(
+                item.group,
+                item.title,
+                kind="answer" if chat else "bell",
+                priority=item.priority,
+                conversation=chat or "",
+            )
+        title, body = item.title, ""
         if item.untrusted:
-            return PushMessage(GENERIC_PUSH_TITLE, tag=f"inbox-{item.id}", url=url)
-        if self.settings.push_show_body and item.category not in INBOX_ONLY_BODY:
-            return PushMessage(item.title, item.body[:200], tag=f"inbox-{item.id}", url=url)
-        return PushMessage(item.title, tag=f"inbox-{item.id}", url=url)
+            title = GENERIC_PUSH_TITLE
+        elif self.settings.push_show_body and item.category not in INBOX_ONLY_BODY:
+            body = item.body[:200]
+        return PushMessage(title, body, url=url, tag=f"inbox-{item.id}", nid=nid, conversation=chat)
+
+    def _reading(self, conversation: str) -> bool:
+        return self.presence is not None and self.presence.watching(conversation)
+
+    def _chat_throttled(self, conversation: str) -> bool:
+        return self.policy is not None and self.policy.chat_throttled(conversation)
+
+    def chat_answered(
+        self,
+        conversation_id: str,
+        *,
+        title: str,
+        answer: str,
+        seconds: float,
+        untrusted: bool,
+        path: str,
+    ) -> str | None:
+        """A chat answer just ended (2E table N4, as ma_nguon-mau turn_done_notice): when the
+        owner is not reading that chat, an answer that took ``long_turn_notify_s`` or more goes
+        to the bell (which buzzes the phone), and with "Báo mọi câu trả lời" any other answer
+        buzzes the phone without a bell entry. One buzz per chat per 10 minutes, within the
+        day's push budget, through the filter of the group "Câu trả lời chat". Returns
+        ``"bell"``, ``"push"`` or None. Never raises."""
+        try:
+            if not answer.strip() or self._reading(conversation_id):
+                return None
+            limit = self.settings.long_turn_notify_s
+            if limit and seconds >= limit:
+                self.inbox.add(
+                    InboxKind.SYSTEM,
+                    f"Eve đã trả lời xong sau {_duration(seconds)}",
+                    answer_text(answer, NOTICE_CHARS),
+                    source_ref=f"chat:{conversation_id}",
+                    untrusted=untrusted,
+                    group="answer",
+                    priority="important",
+                )
+                return "bell"
+            prefs = self._prefs()
+            loop = self._loop
+            if prefs.turn_done != "all" or loop is None or loop.is_closed():
+                return None
+            policy = self.policy
+            if policy is not None and (
+                not policy.would_ring("answer", "important", ANSWER_TITLE)
+                or policy.chat_throttled(conversation_id)
+                or not policy.push_gate("important", prefs.push_daily)
+            ):
+                return None
+            nid = None
+            if policy is not None:
+                nid = policy.record_push(
+                    "answer", ANSWER_TITLE, kind="answer", conversation=conversation_id
+                )
+            name = title.strip()[:60] or "Eve"
+            body = "Eve đã trả lời xong."
+            if untrusted:
+                name = "Eve"
+            elif self.settings.push_show_body:
+                body = answer_line(answer) or body
+            message = PushMessage(
+                name,
+                body,
+                url=self.url_prefix + path,
+                tag=f"chat-{conversation_id[:32]}",
+                nid=nid,
+                conversation=conversation_id,
+            )
+            self._start(self.push.send_all(message), loop)
+            return "push"
+        except Exception:
+            logger.warning("chat answer notice failed", exc_info=True)
+            return None
 
     async def _to_channels(self, item: InboxView) -> int:
         if self.notify_owner is None:
@@ -291,6 +382,62 @@ class JobsModule:
         self.pending_pushes.discard(future)
         if not future.cancelled() and future.exception() is not None:
             logger.warning("push delivery failed", exc_info=future.exception())
+
+
+NOTICE_CHARS = 600
+PUSH_LINE_CHARS = 120
+_FENCE = re.compile(r"```.*?```", re.S)
+_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+_WIKILINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]+)\]\]")
+_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_MARKS = re.compile(r"(^|\s)(#{1,6}|>|[-*+]|\d+\.)\s+", re.M)
+_INLINE = re.compile(r"[*_`~]+")
+_HEADING = re.compile(r"^\s*#{1,6}\s")
+
+
+def _answer_chat(item: InboxView) -> str | None:
+    """The chat of an "answered" notice (group ``answer``), or None."""
+    kind, _, ident = (item.source_ref or "").partition(":")
+    return ident if item.group == "answer" and kind == "chat" and ident else None
+
+
+def _duration(seconds: float) -> str:
+    total = max(0, int(seconds))
+    if total < 60:
+        return f"{total} giây"
+    if total < 3600:
+        return f"{total // 60} phút"
+    return f"{total // 3600} giờ {(total % 3600) // 60} phút"
+
+
+def answer_text(answer: str, limit: int) -> str:
+    """The answer cut for the bell."""
+    text = re.sub(r"\n{3,}", "\n\n", answer.strip())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def _plain(text: str) -> str:
+    text = _FENCE.sub(" ", text)
+    text = _IMAGE.sub(r"\1", text)
+    text = _WIKILINK.sub(r"\1", text)
+    text = _LINK.sub(r"\1", text)
+    text = _MARKS.sub(r"\1", text)
+    text = _INLINE.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def answer_line(answer: str, limit: int = PUSH_LINE_CHARS) -> str:
+    """The first line of an answer that says something, as plain text, for a push: no
+    heading, no lead-in ending with a colon, no code block."""
+    for raw in _FENCE.sub("\n", answer).splitlines():
+        if not raw.strip() or _HEADING.match(raw):
+            continue
+        line = _plain(raw)
+        if not line or line.endswith(":"):
+            continue
+        return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+    line = _plain(answer)
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
 def channel_text(item: InboxView, show_body: bool = False) -> str:
@@ -342,4 +489,7 @@ def notice_url(item: InboxView) -> str:
     # A new release found by the host updater (M9 PR11a).
     if kind == "update" and ident:
         return "/settings/update"
+    # Eve muted a kind the owner kept ignoring on the phone (2E table N2).
+    if kind == "settings" and ident == "notify":
+        return "/settings/notify"
     return f"/notifications?item={item.id}"

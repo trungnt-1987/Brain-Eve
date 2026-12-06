@@ -60,6 +60,7 @@ const PREFS: NotifyPrefs = {
   archived_days: 30,
   push_daily: 8,
   digest: true,
+  turn_done: 'long',
 };
 
 const POLICY = {
@@ -466,6 +467,8 @@ describe('the bell filter (2E)', () => {
     await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ push_daily: 0 }));
     await user.click(screen.getByRole('switch', { name: 'Bản tin gộp lúc 11:30 và 17:30' }));
     await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ digest: false }));
+    await user.click(screen.getByRole('switch', { name: 'Báo mọi câu trả lời chat' }));
+    await waitFor(() => expect(calls('PATCH /api/auth/notify').at(-1)?.body).toEqual({ turn_done: 'all' }));
   });
 
   it('shows the groups, rules, changes and seven days, and saves a level', async () => {

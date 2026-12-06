@@ -19,7 +19,13 @@ On top of the modes:
   ``GROUP_STEP`` points Eve moves the group one notch, and says so in the change list where the
   owner can undo it. Eve never hides an urgent notice by itself: only the owner can;
 * the phone (N12): at most ``push_daily`` pushes a day (urgent ones always go), the rest wait for
-  a digest at 11:30 and 17:30, and a seven day count of what happened.
+  a digest at 11:30 and 17:30, and a seven day count of what happened;
+* crying wolf (2E table N3): a job whose notices claim urgent on most of its recent runs loses
+  the claim;
+* what the owner does with a push (2E table N2): a tap or a swipe is recorded; a kind the owner
+  did not open on its last ``LEARN_STREAK`` pushes, or opened less than ``LEARN_LOW_RATE`` of
+  ``LEARN_MIN`` times, is muted by Eve (undoable);
+* chat answers (2E table N4): one buzz per chat per ``CHAT_GAP`` seconds.
 
 Everything is kept as one JSON document for the account (one owner in v0), on the user row next
 to the notification choices, under one lock. Nothing here sends anything: the jobs module asks
@@ -31,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -121,6 +128,20 @@ CLAIM_WINDOW = 8
 CLAIM_MIN = 6
 CLAIM_SHARE = 0.5
 CLAIM_KINDS = 500
+
+#: What the owner does with a push (N2, ma_nguon-mau push_policy A).
+SENT_KEEP = 800
+LEARN_IGNORE_AFTER = 24 * 3600.0
+LEARN_STREAK = 5
+LEARN_MIN = 10
+LEARN_LOW_RATE = 0.2
+#: Kinds never learned from: the digest counts others, a test push is the owner's own.
+NO_LEARN_GROUPS = ("digest", "test")
+#: Chat answers (N4): one buzz per chat per 10 minutes.
+CHAT_GAP = 600.0
+CHAT_KEEP = 300
+#: The kind every chat-answer push belongs to (group "answer").
+ANSWER_TITLE = "Câu trả lời chat"
 
 #: The phone (N12): a daily budget (0 = no limit, at most ``PUSH_DAILY_MAX``) and two digests.
 DEFAULT_PUSH_DAILY = 8
@@ -221,6 +242,9 @@ def _blank() -> dict[str, Any]:
         "days": {},
         "migrated": False,
         "claims": {},
+        "sent": [],
+        "learned": {},
+        "chat_last": {},
     }
 
 
@@ -624,6 +648,177 @@ class NotifyPolicy:
             logger.warning("push budget unreadable; sending", exc_info=True)
             return True
 
+    def would_ring(self, group: str, priority: str, title: str) -> bool:
+        """Whether a notice of this kind would ring now, without recording anything (a chat
+        answer that only buzzes the phone and never enters the bell, N4)."""
+        group = group if group in GROUPS else "other"
+        priority = priority if priority in PRIORITIES else "important"
+        try:
+            with self._lock:
+                data = self._data()
+                mode = self._mode(data, group)
+                if mode["mode"] == "off" and mode["set_by"] != "eve":
+                    return False
+                rule = data["rules"].get(_key(group, signature(title))) or {}
+                if rule.get("rule") == "mute" and (
+                    priority != "urgent" or rule.get("set_by") == "owner"
+                ):
+                    return False
+                return rule.get("rule") == "always" or RANK[priority] >= THRESHOLD[mode["mode"]]
+        except Exception:
+            logger.warning("notification filter unreadable; ringing", exc_info=True)
+            return True
+
+    # -- the phone: what the owner does with a push (N2), chat answers (N4) ---------------------
+
+    def record_push(
+        self,
+        group: str,
+        title: str,
+        *,
+        kind: str = "bell",
+        priority: str = "important",
+        conversation: str = "",
+    ) -> str:
+        """Remember one push, for learning from what the owner does with it. Returns its id,
+        carried by the push to the service worker (``nid``): 128 random bits, the only thing
+        that lets a tap or a swipe be reported."""
+        nid = secrets.token_hex(16)
+        now = self._clock()
+        try:
+            with self._lock:
+                data = self._data()
+                sent: list[dict[str, Any]] = data["sent"]
+                sent.append(
+                    {
+                        "id": nid,
+                        "ts": now,
+                        "key": _key(group, signature(title)),
+                        "kind": kind[:12],
+                        "label": title[:120],
+                        "conv": conversation[:64],
+                        "level": priority if priority in PRIORITIES else "important",
+                        "ev": "",
+                    }
+                )
+                del sent[:-SENT_KEEP]
+                if kind == "answer" and conversation:
+                    last: dict[str, float] = data["chat_last"]
+                    last.pop(conversation[:64], None)
+                    last[conversation[:64]] = now
+                    if len(last) > CHAT_KEEP:
+                        for stale in list(last)[: CHAT_KEEP // 3]:
+                            last.pop(stale, None)
+                self._save()
+        except Exception:
+            logger.warning("push not remembered", exc_info=True)
+        return nid
+
+    def engage(self, nid: str, event: str) -> dict[str, Any] | None:
+        """The owner tapped (``open``) or swiped away (``close``) one push. A tap is never
+        overwritten by a later swipe. None when the push is unknown."""
+        if event not in ("open", "close") or not nid:
+            return None
+        now = self._clock()
+        with self._lock:
+            data = self._data()
+            for row in reversed(data["sent"]):
+                if row.get("id") != nid:
+                    continue
+                if row.get("ev") != "open":
+                    if event == "open":
+                        self._count(data, now, "opened")
+                    row["ev"] = event
+                    row["ev_ts"] = now
+                    self._save()
+                return dict(row)
+        return None
+
+    def chat_throttled(self, conversation: str) -> bool:
+        """A buzz for this chat went out less than ``CHAT_GAP`` seconds ago (N4)."""
+        with self._lock:
+            last = float(self._data()["chat_last"].get(conversation[:64]) or 0)
+        return self._clock() - last < CHAT_GAP
+
+    def _outcome(
+        self, row: dict[str, Any], now: float, seen: Callable[[dict[str, Any]], bool] | None
+    ) -> str:
+        event = str(row.get("ev") or "")
+        if event in ("open", "close"):
+            return event
+        if now - float(row.get("ts") or 0) < LEARN_IGNORE_AFTER:
+            return ""  # too early to say
+        try:
+            if seen is not None and seen(row):
+                return "neutral"  # read another way (the chat was opened on some device)
+        except Exception:
+            logger.debug("seen check failed", exc_info=True)
+        return "ignore"
+
+    def learn(self, seen: Callable[[dict[str, Any]], bool] | None = None) -> list[dict[str, Any]]:
+        """Kinds the owner keeps ignoring on the phone: ``[{"key", "label", "reason"}]``. Only
+        pushes after the last decision on a kind count, so an undone mute needs a fresh streak
+        before it comes back. Urgent pushes never count."""
+        now = self._clock()
+        with self._lock:
+            data = self._data()
+            sent = [dict(row) for row in data["sent"]]
+            learned = dict(data["learned"])
+        rows: dict[str, list[tuple[str, str]]] = {}
+        for row in sent:
+            key = str(row.get("key") or "")
+            if not key or key.split("|", 1)[0] in NO_LEARN_GROUPS or row.get("level") == "urgent":
+                continue
+            if float(row.get("ts") or 0) <= float(learned.get(key) or 0):
+                continue
+            outcome = self._outcome(row, now, seen)
+            if outcome in ("open", "close", "ignore"):
+                rows.setdefault(key, []).append((outcome, str(row.get("label") or "")))
+        found: list[dict[str, Any]] = []
+        for key, items in rows.items():
+            outcomes = [o for o, _ in items]
+            opened = outcomes.count("open")
+            if len(outcomes) >= LEARN_STREAK and "open" not in outcomes[-LEARN_STREAK:]:
+                reason = (
+                    f"{LEARN_STREAK} lần gần nhất loại tin này báo lên điện thoại "
+                    "đều không được mở."
+                )
+            elif len(outcomes) >= LEARN_MIN and opened / len(outcomes) < LEARN_LOW_RATE:
+                reason = (
+                    f"Loại tin này báo lên điện thoại chỉ được mở {opened}/{len(outcomes)} lần."
+                )
+            else:
+                continue
+            found.append({"key": key, "label": items[-1][1], "reason": reason})
+        return found
+
+    def apply_learning(
+        self, seen: Callable[[dict[str, Any]], bool] | None = None
+    ) -> list[dict[str, Any]]:
+        """Mute the kinds :meth:`learn` found, as rules set by Eve that the owner can undo in
+        "Thay đổi gần đây". Returns the changes. Never raises."""
+        changes: list[dict[str, Any]] = []
+        try:
+            for found in self.learn(seen):
+                group, _, sig = found["key"].partition("|")
+                if group in GROUPS and sig:
+                    change = self.set_rule(
+                        group,
+                        sig,
+                        "mute",
+                        set_by="eve",
+                        label=found["label"] or sig,
+                        reason=found["reason"],
+                    )
+                    if change is not None:
+                        changes.append(change)
+                with self._lock:
+                    self._data()["learned"][found["key"]] = self._clock()
+                    self._save()
+        except Exception:
+            logger.warning("learning from pushes failed", exc_info=True)
+        return changes
+
     def queue_digest(self, group: str, title: str, item: int, brain: str = "") -> None:
         """A notice worth a look that did not buzz the phone: counted in the next digest."""
         now = self._clock()
@@ -670,7 +865,7 @@ class NotifyPolicy:
 
     def stats(self, days: int = 7) -> list[dict[str, Any]]:
         """The last ``days`` days, oldest first: rang, filtered, dropped, pushed, held back for
-        the digest, digests sent."""
+        the digest, digests sent, pushes the owner opened (N2)."""
         now = self._clock()
         with self._lock:
             stored = dict(self._data()["days"])
@@ -683,7 +878,7 @@ class NotifyPolicy:
                     "day": day,
                     **{
                         k: int(row.get(k) or 0)
-                        for k in ("loud", "quiet", "drop", "push", "held", "digest")
+                        for k in ("loud", "quiet", "drop", "push", "held", "digest", "opened")
                     },
                 }
             )

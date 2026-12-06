@@ -1081,6 +1081,49 @@ async def push_test(state: StateDep, _: SessionDep) -> Count:
     return Count(count=sent)
 
 
+class PresenceIn(BaseModel):
+    """One open page: which chat it shows and whether the owner is in front of it (N4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tab: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    conversation: str | None = Field(default=None, max_length=64, pattern=r"^[0-9a-f]*$")
+    active: bool
+
+
+@router.post("/api/push/presence", status_code=204)
+def push_presence(body: PresenceIn, state: StateDep, _: BackgroundSessionDep) -> Response:
+    """A page reports the chat it shows, so an answer in it does not buzz any device (2E table
+    N4). Never counts as the owner being active."""
+    state.core.presence.report(body.tab, body.conversation, body.active)
+    return Response(status_code=204)
+
+
+class EngageIn(BaseModel):
+    """The owner tapped (``open``) or swiped away (``close``) one push (N2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nid: str = Field(pattern=r"^[0-9a-f]{32}$")
+    ev: Literal["open", "close"]
+
+
+@router.post("/api/push/engage", status_code=204)
+def push_engage(body: EngageIn, request: Request, state: StateDep) -> Response:
+    """Sent by the service worker, which has the session cookie but not the page's CSRF token:
+    the push's own 128-bit id is what proves it came from that push, and the only effect is one
+    data point for learning (2E table N2, as ma_nguon-mau). A signed-out browser is refused."""
+    state.auth.validate(
+        request.cookies.get(cookie_name(state.settings.secure_cookies)),
+        allow_locked=True,
+        touch=False,
+    )
+    row = state.core.notify_policy.engage(body.nid, body.ev)
+    if row is not None and body.ev == "close":
+        state.core.learn_from_pushes()
+    return Response(status_code=204)
+
+
 # -- webhooks (management) -------------------------------------------------------------------
 
 

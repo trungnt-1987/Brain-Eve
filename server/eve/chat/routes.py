@@ -30,8 +30,10 @@ import json
 import logging
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
@@ -521,6 +523,9 @@ class _Socket:
         if note is not None and _note_path(note) is None:
             await self.error("bad_frame", "note must be the path of a .md note")
             return
+        started = time.monotonic()
+        parts: list[str] = []
+        done: dict[str, Any] | None = None
         try:
             async for event in self.state.chat.reply(
                 self.info.user_id,
@@ -540,12 +545,43 @@ class _Socket:
                 attachments=_attachment_ids(frame.get("attachments")),
                 persona=_persona(frame.get("persona")),
             ):
+                if event.get("type") == "delta":
+                    parts.append(str(event.get("text") or ""))
+                elif event.get("type") == "done":
+                    done = event
                 await self.send(event)
+            if done is not None and done.get("status") == "complete":
+                await asyncio.to_thread(
+                    self._answered, done, "".join(parts), time.monotonic() - started
+                )
         except EveError as exc:
             await self.error(exc.code, exc.message)
         except Exception:
             logger.exception("chat reply failed")
             await self.error("internal_error", "internal server error")
+
+    def _answered(self, done: dict[str, Any], answer: str, seconds: float) -> None:
+        """Tell the owner an answer is ready when they are not reading this chat (2E N4)."""
+        conv_id = str(done.get("conversation_id") or "")
+        if not conv_id:
+            return
+        try:
+            conv = self.state.chat.get(self.info.user_id, conv_id)
+            untrusted = self.state.chat._is_untrusted(conv_id)
+        except EveError:
+            return
+        if conv.persona:
+            path = f"/partners?p={quote(conv.persona, safe=':')}&c={conv_id}"
+        else:
+            path = f"/chat?c={conv_id}"
+        self.state.jobs.chat_answered(
+            conv_id,
+            title=conv.title,
+            answer=answer,
+            seconds=seconds,
+            untrusted=untrusted,
+            path=path,
+        )
 
     async def handle(self, raw: str) -> bool:
         """Process one frame. Returns False when the socket must close."""

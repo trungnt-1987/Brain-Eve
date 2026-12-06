@@ -175,6 +175,9 @@ const vi = {
       pushDailyCount: '{{count}} lần',
       digest: 'Bản tin gộp lúc 11:30 và 17:30',
       digestHint: 'Một thông báo đếm các tin đáng xem chưa lên điện thoại, chỉ có tên nhóm và số tin.',
+      turnDone: 'Báo mọi câu trả lời chat',
+      turnDoneHint:
+        'Tắt: chỉ câu trả lời mất từ 3 phút trở lên mới vào chuông và lên điện thoại. Bật: mọi câu trả lời đều lên điện thoại. Không báo khi bạn đang xem đúng cuộc trò chuyện đó, mỗi cuộc trò chuyện tối đa 1 lần trong 10 phút.',
       phone: 'Điện thoại',
       readDays: 'Xoá tin đã đọc sau',
       archivedDays: 'Xoá tin đã lưu trữ sau',
@@ -358,6 +361,9 @@ const en: typeof vi = {
       pushDailyCount: '{{count}} times',
       digest: 'Digest at 11:30 and 17:30',
       digestHint: 'One notice counting what did not reach the phone, with group names and counts only.',
+      turnDone: 'Notify every chat answer',
+      turnDoneHint:
+        'Off: only answers that took 3 minutes or more reach the bell and the phone. On: every answer reaches the phone. Never while you are reading that chat, and at most once every 10 minutes per chat.',
       phone: 'Phone',
       readDays: 'Remove read notices after',
       archivedDays: 'Remove archived notices after',

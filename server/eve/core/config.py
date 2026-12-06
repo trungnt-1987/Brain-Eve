@@ -391,6 +391,15 @@ class Settings(BaseSettings):
     push_show_body: bool = Field(
         default=False, description="Put item text in notifications (visible on lock screens)."
     )
+    long_turn_notify_s: int = Field(
+        default=180,
+        ge=0,
+        le=86400,
+        description=(
+            "A chat answer that took at least this many seconds also goes to the bell and the "
+            "phone (2E table N4, ma_nguon-mau turn_done_notice). 0 = never."
+        ),
+    )
     webhook_max_body_bytes: int = Field(default=64 * 1024, ge=1024, le=1024 * 1024)
     webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_per_minute: int = Field(default=60, ge=1)

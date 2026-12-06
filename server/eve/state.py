@@ -46,9 +46,10 @@ from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
-from eve.core.notify_policy import NotifyPolicy, digest_text
+from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
+from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
 from eve.learning.evidence import EvidenceStore
@@ -86,6 +87,9 @@ from eve.workflows.store import WorkflowStore
 
 logger = logging.getLogger("eve.brains")
 
+#: Learning from the pushes nobody opened runs once an hour (digest loop ticks every minute).
+LEARN_EVERY_TICKS = 60
+
 
 @dataclass
 class CoreState:
@@ -115,6 +119,8 @@ class CoreState:
     github_sync: GitHubSync = field(init=False)
     #: One-click cloud backup to Google Drive and OneDrive (v0.0.3 A5).
     cloud: CloudBackup = field(init=False)
+    #: Which chat the owner reads right now, on any device (2E table N4).
+    presence: Presence = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -123,6 +129,7 @@ class CoreState:
             timezone=lambda: self.auth.owner_timezone() or self.settings.timezone,
         )
         self.notify_policy.on_change = self._policy_changed
+        self.presence = Presence()
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -277,18 +284,54 @@ class CoreState:
         title, body = digest_text(items)
         brains = {str(i.get("b") or "") for i in items}
         prefix = brains.pop() if len(brains) == 1 else ""
-        return PushMessage(title, body, url=f"{prefix}/notifications?view=filtered", tag="digest")
+        nid = self.notify_policy.record_push("digest", title, kind="digest")
+        return PushMessage(
+            title, body, url=f"{prefix}/notifications?view=filtered", tag="digest", nid=nid
+        )
+
+    def _seen_elsewhere(self, row: dict[str, Any]) -> bool:
+        """A chat-answer push whose chat the owner read on some device afterwards: not
+        ignored, read another way (N2)."""
+        conv = str(row.get("conv") or "")
+        return bool(
+            row.get("kind") == "answer"
+            and conv
+            and self.presence.seen_after(conv, float(row.get("ts") or 0))
+        )
+
+    def learn_from_pushes(self) -> list[dict[str, Any]]:
+        """Mute the kinds the owner keeps ignoring on the phone (2E table N2, as ma_nguon-mau
+        push_policy): rules set by Eve, undoable in "Thay đổi gần đây"; the default Brain's
+        bell says what changed."""
+        changes = self.notify_policy.apply_learning(self._seen_elsewhere)
+        if changes:
+            text = "\n".join(describe(c) for c in changes)
+            try:
+                self.brains.default().jobs.inbox.add(
+                    InboxKind.SYSTEM,
+                    "Eve đã tắt báo loại tin bạn hay bỏ qua",
+                    f"{text}\nHoàn tác ở Cài đặt > Thông báo > Thay đổi gần đây.",
+                    source_ref="settings:notify",
+                )
+            except EveError:
+                logger.warning("learned mute not shown on the bell", exc_info=True)
+        return changes
 
     async def digest_loop(self, every: float = 60.0) -> None:
-        """Background task of the server: the phone's digest (N12)."""
+        """Background task of the server: the phone's digest (N12), and once an hour learning
+        from the pushes nobody opened (N2)."""
         await asyncio.to_thread(self.migrate_notify)
+        ticks = 0
         while True:
             try:
                 message = await asyncio.to_thread(self.take_digest)
                 if message is not None:
                     await self.push.send_all(message)
+                if ticks % LEARN_EVERY_TICKS == 0:
+                    await asyncio.to_thread(self.learn_from_pushes)
             except Exception:  # pragma: no cover - logged, tried next minute
                 logger.exception("notification digest failed")
+            ticks += 1
             await asyncio.sleep(every)
 
     def scheduled_backup(self, now: datetime | None = None) -> bool:
@@ -458,6 +501,7 @@ class AppState:
         self.jobs.notify_owner = self.channels.notify_owner
         self.jobs.prefs = self.core.auth.owner_notify
         self.jobs.policy = self.core.notify_policy
+        self.jobs.presence = self.core.presence
         self.jobs.url_prefix = f"/b/{self.brain_id}"
         # Self-learning tells the owner through the same inbox (M9 PR8b, round 11 H8): a
         # learned instruction waiting for approval, and once a day what Eve remembered.

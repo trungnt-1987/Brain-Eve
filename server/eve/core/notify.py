@@ -114,6 +114,7 @@ class NotifyChange(BaseModel):
     archived_days: int | None = Field(default=None, ge=0, le=MAX_DAYS)
     push_daily: int | None = Field(default=None, ge=0, le=PUSH_DAILY_MAX)
     digest: bool | None = None
+    turn_done: Literal["long", "all"] | None = None
 
 
 class NotifyPrefs(BaseModel):
@@ -131,6 +132,10 @@ class NotifyPrefs(BaseModel):
     push_daily: int = Field(default=DEFAULT_PUSH_DAILY, ge=0, le=PUSH_DAILY_MAX)
     #: A push at 11:30 and 17:30 counting the notices that did not buzz (N12).
     digest: bool = True
+    #: Chat answers on the phone (2E table N4): ``long`` only answers that took a while (they
+    #: also go to the bell), ``all`` every answer (push only) while the owner is not reading
+    #: that chat.
+    turn_done: Literal["long", "all"] = "long"
 
     def route(self, category: str) -> Route:
         """How one category reaches the owner (an unknown one reads as a system notice)."""
@@ -147,6 +152,7 @@ def _defaults() -> dict[str, Any]:
         "archived_days": DEFAULT_ARCHIVED_DAYS,
         "push_daily": DEFAULT_PUSH_DAILY,
         "digest": True,
+        "turn_done": "long",
     }
 
 
@@ -178,6 +184,8 @@ def load(raw: str | None) -> NotifyPrefs:
             data["push_daily"] = daily
         if isinstance(stored.get("digest"), bool):
             data["digest"] = stored["digest"]
+        if stored.get("turn_done") in ("long", "all"):
+            data["turn_done"] = stored["turn_done"]
     return NotifyPrefs.model_validate(data)
 
 
@@ -195,6 +203,8 @@ def merge(current: NotifyPrefs, change: NotifyChange) -> NotifyPrefs:
         data["push_daily"] = change.push_daily
     if change.digest is not None:
         data["digest"] = change.digest
+    if change.turn_done is not None:
+        data["turn_done"] = change.turn_done
     return NotifyPrefs.model_validate(data)
 
 
@@ -208,7 +218,7 @@ def diff(before: NotifyPrefs, after: NotifyPrefs) -> dict[str, list[Any]]:
         for way in ("bell", "push", "channel"):
             if getattr(old, way) != getattr(new, way):
                 changes[f"routes.{name}.{way}"] = [getattr(old, way), getattr(new, way)]
-    for field in ("read_days", "archived_days", "push_daily", "digest"):
+    for field in ("read_days", "archived_days", "push_daily", "digest", "turn_done"):
         if getattr(before, field) != getattr(after, field):
             changes[field] = [getattr(before, field), getattr(after, field)]
     return changes

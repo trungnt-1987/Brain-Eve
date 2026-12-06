@@ -26,6 +26,8 @@ export interface NotifyPrefs {
   push_daily: number;
   /** A push at 11:30 and 17:30 counting the notices that did not buzz. */
   digest: boolean;
+  /** Chat answers on the phone (2E N4): only those that took a while, or every answer. */
+  turn_done: 'long' | 'all';
 }
 
 export interface NotifyChange {
@@ -34,6 +36,7 @@ export interface NotifyChange {
   archived_days?: number;
   push_daily?: number;
   digest?: boolean;
+  turn_done?: 'long' | 'all';
 }
 
 export const getNotify = () => request<NotifyPrefs>('GET', '/api/auth/notify');
@@ -108,6 +111,8 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
   if (kind === 'models' && ident) return '/settings/models';
   // A new release found by the host updater (M9 PR11a).
   if (kind === 'update' && ident) return '/settings/update';
+  // Eve muted a kind the owner kept ignoring on the phone (2E table N2).
+  if (kind === 'settings' && ident === 'notify') return '/settings/notify';
   return `/notifications?item=${item.id}`;
 }
 
@@ -115,7 +120,8 @@ export function sourcePath(item: Pick<InboxItem, 'id' | 'source_ref'>): string {
 export function hasSource(item: Pick<InboxItem, 'source_ref'>): boolean {
   return (
     /^(card|loop|incident|persona|job|proposal|chat|models|update):./.test(item.source_ref ?? '') ||
-    item.source_ref === 'learning:memories'
+    item.source_ref === 'learning:memories' ||
+    item.source_ref === 'settings:notify'
   );
 }
 
