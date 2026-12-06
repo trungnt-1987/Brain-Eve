@@ -26,8 +26,8 @@ Word, Excel and text files is read in a separate limited process).
 
 Send (``full``, egress, the owner confirms every call, channel turns never reach them):
 ``zalo_send`` (text, optional quoted reply and styles), ``zalo_send_file`` (a file of the
-Brain), ``zalo_react``, ``zalo_review_join_requests``. The sidecar also allows only friends and
-chats that wrote in the last 24 hours, at most 20 actions an hour per account.
+Brain), ``zalo_react``, ``zalo_review_join_requests``. Any chat of the account, like ma_nguon-mau
+(keep/remove 3D, D2); the sidecar paces every send.
 
 The tools exist only while the sidecar is deployed (``EVE_ZALO_PERSONAL_ENABLED``); the owner
 can switch each one off on the Tools page.
@@ -645,8 +645,7 @@ class ZaloTools:
             ),
             tool(
                 "zalo_typing",
-                "Show 'typing...' to a Zalo chat for a few seconds while writing a reply "
-                "(friends and chats that wrote in the last 24 hours only).",
+                "Show 'typing...' to a Zalo chat for a few seconds while writing a reply.",
                 {"account": _ACCOUNT, "thread_id": _THREAD, "type": _TYPE},
                 required=["thread_id"],
                 level=Level.SAFE,

@@ -283,21 +283,21 @@ test('bridge: quote replies, styles, reactions, typing, files, all within the co
   await bridge.react('42', 'user', '1001', '❤️');
   assert.deepEqual(api.reactions[0], { icon: '/-heart', dest: { data: { msgId: '1001', cliMsgId: '91001' }, threadId: '42', type: ThreadType.User } });
   await assert.rejects(bridge.react('42', 'user', '1001', 'bogus'), { code: 'invalid_text' });
-  await assert.rejects(bridge.react('777', 'user', '1', 'heart', '2'), { code: 'not_allowed' }, 'strangers: no reactions');
+  await bridge.react('777', 'user', '1', 'heart', '2'); // any chat (D2)
   await bridge.typing('42', 'user');
   assert.equal(api.typing.length, 1);
-  await assert.rejects(bridge.typing('777', 'user'), { code: 'not_allowed' });
+  await bridge.typing('777', 'user');
+  assert.equal(api.typing.length, 2);
   await bridge.sendFile('42', 'user', { name: '../../bao-gia.pdf', data: Buffer.from('%PDF').toString('base64'), caption: 'Báo giá' });
   const att = api.sent.at(-1).content.attachments[0];
   assert.equal(att.filename, 'bao-gia.pdf');
   assert.equal(att.metadata.totalSize, 4);
   await assert.rejects(bridge.sendFile('42', 'user', { name: 'noext', data: 'QQ==' }), { code: 'invalid_text' });
   await assert.rejects(bridge.sendFile('42', 'user', { name: 'a.txt', data: '' }), { code: 'too_large' });
-  await assert.rejects(bridge.sendFile('777', 'user', { name: 'a.txt', data: 'QQ==' }), { code: 'not_allowed' });
   assert.equal(cleanFilename('C:\\x\\y.docx'), 'y.docx');
-  // 20 actions an hour, all tools together.
-  for (let i = bridge.toolSent.length; i < 20; i += 1) await bridge.sendTo('42', `tin ${i}`);
-  await assert.rejects(bridge.react('42', 'user', '1001', 'like'), { code: 'hourly_limit' });
+  // No hourly cap on tools (D2): many actions in a row all go.
+  for (let i = 0; i < 25; i += 1) await bridge.sendTo('42', `tin ${i}`);
+  await bridge.react('42', 'user', '1001', 'like');
 });
 
 test('bridge: groups, labels, join requests and reviews', async () => {
@@ -425,7 +425,7 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   assert.deepEqual(hist.messages.map((m) => m.msg_id), ['1', '3', '4']);
   assert.equal(hist.sync.connected, false, 'no connect event in this fake');
   assert.equal((await call('/accounts/react', { id: acc.id, thread_id: '42', msg_id: '1', reaction: 'nope' }))[0], 400);
-  assert.equal((await call('/accounts/typing', { id: acc.id, thread_id: '777' }))[0], 403);
+  assert.equal((await call('/accounts/typing', { id: acc.id, thread_id: '777' }))[0], 200, 'any chat (D2)');
   assert.equal((await call('/accounts/mark_read', { id: acc.id, cursor: hist.messages[0].seq }))[1].discarded, 1);
   const big = 'A'.repeat(100 * 1024);
   assert.equal((await call('/accounts/send', { id: acc.id, thread_id: '42', text: big }))[0], 413, 'only send_file takes a big body');

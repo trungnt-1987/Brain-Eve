@@ -3,9 +3,8 @@
 // Glue between the Zalo client (zca-js) and Eve. Safeguards for an unofficial API (risk R02):
 // - only private 1:1 messages from other people go to Eve's chat channel;
 // - the channel can reply only to accounts that wrote to us in the last 24 hours;
-// - Eve's Zalo tools (owner confirms each send in Eve) can message, react and send files only to
-//   friends of the account and chats that wrote to it in the last 24 hours, at most 20 tool
-//   actions an hour per account; these limits live here, so they hold even if Eve were compromised;
+// - Eve's Zalo tools (owner confirms each send in Eve) can message, react and send files to any
+//   chat of the account, with no hourly cap, like ma_nguon-mau (keep/remove 3D, D2, 06/12/2026);
 // - outgoing messages are paced by SendLimiter;
 // - login data is kept only encrypted (CredentialStore).
 // Several accounts (M12a, Trung 03/12): one Bridge per Zalo account (AccountManager). Only the
@@ -37,8 +36,6 @@ const QR_MAX_CHARS = 200_000;
 const MAX_RECENT = 10_000;
 const BUFFER_MAX = 500;
 const BUFFER_AGE_MS = 2 * 3_600_000;
-const TOOL_MAX_PER_HOUR = 20;
-const TYPING_MAX_PER_HOUR = 60;
 const FRIENDS_TTL_MS = 10 * 60_000;
 const LABELS_TTL_MS = 60_000;
 const IDS_MAX = 50_000;
@@ -101,8 +98,6 @@ export class Bridge {
     this.recent = new Map(); // 1:1 senders, for the channel's reply window
     this.contacts = new Map(); // thread id -> { type, at }: chats that wrote in the last 24 h
     this.friends = null; // { at, list } cached friend list
-    this.toolSent = []; // times of tool sends in the last hour
-    this.typingSent = []; // times of typing indicators in the last hour
     this.syncLog = syncLog;
     this.onFeed = onFeed; // (kinds) -> tells Eve new entries arrived (no content)
     this.replayTimeoutMs = replayTimeoutMs;
@@ -640,14 +635,13 @@ export class Bridge {
     };
   }
 
-  /** Approve or reject people waiting to join a group. Counts once toward the hourly cap. */
+  /** Approve or reject people waiting to join a group. */
   async reviewJoin(groupId, userIds, action) {
     const api = this.requireLogin();
     const id = checkThread(groupId);
     const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))].filter((u) => THREAD_ID.test(u)).slice(0, 100);
     if (!ids.length) throw new SidecarError('invalid_text', 'no user ids');
     if (action !== 'approve' && action !== 'reject') throw new SidecarError('invalid_text', 'action is approve or reject');
-    this.countToolAction();
     let raw;
     try {
       raw = await api.reviewPendingMemberRequest({ members: ids, isApprove: action === 'approve' }, id);
@@ -657,36 +651,13 @@ export class Bridge {
     return { results: ids.map((uid) => ({ user_id: uid, outcome: reviewOutcome(raw?.[uid]) })) };
   }
 
-  /** Whether a tool may act in this chat: a friend, or a chat that wrote in the last 24 hours. */
-  async knownChat(id, kind) {
-    const contact = this.contacts.get(id);
-    if (contact && contact.type === kind && contact.at >= this.now() - REPLY_WINDOW_MS) return true;
-    if (kind !== 'user') return false;
-    try {
-      return (await this.friendList()).some((f) => f.id === id);
-    } catch (error) {
-      log('warning', 'friend list failed', { error: error?.name });
-      return false;
-    }
-  }
-
-  async requireKnown(threadId, threadType) {
+  /** The chat a tool acts in (logged in, a valid id). Any chat, like ma_nguon-mau (D2): Eve's
+   * owner confirms each send; sends stay paced by SendLimiter. */
+  target(threadId, threadType) {
     this.requireLogin();
     const id = checkThread(threadId);
     const kind = threadType === 'group' ? 'group' : 'user';
-    if (!(await this.knownChat(id, kind))) {
-      throw new SidecarError('not_allowed', 'only friends and chats that wrote in the last 24 hours');
-    }
     return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
-  }
-
-  countToolAction() {
-    const now = this.now();
-    this.toolSent = this.toolSent.filter((t) => t > now - 3_600_000);
-    if (this.toolSent.length >= TOOL_MAX_PER_HOUR) {
-      throw new SidecarError('hourly_limit', `at most ${TOOL_MAX_PER_HOUR} tool actions an hour`);
-    }
-    this.toolSent.push(now);
   }
 
   /** A kept message to quote or react to. */
@@ -699,15 +670,13 @@ export class Bridge {
     return found;
   }
 
-  /** Send for a Zalo tool. Eve asks the owner for every message; here, whatever Eve says, only
-   * friends and chats that wrote in the last 24 hours, at most 20 an hour, paced (review M1).
-   * Optional: a reply to an earlier text message (quoted), and text styles. */
+  /** Send for a Zalo tool. Eve asks the owner for every message; sends are paced. Optional: a reply to an earlier text message (quoted), and text styles. */
   async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null } = {}) {
     if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
     }
-    const { id, type } = await this.requireKnown(threadId, threadType);
+    const { id, type } = this.target(threadId, threadType);
     const content = { msg: text };
     const kept = cleanStyles(styles, text.length);
     if (kept.length) content.styles = kept;
@@ -727,7 +696,6 @@ export class Bridge {
         ttl: 0,
       };
     }
-    this.countToolAction();
     const api = this.api;
     const result = await this.limiter.schedule(() => api.sendMessage(content, id, type));
     const msgId = result?.message?.msgId;
@@ -742,8 +710,7 @@ export class Bridge {
     const bytes = Buffer.from(String(data ?? ''), 'base64');
     if (!bytes.length || bytes.length > FILE_MAX_BYTES) throw new SidecarError('too_large', 'file must be 1 byte to 25 MB');
     if (typeof caption !== 'string' || caption.length > MAX_TEXT) throw new SidecarError('invalid_text', 'caption too long');
-    const { id, type } = await this.requireKnown(threadId, threadType);
-    this.countToolAction();
+    const { id, type } = this.target(threadId, threadType);
     const api = this.api;
     const content = { msg: caption, attachments: [{ data: bytes, filename, metadata: { totalSize: bytes.length } }] };
     await this.limiter.schedule(() => api.sendMessage(content, id, type));
@@ -754,25 +721,18 @@ export class Bridge {
   async react(threadId, threadType, msgId, reaction, cliMsgId = null) {
     const code = reactionCode(reaction);
     if (code === null) throw new SidecarError('invalid_text', 'unknown reaction');
-    const { id, type } = await this.requireKnown(threadId, threadType);
+    const { id, type } = this.target(threadId, threadType);
     let cli = cliMsgId && /^[0-9]{1,40}$/.test(String(cliMsgId)) ? String(cliMsgId) : null;
     if (!cli) cli = (await this.stored(id, msgId)).cli_msg_id;
     if (!cli || !/^[0-9]{1,40}$/.test(String(msgId))) throw new SidecarError('invalid_text', 'the message has no client id');
-    this.countToolAction();
     const api = this.api;
     await this.limiter.schedule(() => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }));
     return { status: 'sent' };
   }
 
-  /** Show "typing..." in a chat for a few seconds (same chats as sendTo; 60 an hour). */
+  /** Show "typing..." in a chat for a few seconds (same chats as sendTo). */
   async typing(threadId, threadType) {
-    const { id, type } = await this.requireKnown(threadId, threadType);
-    const now = this.now();
-    this.typingSent = this.typingSent.filter((t) => t > now - 3_600_000);
-    if (this.typingSent.length >= TYPING_MAX_PER_HOUR) {
-      throw new SidecarError('hourly_limit', `at most ${TYPING_MAX_PER_HOUR} typing indicators an hour`);
-    }
-    this.typingSent.push(now);
+    const { id, type } = this.target(threadId, threadType);
     await this.api.sendTypingEvent(id, type);
     return { status: 'sent' };
   }

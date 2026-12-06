@@ -76,9 +76,9 @@ Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
 | `zalo_review_join_requests` | Toàn quyền | Duyệt hoặc từ chối người xin vào nhóm |
 
 Công cụ Toàn quyền: chủ xác nhận từng lần trong khung chat web; kênh nhắn tin không gọi được.
-Sidecar tự chặn thêm, kể cả khi Eve bị chiếm: gửi tin, gửi tệp, thả cảm xúc và hiện "đang
-soạn" chỉ tới bạn bè hoặc người/nhóm đã nhắn trong 24 giờ; gửi tin, tệp, cảm xúc, duyệt nhóm
-cộng chung tối đa 20 lần mỗi giờ mỗi tài khoản; "đang soạn" tối đa 60 lần mỗi giờ.
+Như mẫu (bảng giữ/bỏ 3D, D2): công cụ gửi được tới mọi cuộc chat của tài khoản, kể cả người
+chưa từng nhắn, không giới hạn số lần mỗi giờ; sidecar vẫn giãn cách mỗi tin tối thiểu 3 giây
+và tối đa 60 tin mỗi giờ.
 
 Khác mẫu có chủ đích (an toàn hơn, cùng chức năng): mẫu tự tải mọi ảnh/tệp về máy khi nhận và
 mở bằng trình xem của máy; Eve chỉ tải khi công cụ `zalo_media` được gọi, vào thư mục của bộ
@@ -110,7 +110,7 @@ khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` r
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
 | Chỉ chủ | Ghép bằng `/pair <mã>` như các kênh khác | Người lạ nhắn không được trả lời |
 | Kênh chat chỉ nhận tin 1:1 | Kênh chat với Eve chỉ nhận tin 1:1 của người khác (tin của chính tài khoản, cảm xúc, nhóm không vào kênh). Công cụ đọc mọi loại tin (từ v0.0.3 3D). Lịch sử cho công cụ lưu mã hoá 30 ngày rồi tự xoá; media tải về tự xoá sau 30 ngày | Giảm hoạt động bất thường; dữ liệu của người khác có hạn xoá rõ ràng |
-| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ gửi (`zalo_send`, `zalo_send_file`, `zalo_react`, `zalo_review_join_requests`): mỗi lần cần xác nhận trong Eve; ngoài ra sidecar tự chặn, kể cả khi Eve bị chiếm: chỉ tới bạn bè của tài khoản hoặc người/nhóm đã nhắn tới trong 24 giờ, tối đa 20 hành động công cụ mỗi giờ mỗi tài khoản | Không nhắn người lạ, không gửi hàng loạt |
+| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ gửi (`zalo_send`, `zalo_send_file`, `zalo_react`, `zalo_review_join_requests`): mỗi lần cần xác nhận trong Eve; tới được mọi cuộc chat như mẫu (D2), sidecar giãn cách 3 giây và tối đa 60 tin mỗi giờ | Không gửi hàng loạt |
 | Giới hạn tần suất | Tối thiểu 3 giây giữa 2 tin (+ ngẫu nhiên tới 1,5 giây), tối đa 60 tin/giờ | Giống người thật, tránh bị đánh dấu spam |
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
