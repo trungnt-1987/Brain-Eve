@@ -188,8 +188,8 @@ export function NotifySettings() {
             </div>
             <div className="set-row">
               <div className="set-label">
-                <span className="set-name">
-                  <label htmlFor="nt-digest">{t('notify.settings.digest')}</label>
+                <span className="set-name" id="nt-digest-name">
+                  {t('notify.settings.digest')}
                 </span>
                 <span className="set-hint">{t('notify.settings.digestHint')}</span>
               </div>
@@ -198,6 +198,7 @@ export function NotifySettings() {
                   id="nt-digest"
                   type="checkbox"
                   role="switch"
+                  aria-labelledby="nt-digest-name"
                   className="nt-switch"
                   checked={prefs.digest}
                   onChange={() => phone({ digest: !prefs.digest })}
@@ -206,8 +207,8 @@ export function NotifySettings() {
             </div>
             <div className="set-row">
               <div className="set-label">
-                <span className="set-name">
-                  <label htmlFor="nt-turn-done">{t('notify.settings.turnDone')}</label>
+                <span className="set-name" id="nt-turn-done-name">
+                  {t('notify.settings.turnDone')}
                 </span>
                 <span className="set-hint">{t('notify.settings.turnDoneHint')}</span>
               </div>
@@ -216,6 +217,7 @@ export function NotifySettings() {
                   id="nt-turn-done"
                   type="checkbox"
                   role="switch"
+                  aria-labelledby="nt-turn-done-name"
                   className="nt-switch"
                   checked={prefs.turn_done === 'all'}
                   onChange={() => phone({ turn_done: prefs.turn_done === 'all' ? 'long' : 'all' })}
