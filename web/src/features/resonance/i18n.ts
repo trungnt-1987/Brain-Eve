@@ -42,12 +42,11 @@ const vi = {
       criterionText: 'Tiêu chí {{n}}',
       evaluator: 'Ai kiểm',
       evaluators: {
-        model: 'Mô hình chấm',
         artifact_contract: 'Code kiểm',
         human_confirmation: 'Chủ xác nhận',
       },
       evaluatorHint:
-        'Code kiểm: đếm ký tự và tìm cụm từ bắt buộc trong sản phẩm, không tốn lượt mô hình. Chủ xác nhận: trợ lý làm xong sẽ chờ bấm Đạt hoặc Cần chỉnh. Mô hình chấm: một câu bình thường.',
+        'Code kiểm: đếm ký tự và tìm cụm từ bắt buộc trong sản phẩm, không tốn lượt mô hình. Chủ xác nhận: trợ lý làm xong sẽ chờ bấm Đạt hoặc Cần chỉnh. Tiêu chí viết bằng câu thường thì chủ xác nhận.',
       minChars: 'Ít nhất bao nhiêu ký tự',
       mustContain: 'Phải có các cụm từ (cách nhau bằng dấu phẩy)',
       addCriterion: 'Thêm tiêu chí',
@@ -234,6 +233,13 @@ const vi = {
       },
       thanks: 'Đã ghi nhận.',
     },
+    pursue: {
+      button: 'Theo đuổi tin này',
+      help: 'Trợ lý lập một mục tiêu từ tin này và làm dần trong nền',
+      working: 'Đang lập mục tiêu…',
+      done: 'Đã lập mục tiêu «{{title}}». Xem ở mục Mục tiêu bên cạnh.',
+      already: 'Đã theo đuổi',
+    },
   },
 };
 
@@ -276,12 +282,11 @@ const en: typeof vi = {
       criterionText: 'Criterion {{n}}',
       evaluator: 'Checked by',
       evaluators: {
-        model: 'Model',
         artifact_contract: 'Code',
         human_confirmation: 'Owner',
       },
       evaluatorHint:
-        'Code: counts characters and looks for required phrases in the product, no model turn. Owner: when done the assistant waits for Met or Needs changes. Model: a plain sentence.',
+        'Code: counts characters and looks for required phrases in the product, no model turn. Owner: when done the assistant waits for Met or Needs changes. A criterion in plain words is confirmed by the owner.',
       minChars: 'At least how many characters',
       mustContain: 'Must contain (comma separated)',
       addCriterion: 'Add criterion',
@@ -467,6 +472,13 @@ const en: typeof vi = {
         unclear: 'Unclear',
       },
       thanks: 'Noted.',
+    },
+    pursue: {
+      button: 'Pursue this message',
+      help: 'The assistant sets a goal from this message and works on it in the background',
+      working: 'Setting the goal…',
+      done: 'Goal «{{title}}» set. See Goals in the side panel.',
+      already: 'Pursued',
     },
   },
 };

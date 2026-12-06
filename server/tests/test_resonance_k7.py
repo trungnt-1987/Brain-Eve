@@ -13,10 +13,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.chat.models import ChatMessage
 from eve.core.errors import ConflictError, NotFoundError
 from eve.mcp.types import ToolContext
 from eve.resonance import frame as fr
 from eve.resonance.auto import InvalidInputError
+from eve.resonance.goals import criteria_of_row
 from eve.resonance.models import Goal, MethodTrial, PulseOpportunity
 from eve.state import AppState
 from tests.conftest import login
@@ -110,6 +112,17 @@ def test_artifact_params_and_guards_are_strict() -> None:
     assert seq2 == 1
     with pytest.raises(fr.FrameError):
         fr.guards_of([{"description": "x", "params": {}}])
+
+
+def test_old_model_criteria_wait_for_the_owner() -> None:
+    """Bảng 2C B2: no "model" judge any more; old criteria become the owner's confirmation."""
+    assert fr.EVALUATORS == ("artifact_contract", "human_confirmation")
+    assert fr.criterion({"description": "Đủ ý", "evaluator": "model"}, 0)["evaluator"] == (
+        "human_confirmation"
+    )
+    assert fr.criterion("Đủ ý", 0)["evaluator"] == "human_confirmation"
+    row = Goal(criteria=[{"id": "c1", "description": "Đủ ý", "evaluator": "model", "params": {}}])
+    assert criteria_of_row(row)[0]["evaluator"] == "human_confirmation"
 
 
 def test_parse_review_fails_closed() -> None:
@@ -522,3 +535,133 @@ def test_waiting_goal_is_raised_once_by_auto(brain: AppState) -> None:
     assert "Bảng chấm công" not in (provider.requests[1].messages[0].content or "")
     with brain.db.session() as session:
         assert session.query(PulseOpportunity).one().consumed_at is not None
+
+
+# -- "Theo đuổi tin này" and "Gán cho trợ lý" (bảng 2C B5) -------------------------------------
+
+FRAMED = (
+    '{"title": "Lịch đăng bài", "understanding": "Lịch 7 bài cho tuần sau", '
+    '"relevant_quote": "lịch đăng bài tuần sau", "criteria": ["Đủ 7 bài", '
+    '{"description": "Có chữ bài", "evaluator": "artifact_contract", '
+    '"params": {"must_contain": ["bài"]}}]}'
+)
+
+
+def _said(brain: AppState, conversation_id: str, text: str, role: str = "user") -> int:
+    with brain.db.session() as session:
+        msg = ChatMessage(conversation_id=conversation_id, role=role, content=text)
+        session.add(msg)
+        session.flush()
+        return int(msg.id)
+
+
+def test_pursue_a_message_once(brain: AppState, owner_id: int) -> None:
+    provider = Script([FRAMED, "không phải JSON"])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Theo đuổi", provider="fake")
+    conv = brain.chat.create(owner_id, persona=f"agent:{slug}")
+    mid = _said(brain, conv.id, "Làm giúp lịch đăng bài tuần sau, mỗi ngày một bài")
+    goal, created = asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid, actor="t"))
+    assert created
+    assert (goal.agent, goal.title, goal.source_message_id) == (slug, "Lịch đăng bài", mid)
+    assert [c["evaluator"] for c in goal.criteria] == ["human_confirmation", "artifact_contract"]
+    assert goal.frame["relevant_quote"] == "lịch đăng bài tuần sau"
+    assert len(provider.requests) == 1
+    assert "<tin_cua_chu>" in provider.requests[0].messages[0].content
+    # The same message again: the same goal, no Model call.
+    again, created = asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid, actor="t"))
+    assert (again.id, created) == (goal.id, False)
+    assert len(provider.requests) == 1
+    # An answer of the assistant cannot be pursued; nor a chat outside an assistant.
+    reply = _said(brain, conv.id, "Dạ", role="assistant")
+    with pytest.raises(InvalidInputError):
+        asyncio.run(brain.goals.pursue_message(owner_id, conv.id, reply, actor="t"))
+    plain = brain.chat.create(owner_id)
+    other = _said(brain, plain.id, "Việc khác")
+    with pytest.raises(InvalidInputError):
+        asyncio.run(brain.goals.pursue_message(owner_id, plain.id, other, actor="t"))
+    with pytest.raises(NotFoundError):
+        asyncio.run(brain.goals.pursue_message(owner_id, plain.id, mid, actor="t"))
+    with pytest.raises(NotFoundError):
+        asyncio.run(brain.goals.pursue_message(owner_id + 1, conv.id, mid, actor="t"))
+    # A Model answer that is not a goal makes nothing.
+    mid2 = _said(brain, conv.id, "Thêm một việc nữa")
+    with pytest.raises(InvalidInputError):
+        asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid2, actor="t"))
+    assert len(brain.goals.all(slug)) == 1
+
+
+def test_pursue_needs_the_owners_words(brain: AppState, owner_id: int) -> None:
+    made_up = FRAMED.replace("lịch đăng bài tuần sau", "ý của trợ lý")
+    brain.chat.registry.override("fake", lambda: Script([made_up]))
+    slug = make_agent(brain, "Bám lời", provider="fake")
+    conv = brain.chat.create(owner_id, persona=f"agent:{slug}")
+    mid = _said(brain, conv.id, "Làm giúp lịch đăng bài tuần sau")
+    with pytest.raises(InvalidInputError, match="relevant_quote"):
+        asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid, actor="t"))
+    assert brain.goals.all(slug) == []
+
+
+def test_message_of_another_assistants_goal_conflicts(brain: AppState, owner_id: int) -> None:
+    brain.chat.registry.override("fake", lambda: Script([FRAMED]))
+    a = make_agent(brain, "Một", provider="fake")
+    b = make_agent(brain, "Hai", provider="fake")
+    conv = brain.chat.create(owner_id, persona=f"agent:{a}")
+    mid = _said(brain, conv.id, "Làm giúp lịch đăng bài tuần sau")
+    goal, _ = asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid, actor="t"))
+    with brain.db.session() as session:
+        session.get(Goal, goal.id).agent = b  # type: ignore[union-attr]
+    with pytest.raises(ConflictError):
+        asyncio.run(brain.goals.pursue_message(owner_id, conv.id, mid, actor="t"))
+
+
+def test_assign_a_goal_of_a_deleted_assistant(brain: AppState) -> None:
+    gone = make_agent(brain, "Đã nghỉ")
+    heir = make_agent(brain, "Người nhận")
+    gid = brain.goals.create(gone, title="Việc dở", criteria=[code(min_chars=2)], actor="t").id
+    with pytest.raises(ConflictError):  # its assistant is still here
+        brain.goals.assign(gid, heir, 1, actor="trung")
+    brain.agents.delete(gone, actor="trung")
+    brain.goals.forget_agent(gone)
+    assert brain.goals.get(gid).block_reason == "agent_deleted"
+    with pytest.raises(ConflictError):  # stale revision
+        brain.goals.assign(gid, heir, 2, actor="trung")
+    with pytest.raises(NotFoundError):
+        brain.goals.assign(gid, "khong-co", 1, actor="trung")
+    view = brain.goals.assign(gid, heir, 1, actor="trung")
+    assert (view.agent, view.status, view.block_reason, view.reviewer) == (heir, "open", "", "")
+    assert any(e.kind == "assigned" for e in view.events)
+    with pytest.raises(ConflictError):  # once
+        brain.goals.assign(gid, heir, 1, actor="trung")
+
+
+def test_goal_request_and_assign_routes(
+    state: AppState, client: TestClient, owner_secret: str
+) -> None:
+    brain = state
+    brain.init_vault()
+    h = {"X-CSRF-Token": login(client, owner_secret)}
+    brain.chat.registry.override("fake", lambda: Script([FRAMED]))
+    slug = make_agent(brain, "Qua web", provider="fake")
+    with brain.core.db.engine.connect() as conn:
+        uid = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
+    conv = brain.chat.create(uid, persona=f"agent:{slug}")
+    mid = _said(brain, conv.id, "Làm giúp lịch đăng bài tuần sau")
+    body = {"conversation_id": conv.id, "message_id": mid}
+    assert client.post("/api/goal-requests", json=body).status_code == 403  # no CSRF token
+    res = client.post("/api/goal-requests", json=body, headers=h)
+    assert res.status_code == 200, res.text
+    assert res.json()["created"] is True
+    gid = res.json()["goal"]["id"]
+    assert res.json()["goal"]["source_message_id"] == mid
+    res = client.post("/api/goal-requests", json=body, headers=h)
+    assert (res.json()["created"], res.json()["goal"]["id"]) == (False, gid)
+    seen = client.get(f"/api/reactions?conversation_id={conv.id}").json()
+    assert seen["pursued"] == {str(mid): gid}
+    bad = {"conversation_id": "x" * 32, "message_id": mid}
+    assert client.post("/api/goal-requests", json=bad, headers=h).status_code == 422
+    other = make_agent(brain, "Thay thế")
+    res = client.post(
+        f"/api/goals/{gid}/assign", json={"agent": other, "expected_revision": 1}, headers=h
+    )
+    assert res.status_code == 409

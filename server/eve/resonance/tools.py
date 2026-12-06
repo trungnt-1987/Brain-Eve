@@ -216,7 +216,7 @@ class ResonanceTools:
                         "description": text,
                         "evaluator": {
                             "type": "string",
-                            "enum": ["artifact_contract", "human_confirmation", "model"],
+                            "enum": ["artifact_contract", "human_confirmation"],
                         },
                         "params": {
                             "type": "object",
@@ -260,7 +260,7 @@ class ResonanceTools:
                     "(action update, goal_id) when the owner says more; or list your goals. "
                     "relevant_quote must copy a piece of the owner's last message (a goal never "
                     "rests on your own idea). criteria: checkable conditions, each a sentence "
-                    "(checked by a model) or {description, evaluator: artifact_contract with "
+                    "(confirmed by the owner) or {description, evaluator: artifact_contract with "
                     "params min_chars / must_contain / path, or human_confirmation}. horizon: "
                     "{kind: deadline|review|event|maintain, at ISO, quote = the owner's words "
                     "for a deadline}. Optional: understanding, stage discovery|delivery, mode "

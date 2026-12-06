@@ -140,6 +140,7 @@ class GoalOut(BaseModel):
     confirmations: dict[str, dict[str, str]]
     submissions: list[SubmissionOut]
     trial: TrialOut | None
+    source_message_id: int | None = None
 
     @classmethod
     def of(cls, view: GoalView) -> GoalOut:
@@ -163,7 +164,7 @@ class CriterionParams(BaseModel):
 
 class CriterionIn(BaseModel):
     description: str = Field(min_length=1, max_length=300)
-    evaluator: Literal["artifact_contract", "human_confirmation", "model"] = "model"
+    evaluator: Literal["artifact_contract", "human_confirmation"] = "human_confirmation"
     params: CriterionParams | None = None
 
     def plain(self) -> dict[str, Any]:
@@ -278,6 +279,21 @@ class LessonOut(BaseModel):
         return cls(**view.__dict__)
 
 
+class GoalRequestIn(BaseModel):
+    conversation_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    message_id: int = Field(ge=1)
+
+
+class GoalRequestOut(BaseModel):
+    goal: GoalOut
+    created: bool
+
+
+class GoalAssignIn(BaseModel):
+    agent: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    expected_revision: int = Field(ge=1)
+
+
 class LessonIn(BaseModel):
     action: Literal["apply", "dismiss", "revoke"]
 
@@ -322,6 +338,7 @@ def reactions(
         "choices": list(REACTIONS),
         "reactions": {str(k): v for k, v in state.auto.reactions(conversation_id).items()},
         "feedback": {str(k): v for k, v in state.goals.feedback_of(conversation_id).items()},
+        "pursued": {str(k): v for k, v in state.goals.pursued_of(conversation_id).items()},
     }
 
 
@@ -386,6 +403,25 @@ def goal_command(goal_id: int, body: GoalCommandIn, state: StateDep, info: Sessi
             guard_id=body.guard_id,
             proposal=body.frame.plain() if body.frame else None,
         )
+    )
+
+
+@router.post("/api/goal-requests")
+async def goal_request(body: GoalRequestIn, state: StateDep, info: SessionDep) -> GoalRequestOut:
+    """ "Theo đuổi tin này": one goal from one of the owner's messages in an assistant's
+    chat (the same message again gives back its goal, without a Model call)."""
+    view, created = await state.goals.pursue_message(
+        info.user_id, body.conversation_id, body.message_id, actor=info.username
+    )
+    return GoalRequestOut(goal=GoalOut.of(view), created=created)
+
+
+@router.post("/api/goals/{goal_id}/assign")
+def goal_assign(goal_id: int, body: GoalAssignIn, state: StateDep, info: SessionDep) -> GoalOut:
+    """ "Gán cho trợ lý": a goal whose assistant was deleted goes to another one, once
+    (compare-and-set on ``expected_revision``)."""
+    return GoalOut.of(
+        state.goals.assign(goal_id, body.agent, body.expected_revision, actor=info.username)
     )
 
 

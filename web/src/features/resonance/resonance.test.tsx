@@ -9,7 +9,9 @@ import '../../i18n';
 import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
+import { GOALS_CHANGED, pursueMessage } from './api';
 import { MessageResonance } from './MessageResonance';
+import { PursueMessage } from './PursueMessage';
 import { AutoSection, GoalsSection, MethodSection, PresentationSection, ReviewerSection } from './ResonancePanels';
 
 const AUTO_OFF = {
@@ -37,7 +39,7 @@ const GOAL = {
   agent: 'viet-bai',
   title: 'Viết bài giới thiệu',
   criteria: [
-    { id: 'c1', description: 'Dưới 500 chữ', evaluator: 'model', params: {} },
+    { id: 'c1', description: 'Dưới 500 chữ', evaluator: 'human_confirmation', params: {} },
     {
       id: 'c2',
       description: 'Có lời kêu gọi',
@@ -190,6 +192,7 @@ beforeEach(async () => {
     'POST /api/goals/9/commands': () => jsonResponse(200, { ...GOAL, scope: 'granted', status: 'open' }),
     'GET /api/goals/lessons': () => jsonResponse(200, [LESSON]),
     'POST /api/goals/lessons/3': () => new Response(null, { status: 204 }),
+    'POST /api/goal-requests': () => jsonResponse(200, { goal: { ...GOAL, source_message_id: 41 }, created: true }),
   });
   vi.stubGlobal('fetch', fetchApi.fn);
   setCsrfToken('tok');
@@ -276,7 +279,7 @@ describe('Auto and Cộng hưởng', () => {
           agent: 'viet-bai',
           title: 'Tóm tắt tuần',
           criteria: [
-            'Ba ý chính',
+            { description: 'Ba ý chính', evaluator: 'human_confirmation' },
             {
               description: 'Có link',
               evaluator: 'artifact_contract',
@@ -345,5 +348,35 @@ describe('Auto and Cộng hưởng', () => {
     await user.click(screen.getByRole('button', { name: 'Chưa ổn' }));
     await user.click(screen.getByRole('button', { name: 'Dài quá' }));
     expect(onFeedback).toHaveBeenLastCalledWith('not_ok', 'too_long');
+  });
+
+  it('pursues a message once and says where the goal is', async () => {
+    let made: { id: number; title: string } | null = null;
+    const onPursue = vi.fn(() => pursueMessage('a'.repeat(32), 41).then((r) => ((made = r.goal), r.goal)));
+    const { rerender } = render(<PursueMessage onPursue={onPursue} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Theo đuổi tin này' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Đã lập mục tiêu «Viết bài giới thiệu»');
+    expect(bodyOf('POST', '/api/goal-requests')).toEqual([{ conversation_id: 'a'.repeat(32), message_id: 41 }]);
+    expect(made).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Đã theo đuổi' })).toBeDisabled();
+    rerender(<PursueMessage goalId={9} onPursue={onPursue} />);
+    expect(onPursue).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the goal list when a goal is set from the chat', async () => {
+    render(
+      <MemoryRouter>
+        <GoalsSection slug="viet-bai" />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Viết bài giới thiệu');
+    const before = fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/api/goals?agent=viet-bai')).length;
+    window.dispatchEvent(new Event(GOALS_CHANGED));
+    await waitFor(() =>
+      expect(fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/api/goals?agent=viet-bai')).length).toBe(
+        before + 1,
+      ),
+    );
   });
 });

@@ -171,6 +171,11 @@ class Goal(Base):
     explore_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     #: A call kept to redo the product once a new method won.
     held_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: The owner's chat message the goal was formed from ("Theo đuổi tin này"): one goal
+    #: per message (bảng 2C B5, as ma_nguon-mau /goal-requests).
+    source_message_id: Mapped[int | None] = mapped_column(
+        Integer, default=None, unique=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 

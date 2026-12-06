@@ -22,6 +22,7 @@ import {
   getAuto,
   getDraft,
   getReviewer,
+  GOALS_CHANGED,
   type Goal,
   type GoalAction,
   goalCommand,
@@ -178,7 +179,7 @@ interface GuardRow {
   mustContain: string;
 }
 
-const EVALUATOR_LIST: Evaluator[] = ['model', 'artifact_contract', 'human_confirmation'];
+const EVALUATOR_LIST: Evaluator[] = ['human_confirmation', 'artifact_contract'];
 
 function splitWords(text: string): string[] {
   return text
@@ -196,14 +197,13 @@ function linesOf(text: string, max: number): string[] {
     .slice(0, max);
 }
 
-/** The rows of the form as the server takes them: a plain sentence is checked by the model. */
+/** The rows of the form as the server takes them (code checks, or the owner confirms). */
 function criteriaOf(rows: CritRow[]): (string | CriterionInput)[] {
   const out: (string | CriterionInput)[] = [];
   for (const r of rows) {
     const description = r.description.trim();
     if (!description) continue;
-    if (r.evaluator === 'model') out.push(description);
-    else if (r.evaluator === 'human_confirmation') out.push({ description, evaluator: r.evaluator });
+    if (r.evaluator === 'human_confirmation') out.push({ description, evaluator: r.evaluator });
     else {
       const params: CheckParams = {};
       const min = Number(r.minChars);
@@ -227,7 +227,7 @@ function rowsOf(criteria: Criterion[]): CritRow[] {
 
 const EMPTY_ROW: CritRow = {
   description: '',
-  evaluator: 'model',
+  evaluator: 'human_confirmation',
   minChars: '',
   mustContain: '',
 };
@@ -944,6 +944,11 @@ export function GoalsSection({ slug, refreshKey }: { slug: string; refreshKey?: 
       live = false;
     };
   }, [slug, refreshKey]);
+
+  useEffect(() => {
+    window.addEventListener(GOALS_CHANGED, load);
+    return () => window.removeEventListener(GOALS_CHANGED, load);
+  }, [load]);
 
   return (
     <section aria-labelledby="rs-goals">

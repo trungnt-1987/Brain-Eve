@@ -24,6 +24,9 @@
 .rs-emoji button { background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 1px 6px; font-size: 1rem; line-height: 1.4; opacity: 0.55; }
 .rs-emoji button:hover, .rs-emoji button:focus-visible { opacity: 1; border-color: var(--line); }
 .rs-emoji button[aria-pressed='true'] { opacity: 1; border-color: var(--btn); background: var(--surface-2, transparent); }
+.rs-pursue { display: grid; gap: 4px; margin-top: 4px; justify-items: start; }
+.rs-pursue button { display: inline-flex; align-items: center; gap: 4px; }
+.rs-pursue svg { width: 14px; height: 14px; }
 .rs-speak { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .rs-speak button[aria-pressed='true'] { background: var(--btn); color: var(--btn-ink); }
 .rs-fieldset { display: grid; gap: 6px; margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }

@@ -39,7 +39,8 @@ export interface GoalEvent {
 }
 
 /** Who checks a criterion: code on the product, the owner, or the model (Eve's plain sentence). */
-export type Evaluator = 'artifact_contract' | 'human_confirmation' | 'model';
+/** Who checks a criterion, as ma_nguon-mau: code, or the owner (bảng 2C B2). */
+export type Evaluator = 'artifact_contract' | 'human_confirmation';
 
 export interface CheckParams {
   path?: string;
@@ -173,6 +174,8 @@ export interface Goal {
   confirmations: Record<string, { verdict: string; comment: string }>;
   submissions: Submission[];
   trial: MethodTrial | null;
+  /** The owner's chat message the goal came from ("Theo đuổi tin này"). */
+  source_message_id?: number | null;
 }
 
 export interface GoalInput {
@@ -244,6 +247,8 @@ export interface ChatResonance {
   choices: string[];
   reactions: Record<string, Reaction>;
   feedback: Record<string, Feedback>;
+  /** The owner's messages already pursued: message id -> goal id ("Theo đuổi tin này"). */
+  pursued?: Record<string, number>;
 }
 
 const slugOf = (s: string) => encodeURIComponent(s);
@@ -291,3 +296,17 @@ export const sendFeedback = (messageId: number, verdict: Verdict | null, reason:
     verdict: Verdict | null;
     reason: Reason | null;
   }>('POST', `/api/goals/feedback/${messageId}`, { verdict, reason });
+
+/** "Theo đuổi tin này": one goal from one of the owner's messages in an assistant's chat. */
+export const pursueMessage = (conversationId: string, messageId: number) =>
+  request<{ goal: Goal; created: boolean }>('POST', '/api/goal-requests', {
+    conversation_id: conversationId,
+    message_id: messageId,
+  });
+
+/** "Gán cho trợ lý": a goal whose assistant was deleted goes to another one, once. */
+export const assignGoal = (id: number, agent: string, expectedRevision: number) =>
+  request<Goal>('POST', `/api/goals/${id}/assign`, { agent, expected_revision: expectedRevision });
+
+/** Goal lists listen to this to reload after a goal is set outside them. */
+export const GOALS_CHANGED = 'eve:goals-changed';

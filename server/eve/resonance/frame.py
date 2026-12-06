@@ -27,7 +27,10 @@ from typing import Any
 
 from eve.core.errors import EveError
 
-EVALUATORS = ("artifact_contract", "human_confirmation", "model")
+EVALUATORS = ("artifact_contract", "human_confirmation")
+#: Older goals (before 06/12/2026) could say "model"; it now reads as the owner's confirmation
+#: (bảng 2C B2: only code checks and the owner's confirmation, as ma_nguon-mau).
+LEGACY_EVALUATORS = {"model": "human_confirmation"}
 HORIZON_KINDS = ("deadline", "review", "event", "maintain")
 STAGES = ("discovery", "delivery")
 MODES = ("achieve", "maintain")
@@ -150,15 +153,16 @@ def artifact_params(raw: Any, *, need_path: bool = False) -> dict[str, Any]:
 
 
 def criterion(raw: Any, index: int) -> dict[str, Any]:
-    """One criterion. A plain sentence is checked by the model (Eve's way)."""
+    """One criterion. A plain sentence waits for the owner's confirmation (as ma_nguon-mau)."""
     if isinstance(raw, str):
-        raw = {"description": raw, "evaluator": "model"}
+        raw = {"description": raw, "evaluator": "human_confirmation"}
     if not isinstance(raw, dict):
         raise FrameError("a criterion is a sentence or an object")
     desc = " ".join(str(raw.get("description") or "").split())[:TEXT_MAX]
     if not desc:
         raise FrameError("each criterion must say what is checked")
-    evaluator = str(raw.get("evaluator") or "model")
+    evaluator = str(raw.get("evaluator") or "human_confirmation")
+    evaluator = LEGACY_EVALUATORS.get(evaluator, evaluator)
     if evaluator not in EVALUATORS:
         raise FrameError(f"evaluator must be one of {', '.join(EVALUATORS)}")
     params = artifact_params(raw.get("params")) if evaluator == "artifact_contract" else {}

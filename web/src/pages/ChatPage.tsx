@@ -59,8 +59,16 @@ import type { RowAction } from '../chat/RowMenu';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { createProject, listProjects, moveChat, type Project } from '../features/projects/api';
-import { type ChatResonance, chatResonance, react, sendFeedback } from '../features/resonance/api';
+import {
+  type ChatResonance,
+  chatResonance,
+  GOALS_CHANGED,
+  pursueMessage,
+  react,
+  sendFeedback,
+} from '../features/resonance/api';
 import type { MessageResonanceProps } from '../features/resonance/MessageResonance';
+import type { PursueMessageProps } from '../features/resonance/PursueMessage';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
 import { openBrain, withoutBrain } from '../brains/api';
@@ -693,6 +701,24 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     };
   }
 
+
+  function pursueFor(m: ChatMessage): PursueMessageProps | undefined {
+    if (!agentChat || !activeId || m.role !== 'user' || m.id <= 0 || !feel || feel.id !== activeId) return undefined;
+    const conversationId = activeId;
+    return {
+      goalId: feel.data.pursued?.[String(m.id)],
+      onPursue: () =>
+        pursueMessage(conversationId, m.id).then(({ goal }) => {
+          setFeel((f) =>
+            f && f.id === conversationId
+              ? { id: f.id, data: { ...f.data, pursued: { ...f.data.pursued, [String(m.id)]: goal.id } } }
+              : f,
+          );
+          window.dispatchEvent(new Event(GOALS_CHANGED));
+          return goal;
+        }),
+    };
+  }
 
   /** The card and model the next question goes to: a pick in the chat box, else the chat's
    * own card, else for a new chat its project's card (D1); '' is the order of use. */
@@ -1517,6 +1543,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 onUndo={m.role === 'assistant' ? undo : undefined}
                 labels={labels}
                 resonance={resonanceFor(m)}
+                pursue={pursueFor(m)}
               />
             ))}
             {pending && (

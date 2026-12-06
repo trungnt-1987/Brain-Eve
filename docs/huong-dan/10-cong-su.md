@@ -61,9 +61,8 @@ Kết quả lệnh hệ thống chỉ hiện trên màn hình của bạn, khôn
 
 | Ai kiểm | Cách hoạt động |
 |---|---|
-| **Mô hình chấm** | Viết một câu bình thường; Model đọc sản phẩm và chấm từng tiêu chí |
-| **Code kiểm** | Điền **Ít nhất bao nhiêu ký tự** và/hoặc **Phải có các cụm từ**; Eve tự đếm và tìm, không tốn lượt Model. Code kiểm trước, Model chỉ chấm khi code đã đạt |
-| **Chủ xác nhận** | Khi các tiêu chí khác đã đạt, mục tiêu chờ bạn bấm **Đạt** hoặc **Cần chỉnh** (ghi góp ý để trợ lý sửa). Xác nhận chỉ áp dụng cho đúng bản sản phẩm bạn đã xem |
+| **Code kiểm** | Điền **Ít nhất bao nhiêu ký tự** và/hoặc **Phải có các cụm từ**; Eve tự đếm và tìm, không tốn lượt Model |
+| **Chủ xác nhận** | Khi các tiêu chí khác đã đạt, mục tiêu chờ bạn bấm **Đạt** hoặc **Cần chỉnh** (ghi góp ý để trợ lý sửa). Xác nhận chỉ áp dụng cho đúng bản sản phẩm bạn đã xem. Tiêu chí viết bằng một câu bình thường (và tiêu chí kiểu "Model chấm" của bản cũ) đều thuộc loại này |
 
 ### Nút trên thẻ mục tiêu
 
@@ -87,6 +86,11 @@ Trong chat với trợ lý, dưới mỗi câu trả lời có 6 biểu tượng
 tốt làm nhịp Auto dày lên, cảm xúc xấu hoặc để một ngày không phản hồi làm nhịp giãn ra. Tin trợ lý
 tự nhắn có thêm **Đáng lẽ nên nói** / **Nên im**. Tin báo kết quả mục tiêu có **Tin này thế nào?**
 (**Hữu ích** / **Chưa ổn** kèm lý do Dài quá, Nhắn nhiều quá, Khó hiểu).
+
+Dưới mỗi tin bạn gửi trong chat với trợ lý có nút **Theo đuổi tin này**: trợ lý đọc tin (một lượt
+gọi Model) và lập một mục tiêu, cách hiểu phải trích đúng một đoạn trong tin của bạn. Mỗi tin chỉ
+một mục tiêu; bấm lại không lập thêm. Mục tiêu mới hiện ở mục **Mục tiêu** bên cạnh, chưa được ghi
+ghi chú cho tới khi bạn bấm **Cho phép ghi**.
 
 ## Lưu ý an toàn
 
