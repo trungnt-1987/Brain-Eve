@@ -111,16 +111,19 @@ class ZaloChatbots:
             text,
             "group" if chat_type == "group" else "user",
             reply_to=reply_to or None,
+            bot=True,
         )
         return msg_id or ""
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
-        await self.adapter.account_typing(account.external_id, chat_id, chat_type)
+        await self.adapter.account_typing(account.external_id, chat_id, chat_type, bot=True)
 
     async def react(
         self, account: AccountView, chat_id: str, chat_type: str, msg_id: str, reaction: str
     ) -> None:
-        await self.adapter.account_react(account.external_id, chat_id, chat_type, msg_id, reaction)
+        await self.adapter.account_react(
+            account.external_id, chat_id, chat_type, msg_id, reaction, bot=True
+        )
 
     # -- pumps ---------------------------------------------------------------------------------
     def _wanted(self) -> dict[str, str]:

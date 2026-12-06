@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* The Chatbot page (v0.0.3 Đợt 3, 3A). */
+.cb-page {
+  display: grid;
+  gap: 12px;
+  max-width: 920px;
+}
+.cb-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.cb-tabs button {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.cb-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--brand);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cb-tab {
+  display: grid;
+  gap: 12px;
+}
+.cb-intro {
+  margin: 0;
+  color: var(--muted);
+}
+.cb-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cb-error {
+  margin: 0;
+  color: var(--err);
+  font-size: 13px;
+}
+.cb-notice {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+}
+.cb-bots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.cb-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+  box-shadow: var(--shadow);
+}
+.cb-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+}
+.cb-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.cb-chip {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.cb-chip.on {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.cb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.cb-row input:not([type]) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.cb-form {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.cb-form h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.cb-form > label {
+  display: grid;
+  gap: 4px;
+}
+.cb-form fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.cb-form legend {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cb-check {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.cb-risk {
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.cb-detail {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.cb-detail h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.cb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.cb-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cb-quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cb-trial {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cb-bubble {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 640px;
+}
+button.danger {
+  color: var(--err);
+}

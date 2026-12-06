@@ -24,12 +24,14 @@ export class SendLimiter {
     this.chain = Promise.resolve();
   }
 
-  /** Run `task` when pacing allows. Rejects with code "hourly_limit" when the cap is hit. */
-  schedule(task) {
+  /** Run `task` when pacing allows. Rejects with code "hourly_limit" when the cap is hit.
+   * `capped: false` (a chatbot's reply, v0.0.3 Đợt 3 Q4: no caps for chatbots) keeps the pacing
+   * but neither checks nor uses the hourly cap. */
+  schedule(task, { capped = true } = {}) {
     const run = async () => {
       const hourAgo = this.now() - 3_600_000;
       this.sent = this.sent.filter((t) => t > hourAgo);
-      if (this.sent.length >= this.maxPerHour) {
+      if (capped && this.sent.length >= this.maxPerHour) {
         const error = new Error('hourly send limit reached');
         error.code = 'hourly_limit';
         throw error;
@@ -38,7 +40,7 @@ export class SendLimiter {
         this.last + this.minIntervalMs + Math.floor(this.random() * this.jitterMs) - this.now();
       if (wait > 0) await this.sleep(wait);
       this.last = this.now();
-      this.sent.push(this.last);
+      if (capped) this.sent.push(this.last);
       return task();
     };
     const result = this.chain.then(run, run);

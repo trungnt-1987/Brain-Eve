@@ -36,6 +36,7 @@ import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { PartnersPage } from '../features/partners/PartnersPage';
+import { ChatbotsPage } from '../features/chatbots/ChatbotsPage';
 import { FilesPage } from '../features/files/FilesPage';
 import { RecurringPage } from '../features/recurring/RecurringPage';
 import { SkillsPage } from '../features/skills/SkillsPage';
@@ -437,6 +438,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="approvals" element={<ApprovalsPage liveVersion={liveVersion} />} />
             <Route path="learning" element={<LearningPage />} />
             <Route path="partners" element={<PartnersPage />} />
+            <Route path="chatbots" element={<ChatbotsPage />} />
             <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
             <Route path="recurring" element={<RecurringPage />} />
             <Route path="projects" element={<ProjectsPage />} />

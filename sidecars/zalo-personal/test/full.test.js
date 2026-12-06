@@ -461,3 +461,22 @@ test('review 3D: lookup answers lists for Node 20+, refuses any private address;
   await res.text();
   server.close();
 });
+
+test('bridge: a chatbot reply is not counted against the tools, but only answers chats that wrote', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  bridge.attach(api);
+  await bridge.onMessage(text('42', '2001', 'còn hàng không?'));
+  for (let i = bridge.toolSent.length; i < 20; i += 1) await bridge.sendTo('42', `tin ${i}`);
+  await assert.rejects(bridge.sendTo('42', 'tool'), { code: 'hourly_limit' });
+  // The bot still answers: its replies use neither the tools' cap nor the hourly send cap.
+  const sent = await bridge.sendTo('42', 'Dạ còn ạ', 'user', { purpose: 'bot' });
+  assert.equal(sent.status, 'sent');
+  await bridge.typing('42', 'user', 'bot');
+  await bridge.react('42', 'user', '2001', 'heart', null, 'bot');
+  assert.equal(bridge.toolSent.length, 20);
+  // A friend who did not write is not a chat the bot may open.
+  bridge.friendList = async () => [{ id: '888' }];
+  await assert.rejects(bridge.sendTo('888', 'Chào', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+  await bridge.sendTo('888', 'Chào', 'user').catch((e) => assert.equal(e.code, 'hourly_limit'));
+});

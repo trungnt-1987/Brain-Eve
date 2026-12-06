@@ -98,6 +98,7 @@ function accountRoutes(accounts) {
       accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type, {
         replyTo: input.reply_to ?? null,
         styles: input.styles ?? null,
+        purpose: purposeOf(input),
       }),
     // v0.0.3 3D: Zalo cá nhân đầy đủ (the sample's 15 tools).
     '/accounts/mark_read': (input) => accounts.entry(input.id).bridge.markRead(input.cursor),
@@ -118,9 +119,11 @@ function accountRoutes(accounts) {
     '/accounts/join_requests': (input) => accounts.entry(input.id).bridge.joinRequests(input.thread_id),
     '/accounts/review_join': (input) =>
       accounts.entry(input.id).bridge.reviewJoin(input.thread_id, input.user_ids, input.action),
-    '/accounts/typing': (input) => accounts.entry(input.id).bridge.typing(input.thread_id, input.thread_type),
+    '/accounts/typing': (input) => accounts.entry(input.id).bridge.typing(input.thread_id, input.thread_type, purposeOf(input)),
     '/accounts/react': (input) =>
-      accounts.entry(input.id).bridge.react(input.thread_id, input.thread_type, input.msg_id, input.reaction, input.cli_msg_id ?? null),
+      accounts
+        .entry(input.id)
+        .bridge.react(input.thread_id, input.thread_type, input.msg_id, input.reaction, input.cli_msg_id ?? null, purposeOf(input)),
     '/accounts/send_file': (input) =>
       accounts.entry(input.id).bridge.sendFile(input.thread_id, input.thread_type, {
         name: input.name,
@@ -129,6 +132,11 @@ function accountRoutes(accounts) {
       }),
     '/accounts/media': (input) => accounts.entry(input.id).bridge.media(input.thread_id, input.msg_id),
   };
+}
+
+/** "bot": a chatbot answering a chat that wrote (v0.0.3 Đợt 3, 3A); anything else is a tool. */
+function purposeOf(input) {
+  return input.purpose === 'bot' ? 'bot' : null;
 }
 
 /** The chat account's bridge for the channel's own commands; a login makes the first account. */
