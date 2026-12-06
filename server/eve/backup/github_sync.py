@@ -148,6 +148,8 @@ def kept_out(rel: str) -> bool:
         return True
     if dirs[:2] == ["loops", "log"]:
         return True
+    if dirs[:3] == ["memory", "learned", "bots"] and parts[-1].endswith(".private.json"):
+        return True  # cases learned from customers' chats (bảng 3C, C8)
     if len(dirs) >= 3 and dirs[0] == "projects" and dirs[2] == "files":
         return True
     return is_text(parts[-1]) and any(d.endswith("attachments") for d in lower)

@@ -298,7 +298,11 @@ def list_chatbots(state: StateDep, info: SessionDep, response: Response) -> Chat
 @router.post("/api/chatbots", status_code=201)
 def create_chatbot(body: BotIn, state: StateDep, info: SessionDep) -> BotOut:
     _owner(info)
-    return _bot_out(state, state.chatbots.store.create(body.data(), actor=info.username))
+    bot = state.chatbots.store.create(body.data(), actor=info.username)
+    # A copy of what a bot of this name learned (another machine, a restored Brain) comes in
+    # before it learns anything of its own (bảng 3C, C8).
+    state.chatbots.runtime.mirror_now([bot.id])
+    return _bot_out(state, state.chatbots.store.bot(bot.id))
 
 
 @router.get("/api/chatbots/{bot_id}")
@@ -636,6 +640,7 @@ def judge_forget(
     judge = _judge(state)
     counts = judge.store.forget(bot_id, body.account_id or "", body.chat_id or "")
     judge.judge.drop_bot(bot_id, body.account_id or "", body.chat_id or "")
+    state.chatbots.runtime.mirror_now([bot_id], force=True)
     state.audit.record(
         "chatbot.judge.forget", "success", actor=info.username, target=bot_id,
         details={"chat": bool(body.chat_id)},

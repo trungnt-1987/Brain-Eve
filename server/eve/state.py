@@ -48,6 +48,7 @@ from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
 from eve.chatbots.docs import BotDocs
 from eve.chatbots.inbox import Inbox
+from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.judge.tools import JudgeTools
 from eve.chatbots.runtime import ChatbotRuntime
@@ -783,6 +784,15 @@ class AppState:
             brain_id=paths.id,
             judge=JudgeStore(db, vault),
         )
+        if chatbot_runtime.judge is not None:
+            # What bots learned travels with the Brain folder (bảng 3C, C8).
+            chatbot_runtime.mirror = JudgeMirror(
+                chatbot_runtime.judge.store,
+                brain,
+                paths.root / "judge-mirror.json",
+                chatbot_store.bots,
+                chatbot_store.accounts,
+            )
         chatbots = Chatbots(
             store=chatbot_store,
             docs=chatbot_docs,

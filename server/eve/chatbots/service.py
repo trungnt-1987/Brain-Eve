@@ -104,8 +104,12 @@ class Chatbots:
             return 0
         judge.drop(account_id, chat_id, sender_id)
         if not chat_id and not sender_id:
-            return judge.store.forget_account(account_id)
-        return judge.store.forget_chat_text(account_id, chat_id, sender_id)
+            n = judge.store.forget_account(account_id)
+        else:
+            n = judge.store.forget_chat_text(account_id, chat_id, sender_id)
+        # The erased words leave the Brain-folder copy at once (bảng 3C, C8).
+        self.runtime.mirror_now(force=True)
+        return n
 
     # -- accounts ------------------------------------------------------------------------------
     async def add_telegram(self, token: str, label: str, *, actor: str) -> AccountView:
@@ -207,11 +211,14 @@ class Chatbots:
 
     def delete_bot(self, bot_id: str, *, actor: str) -> None:
         """The bot and its held calls go; its conversations stay in the Hộp thư (log only)."""
+        slug = self.store.bot(bot_id).slug
         self.store.delete(bot_id, actor=actor)
         self.approvals.forget("chatbot", bot_id)
         if self.runtime.judge is not None:
             self.runtime.judge.store.delete_bot(bot_id)
             self.runtime.judge.drop_bot(bot_id)
+        if self.runtime.mirror is not None:
+            self.runtime.mirror.remove(slug)
 
     def erase_customer(
         self, bot_id: str, account_id: str, sender_id: str, *, actor: str
@@ -381,6 +388,7 @@ class Chatbots:
             asyncio.create_task(self.telegram.supervise(), name=f"eve-chatbot-tg-{name}"),
             asyncio.create_task(self.runtime.profile_loop(), name=f"eve-chatbot-profile-{name}"),
             asyncio.create_task(self.runtime.review_loop(), name=f"eve-chatbot-review-{name}"),
+            asyncio.create_task(self.runtime.mirror_loop(), name=f"eve-chatbot-mirror-{name}"),
         ]
         if self.zalo is not None:
             self._tasks.append(

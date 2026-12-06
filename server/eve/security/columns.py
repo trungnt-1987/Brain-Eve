@@ -46,16 +46,6 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("chatbot_chats", "id", "draft_enc"),
     EncryptedColumn("chatbot_chats", "id", "last_preview_enc"),
     EncryptedColumn("chatbot_agent_notes", "id", "text_enc"),
-    EncryptedColumn("chatbot_judge_decisions", "id", "text_enc"),
-    EncryptedColumn("chatbot_judge_decisions", "id", "sender_enc"),
-    EncryptedColumn("chatbot_judge_decisions", "id", "reason_enc"),
-    EncryptedColumn("chatbot_judge_cases", "id", "text_enc"),
-    EncryptedColumn("chatbot_judge_cases", "id", "reason_enc"),
-    EncryptedColumn("chatbot_judge_profiles", "bot_id", "text_enc"),
-    EncryptedColumn("chatbot_judge_lessons", "id", "text_enc"),
-    EncryptedColumn("chatbot_judge_changes", "id", "before_enc"),
-    EncryptedColumn("chatbot_judge_changes", "id", "after_enc"),
-    EncryptedColumn("chatbot_judge_changes", "id", "reason_enc"),
 )
 
 

@@ -11,7 +11,6 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.chatbots.judge.models import (
     JudgeCase,
     JudgeChange,
-    JudgeCount,
     JudgeDecision,
     JudgeLesson,
     JudgeOffset,
@@ -92,7 +91,6 @@ __all__ = [
     "JobRun",
     "JudgeCase",
     "JudgeChange",
-    "JudgeCount",
     "JudgeDecision",
     "JudgeLesson",
     "JudgeOffset",

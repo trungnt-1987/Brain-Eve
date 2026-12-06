@@ -2,10 +2,11 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """What the Bộ phán xử keeps, per bot and per chat, in the Brain's database (3C).
 
-Text is encrypted with the Brain's key. Unlabelled decisions go after 14 days; labelled ones,
-learned cases (the owner's too, only the starting cases stay) and the change log after 180 days;
-expired watches and old questions go too. The clean-up runs every 400 writes and every hour from
-the review loop. Caps: 500 cases per bot, 200 per chat, 15 lessons.
+Text is kept as plain text, like ma_nguon-mau (bảng 3C, C1). Unlabelled decisions go after 14
+days; labelled ones and learned cases after 180 days, except the owner's cases and the starting
+cases, which stay; the change log stays (like ma_nguon-mau); expired watches and old questions
+go. The clean-up runs every 400 writes and every hour from the review loop. Caps: 500 cases per
+bot, 200 per chat, 15 lessons.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import math
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -23,7 +24,6 @@ from sqlalchemy import delete, func, select, update
 from eve.chatbots.judge.models import (
     JudgeCase,
     JudgeChange,
-    JudgeCount,
     JudgeDecision,
     JudgeLesson,
     JudgeOffset,
@@ -33,10 +33,10 @@ from eve.chatbots.judge.models import (
     JudgeTuning,
     JudgeWatch,
 )
-from eve.chatbots.judge.policy import OFFSET_LIMIT, STORE_TEXT_MAX, Case
+from eve.chatbots.judge.policy import EAGERNESS, OFFSET_LIMIT, STORE_TEXT_MAX, Case
 from eve.chatbots.judge.text import jaccard, tokens
 from eve.core.db import Database, utcnow
-from eve.security.vault import Vault, VaultError
+from eve.security.vault import Vault
 
 UNLABELLED_DAYS = 14
 LABELLED_DAYS = 180
@@ -48,8 +48,8 @@ PURGE_EVERY = 400
 CASE_SCAN = 600
 #: Decrypted cases of a bot are reused this long (any change to the cases drops them).
 CASE_CACHE_S = 60.0
-CHANGE_DAYS = 180
 LIVE_CHANGES = ("applied", "kept")
+LESSON_SOURCES = ("owner", "review")
 
 
 @dataclass
@@ -125,15 +125,11 @@ class JudgeStore:
 
     # ------------------------------------------------------------------ helpers
     def _enc(self, text: str) -> str:
-        return self._vault.encrypt(text) if text else ""
+        # Plain text, like ma_nguon-mau (bảng 3C, C1): the whole Brain database is the fence.
+        return text or ""
 
     def _dec(self, token: str) -> str:
-        if not token:
-            return ""
-        try:
-            return self._vault.decrypt(token)
-        except VaultError:
-            return ""
+        return token or ""
 
     def _wrote(self) -> None:
         with self._lock:
@@ -149,9 +145,9 @@ class JudgeStore:
             signals = {}
         return DecisionView(
             row.id, row.bot_id, row.account_id, row.chat_id, row.msg_id, row.at,
-            self._dec(row.text_enc), self._dec(row.sender_enc), row.sender_id, row.sender_role,
+            self._dec(row.text), self._dec(row.sender), row.sender_id, row.sender_role,
             row.level, signals if isinstance(signals, dict) else {}, row.candidate, row.verdict,
-            row.score, row.threshold, self._dec(row.reason_enc), row.code, row.label,
+            row.score, row.threshold, self._dec(row.reason), row.code, row.label,
             row.label_weight, row.reaction,
         )  # fmt: skip
 
@@ -180,10 +176,10 @@ class JudgeStore:
         with self._db.session() as session:
             row = JudgeDecision(
                 bot_id=bot_id, account_id=account_id, chat_id=chat_id[:128], msg_id=msg_id[:128],
-                text_enc=self._enc(text[:STORE_TEXT_MAX]), sender_enc=self._enc(sender[:120]),
+                text=self._enc(text[:STORE_TEXT_MAX]), sender=self._enc(sender[:120]),
                 sender_id=sender_id[:128], sender_role=sender_role[:8], level=level[:8],
                 signals=json.dumps(signals)[:2000], candidate=candidate, verdict=verdict[:8],
-                score=score, threshold=threshold, reason_enc=self._enc(reason[:200]),
+                score=score, threshold=threshold, reason=self._enc(reason[:200]),
                 code=code[:24], reaction=reaction[:8], label_weight=0.0,
             )  # fmt: skip
             session.add(row)
@@ -371,7 +367,7 @@ class JudgeStore:
                     feats = {}
                 out.append(
                     (
-                        r.id, self._dec(r.text_enc), r.verdict, self._dec(r.reason_enc), r.source,
+                        r.id, self._dec(r.text), r.verdict, self._dec(r.reason), r.source,
                         r.weight, r.at, r.account_id, r.chat_id,
                         feats if isinstance(feats, dict) else {},
                     )
@@ -406,8 +402,8 @@ class JudgeStore:
                 {
                     "id": r.id, "account_id": r.account_id, "chat_id": r.chat_id,
                     "sender_id": r.sender_id, "at": r.at.isoformat(),
-                    "text": self._dec(r.text_enc), "verdict": r.verdict,
-                    "reason": self._dec(r.reason_enc), "source": r.source, "weight": r.weight,
+                    "text": self._dec(r.text), "verdict": r.verdict,
+                    "reason": self._dec(r.reason), "source": r.source, "weight": r.weight,
                 }
                 for r in rows
             ]  # fmt: skip
@@ -442,8 +438,8 @@ class JudgeStore:
             row = JudgeCase(
                 bot_id=bot_id, account_id=account_id, chat_id=chat_id[:128],
                 sender_id=sender_id[:128],
-                text_enc=self._enc(text[:STORE_TEXT_MAX]), features=json.dumps(features),
-                verdict=verdict, reason_enc=self._enc(reason[:200]), source=source[:10],
+                text=self._enc(text[:STORE_TEXT_MAX]), features=json.dumps(features),
+                verdict=verdict, reason=self._enc(reason[:200]), source=source[:10],
                 weight=weight, decision_id=decision_id,
             )  # fmt: skip
             session.add(row)
@@ -508,7 +504,7 @@ class JudgeStore:
             for r in session.scalars(
                 select(JudgeCase).where(JudgeCase.bot_id == bot_id, JudgeCase.source == "bootstrap")
             ).all():
-                if jaccard(mine, tokens(self._dec(r.text_enc))) >= 0.5:
+                if jaccard(mine, tokens(self._dec(r.text))) >= 0.5:
                     r.weight /= 2
                     if r.weight < 0.1:
                         session.delete(r)
@@ -522,8 +518,8 @@ class JudgeStore:
             for text, verdict, reason in cases:
                 session.add(
                     JudgeCase(
-                        bot_id=bot_id, text_enc=self._enc(text[:STORE_TEXT_MAX]), features="{}",
-                        verdict=verdict, reason_enc=self._enc(reason[:200]), source="bootstrap",
+                        bot_id=bot_id, text=self._enc(text[:STORE_TEXT_MAX]), features="{}",
+                        verdict=verdict, reason=self._enc(reason[:200]), source="bootstrap",
                         weight=0.5,
                     )
                 )  # fmt: skip
@@ -535,13 +531,13 @@ class JudgeStore:
             row = session.get(JudgeProfile, bot_id)
             if row is None:
                 return "", "", False
-            return self._dec(row.text_enc), row.agent_hash, row.by_owner
+            return self._dec(row.text), row.agent_hash, row.by_owner
 
     def set_profile(self, bot_id: str, text: str, agent_hash: str, *, by_owner: bool) -> None:
         with self._db.session() as session:
             session.merge(
                 JudgeProfile(
-                    bot_id=bot_id, text_enc=self._enc(text[:3000]), agent_hash=agent_hash[:16],
+                    bot_id=bot_id, text=self._enc(text[:3000]), agent_hash=agent_hash[:16],
                     by_owner=by_owner, updated_at=utcnow(),
                 )
             )  # fmt: skip
@@ -596,7 +592,7 @@ class JudgeStore:
             return [
                 {
                     "id": r.id,
-                    "text": self._dec(r.text_enc),
+                    "text": self._dec(r.text),
                     "source": r.source,
                     "at": r.at.isoformat(),
                 }
@@ -624,7 +620,7 @@ class JudgeStore:
                     return None
                 else:
                     session.execute(delete(JudgeLesson).where(JudgeLesson.id == current[0]["id"]))
-            row = JudgeLesson(bot_id=bot_id, text_enc=self._enc(body), source=source[:12])
+            row = JudgeLesson(bot_id=bot_id, text=self._enc(body), source=source[:12])
             session.add(row)
             session.flush()
             return row.id
@@ -674,9 +670,9 @@ class JudgeStore:
         with self._db.session() as session:
             row = JudgeChange(
                 bot_id=bot_id, actor=actor, review_id=review_id, op=op, target=target[:200],
-                before_enc=self._enc(json.dumps(before, ensure_ascii=False)),
-                after_enc=self._enc(json.dumps(after, ensure_ascii=False)),
-                reason_enc=self._enc(reason[:500]), evidence=json.dumps(evidence[:50]),
+                before_json=self._enc(json.dumps(before, ensure_ascii=False)),
+                after_json=self._enc(json.dumps(after, ensure_ascii=False)),
+                reason=self._enc(reason[:500]), evidence=json.dumps(evidence[:50]),
                 status=status,
             )  # fmt: skip
             session.add(row)
@@ -699,9 +695,9 @@ class JudgeStore:
                     {
                         "id": r.id, "at": r.at, "actor": r.actor, "review_id": r.review_id,
                         "op": r.op, "target": r.target,
-                        "before": _loads(self._dec(r.before_enc)),
-                        "after": _loads(self._dec(r.after_enc)),
-                        "reason": self._dec(r.reason_enc), "evidence": _loads(r.evidence) or [],
+                        "before": _loads(self._dec(r.before_json)),
+                        "after": _loads(self._dec(r.after_json)),
+                        "reason": self._dec(r.reason), "evidence": _loads(r.evidence) or [],
                         "status": r.status,
                     }
                 )  # fmt: skip
@@ -769,18 +765,179 @@ class JudgeStore:
             row.answer_key = key[:160]
             return row.asked_by
 
-    # ------------------------------------------------------------------ learning limits
-    def bump(self, bot_id: str, key: str, bucket: str, cap: int) -> bool:
-        """Count one more; False (and nothing counted) when ``cap`` is reached."""
+    # ------------------------------------------------------------------ mirror (bảng 3C, C8)
+    def knowledge(self, bot_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """(what a bot learned without customers' words, the cases learned from their chats)
+        for the copy in the Brain folder (like ma_nguon-mau ``learned_mirror``)."""
+        pub: dict[str, Any] = {
+            "role_profile": None, "tuning": {}, "lessons": [], "threshold_offsets": [], "cases": [],
+        }  # fmt: skip
+        private: list[dict[str, Any]] = []
         with self._db.session() as session:
-            row = session.get(JudgeCount, (bot_id, key[:160], bucket))
-            if row is None:
-                session.add(JudgeCount(bot_id=bot_id, key=key[:160], bucket=bucket, n=1))
-                return True
-            if row.n >= cap:
-                return False
-            row.n += 1
-            return True
+            prof = session.get(JudgeProfile, bot_id)
+            if prof is not None and (prof.text or prof.agent_hash):
+                pub["role_profile"] = {
+                    "text": self._dec(prof.text), "agent_hash": prof.agent_hash,
+                    "by_owner": bool(prof.by_owner), "updated_at": _iso(prof.updated_at),
+                }  # fmt: skip
+            pub["tuning"] = {
+                r.key: r.value
+                for r in session.scalars(
+                    select(JudgeTuning)
+                    .where(JudgeTuning.bot_id == bot_id)
+                    .order_by(JudgeTuning.key)
+                ).all()
+            }
+            pub["lessons"] = [
+                {"text": self._dec(r.text), "source": r.source, "at": _iso(r.at)}
+                for r in session.scalars(
+                    select(JudgeLesson).where(JudgeLesson.bot_id == bot_id).order_by(JudgeLesson.id)
+                ).all()
+            ]
+            pub["threshold_offsets"] = [
+                {"account_id": r.account_id, "chat_id": r.chat_id, "offset": r.offset,
+                 "updated_at": _iso(r.updated_at)}
+                for r in session.scalars(
+                    select(JudgeOffset)
+                    .where(JudgeOffset.bot_id == bot_id)
+                    .order_by(JudgeOffset.account_id, JudgeOffset.chat_id)
+                ).all()
+            ]  # fmt: skip
+            for r in session.scalars(
+                select(JudgeCase)
+                .where(JudgeCase.bot_id == bot_id)
+                .order_by(JudgeCase.at, JudgeCase.id)
+            ).all():
+                case = {
+                    "account_id": r.account_id, "chat_id": r.chat_id, "sender_id": r.sender_id,
+                    "at": _iso(r.at), "text": self._dec(r.text),
+                    "features": _loads(r.features) or {},
+                    "verdict": r.verdict, "reason": self._dec(r.reason), "source": r.source,
+                    "weight": r.weight,
+                }  # fmt: skip
+                (pub["cases"] if r.source == "bootstrap" else private).append(case)
+        return pub, private
+
+    def import_knowledge(
+        self, bot_id: str, pub: dict[str, Any], private: list[dict[str, Any]], account: Any
+    ) -> dict[str, int]:
+        """Fill only the EMPTY parts of a bot from a copy (another machine, a restored Brain):
+        a bot that has lessons keeps its own, and so on. ``account`` maps an exported account
+        to a local account id ("" when there is none: such cases hold for every chat, such
+        thresholds are skipped)."""
+        out = {"role_profile": 0, "tuning": 0, "lessons": 0, "offsets": 0, "cases": 0,
+               "private_cases": 0}  # fmt: skip
+        now = utcnow()
+        chats: set[tuple[str, str]] = set()
+        with self._db.session() as session:
+            prof = pub.get("role_profile")
+            if isinstance(prof, dict) and session.get(JudgeProfile, bot_id) is None:
+                text = str(prof.get("text") or "")[:3000]
+                if text:
+                    session.add(
+                        JudgeProfile(
+                            bot_id=bot_id, text=self._enc(text),
+                            agent_hash=str(prof.get("agent_hash") or "")[:16],
+                            by_owner=bool(prof.get("by_owner")), updated_at=now,
+                        )
+                    )  # fmt: skip
+                    out["role_profile"] = 1
+            tuning = pub.get("tuning")
+            tuning = tuning if isinstance(tuning, dict) else {}
+            for key, value in sorted(tuning.items()):
+                valid = EAGERNESS if key == "eagerness" else ("0", "1")
+                if key not in ("eagerness", "consider_tagged") or str(value) not in valid:
+                    continue
+                if session.get(JudgeTuning, (bot_id, key)) is None:
+                    session.add(
+                        JudgeTuning(bot_id=bot_id, key=key, value=str(value), updated_at=now)
+                    )
+                    out["tuning"] += 1
+            for x in pub.get("threshold_offsets") or []:
+                if not isinstance(x, dict) or not str(x.get("chat_id") or ""):
+                    continue
+                acc = account(x.get("account"))
+                chat = str(x["chat_id"])[:128]
+                if not acc or session.get(JudgeOffset, (bot_id, acc, chat)) is not None:
+                    continue
+                value = max(-OFFSET_LIMIT, min(OFFSET_LIMIT, _float(x.get("offset"))))
+                session.add(
+                    JudgeOffset(
+                        bot_id=bot_id, account_id=acc, chat_id=chat, offset=value, updated_at=now
+                    )
+                )
+                out["offsets"] += 1
+            has = {
+                src
+                for (src,) in session.execute(
+                    select(JudgeCase.source).where(JudgeCase.bot_id == bot_id).distinct()
+                )
+            }
+            if "bootstrap" not in has:
+                out["cases"] = self._insert_cases(
+                    session, bot_id, pub.get("cases"), True, account, chats
+                )
+            if not has - {"bootstrap"}:
+                out["private_cases"] = self._insert_cases(
+                    session, bot_id, private, False, account, chats
+                )
+        lessons = [
+            x
+            for x in (pub.get("lessons") or [])
+            if isinstance(x, dict) and str(x.get("text") or "").strip()
+        ]
+        if lessons and not self.lessons(bot_id):
+            for x in lessons[-MAX_LESSONS:]:
+                source = str(x.get("source") or "owner")
+                if self.add_lesson(
+                    bot_id, str(x["text"]), source if source in LESSON_SOURCES else "owner"
+                ):
+                    out["lessons"] += 1
+        if chats:
+            self._trim_cases(bot_id, "", "")
+            for acc, chat in sorted(chats):
+                if chat:
+                    self._trim_cases(bot_id, acc, chat)
+        self._cases_changed()
+        return out
+
+    def _insert_cases(
+        self,
+        session: Any,
+        bot_id: str,
+        rows: Any,
+        bootstrap: bool,
+        account: Any,
+        chats: set[tuple[str, str]],
+    ) -> int:
+        added = 0
+        for x in rows if isinstance(rows, list) else []:
+            if not isinstance(x, dict) or x.get("verdict") not in ("reply", "silent"):
+                continue
+            text = str(x.get("text") or "")[:STORE_TEXT_MAX]
+            if not text.strip():
+                continue
+            source = "bootstrap" if bootstrap else str(x.get("source") or "auto")
+            if not bootstrap and source not in ("auto", "owner", "review"):
+                continue  # a private copy never brings starting cases in
+            acc = account(x.get("account")) if not bootstrap else ""
+            chat = str(x.get("chat_id") or "")[:128] if acc else ""
+            raw = x.get("features")
+            raw = raw if isinstance(raw, dict) else {}
+            features = {k: raw[k] for k in ("level", "follow_up", "question") if k in raw}
+            session.add(
+                JudgeCase(
+                    bot_id=bot_id, account_id=acc, chat_id=chat,
+                    sender_id=str(x.get("sender_id") or "")[:128] if acc else "",
+                    at=_parse_iso(x.get("at")) or utcnow(), text=self._enc(text),
+                    features=json.dumps(features),
+                    verdict=x["verdict"], reason=self._enc(str(x.get("reason") or "")[:200]),
+                    source=source, weight=max(0.1, min(3.0, _float(x.get("weight"), 1.0))),
+                )
+            )  # fmt: skip
+            chats.add((acc, chat))
+            added += 1
+        return added
 
     # ------------------------------------------------------------------ forget, purge
     def forget(self, bot_id: str, account_id: str = "", chat_id: str = "") -> dict[str, int]:
@@ -854,7 +1011,6 @@ class JudgeStore:
                 JudgeReview,
                 JudgeQuestion,
                 JudgeWatch,
-                JudgeCount,
             ):
                 session.execute(delete(model).where(model.bot_id == bot_id))
         return out  # fmt: skip
@@ -864,7 +1020,7 @@ class JudgeStore:
         with self._db.session() as session:
             for model in (
                 JudgeDecision, JudgeCase, JudgeWatch, JudgeProfile, JudgeOffset, JudgeLesson,
-                JudgeTuning, JudgeChange, JudgeReview, JudgeQuestion, JudgeCount,
+                JudgeTuning, JudgeChange, JudgeReview, JudgeQuestion,
             ):  # fmt: skip
                 session.execute(delete(model).where(model.bot_id == bot_id))
 
@@ -900,7 +1056,6 @@ class JudgeStore:
                         JudgeQuestion.addressee == sender_id,
                     )
                 )
-                session.execute(delete(JudgeCount).where(JudgeCount.key == f"sender:{sender_id}"))
                 session.execute(
                     delete(JudgeCase).where(
                         JudgeCase.account_id == account_id, JudgeCase.sender_id == sender_id
@@ -931,10 +1086,10 @@ class JudgeStore:
             stmt = stmt.where(JudgeChange.bot_id == bot_id)
         n = 0
         for row in session.scalars(stmt).all():
-            before = _loads(self._dec(row.before_enc))
+            before = _loads(self._dec(row.before_json))
             if not isinstance(before, dict) or not match(before):
                 continue
-            row.before_enc = ""
+            row.before_json = ""
             if row.status in LIVE_CHANGES:
                 row.status, row.status_at = "superseded", utcnow()
             n += 1
@@ -962,7 +1117,7 @@ class JudgeStore:
             out += [
                 {
                     "case": r.id, "chat_id": r.chat_id, "at": r.at.isoformat(),
-                    "text": self._dec(r.text_enc), "verdict": r.verdict, "source": r.source,
+                    "text": self._dec(r.text), "verdict": r.verdict, "source": r.source,
                 }
                 for r in cases
             ]  # fmt: skip
@@ -996,21 +1151,35 @@ class JudgeStore:
             )
             session.execute(delete(JudgeDecision).where(JudgeDecision.at < long))
             session.execute(
-                # Learned cases carry customers' words: 180 days for all of them. The starting
-                # cases are written by the Model from the Cộng sự (no customer text) and stay.
-                delete(JudgeCase).where(JudgeCase.source != "bootstrap", JudgeCase.at < long)
+                # Learned cases go after 180 days; the owner's cases never age out (like
+                # ma_nguon-mau, bảng 3C C1). The starting cases come from the Cộng sự and stay.
+                delete(JudgeCase).where(
+                    JudgeCase.source.not_in(("owner", "bootstrap")), JudgeCase.at < long
+                )
             )
-            # The change log keeps lessons and removed cases' words: 180 days too.
-            session.execute(delete(JudgeChange).where(JudgeChange.at < long))
             session.execute(delete(JudgeWatch).where(JudgeWatch.expires_at < now))
             session.execute(
                 delete(JudgeQuestion).where(JudgeQuestion.asked_at < now - timedelta(days=1))
             )
-            session.execute(
-                delete(JudgeCount).where(
-                    JudgeCount.bucket < (now - timedelta(days=2)).strftime("%Y-%m-%d")
-                )
-            )
+
+
+def _iso(at: datetime | None) -> str:
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ") if at else ""
+
+
+def _parse_iso(value: Any) -> datetime | None:
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _float(value: Any, default: float = 0.0) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return out if math.isfinite(out) else default
 
 
 def _loads(text: str) -> Any:

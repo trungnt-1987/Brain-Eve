@@ -307,7 +307,7 @@ def test_reaction_on_the_bots_reply_is_a_weak_correct(brain: AppState) -> None:
 # -- privacy ----------------------------------------------------------------------------------
 
 
-def test_judge_text_is_encrypted_and_forgotten(brain: AppState) -> None:
+def test_judge_text_is_plain_and_forgotten(brain: AppState) -> None:
     asked = Asked(judge=verdict("silent", 0.1))
     bot_id, account_id, _sender = judge_bot(brain, asked)
     receive(brain, group_msg(bot_id, account_id, "Áo thun BÍMẬT999 giá bao nhiêu?"))
@@ -318,7 +318,8 @@ def test_judge_text_is_encrypted_and_forgotten(brain: AppState) -> None:
     with brain.db.session() as session:
         rows = session.query(JudgeDecision).all()
         assert rows
-        assert all("BÍMẬT999" not in r.text_enc for r in rows)
+        # Plain text like ma_nguon-mau (bảng 3C, C1).
+        assert any("BÍMẬT999" in r.text for r in rows)
     judge = brain.chatbots.runtime.judge
     assert judge is not None
     assert any("BÍMẬT999" in d.text for d in decisions(brain, bot_id))
@@ -578,28 +579,36 @@ def reviewer_describe(change: dict[str, Any]) -> str:
     return describe(change)
 
 
-def test_purge_keeps_the_change_log_180_days(brain: AppState) -> None:
+def test_purge_keeps_the_change_log_and_the_owners_cases(brain: AppState) -> None:
     from datetime import timedelta
 
-    from eve.chatbots.judge.models import JudgeChange
+    from eve.chatbots.judge.models import JudgeCase, JudgeChange
 
     asked = Asked()
-    bot_id, _account_id, _sender = judge_bot(brain, asked)
+    bot_id, account_id, _sender = judge_bot(brain, asked)
     store = reviewer_of(brain).store
     old = store.add_change(
         bot_id, actor="owner", op="lesson_add", target="lesson:1", before=None,
         after={"text": "x"}, reason="", evidence=[],
     )  # fmt: skip
-    store.add_change(
-        bot_id, actor="owner", op="lesson_add", target="lesson:2", before=None,
-        after={"text": "y"}, reason="", evidence=[],
-    )  # fmt: skip
+    long_ago = utcnow() - timedelta(days=400)
     with brain.db.session() as session:
         row = session.get(JudgeChange, old)
         assert row is not None
-        row.at = utcnow() - timedelta(days=181)
+        row.at = long_ago
+        for source in ("owner", "auto"):
+            session.add(
+                JudgeCase(
+                    bot_id=bot_id, account_id=account_id, chat_id=GROUP, at=long_ago,
+                    text=f"ca {source}", features="{}", verdict="reply",
+                    reason="", source=source, weight=1.0,
+                )
+            )  # fmt: skip
     store.purge()
-    assert [c["target"] for c in store.changes(bot_id)] == ["lesson:2"]
+    assert [c["target"] for c in store.changes(bot_id)] == ["lesson:1"]
+    with brain.db.session() as session:
+        kept = [c.source for c in session.query(JudgeCase).filter_by(bot_id=bot_id)]
+    assert kept == ["owner"]
 
 
 def test_a_malformed_review_change_is_skipped_and_the_rest_told(brain: AppState) -> None:
@@ -649,22 +658,20 @@ def test_review_offsets_only_chats_in_the_report(brain: AppState) -> None:
     assert done["after"] == {"value": -0.1}
 
 
-def test_judge_calls_are_rate_limited_per_sender(brain: AppState) -> None:
-    from eve.chatbots.judge.service import CALLS_PER_SENDER
-
+def test_judge_calls_have_no_limit(brain: AppState) -> None:
+    # Like ma_nguon-mau (bảng 3C, C2): every candidate message reaches the judge Model.
     asked = Asked(judge=verdict("silent", 0.1))
     bot_id, account_id, _sender = judge_bot(brain, asked)
-    for n in range(CALLS_PER_SENDER + 2):
+    for n in range(12):
         receive(
             brain,
             group_msg(bot_id, account_id, f"Áo thun mẫu {n} giá bao nhiêu?", msg_id=f"m{n}"),
         )
-    assert asked.kinds().count("judge") == CALLS_PER_SENDER
-    assert decisions(brain, bot_id)[0].code == "rate_limited"
+    assert asked.kinds().count("judge") == 12
+    assert all(d.code != "rate_limited" for d in decisions(brain, bot_id))
     judge = brain.chatbots.runtime.judge
     assert judge is not None
     judge.drop_bot(bot_id)
-    assert not [k for k in judge._calls if k[0] == bot_id]
     assert judge.recent((bot_id, account_id, GROUP), skip_last=False) == []
 
 
@@ -702,11 +709,73 @@ def test_fence_and_roles_cannot_be_forged() -> None:
     assert prompt.rfind("<du_lieu_nhom>", 0, own) < prompt.rfind("<du_lieu_nhom>", 0, learned)
 
 
-def test_taught_names_need_four_letters_and_not_a_pronoun(brain: AppState) -> None:
+def test_taught_names_are_kept_as_given(brain: AppState) -> None:
+    # Like ma_nguon-mau (bảng 3C, C5): any name, only empty ones and repeats are refused.
     asked = Asked()
     bot_id, _account_id, _sender = judge_bot(brain, asked)
     store = brain.chatbots.store
-    assert not store.add_judge_alias(bot_id, "em")
-    assert not store.add_judge_alias(bot_id, "Bé")
-    assert not store.add_judge_alias(bot_id, "anh ơi")
+    assert store.add_judge_alias(bot_id, "Bé")
+    assert not store.add_judge_alias(bot_id, "bé")
+    assert not store.add_judge_alias(bot_id, "   ")
     assert store.add_judge_alias(bot_id, "Bé Na")
+
+
+def test_learned_copy_in_the_brain_folder(brain: AppState) -> None:
+    # Bảng 3C, C8 (like ma_nguon-mau learned_mirror): a public copy without customers' words,
+    # a private copy with them (kept out of git), filled back into an empty bot.
+    asked = Asked()
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    runtime = brain.chatbots.runtime
+    judge, mirror = runtime.judge, runtime.mirror
+    assert judge is not None
+    assert mirror is not None
+    store = judge.store
+    slug = brain.chatbots.store.bot(bot_id).slug
+    store.add_lesson(bot_id, "Đừng chen chuyện phiếm", "owner")
+    store.set_tuning(bot_id, "eagerness", "low")
+    store.adjust_offset(bot_id, account_id, GROUP, -0.1)
+    store.add_case(
+        bot_id, text="Áo thun BÍMẬT777 còn size M không?", verdict="reply", reason="label:missed",
+        source="auto", weight=1.0, features={"level": "none"}, account_id=account_id,
+        chat_id=GROUP, sender_id="555",
+    )  # fmt: skip
+    mirror.sync_all()
+    root = brain.brain.root
+    public = root / "memory/learned/bots" / f"{slug}.json"
+    private = root / "memory/learned/bots" / f"{slug}.private.json"
+    pub = json.loads(public.read_text(encoding="utf-8"))
+    assert pub["lessons"][0]["text"] == "Đừng chen chuyện phiếm"
+    assert pub["tuning"] == {"eagerness": "low"}
+    assert pub["threshold_offsets"][0]["account"].endswith(
+        ":" + brain.chatbots.store.account(account_id).external_id
+    )
+    assert "BÍMẬT777" not in public.read_text(encoding="utf-8")
+    assert "BÍMẬT777" in private.read_text(encoding="utf-8")
+    # The private copy never enters the Brain's git history.
+    tracked = brain.brain.repo.run("ls-files", "memory/learned/bots")
+    assert f"{slug}.json" in tracked
+    assert "private" not in tracked
+    # Nothing changed: nothing is written again.
+    before = public.stat().st_mtime_ns
+    assert mirror.sync_all() == {}
+    assert public.stat().st_mtime_ns == before
+    # "Quên hết" here, then a copy arrives (another machine): the empty parts fill back.
+    saved_pub, saved_priv = public.read_text(encoding="utf-8"), private.read_text(encoding="utf-8")
+    store.forget(bot_id)
+    for lesson in store.lessons(bot_id):
+        store.remove_lesson(bot_id, lesson["id"])
+    mirror.sync_bots([bot_id], force=True)
+    assert not private.exists()
+    public.write_text(saved_pub.replace("chuyện phiếm", "chuyện riêng"), encoding="utf-8")
+    private.write_text(saved_priv, encoding="utf-8")
+    report = mirror.sync_all()
+    assert report.get("imported", 0) >= 2
+    assert [x["text"] for x in store.lessons(bot_id)] == ["Đừng chen chuyện riêng"]
+    assert any("BÍMẬT777" in c["text"] for c in store.case_list(bot_id))
+    # Erasing that customer takes their words out of the copy at once.
+    brain.chatbots.erase_customer(bot_id, account_id, "555", actor="owner")
+    assert not private.exists() or "BÍMẬT777" not in private.read_text(encoding="utf-8")
+    # Deleting the bot removes both copies.
+    brain.chatbots.delete_bot(bot_id, actor="owner")
+    assert not public.exists()
+    assert not private.exists()

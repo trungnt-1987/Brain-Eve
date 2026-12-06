@@ -169,16 +169,6 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
         "chatbot_chats.draft_enc": 0,
         "chatbot_chats.last_preview_enc": 0,
         "chatbot_agent_notes.text_enc": 0,
-        "chatbot_judge_decisions.text_enc": 0,
-        "chatbot_judge_decisions.sender_enc": 0,
-        "chatbot_judge_decisions.reason_enc": 0,
-        "chatbot_judge_cases.text_enc": 0,
-        "chatbot_judge_cases.reason_enc": 0,
-        "chatbot_judge_profiles.text_enc": 0,
-        "chatbot_judge_lessons.text_enc": 0,
-        "chatbot_judge_changes.before_enc": 0,
-        "chatbot_judge_changes.after_enc": 0,
-        "chatbot_judge_changes.reason_enc": 0,
     }
     # The backup taken first is a verified format-1 archive.
     archives = list_backups(settings.resolved_backup_dir)
@@ -510,18 +500,6 @@ _KNOWN = {
         "chatbot_chats.draft_enc",
         "chatbot_chats.last_preview_enc",
         "chatbot_agent_notes.text_enc",
-    },
-    "eve/chatbots/judge/store.py": {
-        "chatbot_judge_decisions.text_enc",
-        "chatbot_judge_decisions.sender_enc",
-        "chatbot_judge_decisions.reason_enc",
-        "chatbot_judge_cases.text_enc",
-        "chatbot_judge_cases.reason_enc",
-        "chatbot_judge_profiles.text_enc",
-        "chatbot_judge_lessons.text_enc",
-        "chatbot_judge_changes.before_enc",
-        "chatbot_judge_changes.after_enc",
-        "chatbot_judge_changes.reason_enc",
     },
 }
 

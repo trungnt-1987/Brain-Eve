@@ -57,6 +57,9 @@ from eve.chatbots.docs import (
     write_learned,
     write_note,
 )
+from eve.chatbots.judge.mirror import FIRST_TICK_S as MIRROR_FIRST_TICK_S
+from eve.chatbots.judge.mirror import TICK_S as MIRROR_TICK_S
+from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.policy import WindowLine
 from eve.chatbots.judge.review import JudgeReviewer
 from eve.chatbots.judge.service import (
@@ -294,8 +297,6 @@ SKIP_REASONS = {
 JUDGE_SKIP = frozenset(
     {"judge_silent", "below_threshold", "no_grounding", "policy_error", "rate_limited"}
 )
-#: Emoji the judge may put on group messages: at most this many per chat in 10 minutes.
-JUDGE_REACTIONS_PER_10_MIN = 3
 #: The judge's clean-up (retention) runs this often from the review loop.
 PURGE_EVERY_S = 3600.0
 #: Reactions on the bot's own message that tell the judge something (3C).
@@ -392,8 +393,6 @@ class ChatbotRuntime:
         self._held: dict[tuple[str, str, str], asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._answered: dict[tuple[str, str, str], list[float]] = {}
-        #: (bot, account, chat) -> times the judge put an emoji there (3 per 10 minutes).
-        self._reacted: dict[tuple[str, str, str], list[float]] = {}
         #: Conversations where "Nhờ A.I." is running (one at a time per chat).
         self._busy: set[int] = set()
         self._order: dict[tuple[str, str], asyncio.Lock] = {}
@@ -402,6 +401,8 @@ class ChatbotRuntime:
         self.judge: JudgeService | None = JudgeService(judge, self._judge_ask) if judge else None
         self.judge_pace_s = PACE_S
         self.reviewer: JudgeReviewer | None = None
+        #: The copy of what bots learned in the Brain folder (bảng 3C, C8); set by the state.
+        self.mirror: JudgeMirror | None = None
         if self.judge is not None:
             self.reviewer = JudgeReviewer(self.judge)
             self.reviewer.bots = self._auto_bots
@@ -704,6 +705,27 @@ class ChatbotRuntime:
         """Bots whose groups the Bộ phán xử decides now (the daily review looks at these)."""
         return {b.id: b.name for b in self.store.bots() if b.reply_when == "auto"}
 
+    def mirror_now(self, bot_ids: list[str] | None = None, *, force: bool = False) -> None:
+        """Bring the Brain-folder copies in line now (never fails the caller)."""
+        if self.mirror is None:
+            return
+        try:
+            self.mirror.sync_bots(bot_ids, force=force)
+        except Exception:
+            logger.warning("judge copy not updated", exc_info=True)
+
+    async def mirror_loop(self) -> None:
+        """The copy of what bots learned, in the Brain folder: shortly after start, then every
+        10 minutes (import what another machine wrote, export what changed here)."""
+        await asyncio.sleep(MIRROR_FIRST_TICK_S)
+        while True:
+            if self.mirror is not None:
+                try:
+                    await asyncio.to_thread(self.mirror.sync_all)
+                except Exception:
+                    logger.warning("judge copy failed", exc_info=True)
+            await asyncio.sleep(MIRROR_TICK_S)
+
     async def review_loop(self) -> None:
         """The daily Tự soát of the Bộ phán xử (it works at most every 30 minutes), and the
         judge's clean-up at start and then every hour (retention does not wait for writes)."""
@@ -853,25 +875,12 @@ class ChatbotRuntime:
         return not self.judge.people_after((bot.id, item.account_id, item.chat_id), pushed)
 
     async def _judge_react(self, bot: BotView, item: Incoming, reaction: str) -> None:
-        """An emoji instead of words: not in draft mode (the owner reviews what the bot says),
-        not when the bot should be silent now, at most 3 per chat in 10 minutes."""
+        """An emoji instead of words, as the judge chose. Like ma_nguon-mau (bảng 3C, C6) the only
+        brake is the prompt ("đừng thả cho mọi tin")."""
         account = self._account(bot, item.account_id)
         sender = self.senders.get(account.channel) if account else None
         if sender is None or account is None or not item.msg_id:
             return
-        if await self._now_silent(bot.id, item):
-            return
-        chat = await asyncio.to_thread(self.store.chat, bot.id, item.account_id, item.chat_id)
-        if chat is not None and chat.mode == "draft":
-            return
-        key = (bot.id, item.account_id, item.chat_id)
-        now = time.monotonic()
-        recent = [t for t in self._reacted.get(key, []) if now - t < 600]
-        if len(recent) >= JUDGE_REACTIONS_PER_10_MIN:
-            return
-        if len(self._reacted) >= 5000:
-            self._reacted.clear()
-        self._reacted[key] = [*recent, now]
         with contextlib.suppress(Exception):
             await sender.react(account, item.chat_id, item.chat_type, item.msg_id, reaction)
 

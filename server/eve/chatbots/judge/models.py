@@ -5,9 +5,9 @@
 The judge decides only whether a bot speaks or stays silent on a group message (ma_nguon-mau
 ``chatbot_reply_policy``); what it keeps is per bot and per chat. Message text, sender names,
 the model's reasons, learned cases, lessons and the role profile are what outside people wrote
-or what was written about them: they are encrypted with the Brain's key (ISO/IEC 27001:2022
-A.5.34, A.8.24). Unlabelled decisions are kept 14 days; labelled ones, learned cases and the
-change log 180 days.
+or what was written about them. Like ma_nguon-mau (bảng 3C, C1) they are plain text inside the
+Brain's database. Unlabelled decisions are kept 14 days; labelled ones and learned cases 180
+days; the owner's cases, the starting cases and the change log stay.
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ class JudgeDecision(Base):
     chat_id: Mapped[str] = mapped_column(String(128))
     msg_id: Mapped[str] = mapped_column(String(128), default="")
     at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
-    #: The message (at most 400 characters) and the sender's name, encrypted.
-    text_enc: Mapped[str] = mapped_column(Text, default="")
-    sender_enc: Mapped[str] = mapped_column(Text, default="")
+    #: The message (at most 400 characters) and the sender's name.
+    text: Mapped[str] = mapped_column(Text, default="")
+    sender: Mapped[str] = mapped_column(Text, default="")
     sender_id: Mapped[str] = mapped_column(String(128), default="")
     #: owner (a "chủ bot" of this bot), known (the bot answered them before), new.
     sender_role: Mapped[str] = mapped_column(String(8), default="new")
@@ -50,7 +50,7 @@ class JudgeDecision(Base):
     verdict: Mapped[str] = mapped_column(String(8), default="silent")
     score: Mapped[float | None] = mapped_column(Float, default=None)
     threshold: Mapped[float | None] = mapped_column(Float, default=None)
-    reason_enc: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
     #: Why the bot stayed silent (no_signal, junk, addressed_other, no_grounding, judge_silent,
     #: below_threshold, policy_error, owner_typing, rate_limited, taken_over, agent_silent), or
     #: "" / called.
@@ -80,11 +80,11 @@ class JudgeCase(Base):
     #: Who wrote the message ("" for bootstrap cases): a customer's erasure finds their cases.
     sender_id: Mapped[str] = mapped_column(String(128), default="")
     at: Mapped[datetime] = mapped_column(default=utcnow)
-    text_enc: Mapped[str] = mapped_column(Text, default="")
+    text: Mapped[str] = mapped_column(Text, default="")
     #: {"level": ..., "follow_up": bool, "question": bool}, JSON.
     features: Mapped[str] = mapped_column(Text, default="{}")
     verdict: Mapped[str] = mapped_column(String(8))
-    reason_enc: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
     #: auto, owner, bootstrap, review.
     source: Mapped[str] = mapped_column(String(10), default="auto")
     weight: Mapped[float] = mapped_column(Float, default=1.0)
@@ -110,7 +110,7 @@ class JudgeProfile(Base):
     __tablename__ = "chatbot_judge_profiles"
 
     bot_id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    text_enc: Mapped[str] = mapped_column(Text, default="")
+    text: Mapped[str] = mapped_column(Text, default="")
     #: Hash of the Cộng sự's text and document titles the profile was written from.
     agent_hash: Mapped[str] = mapped_column(String(16), default="")
     #: True once the owner wrote it by hand (a changed Cộng sự then does not overwrite it).
@@ -137,7 +137,7 @@ class JudgeLesson(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bot_id: Mapped[str] = mapped_column(String(16), index=True)
-    text_enc: Mapped[str] = mapped_column(Text, default="")
+    text: Mapped[str] = mapped_column(Text, default="")
     #: owner (taught in the group or the panel), owner_chat (Eve's chat tool), review.
     source: Mapped[str] = mapped_column(String(12), default="owner")
     at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -168,9 +168,9 @@ class JudgeChange(Base):
     op: Mapped[str] = mapped_column(String(24))
     #: What it changed (an id, a chat, a knob).
     target: Mapped[str] = mapped_column(String(200), default="")
-    before_enc: Mapped[str] = mapped_column(Text, default="")
-    after_enc: Mapped[str] = mapped_column(Text, default="")
-    reason_enc: Mapped[str] = mapped_column(Text, default="")
+    before_json: Mapped[str] = mapped_column(Text, default="")
+    after_json: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
     #: Decision ids the change cites, JSON.
     evidence: Mapped[str] = mapped_column(Text, default="[]")
     #: applied, kept, reverted, auto_reverted, superseded, noted.
@@ -202,15 +202,3 @@ class JudgeQuestion(Base):
     asked_by: Mapped[str] = mapped_column(String(8), default="bot")
     #: The message that answered it ("" while open).
     answer_key: Mapped[str] = mapped_column(String(160), default="")
-
-
-class JudgeCount(Base):
-    """Learning limits that survive a restart: labels per stranger per hour, new cases per day."""
-
-    __tablename__ = "chatbot_judge_counts"
-
-    bot_id: Mapped[str] = mapped_column(String(16), primary_key=True)
-    key: Mapped[str] = mapped_column(String(160), primary_key=True)
-    #: The hour or day the count is for (``2026-12-06T13`` or ``2026-12-06``).
-    bucket: Mapped[str] = mapped_column(String(16), primary_key=True)
-    n: Mapped[int] = mapped_column(Integer, default=0)

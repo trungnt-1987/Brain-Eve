@@ -33,8 +33,6 @@ from sqlalchemy.exc import IntegrityError
 
 from eve.agents.store import AgentStore
 from eve.brain.store import BrainStore
-from eve.chatbots.judge.policy import VOCATIVES
-from eve.chatbots.judge.text import STOPWORDS, norm
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
@@ -122,8 +120,6 @@ def _json_list(text: str | None) -> list[str]:
 
 MAX_ALIASES = 10
 MAX_TRAINERS = 20
-#: A name taught in a group needs at least this many letters (no spaces, no diacritics).
-TAUGHT_ALIAS_MIN = 4
 
 
 def clean_ids(values: Iterable[Any]) -> list[str]:
@@ -655,14 +651,10 @@ class ChatbotStore:
 
     def add_judge_alias(self, bot_id: str, alias: str) -> bool:
         """A chủ bot taught a new name in a group ("gọi em là ..."): kept with the owner's
-        names, up to the limit. False when it was there already, the list is full, or the name
-        is too short or too common (a pronoun like "em" or a filler word would make every message
-        a call)."""
+        names, up to the limit, any name like ma_nguon-mau (bảng 3C, C5). False when it is empty,
+        there already, or the list is full."""
         name = re.sub(r"\s+", " ", alias).strip()[:40]
-        words = norm(name).split()
-        if len("".join(words)) < TAUGHT_ALIAS_MIN or all(
-            w in STOPWORDS or w in VOCATIVES for w in words
-        ):
+        if not name:
             return False
         with self._db.session() as session:
             row = session.get(Chatbot, bot_id)

@@ -228,7 +228,7 @@ const vi = {
       skipLabels: "Nhãn Zalo bot không tham gia",
       skipLabelsHint: "Cách nhau bằng dấu phẩy, ví dụ: Gia đình, Bạn bè",
       judgeNote:
-        "Bộ phán xử không cần chỉnh gì: bot học từ phản ứng trong nhóm và nút Đúng/Sai. Mỗi tin giữ tối đa 400 ký tự (mã hoá) trong 14 ngày, ca đã học 180 ngày; Quên hết xoá sạch. Chat riêng không qua bộ phán xử.",
+        "Bộ phán xử không cần chỉnh gì: bot học từ phản ứng trong nhóm và nút Đúng/Sai. Mỗi tin giữ tối đa 400 ký tự trong 14 ngày, ca đã học 180 ngày (ca của chủ giữ mãi); Quên hết xoá sạch. Chat riêng không qua bộ phán xử.",
       judgeAliases: "Tên khác khách hay gọi bot",
       judgeAliasesHint:
         "Cách nhau bằng dấu phẩy, tối đa 10. Tên Cộng sự không tự tính là tên gọi bot.",
@@ -585,7 +585,7 @@ const en = {
       skipLabels: "Zalo labels the bot stays out of",
       skipLabelsHint: "Comma separated, for example: Family, Friends",
       judgeNote:
-        "The reply judge needs no settings: the bot learns from reactions in the group and the Right/Wrong buttons. Each message keeps at most 400 characters (encrypted) for 14 days, learned cases 180 days; Forget all wipes it. Private chats are not judged.",
+        "The reply judge needs no settings: the bot learns from reactions in the group and the Right/Wrong buttons. Each message keeps at most 400 characters for 14 days, learned cases 180 days (the owner's are kept); Forget all wipes it. Private chats are not judged.",
       judgeAliases: "Other names customers call the bot",
       judgeAliasesHint:
         "Comma separated, at most 10. The Cộng sự name does not count as a name of the bot.",
