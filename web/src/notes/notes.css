@@ -400,7 +400,7 @@
 }
 
 /* ---- over the graph (v0.0.3 2D): folder labels and the capability strip ---- */
-.sb-cats { position: absolute; left: 14px; top: 76px; z-index: 2; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 240px; }
+.sb-cats { position: absolute; left: 14px; top: calc(var(--sb-top-h, 96px) + 8px); z-index: 2; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 240px; }
 .sb-cats button {
   display: flex;
   align-items: center;

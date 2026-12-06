@@ -113,6 +113,8 @@ export function BrainPage() {
   const narrow = useNarrow();
 
   const [graph, setGraph] = useState<GraphData | null>(null);
+  const topBar = useRef<HTMLDivElement>(null);
+  const [topHeight, setTopHeight] = useState(0);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [chosenView, setView] = useState<View>(
@@ -574,12 +576,22 @@ export function BrainPage() {
     },
   };
 
+  // The folder labels sit under the search bar, whose height changes with the chips and the
+  // width (they were hidden under it when the bar wrapped).
+  useEffect(() => {
+    const bar = topBar.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => setTopHeight(Math.ceil(bar.getBoundingClientRect().height)));
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, [view]);
+
   const panelOpen = panel.open;
   const noteShown = panelOpen && note !== null;
   const realNodes = nodes.filter((n) => !n.missing).length;
 
   const head = (
-    <div className="sb-top">
+    <div className="sb-top" ref={topBar}>
       <GraphSearch
         ref={search}
         query={query}
@@ -629,7 +641,12 @@ export function BrainPage() {
       data-view={view}
       data-panel={panelOpen ? 'open' : 'closed'}
       data-note={noteShown ? 'open' : undefined}
-      style={{ '--sb-panel': `${panel.width}px` } as CSSProperties}
+      style={
+        {
+          '--sb-panel': `${panel.width}px`,
+          ...(topHeight > 0 ? { '--sb-top-h': `${topHeight}px` } : {}),
+        } as CSSProperties
+      }
     >
       <section className="sb-main" aria-label={t('sb.title')}>
         {head}
