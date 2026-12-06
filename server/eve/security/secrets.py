@@ -19,9 +19,10 @@ _NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
 MAX_SECRET_BYTES = 64 * 1024
 
 #: Secrets whose name starts with one of these are server-wide (AI providers, the Web Push key,
-#: web search keys) and live in the core store under the master key (ADR 0012). All other
-#: secrets (bot tokens, webhook secrets, MCP tokens) belong to one Brain and use its key.
-CORE_SECRET_PREFIXES: tuple[str, ...] = ("models.", "push.", "tool.")
+#: web search keys, the GitHub sync token of 2E) and live in the core store under the master key
+#: (ADR 0012). All other secrets (bot tokens, webhook secrets, MCP tokens) belong to one Brain
+#: and use its key.
+CORE_SECRET_PREFIXES: tuple[str, ...] = ("models.", "push.", "tool.", "sync.")
 #: AI keys were named ``engine.*`` until "Engine" became "Models" (29/11/2026). Core migration
 #: ``c0004_models_names`` renames them; a database from before the Brain split still holds
 #: them, and the split moves them to the core store under their new name.

@@ -28,6 +28,7 @@ from eve.agents.store import AgentStore
 from eve.agents.tools import AgentTools
 from eve.auth.models import User
 from eve.auth.service import AuthService
+from eve.backup.github_sync import GitHubSync
 from eve.backup.screen import BackupScreen
 from eve.backup.service import BackupService
 from eve.brain.context import BrainContext
@@ -109,6 +110,8 @@ class CoreState:
     updates: UpdateService = field(init=False)
     #: The notification filter of the account (2E): every Brain's inbox asks it.
     notify_policy: NotifyPolicy = field(init=False)
+    #: Two-way sync of every Brain with a private GitHub repository (2E).
+    github_sync: GitHubSync = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -132,6 +135,7 @@ class CoreState:
         self.updates = UpdateService(
             self.settings.updater_state_dir, self.settings.updater_requests_dir
         )
+        self.github_sync = GitHubSync(self)
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
         spec = catalog.card(provider)

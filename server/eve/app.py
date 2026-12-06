@@ -19,6 +19,7 @@ from eve import __version__
 from eve.agents.routes import router as agents_router
 from eve.auth.routes import router as auth_router
 from eve.auth.setup_routes import router as setup_router
+from eve.backup.github_routes import router as github_sync_router
 from eve.backup.routes import router as backup_router
 from eve.brain.routes import router as brain_router
 from eve.brains.manager import check_layout
@@ -77,10 +78,12 @@ def create_fastapi(core: CoreState) -> FastAPI:
         announcer = asyncio.create_task(core.update_loop(), name="eve-update-notice")
         # The phone's digest at 11:30 and 17:30 (v0.0.3 Đợt 2, 2E N12).
         digest = asyncio.create_task(core.digest_loop(), name="eve-notify-digest")
+        # Automatic two-way sync with GitHub, when the owner switched it on (2E).
+        github = asyncio.create_task(core.github_sync.loop(), name="eve-github-sync")
         yield
-        for task in (sweeper, announcer, picks, local, tokens, digest):
+        for task in (sweeper, announcer, picks, local, tokens, digest, github):
             task.cancel()
-        for task in (sweeper, announcer, picks, local, tokens, digest):
+        for task in (sweeper, announcer, picks, local, tokens, digest, github):
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         # A "Kết nối Claude" left open stops with the server.
@@ -143,6 +146,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(agents_router)
     app.include_router(system_router)
     app.include_router(backup_router)
+    app.include_router(github_sync_router)
     return app
 
 

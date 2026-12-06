@@ -196,7 +196,8 @@ class BrainRegistry:
     ) -> BrainInfo:
         """Add a Brain at the end of the list. The first Brain becomes the default one.
 
-        ``brain_id`` is given only by the split of eve.db, which names the folder first.
+        ``brain_id`` is given by the split of eve.db, which names the folder first, and by the
+        GitHub sync for a Brain another machine made (2E).
         """
         text = clean_label(label)
         if brain_id is not None and not valid_brain_id(brain_id):
