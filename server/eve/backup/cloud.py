@@ -246,6 +246,14 @@ class Flow:
     message: str = ""
     account: str = ""
     task: asyncio.Task[None] | None = field(default=None, repr=False)
+    #: A restore sign-in keeps its token here (never on disk): the data it restores replaces
+    #: the store it would be kept in.
+    token: str = field(default="", repr=False)
+    #: Where earlier copies may be: Google folders Eve made, or the OneDrive app folder.
+    locations: list[dict[str, str]] = field(default_factory=list)
+    #: Restore on a fresh install: the browser's key for the next steps.
+    session: str = field(default="", repr=False)
+    created: float = 0.0
 
     def view(self) -> dict[str, Any]:
         return {
@@ -259,6 +267,7 @@ class Flow:
             "status": self.status,
             "message": self.message,
             "account": self.account,
+            "locations": [{"id": loc["id"], "name": loc["name"]} for loc in self.locations],
         }
 
 
@@ -582,9 +591,51 @@ class CloudBackup:
         return data if isinstance(data, dict) else None
 
     def _keep_token(self, flow: Flow, body: dict[str, Any]) -> None:
-        """A restore sign-in (fresh install): the token stays in memory for this restore."""
-        flow.account = str(claims(str(body.get("id_token", ""))).get("email", ""))
-        flow.message = self._token_json(body)
+        """A restore sign-in: the token stays in memory, and the places copies may be in."""
+        who = claims(str(body.get("id_token", "")))
+        flow.account = str(who.get("email") or who.get("preferred_username") or "")
+        flow.token = self._token_json(body)
+        token = body["access_token"]
+        if flow.provider == "google":
+            query = "mimeType='application/vnd.google-apps.folder' and trashed=false"
+            code, data = self.http.call(
+                "GET",
+                "https://www.googleapis.com/drive/v3/files?orderBy=createdTime%20desc"
+                f"&fields=files(id,name)&q={query.replace(' ', '%20')}",
+                token,
+            )
+            files = data.get("files") if code == 200 else None
+            flow.locations = [
+                {"id": str(f["id"]), "name": str(f.get("name", ""))[:FOLDER_MAX]}
+                for f in (files or [])[:20]
+                if isinstance(f, dict) and f.get("id")
+            ]
+        else:
+            code, item = self.http.call(
+                "GET", "https://graph.microsoft.com/v1.0/me/drive/special/approot", token
+            )
+            parent = item.get("parentReference") or {}
+            if code == 200 and item.get("id") and parent.get("driveId"):
+                flow.locations = [
+                    {
+                        "id": str(item["id"]),
+                        "name": f"Apps/{item.get('name') or 'Eve'}",
+                        "drive_id": str(parent["driveId"]),
+                        "drive_type": str(parent.get("driveType") or "personal"),
+                    }
+                ]
+
+    def restore_target(self, flow: Flow, location: str) -> dict[str, Any]:
+        """The target a restore sign-in reads from (``location``: one of its locations)."""
+        if flow.status != "done" or not flow.token:
+            raise CloudError("Chưa đăng nhập xong.")
+        loc = next((x for x in flow.locations if x["id"] == location), None)
+        if loc is None:
+            raise CloudError("Không thấy thư mục này trên đám mây.")
+        target: dict[str, Any] = {"folder": loc["name"], "folder_id": loc["id"]}
+        if flow.provider == "microsoft":
+            target.update(drive_id=loc["drive_id"], drive_type=loc["drive_type"])
+        return target
 
     def _connected(self, flow: Flow, body: dict[str, Any], actor: str) -> None:
         provider = flow.provider
@@ -699,10 +750,16 @@ class CloudBackup:
 
     @contextlib.contextmanager
     def _config(
-        self, *, code: str | None = None, tokens: dict[str, str] | None = None
+        self,
+        *,
+        code: str | None = None,
+        tokens: dict[str, str] | None = None,
+        targets: dict[str, dict[str, Any]] | None = None,
     ) -> Iterator[Path]:
         """A private rclone config for one run; refreshed tokens are stored back after it."""
         data = self.state()
+        if targets is not None:
+            data = {**data, "targets": targets}
         own = tokens is None
         if tokens is None:
             tokens = {}
@@ -778,15 +835,18 @@ class CloudBackup:
             self._save(data)
 
     def list_archives(
-        self, provider: str, *, code: str | None = None, token: str | None = None
+        self,
+        provider: str,
+        *,
+        flow: Flow | None = None,
+        location: str = "",
+        code: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Archives on one cloud, newest first (restore)."""
+        """Archives on one cloud, newest first (restore). ``flow``: a restore sign-in."""
         spec = PROVIDERS[provider]
-        tokens = {provider: token} if token else None
-        with self._rclone, self._config(code=code, tokens=tokens) as config:
+        with self._rclone, self._run_config(provider, flow, location, code) as (config, enc):
             rclone = Rclone(self.settings.rclone_bin, config, self.runner)
-            encrypted = code != "" if code is not None else self._encrypted(provider)
-            return rclone.list(self._remote(spec, encrypted))
+            return rclone.list(self._remote(spec, enc))
 
     def fetch(
         self,
@@ -794,15 +854,32 @@ class CloudBackup:
         name: str,
         target: Path,
         *,
+        flow: Flow | None = None,
+        location: str = "",
         code: str | None = None,
-        token: str | None = None,
     ) -> Path:
         spec = PROVIDERS[provider]
-        tokens = {provider: token} if token else None
-        with self._rclone, self._config(code=code, tokens=tokens) as config:
+        with self._rclone, self._run_config(provider, flow, location, code) as (config, enc):
             rclone = Rclone(self.settings.rclone_bin, config, self.runner)
-            encrypted = code != "" if code is not None else self._encrypted(provider)
-            return rclone.fetch(self._remote(spec, encrypted), name, target)
+            return rclone.fetch(self._remote(spec, enc), name, target)
+
+    @contextlib.contextmanager
+    def _run_config(
+        self, provider: str, flow: Flow | None, location: str, code: str | None
+    ) -> Iterator[tuple[Path, bool]]:
+        """Config and "encrypted?" for reading one cloud: this machine's connection, or a
+        restore sign-in with the code from the recovery file (``""``: copies not encrypted)."""
+        if flow is None:
+            encrypted = self._encrypted(provider) if code is None else code != ""
+            with self._config(code=code) as config:
+                yield config, encrypted
+            return
+        target = self.restore_target(flow, location)
+        encrypted = bool(code)
+        with self._config(
+            code=code or "", tokens={provider: flow.token}, targets={provider: target}
+        ) as config:
+            yield config, encrypted
 
     def _encrypted(self, provider: str) -> bool:
         target = self.state()["targets"].get(provider) or {}
