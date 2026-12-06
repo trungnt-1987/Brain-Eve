@@ -1174,6 +1174,19 @@ class AuthService:
             user = session.scalars(select(User).order_by(User.id).limit(1)).first()
             return notify.load(user.notify_prefs if user is not None else None)
 
+    def owner_notify_state(self) -> str | None:
+        """The stored notification filter of the owner (2E), or None."""
+        with self._db.session() as session:
+            user = session.scalars(select(User).order_by(User.id).limit(1)).first()
+            return user.notify_state if user is not None else None
+
+    def save_owner_notify_state(self, raw: str) -> None:
+        """Store the notification filter on the owner's row (no owner yet: kept in memory)."""
+        with self._db.session() as session:
+            user = session.scalars(select(User).order_by(User.id).limit(1)).first()
+            if user is not None:
+                user.notify_state = raw
+
     def update_notify(
         self,
         user_id: int,

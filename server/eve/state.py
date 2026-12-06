@@ -16,6 +16,7 @@ import contextlib
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy import select
@@ -39,12 +40,14 @@ from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
+from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
+from eve.core.notify_policy import NotifyPolicy, digest_text
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
-from eve.jobs.push import PushService
+from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
@@ -73,6 +76,7 @@ from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
 from eve.tools.brain import BrainTools
+from eve.tools.notify import NotifyTools
 from eve.tools.zalo import ZaloTools
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
@@ -103,8 +107,16 @@ class CoreState:
     #: Backup screen (EVE-106): one archive holds every Brain, so it is server-wide.
     backup: BackupScreen = field(init=False)
     updates: UpdateService = field(init=False)
+    #: The notification filter of the account (2E): every Brain's inbox asks it.
+    notify_policy: NotifyPolicy = field(init=False)
 
     def __post_init__(self) -> None:
+        self.notify_policy = NotifyPolicy(
+            self.auth.owner_notify_state,
+            self.auth.save_owner_notify_state,
+            timezone=lambda: self.auth.owner_timezone() or self.settings.timezone,
+        )
+        self.notify_policy.on_change = self._policy_changed
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -219,6 +231,56 @@ class CoreState:
             },
         )
         return True
+
+    def _policy_changed(self, change: dict[str, Any]) -> None:
+        """Eve moved a group or muted a kind by itself (N11): the audit trail keeps it."""
+        self.audit.record(
+            "notify.policy",
+            "success",
+            actor="eve",
+            target=str(change.get("target") or "")[:100],
+            details={
+                "kind": change.get("kind"),
+                "from": change.get("from"),
+                "to": change.get("to"),
+            },
+        )
+
+    def migrate_notify(self) -> None:
+        """Once: a category whose bell the owner turned off before 2E becomes "Chỉ tin khẩn"
+        for its group."""
+        try:
+            if self.notify_policy.migrate(notify_mod.bell_off(self.auth.owner_notify())):
+                logger.info("notification choices carried over to the filter")
+        except Exception:
+            logger.warning("notification choices not carried over", exc_info=True)
+
+    def take_digest(self) -> PushMessage | None:
+        """At 11:30 and 17:30 (owner's zone) one push counts the notices that did not buzz
+        (N12). Only group names and counts: no notice text reaches the lock screen. None when
+        no slot is due, nothing waited or the owner turned digests off."""
+        slot = self.notify_policy.digest_due()
+        if not slot:
+            return None
+        items = self.notify_policy.take_digest(slot)
+        if not items or not self.auth.owner_notify().digest:
+            return None
+        title, body = digest_text(items)
+        brains = {str(i.get("b") or "") for i in items}
+        prefix = brains.pop() if len(brains) == 1 else ""
+        return PushMessage(title, body, url=f"{prefix}/notifications?view=filtered", tag="digest")
+
+    async def digest_loop(self, every: float = 60.0) -> None:
+        """Background task of the server: the phone's digest (N12)."""
+        await asyncio.to_thread(self.migrate_notify)
+        while True:
+            try:
+                message = await asyncio.to_thread(self.take_digest)
+                if message is not None:
+                    await self.push.send_all(message)
+            except Exception:  # pragma: no cover - logged, tried next minute
+                logger.exception("notification digest failed")
+            await asyncio.sleep(every)
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""
@@ -353,6 +415,7 @@ class AppState:
         # owner chose in Settings > Thông báo (M9 PR8, round 11 T4).
         self.jobs.notify_owner = self.channels.notify_owner
         self.jobs.prefs = self.core.auth.owner_notify
+        self.jobs.policy = self.core.notify_policy
         self.jobs.url_prefix = f"/b/{self.brain_id}"
         # Self-learning tells the owner through the same inbox (M9 PR8b, round 11 H8): a
         # learned instruction waiting for approval, and once a day what Eve remembered.
@@ -515,6 +578,8 @@ class AppState:
         if isinstance(zalo, ZaloPersonalAdapter):
             tooling.hub.add_provider(ZaloTools(zalo))  # M12a: Zalo tools, as in ma_nguon-mau
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
+        # The bell's filter by talking (2E, G2): account-wide, every change undoable.
+        tooling.hub.register(NotifyTools(core.notify_policy).tool())
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)

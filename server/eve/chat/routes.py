@@ -396,6 +396,10 @@ def _undo(
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):
             state.lessons.revoke(str(undo.get("agent") or ""), int(target or 0), by=info.username)
+    elif kind == "notify":
+        # A change to the notification filter (2E, eve_notify).
+        if state.core.notify_policy.undo(target) is None:
+            raise ConflictError("this change was undone already or something changed after it")
     else:
         raise ConflictError("this change cannot be undone here")
     state.chat.mark_undone(info.user_id, conversation_id, message_id, index)

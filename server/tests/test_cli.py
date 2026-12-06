@@ -38,9 +38,9 @@ def test_full_cli_flow(
     )
     assert cli.main(["db", "current"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "core: c0006_profile"
+    assert lines[0] == "core: c0007_notify_state"
     brain_id, rest = lines[1].split(" ", 1)
-    assert rest == "Bộ não chính: 0021_goal_source"
+    assert rest == "Bộ não chính: 0022_inbox_filter"
     # A Brain key alone, then every key (ADR 0012 section 5).
     assert cli.main(["keys", "rotate", "--brain", brain_id]) == 0
     out = capsys.readouterr().out
@@ -57,7 +57,7 @@ def test_full_cli_flow(
     assert cli.main(["db", "current"]) == 0
     assert capsys.readouterr().out.strip().splitlines()[1].endswith(": 0011_chat_list")
     assert cli.main(["db", "upgrade"]) == 0
-    assert f"{brain_id}: 0021_goal_source" in capsys.readouterr().out
+    assert f"{brain_id}: 0022_inbox_filter" in capsys.readouterr().out
     assert cli.main(["db", "downgrade", "base", "--core"]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0

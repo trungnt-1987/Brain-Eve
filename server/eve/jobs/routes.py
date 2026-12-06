@@ -18,12 +18,15 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep, cookie_name
 from eve.brain.store import InvalidPathError, normalize_path
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.core.notify import Category
+from eve.core.notify_policy import Group as NoticeGroup
+from eve.core.notify_policy import Mode as NoticeMode
+from eve.core.notify_policy import describe
 from eve.jobs.inbox import MAX_QUERY, InboxHub, InboxView, View
 from eve.jobs.kanban import (
     MAX_CARDS_PER_COLUMN,
@@ -684,6 +687,12 @@ class InboxOut(BaseModel):
     read: bool
     archived: bool
     created_at: datetime
+    #: The filter's group and priority, why it did not ring (None: it rang) and the owner's
+    #: feedback (2E).
+    group: str = "other"
+    priority: str = "important"
+    filtered: str | None = None
+    feedback: str | None = None
 
     @classmethod
     def of(cls, view: InboxView) -> InboxOut:
@@ -769,6 +778,138 @@ def delete_inbox(item_id: int, state: StateDep, _: SessionDep) -> Response:
     """Delete an item."""
     state.jobs.inbox.delete(item_id)
     return Response(status_code=204)
+
+
+# -- notification filter (v0.0.3 Đợt 2, 2E) ------------------------------------------------------
+
+
+class FeedbackIn(BaseModel):
+    """ "Nên báo" (``needed``) or "Không cần báo" (``not_needed``); None takes it back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Literal["needed", "not_needed"] | None
+
+
+class PolicyOut(BaseModel):
+    """The filter as the bell's "Bộ lọc" and Settings > Thông báo show it."""
+
+    groups: list[dict[str, Any]]
+    rules: list[dict[str, Any]]
+    changes: list[dict[str, Any]]
+    stats: list[dict[str, Any]]
+    push_today: int
+
+
+class FeedbackOut(BaseModel):
+    item: InboxOut
+    #: What Eve changed because of it, each with a sentence and an id for "Hoàn tác".
+    changes: list[dict[str, Any]]
+
+
+class ModeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: NoticeMode
+
+
+class RuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    group: NoticeGroup
+    sig: str = Field(min_length=1, max_length=100)
+    rule: Literal["mute", "always"] | None
+    label: str = Field(default="", max_length=120)
+
+
+class UndoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[0-9a-f]{12}$")
+
+
+def _policy_out(state: Any) -> PolicyOut:
+    policy = state.core.notify_policy
+    status = policy.status()
+    for change in status["changes"]:
+        change["text"] = describe(change)
+    stats = policy.stats()
+    return PolicyOut(**status, stats=stats, push_today=stats[-1]["push"] if stats else 0)
+
+
+def _audit_policy(state: Any, actor: str, change: dict[str, Any] | None, action: str) -> None:
+    if change is None:
+        return
+    state.core.audit.record(
+        "notify.policy",
+        "success",
+        actor=actor,
+        target=str(change.get("target") or "")[:100],
+        details={"action": action, "kind": change.get("kind"), "to": change.get("to")},
+    )
+
+
+@router.post("/api/inbox/{item_id}/feedback")
+def inbox_feedback(
+    item_id: int, body: FeedbackIn, state: StateDep, session: SessionDep
+) -> FeedbackOut:
+    """ "Nên báo" / "Không cần báo" under a notice (N11). The filter learns from it: the kind
+    is muted or made to always ring, and a group the owner keeps rating moves one notch; every
+    change can be undone in "Bộ lọc"."""
+    item = state.jobs.inbox.get(item_id)
+    if body.value is None or body.value == item.feedback:
+        return FeedbackOut(
+            item=InboxOut.of(state.jobs.inbox.set_feedback(item_id, None)), changes=[]
+        )
+    changes = state.core.notify_policy.react(
+        item.group,
+        item.title,
+        priority=item.priority,
+        filtered=item.filtered is not None,
+        axis=body.value,
+    )
+    for change in changes:
+        if change.get("set_by") == "owner":
+            _audit_policy(state, session.username, change, "feedback")
+        change["text"] = describe(change)
+    view = state.jobs.inbox.set_feedback(item_id, body.value)
+    return FeedbackOut(item=InboxOut.of(view), changes=changes)
+
+
+@router.get("/api/notify/policy")
+def notify_policy(state: StateDep, _: SessionDep) -> PolicyOut:
+    """Each group's mode, the per-kind rules, recent changes and the last seven days."""
+    return _policy_out(state)
+
+
+@router.put("/api/notify/policy/groups/{group}")
+def notify_set_mode(
+    group: NoticeGroup, body: ModeIn, state: StateDep, session: SessionDep
+) -> PolicyOut:
+    """The owner sets a group's mode (Tất cả, Đáng chú ý trở lên, Chỉ tin khẩn, Tắt)."""
+    change = state.core.notify_policy.set_mode(group, body.mode, set_by="owner", reason="Bạn chọn.")
+    _audit_policy(state, session.username, change, "mode")
+    return _policy_out(state)
+
+
+@router.post("/api/notify/policy/rules")
+def notify_set_rule(body: RuleIn, state: StateDep, session: SessionDep) -> PolicyOut:
+    """The owner sets or removes the rule of one kind."""
+    change = state.core.notify_policy.set_rule(
+        body.group, body.sig, body.rule, set_by="owner", label=body.label, reason="Bạn chọn."
+    )
+    _audit_policy(state, session.username, change, "rule")
+    return _policy_out(state)
+
+
+@router.post("/api/notify/policy/undo")
+def notify_undo(body: UndoIn, state: StateDep, session: SessionDep) -> PolicyOut:
+    """ "Hoàn tác" one change. A change something later overtook is refused."""
+    change = state.core.notify_policy.undo(body.id)
+    if change is None:
+        raise ConflictError("this change was undone already or something changed after it")
+    _audit_policy(state, session.username, change, "undo")
+    return _policy_out(state)
 
 
 def _sse(event: str, data: object) -> str:

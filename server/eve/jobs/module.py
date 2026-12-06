@@ -14,6 +14,7 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError
 from eve.core.notify import NotifyPrefs
+from eve.core.notify_policy import RANK, Decision, NotifyPolicy, signature
 from eve.jobs.inbox import InboxHub, InboxService, InboxView
 from eve.jobs.kanban import KanbanService
 from eve.jobs.push import PushMessage, PushService
@@ -43,6 +44,10 @@ INBOX_ONLY_BODY = frozenset({"learning", "learning_digest"})
 #: Old read and archived items are removed this often (round 11, T8).
 PRUNE_EVERY_SECONDS = 6 * 3600
 PRUNE_FIRST_SECONDS = 120
+#: Notices the owner scheduled (a reminder, a job, a loop round) reach the paired channels as
+#: set, even when the filter kept them off the bell (as ma_nguon-mau: the filter only decides
+#: whether the bell rings for what the owner asked to be sent).
+SCHEDULED_REFS = ("job", "loop")
 
 
 class JobsModule:
@@ -79,7 +84,9 @@ class JobsModule:
         #: The Brain's part of page URLs (``/b/<id>``): a click on a phone notice opens the
         #: Brain the notice belongs to, whichever Brain the phone showed last.
         self.url_prefix = ""
-        inbox.bell = self._rings
+        #: The account's notification filter (2E), shared by every Brain (AppState).
+        self.policy: NotifyPolicy | None = None
+        inbox.decide = self._decide
         inbox.listeners.append(self._on_new_item)
 
     @classmethod
@@ -162,8 +169,10 @@ class JobsModule:
             logger.warning("notification choices unreadable; using the defaults", exc_info=True)
             return NotifyPrefs()
 
-    def _rings(self, category: str) -> bool:
-        return self._prefs().route(category).bell
+    def _decide(self, group: str, priority: str, title: str) -> Decision:
+        if self.policy is None:
+            return Decision(group, priority, signature(title))
+        return self.policy.decide(group, priority, title)
 
     def prune(self) -> int:
         """Remove old read and archived items as the owner chose (round 11, T8). Audited when
@@ -204,16 +213,47 @@ class JobsModule:
 
     def _on_new_item(self, item: InboxView) -> None:
         """Every new item reaches the open pages; the phone and the messaging channels only
-        when the owner turned them on for its category (round 11, T4)."""
+        when the owner turned them on for its category (round 11, T4).
+
+        The filter (2E) comes first: a notice that did not ring never buzzes the phone (one
+        worth a look waits for the digest), and reaches the channels only when the owner
+        scheduled it. Past the day's push budget a notice that is not urgent waits for the
+        digest too (N12)."""
+        if not item.id:
+            return  # dropped: its group is off
         self.hub.publish(item)
         loop = self._loop
         if loop is None or loop.is_closed():
             return
-        route = self._prefs().route(item.category)
+        prefs = self._prefs()
+        route = prefs.route(item.category)
         if route.push:
-            self._start(self.push.send_all(self._push_message(item)), loop)
-        if route.channel and self.notify_owner is not None:
+            if item.filtered is None:
+                if self._push_allowed(item, prefs):
+                    self._start(self.push.send_all(self._push_message(item)), loop)
+                else:
+                    self._hold(item, prefs)
+            elif RANK.get(item.priority, 1) >= RANK["important"]:
+                self._hold(item, prefs)
+        scheduled = (
+            item.kind == "reminder" or (item.source_ref or "").split(":", 1)[0] in SCHEDULED_REFS
+        )
+        if route.channel and self.notify_owner is not None and (item.filtered is None or scheduled):
             self._start(self._to_channels(item), loop)
+
+    def _push_allowed(self, item: InboxView, prefs: NotifyPrefs) -> bool:
+        if self.policy is None:
+            return True
+        return self.policy.push_gate(item.priority, prefs.push_daily)
+
+    def _hold(self, item: InboxView, prefs: NotifyPrefs) -> None:
+        """Keep a notice for the next digest (N12), when the owner wants digests."""
+        if self.policy is None or not prefs.digest:
+            return
+        try:
+            self.policy.queue_digest(item.group, item.title, item.id, self.url_prefix)
+        except Exception:
+            logger.warning("notice not queued for the digest", exc_info=True)
 
     def _push_message(self, item: InboxView) -> PushMessage:
         url = self.url_prefix + notice_url(item)

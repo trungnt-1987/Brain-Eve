@@ -2557,6 +2557,8 @@ class GoalService:
                 level=Level.INFO if soft else Level.WARNING,
                 source_ref=f"persona:agent:{rep.agent}",
                 untrusted=rep.untrusted,
+                # A progress note is information only; the bell's filter may keep it quiet.
+                priority="info" if soft else None,
             )
 
     def feedback(

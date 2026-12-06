@@ -38,6 +38,9 @@ class User(Base):
     #: Where each kind of notice goes and how long old ones stay, as JSON (M9 PR8), checked
     #: by ``eve.core.notify`` on the way in.
     notify_prefs: Mapped[str | None] = mapped_column(Text, default=None)
+    #: The notification filter (2E): group modes, per-kind rules, changes, feedback and the
+    #: phone's counts, as JSON checked by ``eve.core.notify_policy``.
+    notify_state: Mapped[str | None] = mapped_column(Text, default=None)
     #: Name shown instead of the sign-in name (M12 D2-31); checked by ``eve.auth.avatar``.
     display_name: Mapped[str | None] = mapped_column(String(64), default=None)
     #: File name of the profile picture in ``<data_dir>/avatars`` (M12 D2-31).
