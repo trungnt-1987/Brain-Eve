@@ -1,10 +1,26 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* The Chatbot page (v0.0.3 Đợt 3, 3A). */
+/* The Chatbot page (v0.0.3 Đợt 3, 3A + 3B). */
 .cb-page {
   display: grid;
   gap: 12px;
   max-width: 920px;
+}
+.cb-page:has(.ib-page) {
+  max-width: none;
+}
+.cb-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--err);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
 .cb-tabs {
   display: flex;
@@ -187,4 +203,432 @@
 }
 button.danger {
   color: var(--err);
+}
+
+/* ---------------------------------------------------------------- Hội thoại (3B) */
+.ib-page {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 60vh;
+}
+.ib-list,
+.ib-chat,
+.ib-info {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.ib-list {
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+.ib-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ib-who button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ib-who button[aria-selected="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+.ib-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ib-filters input,
+.ib-filters select {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.ib-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ib-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ib-row.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.ib-row.ib-who-you {
+  border-left-color: var(--err);
+}
+.ib-row.ib-who-ai {
+  border-left-color: var(--teal);
+}
+.ib-row.ib-who-owner {
+  border-left-color: var(--brand);
+}
+.ib-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ib-row-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-unread {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.ib-preview {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ib-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.ib-dot.ib-who-you {
+  background: var(--err);
+}
+.ib-dot.ib-who-ai {
+  background: var(--teal);
+}
+.ib-dot.ib-who-owner {
+  background: var(--brand);
+}
+.ib-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ib-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+.ib-c-red {
+  background: #fde2e1;
+  color: #9b1c1c;
+}
+.ib-c-orange {
+  background: #feebd6;
+  color: #92400e;
+}
+.ib-c-yellow {
+  background: #fdf6c3;
+  color: #713f12;
+}
+.ib-c-green {
+  background: #dcfce7;
+  color: #166534;
+}
+.ib-c-teal {
+  background: #ccfbf1;
+  color: #115e59;
+}
+.ib-c-blue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.ib-c-violet {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.ib-c-pink {
+  background: #fce7f3;
+  color: #9d174d;
+}
+.ib-chat {
+  grid-template-rows: auto auto auto 1fr;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--line);
+}
+.ib-empty {
+  place-content: center;
+}
+.ib-chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ib-chat-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.ib-back {
+  display: none;
+}
+.ib-controls,
+.ib-modes,
+.ib-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ib-menu {
+  font-size: 13px;
+}
+.ib-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  gap: 12px;
+  min-height: 0;
+}
+.ib-thread {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.ib-messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.ib-msg {
+  display: grid;
+  gap: 2px;
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  justify-self: start;
+}
+.ib-msg.ib-out,
+.ib-msg.ib-owner {
+  justify-self: end;
+  background: var(--brand-soft);
+}
+.ib-msg.ib-owner {
+  background: var(--teal-soft);
+}
+.ib-sender {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ib-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ib-skip {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+.ib-msg-actions {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+}
+.ib-draft {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--warn);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+}
+.ib-composer {
+  display: grid;
+  gap: 6px;
+}
+.ib-composer textarea,
+.ib-draft textarea,
+.ib-info textarea {
+  width: 100%;
+  min-height: 64px;
+  font: inherit;
+}
+.ib-info {
+  font-size: 13px;
+}
+.ib-info h3 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.ib-contact,
+.ib-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ib-contact input,
+.ib-inline input {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.ib-profile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+}
+.ib-profile dt {
+  color: var(--muted);
+}
+.ib-profile dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ib-pins,
+.ib-rules,
+.ib-agent-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.ib-agent {
+  display: grid;
+  gap: 6px;
+}
+.ib-agent-notes {
+  list-style: none;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.ib-agent-notes li {
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  white-space: pre-wrap;
+}
+.ib-note-owner {
+  background: var(--surface-2);
+}
+.ib-note-agent {
+  background: var(--brand-soft);
+}
+@media (max-width: 1100px) {
+  .ib-body {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 720px) {
+  .ib-page {
+    grid-template-columns: 1fr;
+  }
+  .ib-page.ib-open .ib-list,
+  .ib-page:not(.ib-open) .ib-chat {
+    display: none;
+  }
+  .ib-chat {
+    padding: 0;
+    border-left: 0;
+  }
+  .ib-back {
+    display: inline-block;
+  }
+  .ib-list {
+    max-height: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Thống kê (3B) */
+.st-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-bar [role="group"] {
+  display: flex;
+  gap: 4px;
+}
+.st-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.st-card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.st-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.st-value {
+  font-size: 22px;
+}
+.st-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.st-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.st-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+.st-table th,
+.st-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.st-table th[scope="row"],
+.st-table thead th:first-child {
+  text-align: left;
 }

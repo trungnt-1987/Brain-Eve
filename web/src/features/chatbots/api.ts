@@ -37,6 +37,7 @@ export interface Bot {
   group_typing: boolean;
   avatar_hint: boolean;
   customer_profile: boolean;
+  accept_friends: boolean;
   account_ids: string[];
   pending: number;
   stuck: number;
@@ -76,6 +77,7 @@ export interface BotInput {
   group_typing?: boolean;
   avatar_hint?: boolean;
   customer_profile?: boolean;
+  accept_friends?: boolean;
   account_ids?: string[];
 }
 
@@ -175,3 +177,260 @@ export const removeAccount = (id: string) =>
 
 /** Levels that need the owner's tick on the risks each time they are newly chosen. */
 export const RAISED: readonly Level[] = ["auto", "full"];
+
+// ------------------------------------------------------------------------------------ Hộp thư (3B)
+export type Who = "you" | "ai" | "owner" | "log";
+export type Mode = "ai" | "draft" | "human";
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string;
+  count?: number;
+}
+
+export interface Conversation {
+  id: number;
+  account_id: string;
+  account_label: string;
+  channel: Channel | "";
+  channel_name: string;
+  bot_id: string;
+  bot_name: string;
+  chat_id: string;
+  chat_type: "private" | "group";
+  title: string;
+  preview: string;
+  last_at: string | null;
+  last_direction: string;
+  unread: number;
+  pinned: boolean;
+  hidden: boolean;
+  blocked: boolean;
+  mode: Mode;
+  waiting: boolean;
+  who: Who;
+  who_code: string;
+  has_draft: boolean;
+  phone: string;
+  tags: Tag[];
+}
+
+export interface Draft {
+  text: string;
+  instruction: string;
+  for_msg: string;
+  at: string;
+}
+
+export interface Profile {
+  name?: string;
+  xung_ho?: string;
+  notes?: string;
+  phone?: string;
+  email?: string;
+  rules?: string[];
+}
+
+export interface ConversationDetail extends Conversation {
+  note: string;
+  draft: Draft | null;
+  profile: Profile;
+  pins: { id: number; text: string; at: string }[];
+  ai_allowed: boolean;
+  pending: boolean;
+}
+
+export interface InboxMessage {
+  id: number;
+  direction: "in" | "out" | "owner";
+  sender_id: string;
+  sender_name: string;
+  text: string;
+  kind: string;
+  error: string;
+  skip_reason: string;
+  skip_label: string;
+  pinned: boolean;
+  at: string;
+}
+
+export interface InboxPage {
+  items: Conversation[];
+  total: number;
+  who_counts: Record<Who, number>;
+  you_total: number;
+  you_by_account: Record<string, number>;
+}
+
+export interface InboxFilter {
+  who?: Who | "";
+  accounts?: string[];
+  q?: string;
+  status?: "" | "unread" | "hidden" | "pinned" | "waiting";
+  tags?: number[];
+  sort?: "" | "waiting";
+  offset?: number;
+}
+
+export interface ChannelRow {
+  id: string;
+  channel: Channel;
+  channel_name: string;
+  label: string;
+  bot_id: string;
+  bot_name: string;
+  bot_enabled: boolean;
+  no_bot: boolean;
+  chats: number;
+  needs_you: number;
+  last_error: string;
+}
+
+export interface Period {
+  customer: number;
+  ai: number;
+  owner: number;
+  chats: number;
+  wait_avg_s: number | null;
+  by_bot: Record<string, { ai: number; owner: number }>;
+  by_channel: Record<string, { customer: number; ai: number; owner: number }>;
+  truncated: boolean;
+}
+
+export interface Insights {
+  days: number;
+  now: Period;
+  before: Period;
+  needs_you: number;
+  bot_names: Record<string, string>;
+}
+
+export interface AgentNote {
+  id: number;
+  role: "owner" | "agent";
+  text: string;
+  at: string;
+}
+
+export interface AgentAnswer {
+  answer: string;
+  message: string;
+  lesson: string;
+}
+
+const inbox = "/api/chatbot-inbox";
+
+export function listConversations(f: InboxFilter = {}) {
+  const q = new URLSearchParams();
+  if (f.who) q.set("who", f.who);
+  if (f.accounts?.length) q.set("accounts", f.accounts.join(","));
+  if (f.q) q.set("q", f.q);
+  if (f.status) q.set("status", f.status);
+  if (f.tags?.length) q.set("tags", f.tags.join(","));
+  if (f.sort) q.set("sort", f.sort);
+  if (f.offset) q.set("offset", String(f.offset));
+  const qs = q.toString();
+  return request<InboxPage>("GET", qs ? `${inbox}?${qs}` : inbox);
+}
+export const needsYou = () =>
+  request<{ count: number }>("GET", `${inbox}/needs-you`);
+export const getConversation = (id: number) =>
+  request<ConversationDetail>("GET", `${inbox}/${id}`);
+export const listMessages = (id: number, before = 0) =>
+  request<InboxMessage[]>(
+    "GET",
+    `${inbox}/${id}/messages${before ? `?before=${before}` : ""}`,
+  );
+export const markRead = (id: number, read = true) =>
+  request<null>("POST", `${inbox}/${id}/read`, { read });
+export const setFlags = (
+  id: number,
+  flags: { hidden?: boolean; pinned?: boolean },
+) => request<null>("POST", `${inbox}/${id}/flags`, flags);
+export const setMode = (id: number, mode: Mode) =>
+  request<ConversationDetail>("POST", `${inbox}/${id}/mode`, { mode });
+export const setAi = (id: number, on: boolean) =>
+  request<ConversationDetail>("POST", `${inbox}/${id}/ai`, { on });
+export const ownerReply = (id: number, text: string) =>
+  request<{ taken_over: boolean }>("POST", `${inbox}/${id}/reply`, { text });
+export const aiReply = (id: number, send: boolean, instruction = "") =>
+  request<{ silent: boolean; text: string; draft: boolean }>(
+    "POST",
+    `${inbox}/${id}/ai-reply`,
+    { send, instruction },
+  );
+export const draftAction = (
+  id: number,
+  action: "send" | "discard",
+  text = "",
+  learn = false,
+) =>
+  request<{ learned: boolean }>("POST", `${inbox}/${id}/draft`, {
+    action,
+    text,
+    learn,
+  });
+export const saveNote = (id: number, note: string) =>
+  request<null>("POST", `${inbox}/${id}/note`, { note });
+export const saveContact = (
+  id: number,
+  contact: { phone?: string; email?: string },
+) => request<Profile>("POST", `${inbox}/${id}/contact`, contact);
+export const saveRules = (id: number, rules: string[]) =>
+  request<string[]>("POST", `${inbox}/${id}/rules`, { rules });
+export const setChatTag = (id: number, tagId: number, on: boolean) =>
+  request<null>("POST", `${inbox}/${id}/tags`, { tag_id: tagId, on });
+export const pinMessage = (id: number, messageId: number, on: boolean) =>
+  request<null>("POST", `${inbox}/${id}/pins`, { message_id: messageId, on });
+export const blockChat = (id: number, on: boolean) =>
+  request<{ remote: boolean }>("POST", `${inbox}/${id}/block`, { on });
+export const leaveGroup = (id: number) =>
+  request<null>("POST", `${inbox}/${id}/leave`);
+export const deleteConversation = (id: number) =>
+  request<null>("DELETE", `${inbox}/${id}`);
+export const eraseCustomer = (id: number) =>
+  request<Record<string, number>>("POST", `${inbox}/${id}/erase`);
+export const exportConversation = (id: number) =>
+  request<Record<string, unknown>>("POST", `${inbox}/${id}/export`);
+export const listTags = () => request<Tag[]>("GET", `${inbox}/tags`);
+export const createTag = (name: string, color: string) =>
+  request<Tag>("POST", `${inbox}/tags`, { name, color });
+export const deleteTag = (id: number) =>
+  request<null>("DELETE", `${inbox}/tags/${id}`);
+export const listChannels = () =>
+  request<ChannelRow[]>("GET", `${inbox}/channels`);
+export const setNoBot = (accountId: string, on: boolean) =>
+  request<null>("POST", `${inbox}/channels/${accountId}/no-bot`, { on });
+export const getInsights = (days: number, accountId = "") =>
+  request<Insights>(
+    "GET",
+    `${inbox}/insights?days=${days}${accountId ? `&account_id=${accountId}` : ""}`,
+  );
+export const agentNotes = (id: number) =>
+  request<AgentNote[]>("GET", `${inbox}/${id}/agent`);
+export const askAgent = (id: number, text: string) =>
+  request<AgentAnswer>("POST", `${inbox}/${id}/agent`, { text });
+export const clearAgent = (id: number) =>
+  request<null>("DELETE", `${inbox}/${id}/agent`);
+export const saveLesson = (
+  id: number,
+  text: string,
+  scope: "customers" | "customer",
+) =>
+  request<Record<string, unknown>>("POST", `${inbox}/${id}/agent/lesson`, {
+    text,
+    scope,
+  });
+
+export const TAG_COLORS = [
+  "gray",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "violet",
+  "pink",
+] as const;
