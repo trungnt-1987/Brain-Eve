@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3D: Zalo cá nhân đầy đủ (06/12)
+
+- **Zalo cá nhân đầy đủ như javis-zalo** (câu Q11 ngày 05/12): sidecar giữ mọi loại tin (ảnh, tệp, tin thoại, video, sticker, liên kết, tin của chính tài khoản, tin trả lời kèm tin được trích, nhắc tên, cảm xúc, thu hồi, vào/rời nhóm, xin vào nhóm) trong lịch sử mã hoá 30 ngày; sau mỗi lần kết nối lấy lại tin trong lúc mất kết nối; nhật ký đồng bộ cho biết khoảng nào có thể thiếu tin (`sync` trong mọi kết quả đọc); báo Eve khi có tin mới (chỉ tín hiệu, không nội dung) cho Hộp thư Chatbot.
+- **15 công cụ Zalo** (thêm 11): `zalo_history`, `zalo_search`, `zalo_group_joins`, `zalo_labels`, `zalo_join_requests` (chỉ đọc); `zalo_mark_read`, `zalo_typing`, `zalo_media` (an toàn; media vào `zalo-media/` của bộ não, ngoài git, tự xoá sau 30 ngày, đọc luôn chữ PDF/Word/Excel); `zalo_send_file`, `zalo_react`, `zalo_review_join_requests` (toàn quyền, chủ xác nhận từng lần). `zalo_send` thêm trả lời trích tin và định dạng chữ; `zalo_threads` thêm nhóm và lọc theo loại.
+- Như mẫu (bảng giữ/bỏ 3D, D2): công cụ gửi tin, tệp, cảm xúc, "đang soạn" tới được mọi cuộc chat của tài khoản, không giới hạn số lần mỗi giờ; mỗi lần gửi vẫn chờ chủ xác nhận và sidecar vẫn giãn cách 3 giây, tối đa 60 tin mỗi giờ. Tải media chỉ từ máy chủ Zalo qua `https`, chặn địa chỉ nội bộ, tối đa 25 MB.
+- **Sửa theo rà soát bảo mật độc lập 3D** (0 Cao, 4 Trung bình, 4 Thấp, đã sửa hết): tệp tải từ Zalo không thành ghi chú tin cậy (thư mục `zalo-media/` bị loại khỏi ghi chú, đọc lại thì đánh dấu không tin cậy, `.md` lưu thành `.txt`); tải media dùng đúng cách phân giải tên trên Node 20+ và từ chối nếu có bất kỳ địa chỉ nội bộ nào, chỉ `zdn.vn`/`zadn.vn`, tối đa 60 giây; báo tin mới tối đa 5 giây một lần cho mọi tài khoản, lùi lại khi Eve bận; thân lớn chỉ đọc khi có tiêu đề ký hợp lệ, tối đa 2 cùng lúc; "đang soạn" tối đa 60 lần/giờ; `zalo_mark_read` hỏi khi chat không tin cậy; xoá tài khoản xoá luôn media; dừng nối lại lịch sử ngay khi đăng xuất.
+- ISMS: tài sản TS67; rủi ro R119-R121; R02 cập nhật.
+- Hướng dẫn: mục "Zalo cá nhân đầy đủ" trong `docs/channels/zalo-ca-nhan.md`.
+
 ### v0.0.3 Đợt 2, phần 2F: hộp cát dùng chung, Kiểm tra bảo mật mã nguồn (06/12)
 
 - **Hộp cát `eve-sandbox`** (container mới, bảng 4 V5): chạy lệnh không tin cậy cho Eve, không có mạng, gốc chỉ đọc, mỗi lệnh một người dùng riêng trên bản sao tạm, giới hạn thời gian, bộ nhớ, CPU, dung lượng, số tiến trình; giữ mã thoát và 4.000 ký tự cuối của đầu ra. Dùng chung cho cả máy chủ (Team của Đợt 4 dùng lại). Biến `.env`: `EVE_SANDBOX_MEMORY`, `EVE_SANDBOX_CPUS`, `EVE_SANDBOX_DISK`, `EVE_SANDBOX_SLOTS`, `EVE_SANDBOX_MAX_TIMEOUT`, `EVE_SANDBOX_TIMEOUT_S`. Trình cập nhật theo dõi thêm container này. Trạng thái ở **Cài đặt > Công cụ**; API `GET /api/sandbox/status`.

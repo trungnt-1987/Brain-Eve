@@ -52,9 +52,12 @@ PROJECT_FILES_IGNORE = "projects/*/files/"
 AGENT_RUNS_IGNORE = "memory/agents/*/runs/"
 #: The daily log of loop rounds (v0.0.3 C8, 2C table K4): read on the Tệp tin page, not history.
 LOOP_LOG_IGNORE = "loops/log/"
+#: Photos, voice and files downloaded from Zalo chats (v0.0.3 3D): kept out of the vault's git
+#: history; deleted after 30 days.
+ZALO_MEDIA_IGNORE = "zalo-media/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
-    f"{LOOP_LOG_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n"
 )
 
 
@@ -144,7 +147,12 @@ class BrainStore:
             # Vaults made before projects (or Cộng sự) existed get the newer lines.
             missing = [
                 x
-                for x in (PROJECT_FILES_IGNORE, AGENT_RUNS_IGNORE, LOOP_LOG_IGNORE)
+                for x in (
+                    PROJECT_FILES_IGNORE,
+                    AGENT_RUNS_IGNORE,
+                    LOOP_LOG_IGNORE,
+                    ZALO_MEDIA_IGNORE,
+                )
                 if x not in lines
             ]
             if missing:
@@ -205,6 +213,8 @@ class BrainStore:
             rel_dir = Path(dirpath).relative_to(self.root).parts
             if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
                 dirnames.remove("files")  # uploaded project files are not notes
+            if not rel_dir and ZALO_MEDIA_IGNORE.rstrip("/") in dirnames:
+                dirnames.remove(ZALO_MEDIA_IGNORE.rstrip("/"))  # files from Zalo chats (3D)
             for name in filenames:
                 if name.lower().endswith(".md") and not name.startswith("."):
                     full = Path(dirpath) / name

@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Glue between the Zalo client (zca-js) and Eve. Safeguards for an unofficial API (risk R02):
-// - only private 1:1 text goes to Eve's chat channel; own messages and attachments are not read;
+// - only private 1:1 messages from other people go to Eve's chat channel;
 // - the channel can reply only to accounts that wrote to us in the last 24 hours;
-// - Eve's Zalo tools (owner confirms each send in Eve) can message only friends of the account
-//   and chats that wrote to it in the last 24 hours, at most 20 tool messages an hour per
-//   account; these limits live here, so they hold even if Eve were compromised;
+// - Eve's Zalo tools (owner confirms each send in Eve) can message, react and send files to any
+//   chat of the account, with no hourly cap, like ma_nguon-mau (keep/remove 3D, D2, 06/12/2026);
 // - outgoing messages are paced by SendLimiter;
 // - login data is kept only encrypted (CredentialStore).
 // Several accounts (M12a, Trung 03/12): one Bridge per Zalo account (AccountManager). Only the
-// account marked for chat talks to Eve as a channel; every account keeps a short buffer of the
-// text it received (private and group chats, 2 hours), and an encrypted history on disk (30 days,
-// MessageHistory) that Eve's Zalo tools read.
+// account marked for chat talks to Eve as a channel; every account keeps a short buffer (500
+// entries, 2 hours) and an encrypted history on disk (30 days, MessageHistory) that Eve's Zalo
+// tools read.
+// Zalo cá nhân đầy đủ (v0.0.3 Đợt 3, 3D, like ma_nguon-mau's javis-zalo 1.12.0): every kind of
+// message is kept (photos, files, voice, stickers, links; own messages too, marked from_self),
+// with reactions, recalls and group events (joins, leaves, join requests); after each connect
+// Zalo's replay of recent messages fills what was missed while the connection was down, and a
+// sync log says when coverage may be incomplete. Eve is told when new entries arrive (a wake-up
+// with no content; Eve reads them through the tools).
 
 import { log } from './log.js';
+import { fetchMedia } from './media.js';
+import { fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
 
 export const ThreadType = { User: 0, Group: 1 };
 export const QrEvent = {
@@ -29,8 +36,15 @@ const QR_MAX_CHARS = 200_000;
 const MAX_RECENT = 10_000;
 const BUFFER_MAX = 500;
 const BUFFER_AGE_MS = 2 * 3_600_000;
-const TOOL_MAX_PER_HOUR = 20;
 const FRIENDS_TTL_MS = 10 * 60_000;
+const LABELS_TTL_MS = 60_000;
+const IDS_MAX = 50_000;
+const REPLAY_PAGES = 5;
+const REPLAY_SLACK_MS = 5 * 60_000;
+const FILE_MAX_BYTES = 25 * 1024 * 1024;
+const STYLES = new Set(['b', 'i', 'u', 's', 'c_db342e', 'c_f27806', 'c_f7b503', 'c_15a85f', 'f_13', 'f_18', 'lst_1', 'lst_2']);
+const MESSAGE_KINDS = new Set(['text', 'photo', 'video', 'voice', 'file', 'sticker', 'gif', 'link', 'location', 'todo', 'card', 'other']);
+const THREAD_ID = /^[0-9]{1,40}$/;
 
 export class SidecarError extends Error {
   constructor(code, message) {
@@ -46,7 +60,22 @@ function qrDataUrl(image) {
 }
 
 export class Bridge {
-  constructor({ createZalo, store, eve, limiter, now = () => Date.now(), id = 'main', chat = true, onChange = () => {}, history = null }) {
+  constructor({
+    createZalo,
+    store,
+    eve,
+    limiter,
+    now = () => Date.now(),
+    id = 'main',
+    chat = true,
+    onChange = () => {},
+    history = null,
+    syncLog = null,
+    onFeed = () => {},
+    replayTimeoutMs = 8000,
+    fetch = fetchMedia,
+    mediaMaxBytes = FILE_MAX_BYTES,
+  }) {
     this.id = id;
     this.chat = chat;
     this.onChange = onChange;
@@ -69,7 +98,19 @@ export class Bridge {
     this.recent = new Map(); // 1:1 senders, for the channel's reply window
     this.contacts = new Map(); // thread id -> { type, at }: chats that wrote in the last 24 h
     this.friends = null; // { at, list } cached friend list
-    this.toolSent = []; // times of tool sends in the last hour
+    this.syncLog = syncLog;
+    this.onFeed = onFeed; // (kinds) -> tells Eve new entries arrived (no content)
+    this.replayTimeoutMs = replayTimeoutMs;
+    this.fetch = fetch;
+    this.mediaMaxBytes = mediaMaxBytes;
+    this.ids = new Map(); // "<kind>:<msg id>" -> time kept, so a replayed message is kept once
+    this.idsPrimed = false;
+    this.readMark = 0; // cursor of zalo_mark_read: a read without ``since`` starts after it
+    this.groups = null; // { at, list } cached group names
+    this.labelCache = null; // { at, value }
+    this.lastDropAt = null;
+    this.replayGeneration = 0;
+    this.heartbeat = null;
   }
 
   async report(state, extra = {}) {
@@ -218,12 +259,24 @@ export class Bridge {
 
   attach(api) {
     this.api = api;
-    api.listener.on('message', (message) => {
-      this.onMessage(message).catch((error) => log('warning', 'forward failed', { error: error?.code ?? error?.message }));
-    });
+    // One bad event must never stop the others (zca-js emits a frame's messages in one loop).
+    const guard = (name, handler) => (...args) => {
+      try {
+        Promise.resolve(handler(...args)).catch((error) => log('warning', `${name} failed`, { error: error?.code ?? error?.name }));
+      } catch (error) {
+        log('warning', `${name} failed`, { error: error?.code ?? error?.name });
+      }
+    };
+    api.listener.on('message', guard('message', (message) => this.onMessage(message)));
+    api.listener.on('reaction', guard('reaction', (reaction) => this.onEntries([fromReaction(reaction, this.now())])));
+    api.listener.on('undo', guard('undo', (undo) => this.onEntries([fromUndo(undo, this.now())])));
+    api.listener.on('group_event', guard('group event', (event) => this.onGroupEvent(event)));
+    api.listener.on('connected', guard('connected', () => this.onConnected(api)));
+    api.listener.on('disconnected', guard('disconnected', () => this.onDropped()));
     api.listener.on('closed', (code) => {
       log('warning', 'zalo connection closed', { code });
       this.api = null;
+      void this.onDropped();
       void this.report('logged_out', { reason: `closed_${code}` });
     });
     api.listener.on('error', (error) => log('warning', 'zalo listener error', { error: error?.name }));
@@ -231,11 +284,12 @@ export class Bridge {
   }
 
   async onMessage(message) {
-    if (!message || message.isSelf || !this.api) return; // nothing after logout
+    if (!message || !this.api) return; // nothing after logout
     const data = message.data ?? {};
+    const entry = fromMessage(message, this.now());
+    if (entry) await this.keep(entry);
+    if (message.isSelf || !this.chat || message.type !== ThreadType.User) return;
     const text = typeof data.content === 'string' ? data.content : null;
-    if (text) await this.keep(message, data, text);
-    if (!this.chat || message.type !== ThreadType.User) return;
     this.remember(String(message.threadId));
     await this.eve.event({
       type: 'message',
@@ -247,24 +301,149 @@ export class Bridge {
     });
   }
 
-  /** Keep received text for the Zalo tools: in memory (500 messages, 2 hours) and in the
-   * encrypted history. A seq grows with time, so cursors stay valid after a restart. */
-  keep(message, data, text) {
+  async onEntries(entries) {
+    if (!this.api) return;
+    for (const entry of entries) if (entry) await this.keep(entry);
+  }
+
+  async onGroupEvent(event) {
+    if (!this.api) return;
+    const entries = fromGroupEvent(event, this.ownId ?? '', this.now());
+    if (event?.type === 'join_request' && entries.length) {
+      // The event carries ids only: names come from the waiting list (needs admin rights).
+      try {
+        const names = new Map((await this.joinRequests(entries[0].thread_id)).requests.map((r) => [r.user_id, r.name]));
+        for (const entry of entries) entry.sender_name = names.get(entry.sender_id) ?? '';
+      } catch {
+        // not an admin, or Zalo did not answer: the id stands in for the name
+      }
+    }
+    await this.onEntries(entries);
+  }
+
+  /** Keep one entry (any kind) for the Zalo tools: in memory (500, 2 hours) and in the
+   * encrypted history. A seq grows with time, so cursors stay valid after a restart. A message
+   * id already kept is skipped (Zalo's replay repeats messages). Returns false when skipped. */
+  async keep(entry, { replayed = false, recovered = false } = {}) {
     const now = this.now();
+    if (entry.msg_id) {
+      const key = `${entry.kind ?? 'text'}:${entry.msg_id}`;
+      if (this.ids.has(key)) return false;
+      this.ids.set(key, now);
+      while (this.ids.size > IDS_MAX) this.ids.delete(this.ids.keys().next().value);
+    }
     this.seq = Math.max(this.seq + 1, now * 1000);
-    const entry = {
-      seq: this.seq,
-      at: new Date(now).toISOString(),
-      thread_id: String(message.threadId),
-      thread_type: message.type === ThreadType.Group ? 'group' : 'user',
-      sender_id: String(data.uidFrom ?? message.threadId),
-      sender_name: String(data.dName ?? '').slice(0, 100),
-      text: text.slice(0, 4000),
-    };
-    this.buffer.push(entry);
-    note(this.contacts, String(message.threadId), { type: message.type === ThreadType.Group ? 'group' : 'user', at: now }, now);
+    const kept = { seq: this.seq, ...entry };
+    if (replayed) kept.replayed = true;
+    if (recovered) kept.recovered = true;
+    // Like the sample's live feed: stickers and emoji-only scraps (under 3 characters) stay in
+    // the history but are not new messages (zalo_messages skips them; no wake-up).
+    if (isNoise(kept)) kept.noise = true;
+    this.buffer.push(kept);
+    const kind = kept.kind ?? 'text';
+    if (!kept.from_self && MESSAGE_KINDS.has(kind) && (!replayed || recovered)) {
+      note(this.contacts, kept.thread_id, { type: kept.thread_type, at: Math.min(now, Date.parse(kept.at) || now) }, now);
+    }
     this.prune();
-    return this.history?.append(entry); // never rejects: a failed write is logged
+    await this.history?.append(kept); // never rejects: a failed write is logged
+    if ((!replayed || recovered) && !kept.noise) this.onFeed(kind);
+    return true;
+  }
+
+  /** Connected (first time or again): close the gap in the sync log and fill it from Zalo's
+   * replay of recent messages, which Zalo sends only right after a connect. */
+  async onConnected(api) {
+    await this.syncLog?.load();
+    const first = this.syncLog ? this.syncLog.state.tracking_since === null : false;
+    const gap = (await this.syncLog?.connected()) ?? null;
+    clearInterval(this.heartbeat);
+    if (this.syncLog) {
+      this.heartbeat = setInterval(() => void this.syncLog.beat(), 60_000);
+      this.heartbeat.unref?.();
+    }
+    const starts = [gap?.from, this.lastDropAt].filter((v) => typeof v === 'number');
+    const feedFrom = starts.length ? Math.min(...starts) - REPLAY_SLACK_MS : null;
+    if (!first && feedFrom === null) return;
+    const generation = ++this.replayGeneration;
+    if (!this.idsPrimed && this.history?.enabled) {
+      this.idsPrimed = true;
+      const hours = feedFrom === null ? 72 : Math.min(Math.ceil((this.now() - feedFrom) / 3_600_000) + 24, 24 * 31);
+      // Oldest first, so the newest ids (the ones a replay repeats) are the last to be evicted.
+      const known = await this.history.recentIds(hours, IDS_MAX);
+      for (const key of known) if (!this.ids.has(key)) this.ids.set(key, 0);
+      while (this.ids.size > IDS_MAX) this.ids.delete(this.ids.keys().next().value);
+    }
+    const runs = [];
+    for (const type of [ThreadType.User, ThreadType.Group]) {
+      const run = await this.replay(api, type, generation, first ? null : feedFrom);
+      if (!run || generation !== this.replayGeneration) return; // a newer connect took over
+      runs.push(run);
+    }
+    this.lastDropAt = null; // covered: the next replay starts from the next drop
+    await this.syncLog?.replayed(runs, first);
+  }
+
+  /** One thread type's replay, page by page: keep what is new. ``feedFrom`` null keeps all as
+   * old history (first connect ever); else only messages from ``feedFrom`` on, marked recovered. */
+  async replay(api, type, generation, feedFrom) {
+    let cursor = null;
+    let oldest = null;
+    let exhausted = false;
+    const oldestKept = this.now() - (this.history?.days ?? 0) * 86_400_000;
+    for (let page = 0; page < REPLAY_PAGES; page += 1) {
+      if (generation !== this.replayGeneration || this.api !== api) return null;
+      const batch = await new Promise((resolve) => {
+        const handler = (messages, threadType) => {
+          if (threadType !== type) return;
+          clearTimeout(timer);
+          api.listener.off?.('old_messages', handler);
+          resolve(Array.isArray(messages) ? messages : []);
+        };
+        const timer = setTimeout(() => {
+          api.listener.off?.('old_messages', handler);
+          resolve(null);
+        }, this.replayTimeoutMs);
+        api.listener.on('old_messages', handler);
+        try {
+          api.listener.requestOldMessages(type, cursor);
+        } catch {
+          clearTimeout(timer);
+          api.listener.off?.('old_messages', handler);
+          resolve(null);
+        }
+      });
+      if (batch === null) break;
+      if (!batch.length) {
+        exhausted = true;
+        break;
+      }
+      const entries = batch.map((raw) => fromMessage(raw, this.now())).filter(Boolean);
+      entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      for (const entry of entries) {
+        if (generation !== this.replayGeneration || this.api !== api) return null; // logged out meanwhile
+        const at = Date.parse(entry.at);
+        oldest = oldest === null ? at : Math.min(oldest, at);
+        if (feedFrom !== null && at < feedFrom) continue;
+        if (feedFrom === null && at < oldestKept) continue;
+        await this.keep(entry, { replayed: true, recovered: feedFrom !== null });
+      }
+      const last = batch.at(-1);
+      const next = last?.data?.actionId || last?.data?.msgId;
+      if (!next || String(next) === String(cursor)) {
+        exhausted = true;
+        break;
+      }
+      cursor = next;
+      if (feedFrom !== null && oldest !== null && oldest < feedFrom) break; // reached back far enough
+    }
+    return { oldest, exhausted };
+  }
+
+  async onDropped() {
+    if (this.lastDropAt === null) this.lastDropAt = this.now(); // the earliest drop not yet replayed
+    clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    await this.syncLog?.disconnected();
   }
 
   /** Drop buffered messages older than 2 hours or beyond 500 (also on reads: a quiet account). */
@@ -280,7 +459,19 @@ export class Bridge {
     this.recent.clear();
     this.contacts.clear();
     this.friends = null;
+    this.groups = null;
+    this.labelCache = null;
     this.buffer = [];
+    this.ids.clear();
+    this.idsPrimed = false;
+    this.readMark = 0;
+    clearInterval(this.heartbeat);
+    this.heartbeat = null;
+  }
+
+  requireLogin() {
+    if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
+    return this.api;
   }
 
   /** The account's friends, asked from Zalo at most every 10 minutes. */
@@ -291,85 +482,279 @@ export class Bridge {
     const list = [];
     for (const f of Array.isArray(raw) ? raw : []) {
       const id = String(f?.userId ?? '');
-      if (/^[0-9]{1,40}$/.test(id)) list.push({ id, name: String(f.displayName || f.zaloName || '').slice(0, 100) });
+      if (THREAD_ID.test(id)) list.push({ id, name: String(f.displayName || f.zaloName || '').slice(0, 100) });
     }
     if (this.api === api) this.friends = { at: this.now(), list };
     return list;
   }
 
-  /** Messages after ``since`` (a seq), newest last; one thread when given. From the history
-   * (30 days) when it is on, else from memory (2 hours). */
-  async messages({ threadId = null, since = 0, limit = 50 } = {}) {
-    this.prune();
-    if (this.history?.enabled) {
-      const messages = await this.history.read({ threadId, since, limit });
-      const last = messages.at(-1)?.seq ?? 0;
-      return { messages, cursor: Math.max(this.seq, last, Number(since) || 0) };
+  /** The account's groups with their names, asked from Zalo at most every 10 minutes. */
+  async groupList() {
+    if (this.groups && this.groups.at > this.now() - FRIENDS_TTL_MS) return this.groups.list;
+    const api = this.api;
+    const ids = Object.keys((await api.getAllGroups?.())?.gridVerMap ?? {})
+      .filter((id) => THREAD_ID.test(id))
+      .slice(0, 1000);
+    const list = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      const info = (await api.getGroupInfo?.(chunk))?.gridInfoMap ?? {};
+      for (const id of chunk) {
+        const g = info[id] ?? {};
+        list.push({ id, name: String(g.name ?? '').slice(0, 100), members: Number.isFinite(Number(g.totalMember)) ? Number(g.totalMember) : null });
+      }
     }
-    const max = Math.max(1, Math.min(Number(limit) || 50, 100));
-    const picked = this.buffer.filter(
-      (m) => m.seq > (Number(since) || 0) && (!threadId || m.thread_id === String(threadId)),
-    );
-    return { messages: picked.slice(-max), cursor: this.seq };
+    if (this.api === api) this.groups = { at: this.now(), list };
+    return list;
   }
 
-  /** Friends and the chats seen lately, filtered by a name fragment. */
-  async threads(query = '') {
-    if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
-    const fold = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  /** Entries matching ``filter`` (see MessageHistory.query): from the history (30 days) when it
+   * is on, else from memory (2 hours). */
+  async select(filter) {
+    this.prune();
+    if (this.history?.enabled) return this.history.query(filter);
+    const cap = Math.max(1, Math.min(Number(filter.limit) || 50, filter.max ?? 100));
+    const wanted = filter.text ? fold(filter.text).trim() : '';
+    const below = filter.before ?? Infinity;
+    const picked = this.buffer.filter(
+      (m) =>
+        m.seq > (Number(filter.since) || 0) &&
+        m.seq < below &&
+        (!filter.threadId || m.thread_id === String(filter.threadId)) &&
+        (!filter.senderId || m.sender_id === String(filter.senderId)) &&
+        (!filter.msgId || m.msg_id === String(filter.msgId)) &&
+        (!filter.noNoise || !m.noise) &&
+        (!filter.kinds?.length || filter.kinds.includes(m.kind ?? 'text')) &&
+        (filter.from == null || Date.parse(m.at) >= filter.from) &&
+        (filter.until == null || Date.parse(m.at) <= filter.until) &&
+        (!wanted || fold(m.text).includes(wanted) || fold(m.sender_name).includes(wanted)),
+    );
+    return { messages: picked.slice(-cap), has_more: picked.length > cap };
+  }
+
+  sync(from = null, to = null) {
+    return this.syncLog ? this.syncLog.status(from, to) : undefined;
+  }
+
+  /** New entries after ``since`` (a seq; without it: after the zalo_mark_read cursor), newest
+   * last; one thread when given. */
+  async messages({ threadId = null, since = null, limit = 50 } = {}) {
+    const after = since === null || since === undefined ? this.readMark : Number(since) || 0;
+    const { messages } = await this.select({ threadId, since: after, limit, noNoise: true });
+    const last = messages.at(-1)?.seq ?? 0;
+    return { messages, cursor: Math.max(this.seq, last, after), sync: this.sync() };
+  }
+
+  /** zalo_mark_read: later reads without ``since`` start after ``cursor``; the memory buffer
+   * drops what was read. The history keeps everything. */
+  markRead(cursor) {
+    const mark = Math.max(0, Number(cursor) || 0);
+    this.readMark = Math.max(this.readMark, Math.min(mark, this.seq));
+    const before = this.buffer.length;
+    this.buffer = this.buffer.filter((m) => m.seq > this.readMark);
+    return { discarded: before - this.buffer.length, cursor: this.readMark };
+  }
+
+  /** One conversation's history, or a search across all (sender, time range, text, kinds).
+   * Page back with ``before`` = the returned cursor. */
+  async historyQuery({ threadId = null, senderId = null, from = null, until = null, text = null, kinds = null, limit = 50, before = null, max = 200 } = {}) {
+    const { messages, has_more } = await this.select({ threadId, senderId, from, until, text, kinds, limit, before, max });
+    return { messages, cursor: messages[0]?.seq ?? null, has_more, sync: this.sync(from, until) };
+  }
+
+  /** Friends, groups and the chats seen lately, filtered by a name fragment (accents ignored). */
+  async threads(query = '', type = 'all') {
+    this.requireLogin();
     const wanted = fold(query).trim();
     this.prune();
     const seen = new Map();
     for (const m of [...this.buffer].reverse()) {
       if (!seen.has(m.thread_id)) {
-        seen.set(m.thread_id, { thread_id: m.thread_id, thread_type: m.thread_type, name: m.thread_type === 'user' ? m.sender_name : '', last_at: m.at });
+        const name = m.thread_type === 'user' && !m.from_self ? m.sender_name : m.group_name ?? '';
+        seen.set(m.thread_id, { thread_id: m.thread_id, thread_type: m.thread_type, name, last_at: m.at });
+      } else if (!seen.get(m.thread_id).name && m.thread_type === 'user' && !m.from_self) {
+        seen.get(m.thread_id).name = m.sender_name;
       }
     }
-    try {
-      for (const { id, name } of await this.friendList()) {
-        const known = seen.get(id);
-        if (known) known.name ||= name;
-        else seen.set(id, { thread_id: id, thread_type: 'user', name, last_at: null });
-      }
-    } catch (error) {
-      log('warning', 'friend list failed', { error: error?.name });
-    }
-    const all = [...seen.values()].filter((t) => !wanted || fold(t.name).includes(wanted) || t.thread_id === wanted);
-    return { threads: all.slice(0, 50) };
-  }
-
-  /** Send for a Zalo tool. Eve asks the owner for every message; here, whatever Eve says, only
-   * friends and chats that wrote in the last 24 hours, at most 20 an hour, paced (review M1). */
-  async sendTo(threadId, text, threadType = 'user') {
-    if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
-    const id = String(threadId ?? '');
-    if (!/^[0-9]{1,40}$/.test(id)) throw new SidecarError('invalid_text', 'bad thread id');
-    if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
-      throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
-    }
-    const kind = threadType === 'group' ? 'group' : 'user';
-    const now = this.now();
-    const contact = this.contacts.get(id);
-    let known = Boolean(contact && contact.type === kind && contact.at >= now - REPLY_WINDOW_MS);
-    if (!known && kind === 'user') {
+    const add = (id, kind, name, extra = {}) => {
+      const known = seen.get(id);
+      if (known) {
+        known.name ||= name;
+        Object.assign(known, extra);
+      } else seen.set(id, { thread_id: id, thread_type: kind, name, last_at: null, ...extra });
+    };
+    if (type !== 'group') {
       try {
-        known = (await this.friendList()).some((f) => f.id === id);
+        for (const { id, name } of await this.friendList()) add(id, 'user', name);
       } catch (error) {
         log('warning', 'friend list failed', { error: error?.name });
       }
     }
-    if (!known) {
-      throw new SidecarError('not_allowed', 'only friends and chats that wrote in the last 24 hours');
+    if (type !== 'user') {
+      try {
+        for (const { id, name, members } of await this.groupList()) add(id, 'group', name, { members });
+      } catch (error) {
+        log('warning', 'group list failed', { error: error?.name });
+      }
     }
-    this.toolSent = this.toolSent.filter((t) => t > now - 3_600_000);
-    if (this.toolSent.length >= TOOL_MAX_PER_HOUR) {
-      throw new SidecarError('hourly_limit', `at most ${TOOL_MAX_PER_HOUR} tool messages an hour`);
+    const all = [...seen.values()].filter(
+      (t) => (type === 'all' || t.thread_type === type) && (!wanted || fold(t.name).includes(wanted) || t.thread_id === wanted),
+    );
+    return { threads: all.slice(0, 50) };
+  }
+
+  /** The labels the owner put on chats in the Zalo app (cached one minute). */
+  async labels({ threadId = null, refresh = false } = {}) {
+    const api = this.requireLogin();
+    if (refresh || !this.labelCache || this.labelCache.at <= this.now() - LABELS_TTL_MS) {
+      const value = labelsFrom(await api.getLabels());
+      if (this.api === api) this.labelCache = { at: this.now(), value };
+      else return { labels: [] };
     }
-    this.toolSent.push(now);
+    const labels = this.labelCache.value;
+    if (!threadId) return { labels };
+    const id = String(threadId);
+    return { labels: labels.filter((l) => l.threads.some((t) => t.thread_id === id)).map(({ threads: _t, ...rest }) => rest) };
+  }
+
+  /** People waiting to join a group that needs approval (the account must be an admin). */
+  async joinRequests(groupId) {
+    const api = this.requireLogin();
+    const id = checkThread(groupId);
+    let raw;
+    try {
+      raw = await api.getPendingGroupMembers(id);
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo refused: the account may not be an admin of this group');
+    }
+    const users = Array.isArray(raw?.users) ? raw.users.slice(0, 500) : [];
+    return {
+      requests: users
+        .map((u) => ({ user_id: String(u?.uid ?? ''), name: String(u?.dpn ?? '').slice(0, 100) }))
+        .filter((u) => THREAD_ID.test(u.user_id)),
+    };
+  }
+
+  /** Approve or reject people waiting to join a group. */
+  async reviewJoin(groupId, userIds, action) {
+    const api = this.requireLogin();
+    const id = checkThread(groupId);
+    const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))].filter((u) => THREAD_ID.test(u)).slice(0, 100);
+    if (!ids.length) throw new SidecarError('invalid_text', 'no user ids');
+    if (action !== 'approve' && action !== 'reject') throw new SidecarError('invalid_text', 'action is approve or reject');
+    let raw;
+    try {
+      raw = await api.reviewPendingMemberRequest({ members: ids, isApprove: action === 'approve' }, id);
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo refused: the account may not be an admin of this group');
+    }
+    return { results: ids.map((uid) => ({ user_id: uid, outcome: reviewOutcome(raw?.[uid]) })) };
+  }
+
+  /** The chat a tool acts in (logged in, a valid id). Any chat, like ma_nguon-mau (D2): Eve's
+   * owner confirms each send; sends stay paced by SendLimiter. */
+  target(threadId, threadType) {
+    this.requireLogin();
+    const id = checkThread(threadId);
+    const kind = threadType === 'group' ? 'group' : 'user';
+    return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
+  }
+
+  /** A kept message to quote or react to. */
+  async stored(threadId, msgId) {
+    const id = String(msgId ?? '');
+    if (!/^[0-9]{1,40}$/.test(id)) throw new SidecarError('invalid_text', 'bad message id');
+    const live = [...this.buffer].reverse().find((m) => m.thread_id === threadId && m.msg_id === id && (m.kind ?? 'text') !== 'reaction');
+    const found = live ?? (await this.history?.find(threadId, id));
+    if (!found) throw new SidecarError('not_found', 'message not kept here; read it first with the Zalo tools');
+    return found;
+  }
+
+  /** Send for a Zalo tool. Eve asks the owner for every message; sends are paced. Optional: a reply to an earlier text message (quoted), and text styles. */
+  async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null } = {}) {
+    if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
+    if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
+      throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
+    }
+    const { id, type } = this.target(threadId, threadType);
+    const content = { msg: text };
+    const kept = cleanStyles(styles, text.length);
+    if (kept.length) content.styles = kept;
+    if (replyTo) {
+      const m = await this.stored(id, replyTo);
+      if ((m.kind ?? 'text') !== 'text' || !m.cli_msg_id || !m.sender_id) {
+        throw new SidecarError('invalid_text', 'only a text message with its ids can be quoted');
+      }
+      content.quote = {
+        content: m.text,
+        msgType: 'webchat',
+        propertyExt: undefined,
+        uidFrom: m.sender_id,
+        msgId: m.msg_id,
+        cliMsgId: m.cli_msg_id,
+        ts: String(Date.parse(m.at) || this.now()),
+        ttl: 0,
+      };
+    }
     const api = this.api;
-    const type = kind === 'group' ? ThreadType.Group : ThreadType.User;
-    await this.limiter.schedule(() => api.sendMessage({ msg: text }, id, type));
+    const result = await this.limiter.schedule(() => api.sendMessage(content, id, type));
+    const msgId = result?.message?.msgId;
+    return { status: 'sent', msg_id: msgId === undefined || msgId === null ? null : String(msgId) };
+  }
+
+  /** Send one file (bytes from Eve) with an optional caption. Same rules as sendTo. */
+  async sendFile(threadId, threadType, { name, data, caption = '' } = {}) {
+    this.requireLogin();
+    const filename = cleanFilename(name);
+    if (!filename) throw new SidecarError('invalid_text', 'a file name with an extension is required');
+    const bytes = Buffer.from(String(data ?? ''), 'base64');
+    if (!bytes.length || bytes.length > FILE_MAX_BYTES) throw new SidecarError('too_large', 'file must be 1 byte to 25 MB');
+    if (typeof caption !== 'string' || caption.length > MAX_TEXT) throw new SidecarError('invalid_text', 'caption too long');
+    const { id, type } = this.target(threadId, threadType);
+    const api = this.api;
+    const content = { msg: caption, attachments: [{ data: bytes, filename, metadata: { totalSize: bytes.length } }] };
+    await this.limiter.schedule(() => api.sendMessage(content, id, type));
     return { status: 'sent' };
+  }
+
+  /** Put a reaction on a message, or take this account's off ("none"). */
+  async react(threadId, threadType, msgId, reaction, cliMsgId = null) {
+    const code = reactionCode(reaction);
+    if (code === null) throw new SidecarError('invalid_text', 'unknown reaction');
+    const { id, type } = this.target(threadId, threadType);
+    let cli = cliMsgId && /^[0-9]{1,40}$/.test(String(cliMsgId)) ? String(cliMsgId) : null;
+    if (!cli) cli = (await this.stored(id, msgId)).cli_msg_id;
+    if (!cli || !/^[0-9]{1,40}$/.test(String(msgId))) throw new SidecarError('invalid_text', 'the message has no client id');
+    const api = this.api;
+    await this.limiter.schedule(() => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }));
+    return { status: 'sent' };
+  }
+
+  /** Show "typing..." in a chat for a few seconds (same chats as sendTo). */
+  async typing(threadId, threadType) {
+    const { id, type } = this.target(threadId, threadType);
+    await this.api.sendTypingEvent(id, type);
+    return { status: 'sent' };
+  }
+
+  /** The photo, voice, video or file of a kept message: { name, content_type, size, data }. */
+  async media(threadId, msgId) {
+    this.requireLogin();
+    const id = checkThread(threadId);
+    const m = await this.stored(id, msgId);
+    const url = m.attachment?.url ?? (m.kind === 'photo' ? m.attachment?.thumb : null);
+    if (!MEDIA_KINDS.has(m.kind ?? 'text') || !url) throw new SidecarError('not_found', 'this message has no media');
+    const got = await this.fetch(url, { maxBytes: this.mediaMaxBytes });
+    return {
+      kind: m.kind,
+      name: m.attachment?.name ?? null,
+      ext: m.attachment?.ext ?? null,
+      content_type: got.content_type,
+      size: got.size,
+      at: m.at,
+      sender_id: m.sender_id,
+      data: got.data.toString('base64'),
+    };
   }
 
   /** Note a sender for the 24-hour reply window; old and excess entries are dropped. */
@@ -400,7 +785,9 @@ export class Bridge {
     this.abortLogin = null;
     this.api?.listener?.stop?.();
     this.api = null;
+    this.replayGeneration += 1;
     this.forget();
+    await this.syncLog?.disconnected();
     await this.store.clear();
     await this.report('logged_out', { reason: 'logout' });
     return { status: 'logged_out' };
@@ -416,4 +803,33 @@ function note(map, key, value, now) {
     if (at >= now - REPLY_WINDOW_MS && map.size <= MAX_RECENT) break;
     map.delete(id); // Map keeps insertion order: oldest first
   }
+}
+
+function isNoise(entry) {
+  if (entry.kind === 'sticker') return true;
+  const text = entry.kind === 'text' ? String(entry.text ?? '') : '';
+  return text.length > 0 && text.length < 3 && /^[\s\p{Extended_Pictographic}\u200d\ufe0f]*$/u.test(text);
+}
+
+function checkThread(value) {
+  const id = String(value ?? '');
+  if (!THREAD_ID.test(id)) throw new SidecarError('invalid_text', 'bad thread id');
+  return id;
+}
+
+/** Text styles a model asked for, kept only when valid and inside the text (Zalo rejects the
+ * whole message for one style past its end). */
+function cleanStyles(styles, length) {
+  if (!Array.isArray(styles)) return [];
+  return styles
+    .slice(0, 100)
+    .filter((x) => x && STYLES.has(x.st) && Number.isInteger(x.start) && Number.isInteger(x.len) && x.start >= 0 && x.len > 0 && x.start + x.len <= length)
+    .map((x) => ({ start: x.start, len: x.len, st: x.st }));
+}
+
+/** A file name Zalo shows: no path, no control characters, an extension, at most 120 chars. */
+export function cleanFilename(value) {
+  const base = String(value ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim();
+  if (!/^[^.].*\.[A-Za-z0-9]{1,10}$/.test(base) || base.length > 120) return null;
+  return base;
 }

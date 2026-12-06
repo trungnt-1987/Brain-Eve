@@ -31,7 +31,7 @@ async function main() {
   const accounts = new AccountManager({
     dir: setting('DATA_DIR', '/data'),
     secret,
-    createZalo: () => new Zalo({ selfListen: false, checkUpdate: false, logging: false }),
+    createZalo: () => new Zalo({ selfListen: true, checkUpdate: false, logging: false }),
     eve: new EveClient({
       baseUrl: setting('EVE_URL', 'http://eve-server:8000'),
       webhookPath: setting('EVE_WEBHOOK_PATH', ''),

@@ -38,6 +38,56 @@ QR ra mạng (mẫu mở 0.0.0.0:18927), giữ cả tên gợi nhớ lẫn tên 
 thì huỷ đăng nhập, báo đúng "Đã quét" và "Mã QR đã hết hạn", chặn thêm trùng một tài khoản Zalo
 ngay khi quét (không báo "đã kết nối" rồi mới gỡ).
 
+## Zalo cá nhân đầy đủ (v0.0.3 Đợt 3, phần 3D)
+
+Làm theo javis-zalo 1.12.0 của ma_nguon-mau (viết lại, không chép mã):
+
+- **Mọi loại tin được giữ** trong lịch sử 30 ngày: chữ, ảnh, tệp, tin thoại, video, sticker,
+  liên kết, vị trí, tin chủ tự gõ trên điện thoại hoặc Eve gửi (đánh dấu `from_self`), tin trả
+  lời (kèm tin được trích), người được nhắc tên trong nhóm, cảm xúc (thả tim, like…), tin bị thu
+  hồi, người vào nhóm, rời nhóm, bị xoá khỏi nhóm, người xin vào nhóm. Như mẫu, sticker và tin
+  chỉ có biểu tượng cảm xúc ngắn không tính là tin mới (vẫn có trong lịch sử).
+- **Nối lại sau khi mất kết nối:** sau mỗi lần kết nối, Zalo gửi lại tin gần đây; sidecar lấy
+  những tin trong lúc mất kết nối (từ 5 phút trước lúc rớt) và đánh dấu `recovered`. **Nhật ký
+  đồng bộ** (`accounts/<id>/sync.json`, chỉ ghi thời điểm) cho biết từ lúc nào có dữ liệu và
+  các khoảng mất kết nối chưa bù được; mọi kết quả đọc có mục `sync`: `complete: false` nghĩa
+  là có thể thiếu tin trong khoảng đó, không được kết luận khách "chưa trả lời".
+- **Báo Eve có tin mới** (`type: feed`): chỉ là tín hiệu (tài khoản, loại tin, con trỏ), không
+  có nội dung; tối đa một lần báo mỗi 5 giây cho mọi tài khoản (không chiếm giới hạn tốc độ của
+  tin chat); Eve từ chối (kênh đang tắt) thì sidecar ngừng báo 10 phút, Eve bận thì 1 phút. Dùng cho Hộp thư Chatbot (3A, 3B).
+- **15 công cụ của Eve** (màn hình Công cụ, tắt được từng cái):
+
+| Công cụ | Mức | Việc |
+|---|---|---|
+| `zalo_accounts` | Chỉ đọc | Danh sách tài khoản, tên gợi nhớ, trạng thái |
+| `zalo_threads` | Chỉ đọc | Bạn bè, nhóm (tên, số thành viên), chat gần đây; tìm theo tên không dấu |
+| `zalo_messages` | Chỉ đọc | Tin mới mọi loại, có con trỏ; không truyền `since` thì đọc sau mốc `zalo_mark_read` |
+| `zalo_history` | Chỉ đọc | Lịch sử một cuộc trò chuyện, lọc theo người gửi và khoảng ngày, lật trang về trước |
+| `zalo_search` | Chỉ đọc | Tìm khắp mọi cuộc trò chuyện theo người gửi, ngày, chữ, loại tin |
+| `zalo_group_joins` | Chỉ đọc | Ai vào nhóm, lúc nào, ai thêm |
+| `zalo_labels` | Chỉ đọc | Nhãn chủ gắn cho các chat trong app Zalo (lưu đệm 1 phút) |
+| `zalo_join_requests` | Chỉ đọc | Người đang xin vào nhóm (tài khoản phải là quản trị nhóm) |
+| `zalo_mark_read` | An toàn | Đánh dấu đã đọc tới một con trỏ |
+| `zalo_typing` | An toàn | Hiện "đang soạn tin…" vài giây |
+| `zalo_media` | An toàn | Tải ảnh, tin thoại, video, tệp của một tin vào `zalo-media/` của bộ não (ngoài git, không phải ghi chú, tự xoá sau 30 ngày và khi xoá tài khoản); đọc luôn chữ của PDF, Word, Excel, tệp chữ |
+| `zalo_send` | Toàn quyền | Gửi tin chữ; tuỳ chọn trả lời trích một tin chữ và định dạng (đậm, nghiêng, màu, cỡ, danh sách) |
+| `zalo_send_file` | Toàn quyền | Gửi một tệp của bộ não (như trên trang Tệp tin, tối đa 25 MB) kèm lời nhắn |
+| `zalo_react` | Toàn quyền | Thả hoặc gỡ cảm xúc trên một tin |
+| `zalo_review_join_requests` | Toàn quyền | Duyệt hoặc từ chối người xin vào nhóm |
+
+Công cụ Toàn quyền: chủ xác nhận từng lần trong khung chat web; kênh nhắn tin không gọi được.
+Như mẫu (bảng giữ/bỏ 3D, D2): công cụ gửi được tới mọi cuộc chat của tài khoản, kể cả người
+chưa từng nhắn, không giới hạn số lần mỗi giờ; sidecar vẫn giãn cách mỗi tin tối thiểu 3 giây
+và tối đa 60 tin mỗi giờ.
+
+Khác mẫu có chủ đích (an toàn hơn, cùng chức năng): mẫu tự tải mọi ảnh/tệp về máy khi nhận và
+mở bằng trình xem của máy; Eve chỉ tải khi công cụ `zalo_media` được gọi, vào thư mục của bộ
+não, và chỉ tải từ máy chủ nội dung của Zalo (`zdn.vn`, `zadn.vn`) qua `https` (không vào mạng nội bộ, tối đa
+25 MB);
+Model không thấy địa chỉ tải. Mẫu gửi tệp từ một thư mục "outbox"; Eve gửi tệp của bộ não sau
+khi chủ xác nhận. Mẫu có `zalo_list_threads` và `zalo_search_threads` riêng; Eve gộp vào
+`zalo_threads` và thêm `zalo_accounts` (nhiều tài khoản, M12a), nên vẫn là 15 công cụ.
+
 ## Cách hoạt động
 
 ```
@@ -59,8 +109,8 @@ ngay khi quét (không báo "đã kết nối" rồi mới gỡ).
 | Mặc định tắt | Cần `EVE_ZALO_PERSONAL_ENABLED=true` và chạy profile `zalo-personal`; mỗi lần bật kênh phải đánh dấu "Tôi hiểu rủi ro" (giao diện) hoặc thêm `--accept-risk` (CLI). `EVE_ZALO_PERSONAL_ACCEPT_RISK=true` thì coi như đã chấp nhận (vòng 6, D3, 26/11/2026) | Không ai bật nhầm, mỗi lần bật đều được nhắc và ghi nhật ký |
 | Tài khoản phụ | Đăng nhập bằng QR từ tài khoản phụ | Bị khoá cũng không mất tài khoản chính |
 | Chỉ chủ | Ghép bằng `/pair <mã>` như các kênh khác | Người lạ nhắn không được trả lời |
-| Chỉ đọc tin chữ | Kênh chat chỉ nhận tin chữ 1:1; công cụ đọc thêm tin chữ trong nhóm. Bỏ qua ảnh, sticker, tin của chính mình. Lịch sử cho công cụ lưu mã hoá 30 ngày rồi tự xoá | Giảm hoạt động bất thường; dữ liệu của người khác có hạn xoá rõ ràng |
-| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ `zalo_send`: mỗi tin cần xác nhận trong Eve; ngoài ra sidecar tự chặn, kể cả khi Eve bị chiếm: chỉ gửi tới bạn bè của tài khoản hoặc người/nhóm đã nhắn tới trong 24 giờ, tối đa 20 tin công cụ mỗi giờ mỗi tài khoản | Không nhắn người lạ, không gửi hàng loạt |
+| Kênh chat chỉ nhận tin 1:1 | Kênh chat với Eve chỉ nhận tin 1:1 của người khác (tin của chính tài khoản, cảm xúc, nhóm không vào kênh). Công cụ đọc mọi loại tin (từ v0.0.3 3D). Lịch sử cho công cụ lưu mã hoá 30 ngày rồi tự xoá; media tải về tự xoá sau 30 ngày | Giảm hoạt động bất thường; dữ liệu của người khác có hạn xoá rõ ràng |
+| Không nhắn chủ động qua kênh | Kênh chat chỉ trả lời người đã nhắn tới trong 24 giờ. Công cụ gửi (`zalo_send`, `zalo_send_file`, `zalo_react`, `zalo_review_join_requests`): mỗi lần cần xác nhận trong Eve; tới được mọi cuộc chat như mẫu (D2), sidecar giãn cách 3 giây và tối đa 60 tin mỗi giờ | Không gửi hàng loạt |
 | Giới hạn tần suất | Tối thiểu 3 giây giữa 2 tin (+ ngẫu nhiên tới 1,5 giây), tối đa 60 tin/giờ | Giống người thật, tránh bị đánh dấu spam |
 | Đăng nhập mã hoá | Mỗi tài khoản một `credentials.enc`, khoá dẫn xuất từ bí mật sidecar; xoá khi xoá tài khoản | Lộ volume không đủ để đăng nhập |
 | Cảnh báo khi bật | CLI và giao diện web hiện cảnh báo | Nhắc rủi ro mỗi lần thao tác |
