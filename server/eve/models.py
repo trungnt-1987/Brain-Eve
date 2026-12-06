@@ -34,6 +34,16 @@ from eve.resonance.models import (
     PulseSignal,
 )
 from eve.security.models import AuditEvent, SecretRecord
+from eve.teams.models import (
+    Team,
+    TeamApproval,
+    TeamDecision,
+    TeamJob,
+    TeamMember,
+    TeamMessage,
+    TeamStep,
+    TeamTurn,
+)
 
 metadata = Base.metadata
 
@@ -76,6 +86,14 @@ __all__ = [
     "PushSubscription",
     "ScheduledJob",
     "SecretRecord",
+    "Team",
+    "TeamApproval",
+    "TeamDecision",
+    "TeamJob",
+    "TeamMember",
+    "TeamMessage",
+    "TeamStep",
+    "TeamTurn",
     "ToolResultRecord",
     "ToolSetting",
     "User",
