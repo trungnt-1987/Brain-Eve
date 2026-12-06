@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import re
@@ -50,6 +51,8 @@ from eve.chatbots.docs import (
     BotDocs,
     passages_block,
     run_doc_tool,
+    should_learn,
+    write_learned,
     write_note,
 )
 from eve.chatbots.store import (
@@ -59,6 +62,8 @@ from eve.chatbots.store import (
     BotView,
     ChatbotStore,
     ChatView,
+    find_email,
+    find_phone,
     in_hours,
 )
 from eve.core.db import utcnow
@@ -92,6 +97,9 @@ _STUCK = re.compile(
     r"chưa được cung cấp|ngoài phạm vi|i don't have (that|this) information)",
     re.I,
 )
+#: The owner's order for one reply ("Eve soạn"): the owner's own words, trusted.
+ORDER_NOTE = "\nLỆNH CỦA CHỦ CHO CÂU TRẢ LỜI NÀY (làm theo, vẫn đúng giọng của bot): {order}"
+MAX_OWNER_TEXT = 8000
 APOLOGY = "Xin lỗi, hiện mình chưa trả lời được. Bạn nhắn lại sau ít phút nhé."
 NOT_ALLOWED_TELEGRAM = (
     "Bot chưa được bật ở nhóm này. Nhóm đang chờ chủ bot cho phép; gõ /id để xem mã nhóm."
@@ -179,6 +187,13 @@ PROFILE_SYSTEM = (
 )
 
 
+class InboxActionError(EveError):
+    """A Hộp thư action cannot run now; ``reason`` tells the page why."""
+
+    status_code = 409
+    code = "inbox_action"
+
+
 class Sender(Protocol):
     """How a channel sends a bot's message (Telegram, Zalo personal)."""
 
@@ -191,6 +206,7 @@ class Sender(Protocol):
         *,
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
+        owner: bool = False,
     ) -> str: ...
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None: ...
@@ -235,12 +251,15 @@ class TurnResult:
     refused: list[str] = field(default_factory=list)
 
 
+#: Reasons not written under the customer's message (every group message would carry one).
+QUIET_REASONS = frozenset({"not_called", "empty"})
+
 SKIP_REASONS = {
     "bot_off": "Bot đang tắt",
     "blocked": "Đã tắt ở cuộc chat này",
     "not_allowed": "Chưa được cho phép ở cuộc chat này",
     "hours": "Ngoài giờ trực",
-    "taken_over": "Người thật đang tiếp quản",
+    "taken_over": "Chủ đang tự trả lời (Tiếp quản)",
     "owner_yield": "Nhường vì chủ vừa nhắn tay",
     "labels": "Cuộc chat có nhãn bot không tham gia",
     "not_called": "Trong nhóm, không ai gọi bot",
@@ -338,6 +357,8 @@ class ChatbotRuntime:
         self._held: dict[tuple[str, str, str], asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._answered: dict[tuple[str, str, str], list[float]] = {}
+        #: Conversations where "Nhờ A.I." is running (one at a time per chat).
+        self._busy: set[int] = set()
         approvals.register(
             "chatbot",
             execute=self._execute_approved,
@@ -365,6 +386,9 @@ class ChatbotRuntime:
             logger.exception("chatbot turn failed", extra={"bot": item.bot_id})
 
     async def _receive(self, item: Incoming) -> None:
+        if not item.bot_id:
+            await self._log_only(item)
+            return
         try:
             bot = await asyncio.to_thread(self.store.bot, item.bot_id)
         except NotFoundError:
@@ -372,31 +396,29 @@ class ChatbotRuntime:
         chat = await asyncio.to_thread(
             self.store.seen, bot.id, item.account_id, item.chat_id, item.chat_type, item.title
         )
-        await asyncio.to_thread(
-            self.store.add_message,
-            bot.id,
-            item.account_id,
-            item.chat_id,
-            "in",
-            item.text,
-            sender_id=item.sender_id,
-            sender_name=item.sender_name,
-            kind=item.kind,
-            msg_id=item.msg_id,
+        row_id = await asyncio.to_thread(
+            functools.partial(
+                self.store.add_message,
+                bot.id,
+                item.account_id,
+                item.chat_id,
+                "in",
+                item.text,
+                sender_id=item.sender_id,
+                sender_name=item.sender_name,
+                kind=item.kind,
+                msg_id=item.msg_id,
+                # In a group a customer waits only when they called the bot.
+                wait=None if item.chat_type == "private" else item.mentioned,
+            )
         )
         if item.text.strip() and item.chat_type == "private":
-            current = await asyncio.to_thread(self.store.profile, item.account_id, item.sender_id)
-            if not current.get("name") and item.sender_name:
-                await asyncio.to_thread(
-                    self.store.save_profile,
-                    bot.id,
-                    item.account_id,
-                    item.sender_id,
-                    {"name": item.sender_name},
-                )
+            await self._fill_profile(bot.id, item)
         # Off the event loop: auto mode searches the documents (security review 3A, 3).
         reason = await asyncio.to_thread(self.silent_reason, bot, chat, item)
         if reason:
+            if reason not in QUIET_REASONS:
+                await asyncio.to_thread(self.store.set_skip_reason, row_id, reason)
             await self._skip(bot, item, chat, reason)
             return
         key = (bot.id, item.account_id, item.chat_id)
@@ -409,6 +431,45 @@ class ChatbotRuntime:
             self._waiting[key] = (batch, task)
             return
         await self._answer(bot, [item])
+
+    async def _fill_profile(self, bot_id: str, item: Incoming) -> None:
+        """Name, phone and email the customer gave, kept for the Thông tin panel (ma_nguon-mau
+        fills phone and email from the chat by itself)."""
+        current = await asyncio.to_thread(self.store.profile, item.account_id, item.sender_id)
+        changes: dict[str, Any] = {}
+        if not current.get("name") and item.sender_name:
+            changes["name"] = item.sender_name
+        if not current.get("phone") and (phone := find_phone(item.text)):
+            changes["phone"] = phone
+        if not current.get("email") and (email := find_email(item.text)):
+            changes["email"] = email
+        if changes:
+            await asyncio.to_thread(
+                self.store.save_profile, bot_id, item.account_id, item.sender_id, changes
+            )
+
+    async def _log_only(self, item: Incoming) -> None:
+        """An account with no bot ("Chỉ ghi lại"): the message is kept for the Hộp thư only."""
+        await asyncio.to_thread(
+            self.store.seen, "", item.account_id, item.chat_id, item.chat_type, item.title
+        )
+        await asyncio.to_thread(
+            functools.partial(
+                self.store.add_message,
+                "",
+                item.account_id,
+                item.chat_id,
+                "in",
+                item.text,
+                sender_id=item.sender_id,
+                sender_name=item.sender_name,
+                kind=item.kind,
+                msg_id=item.msg_id,
+                wait=None if item.chat_type == "private" else item.mentioned,
+            )
+        )
+        if item.text.strip() and item.chat_type == "private":
+            await self._fill_profile("", item)
 
     async def _after_quiet(self, key: tuple[str, str, str], wait: float) -> None:
         try:
@@ -465,7 +526,7 @@ class ChatbotRuntime:
         """Why the bot stays silent for this message ("" = it may answer)."""
         if not bot.enabled or self.paused():
             return "bot_off"
-        if item.chat_id in bot.blocked:
+        if item.chat_id in bot.blocked or chat.blocked:
             return "blocked"
         if chat.taken_over:
             return "taken_over"
@@ -548,14 +609,28 @@ class ChatbotRuntime:
 
     # ------------------------------------------------------------------ owner by hand
     async def owner_wrote(
-        self, bot_id: str, account_id: str, chat_id: str, text: str, chat_type: str = "private"
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        text: str,
+        chat_type: str = "private",
+        *,
+        msg_id: str = "",
+        title: str = "",
     ) -> None:
-        """The owner wrote in a bot's chat by hand (same Zalo nick): the bot yields there."""
+        """The owner wrote in a chat by hand (same Zalo nick): the bot yields there."""
         await asyncio.to_thread(
-            self.store.seen, bot_id, account_id, chat_id, chat_type, customer=False
+            functools.partial(
+                self.store.seen, bot_id, account_id, chat_id, chat_type, title, customer=False
+            )
         )
         await asyncio.to_thread(self.store.mark_chat, bot_id, account_id, chat_id, owner_spoke=True)
-        await asyncio.to_thread(self.store.add_message, bot_id, account_id, chat_id, "owner", text)
+        await asyncio.to_thread(
+            functools.partial(
+                self.store.add_message, bot_id, account_id, chat_id, "owner", text, msg_id=msg_id
+            )
+        )
         key = (bot_id, account_id, chat_id)
         waiting = self._waiting.pop(key, None)
         if waiting is not None:
@@ -686,6 +761,12 @@ class ChatbotRuntime:
                 lines.append(_data(str(profile["notes"]), 1500))
             if lines:
                 parts.append(PROFILE_BLOCK.format(block="\n".join(lines)))
+        own_rules = [str(r) for r in ((profile or {}).get("rules") or []) if str(r).strip()][:10]
+        if own_rules:
+            # Written by the owner in "Bàn với Cộng sự" (3B), not by the customer.
+            parts.append(
+                "\nCHỦ DẶN RIÊNG CHO KHÁCH NÀY:\n" + "\n".join(f"- {r[:300]}" for r in own_rules)
+            )
         if bot.customer_profile:
             parts.append(XUNG_HO_RULE)
         if note:
@@ -774,6 +855,20 @@ class ChatbotRuntime:
             return result
         if await self._now_silent(bot.id, item):
             return TurnResult("skip", "changed")
+        chat = await asyncio.to_thread(self.store.chat, bot.id, item.account_id, item.chat_id)
+        if chat is not None and chat.mode == "draft":
+            # "A.I. soạn, tôi duyệt": the reply waits in the Hộp thư for the owner.
+            await asyncio.to_thread(
+                functools.partial(
+                    self.store.save_draft, chat.id, "\n\n".join(result.parts), for_msg=item.msg_id
+                )
+            )
+            await asyncio.to_thread(
+                self.store.log, bot.id, "draft", "Bản nháp chờ chủ duyệt",
+                account_id=item.account_id, chat_id=item.chat_id,
+            )  # fmt: skip
+            result.status = "draft"
+            return result
         await self._send(bot, account, item, result.parts)
         self._count_answer(bot.id, item.account_id, item.chat_id)
         if result.status == "stuck":
@@ -796,8 +891,10 @@ class ChatbotRuntime:
         level: str,
         note: str = "",
         trial: bool = False,
+        react: bool = True,
     ) -> TurnResult:
-        """Ask the Cộng sự for the answer. ``trial``: the "Thử" button (nothing is held or sent)."""
+        """Ask the Cộng sự for the answer. ``trial``: the "Thử" button (nothing is held or sent).
+        ``react``: False for a reply the owner asked for from the Hộp thư (no emoji is sent)."""
         item = items[-1]
         if self.providers is None:
             return TurnResult("error", "no_models")
@@ -816,8 +913,11 @@ class ChatbotRuntime:
                 self.store.history, bot.id, item.account_id, item.chat_id, limit=limit
             )
         profile: dict[str, Any] = {}
-        if bot.customer_profile and not trial:
+        if not trial:
             profile = await asyncio.to_thread(self.store.profile, item.account_id, item.sender_id)
+            if not bot.customer_profile:
+                # Only the owner's own rules for this customer (3B); no profile text.
+                profile = {"rules": profile.get("rules") or []}
         system = self.build_system(
             bot,
             item,
@@ -856,7 +956,7 @@ class ChatbotRuntime:
                 )  # fmt: skip
             return TurnResult("error", "engine_text")
         answer, parts, reaction = clean_answer(text)
-        if reaction and not trial and item.msg_id:
+        if reaction and react and not trial and item.msg_id:
             account = self._account(bot, item.account_id)
             sender = self.senders.get(account.channel) if account else None
             if sender is not None and account is not None:
@@ -1119,10 +1219,11 @@ class ChatbotRuntime:
         parts: list[str],
         *,
         record: bool = True,
-    ) -> None:
+    ) -> bool:
+        """Send the parts in order; False when the first one failed (nothing went out)."""
         sender = self.senders.get(account.channel)
         if sender is None:
-            return
+            return False
         for index, part in enumerate(parts):
             if index:
                 await asyncio.sleep(PART_PAUSE_S)
@@ -1161,11 +1262,195 @@ class ChatbotRuntime:
                     self.store.log, bot.id, "error", f"Không gửi được: {error}"[:200],
                     account_id=account.id, chat_id=item.chat_id,
                 )  # fmt: skip
-                return
+                return index > 0
         if record:
             await asyncio.to_thread(
                 self.store.mark_chat, bot.id, account.id, item.chat_id, bot_spoke=True
             )
+        return True
+
+    # ------------------------------------------------------------------ Hộp thư (3B)
+    def _target(self, chat: ChatView, history: list[Any]) -> tuple[Incoming, list[Incoming]]:
+        """The customer messages a reply answers: those after the last reply, as one turn."""
+        last_reply = max(
+            (i for i, m in enumerate(history) if m.direction in ("out", "owner")), default=-1
+        )
+        waiting = [m for m in history[last_reply + 1 :] if m.direction == "in"]
+        if not waiting:
+            waiting = [m for m in history if m.direction == "in"][-1:]
+        if not waiting:
+            raise InboxActionError("no customer message to answer", reason="no_message")
+        items = [
+            Incoming(
+                bot_id=chat.bot_id,
+                account_id=chat.account_id,
+                channel="",
+                chat_id=chat.chat_id,
+                chat_type=chat.chat_type,
+                sender_id=m.sender_id,
+                sender_name=m.sender_name,
+                text=m.text,
+                msg_id=m.msg_id,
+                title=chat.title,
+                mentioned=True,
+                kind=m.kind,
+            )
+            for m in waiting[-10:]
+        ]
+        return items[-1], items
+
+    async def manual_answer(
+        self, chat_row_id: int, *, send: bool, instruction: str = ""
+    ) -> dict[str, Any]:
+        """ "Nhờ A.I. trả lời" (send) or "Eve soạn" (a draft, with the owner's order)."""
+        if chat_row_id in self._busy:
+            raise InboxActionError("the A.I. is already writing here", reason="busy")
+        self._busy.add(chat_row_id)
+        try:
+            return await self._manual_answer(chat_row_id, send=send, instruction=instruction)
+        finally:
+            self._busy.discard(chat_row_id)
+
+    async def _manual_answer(
+        self, chat_row_id: int, *, send: bool, instruction: str
+    ) -> dict[str, Any]:
+        order = re.sub(r"\s+", " ", instruction).strip()[:1000]
+        if order:
+            send = False  # an order always means a draft the owner reviews first
+        chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+        if not chat.bot_id:
+            raise InboxActionError("no bot is on duty in this chat", reason="no_bot")
+        bot = await asyncio.to_thread(self.store.bot, chat.bot_id)
+        account = self._account(bot, chat.account_id)
+        if account is None:
+            raise InboxActionError("the channel account is gone", reason="no_account")
+        history = await asyncio.to_thread(
+            self.store.history, bot.id, chat.account_id, chat.chat_id, limit=PRIVATE_HISTORY
+        )
+        if send:
+            if not history or history[-1].direction != "in":
+                raise InboxActionError(
+                    "the last message is not the customer's", reason="already_answered"
+                )
+            if chat.mode == "human":
+                raise InboxActionError("the owner took this chat over", reason="human")
+            if not bot.enabled or self.paused():
+                raise InboxActionError("the bot is off", reason="bot_off")
+        item, items = self._target(chat, history)
+        item = replace(item, channel=account.channel)
+        items = [replace(i, channel=account.channel) for i in items]
+        note = ORDER_NOTE.format(order=order) if order else ""
+        result = await self.run_turn(bot, items, level=bot.level, note=note, react=False)
+        if result.status == "error":
+            raise InboxActionError(result.reason or "the Model failed", reason="engine")
+        if not result.parts:
+            return {"silent": True, "text": ""}
+        text = "\n\n".join(result.parts)
+        if not send:
+            await asyncio.to_thread(
+                functools.partial(
+                    self.store.save_draft,
+                    chat.id,
+                    text,
+                    instruction=order,
+                    for_msg=item.msg_id,
+                )
+            )
+            return {"silent": False, "text": text, "draft": True}
+        await self._send(bot, account, item, result.parts)
+        self._count_answer(bot.id, chat.account_id, chat.chat_id)
+        await asyncio.to_thread(
+            self.store.log, bot.id, "answer", "Chủ nhờ A.I. trả lời",
+            account_id=chat.account_id, chat_id=chat.chat_id,
+        )  # fmt: skip
+        return {"silent": False, "text": text, "draft": False}
+
+    async def owner_reply(self, chat_row_id: int, text: str) -> dict[str, Any]:
+        """The owner answers from the Hộp thư. In a chat the bot answers by itself this is
+        "Tiếp quản": the bot stays silent there until handed back (ma_nguon-mau)."""
+        body = text.strip()
+        if not body or len(body) > MAX_OWNER_TEXT:
+            raise InboxActionError("the message is empty or too long", reason="bad_text")
+        chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+        account = await asyncio.to_thread(self.store.account, chat.account_id)
+        sender = self.senders.get(account.channel)
+        if sender is None:
+            raise InboxActionError("this channel cannot send now", reason="no_channel")
+        history = await asyncio.to_thread(
+            self.store.history, chat.bot_id, chat.account_id, chat.chat_id, limit=5
+        )
+        last_in = next((m for m in reversed(history) if m.direction == "in"), None)
+        try:
+            msg_id = await sender.send(
+                account,
+                chat.chat_id,
+                chat.chat_type,
+                body,
+                reply_to=last_in.msg_id if last_in and chat.chat_type == "group" else None,
+                owner=True,
+            )
+        except EveError as exc:
+            raise InboxActionError(exc.message[:300], reason="send_failed") from exc
+        await asyncio.to_thread(
+            functools.partial(
+                self.store.add_message,
+                chat.bot_id,
+                chat.account_id,
+                chat.chat_id,
+                "owner",
+                body,
+                msg_id=msg_id,
+                sender_name="Chủ",
+            )
+        )
+        taken = bool(chat.bot_id) and chat.mode == "ai"
+        if taken:
+            await asyncio.to_thread(self.store.set_mode, chat.id, "human")
+        await asyncio.to_thread(self.store.clear_draft, chat.id)
+        waiting = self._waiting.pop((chat.bot_id, chat.account_id, chat.chat_id), None)
+        if waiting is not None:
+            waiting[1].cancel()
+        return {"taken_over": taken}
+
+    async def send_draft(self, chat_row_id: int, text: str, *, learn: bool) -> dict[str, Any]:
+        """Send the bot's waiting draft (maybe edited by the owner) as the bot's reply."""
+        body = text.strip()
+        if not body or len(body) > MAX_OWNER_TEXT:
+            raise InboxActionError("the message is empty or too long", reason="bad_text")
+        chat = await asyncio.to_thread(self.store.chat_by_row, chat_row_id)
+        if not chat.bot_id:
+            raise InboxActionError("no bot is on duty in this chat", reason="no_bot")
+        bot = await asyncio.to_thread(self.store.bot, chat.bot_id)
+        account = self._account(bot, chat.account_id)
+        if account is None:
+            raise InboxActionError("the channel account is gone", reason="no_account")
+        draft = await asyncio.to_thread(self.store.draft, chat.id) or {}
+        history = await asyncio.to_thread(
+            self.store.history, bot.id, chat.account_id, chat.chat_id, limit=PRIVATE_HISTORY
+        )
+        item, items = self._target(chat, history)
+        item = replace(item, channel=account.channel)
+        sent = await self._send(bot, account, item, [body])
+        if not sent:
+            raise InboxActionError("the message was not sent", reason="send_failed")
+        await asyncio.to_thread(self.store.clear_draft, chat.id)
+        learned = ""
+        if learn:
+            order = str(draft.get("instruction") or "")
+            if should_learn(body, order, str(draft.get("text") or "")):
+                question = "\n".join(i.text for i in items)
+                learned = await asyncio.to_thread(
+                    functools.partial(
+                        write_learned,
+                        self.docs.brain,
+                        bot.folder,
+                        question,
+                        order,
+                        body,
+                        actor="owner",
+                    )
+                )
+        return {"learned": bool(learned), "path": learned}
 
     # ------------------------------------------------------------------ "Thử"
     async def try_message(

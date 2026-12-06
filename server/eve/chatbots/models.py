@@ -65,6 +65,9 @@ class Chatbot(Base):
     avatar_hint: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     #: Keep a profile per customer (name, Xưng hô, notes) for the bot's prompt (Q6).
     customer_profile: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    #: Zalo personal: accept incoming friend requests and hand their introduction to the bot
+    #: (3B, ma_nguon-mau ``nhan_ket_ban``: off by default).
+    accept_friends: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -89,11 +92,14 @@ class ChatbotAccount(Base):
     cursor: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str] = mapped_column(String(300), default="")
     last_ok_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: "Không cần bot" (3B Kênh tab): the account only logs its chats, on purpose.
+    no_bot: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class ChatbotChat(Base):
-    """A chat a bot has seen: its title, the allow queue and the owner's last hand reply."""
+    """A conversation of the Hộp thư: one chat of one channel account, with the bot on duty
+    there (``bot_id`` "" when the account has no bot: "Chỉ ghi lại")."""
 
     __tablename__ = "chatbot_chats"
     __table_args__ = (UniqueConstraint("bot_id", "account_id", "chat_id", name="uq_chatbot_chat"),)
@@ -114,8 +120,26 @@ class ChatbotChat(Base):
     last_bot_at: Mapped[datetime | None] = mapped_column(default=None)
     #: The owner wrote here by hand (same Zalo nick): the bot yields for a while.
     last_owner_at: Mapped[datetime | None] = mapped_column(default=None)
-    #: "Tiếp quản" (3B): the bot stays silent in this chat until handed back.
-    taken_over: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Who answers (3B): ai (the bot), draft (the bot writes, the owner approves), human (the
+    #: owner took over: the bot stays silent until handed back).
+    mode: Mapped[str] = mapped_column(String(8), default="ai", server_default="ai")
+    #: A customer waits for an answer (their message was the last, private or bot called).
+    waiting: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    unread: Mapped[int] = mapped_column(Integer, default=0)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: "Chặn": the bot never answers, the chat leaves the list (on Zalo also blocked there).
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The owner's note about this customer (Thông tin panel), encrypted.
+    note_enc: Mapped[str] = mapped_column(Text, default="")
+    #: JSON {"text", "instruction", "for_id", "at"} of the reply waiting for approval, encrypted.
+    draft_enc: Mapped[str] = mapped_column(Text, default="")
+    last_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
+    #: The last message, shortened, for the list (encrypted).
+    last_preview_enc: Mapped[str] = mapped_column(Text, default="")
+    #: in, out or owner.
+    last_direction: Mapped[str] = mapped_column(String(8), default="")
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
     #: The last message id the customer-profile writer has read (private chats only).
     profile_read_id: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -140,6 +164,9 @@ class ChatbotMessage(Base):
     kind: Mapped[str] = mapped_column(String(16), default="text")
     msg_id: Mapped[str] = mapped_column(String(128), default="")
     error: Mapped[str] = mapped_column(String(300), default="")
+    #: Why the bot stayed silent after this customer message (3B "Bot im: lý do").
+    skip_reason: Mapped[str] = mapped_column(String(40), default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -176,4 +203,41 @@ class ChatbotEvent(Base):
     #: The customer's question (for "Bot bí"), encrypted; "" for other kinds.
     text_enc: Mapped[str] = mapped_column(Text, default="")
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ChatbotTag(Base):
+    """A tag of the Hộp thư (the owner's own words and colour)."""
+
+    __tablename__ = "chatbot_tags"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    color: Mapped[str] = mapped_column(String(12), default="gray")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ChatbotChatTag(Base):
+    """A tag on one conversation."""
+
+    __tablename__ = "chatbot_chat_tags"
+
+    chat_row_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tag_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ChatbotAgentNote(Base):
+    """One line of "Bàn với Cộng sự" about a customer: what the owner asked and what the
+    Cộng sự answered, encrypted (only the owner sees it)."""
+
+    __tablename__ = "chatbot_agent_notes"
+    __table_args__ = (Index("ix_chatbot_agent_notes_chat", "chat_row_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_row_id: Mapped[int] = mapped_column(Integer)
+    #: owner or agent.
+    role: Mapped[str] = mapped_column(String(8))
+    text_enc: Mapped[str] = mapped_column(Text, default="")
     at: Mapped[datetime] = mapped_column(default=utcnow)

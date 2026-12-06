@@ -89,6 +89,7 @@ class BotOut(BaseModel):
     group_typing: bool
     avatar_hint: bool
     customer_profile: bool
+    accept_friends: bool
     account_ids: list[str]
     pending: int = 0
     stuck: int = 0
@@ -119,6 +120,7 @@ class BotOut(BaseModel):
             group_typing=view.group_typing,
             avatar_hint=view.avatar_hint,
             customer_profile=view.customer_profile,
+            accept_friends=view.accept_friends,
             account_ids=[a.id for a in view.accounts],
             pending=pending,
             stuck=stuck,
@@ -153,6 +155,7 @@ class BotIn(BaseModel):
     group_typing: bool | None = None
     avatar_hint: bool | None = None
     customer_profile: bool | None = None
+    accept_friends: bool | None = None
     account_ids: list[Annotated[str, Field(pattern=r"^acc_[0-9a-f]{12}$")]] | None = Field(
         default=None, max_length=40
     )

@@ -42,6 +42,8 @@ class Script(FakeProvider):
 class FakeSender:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str, str | None]] = []
+        self.owner_flags: list[bool] = []
+        self.mentions: list[tuple[str, str] | None] = []
         self.typing_calls = 0
         self.reactions: list[str] = []
 
@@ -54,8 +56,11 @@ class FakeSender:
         *,
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
+        owner: bool = False,
     ) -> str:
         self.sent.append((chat_id, text, reply_to))
+        self.owner_flags.append(owner)
+        self.mentions.append(mention)
         return f"m{len(self.sent)}"
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:

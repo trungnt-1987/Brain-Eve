@@ -102,6 +102,7 @@ class ZaloChatbots:
         *,
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
+        owner: bool = False,
     ) -> str:
         # Recorded before sending: the echo may come back before the send returns.
         self._remember(account, chat_id, text)
@@ -111,7 +112,9 @@ class ZaloChatbots:
             text,
             "group" if chat_type == "group" else "user",
             reply_to=reply_to or None,
-            bot=True,
+            bot=not owner,
+            owner=owner,
+            mention=mention if chat_type == "group" and not owner else None,
         )
         return msg_id or ""
 
@@ -130,9 +133,9 @@ class ZaloChatbots:
         if self.paused() or not self.adapter.available:
             return {}
         return {
-            account.id: account.bot_id
+            account.id: account.bot_id or ""
             for account in self.store.accounts()
-            if account.channel == "zalo_personal" and account.bot_id
+            if account.channel == "zalo_personal"
         }
 
     async def supervise(self) -> None:
@@ -170,8 +173,6 @@ class ZaloChatbots:
         while True:
             try:
                 account = await asyncio.to_thread(self.store.account, account_id)
-                if not account.bot_id:
-                    return
                 event = self._wake.setdefault(account.external_id, asyncio.Event())
                 await self.read_once(account)
                 if account.last_error:
@@ -249,8 +250,6 @@ class ZaloChatbots:
         return by_thread
 
     async def _entry(self, account: AccountView, entry: dict[str, Any]) -> bool:
-        if not account.bot_id:
-            return False
         kind = str(entry.get("kind") or "text")
         if kind not in ANSWERABLE:
             return False
@@ -267,7 +266,10 @@ class ZaloChatbots:
             ):
                 return False
             # Someone typed on this nick by hand: the owner. The bot yields in this chat.
-            await self.runtime.owner_wrote(account.bot_id, account.id, chat_id, text, chat_type)
+            await self.runtime.owner_wrote(
+                account.bot_id or "", account.id, chat_id, text, chat_type,
+                msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
+            )  # fmt: skip
             return False
         owner = self.owner_ref()
         if owner and sender_id == owner:
@@ -278,7 +280,7 @@ class ZaloChatbots:
         mentioned = bool(uid) and (uid in mentions or reply.get("sender_id") == uid)
         labels = (await self._thread_labels(account)).get(chat_id, [])
         item = Incoming(
-            bot_id=account.bot_id,
+            bot_id=account.bot_id or "",
             account_id=account.id,
             channel="zalo_personal",
             chat_id=chat_id,

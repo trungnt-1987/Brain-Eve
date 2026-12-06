@@ -464,3 +464,55 @@ def run_doc_tool(
         text = docs.open(agent_files, folder, str(arguments.get("path", ""))[:300], chat_id)
         return text if text is not None else "Không có tài liệu này."
     return "Không có công cụ này."
+
+
+#: The file of replies the owner confirmed ("Bot học câu này", ma_nguon-mau learn_from_owner).
+LEARNED_FILE = "da-xac-nhan.md"
+LEARNED_MAX_ENTRIES = 300
+LEARNED_FIELD_MAX = 1500
+
+
+def _learn_line(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip()[:LEARNED_FIELD_MAX]
+
+
+def should_learn(sent: str, instruction: str = "", draft: str = "") -> bool:
+    """The sent reply carries a person's decision: the owner's order, or the owner's own
+    rewrite of the A.I.'s draft. An untouched draft teaches nothing new."""
+    if _learn_line(instruction):
+        return True
+    return bool(_learn_line(draft)) and _learn_line(sent) != _learn_line(draft)
+
+
+def write_learned(
+    brain: BrainStore, folder: str, question: str, instruction: str, sent: str, *, actor: str
+) -> str:
+    """Add one confirmed reply at the top of ``<folder>/da-xac-nhan.md`` (the bot's folder is in
+    its Cộng sự's documents, so the bot finds it next time). The same order said again
+    replaces its older entry; the newest 300 are kept."""
+    from eve.core.db import utcnow
+
+    path = f"{folder}/{LEARNED_FILE}"
+    ask, order, said = _learn_line(question), _learn_line(instruction), _learn_line(sent)
+    title = (order or ask or said)[:80]
+    entry = f"## {utcnow().strftime('%Y-%m-%d')} · {title}\n"
+    if ask:
+        entry += f"- Khách hỏi: {ask}\n"
+    if order:
+        entry += f"- Chủ xác nhận: {order}\n"
+    entry += f"- Câu đã gửi khách: {said}\n"
+    current = brain.read(path).body if brain.exists(path) else ""
+    parts = re.split(r"(?m)^(?=## )", current)
+    entries = [x.rstrip() + "\n" for x in parts[1:] if x.strip()]
+    if order:
+        entries = [x for x in entries if f"- Chủ xác nhận: {order}\n" not in x]
+    entries = [entry, *entries][:LEARNED_MAX_ENTRIES]
+    head = "# Câu trả lời chủ đã xác nhận\n\nBot dùng các câu này khi khách hỏi điều tương tự.\n"
+    brain.write(
+        path,
+        head + "\n" + "\n".join(entries),
+        {"title": "Câu trả lời chủ đã xác nhận", "type": "chatbot-knowledge"},
+        actor=actor,
+        message=f"eve: {actor} learned a reply",
+    )
+    return path

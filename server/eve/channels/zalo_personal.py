@@ -588,6 +588,41 @@ class ZaloPersonalAdapter(ChannelAdapter):
             if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
         ]
 
+    async def account_block(self, account_id: str, user_id: str, on: bool) -> None:
+        """Block (or unblock) a person on Zalo, from the Hộp thư's "Chặn" (owner only)."""
+        payload = {"id": self._account_id(account_id), "user_id": self._thread(user_id), "on": on}
+        result = await self._command("/accounts/block", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not block")
+
+    async def account_leave_group(self, account_id: str, group_id: str) -> None:
+        """Leave a Zalo group, from the Hộp thư's "Rời nhóm" (owner only)."""
+        payload = {"id": self._account_id(account_id), "thread_id": self._thread(group_id)}
+        result = await self._command("/accounts/leave_group", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not leave the group")
+
+    async def account_friend_requests(self, account_id: str) -> list[dict[str, Any]]:
+        """Friend requests waiting on the account, with the introduction they carry."""
+        payload = {"id": self._account_id(account_id)}
+        raw = (await self._command("/accounts/friend_requests", payload)).get("requests")
+        return [
+            {
+                "user_id": str(r["user_id"]),
+                "name": _text(r.get("name"), 100),
+                "message": _text(r.get("message"), 500),
+                "at": _stamp(r.get("at")),
+            }
+            for r in (raw if isinstance(raw, list) else [])[:100]
+            if isinstance(r, dict) and _THREAD_ID.match(str(r.get("user_id", "")))
+        ]
+
+    async def account_accept_friend(self, account_id: str, user_id: str) -> None:
+        payload = {"id": self._account_id(account_id), "user_id": self._thread(user_id)}
+        result = await self._command("/accounts/friend_accept", payload)
+        if result.get("status") != "done":
+            raise ChannelSendError("Zalo cá nhân: the sidecar did not accept the request")
+
     async def account_typing(
         self, account_id: str, thread_id: str, kind: str, *, bot: bool = False
     ) -> None:
@@ -681,10 +716,14 @@ class ZaloPersonalAdapter(ChannelAdapter):
         reply_to: str | None = None,
         styles: list[dict[str, Any]] | None = None,
         bot: bool = False,
+        owner: bool = False,
+        mention: tuple[str, str] | None = None,
     ) -> str | None:
         """Send a text; returns Zalo's id of the sent message when known. ``bot``: a chatbot's
         reply (only to a chat that wrote in the last 24 hours; not counted against the tools'
-        hourly cap, v0.0.3 Đợt 3 Q4)."""
+        hourly cap, v0.0.3 Đợt 3 Q4). ``owner``: the owner's own reply from the Hộp thư (to a
+        friend or a chat the account has talked with; not counted either). ``mention``:
+        ``(uid, name)`` tagged at the start of a group message (3B, ma_nguon-mau 0.65.7)."""
         payload: dict[str, Any] = {
             "id": self._account_id(account_id),
             "thread_id": self._thread(thread_id),
@@ -695,8 +734,14 @@ class ZaloPersonalAdapter(ChannelAdapter):
             payload["reply_to"] = self._thread(reply_to)
         if styles:
             payload["styles"] = styles[:100]
-        if bot:
+        if owner:
+            payload["purpose"] = "owner"
+        elif bot:
             payload["purpose"] = "bot"
+        if mention and kind == "group" and _THREAD_ID.match(str(mention[0])):
+            name = _text(mention[1], 80)
+            if name:
+                payload["mention"] = {"uid": str(mention[0]), "name": name}
         result = await self._command("/accounts/send", payload)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")

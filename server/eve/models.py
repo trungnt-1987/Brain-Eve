@@ -11,10 +11,13 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
+    ChatbotAgentNote,
     ChatbotChat,
+    ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
     ChatbotMessage,
+    ChatbotTag,
 )
 from eve.core.db import Base
 from eve.jobs.models import (
@@ -60,10 +63,13 @@ __all__ = [
     "ChatMessage",
     "Chatbot",
     "ChatbotAccount",
+    "ChatbotAgentNote",
     "ChatbotChat",
+    "ChatbotChatTag",
     "ChatbotCustomer",
     "ChatbotEvent",
     "ChatbotMessage",
+    "ChatbotTag",
     "Conversation",
     "Evidence",
     "Goal",
