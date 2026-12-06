@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 2, phần 2F: hộp cát dùng chung, Kiểm tra bảo mật mã nguồn (06/12)
+
+- **Hộp cát `eve-sandbox`** (container mới, bảng 4 V5): chạy lệnh không tin cậy cho Eve, không có mạng, gốc chỉ đọc, mỗi lệnh một người dùng riêng trên bản sao tạm, giới hạn thời gian, bộ nhớ, CPU, dung lượng, số tiến trình; giữ mã thoát và 4.000 ký tự cuối của đầu ra. Dùng chung cho cả máy chủ (Team của Đợt 4 dùng lại). Biến `.env`: `EVE_SANDBOX_MEMORY`, `EVE_SANDBOX_CPUS`, `EVE_SANDBOX_DISK`, `EVE_SANDBOX_SLOTS`, `EVE_SANDBOX_MAX_TIMEOUT`, `EVE_SANDBOX_TIMEOUT_S`. Trình cập nhật theo dõi thêm container này. Trạng thái ở **Cài đặt > Công cụ**; API `GET /api/sandbox/status`.
+- **Tập lệnh của kỹ năng** (bảng 2A K4): nhập kỹ năng nay giữ tập lệnh (`.py`, `.js`, `.cjs`, `.mjs`, `.sh`) và tệp chữ (`.txt`, `.json`, `.yaml`, `.csv`, `.toml`); Eve chạy chúng chỉ trong hộp cát (công cụ `eve_sandbox_run`).
+- **Kỹ năng hệ thống Kiểm tra bảo mật mã nguồn** (`security-audit` của Cloudflare, MIT; bảng 3 G3): hai chế độ hướng dẫn và kiểm toán đầy đủ 6 giai đoạn. Tải mã lên dạng `.zip` từ nút **Mã cần kiểm tra** trên dòng kỹ năng (chỉ chủ; bảng 4 V4): thư mục làm việc ngoài bộ não, tự xoá sau 7 ngày, tối đa 5 bộ (`EVE_AUDIT_MAX_UPLOAD_MB`, mặc định 95); **Bắt đầu kiểm tra** mở chat với lời nhờ viết sẵn. Công cụ mới: `eve_audit_read` (đọc, tìm trong mã; tệp bí mật chỉ liệt kê tên), `eve_audit_report` (ghi báo cáo vào `exports/security-audit/<tên>/run-<N>/`, kiểm định dạng bằng tập lệnh Node của kỹ năng trong hộp cát), `eve_audit_delegate` (vai kiểm chứng chạy lượt mới, chỉ đọc mã và chạy hộp cát). API `GET/POST /api/audit/workspaces`, `DELETE /api/audit/workspaces/{id}`.
+- CI: chạy thử ảnh hộp cát (không mạng, uid riêng, hết giờ) với BuildKit và trình build cũ.
+- ISMS: tài sản TS66; rủi ro R115-R118. THIRD_PARTY_NOTICES: mục 6 (security-audit, Cloudflare, MIT), ghi chú Node.js trong ảnh hộp cát.
+- Hướng dẫn: `docs/huong-dan/14-kiem-tra-bao-mat.md`, mục Lưu ý an toàn của `09-ky-nang.md`, mục 4.5 của `docs/ops/van-hanh.md`.
+
 ### v0.0.3 Đợt 2, phần 2E (06/12)
 
 - **Đồ thị: nhãn Dự án** (chủ yêu cầu 06/12): dưới nhãn thư mục lớn nhất có một nhãn cho mỗi dự án đang hoạt động (màu của dự án, số ghi chú); bấm để rọi sáng các ghi chú gắn với dự án và ghi chú trong thư mục riêng của dự án. API `GET /api/projects/graph`.
