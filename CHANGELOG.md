@@ -7,6 +7,7 @@
 
 ### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
 
+- Sửa: "Kết nối Claude" / đăng nhập Claude Code trên máy chủ đang mở nhiều tệp (trên 1024) kết thúc ngay, không có đường dẫn đăng nhập (theo dõi terminal bằng `poll` thay cho `select`).
 - **Hội thoại** (thẻ mặc định của trang Chatbot, số "Cần bạn" trên thẻ): mọi cuộc chat của các kênh, chia **Cần bạn**, **A.I. đang xử lý**, **Bạn đang xử lý**, **Chỉ ghi lại** (máy chủ tính, như mẫu); lọc theo tài khoản, thẻ, trạng thái, loại chat; tìm theo tên, số điện thoại, email, tin cuối. Ba chế độ mỗi chat: **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (nháp mã hoá; Gửi, Bỏ, Viết lại theo ý), **Tôi trả lời**. Gửi tay ở chat A.I. đang trả lời là **tiếp quản**. **Nhờ A.I. trả lời tin này**, **A.I. soạn theo ý này**. Câu chủ duyệt có thể cho bot học (`chatbot/<tên-bot>/da-xac-nhan.md`, 300 câu).
 - **Thông tin** mỗi chat: số điện thoại và email bot tự nhận ra, hồ sơ, ghi chú riêng của chủ (mã hoá), thẻ màu, tin đã ghim (tối đa 20), **Chỉ dặn cho khách này** (tối đa 10 câu, đưa vào lời dặn bot). Ghim, ẩn, chưa đọc, chặn (Zalo chặn luôn trên Zalo), rời nhóm Zalo, xoá, xuất JSON, xoá dữ liệu khách.
 - **Bàn với Cộng sự**: hỏi riêng Cộng sự về một khách, nhận tin gợi ý và bài học; lưu bài học cho mọi khách (phạm vi "customers" của Cộng sự) hoặc chỉ khách này.

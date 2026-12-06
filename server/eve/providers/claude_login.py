@@ -27,7 +27,6 @@ import logging
 import os
 import re
 import secrets
-import select
 import shutil
 import signal
 import subprocess  # nosec B404  # runs claude auth with a fixed argument list
@@ -45,6 +44,7 @@ from eve.providers.claude_signin import (
     clean_code,
     find_cli,
     plain,
+    readable,
     sign_in_link,
 )
 
@@ -360,7 +360,7 @@ class ClaudeLogin:
                 if stopping is not None and time.monotonic() - stopping > STOP_WAIT_S:
                     break
                 try:
-                    ready, _, _ = select.select([fd], [], [], TICK_S)
+                    ready = readable(fd, TICK_S)
                 except (OSError, ValueError):
                     break
                 if not ready:
