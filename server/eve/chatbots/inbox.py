@@ -247,9 +247,12 @@ class Inbox:
                 kept = []
                 for view, raw in views:
                     profile = self._profile(view)
+                    # Like ma_nguon-mau: name, title, chat id and the last message (decrypted
+                    # here in memory; nothing is stored in clear for searching).
                     hay = " ".join(
                         [view.title, view.chat_id, str(profile.get("name") or ""),
-                         str(profile.get("phone") or ""), str(profile.get("email") or "")]
+                         str(profile.get("phone") or ""), str(profile.get("email") or ""),
+                         self.store._dec(raw.last_preview_enc)]
                     ).casefold()  # fmt: skip
                     if query and query not in hay:
                         continue

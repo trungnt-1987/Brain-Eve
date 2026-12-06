@@ -88,7 +88,7 @@ Mọi cuộc chat của các kênh, kể cả kênh chưa gắn bot (chỉ ghi l
 | **Chỉ ghi lại** | Kênh không có bot, bot tắt, chat chưa được cho phép hoặc đã chặn |
 
 Lọc theo tài khoản, thẻ, trạng thái (chưa đọc, khách đang chờ, đã ghim, đã ẩn/chặn), loại chat; tìm
-theo tên, số điện thoại, email (nội dung tin được mã hoá nên không tìm theo chữ trong tin).
+theo tên, số điện thoại, email hoặc chữ trong tin cuối của cuộc chat.
 
 Trong một cuộc chat:
 

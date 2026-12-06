@@ -36,7 +36,7 @@ const vi = {
         ai: "A.I. tự trả lời",
         blocked: "Đã chặn",
       },
-      search: "Tìm tên, số điện thoại, email",
+      search: "Tìm tên, số điện thoại, email, tin cuối",
       status: {
         "": "Mọi cuộc chat",
         unread: "Chưa đọc",
@@ -319,7 +319,7 @@ const en = {
         ai: "The A.I. answers by itself",
         blocked: "Blocked",
       },
-      search: "Search name, phone, email",
+      search: "Search name, phone, email, last message",
       status: {
         "": "Every chat",
         unread: "Unread",

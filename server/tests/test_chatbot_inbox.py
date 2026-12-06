@@ -84,6 +84,7 @@ def test_inbox_lists_counts_and_reads(brain: AppState) -> None:
     assert inbox.conversations(status="unread")["total"] == 0
     assert inbox.conversations(q="0912")["total"] == 1
     assert inbox.conversations(q="không có")["total"] == 0
+    assert inbox.conversations(q="em chào")["total"] == 1  # the last message, like the sample
     inbox.set_flags(row["id"], hidden=True)
     assert inbox.conversations()["total"] == 0
     assert inbox.conversations(q="lan")["total"] == 1  # a search finds a hidden chat
