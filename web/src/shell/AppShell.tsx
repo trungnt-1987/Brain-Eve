@@ -34,6 +34,7 @@ import { BrainPage } from '../pages/BrainPage';
 import { ChatPage } from '../pages/ChatPage';
 import { LearningPage } from '../features/learning/LearningPage';
 import { PartnersPage } from '../features/partners/PartnersPage';
+import { FilesPage } from '../features/files/FilesPage';
 import { RecurringPage } from '../features/recurring/RecurringPage';
 import { SkillsPage } from '../features/skills/SkillsPage';
 import { OverviewPage } from '../pages/OverviewPage';
@@ -414,6 +415,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="brain" element={<BrainPage />} />
+            <Route path="files" element={<FilesPage />} />
             <Route path="tasks" element={<TasksPage />} />
             {/* Nhắc hẹn is the "Eve làm" tab of Nhiệm vụ since round 10 (B3). */}
             <Route path="reminders" element={<Navigate to="/tasks?tab=eve" replace />} />

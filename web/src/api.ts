@@ -297,6 +297,8 @@ export interface DisplayPrefs {
   hour12: boolean | null;
   timezone: string | null;
   palette: Palette | null;
+  /** The Second Brain graph; false shows the list only (v0.0.3 2D). */
+  graph?: boolean | null;
 }
 
 export interface DisplayResponse extends DisplayPrefs {

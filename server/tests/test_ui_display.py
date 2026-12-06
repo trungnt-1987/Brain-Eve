@@ -23,6 +23,7 @@ DEFAULTS = {
     "hour12": None,
     "timezone": None,
     "palette": None,
+    "graph": None,
 }
 
 

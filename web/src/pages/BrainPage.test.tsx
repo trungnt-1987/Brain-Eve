@@ -10,6 +10,7 @@ import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
 import i18n from '../i18n';
 import { BRAIN, jsonResponse, routedFetch } from '../test-utils';
+import { loadDisplay, resetDisplay } from '../ui/display';
 import { BrainPage } from './BrainPage';
 
 const HASH = 'a'.repeat(64);
@@ -102,6 +103,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  resetDisplay();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   setCsrfToken(null);
@@ -286,7 +288,7 @@ describe('BrainPage', () => {
     renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Chưa viết' }));
-    const dialog = screen.getByRole('dialog', { name: 'Tạo ghi chú cho liên kết chưa có' });
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo ghi chú cho liên kết chưa có' });
     expect(within(dialog).getByLabelText('Tên ghi chú')).toHaveValue('Chưa viết');
     expect(within(dialog).getByText('Tệp: notes/Chưa viết.md')).toBeInTheDocument();
     // No journal button here: this dialog is about the link.
@@ -348,7 +350,7 @@ describe('BrainPage', () => {
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
     await user.click(screen.getByRole('button', { name: 'Lịch sử ghi chú' }));
-    const history = screen.getByRole('region', { name: 'Lịch sử' });
+    const history = await screen.findByRole('region', { name: 'Lịch sử' });
     await user.click(within(history).getByRole('button', { name: /Tạo ghi chú/ }));
     expect(await screen.findByText('Bản cũ.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Khôi phục bản này' }));
@@ -400,5 +402,66 @@ describe('BrainPage', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
     await waitFor(() => expect(screen.queryByText('Không tải được Second Brain.')).not.toBeInTheDocument());
+  });
+});
+
+describe('BrainPage over the graph (v0.0.3 2D)', () => {
+  it('labels the largest folders, lights one up, and opens the capability pages', async () => {
+    api.queue('GET /api/agents', jsonResponse(200, { agents: [{ slug: 'a' }, { slug: 'b' }], tags: [], core: {} }));
+    api.queue('GET /api/skills', jsonResponse(200, [{ slug: 's' }]));
+    api.queue('GET /api/workflows', jsonResponse(200, []));
+    renderPage();
+    const cats = await screen.findByRole('list', { name: 'Thư mục lớn nhất' });
+    const labels = within(cats).getAllByRole('button');
+    expect(labels.map((b) => b.textContent)).toEqual(['notes1 · 50%', 'mang1 · 50%']);
+    const user = userEvent.setup();
+    await user.click(labels[1] as HTMLElement);
+    expect(labels[1]).toHaveAttribute('aria-pressed', 'true');
+    const caps = await screen.findByRole('navigation', { name: 'Năng lực của bộ não' });
+    expect(within(caps).getByRole('button', { name: '2 Cộng sự' })).toBeInTheDocument();
+    expect(within(caps).getByRole('button', { name: '1 Kỹ năng' })).toBeInTheDocument();
+    expect(within(caps).getByRole('button', { name: '0 Quy trình' })).toBeInTheDocument();
+  });
+
+  it('hides the overlay with the eye button and remembers it', async () => {
+    renderPage();
+    await screen.findByRole('list', { name: 'Thư mục lớn nhất' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Ẩn nhãn thư mục và dải năng lực' }));
+    expect(screen.queryByRole('list', { name: 'Thư mục lớn nhất' })).toBeNull();
+    expect(localStorage.getItem('eve.brain.overlay')).toBe('hidden');
+    expect(screen.getByRole('button', { name: 'Hiện nhãn thư mục và dải năng lực' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('replays the brain growing in the order the notes were made', async () => {
+    api.queue('GET /api/brain/graph/timeline', jsonResponse(200, { [A.path]: 200, [B.path]: 100 }));
+    renderPage();
+    await screen.findByRole('img', { name: /2 ghi chú/ });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    await user.click(screen.getByRole('button', { name: 'Chiếu lại quá trình bộ não lớn lên' }));
+    expect(await screen.findByText('0 ghi chú · 0 liên kết')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(170);
+    });
+    expect(screen.getByText('1 ghi chú · 0 liên kết')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(170);
+    });
+    expect(screen.getByText('2 ghi chú · 2 liên kết')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    // Done: the full graph again, missing notes included.
+    expect(screen.getByRole('button', { name: 'Chiếu lại quá trình bộ não lớn lên' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('shows only the list when the graph is turned off in Settings', async () => {
+    api.queue('GET /api/auth/display', jsonResponse(200, { version: 1, graph: false, server_timezone: 'Asia/Ho_Chi_Minh' }));
+    await loadDisplay();
+    renderPage();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đồ thị' })).toBeNull();
+    expect(screen.getByText('Đồ thị đang tắt trong Cài đặt > Hiển thị.')).toBeInTheDocument();
   });
 });

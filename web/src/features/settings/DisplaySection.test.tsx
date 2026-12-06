@@ -56,6 +56,15 @@ describe('Settings › Display', () => {
     expect(screen.getByRole('radio', { name: 'Eve Xanh' })).toBeChecked();
   });
 
+  it('turns the brain graph off for every device', async () => {
+    render(<DisplaySection />);
+    expect(within(row('Đồ thị bộ não')).getByText('Mọi thiết bị')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Bật đồ thị' })).toBeChecked();
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Tắt đồ thị' }));
+    await waitFor(() => expect(sent()).toContainEqual({ graph: false }));
+    expect(screen.getByRole('radio', { name: 'Tắt đồ thị' })).toBeChecked();
+  });
+
   it('switches the colour mode and shows the schedule times only for "By time"', async () => {
     const user = userEvent.setup();
     render(<DisplaySection />);

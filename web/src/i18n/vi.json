@@ -542,7 +542,8 @@
     "short": {
       "chat": "Làm việc"
     },
-    "recurring": "Việc định kỳ"
+    "recurring": "Việc định kỳ",
+    "files": "Tệp tin"
   },
   "shell": {
     "sidebar": "Thanh bên",
@@ -702,7 +703,8 @@
     "display": "Hiển thị",
     "groups": {
       "look": "Giao diện",
-      "region": "Ngôn ngữ và khu vực"
+      "region": "Ngôn ngữ và khu vực",
+      "brain": "Second Brain"
     },
     "where": {
       "browser": "Trình duyệt này",
@@ -769,6 +771,12 @@
       "serverUnknown": "Mặc định của máy chủ",
       "common": "Hay dùng",
       "all": "Tất cả múi giờ"
+    },
+    "graph": {
+      "label": "Đồ thị bộ não",
+      "hint": "Tắt thì trang Second Brain chỉ hiện danh sách ghi chú, không dựng đồ thị (nhẹ máy hơn).",
+      "on": "Bật đồ thị",
+      "off": "Tắt đồ thị"
     }
   },
   "sub": {
@@ -784,7 +792,8 @@
     "webhooks": "Hệ thống bên ngoài gửi sự kiện để Eve làm việc",
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve",
-    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký"
+    "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
+    "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về"
   },
   "account": {
     "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
@@ -1184,7 +1193,20 @@
       "mode": "Kiểu đồ thị",
       "mode3d": "Quả cầu 3D",
       "mode2d": "Phẳng 2D",
-      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D"
+      "no3d": "Trình duyệt này không vẽ được 3D (cần WebGL) nên đang dùng đồ thị phẳng 2D",
+      "cats": "Thư mục lớn nhất",
+      "catTitle": "{{name}}: {{count}} ghi chú, {{pct}}% bộ não. Bấm để rọi sáng cụm này",
+      "root": "(gốc)",
+      "caps": "Năng lực của bộ não",
+      "agents": "Cộng sự",
+      "skills": "Kỹ năng",
+      "workflows": "Quy trình",
+      "overlayHide": "Ẩn nhãn thư mục và dải năng lực",
+      "overlayShow": "Hiện nhãn thư mục và dải năng lực",
+      "timelapse": "Chiếu lại quá trình bộ não lớn lên",
+      "timelapseStop": "Dừng chiếu lại",
+      "timelapseFail": "Không lấy được ngày tạo của ghi chú.",
+      "off": "Đồ thị đang tắt trong Cài đặt > Hiển thị."
     },
     "groups": {
       "label": "Lọc theo nhóm",

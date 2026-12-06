@@ -17,6 +17,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { fold } from './search';
+import './i18n-tasks';
 
 export interface LinkChoice {
   /** What goes between [[ ]]: the file name, or the path when two notes share a name. */
@@ -67,6 +68,29 @@ function prefixLines(area: HTMLTextAreaElement, prefix: string) {
 
 const TABLE = '\n| Cột 1 | Cột 2 |\n|---|---|\n|  |  |\n';
 
+/** A task line with text after its box: "- [ ] Gọi khách". */
+const TASK_LINE = /^\s*([-*+]|\d+[.)])\s+\[[ xX]\]\s+\S/;
+
+type TaskItem = 'due' | 'scheduled' | 'start' | 'high' | 'medium' | 'low';
+type DayItem = 'today' | 'tomorrow' | 'weekend' | 'nextWeek' | 'pick';
+const TASK_ITEMS: TaskItem[] = ['due', 'scheduled', 'start', 'high', 'medium', 'low'];
+const DAY_ITEMS: DayItem[] = ['today', 'tomorrow', 'weekend', 'nextWeek', 'pick'];
+const MARK: Record<TaskItem, string> = { due: '📅', scheduled: '⏳', start: '🛫', high: '⏫', medium: '🔼', low: '🔽' };
+
+function isoDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** The date a quick choice means, counted from ``now``. */
+export function dayOf(item: Exclude<DayItem, 'pick'>, now: Date): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (item === 'tomorrow') d.setDate(d.getDate() + 1);
+  if (item === 'weekend') d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  if (item === 'nextWeek') d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+  return isoDay(d);
+}
+
 /** Pixel position of the caret inside a textarea (for the suggestion list). */
 function caretPoint(area: HTMLTextAreaElement): { left: number; top: number } {
   const mirror = document.createElement('div');
@@ -96,6 +120,10 @@ export function NoteEditor({ value, onChange, onSaveNow, choices, label }: Props
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [point, setPoint] = useState({ left: 0, top: 0 });
+  // The task menu (C7): after a space at the end of a task line, dates and priorities.
+  const [taskMenu, setTaskMenu] = useState<{ stage: 'main' } | { stage: 'day'; field: TaskItem } | null>(null);
+  const [picking, setPicking] = useState<TaskItem | null>(null);
+  const menuItems: string[] = taskMenu === null ? [] : taskMenu.stage === 'main' ? TASK_ITEMS : DAY_ITEMS;
 
   const found = useMemo(() => {
     if (query === null) return [];
@@ -108,7 +136,20 @@ export function NoteEditor({ value, onChange, onSaveNow, choices, label }: Props
   /** Open, move or close the [[ suggestions after each change of text or caret. */
   function track() {
     const area = areaRef.current;
-    if (!area || area.selectionStart !== area.selectionEnd) return setQuery(null);
+    if (!area || area.selectionStart !== area.selectionEnd) {
+      setTaskMenu(null);
+      return setQuery(null);
+    }
+    const caret = area.selectionStart;
+    const lineStart = area.value.lastIndexOf('\n', caret - 1) + 1;
+    const lineEnd = area.value.indexOf('\n', caret);
+    const line = area.value.slice(lineStart, lineEnd === -1 ? area.value.length : lineEnd);
+    const atEnd = caret === (lineEnd === -1 ? area.value.length : lineEnd);
+    if (atEnd && line.endsWith(' ') && !line.endsWith('  ') && TASK_LINE.test(line)) {
+      if (taskMenu === null) setActive(0);
+      setTaskMenu((m) => m ?? { stage: 'main' });
+      setPoint(caretPoint(area));
+    } else setTaskMenu(null);
     const before = area.value.slice(Math.max(0, area.selectionStart - 120), area.selectionStart);
     const m = /\[\[([^\]\n|#[]*)$/.exec(before);
     if (!m) return setQuery(null);
@@ -129,8 +170,52 @@ export function NoteEditor({ value, onChange, onSaveNow, choices, label }: Props
     setQuery(null);
   }
 
+  function chooseTask(index: number) {
+    const area = areaRef.current;
+    if (!area || taskMenu === null) return;
+    if (taskMenu.stage === 'main') {
+      const item = TASK_ITEMS[index];
+      if (!item) return;
+      if (item === 'high' || item === 'medium' || item === 'low') {
+        insert(area, `${MARK[item]} `);
+        setTaskMenu(null);
+        return;
+      }
+      setActive(0);
+      setTaskMenu({ stage: 'day', field: item });
+      return;
+    }
+    const day = DAY_ITEMS[index];
+    if (!day) return;
+    if (day === 'pick') {
+      setPicking(taskMenu.field);
+      setTaskMenu(null);
+      return;
+    }
+    insert(area, `${MARK[taskMenu.field]} ${dayOf(day, new Date())} `);
+    setTaskMenu(null);
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     const area = e.currentTarget;
+    if (taskMenu !== null) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        setActive((a) => (a + step + menuItems.length) % menuItems.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        chooseTask(active);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setTaskMenu(null);
+        return;
+      }
+    }
     if (query !== null && found.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -241,7 +326,10 @@ export function NoteEditor({ value, onChange, onSaveNow, choices, label }: Props
           }}
           onKeyDown={onKeyDown}
           onClick={track}
-          onBlur={() => setQuery(null)}
+          onBlur={() => {
+            setQuery(null);
+            setTaskMenu(null);
+          }}
         />
         {open && (
           <ul
@@ -267,6 +355,50 @@ export function NoteEditor({ value, onChange, onSaveNow, choices, label }: Props
               </li>
             ))}
           </ul>
+        )}
+        {taskMenu !== null && (
+          <ul
+            className="sb-suggest"
+            role="listbox"
+            aria-label={t('tasks.suggest.label')}
+            style={{ left: Math.min(point.left, 240), top: point.top + 4 }}
+          >
+            {menuItems.map((item, i) => (
+              <li
+                key={item}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  chooseTask(i);
+                }}
+              >
+                <span>{t(`tasks.suggest.${item}`)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {picking !== null && (
+          <input
+            type="date"
+            autoFocus
+            className="sb-datepick"
+            aria-label={t('tasks.suggest.pick')}
+            style={{ left: Math.min(point.left, 240), top: point.top + 4 }}
+            onChange={(e) => {
+              const area = areaRef.current;
+              const field = picking;
+              setPicking(null);
+              if (area && e.target.value) insert(area, `${MARK[field]} ${e.target.value} `);
+            }}
+            onBlur={() => setPicking(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setPicking(null);
+                areaRef.current?.focus();
+              }
+            }}
+          />
         )}
       </div>
     </div>

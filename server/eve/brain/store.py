@@ -98,9 +98,15 @@ class BrainStore:
         #: Repository kept outside ``root`` (a server folder opened in place, PR 2b-2).
         self.git_dir = git_dir
         self._lock = threading.Lock()
+        self._created: tuple[str, dict[str, int]] | None = None
         # Note path -> the login session whose editing commit is HEAD (see ``write``).
         self._editing: dict[str, str | None] = {}
         self._repo: GitRepo | None = None
+
+    @property
+    def lock(self) -> threading.Lock:
+        """The vault's write lock (the Tệp tin page writes files beside the notes, v0.0.3 C6)."""
+        return self._lock
 
     @property
     def repo(self) -> GitRepo:
@@ -122,6 +128,10 @@ class BrainStore:
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     keep.touch()
                     created.append(f"{folder}/.gitkeep")
+            # The bullet journal folders and Dashboard.md (v0.0.3 C7), where none exists yet.
+            from eve.brain.tasks import ensure_journal
+
+            created.extend(ensure_journal(self.root))
             for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
                 if not (self.root / name).exists():
                     (self.root / name).write_text(text, encoding="utf-8")
@@ -337,6 +347,25 @@ class BrainStore:
                 return None
             shutil.rmtree(full)
             return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
+
+    def created_times(self) -> dict[str, int]:
+        """When each note came into the vault (unix seconds): the commit that added it, else the
+        file's own time. Kept until the next commit (the graph timelapse, v0.0.3 2D)."""
+        head = self.repo.run("rev-parse", "--verify", "--quiet", "HEAD", check=False).strip()
+        cached = self._created
+        if cached is None or cached[0] != head:
+            cached = (head, self.repo.added_times() if head else {})
+            self._created = cached
+        out: dict[str, int] = {}
+        for rel in self.iter_paths():
+            when = cached[1].get(rel)
+            if when is None:
+                try:
+                    when = int((self.root / rel).stat().st_mtime)
+                except OSError:
+                    continue
+            out[rel] = when
+        return out
 
     def history(self, path: str | None = None, limit: int = 20) -> list[Commit]:
         """Commits for the vault or one note, newest first."""

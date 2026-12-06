@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Query blocks in a note (v0.0.3 C7): ```dataview and ```tasks. */
+.dv-block { display: grid; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.dv-block ul { margin: 0; padding-left: 4px; list-style: none; }
+.dv-block pre { margin: 0; white-space: pre-wrap; }
+.dv-error { border-color: var(--warn); background: var(--warn-soft); }
+.dv-group h5 { margin: 4px 0; font-size: 0.9rem; }
+.dv-task { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0; }
+.dv-task label { display: inline-flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.dv-done span { color: var(--muted); text-decoration: line-through; }
+.dv-badge { padding: 0 6px; border-radius: 999px; background: var(--brand-soft); font-size: 0.8rem; }
+.dv-late { background: var(--warn-soft); color: var(--warn); }
+.dv-addform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dv-addform input:not([type]) { flex: 1 1 200px; }
+.dv-small { padding: 3px 10px; font-size: 0.85rem; }
+.dv-add { justify-self: start; }
+.dv-add svg { width: 14px; height: 14px; vertical-align: -2px; }

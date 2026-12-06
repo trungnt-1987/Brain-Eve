@@ -75,7 +75,7 @@ export function PartnersPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('p') ?? 'core';
   const persona = PERSONA.test(raw) ? raw : 'core';
-  const [tab, setTab] = useState<Tab>(persona.startsWith('workflow:') ? 'workflows' : 'agents');
+  const [tab, setTab] = useState<Tab>(persona.startsWith('workflow:') || params.get('tab') === 'workflows' ? 'workflows' : 'agents');
   const [data, setData] = useState<AgentsList | null>(null);
   const [workflows, setWorkflows] = useState<WorkflowSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
