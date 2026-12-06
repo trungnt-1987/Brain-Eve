@@ -74,7 +74,7 @@ logger = logging.getLogger(__name__)
 MAIN = "main"
 META = ".eve-sync"
 TOMBSTONE_DAYS = 180
-TOKEN_SECRET = "sync.github.token"  # noqa: S105  # nosec B105 - a name, not a value
+TOKEN_SECRET = "sync.github.token"  # noqa: S105  # nosec B105
 INTERVALS = (1, 2, 3, 6, 12, 24)
 DEFAULT_INTERVAL = 6
 #: Two failures in a row ring the bell, once a day (as ma_nguon-mau's backup_alert).
@@ -515,7 +515,13 @@ class Mirror:
             if not label.exists() or label.read_text(encoding="utf-8") != text:
                 label.parent.mkdir(parents=True, exist_ok=True)
                 label.write_text(text, encoding="utf-8")
-        self.git.run("add", "-A", timeout=GIT_TIMEOUT)
+        # A .gitignore or .gitattributes from the repository would decide what this machine
+        # records (or how its bytes are stored): only Eve's own filters count here.
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            for name in {".gitignore", ".gitattributes"} & set(filenames):
+                (Path(dirpath) / name).unlink(missing_ok=True)
+        self.git.run("add", "-A", "--force", timeout=GIT_TIMEOUT)
         stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
         result = self.git.run(
             "commit", "--quiet", "-m", f"eve: sao lưu {stamp} ({_host_tag()})", timeout=GIT_TIMEOUT

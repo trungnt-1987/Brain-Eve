@@ -39,8 +39,9 @@ GIT_ENV = {
 
 
 def git(*args: str, cwd: Path | None = None) -> str:
+    command = ["git", *args]
     result = subprocess.run(  # noqa: S603
-        ["git", *args],  # noqa: S607 cwd=cwd, env=GIT_ENV, capture_output=True, text=True, check=True
+        command, cwd=cwd, env=GIT_ENV, capture_output=True, text=True, check=True
     )
     return result.stdout
 
@@ -336,7 +337,7 @@ def test_nothing_from_the_repository_can_reach_outside_a_brain(
     (work / "main" / ".obsidian").mkdir()
     (work / "main" / ".obsidian" / "plugin.js").write_text("alert(1)", encoding="utf-8")
     (work / "main" / ".gitignore").write_text("*\n", encoding="utf-8")
-    git("add", "-A", cwd=work)
+    git("add", "-A", "-f", cwd=work)
     git("commit", "-qm", "x", cwd=work)
     git("push", "-q", "origin", "HEAD:main", cwd=work)
     report = b.run()
@@ -346,6 +347,11 @@ def test_nothing_from_the_repository_can_reach_outside_a_brain(
     assert not link.exists() or "TOP SECRET" not in link.read_text(encoding="utf-8")
     assert not (b.vault() / ".obsidian" / "plugin.js").exists()
     assert (b.vault() / ".gitignore").read_text(encoding="utf-8") != "*\n"
+    # The repository's .gitignore does not stop this machine from recording its notes.
+    (b.vault() / "notes" / "after.md").write_text("after\n", encoding="utf-8")
+    assert b.run().ok
+    assert "main/notes/after.md" in remote_files(remote, tmp_path)
+    assert "main/.gitignore" not in remote_files(remote, tmp_path)
 
 
 def test_the_token_never_lands_in_git_config_or_messages(tmp_path: Path, remote: Path) -> None:
