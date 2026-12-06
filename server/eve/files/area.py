@@ -276,9 +276,7 @@ class FileArea:
                 (full / ".gitkeep").touch()
                 keep = f"{rel}/.gitkeep"
                 commit = None
-                if self.store.is_git() and not self.store.repo.run(
-                    "check-ignore", "-z", "--", keep, check=False
-                ):
+                if self.store.is_git() and not self.store.repo.ignored([keep]):
                     commit = self.store.repo.commit_paths([keep], f"eve: new folder {rel}")
                 return Change(rel, commit)
             full.touch()
@@ -482,8 +480,7 @@ class FileArea:
         small = [r for r, f in items if f.stat().st_size <= GIT_MAX_BYTES]
         if not small:
             return []
-        ignored = self.store.repo.run("check-ignore", "-z", "--", *small, check=False)
-        skip = {p for p in ignored.split("\0") if p}
+        skip = self.store.repo.ignored(small)
         return [p for p in small if p not in skip]
 
     def _commit(self, paths: list[str], message: str) -> str | None:

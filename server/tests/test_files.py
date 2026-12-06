@@ -213,3 +213,20 @@ def test_upload_limit(client: TestClient, owner_secret: str, state: AppState) ->
     )
     assert big.status_code == 413
     assert not [p for p in state.brain.root.iterdir() if p.name.startswith(".upload-")]
+
+
+def test_ignored_files_stay_out_of_git(area: FileArea) -> None:
+    """check-ignore must still answer while every other git call takes paths literally."""
+    store = area.store
+    gitignore = store.root / ".gitignore"
+    old = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    gitignore.write_text(old + "rieng/\n", encoding="utf-8")
+    assert store.repo.ignored(["rieng/a.md", "rieng/Dự án.md", "notes/x.md"]) == {
+        "rieng/a.md",
+        "rieng/Dự án.md",
+    }
+    made = area.create("", "rieng", kind="dir", actor="t")
+    assert made.commit is None
+    (store.root / "rieng" / "a.md").write_text("bí mật", encoding="utf-8")
+    assert area._committable("rieng") == []
+    assert "rieng/a.md" not in store.repo.run("ls-files")

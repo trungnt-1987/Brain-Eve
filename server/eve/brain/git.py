@@ -71,6 +71,13 @@ class GitRepo:
         self.git_dir = git_dir
         self._git = binary
 
+    def ignored(self, paths: list[str]) -> set[str]:
+        """Which of ``paths`` .gitignore keeps out of git (names as given, unquoted)."""
+        if not paths:
+            return set()
+        out = self.run("-c", "core.quotePath=false", "check-ignore", "--", *paths, check=False)
+        return {line for line in out.splitlines() if line}
+
     def run(self, *args: str, check: bool = True, errors: str = "strict") -> str:
         """Run ``git <args>`` in the vault and return stdout (``errors``: how to decode it)."""
         env = {
@@ -80,9 +87,12 @@ class GitRepo:
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "LC_ALL": "C.UTF-8",
-            # Paths are names, never patterns: "M[ab].txt" must not also match "Ma.txt".
-            "GIT_LITERAL_PATHSPECS": "1",
         }
+        # Paths are names, never patterns: "M[ab].txt" must not also match "Ma.txt".
+        # check-ignore takes no pathspec magic (it refuses the whole call) and only matches
+        # names against .gitignore, so it runs without it.
+        if "check-ignore" not in args[:3]:
+            env["GIT_LITERAL_PATHSPECS"] = "1"
         where: tuple[str, ...] = ()
         if self.git_dir is not None:
             where = (f"--git-dir={self.git_dir}", f"--work-tree={self.root}")
