@@ -51,6 +51,7 @@ import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/di
 import { useIsDark, useTheme } from '../ui/theme';
 import { FootTools, SignedInAs, SignOutButton, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
+import { HeaderSlot } from './HeaderSlot';
 import { BrainPicker } from './BrainPicker';
 import { BRAND_NAME, EveLockup } from './Logo';
 import { type GroupId, HOME_PATH, MOVED, NAV_GROUPS, NAV_TOP, type Screen, screenForPath } from './nav';
@@ -379,6 +380,8 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
         <header className="topbar">
           <BrainPicker />
           <div className="topbar-actions">
+            {/* Empty until Đợt 3 adds "Phê duyệt" next to the bell (shared approval queue). */}
+            <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
             <BellMenu
               unread={unread}
               liveVersion={liveVersion}
