@@ -42,6 +42,7 @@ import {
   zaloChoices,
 } from "./api";
 import { InboxTab } from "./InboxTab";
+import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
 import "./i18n";
 import "./chatbots.css";
@@ -93,6 +94,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [profile, setProfile] = useState(bot?.customer_profile ?? true);
   const [friends, setFriends] = useState(bot?.accept_friends ?? false);
   const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
+  const [aliases, setAliases] = useState((bot?.judge_aliases ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -125,6 +127,11 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         .split(",")
         .map((x) => x.trim())
         .filter(Boolean),
+      judge_aliases: aliases
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .slice(0, 10),
     };
     if (yieldMin.trim() === "") body.clear_yield = true;
     else body.yield_minutes = Math.max(0, Math.min(240, Number(yieldMin) || 0));
@@ -236,6 +243,22 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
             {t(`chatbots.form.rw.${v}`)}
           </label>
         ))}
+        {replyWhen === "auto" && (
+          <>
+            <p className="cb-muted">{t("chatbots.form.judgeNote")}</p>
+            <label>
+              {t("chatbots.form.judgeAliases")}
+              <input
+                value={aliases}
+                maxLength={450}
+                onChange={(e) => setAliases(e.target.value)}
+              />
+              <span className="cb-muted">
+                {t("chatbots.form.judgeAliasesHint")}
+              </span>
+            </label>
+          </>
+        )}
       </fieldset>
       <fieldset>
         <legend>{t("chatbots.form.level")}</legend>
@@ -576,6 +599,7 @@ function BotsTab({
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [editing, setEditing] = useState<Bot | "new" | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [judging, setJudging] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -689,6 +713,14 @@ function BotsTab({
               </button>
               <button
                 type="button"
+                className="secondary"
+                aria-expanded={judging === b.id}
+                onClick={() => setJudging(judging === b.id ? null : b.id)}
+              >
+                {t("chatbots.judge.open")}
+              </button>
+              <button
+                type="button"
                 className="secondary danger"
                 onClick={() => {
                   if (
@@ -704,6 +736,13 @@ function BotsTab({
               </button>
             </div>
             {open === b.id && <BotDetail bot={b} onChanged={onChanged} />}
+            {judging === b.id && (
+              <JudgePanel
+                bot={b}
+                onClose={() => setJudging(null)}
+                onChanged={onChanged}
+              />
+            )}
           </li>
         ))}
       </ul>

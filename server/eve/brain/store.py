@@ -55,9 +55,11 @@ LOOP_LOG_IGNORE = "loops/log/"
 #: Photos, voice and files downloaded from Zalo chats (v0.0.3 3D): kept out of the vault's git
 #: history; deleted after 30 days.
 ZALO_MEDIA_IGNORE = "zalo-media/"
+#: Cases a chatbot learned from customers' chats (bảng 3C, C8): never in git or on GitHub.
+JUDGE_PRIVATE_IGNORE = "memory/learned/bots/*.private.json"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
-    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n"
 )
 
 
@@ -152,6 +154,7 @@ class BrainStore:
                     AGENT_RUNS_IGNORE,
                     LOOP_LOG_IGNORE,
                     ZALO_MEDIA_IGNORE,
+                    JUDGE_PRIVATE_IGNORE,
                 )
                 if x not in lines
             ]

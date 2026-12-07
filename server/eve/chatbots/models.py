@@ -68,6 +68,10 @@ class Chatbot(Base):
     #: Zalo personal: accept incoming friend requests and hand their introduction to the bot
     #: (3B, ma_nguon-mau ``nhan_ket_ban``: off by default).
     accept_friends: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Bộ phán xử (3C): other names people call the bot by in groups (JSON list, max 10), and
+    #: the "chủ bot" ids of people who may teach it there (JSON list, max 20).
+    judge_aliases: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    judge_trainers: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

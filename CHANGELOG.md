@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 3, phần 3C: Bộ phán xử nhóm (06/12)
+
+- **Tự đánh giá** trong nhóm nay đi qua **Bộ phán xử** như mẫu: nhận ra bot được gọi (tag, trả lời, tên khác do chủ đặt, tên tài khoản), lọc thô không tốn Model, Model nền cho điểm so với ngưỡng của từng nhóm (mặc định 0,60, tự chỉnh trong ±0,25), chờ 20 giây khi tự lên tiếng, không có tài liệu thì im, lỗi thì im.
+- **Học**: hỏi lại sau khi bot im, "đừng chen", cảm ơn, thả cảm xúc Zalo vào câu bot, Tiếp quản, Nhờ A.I. trả lời, nút **Đúng/Sai**; **chủ bot** dạy bài học và tên gọi ngay trong nhóm; giới hạn 3 nhãn/giờ mỗi người lạ, 50 ca/ngày mỗi bot.
+- **Hồ sơ vai** và 12 ca khởi đầu soạn từ Cộng sự (Model nền), soạn lại khi Cộng sự đổi; chủ sửa được.
+- **Tự soát hằng ngày** bằng Model chính: tối đa 3 thay đổi có bằng chứng, chuông báo, tự hoàn lại khi tệ hơn; **Hoàn lại** bằng tay.
+- Bảng **Bộ phán xử** ở thẻ Bot; lý do im ở Hội thoại; hai công cụ chat chỉ của chủ `eve_chatbot_judge`, `eve_chatbot_judge_tune` (bot khách không có).
+- Sửa: tin chủ nhắn tay trên Zalo có thể được ghi trước tin khách ở Hội thoại (nay ghi đúng thứ tự).
+- Cơ sở dữ liệu: migration `0027_chatbot_judge` (10 bảng, chữ thường như mẫu, bảng 3C C1). Xuất dữ liệu khách có thêm phần bộ phán xử.
+- **Bản sao "đã học"** trong bộ não (bảng 3C, C8, như mẫu): `memory/learned/bots/<bot>.json` (hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; theo bộ não lên GitHub) và `<bot>.private.json` (ca học từ chat của khách; không vào git, không lên GitHub). Chép bộ não sang máy khác hoặc khôi phục: bot cùng tên nhận lại những phần còn trống. Xoá khách, Quên hết, xoá bot cập nhật bản sao ngay.
+- Theo bảng 3C: chữ lưu thường, ca của chủ và nhật ký thay đổi giữ mãi (C1); không giới hạn lượt hỏi Model (C2); học như mẫu, đếm trong bộ nhớ, 50 ca/ngày mỗi bot (C3); tên gọi dạy trong nhóm nhận mọi tên (C5); thả cảm xúc chỉ dặn Model (C6).
+- Rà soát bảo mật độc lập 3C (0 Cao, 4 Trung bình, 5 Thấp, đã sửa hết): xoá dữ liệu khách xoá cả ca chủ/tự soát thêm từ tin của họ và chữ trong nhật ký thay đổi; dọn dữ liệu mỗi giờ; thay đổi sai khuôn của tự soát không làm hỏng cả lần; khối dữ liệu không giả được (NFKC, đổi `<` `>`), vai người nói do Eve đặt; tự soát đổi ngưỡng cần nhãn; nhóm bị chặn không học. (Giới hạn lượt hỏi Model, tên gọi ≥ 4 chữ cái và giới hạn thả cảm xúc đã bỏ theo bảng 3C.)
+- ISMS: tài sản TS72; rủi ro R134-R136.
+
 ### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
 
 - Sửa: "Kết nối Claude" / đăng nhập Claude Code trên máy chủ đang mở nhiều tệp (trên 1024) kết thúc ngay, không có đường dẫn đăng nhập (theo dõi terminal bằng `poll` thay cho `select`).

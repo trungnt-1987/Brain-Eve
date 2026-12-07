@@ -632,3 +632,56 @@ button.danger {
 .st-table thead th:first-child {
   text-align: left;
 }
+
+/* Bộ phán xử (3C) */
+.jp {
+  border-top: 1px solid var(--border, #ddd);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.jp-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.jp-head h3 {
+  margin: 0 auto 0 0;
+}
+.jp-chips {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.jp-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.jp-row {
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+}
+.jp-meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.jp-label {
+  margin-left: 0.5rem;
+}
+.jp-profile {
+  white-space: pre-wrap;
+  font: inherit;
+  background: var(--surface-2, #f6f6f6);
+  padding: 0.5rem;
+  border-radius: 6px;
+}
+.jp textarea {
+  width: 100%;
+}
