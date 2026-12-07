@@ -6,6 +6,8 @@
   with the time it last ran (H13).
 * ``team_peer_feedback``: notes one assistant leaves on a teammate's message, shown once in
   the receiver's next turn in that team (H6).
+* ``learning_settings.auto_fix`` and ``auto_*``: learning from mistakes (H8): episodes,
+  judged mistakes, runs, untestable targets and the daily counters.
 
 Downgrade drops the table and the columns.
 
@@ -62,10 +64,84 @@ def upgrade() -> None:
         batch.add_column(sa.Column("guidance", sa.Text(), nullable=True))
         batch.add_column(sa.Column("curator_on", sa.Boolean(), nullable=True))
         batch.add_column(sa.Column("curator_at", sa.DateTime(), nullable=True))
+        batch.add_column(sa.Column("auto_fix", sa.Boolean(), nullable=True))
+    op.create_table(
+        "auto_episodes",
+        sa.Column("id", sa.String(length=24), primary_key=True),
+        sa.Column("kind", sa.String(length=10), nullable=False),
+        sa.Column("slug", sa.String(length=80), nullable=False),
+        sa.Column("conversation_id", sa.String(length=32), nullable=False),
+        sa.Column("message_id", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("request", sa.Text(), nullable=False, server_default=""),
+        sa.Column("answer", sa.Text(), nullable=False, server_default=""),
+        sa.Column("follow_up", sa.Text(), nullable=True),
+        sa.Column("extra", sa.JSON(), nullable=False),
+        _s("state", 10, "pending"),
+        _s("verdict", 40),
+        sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.Column("judged_at", sa.DateTime(), nullable=True),
+    )
+    op.create_index("ix_auto_episodes_state", "auto_episodes", ["state", "created_at"])
+    op.create_index("ix_auto_episodes_conv", "auto_episodes", ["conversation_id", "state"])
+    op.create_table(
+        "auto_mistakes",
+        sa.Column("id", sa.String(length=24), primary_key=True),
+        sa.Column("target", sa.String(length=120), nullable=False),
+        sa.Column("kind", sa.String(length=10), nullable=False),
+        sa.Column("slug", sa.String(length=80), nullable=False),
+        sa.Column("step", sa.Integer(), nullable=False, server_default="-1"),
+        sa.Column("episode_id", sa.String(length=24), nullable=False),
+        sa.Column("what", sa.Text(), nullable=False, server_default=""),
+        sa.Column("right_way", sa.Text(), nullable=False, server_default=""),
+        sa.Column("case_prompt", sa.Text(), nullable=False, server_default=""),
+        sa.Column("criteria", sa.JSON(), nullable=False),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.Column("run_id", sa.String(length=24), nullable=True),
+    )
+    op.create_index("ix_auto_mistakes_target", "auto_mistakes", ["target", "run_id"])
+    op.create_table(
+        "auto_runs",
+        sa.Column("id", sa.String(length=24), primary_key=True),
+        sa.Column("target", sa.String(length=120), nullable=False),
+        sa.Column("kind", sa.String(length=10), nullable=False),
+        sa.Column("slug", sa.String(length=80), nullable=False),
+        sa.Column("step", sa.Integer(), nullable=False, server_default="-1"),
+        _s("state", 10, "running"),
+        _s("verdict", 20),
+        sa.Column("report", sa.JSON(), nullable=False),
+        _s("error", 300),
+        sa.Column("proposal_id", sa.String(length=32), nullable=True),
+        sa.Column("started_at", sa.DateTime(), nullable=False),
+        sa.Column("finished_at", sa.DateTime(), nullable=True),
+    )
+    op.create_index("ix_auto_runs_target", "auto_runs", ["target", "started_at"])
+    op.create_table(
+        "auto_skips",
+        sa.Column("target", sa.String(length=120), primary_key=True),
+        sa.Column("until", sa.DateTime(), nullable=False),
+        _s("reason", 40),
+    )
+    op.create_table(
+        "auto_counters",
+        sa.Column("day", sa.String(length=10), primary_key=True),
+        sa.Column("judged", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("runs", sa.Integer(), nullable=False, server_default="0"),
+    )
 
 
 def downgrade() -> None:
+    for table in ("auto_counters", "auto_skips"):
+        op.drop_table(table)
+    op.drop_index("ix_auto_runs_target", table_name="auto_runs")
+    op.drop_table("auto_runs")
+    op.drop_index("ix_auto_mistakes_target", table_name="auto_mistakes")
+    op.drop_table("auto_mistakes")
+    op.drop_index("ix_auto_episodes_conv", table_name="auto_episodes")
+    op.drop_index("ix_auto_episodes_state", table_name="auto_episodes")
+    op.drop_table("auto_episodes")
     with op.batch_alter_table("learning_settings") as batch:
+        batch.drop_column("auto_fix")
         batch.drop_column("curator_at")
         batch.drop_column("curator_on")
         batch.drop_column("guidance")

@@ -58,6 +58,7 @@ class SettingsIn(BaseModel):
     guidance: str | None = Field(default=None, max_length=4000)
     #: The periodic Curator (5G, H13), off by default.
     curator_on: bool | None = None
+    auto_fix: bool | None = None
 
 
 class KeepIn(BaseModel):
@@ -105,7 +106,7 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    for switch in ("paused", "kinds", "curator_on", "guidance"):
+    for switch in ("paused", "kinds", "curator_on", "auto_fix", "guidance"):
         if change.get(switch) is None:
             change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))
@@ -436,3 +437,13 @@ def skill_run_action(
         f"learning.skill_run_{action}", "success", actor=info.username, target=run_id
     )
     return out
+
+
+@router.get("/auto")
+def auto_status(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """Learning from mistakes (H8): on/off, what waits to be judged, open mistakes per
+    target, today's counts against the caps and the last runs."""
+    auto = state.learning.auto
+    if auto is None:
+        raise NotFoundError("learning from mistakes is not available")
+    return auto.stats()

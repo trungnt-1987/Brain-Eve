@@ -278,6 +278,9 @@ class ChatService:
         self.workflows: WorkflowRunner | None = None
         #: Skill commands typed with "/" (v0.0.3 S3): slug -> rendered skill, None if unknown.
         self.skill_command: Callable[[str], str | None] | None = None
+        #: Each finished owner turn, for learning from mistakes (5G, H8): keyword arguments
+        #: conversation_id, persona, request, answer, message_id, and workflow (slug, run_id).
+        self.on_answered: Callable[..., None] | None = None
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -1061,6 +1064,15 @@ class ChatService:
             session.flush()
             return message.id
 
+    async def _answered(self, **turn: Any) -> None:
+        hook = self.on_answered
+        if hook is None:
+            return
+        try:
+            await asyncio.to_thread(functools.partial(hook, **turn))
+        except Exception:  # learning never costs the owner the answer
+            logger.warning("answered hook failed", exc_info=True)
+
     def _finish_turn(self, conversation_id: str, message: ChatMessage) -> int:
         with self._db.session() as session:
             session.add(message)
@@ -1470,6 +1482,15 @@ class ChatService:
             meta=meta or None,
         )
         message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
+        run = meta.get("workflow") or {}
+        await self._answered(
+            conversation_id=conv.id,
+            persona=conv.persona,
+            request=content,
+            answer=text,
+            message_id=message_id,
+            workflow=(run.get("slug"), run.get("run_id")) if run.get("status") == "done" else None,
+        )
         yield {
             "type": "done",
             "conversation_id": conv.id,
@@ -1990,6 +2011,14 @@ class ChatService:
                 meta=meta or None,
             )
             message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
+            if status == "complete":
+                await self._answered(
+                    conversation_id=conv.id,
+                    persona=conv.persona,
+                    request=content,
+                    answer=answer,
+                    message_id=message_id,
+                )
             if project is not None and self.projects is not None:
                 await asyncio.to_thread(self.projects.touch, project.project_id)
             logger.info(

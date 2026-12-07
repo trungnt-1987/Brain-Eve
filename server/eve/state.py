@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import time
 from dataclasses import dataclass, field
@@ -71,6 +72,7 @@ from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
+from eve.learning.auto_learning import AutoLearner
 from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
@@ -468,6 +470,27 @@ class CoreState:
             registry=BrainRegistry(db, audit, max_brains=settings.max_brains),
             models=ModelsService(settings, secrets, db=db, audit=audit),
         )
+
+
+def _answered(auto: AutoLearner, **turn: Any) -> None:
+    """A finished owner turn, for learning from mistakes (5G, H8)."""
+    workflow = turn.get("workflow")
+    if workflow and workflow[0] and workflow[1]:
+        auto.observe_workflow(
+            conversation_id=turn["conversation_id"],
+            slug=str(workflow[0]),
+            run_id=str(workflow[1]),
+            request=turn["request"],
+            output=turn["answer"],
+        )
+        return
+    auto.observe_turn(
+        conversation_id=turn["conversation_id"],
+        persona=turn.get("persona"),
+        request=turn["request"],
+        answer=turn["answer"],
+        message_id=int(turn.get("message_id") or 0),
+    )
 
 
 @dataclass
@@ -940,6 +963,13 @@ class AppState:
             proposals=improvements,
             kanban=jobs.kanban,
         )
+        # Learning from mistakes (5G, H8): off until the owner turns it on.
+        fixer = AutoLearner(
+            learning, skills=skills, agents=agents, workflows=workflows, proposals=improvements
+        )
+        learning.auto = fixer
+        skill_tools.on_use = fixer.note_skill_use
+        chat.on_answered = functools.partial(_answered, fixer)
         improve = Improvements(
             brain,
             paths.root / "improve-changes.json",

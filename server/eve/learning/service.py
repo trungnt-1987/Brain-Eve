@@ -19,7 +19,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
@@ -48,6 +48,9 @@ from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
 from eve.providers.routing import Step
 from eve.security.audit import AuditLog
+
+if TYPE_CHECKING:
+    from eve.learning.auto_learning import AutoLearner
 
 logger = logging.getLogger("eve.learning")
 
@@ -283,6 +286,8 @@ class LearningPrefs:
     #: Curator (H13): on/off and when it last ran.
     curator_on: bool = False
     curator_at: datetime | None = None
+    #: Learning from mistakes (H8): off unless the owner turns it on.
+    auto_fix: bool = False
 
 
 @dataclass(frozen=True)
@@ -373,6 +378,8 @@ class LearningService:
         self.curator = Curator(self)
         #: Skills, assistants, workflows and tasks learned as proposals (5G, H5; AppState).
         self.capability_writer: CapabilityWriter | None = None
+        #: Learning from mistakes (5G, H8), wired by the app.
+        self.auto: AutoLearner | None = None
         #: The batch running now, so "Dừng" can stop it (H20 (j)).
         self._current: asyncio.Task[RunResult] | None = None
         #: "Dừng" while a batch writes: the write ends whole, then the sweep stops (review 5F).
@@ -427,6 +434,7 @@ class LearningService:
             guidance=(row.guidance or "") if row is not None else "",
             curator_on=bool(row.curator_on) if row is not None else False,
             curator_at=row.curator_at if row is not None else None,
+            auto_fix=bool(row.auto_fix) if row is not None else False,
         )
 
     @staticmethod
@@ -481,6 +489,7 @@ class LearningService:
                 "kinds",
                 "min_turns",
                 "curator_on",
+                "auto_fix",
             )
             if getattr(before, name) != getattr(after, name)
         }
@@ -901,6 +910,11 @@ class LearningService:
                 await self.curator.tick()
             except Exception:
                 logger.exception("curator failed")
+            if self.auto is not None:
+                try:
+                    await self.auto.tick()
+                except Exception:
+                    logger.exception("learning from mistakes failed")
             try:
                 await asyncio.to_thread(self.digest)
             except Exception:

@@ -79,7 +79,7 @@ class CapabilityWriter:
         }
         for info in workflows.values():
             with contextlib.suppress(EveError, OSError):
-                info["locked"] = caps._locked(dict(brain.read(info["path"]).frontmatter))
+                info["locked"] = caps._locked(dict(brain.read(str(info["path"])).frontmatter))
         return caps.Existing(skills, agents, workflows)
 
     # ------------------------------------------------------------------ proposals
