@@ -81,6 +81,8 @@ export interface TeamMessage {
     judge_kind?: string;
     judge_hint?: { decision: number; agent: string; name: string; code: string };
     opportunity?: OpportunityCard;
+    /** 4E: the "waits for acceptance" card of a job. */
+    acceptance?: { job: number; revision: number; round: number; decided: string };
     [key: string]: unknown;
   };
   job_id: number | null;
@@ -388,3 +390,67 @@ export const setMandateStatus = (id: string, status: 'active' | 'paused' | 'off'
 export const revokeMandate = (id: string) => request<MandatePage>('POST', `${one(id)}/mandate/revoke`, {});
 export const decideOpportunity = (id: string, oppId: string, accept: boolean) =>
   request<Opportunity>('POST', `${one(id)}/opportunities/${oppId}`, { accept });
+
+// -- acceptance of a job (4E) ---------------------------------------------------------------------
+export type CriterionKind = 'file_exists' | 'file_contains' | 'json_keys' | 'command_ok' | 'owner_confirm';
+
+export interface Criterion {
+  kind: CriterionKind;
+  label: string;
+  path?: string;
+  min_chars?: number;
+  must_contain?: string[];
+  keys?: string[];
+  command?: string;
+  target?: 'file' | 'message';
+}
+
+export interface AcceptanceCheck {
+  idx: number;
+  kind: CriterionKind;
+  verdict: 'pass' | 'fail' | 'unknown';
+  evidence: {
+    path?: string;
+    detail?: string;
+    exit?: number;
+    output?: string;
+    sha256?: string;
+    size?: number;
+    command?: string;
+    script?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface Acceptance {
+  job_id: number;
+  criteria: Criterion[];
+  fix_rounds: number;
+  rounds_used: number;
+  status: 'pending' | 'checking' | 'fixing' | 'review' | 'passed' | 'accepted' | 'failed';
+  revision: number;
+  job_rev: number;
+  round: number;
+  confirmed_by: string;
+  confirmed_at: string | null;
+  set_by: string;
+  set_at: string;
+  last: AcceptanceCheck[];
+  history: { round: number; revision: number; at: string; verdict: 'pass' | 'fail' | 'review' }[];
+  stale: string[];
+  waiting: boolean;
+  editable: boolean;
+}
+
+export const getAcceptance = (id: string, jobId: number) =>
+  request<{ acceptance: Acceptance | null }>('GET', `${one(id)}/jobs/${jobId}/acceptance`);
+export const putAcceptance = (id: string, jobId: number, criteria: Criterion[], fixRounds: number) =>
+  request<{ acceptance: Acceptance | null }>('PUT', `${one(id)}/jobs/${jobId}/acceptance`, {
+    criteria,
+    fix_rounds: fixRounds,
+  });
+export const decideAcceptance = (
+  id: string,
+  jobId: number,
+  body: { decision: 'accept' | 'reject'; note?: string; revision?: number; round?: number; decision_key: string },
+) => request<{ acceptance: Acceptance | null }>('POST', `${one(id)}/jobs/${jobId}/acceptance/decide`, body);

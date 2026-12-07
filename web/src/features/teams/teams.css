@@ -138,3 +138,17 @@
 .tm-goal-form { display: grid; gap: 6px; max-width: 720px; }
 .tm-goal-form textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
 .tm-observation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* 4E: acceptance of a job */
+.tm-accept { margin: 0.5rem 0; }
+.tm-accept h4 { display: flex; align-items: center; gap: 0.5rem; }
+.tm-acc-list { list-style: none; padding: 0; margin: 0 0 0.5rem; display: grid; gap: 0.35rem; }
+.tm-acc-list li { border-left: 3px solid var(--border, #ccc); padding-left: 0.5rem; }
+.tm-acc-list li.v-pass { border-left-color: var(--ok, #2e7d32); }
+.tm-acc-list li.v-fail { border-left-color: var(--danger, #c62828); }
+.tm-acc-list li.v-unknown { border-left-color: var(--warn, #ef6c00); }
+.tm-acc-list .sk-badge { margin-left: 0.4rem; }
+.tm-acc-row { display: grid; gap: 0.35rem; grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 0.5rem; }
+.tm-acc-row > :not(button) { grid-column: 1; }
+.tm-acc-row > button { grid-column: 2; grid-row: 1; }
+.tm-accept .warn { color: var(--warn, #ef6c00); }

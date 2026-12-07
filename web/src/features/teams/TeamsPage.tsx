@@ -43,6 +43,7 @@ import { type AgentSummary, listAgents } from '../partners/api';
 import '../settings/settings.css';
 import '../skills/skills.css';
 import {
+  type Acceptance,
   addMember,
   addDoc,
   type Approval,
@@ -51,11 +52,15 @@ import {
   type CapName,
   clickKey,
   createTeam,
+  type Criterion,
+  type CriterionKind,
   decide,
+  decideAcceptance,
   decideOpportunity,
   decideProposal,
   type Decision,
   deleteTeam,
+  getAcceptance,
   getAssets,
   getDocs,
   getJob,
@@ -83,6 +88,7 @@ import {
   type Pending,
   pinDecision,
   postMessage,
+  putAcceptance,
   putMandate,
   type Reaction,
   removeDoc,
@@ -127,6 +133,8 @@ const JUDGE_ROLES = ['judge', 'judge_related', 'judge_wait'];
 const KINDS: OpportunityKind[] = ['file_changed', 'job_failed', 'test_failing', 'connection_down'];
 const AUTONOMY = ['act', 'approve', 'propose', 'watch'] as const;
 type Autonomy = (typeof AUTONOMY)[number];
+/** Stops "Thử lại" does not undo: a decision is waited for (approvals, acceptance) or a limit. */
+const NO_RETRY = ['approval', 'limit', 'acceptance_checking', 'acceptance_review'];
 const MESSAGE_POLL = 3000;
 const LIST_POLL = 15000;
 
@@ -562,6 +570,7 @@ function ChatPane({
         {messages.map((msg) => (
           <MessageRow
             key={msg.id}
+            teamId={team.id}
             msg={msg}
             reactions={reactions.get(msg.id)}
             onProposal={proposal}
@@ -709,6 +718,7 @@ function ChatPane({
 }
 
 function MessageRow({
+  teamId,
   msg,
   reactions,
   onProposal,
@@ -717,6 +727,7 @@ function MessageRow({
   onHint,
   archived,
 }: {
+  teamId: string;
   msg: TeamMessage;
   reactions?: Reaction[];
   onProposal: (msg: TeamMessage, accept: boolean) => void;
@@ -789,6 +800,22 @@ function MessageRow({
               {msg.meta.status === 'accepted' ? t('teams.proposalAccepted') : t('teams.proposalDismissed')}
             </p>
           )}
+        </div>
+      ) : null}
+      {msg.meta.acceptance ? (
+        <div className="tm-proposal">
+          {msg.meta.acceptance.decided ? (
+            <p className="muted">
+              {t(`teams.accept.decided.${msg.meta.acceptance.decided}`, { defaultValue: msg.meta.acceptance.decided })}
+            </p>
+          ) : !archived ? (
+            <AcceptanceDecide
+              teamId={teamId}
+              job={msg.meta.acceptance.job}
+              revision={msg.meta.acceptance.revision}
+              round={msg.meta.acceptance.round}
+            />
+          ) : null}
         </div>
       ) : null}
       {msg.kind === 'opportunity' && msg.meta.opportunity ? (
@@ -1012,6 +1039,7 @@ function JobRow({
                 <div className="tm-output">{job.result}</div>
               </>
             ) : null}
+            <AcceptancePanel team={team} job={job} />
             <h4>{t('teams.job.steps')}</h4>
             {detail && detail.step_list.length ? (
               <ol className="tm-step-list">
@@ -1054,7 +1082,7 @@ function JobRow({
               {t('teams.job.extend')}
             </button>
           ) : null}
-          {(job.status === 'blocked' && job.blocked !== 'approval' && job.blocked !== 'limit') || job.status === 'failed' ? (
+          {(job.status === 'blocked' && !NO_RETRY.includes(job.blocked)) || job.status === 'failed' ? (
             <button type="button" className="tm-small" onClick={() => onAct('retry')}>
               {t('teams.job.retry')}
             </button>
@@ -1067,6 +1095,322 @@ function JobRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+// -- acceptance of a job (4E) --------------------------------------------------------------------
+const CRITERION_KINDS: CriterionKind[] = ['file_exists', 'file_contains', 'json_keys', 'command_ok', 'owner_confirm'];
+
+interface CriterionDraft {
+  kind: CriterionKind;
+  label: string;
+  path: string;
+  min_chars: string;
+  lines: string;
+  command: string;
+}
+
+function draftOf(c: Criterion): CriterionDraft {
+  return {
+    kind: c.kind,
+    label: c.label ?? '',
+    path: c.path ?? '',
+    min_chars: c.min_chars ? String(c.min_chars) : '',
+    lines: (c.kind === 'json_keys' ? c.keys : c.must_contain)?.join('\n') ?? '',
+    command: c.command ?? '',
+  };
+}
+
+function criterionOf(d: CriterionDraft): Criterion {
+  const lines = d.lines
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const base = { kind: d.kind, label: d.label.trim() };
+  if (d.kind === 'command_ok') return { ...base, command: d.command.trim() };
+  if (d.kind === 'owner_confirm') return { ...base, path: d.path.trim() };
+  if (d.kind === 'file_contains')
+    return { ...base, path: d.path.trim(), min_chars: Number(d.min_chars) || 0, must_contain: lines };
+  if (d.kind === 'json_keys') return { ...base, path: d.path.trim(), keys: lines };
+  return { ...base, path: d.path.trim() };
+}
+
+const EMPTY_DRAFT: CriterionDraft = { kind: 'file_exists', label: '', path: '', min_chars: '', lines: '', command: '' };
+
+/** "Nghiệm thu" of a job: the owner's criteria, the last check with its evidence, the rounds,
+ * and the decision when it waits for the owner (like ma_nguon-mau's acceptance panel). */
+function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<Acceptance | null | undefined>(undefined);
+  const [form, setForm] = useState<CriterionDraft[] | null>(null);
+  const [rounds, setRounds] = useState(2);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setData((await getAcceptance(team.id, job.id)).acceptance);
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id, job.id]);
+
+  usePoll(load, 5000);
+
+  const live = ['queued', 'running', 'blocked'].includes(job.status);
+  const locked = job.status === 'blocked' && ['acceptance_checking', 'acceptance_review'].includes(job.blocked);
+  const canEdit = team.status === 'active' && live && !locked;
+
+  function startEdit() {
+    setForm(data ? data.criteria.map(draftOf) : [{ ...EMPTY_DRAFT }]);
+    setRounds(data ? data.fix_rounds : 2);
+    setSaved(false);
+    setError(null);
+  }
+
+  function change(i: number, patch: Partial<CriterionDraft>) {
+    setForm((f) => (f ? f.map((d, j) => (j === i ? { ...d, ...patch } : d)) : f));
+  }
+
+  async function save() {
+    if (!form) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setData((await putAcceptance(team.id, job.id, form.map(criterionOf), rounds)).acceptance);
+      setForm(null);
+      setSaved(true);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (data === undefined) return error ? <p className="error">{error}</p> : null;
+  const byIdx = new Map((data?.last ?? []).map((c) => [c.idx, c]));
+  return (
+    <section className="tm-accept" aria-label={t('teams.accept.title')}>
+      <h4>
+        {t('teams.accept.title')}
+        {data ? <span className={`sk-badge tm-acc-${data.status}`}>{t(`teams.accept.status.${data.status}`)}</span> : null}
+      </h4>
+      {!data && !form ? <p className="muted">{t('teams.accept.none')}</p> : null}
+      {data && !form ? (
+        <>
+          <ul className="tm-acc-list">
+            {data.criteria.map((c, i) => {
+              const check = byIdx.get(i);
+              return (
+                <li key={i} className={check ? `v-${check.verdict}` : undefined}>
+                  <div>
+                    <strong>{c.label || t(`teams.accept.kind.${c.kind}`)}</strong>{' '}
+                    <span className="muted">{c.path || c.command || ''}</span>
+                    {check ? <span className={`sk-badge tm-v-${check.verdict}`}>{t(`teams.accept.verdict.${check.verdict}`)}</span> : null}
+                  </div>
+                  {check?.evidence.detail ? <div className="muted">{check.evidence.detail}</div> : null}
+                  {check && typeof check.evidence.exit === 'number' ? (
+                    <div className="muted">{t('teams.accept.exit', { code: check.evidence.exit })}</div>
+                  ) : null}
+                  {check?.evidence.output ? (
+                    <details>
+                      <summary>{t('teams.accept.output')}</summary>
+                      <pre className="tm-output">{check.evidence.output}</pre>
+                    </details>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="muted">{t('teams.accept.rounds', { used: data.rounds_used, max: data.fix_rounds })}</p>
+          {data.confirmed_by ? <p className="muted">{t('teams.accept.confirmedBy', { name: data.confirmed_by })}</p> : null}
+          {data.stale.length ? <p className="warn">{t('teams.accept.stale', { paths: data.stale.join(', ') })}</p> : null}
+          {data.history.length > 1 ? (
+            <details>
+              <summary>{t('teams.accept.history')}</summary>
+              <ol className="muted">
+                {data.history.map((h) => (
+                  <li key={h.round}>
+                    {t('teams.accept.round', { round: h.round })} · {t(`teams.accept.verdict.${h.verdict}`)} ·{' '}
+                    <time dateTime={h.at}>{formatDateTime(h.at)}</time>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
+          {data.waiting && team.status === 'active' ? (
+            <AcceptanceDecide teamId={team.id} job={job.id} revision={data.revision} round={data.round} onDone={() => void load()} />
+          ) : null}
+        </>
+      ) : null}
+      {form ? (
+        <div className="sk-form tm-acc-form">
+          <p className="muted">{t('teams.accept.help')}</p>
+          {form.map((d, i) => (
+            <fieldset key={i} className="tm-acc-row">
+              <select
+                aria-label={t('teams.accept.title')}
+                value={d.kind}
+                onChange={(e) => change(i, { kind: e.target.value as CriterionKind })}
+              >
+                {CRITERION_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`teams.accept.kind.${k}`)}
+                  </option>
+                ))}
+              </select>
+              <input
+                placeholder={t('teams.accept.label')}
+                aria-label={t('teams.accept.label')}
+                maxLength={200}
+                value={d.label}
+                onChange={(e) => change(i, { label: e.target.value })}
+              />
+              {d.kind === 'command_ok' ? (
+                <input
+                  placeholder={t('teams.accept.command')}
+                  aria-label={t('teams.accept.command')}
+                  maxLength={400}
+                  value={d.command}
+                  onChange={(e) => change(i, { command: e.target.value })}
+                />
+              ) : (
+                <input
+                  placeholder={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
+                  aria-label={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
+                  maxLength={400}
+                  value={d.path}
+                  onChange={(e) => change(i, { path: e.target.value })}
+                />
+              )}
+              {d.kind === 'file_contains' ? (
+                <input
+                  type="number"
+                  min={0}
+                  placeholder={t('teams.accept.minChars')}
+                  aria-label={t('teams.accept.minChars')}
+                  value={d.min_chars}
+                  onChange={(e) => change(i, { min_chars: e.target.value })}
+                />
+              ) : null}
+              {d.kind === 'file_contains' || d.kind === 'json_keys' ? (
+                <textarea
+                  rows={2}
+                  placeholder={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
+                  aria-label={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
+                  value={d.lines}
+                  onChange={(e) => change(i, { lines: e.target.value })}
+                />
+              ) : null}
+              <button
+                type="button"
+                className="icon"
+                aria-label={t('teams.accept.remove')}
+                title={t('teams.accept.remove')}
+                onClick={() => setForm(form.filter((_, j) => j !== i))}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </fieldset>
+          ))}
+          {form.length < 12 ? (
+            <button type="button" className="secondary tm-small" onClick={() => setForm([...form, { ...EMPTY_DRAFT }])}>
+              <Plus aria-hidden="true" /> {t('teams.accept.add')}
+            </button>
+          ) : null}
+          <label>
+            {t('teams.accept.fixRounds')}
+            <input type="number" min={0} max={5} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+          </label>
+          {error ? <p className="error">{error}</p> : null}
+          <div className="tm-actions">
+            <button type="button" disabled={busy || !form.length} onClick={() => void save()}>
+              {t('teams.accept.save')}
+            </button>
+            <button type="button" className="secondary" onClick={() => setForm(null)}>
+              {t('teams.form.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {!form && canEdit ? (
+        <button type="button" className="secondary tm-small" onClick={startEdit}>
+          {data ? t('teams.accept.edit') : t('teams.accept.add')}
+        </button>
+      ) : null}
+      {!form && locked && team.status === 'active' ? <p className="muted">{t('teams.accept.locked')}</p> : null}
+      {saved ? <p className="muted">{t('teams.accept.saved')}</p> : null}
+      {!form && error ? <p className="error">{error}</p> : null}
+    </section>
+  );
+}
+
+/** The owner's "Đạt" / "Chưa đạt" on a product waiting for acceptance, bound to the checked
+ * revision and round; one key per click, so a retried click decides once. */
+function AcceptanceDecide({
+  teamId,
+  job,
+  revision,
+  round,
+  onDone,
+}: {
+  teamId: string;
+  job: number;
+  revision: number;
+  round: number;
+  onDone?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const keys = useRef<Record<string, string>>({});
+  const noteId = useId();
+
+  async function go(decision: 'accept' | 'reject') {
+    if (decision === 'reject' && !note.trim()) {
+      setError(t('teams.accept.needNote'));
+      return;
+    }
+    keys.current[decision] ??= clickKey();
+    setBusy(true);
+    setError(null);
+    try {
+      await decideAcceptance(teamId, job, {
+        decision,
+        note: note.trim(),
+        revision,
+        round,
+        decision_key: keys.current[decision],
+      });
+      setDone(decision);
+      onDone?.();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) return <p className="muted">{t(`teams.accept.decided.${done}`)}</p>;
+  return (
+    <div className="sk-form tm-acc-decide">
+      <label htmlFor={noteId} className="muted">
+        {t('teams.accept.note')}
+      </label>
+      <textarea id={noteId} rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+      {error ? <p className="error">{error}</p> : null}
+      <div className="tm-actions">
+        <button type="button" className="sk-btn" disabled={busy} onClick={() => void go('accept')}>
+          <Check aria-hidden="true" /> {t('teams.accept.accept')}
+        </button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void go('reject')}>
+          {t('teams.accept.reject')}
+        </button>
+      </div>
+    </div>
   );
 }
 

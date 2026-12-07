@@ -377,4 +377,80 @@ describe('TeamsPage', () => {
     await waitFor(() => expect(bodies(`POST /api/teams/${TID}/mandate/status`)).toEqual([{ status: 'active' }]));
     expect(await screen.findByText('Đang chạy')).toBeInTheDocument();
   });
+
+  it('decides an acceptance card in the chat with the checked round and a click key', async () => {
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/messages`]: () =>
+        jsonResponse(200, {
+          messages: [
+            {
+              id: 4, author: 'system', author_name: '', kind: 'system', text: 'Nghiệm thu chờ Trưởng nhóm xác nhận:\n- bai.md: chưa rõ',
+              meta: { acceptance: { job: 9, revision: 2, round: 3, decided: '' } }, job_id: 9, created_at: '2026-12-07T02:00:00Z',
+            },
+          ],
+          pending: [],
+        }),
+      [`POST /api/teams/${TID}/jobs/9/acceptance/decide`]: () => jsonResponse(200, { acceptance: null }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${String(input).split('?')[0]}`;
+      return /^GET .*\/messages$|\/acceptance\/decide$/.test(key) ? extra.fn(input, init) : base(input, init);
+    });
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    await user.click(await screen.findByRole('button', { name: 'Chưa đạt' }));
+    expect(await screen.findByText('Ghi rõ điều cần sửa.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Điều cần sửa (bắt buộc khi chưa đạt)'), 'Thêm bảng giá');
+    await user.click(screen.getByRole('button', { name: 'Chưa đạt' }));
+    expect(await screen.findByText('Đã trả lại để sửa')).toBeInTheDocument();
+    const [body] = bodies(`POST /api/teams/${TID}/jobs/9/acceptance/decide`);
+    expect(body).toMatchObject({ decision: 'reject', note: 'Thêm bảng giá', revision: 2, round: 3 });
+    expect(String(body?.decision_key)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  it('sets acceptance criteria on a job', async () => {
+    const job = {
+      id: 9, team_id: TID, title: 'Viết bài', brief: 'Viết bài giới thiệu', status: 'running', blocked: '', blocked_note: '',
+      prio: 0, rev: 1, opened_by: 'owner', result: '', caps: {}, turns: 1, steps: 1,
+      created_at: '2026-12-07T02:00:00Z', updated_at: '2026-12-07T02:00:00Z', finished_at: null, step_list: [], approval_list: [],
+    };
+    let saved: unknown = null;
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/jobs`]: () => jsonResponse(200, [job]),
+      [`GET /api/teams/${TID}/jobs/9`]: () => jsonResponse(200, job),
+      [`GET /api/teams/${TID}/jobs/9/acceptance`]: () => jsonResponse(200, { acceptance: saved }),
+      [`PUT /api/teams/${TID}/jobs/9/acceptance`]: () => {
+        saved = {
+          job_id: 9, criteria: [{ kind: 'command_ok', label: '', command: 'python3 kiem.py bai.md' }], fix_rounds: 1,
+          rounds_used: 0, status: 'pending', revision: 0, job_rev: 1, round: 0, confirmed_by: '', confirmed_at: null,
+          set_by: 'trung', set_at: '2026-12-07T02:01:00Z', last: [], history: [], stale: [], waiting: false, editable: true,
+        };
+        return jsonResponse(200, { acceptance: saved });
+      },
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${String(input).split('?')[0]}`;
+      return /\/jobs/.test(key) ? extra.fn(input, init) : base(input, init);
+    });
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=jobs`);
+    await user.click(await screen.findByRole('button', { name: 'Viết bài' }));
+    expect(await screen.findByText('Việc này chưa có tiêu chí nghiệm thu: team xong là xong.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thêm tiêu chí' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Nghiệm thu' }), 'command_ok');
+    await user.type(screen.getByLabelText('Lệnh, ví dụ python3 kiem-tra.py bao-cao/ket-qua.md'), 'python3 kiem.py bai.md');
+    const rounds = screen.getByLabelText('Số vòng sửa khi chưa đạt');
+    await user.clear(rounds);
+    await user.type(rounds, '1');
+    await user.click(screen.getByRole('button', { name: 'Lưu tiêu chí' }));
+    expect(await screen.findByText('Đã lưu tiêu chí.')).toBeInTheDocument();
+    expect(bodies(`PUT /api/teams/${TID}/jobs/9/acceptance`)).toEqual([
+      { criteria: [{ kind: 'command_ok', label: '', command: 'python3 kiem.py bai.md' }], fix_rounds: 1 },
+    ]);
+    expect(screen.getByText('python3 kiem.py bai.md')).toBeInTheDocument();
+  });
 });
