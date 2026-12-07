@@ -132,6 +132,9 @@ class TeamJob(Base):
     #: The job has seen third-party text (a tainted chat, a web page in a step): kept on the
     #: row so every later step, and an approved call, runs as untrusted after a restart too.
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: A job given from the main chat or a channel (4B, F2): ``{"report_to", "correlation",
+    #: "said"}``; the chat it reports back to comes from the turn, never from the model.
+    origin: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
@@ -170,6 +173,7 @@ class TeamApproval(Base):
     __table_args__ = (
         Index("ix_team_approvals_team", "team_id", "status"),
         Index("uq_team_approvals_key", "decision_key", unique=True),
+        Index("ix_team_approvals_queue", "queue_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -192,6 +196,8 @@ class TeamApproval(Base):
     decision_key: Mapped[str | None] = mapped_column(String(64), default=None)
     #: What the approved calls returned, once.
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    #: The item of the shared "Phê duyệt" queue that mirrors this card (4B).
+    queue_id: Mapped[str | None] = mapped_column(String(32), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

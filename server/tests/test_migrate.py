@@ -135,7 +135,7 @@ def test_dangling_rows_from_before_only_warn(
     _seed(at_0010, orphan=True)
     with caplog.at_level(logging.WARNING, logger="eve.core.migrate"):
         migrate.upgrade(_url(at_0010))
-    assert migrate.current(_url(at_0010)) == "0027_chatbot_judge"
+    assert migrate.current(_url(at_0010)) == "0028_team_queue"
     assert "conversations -> projects: 1" in caplog.text
     assert _count(at_0010, "chat_messages") == 6
 
@@ -144,7 +144,7 @@ BAD_REVISION = """
 from alembic import op
 
 revision = "0099_bad"
-down_revision = "0027_chatbot_judge"
+down_revision = "0028_team_queue"
 branch_labels = None
 depends_on = None
 
@@ -173,7 +173,7 @@ def test_new_dangling_rows_fail_every_start(
     for _ in range(2):  # the container restarts and upgrades again: it must fail each time
         with pytest.raises(migrate.MigrationError, match="chat_messages"):
             migrate.upgrade(url)
-        assert migrate.current(url) == "0027_chatbot_judge"
+        assert migrate.current(url) == "0028_team_queue"
         assert _count(at_0010, "chat_messages") == 0
 
 
@@ -183,7 +183,7 @@ def test_split_core_keeps_chats_and_drops_the_core_tables(at_0010: Path) -> None
     _seed(at_0010)
     url = _url(at_0010)
     migrate.upgrade(url)
-    assert migrate.current(url) == "0027_chatbot_judge"
+    assert migrate.current(url) == "0028_team_queue"
     assert {"users", "auth_sessions", "audit_events", "push_subscriptions"}.isdisjoint(
         _tables(at_0010)
     )
