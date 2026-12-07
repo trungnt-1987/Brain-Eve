@@ -15,7 +15,16 @@
 - **Vòng tự học** (Tự học > Hoạt động): chế độ **Tự ghi**, **Đề xuất**, **Chạy thử**; công tắc Ghi nhớ và Wiki (Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau); bỏ qua lời chào và "ok"; ngưỡng số tin tự chỉnh 1-4 (báo khi đổi); mẻ tối đa 48.000 ký tự, mỗi tin cắt 3.000 ký tự và che bí mật; hai mẻ cách nhau ít nhất 90 giây; chờ khi Model học đang nghỉ; nút **Dừng**, **Hoàn tác lần học gần nhất**; chỉ số, nhật ký theo ngày và danh sách commit.
 - **Nguồn học mới**: chat trong dự án (điều về dự án vào ghi nhớ của dự án; chế độ Đề xuất tạo đề xuất loại "Ghi nhớ dự án"), kết quả việc lặp (ghi thẳng như mẫu), trang Wiki mới trong `wiki/`. Chat từ kênh và chatbot được học như chat thường (như mẫu). Sau khi người dùng nói Eve "học sai", mẻ kế tiếp dùng Model chính của thẻ.
 - Mặc định mới: chờ 15 phút im lặng (`EVE_LEARNING_IDLE_MINUTES`), từ 1 tin (`EVE_LEARNING_MIN_USER_MESSAGES`), mẻ 48.000 ký tự (`EVE_LEARNING_TRANSCRIPT_CHARS`). Biến mới: `EVE_LEARNING_MESSAGE_CHARS`, `EVE_LEARNING_MIN_INTERVAL_SECONDS`, `EVE_MEMORY_INDEX_MAX`, `EVE_REPORT_REPO`.
-- Migration Brain `0030_learning_modes`. ISMS: tài sản TS82; rủi ro R162-R166.
+- Migration Brain `0031_learning_modes`. ISMS: tài sản TS82; rủi ro R162-R166.
+
+### v0.0.3 Đợt 4, phần 4D: Trợ lý tự lên tiếng, emoji và Mục tiêu phòng ban (07/12)
+
+- **Tự lên tiếng** (bảng Đợt 4 M1, như bộ xét của mẫu): tin chủ nhắn không gọi `@` ai thì ngoài người trả lời chính, Eve dùng Model nền xét các trợ lý còn lại theo dấu hiệu (được gọi tên, việc đang mở, từ khoá vai trò, câu hỏi cho cả team, vừa góp lời) và độ hăng hái: tối đa 1 người tự lên tiếng mỗi tin (nhãn **tự lên tiếng**), có thể "chờ thêm" rồi xét lại (tối đa 30 phút, sau đó hỏi lại cho rõ hoặc thôi); xét cả tin trợ lý trả lời nhau (sâu 2 tầng). Giới hạn mới trong **Cài đặt Team**: lượt xét mỗi ngày (40), số trợ lý tự lên tiếng mỗi tin (1), số emoji mỗi tin (2), **Khi Auto của trợ lý tắt** (vẫn xét bằng Model / chỉ xét bằng mã, như mẫu). Đặt hai số về 0 thì vẫn xét như mẫu, chỉ không ai nói hay thả emoji.
+- **Emoji của trợ lý** (M1): trợ lý thả 👍 ❤️ 😂 😮 😢 😡 dưới tin, do bộ xét chọn hoặc tự thả trong lượt trả lời và khi làm việc; trợ lý cũng hỏi được đồng đội (`ask_peer`). Emoji của chủ để bản sau (F5).
+- **Tab Lên tiếng**: độ hăng hái từng trợ lý (Ít nói, Vừa, Hăng hái), quyết định gần đây với lý do và điểm, nút **Lẽ ra nên nói** / **Lẽ ra nên im**; đánh giá đổi ngưỡng khi Auto của trợ lý bật (như mẫu), không thì chỉ lưu. Hỏi "sao @Tên không trả lời?" thì tin có link tới quyết định đó.
+- **Mục tiêu phòng ban** (bảng Đợt 4 M2, như mandate của mẫu, mặc định tắt): tab **Mục tiêu** đặt mục tiêu, nguồn theo dõi (`folder:`, `kanban`, `mcp:`, `test:` chạy trong hộp cát), cách đo, phạm vi, chu kỳ, giới hạn mỗi ngày và mức tự quyết cho từng loại cơ hội (tự mở việc, mở việc chờ duyệt, chỉ đề xuất, chỉ theo dõi). Thẻ **Cơ hội** trong chat với **Tạo việc** / **Bỏ qua**; các phiên bản; **Bật**, **Tạm dừng**, **Tắt**, **Thu hồi**.
+- API mới: `GET /api/teams/{id}/judge`, `PUT /api/teams/{id}/judge/members/{slug}`, `POST /api/teams/{id}/judge/decisions/{id}/label`, `GET /api/teams/{id}/reactions`, `GET|PUT /api/teams/{id}/mandate`, `POST /api/teams/{id}/mandate/status`, `POST /api/teams/{id}/mandate/revoke`, `POST /api/teams/{id}/opportunities/{id}`. Migration `0030_team_judge`.
+- ISMS: tài sản TS75, TS76; rủi ro R142, R143.
 
 ### v0.0.3 Đợt 5, phần 5E: Giọng nói (07/12)
 

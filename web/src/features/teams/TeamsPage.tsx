@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Team (v0.0.3 A4), as ma_nguon-mau's teams page: the list of teams on the left, one team on the
-// right with three tabs (Trò chuyện, Việc, Chờ duyệt) and "Cài đặt Team" (owner 05/12 R2). On a
+// right with its tabs (Trò chuyện, Việc, Chờ duyệt, Tài liệu, Lên tiếng, Mục tiêu) and "Cài đặt
+// Team" (owner 05/12 R2). On a
 // phone the list and the team take the whole width in turn. Messages poll every 3 s while the
 // page is open; every change goes through the owner's session with its CSRF header.
 import {
@@ -16,12 +17,14 @@ import {
   Image,
   Link2,
   ListTodo,
+  Megaphone,
   Paperclip,
   Pin,
   Plus,
   Send,
   Settings2,
   ShieldCheck,
+  Target,
   Trash2,
   Upload,
   Users,
@@ -49,27 +52,45 @@ import {
   clickKey,
   createTeam,
   decide,
+  decideOpportunity,
   decideProposal,
   type Decision,
   deleteTeam,
   getAssets,
   getDocs,
   getJob,
+  getJudge,
+  getMandate,
   getTeam,
   type Job,
   type JobAction,
   jobCommand,
+  type JudgeDecision,
+  type JudgeLabel,
+  type JudgePage,
+  labelDecision,
   listApprovals,
   listJobs,
   listMessages,
+  listReactions,
   listTeams,
   makeUploadFolder,
+  type Mandate,
+  type MandateIn,
+  type MandatePage,
+  type OpportunityCard,
+  type OpportunityKind,
   type Pending,
   pinDecision,
   postMessage,
+  putMandate,
+  type Reaction,
   removeDoc,
   removeMember,
+  revokeMandate,
+  setEagerness,
   setFolder,
+  setMandateStatus,
   stopReplies,
   type Team,
   type TeamAsset,
@@ -83,15 +104,29 @@ import {
 import './i18n';
 import './teams.css';
 
-type Tab = 'chat' | 'jobs' | 'approvals' | 'docs';
+type Tab = 'chat' | 'jobs' | 'approvals' | 'docs' | 'judge' | 'goal';
 /** Files sent with one message (like ma_nguon-mau's MAX_PER_SEND). */
 const MAX_CLIP = 10;
-const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs'];
+const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs', 'judge', 'goal'];
 const MODES: ApprovalMode[] = ['outside', 'plan', 'step', 'auto'];
 const LEVELS = [1, 2, 3] as const;
-const CAPS: CapName[] = ['task_turns', 'task_steps', 'help_depth', 'mentions', 'auto_jobs'];
+const CAPS: CapName[] = [
+  'task_turns',
+  'task_steps',
+  'help_depth',
+  'mentions',
+  'auto_jobs',
+  'judge_daily',
+  'volunteer_k',
+  'react_k',
+];
 /** Limits that are always a number (no "Không giới hạn"). */
-const NUMBER_ONLY: CapName[] = ['mentions', 'auto_jobs'];
+const NUMBER_ONLY: CapName[] = ['mentions', 'auto_jobs', 'volunteer_k', 'react_k'];
+/** Turns of the judge ("who should speak up"), shown as one line instead of a name typing. */
+const JUDGE_ROLES = ['judge', 'judge_related', 'judge_wait'];
+const KINDS: OpportunityKind[] = ['file_changed', 'job_failed', 'test_failing', 'connection_down'];
+const AUTONOMY = ['act', 'approve', 'propose', 'watch'] as const;
+type Autonomy = (typeof AUTONOMY)[number];
 const MESSAGE_POLL = 3000;
 const LIST_POLL = 15000;
 
@@ -312,11 +347,25 @@ function TeamPane({
         ))}
       </div>
       {tab === 'chat' ? (
-        <ChatPane team={team} leaderName={leader?.name ?? ''} onChanged={() => void reload()} />
+        <ChatPane
+          team={team}
+          leaderName={leader?.name ?? ''}
+          onChanged={() => void reload()}
+          onHint={(agent) => {
+            const p = new URLSearchParams(params);
+            p.set('tab', 'judge');
+            p.set('agent', agent);
+            setParams(p, { replace: true });
+          }}
+        />
       ) : tab === 'jobs' ? (
         <JobsPane team={team} onChanged={() => void reload()} />
       ) : tab === 'docs' ? (
         <DocsPane team={team} />
+      ) : tab === 'judge' ? (
+        <JudgePane team={team} />
+      ) : tab === 'goal' ? (
+        <GoalPane team={team} onChanged={() => void reload()} />
       ) : (
         <ApprovalsPane team={team} onChanged={() => void reload()} />
       )}
@@ -341,9 +390,22 @@ function TeamPane({
 
 // -- chat ----------------------------------------------------------------------------------------
 
-function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: string; onChanged: () => void }) {
+function ChatPane({
+  team,
+  leaderName,
+  onChanged,
+  onHint,
+}: {
+  team: Team;
+  leaderName: string;
+  onChanged: () => void;
+  onHint: (agent: string) => void;
+}) {
   const { t } = useTranslation();
   const [messages, setMessages] = useState<TeamMessage[]>([]);
+  // Emoji the assistants placed (4D, like ma_nguon-mau's team reactions), by message id.
+  const [reactions, setReactions] = useState<Map<number, Reaction[]>>(new Map());
+  const lastReaction = useRef(0);
   const [pending, setPending] = useState<Pending[]>([]);
   const [text, setText] = useState('');
   const [caret, setCaret] = useState(0);
@@ -374,6 +436,19 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
         });
       }
       setPending(page.pending);
+      const placed = await listReactions(team.id, lastReaction.current);
+      const newestReaction = placed.at(-1);
+      if (newestReaction) {
+        lastReaction.current = Math.max(lastReaction.current, ...placed.map((r) => r.id));
+        setReactions((old) => {
+          const next = new Map(old);
+          for (const r of placed) {
+            const row = next.get(r.message_id) ?? [];
+            if (!row.some((x) => x.id === r.id)) next.set(r.message_id, [...row, r]);
+          }
+          return next;
+        });
+      }
     } catch (err) {
       setError(message(err));
     }
@@ -454,6 +529,19 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
     }
   }
 
+  async function opportunity(msg: TeamMessage, accept: boolean) {
+    const card = msg.meta.opportunity;
+    if (!card) return;
+    try {
+      const next = await decideOpportunity(team.id, card.id, accept);
+      const merged: OpportunityCard = { ...card, status: next.status, job_id: next.job_id };
+      setMessages((old) => old.map((m) => (m.id === msg.id ? { ...m, meta: { ...m.meta, opportunity: merged } } : m)));
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
   async function pin(msg: TeamMessage) {
     try {
       await pinDecision(team.id, { message_id: msg.id });
@@ -463,19 +551,31 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
     }
   }
 
-  const running = pending.filter((p) => p.status === 'running');
-  const queued = pending.filter((p) => p.status === 'queued' && p.job_id === null);
+  const judging = pending.some((p) => JUDGE_ROLES.includes(p.role));
+  const speaking = pending.filter((p) => !JUDGE_ROLES.includes(p.role));
+  const running = speaking.filter((p) => p.status === 'running');
+  const queued = speaking.filter((p) => p.status === 'queued' && p.job_id === null);
   return (
     <div className="tm-chat">
       <ol className="tm-msgs" aria-live="polite">
         {messages.length === 0 ? <li className="muted tm-pad">{t('teams.noMessages')}</li> : null}
         {messages.map((msg) => (
-          <MessageRow key={msg.id} msg={msg} onProposal={proposal} onPin={pin} archived={archived} />
+          <MessageRow
+            key={msg.id}
+            msg={msg}
+            reactions={reactions.get(msg.id)}
+            onProposal={proposal}
+            onOpportunity={opportunity}
+            onPin={pin}
+            onHint={onHint}
+            archived={archived}
+          />
         ))}
         <div ref={bottom} />
       </ol>
-      {running.length || queued.length ? (
+      {running.length || queued.length || judging ? (
         <div className="tm-typing muted" role="status">
+          {judging ? <span>{t('teams.judging')}</span> : null}
           {running.map((p) => (
             <span key={`${p.agent}-${p.role}`}>
               {p.job_id === null ? t('teams.typingReply', { name: p.name }) : t('teams.typingWork', { name: p.name })}
@@ -610,13 +710,19 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
 
 function MessageRow({
   msg,
+  reactions,
   onProposal,
+  onOpportunity,
   onPin,
+  onHint,
   archived,
 }: {
   msg: TeamMessage;
+  reactions?: Reaction[];
   onProposal: (msg: TeamMessage, accept: boolean) => void;
+  onOpportunity: (msg: TeamMessage, accept: boolean) => void;
   onPin: (msg: TeamMessage) => void;
+  onHint: (agent: string) => void;
   archived: boolean;
 }) {
   const { t } = useTranslation();
@@ -631,6 +737,11 @@ function MessageRow({
         {msg.kind === 'result' ? <span className="sk-badge">{t('teams.result')}</span> : null}
         {msg.kind === 'job' ? <span className="sk-badge">{t('teams.asJob')}</span> : null}
         {msg.meta.asks_owner ? <span className="sk-badge warn">{t('teams.asksOwner')}</span> : null}
+        {msg.meta.volunteer ? (
+          <span className="sk-badge soft" title={t('teams.volunteerHint')}>
+            <Megaphone aria-hidden="true" /> {t('teams.volunteer')}
+          </span>
+        ) : null}
         {msg.meta.untrusted ? <span className="sk-badge soft">{t('teams.untrusted')}</span> : null}
         <time className="muted" dateTime={msg.created_at}>
           {formatDateTime(msg.created_at)}
@@ -680,6 +791,15 @@ function MessageRow({
           )}
         </div>
       ) : null}
+      {msg.kind === 'opportunity' && msg.meta.opportunity ? (
+        <OpportunityBox card={msg.meta.opportunity} archived={archived} onDecide={(accept) => onOpportunity(msg, accept)} />
+      ) : null}
+      {reactions?.length ? <ReactionRow reactions={reactions} /> : null}
+      {msg.meta.judge_hint ? (
+        <button type="button" className="link tm-note" onClick={() => onHint(msg.meta.judge_hint?.agent ?? '')}>
+          {t('teams.hintLink', { name: msg.meta.judge_hint.name })}
+        </button>
+      ) : null}
       {msg.meta.tools?.length ? <p className="muted tm-note">{t('teams.tools', { tools: msg.meta.tools.join(', ') })}</p> : null}
       {msg.meta.notes?.length ? (
         <ul className="muted tm-note">
@@ -689,6 +809,72 @@ function MessageRow({
         </ul>
       ) : null}
     </li>
+  );
+}
+
+/** The assistants' emoji under a message, one chip per emoji with who placed it. */
+function ReactionRow({ reactions }: { reactions: Reaction[] }) {
+  const groups = new Map<string, string[]>();
+  for (const r of reactions) groups.set(r.emoji, [...(groups.get(r.emoji) ?? []), r.name]);
+  return (
+    <ul className="tm-reactions">
+      {[...groups.entries()].map(([emoji, names]) => (
+        <li key={emoji} className="tm-reaction" title={names.join(', ')}>
+          <span aria-hidden="true">{emoji}</span>
+          <span className="visually-hidden">{names.join(', ')}</span>
+          {names.length > 1 ? <span className="tm-count">{names.length}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A card the department goal put in the chat (like ma_nguon-mau's opportunity card). */
+function OpportunityBox({
+  card,
+  archived,
+  onDecide,
+}: {
+  card: OpportunityCard;
+  archived: boolean;
+  onDecide: (accept: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const open = card.status === 'open' || card.status === 'proposed';
+  return (
+    <div className="tm-proposal tm-opportunity">
+      <p>
+        <Target aria-hidden="true" /> <strong>{t('teams.opportunity.title')}</strong> ·{' '}
+        {t(`teams.goal.kind.${card.kind}`, { defaultValue: card.kind })}
+      </p>
+      {card.reason ? <p>{card.reason}</p> : null}
+      {card.benefit ? <p className="muted">{t('teams.opportunity.benefit', { text: card.benefit })}</p> : null}
+      {card.evidence.length ? (
+        <details>
+          <summary>{t('teams.opportunity.evidence')}</summary>
+          <ul className="muted tm-note">
+            {card.evidence.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {open && !archived ? (
+        <div className="tm-actions">
+          <button type="button" className="sk-btn" onClick={() => onDecide(true)}>
+            <Check aria-hidden="true" /> {t('teams.opportunity.accept')}
+          </button>
+          <button type="button" className="secondary" onClick={() => onDecide(false)}>
+            {t('teams.opportunity.dismiss')}
+          </button>
+        </div>
+      ) : (
+        <p className="muted">
+          {t(`teams.opportunity.status.${card.status}`, { defaultValue: card.status })}
+          {card.job_id ? ` · ${t('teams.goal.job', { id: card.job_id })}` : ''}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1298,6 +1484,453 @@ function ApprovalCard({ team, row, onDone }: { team: Team; row: Approval; onDone
   );
 }
 
+// -- speaking up (4D) ----------------------------------------------------------------------------
+
+/** "Lên tiếng": how eager each assistant is and the judge's recent decisions, with ratings. */
+function JudgePane({ team }: { team: Team }) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const agent = params.get('agent') ?? '';
+  const [page, setPage] = useState<JudgePage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const archived = team.status === 'archived';
+
+  const load = useCallback(async () => {
+    try {
+      setPage(await getJudge(team.id, agent));
+      setError(null);
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id, agent]);
+
+  usePoll(load, 10000);
+
+  function pickAgent(next: string) {
+    const p = new URLSearchParams(params);
+    if (next) p.set('agent', next);
+    else p.delete('agent');
+    setParams(p, { replace: true });
+  }
+
+  async function eager(slug: string, value: string) {
+    try {
+      await setEagerness(team.id, slug, value as 'low' | 'medium' | 'high');
+      await load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  async function rate(row: JudgeDecision, label: JudgeLabel) {
+    try {
+      const next = await labelDecision(team.id, row.id, label);
+      setPage((old) => (old ? { ...old, decisions: old.decisions.map((d) => (d.id === next.id ? next : d)) } : old));
+      await load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  if (!page) return error ? <p className="error tm-pad">{error}</p> : null;
+  return (
+    <div className="tm-pane tm-judge">
+      <p className="muted">{t('teams.judge.help')}</p>
+      {error ? <p className="error">{error}</p> : null}
+      <h3>{t('teams.judge.membersTitle')}</h3>
+      <ul className="sk-list tm-judge-members">
+        {page.members.map((m) => (
+          <li key={m.agent} className="tm-judge-member">
+            <strong>{m.name}</strong>
+            <label className="visually-hidden" htmlFor={`eager-${m.agent}`}>
+              {t('teams.judge.membersTitle')}
+            </label>
+            <select
+              id={`eager-${m.agent}`}
+              value={m.eagerness}
+              disabled={archived}
+              onChange={(e) => void eager(m.agent, e.target.value)}
+            >
+              {(['low', 'medium', 'high'] as const).map((level) => (
+                <option key={level} value={level}>
+                  {t(`teams.judge.eagerness.${level}`)}
+                </option>
+              ))}
+            </select>
+            <span className="muted">
+              {t('teams.judge.threshold', { value: m.threshold.toFixed(2) })}
+              {m.offset ? ` · ${t('teams.judge.offset', { value: m.offset > 0 ? `+${m.offset.toFixed(2)}` : m.offset.toFixed(2) })}` : ''}
+            </span>
+            <span className="muted tm-note">{m.resonance ? t('teams.judge.resonanceOn') : t('teams.judge.resonanceOff')}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="tm-judge-head">
+        <h3>{t('teams.judge.decisionsTitle')}</h3>
+        <select aria-label={t('teams.judge.all')} value={agent} onChange={(e) => pickAgent(e.target.value)}>
+          <option value="">{t('teams.judge.all')}</option>
+          {page.members.map((m) => (
+            <option key={m.agent} value={m.agent}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {page.decisions.length === 0 ? <p className="muted">{t('teams.judge.empty')}</p> : null}
+      <ul className="sk-list">
+        {page.decisions.map((row) => (
+          <li key={row.id} className={`tm-decision verdict-${row.verdict}`}>
+            <div className="tm-msg-head">
+              <strong>{row.name}</strong>
+              <span className={`sk-badge${row.verdict === 'speak' ? '' : ' soft'}`}>
+                {t(`teams.judge.verdict.${row.verdict}`)}
+              </span>
+              <span className="muted">{t(`teams.judge.kind.${row.kind}`, { defaultValue: row.kind })}</span>
+              <time className="muted" dateTime={row.created_at}>
+                {formatDateTime(row.created_at)}
+              </time>
+            </div>
+            {row.excerpt ? <p className="muted tm-excerpt">“{row.excerpt}”</p> : null}
+            <p>
+              {row.code ? t(`teams.judge.code.${row.code}`, { defaultValue: row.code }) : null}
+              {row.code && row.reason ? ' · ' : null}
+              {row.reason}
+            </p>
+            {row.score !== null && row.threshold !== null ? (
+              <p className="muted tm-note">
+                {t('teams.judge.score', { score: row.score.toFixed(2), threshold: row.threshold.toFixed(2) })}
+              </p>
+            ) : null}
+            {row.ask_clarify ? <p className="muted tm-note">{row.ask_clarify}</p> : null}
+            {row.react ? <p className="muted tm-note">{t('teams.judge.reacted', { emoji: row.react })}</p> : null}
+            {archived ? null : (
+              <div className="tm-actions">
+                <button
+                  type="button"
+                  className={row.label === 'should_speak' ? 'sk-btn' : 'secondary'}
+                  aria-pressed={row.label === 'should_speak'}
+                  onClick={() => void rate(row, row.label === 'should_speak' ? '' : 'should_speak')}
+                >
+                  {t('teams.judge.labelSpeak')}
+                </button>
+                <button
+                  type="button"
+                  className={row.label === 'should_silent' ? 'sk-btn' : 'secondary'}
+                  aria-pressed={row.label === 'should_silent'}
+                  onClick={() => void rate(row, row.label === 'should_silent' ? '' : 'should_silent')}
+                >
+                  {t('teams.judge.labelSilent')}
+                </button>
+                {row.label_effect ? (
+                  <span className="muted">{t(`teams.judge.effect.${row.label_effect}`, { defaultValue: row.label_effect })}</span>
+                ) : null}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// -- department goal (4D) ------------------------------------------------------------------------
+
+interface GoalForm {
+  outcome: string;
+  metrics: string;
+  sources: string;
+  scope: string;
+  cadence: number;
+  observe: number;
+  jobs: number;
+  maxOpen: string;
+  levels: Record<OpportunityKind, Autonomy>;
+}
+
+function goalForm(m: Mandate | null): GoalForm {
+  const levels = Object.fromEntries(KINDS.map((k) => [k, 'propose'])) as Record<OpportunityKind, Autonomy>;
+  if (m) {
+    for (const k of KINDS) {
+      levels[k] = m.autonomy.act.includes(k)
+        ? 'act'
+        : m.autonomy.approve.includes(k)
+          ? 'approve'
+          : m.autonomy.propose.includes(k)
+            ? 'propose'
+            : 'watch';
+    }
+  }
+  return {
+    outcome: m?.outcome ?? '',
+    metrics: (m?.metrics ?? []).join('\n'),
+    sources: (m?.sources ?? []).join('\n'),
+    scope: m?.scope ?? '',
+    cadence: m?.cadence_min ?? 60,
+    observe: m?.budget.observe_per_day ?? 48,
+    jobs: m?.budget.jobs_per_day ?? 3,
+    maxOpen: m?.stop.max_open_jobs !== undefined ? String(m.stop.max_open_jobs) : '',
+    levels,
+  };
+}
+
+function goalBody(f: GoalForm): MandateIn {
+  const lines = (text: string) =>
+    text
+      .split('\n')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  const pick = (level: Autonomy) => KINDS.filter((k) => f.levels[k] === level);
+  return {
+    outcome: f.outcome.trim(),
+    metrics: lines(f.metrics),
+    sources: lines(f.sources),
+    scope: f.scope.trim(),
+    budget: { observe_per_day: f.observe, jobs_per_day: f.jobs },
+    cadence_min: f.cadence,
+    autonomy: { act: pick('act'), approve: pick('approve'), propose: pick('propose') },
+    stop: { max_open_jobs: f.maxOpen.trim() === '' ? null : Number(f.maxOpen) },
+  };
+}
+
+/** "Mục tiêu": the team's department goal (like ma_nguon-mau's mandate), off until turned on. */
+function GoalPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [page, setPage] = useState<MandatePage | null>(null);
+  const [form, setForm] = useState<GoalForm | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const archived = team.status === 'archived';
+  const id = useId();
+
+  const load = useCallback(async () => {
+    try {
+      const next = await getMandate(team.id);
+      setPage(next);
+      setForm((old) => old ?? goalForm(next.mandate));
+      setError(null);
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id]);
+
+  usePoll(load, 15000);
+
+  async function run(work: () => Promise<MandatePage>, fresh = false) {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const next = await work();
+      setPage(next);
+      if (fresh) {
+        setForm(goalForm(next.mandate));
+        setSaved(true);
+      }
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!page || !form) return error ? <p className="error tm-pad">{error}</p> : null;
+  const m = page.mandate;
+  const set = (patch: Partial<GoalForm>) => setForm((old) => (old ? { ...old, ...patch } : old));
+  return (
+    <div className="tm-pane tm-goal">
+      <p className="muted">{t('teams.goal.help')}</p>
+      {m ? (
+        <div className="tm-goal-state">
+          <span className={`sk-badge${m.status === 'active' ? '' : ' soft'}`}>{t(`teams.goal.status.${m.status}`)}</span>
+          <span className="muted">{t('teams.goal.version', { version: m.version })}</span>
+          <span className="muted">
+            {m.observed_at ? t('teams.goal.observedAt', { at: formatDateTime(m.observed_at) }) : t('teams.goal.neverObserved')}
+          </span>
+          {archived || m.status === 'revoked' ? null : (
+            <span className="tm-actions">
+              {m.status !== 'active' ? (
+                <button type="button" className="sk-btn" disabled={busy} onClick={() => void run(() => setMandateStatus(team.id, 'active'))}>
+                  {t('teams.goal.start')}
+                </button>
+              ) : (
+                <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => setMandateStatus(team.id, 'paused'))}>
+                  {t('teams.goal.pause')}
+                </button>
+              )}
+              {m.status !== 'off' ? (
+                <button type="button" className="secondary" disabled={busy} onClick={() => void run(() => setMandateStatus(team.id, 'off'))}>
+                  {t('teams.goal.stop')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="secondary tm-danger"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm(t('teams.goal.revokeConfirm'))) void run(() => revokeMandate(team.id));
+                }}
+              >
+                {t('teams.goal.revoke')}
+              </button>
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="muted">{t('teams.goal.none')}</p>
+      )}
+      {error ? <p className="error">{error}</p> : null}
+      <form
+        className="tm-goal-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(() => putMandate(team.id, goalBody(form)), true);
+        }}
+      >
+        <label htmlFor={`${id}-outcome`}>{t('teams.goal.outcome')}</label>
+        <textarea
+          id={`${id}-outcome`}
+          rows={2}
+          maxLength={1000}
+          required
+          disabled={archived}
+          placeholder={t('teams.goal.outcomePlaceholder')}
+          value={form.outcome}
+          onChange={(e) => set({ outcome: e.target.value })}
+        />
+        <label htmlFor={`${id}-sources`}>{t('teams.goal.sources')}</label>
+        <textarea
+          id={`${id}-sources`}
+          rows={3}
+          required
+          disabled={archived}
+          value={form.sources}
+          onChange={(e) => set({ sources: e.target.value })}
+        />
+        <p className="muted tm-note">{t('teams.goal.sourcesHint')}</p>
+        <label htmlFor={`${id}-metrics`}>{t('teams.goal.metrics')}</label>
+        <textarea
+          id={`${id}-metrics`}
+          rows={2}
+          disabled={archived}
+          value={form.metrics}
+          onChange={(e) => set({ metrics: e.target.value })}
+        />
+        <label htmlFor={`${id}-scope`}>{t('teams.goal.scope')}</label>
+        <textarea
+          id={`${id}-scope`}
+          rows={2}
+          maxLength={1000}
+          disabled={archived}
+          value={form.scope}
+          onChange={(e) => set({ scope: e.target.value })}
+        />
+        <fieldset className="tm-caps">
+          {(
+            [
+              ['cadence', 'teams.goal.cadence', 5, 10080],
+              ['observe', 'teams.goal.observePerDay', 0, 1000],
+              ['jobs', 'teams.goal.jobsPerDay', 0, 1000],
+            ] as const
+          ).map(([key, label, lo, hi]) => (
+            <div key={key} className="tm-cap">
+              <label htmlFor={`${id}-${key}`}>{t(label)}</label>
+              <span />
+              <input
+                id={`${id}-${key}`}
+                type="number"
+                min={lo}
+                max={hi}
+                disabled={archived}
+                value={form[key]}
+                onChange={(e) => set({ [key]: Math.max(lo, Math.min(hi, Number(e.target.value) || lo)) })}
+              />
+            </div>
+          ))}
+          <div className="tm-cap">
+            <label htmlFor={`${id}-max`}>{t('teams.goal.maxOpen')}</label>
+            <span />
+            <input
+              id={`${id}-max`}
+              type="number"
+              min={0}
+              max={1000}
+              disabled={archived}
+              value={form.maxOpen}
+              onChange={(e) => set({ maxOpen: e.target.value })}
+            />
+          </div>
+        </fieldset>
+        <fieldset className="tm-caps">
+          <legend>{t('teams.goal.autonomyTitle')}</legend>
+          {KINDS.map((kind) => (
+            <div key={kind} className="tm-cap">
+              <label htmlFor={`${id}-${kind}`}>{t(`teams.goal.kind.${kind}`)}</label>
+              <span />
+              <select
+                id={`${id}-${kind}`}
+                disabled={archived}
+                value={form.levels[kind]}
+                onChange={(e) => set({ levels: { ...form.levels, [kind]: e.target.value as Autonomy } })}
+              >
+                {AUTONOMY.map((level) => (
+                  <option key={level} value={level}>
+                    {t(`teams.goal.autonomy.${level}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </fieldset>
+        {archived ? null : (
+          <div className="tm-actions">
+            <button type="submit" className="sk-btn" disabled={busy || !form.outcome.trim() || !form.sources.trim()}>
+              <Check aria-hidden="true" /> {t('teams.goal.save')}
+            </button>
+            {saved ? <span className="muted">{t('teams.goal.saved')}</span> : null}
+          </div>
+        )}
+      </form>
+
+      <h3>{t('teams.goal.opportunitiesTitle')}</h3>
+      {page.opportunities.length === 0 ? <p className="muted">{t('teams.goal.noOpportunities')}</p> : null}
+      <ul className="sk-list">
+        {page.opportunities.map((opp) => (
+          <li key={opp.id} className="tm-decision">
+            <div className="tm-msg-head">
+              <strong>{t(`teams.goal.kind.${opp.kind}`, { defaultValue: opp.kind })}</strong>
+              <span className="sk-badge soft">{t(`teams.opportunity.status.${opp.status}`, { defaultValue: opp.status })}</span>
+              <time className="muted" dateTime={opp.created_at}>
+                {formatDateTime(opp.created_at)}
+              </time>
+            </div>
+            <p>{opp.reason}</p>
+            <p className="muted tm-note">
+              {opp.source === opp.ref ? opp.source : `${opp.source}:${opp.ref}`}
+              {opp.job_id ? ` · ${t('teams.goal.job', { id: opp.job_id })}` : ''}
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      <h3>{t('teams.goal.observationsTitle')}</h3>
+      {page.observations.length === 0 ? <p className="muted">{t('teams.goal.noObservations')}</p> : null}
+      <ul className="sk-list">
+        {page.observations.map((o) => (
+          <li key={o.id} className="tm-observation">
+            <span className={`sk-badge${o.ok ? ' soft' : ' warn'}`}>{o.ok ? t('teams.goal.ok') : t('teams.goal.notOk')}</span>{' '}
+            <span>{o.source === o.ref ? o.source : `${o.source}:${o.ref}`}</span>{' '}
+            <time className="muted" dateTime={o.observed_at}>
+              {formatDateTime(o.observed_at)}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // -- dialogs -------------------------------------------------------------------------------------
 
 function Dialog({
@@ -1631,7 +2264,24 @@ function SettingsDialog({
               </div>
             );
           })}
+          <div className="tm-cap">
+            <label htmlFor="cap-judge_off_batch">{t('teams.set.cap.judge_off_batch')}</label>
+            <span />
+            <select
+              id="cap-judge_off_batch"
+              value={String(caps.judge_off_batch ?? 1)}
+              disabled={archived}
+              onChange={(e) => setCaps((old) => ({ ...old, judge_off_batch: Number(e.target.value) }))}
+            >
+              {[1, 0].map((v) => (
+                <option key={v} value={v}>
+                  {t(`teams.set.offBatch.${v}`)}
+                </option>
+              ))}
+            </select>
+          </div>
           <p className="muted">{t('teams.set.autoJobsHint')}</p>
+          <p className="muted">{t('teams.set.judgeHint')}</p>
         </fieldset>
 
         <h3>{t('teams.set.membersTitle')}</h3>

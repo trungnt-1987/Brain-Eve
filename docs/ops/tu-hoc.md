@@ -234,7 +234,7 @@ Trạng thái mới của lượt chạy: `dry_run` (Chạy thử), `stopped` (b
 `waiting` (chưa đủ số tin), `trivial` (chỉ có lời chào). API: `PATCH /api/learning/settings`
 nhận thêm `mode` (`auto`, `suggest`, `dry_run`) và `kinds`; `POST /api/learning/stop`,
 `POST /api/learning/runs/last/undo`, `GET /api/learning/metrics`, `GET /api/learning/commits`,
-`GET /api/learning/log`. Migration Brain `0030_learning_modes`; hạ migration thì mất chế độ,
+`GET /api/learning/log`. Migration Brain `0031_learning_modes`; hạ migration thì mất chế độ,
 công tắc loại và nhật ký chi tiết, vòng học quay về Tự ghi.
 
 ## 8. Nguồn học và nơi ghi

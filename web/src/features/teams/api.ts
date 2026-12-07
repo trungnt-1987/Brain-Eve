@@ -4,7 +4,16 @@
 import { request } from '../../api';
 
 export type ApprovalMode = 'outside' | 'plan' | 'step' | 'auto';
-export type CapName = 'task_turns' | 'task_steps' | 'help_depth' | 'mentions' | 'auto_jobs';
+export type CapName =
+  | 'task_turns'
+  | 'task_steps'
+  | 'help_depth'
+  | 'mentions'
+  | 'auto_jobs'
+  | 'judge_daily'
+  | 'volunteer_k'
+  | 'react_k'
+  | 'judge_off_batch';
 
 export interface Member {
   slug: string;
@@ -55,7 +64,7 @@ export interface TeamMessage {
   id: number;
   author: string;
   author_name: string;
-  kind: 'chat' | 'job' | 'result' | 'system' | 'proposal' | 'approval';
+  kind: 'chat' | 'job' | 'result' | 'system' | 'proposal' | 'approval' | 'opportunity';
   text: string;
   meta: {
     notes?: string[];
@@ -67,6 +76,11 @@ export interface TeamMessage {
     attachments?: { name: string; path: string; kind: string; doc: number }[];
     step?: string;
     tools?: string[];
+    /** 4D: the judge decision this assistant spoke up on (nobody called it). */
+    volunteer?: number;
+    judge_kind?: string;
+    judge_hint?: { decision: number; agent: string; name: string; code: string };
+    opportunity?: OpportunityCard;
     [key: string]: unknown;
   };
   job_id: number | null;
@@ -232,3 +246,145 @@ export function clickKey(): string {
   const raw = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
   return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40).padEnd(8, '0');
 }
+
+// ---------------------------------------------------------------------- 4D: judge and emoji
+export type Eagerness = 'low' | 'medium' | 'high';
+export type JudgeLabel = 'should_speak' | 'should_silent' | '';
+
+export interface JudgeMember {
+  agent: string;
+  name: string;
+  eagerness: Eagerness;
+  offset: number;
+  threshold: number;
+  resonance: boolean;
+}
+
+export interface JudgeDecision {
+  id: number;
+  agent: string;
+  name: string;
+  message_id: number;
+  root_id: number;
+  kind: 'direct' | 'message' | 'related' | 'wait' | 'clarify';
+  verdict: 'speak' | 'wait' | 'silent';
+  score: number | null;
+  threshold: number | null;
+  reason: string;
+  code: string;
+  volunteer: boolean;
+  reply_id: number | null;
+  ask_clarify: string;
+  react: string;
+  react_note: string;
+  features: Record<string, unknown>;
+  excerpt: string;
+  label: JudgeLabel;
+  label_effect: string;
+  created_at: string;
+}
+
+export interface JudgePage {
+  members: JudgeMember[];
+  decisions: JudgeDecision[];
+}
+
+export interface Reaction {
+  id: number;
+  message_id: number;
+  reactor: string;
+  name: string;
+  value: string;
+  emoji: string;
+  source: string;
+}
+
+export const getJudge = (id: string, agent = '') =>
+  request<JudgePage>('GET', `${one(id)}/judge${agent ? `?agent=${encodeURIComponent(agent)}` : ''}`, undefined, {
+    background: true,
+  });
+export const setEagerness = (id: string, agent: string, eagerness: Eagerness) =>
+  request<{ agent: string; eagerness: Eagerness }>('PUT', `${one(id)}/judge/members/${encodeURIComponent(agent)}`, {
+    eagerness,
+  });
+export const labelDecision = (id: string, decisionId: number, label: JudgeLabel) =>
+  request<JudgeDecision>('POST', `${one(id)}/judge/decisions/${decisionId}/label`, { label });
+export const listReactions = (id: string, after = 0) =>
+  request<Reaction[]>('GET', `${one(id)}/reactions?after=${after}`, undefined, { background: true });
+
+// ---------------------------------------------------------------------- 4D: department goal
+export type OpportunityKind = 'file_changed' | 'job_failed' | 'test_failing' | 'connection_down';
+
+export interface OpportunityCard {
+  id: string;
+  kind: OpportunityKind;
+  source: string;
+  ref: string;
+  reason: string;
+  benefit: string;
+  evidence: string[];
+  status: string;
+  job_id: number | null;
+}
+
+export interface Mandate {
+  team_id: string;
+  version: number;
+  status: 'off' | 'active' | 'paused' | 'revoked';
+  outcome: string;
+  metrics: string[];
+  sources: string[];
+  scope: string;
+  budget: { observe_per_day: number; jobs_per_day: number };
+  cadence_min: number;
+  autonomy: { act: OpportunityKind[]; approve: OpportunityKind[]; propose: OpportunityKind[] };
+  stop: { max_open_jobs?: number };
+  updated_by: string;
+  updated_at: string;
+  observed_at: string | null;
+}
+
+export interface Opportunity extends OpportunityCard {
+  version: number;
+  decision: string;
+  message_id: number | null;
+  decided_by: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface Observation {
+  id: number;
+  source: string;
+  ref: string;
+  ok: boolean;
+  summary: Record<string, unknown>;
+  observed_at: string;
+}
+
+export interface MandatePage {
+  mandate: Mandate | null;
+  opportunities: Opportunity[];
+  observations: Observation[];
+  versions: { version: number; by: string; at: string }[];
+}
+
+export interface MandateIn {
+  outcome: string;
+  metrics: string[];
+  sources: string[];
+  scope: string;
+  budget: { observe_per_day: number; jobs_per_day: number };
+  cadence_min: number;
+  autonomy: { act: OpportunityKind[]; approve: OpportunityKind[]; propose: OpportunityKind[] };
+  stop: { max_open_jobs: number | null };
+}
+
+export const getMandate = (id: string) =>
+  request<MandatePage>('GET', `${one(id)}/mandate`, undefined, { background: true });
+export const putMandate = (id: string, body: MandateIn) => request<MandatePage>('PUT', `${one(id)}/mandate`, body);
+export const setMandateStatus = (id: string, status: 'active' | 'paused' | 'off') =>
+  request<MandatePage>('POST', `${one(id)}/mandate/status`, { status });
+export const revokeMandate = (id: string) => request<MandatePage>('POST', `${one(id)}/mandate/revoke`, {});
+export const decideOpportunity = (id: string, oppId: string, accept: boolean) =>
+  request<Opportunity>('POST', `${one(id)}/opportunities/${oppId}`, { accept });

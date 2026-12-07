@@ -23,7 +23,17 @@ function team(extra: Partial<Team> = {}): Team {
     status: 'active',
     approval: 'outside',
     level: 1,
-    caps: { task_turns: null, task_steps: null, help_depth: null, mentions: 3, auto_jobs: 5 },
+    caps: {
+      task_turns: null,
+      task_steps: null,
+      help_depth: null,
+      mentions: 3,
+      auto_jobs: 5,
+      judge_daily: 40,
+      volunteer_k: 1,
+      react_k: 2,
+      judge_off_batch: 1,
+    },
     rev: 1,
     members: [
       { slug: 'viet-bai', name: 'Viết bài', role: '', leader: true, missing: false },
@@ -63,6 +73,7 @@ beforeEach(async () => {
         ],
         pending: [{ agent: 'thiet-ke', name: 'Thiết kế', role: 'member_reply', status: 'running', job_id: null }],
       }),
+    [`GET /api/teams/${TID}/reactions`]: () => jsonResponse(200, []),
     [`POST /api/teams/${TID}/messages`]: () =>
       jsonResponse(200, { message: { id: 3 }, job: null, replies: ['viet-bai'], created: true }),
     [`POST /api/teams/${TID}/proposals/2`]: () =>
@@ -239,5 +250,131 @@ describe('TeamsPage', () => {
     page();
     await user.click(await screen.findByRole('button', { name: /Tạo team/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Đang có 4 team');
+  });
+
+  it('shows emoji, the speaking-up badge, the silence link and the goal card in the chat', async () => {
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/messages`]: () =>
+        jsonResponse(200, {
+          messages: [
+            {
+              id: 1, author: 'owner', author_name: 'Trưởng nhóm', kind: 'chat', text: '@Thiết kế sao không trả lời?',
+              meta: { judge_hint: { decision: 7, agent: 'thiet-ke', name: 'Thiết kế', code: 'below_threshold' } },
+              job_id: null, created_at: '2026-12-07T01:00:00Z',
+            },
+            {
+              id: 2, author: 'agent:thiet-ke', author_name: 'Thiết kế', kind: 'chat', text: 'Mình góp ý bìa',
+              meta: { volunteer: 7, judge_kind: 'message' }, job_id: null, created_at: '2026-12-07T01:01:00Z',
+            },
+            {
+              id: 3, author: 'system', author_name: '', kind: 'opportunity', text: 'Cơ hội',
+              meta: {
+                opportunity: {
+                  id: 'abcdef0123456789', kind: 'job_failed', source: 'kanban', ref: 'kanban', reason: 'Việc "Gửi báo giá" lỗi',
+                  benefit: 'Không trễ báo giá', evidence: ['card 12 failed'], status: 'proposed', job_id: null,
+                },
+              },
+              job_id: null, created_at: '2026-12-07T01:02:00Z',
+            },
+          ],
+          pending: [{ agent: '', name: '', role: 'judge', status: 'running', job_id: null }],
+        }),
+      [`GET /api/teams/${TID}/reactions`]: () =>
+        jsonResponse(200, [
+          { id: 1, message_id: 1, reactor: 'agent:viet-bai', name: 'Viết bài', value: 'like', emoji: '👍', source: 'judge' },
+          { id: 2, message_id: 1, reactor: 'agent:thiet-ke', name: 'Thiết kế', value: 'like', emoji: '👍', source: 'op' },
+        ]),
+      [`POST /api/teams/${TID}/opportunities/abcdef0123456789`]: () =>
+        jsonResponse(200, { id: 'abcdef0123456789', status: 'enqueued', job_id: 12 }),
+      [`GET /api/teams/${TID}/judge`]: () => jsonResponse(200, { members: [], decisions: [] }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${String(input).split('?')[0]}`;
+      return /^GET .*\/(messages|reactions|judge)$|\/opportunities\//.test(key) ? extra.fn(input, init) : base(input, init);
+    });
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    expect(await screen.findByText('Mình góp ý bìa')).toBeInTheDocument();
+    expect(screen.getByText('tự lên tiếng')).toBeInTheDocument();
+    expect(screen.getByText('Đang xét ai nên lên tiếng')).toBeInTheDocument();
+    expect(await screen.findByText('👍')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('Việc "Gửi báo giá" lỗi')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
+    await waitFor(() => expect(bodies(`POST /api/teams/${TID}/opportunities/abcdef0123456789`)).toEqual([{ accept: true }]));
+    expect(await screen.findByText(/Đã tạo việc · Việc #12/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem vì sao Thiết kế im lặng' }));
+    await waitFor(() =>
+      expect(api.fn.mock.calls.some(([url]) => String(url).endsWith(`/api/teams/${TID}/judge?agent=thiet-ke`))).toBe(true),
+    );
+  });
+
+  it('sets eagerness and rates a judge decision', async () => {
+    const decision = {
+      id: 7, agent: 'thiet-ke', name: 'Thiết kế', message_id: 1, root_id: 1, kind: 'message', verdict: 'silent',
+      score: 0.4, threshold: 0.6, reason: 'Không liên quan', code: 'below_threshold', volunteer: false, reply_id: null,
+      ask_clarify: '', react: '', react_note: '', features: {}, excerpt: 'Viết 3 bài', label: '', label_effect: '',
+      created_at: '2026-12-07T01:00:00Z',
+    };
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/judge`]: () =>
+        jsonResponse(200, {
+          members: [{ agent: 'thiet-ke', name: 'Thiết kế', eagerness: 'medium', offset: 0, threshold: 0.6, resonance: false }],
+          decisions: [decision],
+        }),
+      [`PUT /api/teams/${TID}/judge/members/thiet-ke`]: () => jsonResponse(200, { agent: 'thiet-ke', eagerness: 'high' }),
+      [`POST /api/teams/${TID}/judge/decisions/7/label`]: () =>
+        jsonResponse(200, { ...decision, label: 'should_speak', label_effect: 'stored_only' }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => (String(input).includes('/judge') ? extra.fn(input, init) : base(input, init)));
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=judge`);
+    expect(await screen.findByText('điểm dưới ngưỡng · Không liên quan')).toBeInTheDocument();
+    expect(screen.getByText('Đánh giá chỉ được lưu (Auto của trợ lý đang tắt)')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Độ hăng hái'), 'high');
+    await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/judge/members/thiet-ke`)).toEqual([{ eagerness: 'high' }]));
+    await user.click(screen.getByRole('button', { name: 'Lẽ ra nên nói' }));
+    await waitFor(() =>
+      expect(bodies(`POST /api/teams/${TID}/judge/decisions/7/label`)).toEqual([{ label: 'should_speak' }]),
+    );
+  });
+
+  it('saves a department goal and turns it on', async () => {
+    const mandate = {
+      team_id: TID, version: 1, status: 'off', outcome: 'Giữ bảng việc không lỗi', metrics: [], sources: ['kanban'], scope: '',
+      budget: { observe_per_day: 48, jobs_per_day: 3 }, cadence_min: 60,
+      autonomy: { act: [], approve: ['job_failed'], propose: ['file_changed', 'test_failing', 'connection_down'] },
+      stop: {}, updated_by: 'owner', updated_at: '2026-12-07T01:00:00Z', observed_at: null,
+    };
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/mandate`]: () =>
+        jsonResponse(200, { mandate: null, opportunities: [], observations: [], versions: [] }),
+      [`PUT /api/teams/${TID}/mandate`]: () =>
+        jsonResponse(200, { mandate, opportunities: [], observations: [], versions: [] }),
+      [`POST /api/teams/${TID}/mandate/status`]: () =>
+        jsonResponse(200, { mandate: { ...mandate, status: 'active' }, opportunities: [], observations: [], versions: [] }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => (String(input).includes('/mandate') ? extra.fn(input, init) : base(input, init)));
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=goal`);
+    expect(await screen.findByText('Team chưa có mục tiêu.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Mục tiêu'), 'Giữ bảng việc không lỗi');
+    await user.type(screen.getByLabelText('Nguồn được giao (mỗi dòng một nguồn)'), 'kanban');
+    await user.selectOptions(screen.getByLabelText('Việc trên bảng bị lỗi'), 'approve');
+    await user.click(screen.getByRole('button', { name: /Lưu mục tiêu/ }));
+    await waitFor(() => expect(bodies(`PUT /api/teams/${TID}/mandate`)).toHaveLength(1));
+    const sent = bodies(`PUT /api/teams/${TID}/mandate`)[0] ?? {};
+    expect(sent.sources).toEqual(['kanban']);
+    expect(sent.autonomy).toEqual({ act: [], approve: ['job_failed'], propose: ['file_changed', 'test_failing', 'connection_down'] });
+    expect(sent.stop).toEqual({ max_open_jobs: null });
+    await user.click(await screen.findByRole('button', { name: 'Bật' }));
+    await waitFor(() => expect(bodies(`POST /api/teams/${TID}/mandate/status`)).toEqual([{ status: 'active' }]));
+    expect(await screen.findByText('Đang chạy')).toBeInTheDocument();
   });
 });

@@ -62,6 +62,6 @@ học từ chat dự án, kết quả việc nền (H2, H3).
 - Lời nhắc không còn dài theo số ghi nhớ; Model có công cụ phải đọc thêm khi cần.
 - Chủ dặn trong chat là Eve nhớ, sửa, quên ngay, có Hoàn tác; thay đổi nằm trong lịch sử git.
 - Trò chuyện trong dự án nay được học (bảng Đợt 5 H2 thay quyết định vòng 5 W2).
-- Migration Brain `0030_learning_modes`; hạ migration làm mất chế độ, công tắc loại và nhật ký
+- Migration Brain `0031_learning_modes`; hạ migration làm mất chế độ, công tắc loại và nhật ký
   chi tiết, vòng học quay về Tự ghi.
 - Rủi ro R162-R166, tài sản TS82.

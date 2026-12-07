@@ -12,8 +12,8 @@
 
 Downgrade drops them all.
 
-Revision ID: 0030_learning_modes
-Revises: 0029_team_docs
+Revision ID: 0031_learning_modes
+Revises: 0030_team_judge
 Create Date: 2026-12-07
 """
 
@@ -24,8 +24,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0030_learning_modes"
-down_revision: str | None = "0029_team_docs"
+revision: str = "0031_learning_modes"
+down_revision: str | None = "0030_team_judge"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

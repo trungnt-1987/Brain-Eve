@@ -17,6 +17,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from fastapi import Request
@@ -62,6 +63,7 @@ from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
+from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
 from eve.jobs.inbox import InboxKind, Level
@@ -102,6 +104,7 @@ from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
 from eve.teams.docs import TeamDocs
+from eve.teams.mandate import MandateService as TeamMandates
 from eve.teams.runner import TeamRunner
 from eve.teams.service import TeamService
 from eve.teams.tools import TeamTools, chat_reporter
@@ -501,6 +504,8 @@ class AppState:
     teams: TeamService
     team_runner: TeamRunner
     team_docs: TeamDocs
+    #: Department goals of the teams (4D, M2): watched sources and the jobs they open.
+    team_mandates: TeamMandates
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -564,6 +569,13 @@ class AppState:
         self.approvals.register("team", on_decided=self.teams.on_queue_decided, label="Team")
         self.team_runner.skill_text = self._skill_command
         self.team_runner.docs = self.team_docs
+        # 4D: the judge's labels move thresholds only while the assistant's Auto is on (like
+        # ma_nguon-mau's Cộng hưởng); department goals are watched by the team runner.
+        self.teams.judge.resonance_on = lambda slug: self.auto.view(slug).auto
+        self.team_mandates.root = lambda: self.brain.root
+        self.team_mandates.mcp_status = self._mcp_status
+        self.team_mandates.run_test = self._team_test
+        self.team_runner.mandates = self.team_mandates
         self.team_runner.report = chat_reporter(self.teams, self.db, self.channels.send_owner)
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
@@ -705,6 +717,44 @@ class AppState:
                 self.skills.note_use(slug, suggested=False)
                 return render_skill(skill, full=True)
         return None
+
+    def _mcp_status(self, server_id: str) -> dict[str, Any]:
+        """The state of one connection for a department goal: ``known``, ``ok``, ``error``."""
+        try:
+            view = self.tooling.servers.view(server_id)
+        except (NotFoundError, EveError):
+            return {"known": False}
+        error = view.last_error or ("đã ngắt kết nối" if not view.enabled else "")
+        # Connection errors can carry URLs or tokens: they go into chat and job briefs.
+        return {"known": True, "ok": not error, "error": redact_text(error), "label": view.name}
+
+    def _team_test(self, command: str, folder: Path | None) -> dict[str, Any]:
+        """A department goal's check command (written by the owner, 4D S3): run in the shared
+        eve-sandbox without network, on a copy of the team's working folder."""
+        import shlex
+
+        from eve.sandbox.client import SandboxError, SandboxJob
+
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            return {"ran": False, "error": "lệnh không đọc được"}
+        inputs: dict[str, Path | bytes] = {"team": folder} if folder is not None else {}
+        job = SandboxJob(
+            argv=argv,
+            inputs=inputs,
+            cwd="src/team" if folder is not None else "work",
+            timeout=max(1, min(120, self.settings.sandbox_timeout_s)),
+            writable=True,
+        )
+        try:
+            result = self.core.sandbox.run(job)
+        except SandboxError as exc:
+            return {"ran": False, "error": exc.message}
+        code = result.exit_code if result.exit_code is not None else 1
+        if result.timed_out:
+            code = 124
+        return {"ran": True, "exit": code, "output": redact_text(result.output or "")}
 
     def _note_title(self, path: str) -> str | None:
         try:
@@ -979,6 +1029,7 @@ class AppState:
             teams=teams,
             team_runner=TeamRunner(teams),
             team_docs=TeamDocs(db, FileArea(brain)),
+            team_mandates=TeamMandates(db, teams, audit),
         )
 
     # ------------------------------------------------------------------- background work
