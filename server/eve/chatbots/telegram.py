@@ -220,6 +220,7 @@ class TelegramChatbots:
         *,
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
+        owner: bool = False,
     ) -> str:
         # Plain text (no parse_mode): a model's answer can never break Markdown/HTML parsing.
         body: dict[str, Any] = {"chat_id": chat_id, "text": text[:MAX_TEXT]}
@@ -251,17 +252,17 @@ class TelegramChatbots:
 
     # -- polling -------------------------------------------------------------------------------
     def _wanted(self) -> dict[str, str]:
-        """Telegram accounts that serve a bot: ``{account id: bot id}``."""
+        """Telegram accounts of the Hộp thư: ``{account id: bot id}`` ("" = only logged)."""
         if self.paused():
             return {}
         return {
-            account.id: account.bot_id
+            account.id: account.bot_id or ""
             for account in self.store.accounts()
-            if account.channel == "telegram" and account.bot_id
+            if account.channel == "telegram"
         }
 
     async def supervise(self) -> None:
-        """Start a poller for each bound account and stop the ones no longer bound."""
+        """Start a poller for each account and stop the ones removed."""
         try:
             while True:
                 try:
@@ -297,8 +298,6 @@ class TelegramChatbots:
         while True:
             try:
                 account = await asyncio.to_thread(self.store.account, account_id)
-                if not account.bot_id:
-                    return
                 api = self.api(account)
                 if not started:
                     # getUpdates is refused while a webhook is set; keep what waited meanwhile.
@@ -331,7 +330,7 @@ class TelegramChatbots:
                 started = False
 
     async def _handle(self, account: AccountView, updates: list[Any]) -> None:
-        if not updates or not account.bot_id:
+        if not updates:
             return
         top = max(
             (
@@ -345,7 +344,9 @@ class TelegramChatbots:
             # Saved before answering: a message is never answered twice after a restart.
             await asyncio.to_thread(self.store.account_state, account.id, offset=top + 1)
         for update in updates:
-            item, asked_id = parse_update(update, account, account.bot_id, account.external_id)
+            item, asked_id = parse_update(
+                update, account, account.bot_id or "", account.external_id
+            )
             if asked_id is not None:
                 try:
                     await self.send(account, asked_id, "", f"Mã cuộc chat này: {asked_id}")

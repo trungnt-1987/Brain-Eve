@@ -46,6 +46,21 @@ const STYLES = new Set(['b', 'i', 'u', 's', 'c_db342e', 'c_f27806', 'c_f7b503', 
 const MESSAGE_KINDS = new Set(['text', 'photo', 'video', 'voice', 'file', 'sticker', 'gif', 'link', 'location', 'todo', 'card', 'other']);
 const THREAD_ID = /^[0-9]{1,40}$/;
 
+const RECEIVED_FRIEND_REQUEST = 2; // zca-js FriendRecommendationsType.ReceivedFriendRequest
+
+function clip(value, limit) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
+}
+
+/** A tag for one group member: { uid, name } with a plain one-line name, else null. */
+function cleanMention(mention) {
+  if (!mention || typeof mention !== 'object') return null;
+  const uid = String(mention.uid ?? '');
+  const name = clip(mention.name, 80).replace(/\s+/g, ' ');
+  if (!THREAD_ID.test(uid) || !name) return null;
+  return { uid, name };
+}
+
 export class SidecarError extends Error {
   constructor(code, message) {
     super(message);
@@ -653,9 +668,11 @@ export class Bridge {
 
   /** The chat a tool acts in (logged in, a valid id). Any chat, like ma_nguon-mau (D2): Eve's
    * owner confirms each send; sends stay paced by SendLimiter. A chatbot (purpose "bot") only
-   * reaches chats that wrote in the last 24 hours. */
-  target(threadId, threadType, purpose = null) {
+   * reaches chats that wrote in the last 24 hours; the owner's Hộp thư reply (purpose "owner")
+   * only chats this account has talked with (keep/remove 3B, B3). */
+  async target(threadId, threadType, purpose = null) {
     if (purpose === 'bot') return this.requireWrote(threadId, threadType);
+    if (purpose === 'owner') return this.requireOwnerChat(threadId, threadType);
     this.requireLogin();
     const id = checkThread(threadId);
     const kind = threadType === 'group' ? 'group' : 'user';
@@ -676,6 +693,31 @@ export class Bridge {
     return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
   }
 
+  /** The owner's own reply from Eve's Hộp thư (v0.0.3 Đợt 3, 3B): a friend, or a chat this
+   * account has talked with (seen here, or in the kept history); not counted in the hourly cap. */
+  async requireOwnerChat(threadId, threadType) {
+    this.requireLogin();
+    const id = checkThread(threadId);
+    const kind = threadType === 'group' ? 'group' : 'user';
+    const contact = this.contacts.get(id);
+    if (contact && contact.type === kind) return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
+    let known = false;
+    try {
+      known = (await this.history?.read({ threadId: id, limit: 1 }))?.length > 0;
+    } catch (error) {
+      log('warning', 'history read failed', { error: error?.name });
+    }
+    if (!known && kind === 'user') {
+      try {
+        known = (await this.friendList()).some((f) => f.id === id);
+      } catch (error) {
+        log('warning', 'friend list failed', { error: error?.name });
+      }
+    }
+    if (!known) throw new SidecarError('not_allowed', 'only friends and chats this account has talked with');
+    return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
+  }
+
   /** A kept message to quote or react to. */
   async stored(threadId, msgId) {
     const id = String(msgId ?? '');
@@ -689,15 +731,20 @@ export class Bridge {
   /** Send for a Zalo tool (any chat, like ma_nguon-mau, D2) or a chatbot's reply (only chats that
    * wrote in the last 24 hours). Eve asks the owner for every tool message; sends are paced.
    * Optional: a reply to an earlier text message (quoted), and text styles. */
-  async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null, purpose = null } = {}) {
+  async sendTo(threadId, text, threadType = 'user', { replyTo = null, styles = null, purpose = null, mention = null } = {}) {
     if (!this.api) throw new SidecarError('not_logged_in', 'the Zalo account is not logged in');
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
     }
-    const bot = purpose === 'bot';
-    const { id, type } = this.target(threadId, threadType, purpose);
-    const content = { msg: text };
-    const kept = cleanStyles(styles, text.length);
+    const bot = purpose === 'bot' || purpose === 'owner';
+    const { id, type, kind } = await this.target(threadId, threadType, purpose);
+    const tag = kind === 'group' ? cleanMention(mention) : null;
+    // A chatbot tags the person it answers in a group (v0.0.3 Đợt 3, 3B; ma_nguon-mau 0.65.7).
+    const body = tag ? `@${tag.name} ${text}` : text;
+    if (body.length > MAX_TEXT) throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
+    const content = { msg: body };
+    if (tag) content.mentions = [{ pos: 0, uid: tag.uid, len: tag.name.length + 1 }];
+    const kept = cleanStyles(styles, text.length).map((st) => (tag ? { ...st, start: st.start + tag.name.length + 2 } : st));
     if (kept.length) content.styles = kept;
     if (replyTo) {
       const m = await this.stored(id, replyTo);
@@ -729,7 +776,7 @@ export class Bridge {
     const bytes = Buffer.from(String(data ?? ''), 'base64');
     if (!bytes.length || bytes.length > FILE_MAX_BYTES) throw new SidecarError('too_large', 'file must be 1 byte to 25 MB');
     if (typeof caption !== 'string' || caption.length > MAX_TEXT) throw new SidecarError('invalid_text', 'caption too long');
-    const { id, type } = this.target(threadId, threadType);
+    const { id, type } = await this.target(threadId, threadType);
     const api = this.api;
     const content = { msg: caption, attachments: [{ data: bytes, filename, metadata: { totalSize: bytes.length } }] };
     await this.limiter.schedule(() => api.sendMessage(content, id, type));
@@ -740,8 +787,8 @@ export class Bridge {
   async react(threadId, threadType, msgId, reaction, cliMsgId = null, purpose = null) {
     const code = reactionCode(reaction);
     if (code === null) throw new SidecarError('invalid_text', 'unknown reaction');
-    const bot = purpose === 'bot';
-    const { id, type } = this.target(threadId, threadType, purpose);
+    const bot = purpose === 'bot' || purpose === 'owner';
+    const { id, type } = await this.target(threadId, threadType, purpose);
     let cli = cliMsgId && /^[0-9]{1,40}$/.test(String(cliMsgId)) ? String(cliMsgId) : null;
     if (!cli) cli = (await this.stored(id, msgId)).cli_msg_id;
     if (!cli || !/^[0-9]{1,40}$/.test(String(msgId))) throw new SidecarError('invalid_text', 'the message has no client id');
@@ -752,9 +799,73 @@ export class Bridge {
 
   /** Show "typing..." in a chat for a few seconds (same chats as sendTo). */
   async typing(threadId, threadType, purpose = null) {
-    const { id, type } = this.target(threadId, threadType, purpose);
+    const { id, type } = await this.target(threadId, threadType, purpose);
     await this.api.sendTypingEvent(id, type);
     return { status: 'sent' };
+  }
+
+  /** Block or unblock a person (Eve's Hộp thư "Chặn", owner only). Paced, not counted. */
+  async block(userId, on) {
+    const api = this.requireLogin();
+    const id = checkThread(userId);
+    try {
+      await this.limiter.schedule(() => (on ? api.blockUser(id) : api.unblockUser(id)), { capped: false });
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo refused to change the block');
+    }
+    return { status: 'done' };
+  }
+
+  /** Leave a group (Eve's Hộp thư "Rời nhóm", owner only). Paced, not counted. */
+  async leaveGroup(groupId) {
+    const api = this.requireLogin();
+    const id = checkThread(groupId);
+    try {
+      await this.limiter.schedule(() => api.leaveGroup(id), { capped: false });
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo refused to leave the group');
+    }
+    this.contacts.delete(id);
+    return { status: 'done' };
+  }
+
+  /** Friend requests waiting on this account, with the introduction each one carries. */
+  async friendRequests() {
+    const api = this.requireLogin();
+    let raw;
+    try {
+      raw = await api.getFriendRecommendations();
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo did not list the friend requests');
+    }
+    const items = Array.isArray(raw?.recommItems) ? raw.recommItems : [];
+    const requests = items
+      .map((item) => item?.dataInfo)
+      .filter((d) => d && d.recommType === RECEIVED_FRIEND_REQUEST && THREAD_ID.test(String(d.userId ?? '')))
+      .slice(0, 100)
+      .map((d) => ({
+        user_id: String(d.userId),
+        name: clip(d.displayName || d.zaloName || '', 100),
+        message: clip(d.recommInfo?.message || '', 500),
+        at: Number.isFinite(d.recommTime) ? new Date(d.recommTime).toISOString() : null,
+      }));
+    return { requests };
+  }
+
+  /** Accept one friend request. The person reached out, so the chatbot may answer them for
+   * the next 24 hours like a chat that wrote. Paced, not counted. */
+  async acceptFriend(userId) {
+    const api = this.requireLogin();
+    const id = checkThread(userId);
+    try {
+      await this.limiter.schedule(() => api.acceptFriendRequest(id), { capped: false });
+    } catch {
+      throw new SidecarError('not_allowed', 'Zalo refused to accept the request');
+    }
+    const now = this.now();
+    note(this.contacts, id, { type: 'user', at: now }, now);
+    this.friends = null;
+    return { status: 'done' };
   }
 
   /** The photo, voice, video or file of a kept message: { name, content_type, size, data }. */

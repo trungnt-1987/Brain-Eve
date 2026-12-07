@@ -16,7 +16,13 @@ What is never answered:
   in that chat for a while (ma_nguon-mau).
 
 A new account starts at the end of its history: nothing written before it was added is
-answered.
+answered. An account with no bot only logs its chats for the Hộp thư (3B).
+
+Friend requests (3B, ma_nguon-mau ``zalo_friend_intake``, off by default per bot): once an hour
+the oldest requests are accepted, at most 10 a round and 3 seconds apart, only inside the bot's
+hours and never when the bot answers only chosen people (a stranger would be accepted under
+the owner's name only to wait). The introduction the request carries becomes the person's first
+message, so the bot can greet them without asking again who they are.
 """
 
 from __future__ import annotations
@@ -31,7 +37,8 @@ from typing import Any
 
 from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
-from eve.chatbots.store import AccountView, ChatbotStore
+from eve.chatbots.store import AccountView, ChatbotStore, in_hours
+from eve.core.db import utcnow
 from eve.core.errors import EveError
 
 logger = logging.getLogger("eve.chatbots.zalo")
@@ -47,6 +54,12 @@ FALLBACK_S = 60.0
 ECHO_WINDOW_S = 180.0
 LABELS_TTL_S = 300.0
 SUPERVISE_S = 10.0
+FRIEND_POLL_S = 3600.0
+FRIEND_MAX_PER_ROUND = 10
+FRIEND_GAP_S = 3.0
+FRIEND_FAIL_BACKOFF_S = 600.0
+FRIEND_INTRO_MAX = 500
+FRIEND_NO_INTRO = "(Vừa kết bạn, không có lời giới thiệu.)"
 _KIND_NAMES = {"photo": "image", "gif": "image"}
 
 
@@ -67,6 +80,9 @@ class ZaloChatbots:
         #: Text the bot is sending or just sent: (sidecar account, thread) -> [(text, when)].
         self._sending: dict[tuple[str, str], list[tuple[str, float]]] = {}
         self._labels: dict[str, tuple[float, dict[str, list[str]]]] = {}
+        #: Next friend-request round per account, and people whose accept failed: until when.
+        self._friend_next: dict[str, float] = {}
+        self._friend_fail: dict[tuple[str, str], float] = {}
         runtime.senders["zalo_personal"] = self
         adapter.on_feed(self._on_feed)
 
@@ -102,16 +118,25 @@ class ZaloChatbots:
         *,
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
+        owner: bool = False,
     ) -> str:
-        # Recorded before sending: the echo may come back before the send returns.
+        # Recorded before sending: the echo may come back before the send returns. A tag in a
+        # group comes back as "@Name text" (the sidecar puts it in front), so that is kept too.
+        tag = mention if chat_type == "group" and not owner else None
         self._remember(account, chat_id, text)
+        if tag is not None:
+            name = " ".join(str(tag[1] or "").split())[:80]
+            if name:
+                self._remember(account, chat_id, f"@{name} {text}")
         msg_id = await self.adapter.account_send(
             account.external_id,
             chat_id,
             text,
             "group" if chat_type == "group" else "user",
             reply_to=reply_to or None,
-            bot=True,
+            bot=not owner,
+            owner=owner,
+            mention=tag,
         )
         return msg_id or ""
 
@@ -130,9 +155,9 @@ class ZaloChatbots:
         if self.paused() or not self.adapter.available:
             return {}
         return {
-            account.id: account.bot_id
+            account.id: account.bot_id or ""
             for account in self.store.accounts()
-            if account.channel == "zalo_personal" and account.bot_id
+            if account.channel == "zalo_personal"
         }
 
     async def supervise(self) -> None:
@@ -170,10 +195,11 @@ class ZaloChatbots:
         while True:
             try:
                 account = await asyncio.to_thread(self.store.account, account_id)
-                if not account.bot_id:
-                    return
                 event = self._wake.setdefault(account.external_id, asyncio.Event())
                 await self.read_once(account)
+                if time.monotonic() >= self._friend_next.get(account.id, 0.0):
+                    self._friend_next[account.id] = time.monotonic() + FRIEND_POLL_S
+                    await self.friend_round(account)
                 if account.last_error:
                     await asyncio.to_thread(self.store.account_state, account_id, error="")
                 delay = 5.0
@@ -214,6 +240,58 @@ class ZaloChatbots:
                 break
         return handed
 
+    async def friend_round(self, account: AccountView) -> int:
+        """Accept waiting friend requests for a bot that asked for it; returns how many."""
+        if not account.bot_id:
+            return 0
+        try:
+            bot = await asyncio.to_thread(self.store.bot, account.bot_id)
+        except EveError:
+            return 0
+        if not bot.accept_friends or not bot.enabled or self.paused():
+            return 0
+        if bot.audience == "chon" or not in_hours(
+            bot.hours, utcnow().astimezone(self.runtime.zone())
+        ):
+            return 0
+        try:
+            requests = await self.adapter.account_friend_requests(account.external_id)
+        except EveError as exc:
+            logger.info("zalo friend requests not read: %s", exc.message)
+            return 0
+        now = time.monotonic()
+        done = 0
+        for request in sorted(requests, key=lambda r: r.get("at") or "")[:50]:
+            if done >= FRIEND_MAX_PER_ROUND:
+                break
+            uid = str(request["user_id"])
+            if self._friend_fail.get((account.id, uid), 0.0) > now:
+                continue
+            if done:
+                await asyncio.sleep(FRIEND_GAP_S)
+            try:
+                await self.adapter.account_accept_friend(account.external_id, uid)
+            except EveError as exc:
+                logger.info("zalo friend request not accepted: %s", exc.message)
+                self._friend_fail[(account.id, uid)] = now + FRIEND_FAIL_BACKOFF_S
+                break
+            done += 1
+            intro = " ".join(str(request.get("message") or "").split())[:FRIEND_INTRO_MAX]
+            item = Incoming(
+                bot_id=bot.id,
+                account_id=account.id,
+                channel="zalo_personal",
+                chat_id=uid,
+                chat_type="private",
+                sender_id=uid,
+                sender_name=str(request.get("name") or "")[:100],
+                text=intro or FRIEND_NO_INTRO,
+                # A fixed id per request: a repeat never writes the introduction twice.
+                msg_id=f"friend-{uid}-{request.get('at') or ''}"[:128],
+            )
+            self.runtime.spawn(self.runtime.receive(item))
+        return done
+
     async def _skip_to_end(self, account: AccountView) -> None:
         """A new account: move the cursor past everything already there, answering nothing."""
         cursor = 0
@@ -249,8 +327,6 @@ class ZaloChatbots:
         return by_thread
 
     async def _entry(self, account: AccountView, entry: dict[str, Any]) -> bool:
-        if not account.bot_id:
-            return False
         kind = str(entry.get("kind") or "text")
         if kind not in ANSWERABLE:
             return False
@@ -266,8 +342,14 @@ class ZaloChatbots:
                 msg_id and await asyncio.to_thread(self.store.sent_by_bot, account.id, msg_id)
             ):
                 return False
-            # Someone typed on this nick by hand: the owner. The bot yields in this chat.
-            await self.runtime.owner_wrote(account.bot_id, account.id, chat_id, text, chat_type)
+            # Someone typed on this nick by hand: the owner. The bot yields in this chat. A task
+            # like every message, so it is written after the customer messages before it.
+            self.runtime.spawn(
+                self.runtime.owner_wrote(
+                    account.bot_id or "", account.id, chat_id, text, chat_type,
+                    msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
+                )
+            )  # fmt: skip
             return False
         owner = self.owner_ref()
         if owner and sender_id == owner:
@@ -278,7 +360,7 @@ class ZaloChatbots:
         mentioned = bool(uid) and (uid in mentions or reply.get("sender_id") == uid)
         labels = (await self._thread_labels(account)).get(chat_id, [])
         item = Incoming(
-            bot_id=account.bot_id,
+            bot_id=account.bot_id or "",
             account_id=account.id,
             channel="zalo_personal",
             chat_id=chat_id,
