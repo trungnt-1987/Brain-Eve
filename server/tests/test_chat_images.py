@@ -382,7 +382,11 @@ def test_the_body_and_the_stream_like_the_sample() -> None:
 def test_the_tool_shows_the_picture_under_the_answer(state: AppState, owner_secret: str) -> None:
     painter = _painter(state, [_Painting()])
     tool = image_tool(painter, state.chat.image_file)
-    ctx = ToolContext(actor="trung", user_id=_user(state), conversation_id="c1")
+    job = ToolContext(actor="trung", user_id=None, conversation_id="job:1")
+    out = asyncio.run(tool.handler({"prompt": "Con mèo"}, job))
+    assert out == "Pictures can only be drawn in a chat with the user."
+    assert painter.used_today() == 0
+    ctx = ToolContext(actor="trung", user_id=_user(state), conversation_id="c" * 32)
     out = asyncio.run(tool.handler({"prompt": "Con mèo", "references": ["nope"]}, ctx))
     assert out == "Picture 'nope' is not in this chat."
     out = asyncio.run(tool.handler({"prompt": "Con mèo"}, ctx))
@@ -417,6 +421,7 @@ def test_the_button_draws_into_a_chat(
     rows = state.chat.messages(_user(state), conv)
     assert rows[0].meta
     assert rows[0].meta["attachments"][0]["kind"] == "image"
+    assert state.chat._is_untrusted(conv)  # reference pictures are third-party content
     picture = (rows[1].meta or {})["images"][0]
     shown = client.get(f"/api/chat/conversations/{conv}/images/{picture['id']}")
     assert shown.status_code == 200
@@ -425,3 +430,36 @@ def test_the_button_draws_into_a_chat(
         "/api/images/generate", json={"prompt": "x", "conversation_id": "nope"}, headers=headers
     )
     assert other.status_code == 404
+
+
+def test_each_chat_keeps_its_own_copy_and_a_failed_question_leaves_none(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    item = _upload(client, headers, "anh.jpg", _photo(400, 300)).json()
+    provider = SeeingProvider(chunks=["Ừ."])
+    state.chat.registry.override("fake", lambda: provider)
+    user_id = _user(state)
+    first = reply(state, user_id, "Ảnh này?", provider="fake", attachments=[item["id"]])
+    second = reply(state, user_id, "Lại ảnh này?", provider="fake", attachments=[item["id"]])
+    a, b = first[-1]["conversation_id"], second[-1]["conversation_id"]
+    path_a = state.chat.messages(user_id, a)[0].meta["attachments"][0]["path"]  # type: ignore[index]
+    path_b = state.chat.messages(user_id, b)[0].meta["attachments"][0]["path"]  # type: ignore[index]
+    assert path_a != path_b
+    state.chat.delete(user_id, b, actor="trung")
+    assert not (state.brain.root / path_b).exists()
+    assert client.get(f"/api/chat/conversations/{a}/images/{item['id']}").status_code == 200
+
+    # A question that is not stored (here: a chat that does not exist) leaves no copy.
+    folder = state.brain.root / "attachments"
+    before = sorted(p.name for p in folder.rglob("*.jpg"))
+    with pytest.raises(EveError):
+        reply(
+            state,
+            user_id,
+            "Ảnh?",
+            provider="fake",
+            attachments=[item["id"]],
+            conversation_id="f" * 32,
+        )
+    assert sorted(p.name for p in folder.rglob("*.jpg")) == before

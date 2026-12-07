@@ -24,6 +24,7 @@ import json
 import os
 import subprocess  # nosec B404  # runs our own module with a fixed argument list
 import sys
+import threading
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,8 @@ MAX_BYTES = 4_500_000
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 60_000_000
 WORKER_TIMEOUT = 60
+#: Pictures cleaned at the same time (each child may use up to 1 GB).
+_WORKERS = threading.BoundedSemaphore(2)
 WORKER_MEMORY_BYTES = 1024 * 1024 * 1024
 WORKER_CPU_SECONDS = 40
 _FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
@@ -146,16 +149,18 @@ def prepare_image(source: Path, out_base: Path) -> PreparedImage:
     """Clean ``source`` in a separate, limited Python process; the result is written as
     ``out_base`` with the right extension."""
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8"}
+    argv = [sys.executable, "-I", "-B", "-m", "eve.media.image_prep", str(source), str(out_base)]
     try:
-        result = subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
-            [sys.executable, "-I", "-B", "-m", "eve.media.image_prep", str(source), str(out_base)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            cwd=source.parent,
-            timeout=WORKER_TIMEOUT,
-            env=env,
-            check=False,
-        )
+        with _WORKERS:
+            result = subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                cwd=source.parent,
+                timeout=WORKER_TIMEOUT,
+                env=env,
+                check=False,
+            )
     except subprocess.TimeoutExpired as exc:
         raise ImagePrepError("timeout") from exc
     try:

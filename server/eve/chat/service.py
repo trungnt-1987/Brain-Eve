@@ -857,6 +857,26 @@ class ChatService:
         """Record a picture drawn with "Tạo ảnh" in the "+" menu (5D, G5): the description as
         the owner's message (with its reference pictures) and the picture as Eve's answer."""
         rows = self._keep_images(references)
+        try:
+            conv_id = self._record_drawing(user_id, conversation_id, prompt, rows, drawn, details)
+        except BaseException:
+            if self.brain is not None:
+                remove_images(self.brain.root, [str(r["path"]) for r in rows if r.get("path")])
+            raise
+        if rows:
+            # Reference pictures are third-party content, as attached files (SR-01).
+            self._mark_untrusted(conv_id)
+        return conv_id
+
+    def _record_drawing(
+        self,
+        user_id: int,
+        conversation_id: str | None,
+        prompt: str,
+        rows: list[dict[str, Any]],
+        drawn: dict[str, Any],
+        details: dict[str, Any],
+    ) -> str:
         with self._db.session() as session:
             if conversation_id:
                 conv = self._owned(session, user_id, conversation_id)
@@ -1507,33 +1527,45 @@ class ChatService:
         )
         ids = list(dict.fromkeys(attachments or []))
         files = await asyncio.to_thread(self._files, [i for i in ids if i not in reused])
+        if (
+            sum(1 for f in files if f.is_image) + sum(1 for i in ids if i in reused)
+            > MAX_IMAGES_PER_MESSAGE
+        ):
+            raise InvalidChatError("too many images", limit=MAX_IMAGES_PER_MESSAGE)
         kept = {row["id"]: row for row in await asyncio.to_thread(self._keep_images, files)}
+        # Copies made for this question: removed again if the question is not stored.
+        new_pictures = [str(r["path"]) for r in kept.values() if r.get("path")]
         kept.update({i: reused[i] for i in ids if i in reused})
         file_rows = [kept[i] for i in ids if i in kept]
-        if sum(1 for r in file_rows if r.get("kind") == "image") > MAX_IMAGES_PER_MESSAGE:
-            raise InvalidChatError("too many images", limit=MAX_IMAGES_PER_MESSAGE)
         cancel = cancel or CancelToken()
-        if conversation_id:
-            persona = await asyncio.to_thread(self._persona_of, user_id, conversation_id)
-        if persona == CORE_PERSONA and provider is not None and self.persona is not None:
-            # A Model picked in any Eve Core chat is Eve Core's Model (ma_nguon-mau 0.402.0);
-            # "" (the order of use) follows the main chat again.
-            if provider:
-                self._check_provider(provider)
-            await asyncio.to_thread(self.persona.set_core_model, provider or None, model or None)
-            provider = model = None
-        conv, user_message_id, history = await asyncio.to_thread(
-            self._begin_turn,
-            user_id,
-            conversation_id,
-            content,
-            provider,
-            model,
-            project_id,
-            replace_from,
-            file_rows,
-            persona,
-        )
+        try:
+            if conversation_id:
+                persona = await asyncio.to_thread(self._persona_of, user_id, conversation_id)
+            if persona == CORE_PERSONA and provider is not None and self.persona is not None:
+                # A Model picked in any Eve Core chat is Eve Core's Model (ma_nguon-mau
+                # 0.402.0); "" (the order of use) follows the main chat again.
+                if provider:
+                    self._check_provider(provider)
+                await asyncio.to_thread(
+                    self.persona.set_core_model, provider or None, model or None
+                )
+                provider = model = None
+            conv, user_message_id, history = await asyncio.to_thread(
+                self._begin_turn,
+                user_id,
+                conversation_id,
+                content,
+                provider,
+                model,
+                project_id,
+                replace_from,
+                file_rows,
+                persona,
+            )
+        except BaseException:
+            if new_pictures and self.brain is not None:
+                await asyncio.to_thread(remove_images, self.brain.root, new_pictures)
+            raise
         if conv.persona and conv.persona.startswith("workflow:"):
             async for wf_event in self._run_workflow(
                 conv, user_id, user_message_id, content, actor, tool_mode, cancel, confirm
@@ -1549,8 +1581,9 @@ class ChatService:
             # A pinned document holds third-party text (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         command = self._command(content)
-        if files:
-            # A file is third-party text: the chat is guarded like after a web page (SR-01).
+        if file_rows:
+            # A file or picture is third-party content, also when a question is edited or
+            # asked again with it: the chat is guarded like after a web page (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         if (actor or "").startswith("channel:"):
             # Text from a messaging channel may be forwarded third-party content: mark the

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,8 @@ from eve.media.image_gen import MAX_REFERENCES, QUALITIES, SIZES, ImageGenError,
 from eve.providers.base import ImagePart
 
 TOOL_NAME = "eve_generate_image"
+#: Chats of the chat screen (uuid4 hex); jobs and teams use other ids.
+_CHAT_ID = re.compile(r"[0-9a-f]{32}")
 
 #: Finds a picture of a chat: (user_id, conversation_id, image_id) -> (file, type).
 Resolver = Callable[[int, str, str], tuple[Path, str]]
@@ -28,6 +31,11 @@ Resolver = Callable[[int, str, str], tuple[Path, str]]
 
 def image_tool(painter: Painter, resolve: Resolver) -> Tool:
     async def handler(args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
+        user_id, chat_id = ctx.user_id, ctx.conversation_id or ""
+        if user_id is None or not _CHAT_ID.fullmatch(chat_id):
+            # A picture is shown under a chat answer; elsewhere (scheduled work, teams) it
+            # would be drawn, counted and never seen.
+            return "Pictures can only be drawn in a chat with the user."
         prompt = str(args.get("prompt") or "")
         aspect = str(args.get("aspect") or "square")
         quality = str(args.get("quality") or "") or None
@@ -38,12 +46,8 @@ def image_tool(painter: Painter, resolve: Resolver) -> Tool:
         if len(wanted) > MAX_REFERENCES:
             return f"At most {MAX_REFERENCES} reference pictures."
         for image_id in wanted:
-            if ctx.user_id is None or not ctx.conversation_id:
-                return "Reference pictures are only available in a chat."
             try:
-                path, mime = await asyncio.to_thread(
-                    resolve, ctx.user_id, ctx.conversation_id, str(image_id)
-                )
+                path, mime = await asyncio.to_thread(resolve, user_id, chat_id, str(image_id))
                 data = await asyncio.to_thread(path.read_bytes)
             except (EveError, OSError):
                 return f"Picture {str(image_id)[:64]!r} is not in this chat."

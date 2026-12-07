@@ -212,12 +212,12 @@ class AttachmentStore:
         its vault path. Called when the message it goes with is saved."""
         source = self.image_file(att_id)
         month = (when or datetime.now(UTC)).strftime("%Y-%m")
-        rel = f"{ATTACHMENTS_DIR}/{month}/{att_id}{source.suffix}"
+        # A fresh name per message: deleting one chat never removes another chat's copy.
+        rel = f"{ATTACHMENTS_DIR}/{month}/{att_id}-{secrets.token_hex(4)}{source.suffix}"
         target = safe_vault_file(vault, rel)
         target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
-            shutil.copyfile(source, target)
-            target.chmod(0o600)
+        shutil.copyfile(source, target)
+        target.chmod(0o600)
         return rel
 
     def _folder(self, att_id: str) -> Path:

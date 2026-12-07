@@ -39,8 +39,9 @@ không ghi nội dung (K3).
    một tin của cuộc trò chuyện thuộc người hỏi, kiểm đường dẫn trong vault (không theo liên kết
    tượng trưng), trả kèm `Content-Security-Policy: sandbox; default-src 'none'`, `nosniff`,
    `no-store`.
-6. **Ảnh là nội dung bên thứ ba**: cuộc trò chuyện có ảnh hoặc tệp đính kèm bị đánh dấu "đã đọc
-   nguồn ngoài" như sau trang web (SR-01): công cụ Toàn quyền và công cụ gửi ra ngoài hỏi lại.
+6. **Ảnh là nội dung bên thứ ba**: cuộc trò chuyện có ảnh hoặc tệp đính kèm (kể cả khi sửa hay
+   hỏi lại câu có ảnh, và ảnh mẫu của **Tạo ảnh**) bị đánh dấu "đã đọc nguồn ngoài" như sau
+   trang web (SR-01): công cụ Toàn quyền và công cụ gửi ra ngoài hỏi lại.
 7. **Tạo ảnh** dùng tài khoản ChatGPT đã đăng nhập ở Models AI, công cụ `image_generation` của
    Responses API (Model mặc định `gpt-image-2`, đổi bằng `EVE_IMAGE_MODEL`), khung vuông
    1024x1024, ngang 1536x1024, dọc 1024x1536, chất lượng thấp/vừa/cao, tối đa 4 ảnh mẫu.
@@ -57,9 +58,15 @@ không ghi nội dung (K3).
 
 ## Hệ quả
 
-- Thêm phụ thuộc Pillow (MIT-CMU, ghi trong `THIRD_PARTY_NOTICES.md`); lỗ hổng của Pillow bị
-  giới hạn trong tiến trình con không nhận biến môi trường hay bí mật nào của Eve, không mở CSDL,
-  bị giới hạn bộ nhớ (1 GB), CPU (40 giây) và thời gian (60 giây).
+- Thêm phụ thuộc Pillow (MIT-CMU, ghi trong `THIRD_PARTY_NOTICES.md`). Pillow chạy trong tiến
+  trình con không nhận biến môi trường hay bí mật nào của Eve, không mở CSDL, giới hạn bộ nhớ
+  (1 GB), CPU (40 giây), thời gian (60 giây), tối đa 2 tiến trình cùng lúc. Tiến trình con chạy
+  cùng người dùng hệ điều hành với máy chủ trong container, nên một lỗ hổng thực thi mã của
+  Pillow vẫn đọc được tệp máy chủ đọc được (rủi ro R167, chấp nhận như với các thư viện khác).
+- Mỗi tin giữ bản ảnh riêng (tên ngẫu nhiên): xoá một cuộc trò chuyện không làm mất ảnh của
+  cuộc khác. Câu hỏi không lưu được thì bản ảnh vừa chép bị xoá ngay.
+- Công cụ `eve_generate_image` chỉ chạy trong cuộc trò chuyện với người dùng (không chạy trong
+  việc định kỳ hay Team, nơi ảnh sẽ không ai thấy).
 - Ảnh gửi đi rời khỏi máy chủ tới nhà cung cấp của Model đã chọn (như chữ của câu hỏi).
 - Ảnh chiếm chỗ trong bộ não và bản sao lưu (tối đa 4,5 MB một ảnh); xoá cuộc trò chuyện là
   cách dọn.
