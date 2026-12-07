@@ -88,6 +88,8 @@ Sau 5F, vòng tự học chỉ ghi ghi nhớ và tạo trang Wiki mới (không 
    - Lượt chat có nạp kỹ năng, lượt chat với Cộng sự, hay quy trình chạy từ chat được ghi lại
      cùng tin kế tiếp của chủ.
    - Model nền chấm "đúng / sai / chưa chắc" (tối đa 40 lần mỗi ngày); dữ liệu đóng khung.
+   - Chat chạy trên Model cục bộ (Ollama) chỉ được chấm và học trên đúng thẻ cục bộ đó, không
+     bao giờ gửi lên Model đám mây (R52); xoá cuộc trò chuyện thì các bản chép của nó bị xoá.
    - Đủ 3 lỗi trên một mục thì chạy vòng ở mục 7 trên ca Eve tự viết (16-24 ca, có tiêu chí,
      Model chấm). Tối đa 1 lần mỗi ngày, mỗi mục nghỉ 3 ngày.
    - Bản "Tốt hơn" thành **đề xuất** trong Chờ duyệt, không bao giờ tự áp dụng (khác mẫu, nơi

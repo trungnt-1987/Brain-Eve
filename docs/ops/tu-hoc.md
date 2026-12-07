@@ -283,6 +283,12 @@ Kiểm tra nhanh:
 - Nhật ký: `learning.curator`, `learning.settings`, `learning.skill_examples`,
   `learning.skill_run`, `learning.skill_run_cancel|apply|undo`.
 
+Học từ lỗi giữ bản chép lượt chat (yêu cầu, câu trả lời, tin kế tiếp) trong `auto_episodes`;
+xoá cuộc trò chuyện thì bản chép và các lỗi rút từ nó bị xoá; chat trên Model cục bộ chỉ được
+chấm và học trên đúng thẻ đó. Mẻ học tạo tối đa `max_per_run` đề xuất, không tạo đề xuất thứ
+hai cho tệp đang có đề xuất chờ, không tạo thẻ trùng tên thẻ còn mở. `wiki/log.md` giữ 300 mục,
+`wiki/_open-questions.md` 300 câu, mỗi trang tối đa 20 quan điểm trong mục Mâu thuẫn.
+
 Một lần cải tiến đang chạy khi máy chủ khởi động lại được đánh dấu lỗi `interrupted`; chạy
 lại từ hộp thoại. Áp dụng bị từ chối khi tệp kỹ năng đã đổi sau lúc bắt đầu chạy (xung đột 409).
 Migration Brain `0033_learning_l2`; hạ migration thì mất hướng dẫn, Curator, Học từ lỗi và góp ý
