@@ -16,6 +16,7 @@
 - **Nguồn học mới**: chat trong dự án (điều về dự án vào ghi nhớ của dự án; chế độ Đề xuất tạo đề xuất loại "Ghi nhớ dự án"), kết quả việc lặp (ghi thẳng như mẫu), trang Wiki mới trong `wiki/`. Chat từ kênh và chatbot được học như chat thường (như mẫu). Sau khi người dùng nói Eve "học sai", mẻ kế tiếp dùng Model chính của thẻ.
 - Mặc định mới: chờ 15 phút im lặng (`EVE_LEARNING_IDLE_MINUTES`), từ 1 tin (`EVE_LEARNING_MIN_USER_MESSAGES`), mẻ 48.000 ký tự (`EVE_LEARNING_TRANSCRIPT_CHARS`). Biến mới: `EVE_LEARNING_MESSAGE_CHARS`, `EVE_LEARNING_MIN_INTERVAL_SECONDS`, `EVE_MEMORY_INDEX_MAX`, `EVE_REPORT_REPO`.
 - Migration Brain `0031_learning_modes`. ISMS: tài sản TS82; rủi ro R162-R166.
+- Bảng giữ/bỏ 5C, C3 (như mẫu): khi thẻ Model lỗi lúc chưa có chữ nào tới người dùng, Eve chuyển sang thẻ kế tiếp kể cả khi thẻ đó đã tự chạy công cụ (Codex, Claude Code).
 
 ### v0.0.3 Đợt 4, phần 4D: Trợ lý tự lên tiếng, emoji và Mục tiêu phòng ban (07/12)
 

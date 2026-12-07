@@ -27,6 +27,8 @@ from eve.providers.base import (
     ProviderUnavailableError,
     Role,
     TextDelta,
+    ToolCall,
+    ToolDoneEvent,
 )
 from eve.providers.effort import (
     deepseek_thinking,
@@ -551,6 +553,25 @@ def test_no_switch_once_text_has_reached_the_owner(state: AppState, owner_id: in
     events = _reply(state, owner_id, "Chào em")
     assert events[-1]["type"] == "error"
     assert "reroute" not in [e["type"] for e in events]
+
+
+class _RanAToolThenHitTheLimit(FakeProvider):
+    async def _stream(self, request: ProviderRequest) -> Any:
+        self.requests.append(request)
+        call = ToolCall(id="c1", name="eve_notes", arguments={"op": "list"})
+        yield ToolDoneEvent(call, "ok", "done")
+        raise ProviderError("fake failure", kind="limit")
+
+
+def test_the_next_card_takes_over_even_after_a_card_ran_a_tool(
+    state: AppState, owner_id: int
+) -> None:
+    # Bảng giữ/bỏ 5C, C3 "như mẫu": only text that reached the owner stops the switch.
+    state.chat.registry.override("first", lambda: _RanAToolThenHitTheLimit(name="first"))
+    state.chat.registry.override("second", lambda: FakeProvider(["Dạ"], name="second"))
+    events = _reply(state, owner_id, "Chào em")
+    assert "reroute" in [e["type"] for e in events]
+    assert events[-1]["type"] == "done"
 
 
 @pytest.mark.parametrize("kind", ["request", "down", "model"])
