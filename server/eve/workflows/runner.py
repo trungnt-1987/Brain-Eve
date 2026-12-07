@@ -318,7 +318,7 @@ class WorkflowRunner:
 
     def _agent_turn(self, slug: str) -> PersonaTurn:
         agent = self.persona.agents.get(slug)
-        system, untrusted = self.persona.agent_system(agent, f"dm:{agent.slug}")
+        system, untrusted = self.persona.agent_system(agent, f"dm:{agent.slug}", surface="workflow")
         return PersonaTurn(
             f"agent:{slug}",
             system=system,

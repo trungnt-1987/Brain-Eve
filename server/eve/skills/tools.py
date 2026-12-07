@@ -12,12 +12,13 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import re
 from collections.abc import Callable
 from typing import Any
 
-from eve.brain.notes import tokens
+from eve.brain.notes import split_frontmatter, tokens
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
 from eve.skills.finder import SkillFinder
@@ -82,6 +83,26 @@ class SkillTools:
         self.suggested: dict[str, tuple[set[str], str]] = {}
         #: (conversation, slug) of each skill loaded: learning from mistakes (5G, H8).
         self.on_use: Callable[[str, str], None] | None = None
+        #: The assistant a conversation talks to (``agent:<slug>`` persona), or None.
+        self.agent_of: Callable[[str], str | None] | None = None
+        #: A version of a skill the owner applied to one assistant (5H, M2E/M3):
+        #: ``(skill, assistant, conversation) -> SKILL.md text`` or None for the file.
+        self.overlay: Callable[[str, str, str], str | None] | None = None
+
+    def _overlaid(self, skill: Skill, conversation_id: str | None) -> Skill:
+        """The skill as this chat's assistant reads it: the owner's applied version when one
+        is served to this conversation, else the file. Any doubt serves the file."""
+        if not conversation_id or self.overlay is None or self.agent_of is None:
+            return skill
+        try:
+            agent = self.agent_of(conversation_id)
+            text = self.overlay(skill.slug, agent, conversation_id) if agent else None
+        except Exception:
+            return skill
+        if not text:
+            return skill
+        _, body = split_frontmatter(text)
+        return dataclasses.replace(skill, body=body.strip())
 
     def remember_suggested(self, conversation_id: str | None, slugs: list[str], query: str) -> None:
         if conversation_id:
@@ -106,6 +127,7 @@ class SkillTools:
                 return self.store.reference(skill.slug, section)
             except (NotFoundError, EveError) as exc:
                 raise ToolError("could not read that file") from exc
+        skill = self._overlaid(skill, ctx.conversation_id)
         text = render_skill(skill, str(args.get("task") or ""), section, bool(args.get("full")))
         slugs, query = self.suggested.get(ctx.conversation_id or "", (set(), ""))
         self.store.note_use(skill.slug, query, suggested=skill.slug in slugs or not query)

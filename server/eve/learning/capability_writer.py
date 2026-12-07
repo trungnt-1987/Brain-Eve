@@ -52,6 +52,19 @@ class CapabilityWriter:
         #: The shared "Phê duyệt" queue and "hand this card to Eve now" (set by the app).
         self.approvals: ApprovalService | None = None
         self.delegate: Callable[[str, str], object] | None = None
+        #: An assistant with an owner-applied procedure (5H, M5) gets what it learned as a
+        #: draft procedure the owner reviews, not as a change to its file: ``(slug, text)``
+        #: -> the draft, or None when the assistant has none in use.
+        self.procedure_draft: Callable[[str, str], object] | None = None
+
+    def _drafted(self, slug: str, rules: tuple[str, ...]) -> bool:
+        hook = self.procedure_draft
+        if hook is None:
+            return False
+        try:
+            return hook(slug, "\n".join(f"- {r}" for r in rules)) is not None
+        except Exception:
+            return False
 
     # ------------------------------------------------------------------ what exists
     def existing(self) -> caps.Existing:
@@ -166,7 +179,9 @@ class CapabilityWriter:
             if item.op == "update":
                 from eve.agents.store import OWNER_RULES_HEADER, merge_bullets
 
-                if item.add_rules:
+                if item.add_rules and self._drafted(item.slug, item.add_rules):
+                    pass
+                elif item.add_rules:
                     note = brain.read(path)
                     body = merge_bullets(note.body, caps.ADDITIONS_HEADER, list(item.add_rules))
                     body = caps.history(body, item.reason, day, old_body=note.body)

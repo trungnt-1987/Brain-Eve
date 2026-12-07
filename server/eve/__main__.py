@@ -245,6 +245,8 @@ def _rotate_brain(state: AppState) -> str:
     count = vault.add_rotation_key(path)
     fresh = vault.Vault.from_file(path)
     done = reencrypt(state.db, BRAIN_ENCRYPTED, fresh.rotate)
+    # Version files of "Cải tiến có kiểm chứng" (5H) use the same key.
+    done["improvement files"] = state.improvement.core.blobs.rotate(fresh.rotate)
     state.audit.record("keys.rotate", "success", actor="cli", details=done)
     vault.drop_old_keys(path)
     return f"{count} keys -> 1, re-encrypted {_counts(done)}"

@@ -618,6 +618,32 @@ _STRIP_SQL = (
     "DELETE FROM secrets",
     "DELETE FROM tool_results",
     "DELETE FROM mcp_servers",
+    # Cải tiến có kiểm chứng (5H): its cases, answers and version files are under the Brain's
+    # key and its files stay on the server, so none of it travels; the imported Brain starts
+    # with the feature empty ("Xuất gói" carries reviewed procedures on purpose).
+    *(
+        f"DELETE FROM {table}"  # noqa: S608  # nosec B608  # fixed names
+        for table in (
+            "improvement_policy",
+            "improvement_targets",
+            "improvement_revisions",
+            "improvement_events",
+            "improvement_cases",
+            "improvement_experiments",
+            "improvement_candidates",
+            "improvement_trials",
+            "improvement_reports",
+            "improvement_pointers",
+            "improvement_exposures",
+            "improvement_auto_scopes",
+            "improvement_routing",
+            "improvement_procedures",
+            "improvement_team_pins",
+            "improvement_team_trials",
+            "improvement_transfers",
+            "improvement_refinements",
+        )
+    ),
 )
 
 
