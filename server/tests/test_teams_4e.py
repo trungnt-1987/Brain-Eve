@@ -760,6 +760,9 @@ def test_observe_lets_owner_jobs_run_past_the_old_turn_limit(brain: AppState) ->
         job.opened_by = "agent:x"  # a coordinator's own job keeps the limit
         assert q.job_caps(session, job, {"task_turns": 1})["task_turns"] == 1
     team = brain.teams.get(tid)
+    brain.teams.update(tid, team.rev, name="Khác", caps=dict(team.caps), actor="trung")
+    assert q.policy(tid)["explicit_caps"] == []  # the dialog sends every limit unchanged
+    team = brain.teams.get(tid)
     brain.teams.update(tid, team.rev, caps={"task_turns": 3}, actor="trung")
     assert q.policy(tid)["explicit_caps"] == ["task_turns"]
     with brain.db.session() as session:
@@ -775,7 +778,7 @@ def test_acceptance_writes_the_reward_signal_once(brain: AppState) -> None:
     answers[1] = write(brain, "out/bai.md", "bài")
     drain(brain)
     assert job_row(brain, job_id) == ("done", "")
-    ref = f"acceptance:{job_id}:1:objective_pass"
+    ref = f"acceptance:{_tid}:{job_id}:1:objective_pass"
     # 0.8 to the parts (capped 0.6), the rest to who wrote the summary; value +0.5, w 0.8.
     assert signals(brain) == [(slugs[1], ref, 0.5, 0.48), (slugs[0], ref, 0.5, 0.32)]
 
@@ -785,7 +788,7 @@ def test_a_final_failure_and_an_owner_accept_are_signals_too(brain: AppState) ->
     tid, job_id, slugs = setup(brain, [PLAN, "viết", "Tổng hợp"], crit, fix_rounds=0)
     drain(brain)
     assert job_row(brain, job_id) == ("blocked", acc.FAILED)
-    assert [s[1] for s in signals(brain)] == [f"acceptance:{job_id}:1:objective_fail"] * 2
+    assert [s[1] for s in signals(brain)] == [f"acceptance:{tid}:{job_id}:1:objective_fail"] * 2
     assert all(s[2] == -0.5 for s in signals(brain))
     assert pulse.attribute("L", ["a", "b"]) == {"a": 0.4, "b": 0.4, "L": 0.2}
     crit2 = [{"kind": "owner_confirm"}]
@@ -828,3 +831,24 @@ def test_quality_routes_are_owner_only(
     bad = {"expected_version": 1, "criteria": [{"kind": "file_exists", "path": "/etc/x"}]}
     assert client.put(tpl, json=bad, headers=h).status_code == 422
     assert client.get(f"/api/teams/{tid}/jobs/99/usage").status_code == 404
+
+
+def test_amending_a_review_without_a_result_message_checks_again(brain: AppState) -> None:
+    tid, _slugs = team_only(brain, [PLAN, "viết", "Tổng hợp"])
+    brain.teams.quality.set_policy(
+        tid, {"enabled": True, "limit_migration": "retain"}, actor="trung"
+    )
+    job_id = give(brain, tid)
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    with brain.db.session() as session:
+        row = session.get(TeamAcceptance, job_id)
+        assert row is not None
+        row.result_message_id = None  # review M2: a result of an edited-away revision
+    brain.teams.acceptance.set(tid, job_id, [{"kind": "owner_confirm"}], 1, actor="trung")
+    assert job_row(brain, job_id) == ("blocked", acc.CHECKING)
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert view["waiting"]

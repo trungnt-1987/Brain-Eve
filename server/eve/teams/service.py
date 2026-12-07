@@ -731,6 +731,7 @@ class TeamService:
                     raise TeamConfirmError("the coordinator will manage the team: confirm first")
                 changes["level"] = level
             if caps is not None:
+                before = _caps_of(team.caps)
                 merged = _caps_of(team.caps)
                 for key, value in caps.items():
                     if key not in CAP_RANGES:
@@ -746,8 +747,11 @@ class TeamService:
                 return self._view(session, team)
             for key, value in changes.items():
                 setattr(team, key, value)
-            if "caps" in changes and caps is not None and not actor.startswith(("agent:", "team:")):
-                self.quality.caps_saved(session, team_id, list(caps))
+            if "caps" in changes and not actor.startswith(("agent:", "team:")):
+                # Only a limit the owner really changed counts as saved again (review M1:
+                # the settings dialog always sends every limit).
+                saved = [k for k, v in changes["caps"].items() if before.get(k) != v]
+                self.quality.caps_saved(session, team_id, saved)
             team.rev += 1
             team.updated_at = self._clock()
             if "approval" in changes or "level" in changes:

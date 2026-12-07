@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from eve.core.db import Database, utcnow
@@ -130,6 +130,9 @@ class QualityService:
         now = self._clock()
         added = 0
         with self._db.session() as session:
+            # A write first: the transaction holds the write lock before it reads the policy,
+            # so two saves at once never lose each other's change (review L1).
+            session.execute(update(Team).where(Team.id == team_id).values(rev=Team.rev))
             team = self._team(session, team_id)
             if team.status != "active":
                 raise ConflictError("the team is archived")

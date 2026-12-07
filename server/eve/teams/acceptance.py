@@ -308,13 +308,21 @@ def pin_criteria(
 
 
 def pin_sources(root: Path | None, sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Source files with their sha256 as they are when the contract is set."""
+    """Source files with their sha256 as they are when the contract is set. This runs in the
+    transaction that opens a job, so only files up to :data:`READ_MAX` are hashed (review
+    M3); a bigger or missing one is "unavailable" and its check waits for the owner."""
     out: list[dict[str, Any]] = []
     for src in sources:
         item = dict(src)
         if item.get("target") == "file" and item.get("path") and not item.get("sha256"):
-            ev = file_evidence(root, item["path"])[0] if root is not None else {}
-            item["sha256"] = ev.get("sha256") or "unavailable"
+            path = resolve_in(root, item["path"]) if root is not None else None
+            sha = None
+            try:
+                if path is not None and path.is_file() and path.stat().st_size <= READ_MAX:
+                    sha = sha256_file(path)
+            except OSError:
+                sha = None
+            item["sha256"] = sha or "unavailable"
         out.append(item)
     return out
 
@@ -880,7 +888,12 @@ class AcceptanceService:
             acc.contract_version = int(acc.contract_version or 0) + 1
             acc.contract_hash = digest([crit, [], [], rounds])
             self._close_card(session, acc, "stale")
-            recheck = job.status == "blocked" and job.blocked in BLOCKS and acc.result_message_id
+            # In a check or a review (policy on) it is always checked again, even without a
+            # result message (review M2: never left waiting on a card that is gone).
+            recheck = job.status == "blocked" and (
+                job.blocked in (CHECKING, REVIEW)
+                or (job.blocked == FAILED and acc.result_message_id)
+            )
             if recheck:
                 acc.status, acc.revision = "checking", job.rev
                 job.blocked, job.blocked_note = CHECKING, "Đang kiểm lại sản phẩm theo tiêu chí mới"
@@ -1230,7 +1243,8 @@ class AcceptanceService:
         else:
             authors = list(dict.fromkeys(work))
             shares = {a: 1.0 / len(authors) for a in authors} if authors else {}
-        ref = f"acceptance:{job.id}:{job.rev}:{event}"
+        # The team is part of the key: a job id can come back after a team is deleted (L2).
+        ref = f"acceptance:{job.team_id}:{job.id}:{job.rev}:{event}"
         done = set(
             session.scalars(select(PulseSignal.agent).where(PulseSignal.source_ref == ref)).all()
         )
