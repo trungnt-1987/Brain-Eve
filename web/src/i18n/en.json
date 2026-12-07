@@ -299,7 +299,8 @@
         "connect": "Connections",
         "assistant": "Call an assistant or workflow",
         "suggest": "Suggest the next question",
-        "plan": "Plan for long work"
+        "plan": "Plan for long work",
+        "draw": "Create picture"
       },
       "soon": {
         "folder": "Let Eve work inside a folder",
@@ -339,8 +340,11 @@
       "wait": "Wait until the files are read, then send.",
       "tooMany": "Each question takes at most {{count}} files.",
       "tooLarge": "The file is too large.",
-      "badType": "Only PDF, Word, Excel, TXT, MD and CSV can be read.",
-      "unreadable": "This file cannot be read."
+      "badType": "Only PDF, Word, Excel, TXT, MD, CSV and JPG, PNG, WebP, GIF pictures can be read.",
+      "unreadable": "This file cannot be read.",
+      "tooManyImages": "Each question takes at most {{count}} pictures.",
+      "imageReady": "Picture ready",
+      "badImage": "This picture cannot be read (JPG, PNG, WebP, GIF)."
     },
     "receipts": {
       "title": "Changes Eve made",
@@ -405,7 +409,39 @@
       "compactFailed": "Could not compact: {{error}}",
       "failed": "The command did not run: {{error}}"
     },
-    "memoryClaim": "The answer above says it remembered or forgot something, but this Brain's memory did not change. Say \"remember: ...\" or \"forget ...\" again to really do it."
+    "memoryClaim": "The answer above says it remembered or forgot something, but this Brain's memory did not change. Say \"remember: ...\" or \"forget ...\" again to really do it.",
+    "pictures": {
+      "sent": "Attached pictures",
+      "drawn": "Pictures Eve created",
+      "open": "Open full size",
+      "saving": "Saving picture…"
+    },
+    "draw": {
+      "title": "Create picture",
+      "prompt": "Describe the picture",
+      "promptHint": "For example: a minimal green leaf logo on a white background",
+      "aspect": "Shape",
+      "aspects": {
+        "square": "Square",
+        "landscape": "Landscape",
+        "portrait": "Portrait"
+      },
+      "quality": "Quality",
+      "references": "Pictures to follow (up to {{count}})",
+      "used": "This Brain created {{used}}/{{max}} pictures today.",
+      "off": "Creating pictures is off in Settings > Pictures.",
+      "working": "Creating the picture, this can take a minute…",
+      "drawing": "Creating…",
+      "submit": "Create picture",
+      "errors": {
+        "needsChatgpt": "Sign in a ChatGPT account in Models AI to create pictures.",
+        "limit": "No pictures left today (change the limit in Settings > Pictures).",
+        "invalid": "The request is not valid: describe the picture and use at most 4 pictures to follow.",
+        "failed": "The picture could not be created. Try again later.",
+        "failedWhy": "The picture could not be created. Reason: {{reason}}",
+        "open": "The picture was created but the chat could not be opened."
+      }
+    }
   },
   "tools": {
     "open": "Tools",
@@ -1374,5 +1410,34 @@
       "library": "MCP library"
     },
     "attention": "needs a look"
+  },
+  "images": {
+    "section": "Pictures",
+    "lead": "Eve creates pictures with the ChatGPT account signed in on Models AI. Pictures are kept in the Brain and included in backups.",
+    "loadError": "Picture settings could not be loaded.",
+    "saved": "Saved",
+    "saveError": "Could not save",
+    "account": {
+      "label": "ChatGPT account",
+      "ready": "A ChatGPT account is signed in. The Free plan may refuse to create pictures.",
+      "missing": "No ChatGPT account is signed in.",
+      "link": "Open Models AI"
+    },
+    "used": "Today: {{used}}/{{max}} pictures",
+    "usedOff": "Off",
+    "daily": {
+      "label": "Pictures per day",
+      "hint": "Each Brain creates at most this many pictures a day. 0 turns it off."
+    },
+    "dailyBad": "Enter a whole number from 0 to {{max}}.",
+    "quality": {
+      "label": "Default quality",
+      "hint": "Used when a drawing does not pick one. High is slower and uses more of the plan."
+    },
+    "qualities": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    }
   }
 }

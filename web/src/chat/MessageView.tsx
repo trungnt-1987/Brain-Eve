@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import type { ChatMessage, ChatReceipt, ContextNote } from '../api';
+import { type ChatAttachment, type ChatMessage, type ChatReceipt, chatImageUrl, type ContextNote } from '../api';
 import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
 import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
 import { ReadAloud } from '../features/voice/ReadAloud';
@@ -37,6 +37,8 @@ export interface LiveTool {
 
 interface Props {
   message: ChatMessage;
+  /** The chat the message is in: its pictures are read from there (5D). */
+  conversationId?: string | null;
   /** The answer still being written: text so far, tools running, notes used. */
   live?: {
     tools: LiveTool[];
@@ -109,6 +111,52 @@ function Receipts({
 }
 
 /**
+ * Pictures of a message (5D): sent with the question or drawn by Eve. A stored one opens full
+ * size from the chat; one still being sent shows this tab's copy; one drawn while the answer is
+ * written shows once the answer is stored.
+ */
+function Pictures({
+  items,
+  conversationId,
+  stored,
+  label,
+}: {
+  items: ChatAttachment[];
+  conversationId?: string | null;
+  stored: boolean;
+  label: string;
+}) {
+  const { t } = useTranslation();
+  if (items.length === 0) return null;
+  return (
+    <ul className="cx-pictures" aria-label={label}>
+      {items.map((item) => {
+        const url = stored && conversationId ? chatImageUrl(conversationId, item.id) : null;
+        const src = item.preview ?? url;
+        const ratio = item.width && item.height ? `${item.width} / ${item.height}` : undefined;
+        return (
+          <li key={item.id}>
+            {src ? (
+              url ? (
+                <a href={url} target="_blank" rel="noopener noreferrer" title={t('chat.pictures.open')}>
+                  <img src={src} alt={item.name} loading="lazy" style={{ aspectRatio: ratio }} />
+                </a>
+              ) : (
+                <img src={src} alt={item.name} style={{ aspectRatio: ratio }} />
+              )
+            ) : (
+              <span className="cx-picture-wait" style={{ aspectRatio: ratio }} role="status">
+                {t('chat.pictures.saving')}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
  * While Eve answers, one short line says tools are running. Notes and tools used are listed in
  * the right panel (About this chat), so a finished answer carries no such lines (feedback 26/11).
  */
@@ -124,7 +172,19 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateTask, labels, onUndo, resonance, pursue }: Props) {
+export function MessageView({
+  message,
+  conversationId,
+  live,
+  busy,
+  onEdit,
+  onSaveNote,
+  onCreateTask,
+  labels,
+  onUndo,
+  resonance,
+  pursue,
+}: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -214,9 +274,15 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
         ) : mine ? (
           <>
             <p className="cx-user-text">{message.content}</p>
-            {(message.meta?.attachments?.length ?? 0) > 0 && (
+            <Pictures
+              items={(message.meta?.attachments ?? []).filter((f) => f.kind === 'image')}
+              conversationId={conversationId}
+              stored={message.id > 0}
+              label={t('chat.pictures.sent')}
+            />
+            {(message.meta?.attachments ?? []).some((f) => f.kind !== 'image') && (
               <ul className="cx-files cx-files-sent" aria-label={t('chat.files.sent')}>
-                {message.meta?.attachments?.map((f) => (
+                {message.meta?.attachments?.filter((f) => f.kind !== 'image').map((f) => (
                   <li key={f.id} className="cx-file">
                     <FileText aria-hidden="true" />
                     <span className="cx-file-name">{f.name}</span>
@@ -235,6 +301,14 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           </p>
         ) : null}
 
+        {!mine && (
+          <Pictures
+            items={message.meta?.images ?? []}
+            conversationId={conversationId}
+            stored={!live && message.id > 0}
+            label={t('chat.pictures.drawn')}
+          />
+        )}
         {!mine && (
           <Receipts
             items={live ? (live.receipts ?? []) : (message.meta?.receipts ?? [])}

@@ -46,7 +46,8 @@ import {
 } from '../api';
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
-import { ComposerPlus } from '../chat/ComposerPlus';
+import { ComposerPlus, isImageName } from '../chat/ComposerPlus';
+import { DrawDialog } from '../chat/DrawDialog';
 import { MicButton } from '../features/voice/MicButton';
 import { autoRead } from '../features/voice/speaker';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
@@ -105,6 +106,8 @@ interface Pending {
   conversationId?: string;
   /** A passing note about the connection (``reconnecting``, ``https``). */
   notice?: string | null;
+  /** Pictures tools drew so far (5D). */
+  images: ChatAttachment[];
 }
 
 /** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
@@ -159,10 +162,15 @@ interface StagedFile {
   name: string;
   att: ChatAttachment | null;
   error: string | null;
+  /** A picture (5D): shown as a small image from this tab's copy until it is sent. */
+  image: boolean;
+  preview: string | null;
 }
 
-/** As many files as one question takes on the server (MAX_FILES_PER_MESSAGE). */
+/** As many files and pictures as one question takes on the server (MAX_FILES_PER_MESSAGE,
+ * MAX_IMAGES_PER_MESSAGE). */
 const MAX_FILES = 5;
+const MAX_IMAGES = 4;
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 type Panel = 'list' | 'side' | null;
@@ -181,6 +189,21 @@ function savedScope(): ChatScope {
 
 const narrow = () => window.matchMedia?.('(max-width: 900px)').matches ?? false;
 
+const PASTE_TYPES: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+/** A pasted screenshot often has no useful name: give it one with the right extension. */
+function namedPaste(file: File, index: number): File {
+  if (/\.[a-z0-9]{2,5}$/i.test(file.name)) return file;
+  const ext = PASTE_TYPES[file.type];
+  if (!ext) return file;
+  return new File([file], `anh-dan-${Date.now()}-${index + 1}.${ext}`, { type: file.type });
+}
+
 function newPending(): Pending {
   return {
     text: '',
@@ -190,6 +213,7 @@ function newPending(): Pending {
     reroute: [],
     receipts: [],
     startedAt: new Date().toISOString(),
+    images: [],
   };
 }
 
@@ -244,6 +268,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   });
   /** Files for the next question ("+" > Đính kèm file, v0.0.3). */
   const [files, setFiles] = useState<StagedFile[]>([]);
+  /** The "Tạo ảnh" box of the "+" menu is open (5D). */
+  const [drawing, setDrawing] = useState(false);
+  /** A file is dragged over the chat box. */
+  const [dragOver, setDragOver] = useState(false);
+  /** This tab's copies of picked pictures, freed when the page closes. */
+  const previews = useRef<string[]>([]);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -260,6 +290,36 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
   const composer = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(
+    () => () => {
+      for (const url of previews.current) URL.revokeObjectURL(url);
+      previews.current = [];
+    },
+    [],
+  );
+
+  /** A copy of a picked picture to show before the server has it (empty without a browser URL API). */
+  function previewOf(file: File): string | null {
+    try {
+      const url = URL.createObjectURL(file);
+      previews.current.push(url);
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  function dropStaged(key: string) {
+    setFiles((rows) => {
+      const gone = rows.find((r) => r.key === key);
+      if (gone?.preview) {
+        URL.revokeObjectURL(gone.preview);
+        previews.current = previews.current.filter((u) => u !== gone.preview);
+      }
+      return rows.filter((r) => r.key !== key);
+    });
+  }
   /** Where the caret goes once the new text is in the box (a skill picked from the "/" menu).
    * Set before paint, so keys typed right after the pick land after the skill. */
   const pendingCaret = useRef<number | null>(null);
@@ -487,6 +547,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           break;
         case 'receipt':
           setPending((p) => (p ? { ...p, receipts: [...p.receipts, { tool: event.tool, label: event.label }] } : p));
+          break;
+        case 'image':
+          setPending((p) => (p ? { ...p, images: [...p.images, event.image] } : p));
           break;
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
@@ -880,7 +943,14 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         tokens_estimated: false,
         status: 'complete',
         created_at: sentAt.toISOString(),
-        meta: ready.length ? { attachments: ready } : null,
+        meta: ready.length
+          ? {
+              attachments: ready.map((a) => {
+                const shown = withFiles.find((f) => f.att?.id === a.id)?.preview;
+                return shown ? { ...a, preview: shown } : a;
+              }),
+            }
+          : null,
       },
     ]);
     setPending(newPending());
@@ -895,15 +965,28 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
 
   /** Upload picked files at once, so the question can go as soon as they are read. */
   function attachFiles(picked: File[]) {
-    const room = MAX_FILES - files.length;
-    if (room <= 0) {
-      setError(t('chat.files.tooMany', { count: MAX_FILES }));
-      return;
+    // Pictures and other files are counted apart, as on the server (5D).
+    let roomFiles = MAX_FILES - files.filter((f) => !f.image).length;
+    let roomImages = MAX_IMAGES - files.filter((f) => f.image).length;
+    const taken: File[] = [];
+    let refused: string | null = null;
+    for (const file of picked) {
+      if (isImageName(file.name)) {
+        if (roomImages > 0) {
+          roomImages -= 1;
+          taken.push(file);
+        } else refused = t('chat.files.tooManyImages', { count: MAX_IMAGES });
+      } else if (roomFiles > 0) {
+        roomFiles -= 1;
+        taken.push(file);
+      } else refused = t('chat.files.tooMany', { count: MAX_FILES });
     }
-    if (picked.length > room) setError(t('chat.files.tooMany', { count: MAX_FILES }));
-    for (const file of picked.slice(0, room)) {
+    if (refused) setError(refused);
+    for (const file of taken) {
       const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      setFiles((rows) => [...rows, { key, name: file.name, att: null, error: null }]);
+      const image = isImageName(file.name);
+      const preview = image ? previewOf(file) : null;
+      setFiles((rows) => [...rows, { key, name: file.name, att: null, error: null, image, preview }]);
       uploadAttachment(file)
         .then((att) => setFiles((rows) => rows.map((f) => (f.key === key ? { ...f, att } : f))))
         .catch((err: unknown) => {
@@ -913,11 +996,30 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
               ? t('chat.files.tooLarge')
               : reason === 'unsupported_type'
                 ? t('chat.files.badType')
-                : t('chat.files.unreadable');
+                : image
+                  ? t('chat.files.badImage')
+                  : t('chat.files.unreadable');
           setFiles((rows) => rows.map((f) => (f.key === key ? { ...f, error: why } : f)));
         });
     }
     composer.current?.focus();
+  }
+
+  /** A picture drawn with "Tạo ảnh": show the chat it went to with the picture in it. */
+  async function drawn(conversationId: string, used: string[]): Promise<void> {
+    setDrawing(false);
+    setDraft('');
+    for (const f of files) if (f.att && used.includes(f.att.id)) dropStaged(f.key);
+    await refreshChats();
+    if (conversationId === activeId) {
+      reload(conversationId);
+      return;
+    }
+    try {
+      await openChat(await getConversation(conversationId));
+    } catch {
+      setError(t('chat.draw.errors.open'));
+    }
   }
 
   /** "Hoàn tác" under an answer: the server takes the change back, the line says so. */
@@ -1629,6 +1731,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
               <MessageView
                 key={m.id}
                 message={m}
+                conversationId={activeId}
                 locale={locale}
                 busy={busy}
                 onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
@@ -1653,8 +1756,9 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   tokens_estimated: false,
                   status: 'complete',
                   created_at: pending.startedAt,
-                  meta: { reroute: pending.reroute },
+                  meta: { reroute: pending.reroute, images: pending.images },
                 }}
+                conversationId={pending.conversationId ?? activeId}
                 live={{
                   tools: pending.tools,
                   compacting: pending.compacting,
@@ -1727,6 +1831,16 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             <div ref={bottom} />
           </div>
 
+          {drawing && (
+            <DrawDialog
+              conversationId={activeId}
+              pictures={files.flatMap((f) => (f.image && f.att ? [{ att: f.att, preview: f.preview }] : []))}
+              initial={draft}
+              onClose={() => setDrawing(false)}
+              onDone={(cid, used) => void drawn(cid, used)}
+            />
+          )}
+
           {backCard && chat && (
             <LocalBack
               card={backCard}
@@ -1742,7 +1856,26 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             </p>
           )}
 
-          <form className="cx-composer" onSubmit={send}>
+          <form
+            className={dragOver ? 'cx-composer drag' : 'cx-composer'}
+            onSubmit={send}
+            onDragOver={(e) => {
+              if (busy || !e.dataTransfer.types.includes('Files')) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              setDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return;
+              e.preventDefault();
+              setDragOver(false);
+              const dropped = Array.from(e.dataTransfer.files);
+              if (!busy && dropped.length) attachFiles(dropped);
+            }}
+          >
             {attached && !activeId && (
               <p className="cx-attached">
                 <FileText aria-hidden="true" />
@@ -1761,16 +1894,23 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
             {files.length > 0 && (
               <ul className="cx-files" aria-label={t('chat.files.list')}>
                 {files.map((f) => (
-                  <li key={f.key} className={f.error ? 'cx-file bad' : 'cx-file'}>
-                    <FileText aria-hidden="true" />
+                  <li key={f.key} className={`cx-file${f.image ? ' pic' : ''}${f.error ? ' bad' : ''}`}>
+                    {f.preview ? <img className="cx-file-thumb" src={f.preview} alt="" /> : <FileText aria-hidden="true" />}
                     <span className="cx-file-name">{f.name}</span>
                     <small role={f.error ? 'alert' : undefined}>
-                      {f.error ?? (f.att ? (f.att.truncated ? t('chat.files.cut') : t('chat.files.ready')) : t('chat.files.reading'))}
+                      {f.error ??
+                        (f.att
+                          ? f.image
+                            ? t('chat.files.imageReady')
+                            : f.att.truncated
+                              ? t('chat.files.cut')
+                              : t('chat.files.ready')
+                          : t('chat.files.reading'))}
                     </small>
                     <button
                       type="button"
                       className="cx-icon"
-                      onClick={() => setFiles((rows) => rows.filter((r) => r.key !== f.key))}
+                      onClick={() => dropStaged(f.key)}
                       aria-label={t('chat.files.remove', { name: f.name })}
                       title={t('chat.files.remove', { name: f.name })}
                     >
@@ -1800,6 +1940,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   composer.current?.focus();
                 }}
                 onAttachFiles={attachFiles}
+                onDraw={persona ? undefined : () => setDrawing(true)}
               />
               <label className="visually-hidden" htmlFor="chat-input">
                 {t('chat.input')}
@@ -1817,6 +1958,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   setSlashClosed(null);
                 }}
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                onPaste={(e) => {
+                  // A picture or file pasted into the box is attached, as with "Đính kèm file" (5D).
+                  const pasted = Array.from(e.clipboardData.files);
+                  if (!pasted.length) return;
+                  e.preventDefault();
+                  if (!busy) attachFiles(pasted.map((f, i) => namedPaste(f, i)));
+                }}
                 onKeyDown={onKey}
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}

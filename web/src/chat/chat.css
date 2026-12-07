@@ -607,3 +607,27 @@
   color: var(--ink);
   font-size: 0.85rem;
 }
+
+/* Pictures (v0.0.3 Đợt 5, 5D): staged thumbnails, pictures in messages, the drop target and the
+   "Tạo ảnh" box. */
+.cx-file.pic { padding-left: 4px; }
+.cx-file-thumb { flex: none; width: 28px; height: 28px; border-radius: 999px; object-fit: cover; }
+.cx-composer.drag .cx-composer-box { outline: 2px dashed var(--brand); outline-offset: 2px; }
+.cx-pictures { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.cx-pictures li { max-width: min(100%, 360px); }
+.cx-pictures img { display: block; max-width: 100%; max-height: 360px; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); object-fit: contain; }
+.cx-pictures a { display: block; border-radius: 10px; }
+.cx-pictures a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cx-picture-wait { display: grid; place-items: center; width: 200px; min-height: 120px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 0.85rem; }
+.cx-draw-dialog { width: min(560px, calc(100vw - 24px)); }
+.cx-draw-body { display: grid; gap: 12px; }
+.cx-draw-field { display: grid; gap: 4px; }
+.cx-draw-field textarea { width: 100%; resize: vertical; font: inherit; }
+.cx-draw-choice { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0; }
+.cx-draw-choice legend, .cx-draw-refs legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.cx-draw-choice label { display: inline-flex; align-items: center; gap: 6px; }
+.cx-draw-refs { margin: 0; padding: 0; border: 0; }
+.cx-draw-refs ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cx-draw-refs label { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; }
+.cx-draw-refs img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
+.cx-draw-refs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
