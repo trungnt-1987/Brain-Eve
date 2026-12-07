@@ -746,7 +746,13 @@ class AppState:
         code = result.exit_code if result.exit_code is not None else 1
         if result.timed_out:
             code = 124
-        return {"ran": True, "exit": code, "output": redact_text(result.output or "")}
+        from eve.mcp.guard import SecretGuard
+
+        # Private-key blocks too; a credential cut at the start of the kept tail is dropped.
+        output = SecretGuard.scrub(result.output or "")
+        if result.truncated and "\n" in output[:200]:
+            output = output.split("\n", 1)[1]
+        return {"ran": True, "exit": code, "output": output}
 
     def _note_title(self, path: str) -> str | None:
         try:

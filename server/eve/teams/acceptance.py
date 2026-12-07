@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -195,12 +195,28 @@ def resolve_in(root: Path, rel: str) -> Path | None:
         return None
 
 
+def secret(*rels: str) -> bool:
+    """Whether a Brain path (as written, or as it resolves) names a secret file or folder
+    (``.env``, keys, ``.ssh`` ...): never read for a check, never sent to the sandbox."""
+    return any(_SECRETS.check_path(r) for r in rels if r)
+
+
+def _brain_rel(root: Path, path: Path) -> str:
+    try:
+        return path.relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return ""
+
+
 def file_evidence(root: Path, rel: str, since: float = 0.0) -> tuple[dict[str, Any], bytes | None]:
-    """(evidence, the bytes read). The hash is of those same bytes, so the evidence describes
-    exactly what was checked. Over :data:`HASH_MAX` only size and time are kept."""
+    """(evidence, the bytes read when small enough to check their text). The hash is of the
+    bytes read, so the evidence describes exactly what was checked. Over :data:`HASH_MAX`
+    only size and time are kept."""
     path = resolve_in(root, rel)
     if path is None:
         return {"path": rel, "error": "ngoài Brain"}, None
+    if secret(rel, _brain_rel(root, path)):
+        return {"path": rel, "error": "tệp bí mật, không kiểm"}, None
     if not path.is_file():
         return {"path": rel, "exists": False}, None
     try:
@@ -214,10 +230,15 @@ def file_evidence(root: Path, rel: str, since: float = 0.0) -> tuple[dict[str, A
         ev["too_big"] = True
         return ev, None
     try:
-        data = path.read_bytes()
+        if st.st_size <= READ_MAX:
+            data: bytes | None = path.read_bytes()
+            ev["sha256"] = hashlib.sha256(data or b"").hexdigest()
+        else:
+            data, ev["sha256"] = None, sha256_file(path)
     except OSError:
         return dict(ev, error="không đọc được"), None
-    ev["sha256"] = hashlib.sha256(data).hexdigest()
+    if not ev.get("sha256"):
+        return dict(ev, error="không đọc được"), None
     return ev, data
 
 
@@ -270,9 +291,10 @@ def command_inputs(
                 picked.append((rel, path))
     picked.extend(command_paths(root, command))
     for rel, path in picked:
-        if path == base or _SECRETS.check_path(rel):
+        clean = _brain_rel(root, path)
+        # Checked as written AND as resolved: a link inside the Brain to ``.env`` is a secret.
+        if path == base or not clean or secret(rel, clean):
             continue
-        clean = path.relative_to(base).as_posix()
         if any(clean == k or clean.startswith(k + "/") for k in inputs):
             continue  # already inside a folder sent
         inputs = {k: v for k, v in inputs.items() if not k.startswith(clean + "/")}
@@ -294,6 +316,13 @@ def check_one(
     "unknown" (the owner decides)."""
     kind = c["kind"]
     if kind == "command_ok":
+        pinned = c.get("checker_sha256")
+        if pinned and script_sha(root, c["command"]).get("script_sha256") != pinned:
+            return "unknown", dict(
+                script_sha(root, c["command"]),
+                command=c["command"],
+                detail="bộ kiểm khác lúc Trưởng nhóm đặt tiêu chí",
+            )
         if run_command is None:
             return "unknown", {
                 "command": c["command"],
@@ -318,6 +347,7 @@ def check_one(
             command=c["command"],
             exit=code,
             output=str(res.get("output") or "")[-OUTPUT_TAIL:],
+            inputs=dict(res.get("hashed") or {}),
         )
         if code == 0:
             return "pass", ev
@@ -416,6 +446,8 @@ def output_manifest(results: list[Result]) -> list[dict[str, Any]]:
                 "target": "file",
                 "path": ev["path"],
                 "sha256": ev.get("sha256"),
+                "size": ev.get("size"),
+                "mtime": ev.get("mtime"),
             }
         elif ev.get("target") == "message":
             seen["message"] = {k: ev.get(k) for k in ("target", "message_id", "sha256")}
@@ -425,6 +457,9 @@ def output_manifest(results: list[Result]) -> list[dict[str, Any]]:
                 "path": ev["script"],
                 "sha256": ev.get("script_sha256"),
             }
+        # Files a check command was given: the owner's "Đạt" is bound to them too.
+        for rel, sha in (ev.get("inputs") or {}).items():
+            seen.setdefault("file:" + rel, {"target": "file", "path": rel, "sha256": sha})
     return [seen[k] for k in sorted(seen)]
 
 
@@ -436,21 +471,28 @@ def manifest_changes(
     for item in manifest or []:
         if item.get("target") == "message":
             now = message_evidence(message)
-            if (
-                not item.get("sha256")
-                or now.get("sha256") != item.get("sha256")
-                or now.get("message_id") != item.get("message_id")
+            if now.get("sha256") != item.get("sha256") or now.get("message_id") != item.get(
+                "message_id"
             ):
                 out.append("message")
             continue
         rel = str(item.get("path") or "")
         path = resolve_in(root, rel)
-        if (
-            not item.get("sha256")
-            or path is None
-            or not path.is_file()
-            or sha256_file(path) != item["sha256"]
-        ):
+        if path is None or not path.is_file():
+            if item.get("sha256") or item.get("size") is not None:
+                out.append(rel)  # it was there when checked
+            continue
+        if item.get("sha256"):
+            if sha256_file(path) != item["sha256"]:
+                out.append(rel)
+            continue
+        # Too big to hash when checked: bound by size and time instead.
+        try:
+            st = path.stat()
+        except OSError:
+            out.append(rel)
+            continue
+        if item.get("size") is None or (st.st_size, st.st_mtime) != (item["size"], item["mtime"]):
             out.append(rel)
     return out
 
@@ -474,6 +516,24 @@ def lines(results: list[Result]) -> list[str]:
     return out
 
 
+_SHA_CACHE: dict[tuple[str, int, int], str | None] = {}
+
+
+def _sha_cached(path: Path) -> str | None:
+    """sha256 of a file, remembered by (path, size, mtime) so a page polling the
+    acceptance panel does not hash the same large products every few seconds."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key not in _SHA_CACHE:
+        if len(_SHA_CACHE) >= 512:
+            _SHA_CACHE.clear()
+        _SHA_CACHE[key] = sha256_file(path)
+    return _SHA_CACHE[key]
+
+
 def stale(
     status: str, confirmed: dict[str, Any], last: list[dict[str, Any]], root: Path
 ) -> list[str]:
@@ -489,7 +549,7 @@ def stale(
     out = []
     for rel, sha in hashes.items():
         path = resolve_in(root, rel)
-        if path is None or not path.is_file() or sha256_file(path) != sha:
+        if path is None or not path.is_file() or _sha_cached(path) != sha:
             out.append(rel)
     return out
 
@@ -531,6 +591,27 @@ class AcceptanceService:
     # ------------------------------------------------------------------ reading
     def _root(self) -> Path | None:
         return self.root() if self.root is not None else None
+
+    def _claim(
+        self, session: Any, job_id: int, *, blocked: str = "", rev: int | None = None
+    ) -> bool:
+        """Compare-and-set on the job as the transaction's FIRST statement: it holds the
+        database's write lock from here on, so an owner's cancel or edit committed meanwhile
+        is seen (no lost update) and none can slip in before this transaction ends.
+        ``blocked``: the job must still wait there; empty: it must still be open and not in
+        a check or a review."""
+        q = update(TeamJob).where(TeamJob.id == job_id)
+        if blocked:
+            q = q.where(TeamJob.status == "blocked", TeamJob.blocked == blocked)
+        else:
+            q = q.where(
+                TeamJob.status.in_(("queued", "running", "blocked")),
+                TeamJob.blocked.not_in((CHECKING, REVIEW)),
+            )
+        if rev is not None:
+            q = q.where(TeamJob.rev == rev)
+        result = session.execute(q.values(updated_at=self._clock()))
+        return int(getattr(result, "rowcount", 0) or 0) == 1
 
     def _job(self, session: Any, team_id: str, job_id: int) -> TeamJob:
         job: TeamJob | None = session.get(TeamJob, job_id)
@@ -634,15 +715,23 @@ class AcceptanceService:
         against the new criteria, without redoing the work."""
         crit = clean_criteria(criteria)
         rounds = clean_fix_rounds(fix_rounds)
+        root = self._root()
+        for c in crit:
+            # The checker as the owner saw it: changed later (by anyone) means "chưa rõ".
+            if c["kind"] == "command_ok" and root is not None:
+                pinned = script_sha(root, c["command"])
+                if pinned.get("script_sha256"):
+                    c["checker_sha256"] = pinned["script_sha256"]
         now = self._clock()
         with self._lock, self._db.session() as session:
+            claimed = self._claim(session, job_id)
             job = self._job(session, team_id, job_id)
             team = session.get(Team, team_id)
             if team is None or team.status != "active":
                 raise ConflictError("the team is archived")
             if job.status in ("done", "cancelled", "failed"):
                 raise ConflictError("the job is finished")
-            if job.status == "blocked" and job.blocked in (CHECKING, REVIEW):
+            if not claimed:
                 raise ConflictError(
                     "the product is being checked or waits for your decision: decide on the "
                     "card first"
@@ -767,7 +856,15 @@ class AcceptanceService:
             if runner is None:
                 return {"ran": False, "error": "máy chủ không chạy được lệnh kiểm tra"}
             inputs = command_inputs(root, command, snap.criteria, snap.folder)
-            return runner(command, inputs)
+            # Each file sent is hashed, so the owner's "Đạt" is bound to what the command saw.
+            hashed = {
+                key.removeprefix("brain/"): sha256_file(path)
+                for key, path in inputs.items()
+                if path.is_file()
+            }
+            out = dict(runner(command, inputs))
+            out["hashed"] = hashed
+            return out
 
         return run_checks(
             snap.criteria,
@@ -783,24 +880,26 @@ class AcceptanceService:
         root = self._root()
         notify: tuple[str, str, bool] | None = None
         untrusted = False
+        # Hashing can take a while: before the transaction, never under its write lock.
+        changed = bool(
+            root is not None and manifest_changes(output_manifest(results), root, snap.message)
+        )
         with self._lock, self._db.session() as session:
+            if not self._claim(session, snap.job_id, blocked=CHECKING, rev=snap.rev):
+                return None
             job = session.get(TeamJob, snap.job_id)
             acc = session.get(TeamAcceptance, snap.job_id)
             if (
                 job is None
                 or acc is None
                 or acc.status != "checking"
-                or job.status != "blocked"
-                or job.blocked != CHECKING
-                or job.rev != snap.rev
                 or acc.revision != snap.rev
                 or list(acc.criteria or []) != snap.criteria
             ):
                 return None
             untrusted = bool(job.untrusted)
             message = self._message(session, acc.result_message_id)
-            manifest = output_manifest(results)
-            if root is not None and manifest_changes(manifest, root, message):
+            if changed or message != snap.message:
                 results = [
                     (c, "unknown", dict(ev, detail="sản phẩm đã đổi trong lúc kiểm"))
                     if v == "pass"
@@ -984,6 +1083,16 @@ class AcceptanceService:
         job.updated_at = self._clock()
         return True
 
+    def void_card(self, session: Any, job_id: int) -> None:
+        """The job was cancelled or its request edited: its card can no longer be decided."""
+        acc = session.get(TeamAcceptance, job_id)
+        if acc is None:
+            return
+        self._close_card(session, acc, "stale")
+        if acc.status in ("checking", "review"):
+            acc.status = "pending"
+            acc.updated_at = self._clock()
+
     def _close_card(self, session: Any, acc: TeamAcceptance, decided: str) -> None:
         if not acc.card_message_id:
             return
@@ -1017,17 +1126,43 @@ class AcceptanceService:
         payload = digest([team_id, decision, note, revision, round_])
         root = self._root()
         notify: tuple[str, str, bool] | None = None
+        # The product is hashed before the transaction (it can be large); the transaction then
+        # only compares, and only if the manifest hashed is still the one stored.
+        with self._db.session() as session:
+            self._job(session, team_id, job_id)
+            acc0 = session.get(TeamAcceptance, job_id)
+            manifest = list(acc0.manifest or []) if acc0 is not None else []
+            message0 = self._message(session, acc0.result_message_id) if acc0 else None
+        changes = (
+            manifest_changes(manifest, root, message0)
+            if decision == "accept" and root is not None
+            else []
+        )
         with self._lock, self._db.session() as session:
-            job = self._job(session, team_id, job_id)
-            acc = session.get(TeamAcceptance, job_id)
-            if acc is None:
-                return {"ok": False, "error": "not_found"}
             prior = session.get(TeamAcceptanceDecision, (job_id, key))
             if prior is not None:
                 if prior.payload_hash != payload:
                     return {"ok": False, "error": "decision_key_conflict"}
                 return dict(prior.result or {})
-            result = self._decide(session, job, acc, decision, note, revision, round_, actor, root)
+            claimed = self._claim(session, job_id, blocked=REVIEW)
+            job = self._job(session, team_id, job_id)
+            acc = session.get(TeamAcceptance, job_id)
+            team = session.get(Team, team_id)
+            if acc is None:
+                return {"ok": False, "error": "not_found"}
+            if not claimed:
+                return {"ok": False, "error": "not_waiting"}
+            if team is None or team.status != "active":
+                return {"ok": False, "error": "not_waiting"}
+            if decision == "accept" and (
+                root is None
+                or list(acc.manifest or []) != manifest
+                or message0 != self._message(session, acc.result_message_id)
+            ):
+                changes = changes or ["message"]
+            result = self._decide(
+                session, job, acc, decision, note, revision, round_, actor, changes
+            )
             if result.get("ok"):
                 session.add(
                     TeamAcceptanceDecision(
@@ -1064,7 +1199,7 @@ class AcceptanceService:
         revision: int | None,
         round_: int | None,
         actor: str,
-        root: Path | None,
+        changes: list[str],
     ) -> dict[str, Any]:
         if decision not in ("accept", "reject"):
             return {"ok": False, "error": "bad_decision"}
@@ -1083,9 +1218,6 @@ class AcceptanceService:
         if decision == "accept":
             if any(r.verdict == "fail" for r in self._checks(session, job.id, last)):
                 return {"ok": False, "error": "objective_failed"}
-            if root is None:
-                return {"ok": False, "error": "product_changed", "path": ""}
-            changes = manifest_changes(list(acc.manifest or []), root, message)
             if changes:
                 return {"ok": False, "error": "product_changed", "path": changes[0]}
             self._close(session, job, acc, "accepted", message)

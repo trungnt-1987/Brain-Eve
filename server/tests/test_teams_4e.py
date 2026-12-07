@@ -506,3 +506,81 @@ def test_deleting_the_team_forgets_its_acceptance(brain: AppState) -> None:
         assert session.query(TeamAcceptance).count() == 0
         assert session.query(TeamAcceptanceCheck).count() == 0
         assert session.query(TeamStep).count() == 0
+
+
+# -- security review fixes ---------------------------------------------------------------------
+
+
+def test_links_to_secret_files_never_reach_the_sandbox_or_a_check(tmp_path: Path) -> None:
+    root = tmp_path / "brain"
+    (root / "team").mkdir(parents=True)
+    (root / ".ssh").mkdir()
+    (root / ".ssh" / "config").write_text("Host x")
+    (root / ".env").write_text("TOKEN=1")
+    os.symlink(root / ".env", root / "team" / "out.md")
+    os.symlink(root / ".ssh", root / "team" / "linkdir")
+    os.symlink(root / ".ssh", root / "work")
+    crit = acc.clean_criteria(
+        [
+            {"kind": "file_contains", "path": "team/out.md", "must_contain": ["TOKEN"]},
+            {"kind": "command_ok", "command": "cat team/linkdir/config work"},
+        ]
+    )
+    assert acc.command_inputs(root, crit[1]["command"], crit, "work") == {}
+    verdict, ev = acc.check_one(crit[0], root)
+    assert verdict == "fail"
+    assert ev["error"] == "tệp bí mật, không kiểm"
+    assert "sha256" not in ev
+
+
+def test_a_checker_changed_after_the_owner_set_it_is_unknown(brain: AppState) -> None:
+    (brain.brain.root / "check.py").write_text("print('owner')")
+    crit = [{"kind": "command_ok", "command": "python3 check.py"}]
+    tid, job_id, _ = setup(brain, [PLAN, "viết", "Tổng hợp"], crit)
+    saved = brain.teams.acceptance.view(tid, job_id)
+    assert saved is not None
+    assert saved["criteria"][0]["checker_sha256"]
+    (brain.brain.root / "check.py").write_text("raise SystemExit(0)")  # rewritten by someone
+    brain.teams.acceptance.run_command = lambda c, i: {"ran": True, "exit": 0, "output": ""}
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert view["last"][0]["evidence"]["detail"] == "bộ kiểm khác lúc Trưởng nhóm đặt tiêu chí"
+
+
+def test_a_cancel_while_deciding_wins(brain: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
+    crit = [{"kind": "owner_confirm"}]
+    tid, job_id, _ = setup(brain, [PLAN, "viết", "Tổng hợp"], crit)
+    drain(brain)
+    real = acc.manifest_changes
+
+    def slow(*args: Any) -> list[str]:
+        brain.teams.command(tid, job_id, "cancel", actor="t")  # the owner cancels meanwhile
+        return real(*args)
+
+    monkeypatch.setattr(acc, "manifest_changes", slow)
+    got = brain.teams.acceptance.decide(
+        tid, job_id, "accept", revision=1, round_=1, decision_key="k-000030", actor="trung"
+    )
+    assert got == {"ok": False, "error": "not_waiting"}
+    assert job_row(brain, job_id)[0] == "cancelled"
+    cards = [m.meta["acceptance"] for m in brain.teams.messages(tid) if m.meta.get("acceptance")]
+    assert cards[-1]["decided"] == "stale"
+
+
+def test_command_inputs_are_bound_and_big_products_by_size(tmp_path: Path) -> None:
+    root = tmp_path / "brain"
+    root.mkdir()
+    (root / "r.md").write_text("a")
+    results: list[acc.Result] = [
+        ({"kind": "command_ok"}, "unknown", {"inputs": {"r.md": acc.sha256_file(root / "r.md")}}),
+        ({"kind": "file_exists"}, "unknown", {"path": "big.bin", "size": 1, "mtime": 1.0}),
+        ({"kind": "owner_confirm"}, "unknown", acc.message_evidence(None)),
+    ]
+    manifest = acc.output_manifest(results)
+    (root / "big.bin").write_bytes(b"x")
+    os.utime(root / "big.bin", (1.0, 1.0))
+    assert acc.manifest_changes(manifest, root, None) == []
+    (root / "r.md").write_text("b")
+    assert acc.manifest_changes(manifest, root, None) == ["r.md"]

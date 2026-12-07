@@ -802,7 +802,7 @@ function MessageRow({
           )}
         </div>
       ) : null}
-      {msg.meta.acceptance ? (
+      {system && msg.meta.acceptance ? (
         <div className="tm-proposal">
           {msg.meta.acceptance.decided ? (
             <p className="muted">

@@ -1395,6 +1395,7 @@ class TeamService:
 
     def _cancel_job(self, session: Any, job: TeamJob, why: str) -> None:
         now = self._clock()
+        self.acceptance.void_card(session, job.id)
         job.status = "cancelled"
         job.blocked = ""
         job.blocked_note = _clip(why, 1000)
@@ -1520,6 +1521,7 @@ class TeamService:
     def _void_rev(self, session: Any, job: TeamJob, why: str) -> None:
         """Steps and approvals of an older revision of the request are void."""
         now = self._clock()
+        self.acceptance.void_card(session, job.id)
         session.execute(
             update(TeamStep)
             .where(

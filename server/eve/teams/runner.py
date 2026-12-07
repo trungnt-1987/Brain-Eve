@@ -1992,17 +1992,23 @@ class TeamRunner:
             job = session.get(TeamJob, job_id)
             if job is None or job.status != "running":
                 return "gone"
-            last = session.scalar(
-                select(TeamMessage.id)
+            last: int | None = None
+            for msg in session.scalars(
+                select(TeamMessage)
                 .where(
                     TeamMessage.job_id == job_id,
                     TeamMessage.kind == "result",
                     TeamMessage.team_id == job.team_id,
                 )
                 .order_by(TeamMessage.id.desc())
-                .limit(1)
-            )
-            if self.teams.acceptance.start(session, job, int(last) if last else None):
+                .limit(20)
+            ):
+                # The summary of THIS revision of the request, not of an edited-away one.
+                step = session.get(TeamStep, _id((msg.meta or {}).get("step_id")))
+                if step is not None and step.job_id == job_id and step.job_rev == job.rev:
+                    last = int(msg.id)
+                    break
+            if self.teams.acceptance.start(session, job, last):
                 return "blocked"
             job.status = "done"
             job.result = _clip(result, 20000)
