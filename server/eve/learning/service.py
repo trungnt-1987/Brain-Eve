@@ -12,12 +12,13 @@ not a git repository (LRN-01).
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import secrets
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -53,7 +54,9 @@ RETRY_AFTER = timedelta(minutes=30)
 STALE_RUN = timedelta(minutes=15)
 #: Run statuses that move the watermark (``partial``: some notes were written, then a
 #: write failed; re-reading those messages would only produce near-duplicates).
-DONE_STATUSES = ("ok", "empty", "partial")
+DONE_STATUSES = ("ok", "empty", "partial", "dry_run")
+#: Results of a batch that called a Model (they count for the 90-second gap).
+CALLED_STATUSES = ("ok", "empty", "partial", "dry_run", "error")
 #: How often the background loop applies evidence retention (A.8.10).
 PRUNE_EVERY = timedelta(days=1)
 #: The local hour after which "Eve đã nhớ N điều hôm nay" goes out (round 11, H8).
@@ -75,6 +78,27 @@ FORGOTTEN_LIMIT = 200
 IDLE_RANGE = (1, 1440)
 CONFIDENCE_RANGE = (0.5, 0.95)
 PER_RUN_RANGE = (1, 20)
+#: How the loop writes (v0.0.3 Đợt 5, H20 (a), as in ma_nguon-mau): ``auto`` writes,
+#: ``suggest`` sends every memory to "Chờ duyệt", ``dry_run`` only records what it would
+#: have learned.
+MODES = ("auto", "suggest", "dry_run")
+#: What the loop learns, with the defaults of ma_nguon-mau (H20 (b)): memories and wiki on;
+#: skills, assistants, workflows and tasks off (they come with part 5G).
+KIND_DEFAULTS: dict[str, bool] = {
+    "memory": True,
+    "wiki": True,
+    "skill": False,
+    "agent": False,
+    "workflow": False,
+    "task": False,
+}
+#: Bounds of the yield rule (H20 (d)): owner messages a chat needs before a batch.
+MIN_TURNS_RANGE = (1, 4)
+#: Automatic batches remembered by the yield rule, and how many it needs to say anything.
+YIELD_KEEP = 12
+YIELD_NEED = 6
+#: Messages "Học thêm" reads from the end of a chat (H20 (g)).
+MANUAL_TAIL = 12
 _RANGES: dict[str, tuple[float, float]] = {
     "idle_minutes": IDLE_RANGE,
     "min_confidence": CONFIDENCE_RANGE,
@@ -192,6 +216,12 @@ class LearningPrefs:
     idle_minutes: int
     min_confidence: float
     max_per_run: int
+    #: ``auto``, ``suggest`` or ``dry_run`` (H20 (a)).
+    mode: str
+    #: Switches per kind learned (H20 (b)).
+    kinds: dict[str, bool]
+    #: Owner messages a chat needs before an automatic batch (H20 (d)).
+    min_turns: int
     #: The server defaults (``EVE_LEARNING_*``) the numbers fall back to.
     defaults: dict[str, Any]
     #: Which numbers the owner chose (the others follow the defaults).
@@ -277,6 +307,16 @@ class LearningService:
         #: restart drops them and the run row expires with :meth:`reset_stale_runs`.
         self._previews: dict[str, _Preview] = {}
         self._previews_lock = threading.Lock()
+        #: When the last automatic batch called a Model (H20 (f): at least 90 s apart).
+        self._last_batch: datetime | None = None
+        #: () -> why automatic batches must wait now ("" = they may run), e.g. the Models
+        #: the loop runs on are resting after hitting their limit (H20 (f)).
+        self.side_work_paused: Callable[[], str] | None = None
+        #: Tells the owner the loop moved its own threshold (H20 (d)): (title, body).
+        self.notify: Callable[[str, str], object] | None = None
+        #: The batch running now, so "Dừng" can stop it (H20 (j)).
+        self._current: asyncio.Task[RunResult] | None = None
+        self._hold_logged = ""
 
     # ------------------------------------------------------------- settings (H6)
     def _defaults(self) -> dict[str, Any]:
@@ -295,11 +335,23 @@ class LearningService:
             if row is not None and _usable(name, getattr(row, name))
         }
         values = {**defaults, **chosen}
+        mode = row.mode if row is not None and row.mode in MODES else "auto"
+        stored = row.kinds if row is not None and isinstance(row.kinds, dict) else {}
+        kinds = {
+            k: stored[k] if isinstance(stored.get(k), bool) else v for k, v in KIND_DEFAULTS.items()
+        }
+        turns = row.min_turns if row is not None else None
+        low, high = MIN_TURNS_RANGE
+        if isinstance(turns, bool) or not isinstance(turns, int) or not low <= turns <= high:
+            turns = self._settings.learning_min_user_messages
         return LearningPrefs(
             paused=bool(row.paused) if row is not None else False,
             idle_minutes=int(values["idle_minutes"]),
             min_confidence=float(values["min_confidence"]),
             max_per_run=int(values["max_per_run"]),
+            mode=mode,
+            kinds=kinds,
+            min_turns=int(turns),
             defaults=defaults,
             chosen=sorted(chosen),
             updated_at=row.updated_at if row is not None else None,
@@ -336,6 +388,10 @@ class LearningService:
             row = self._settings_row(session)
             before = self._prefs_of(row)
             for name, value in change.items():
+                if name == "kinds":
+                    current = row.kinds if isinstance(row.kinds, dict) else {}
+                    value = {**current, **{k: bool(v) for k, v in (value or {}).items()
+                                           if k in KIND_DEFAULTS}}  # fmt: skip
                 setattr(row, name, value)
             row.updated_at = utcnow()
             row.updated_by = actor
@@ -343,7 +399,15 @@ class LearningService:
             after = self._prefs_of(row)
         changed = {
             name: [getattr(before, name), getattr(after, name)]
-            for name in ("paused", "idle_minutes", "min_confidence", "max_per_run")
+            for name in (
+                "paused",
+                "idle_minutes",
+                "min_confidence",
+                "max_per_run",
+                "mode",
+                "kinds",
+                "min_turns",
+            )
             if getattr(before, name) != getattr(after, name)
         }
         self._audit.record(
@@ -376,6 +440,10 @@ class LearningService:
             "idle_minutes": prefs.idle_minutes,
             "min_confidence": prefs.min_confidence,
             "max_per_run": prefs.max_per_run,
+            "mode": prefs.mode,
+            "kinds": prefs.kinds,
+            "min_turns": prefs.min_turns,
+            "running": sorted(self._running),
             "memories": int(memories),
             "memories_kept": int(kept),
             "runs": int(runs),
@@ -436,7 +504,7 @@ class LearningService:
                 # "review": the owner is ticking what to keep from this chat (C1);
                 # "unsaved": the owner's choice could not be written, only they retry it.
                 (
-                    LearningRun.status.in_(("error", "running", "review"))
+                    LearningRun.status.in_(("error", "running", "review", "stopped"))
                     & (LearningRun.started_at > cutoff_retry)
                 )
                 | (LearningRun.status == UNSAVED),
@@ -450,7 +518,7 @@ class LearningService:
                 # Chats inside a project never feed the Brain's memory (round 5, W2).
                 Conversation.project_id.is_(None),
                 Conversation.updated_at <= cutoff,
-                new_user >= self._settings.learning_min_user_messages,
+                new_user >= self.prefs().min_turns,
                 ~paused,
             )
             .order_by(Conversation.updated_at)
@@ -460,22 +528,49 @@ class LearningService:
             return list(session.scalars(query).all())
 
     async def sweep(self, *, now: datetime | None = None) -> list[RunResult]:
-        """Process every pending conversation once.
+        """Run the pending conversations, one batch at a time.
 
-        One conversation failing (deleted meanwhile, provider down, vault error) is recorded
-        and the sweep carries on with the rest.
+        Automatic batches are at least ``learning_min_interval_seconds`` apart and wait while
+        :attr:`side_work_paused` gives a reason (H20 (f)); the rest stays queued for the next
+        sweep. One conversation failing (deleted meanwhile, provider down, vault error) is
+        recorded and the sweep carries on with the rest.
         """
         if not self._settings.learning_enabled:
             return []
-        if (await asyncio.to_thread(self.prefs)).paused:
+        prefs = await asyncio.to_thread(self.prefs)
+        if prefs.paused:
             return []  # "Tạm dừng tự học" (H6): the owner can still ask for one chat by hand
+        if not (prefs.kinds.get("memory") or prefs.kinds.get("wiki")):
+            return []  # nothing the loop learns is switched on (H20 (b))
         if not await asyncio.to_thread(self.brain.is_git):
             return []  # LRN-01: nothing is written; status page shows vault_is_git = false
+        hold = self._hold_reason()
+        if hold:
+            if self._hold_logged != hold:
+                self._hold_logged = hold
+                logger.info("automatic learning waits", extra={"reason": hold})
+            return []
+        self._hold_logged = ""
         conversations = await asyncio.to_thread(self.pending, now=now)
+        gap = timedelta(seconds=self._settings.learning_min_interval_seconds)
         results = []
         for conv_id in conversations:
+            if self._last_batch is not None and utcnow() - self._last_batch < gap:
+                break  # the next sweep goes on (H20 (f))
             try:
-                results.append(await self.extract(conv_id))
+                task = asyncio.create_task(self.extract(conv_id, trigger="auto"))
+                self._current = task
+                try:
+                    result = await task
+                finally:
+                    self._current = None
+                results.append(result)
+            except asyncio.CancelledError:
+                me = asyncio.current_task()
+                if me is not None and me.cancelling():
+                    raise  # the loop itself is stopping
+                results.append(RunResult(conv_id, "stopped"))
+                break  # "Dừng" (H20 (j)): nothing more this sweep
             except EveError as exc:
                 logger.warning(
                     "learning skipped a conversation",
@@ -487,7 +582,72 @@ class LearningService:
                     "learning failed on a conversation", extra={"conversation": conv_id}
                 )
                 results.append(RunResult(conv_id, "error", error="internal"))
+            if results[-1].status in CALLED_STATUSES:
+                self._last_batch = utcnow()
         return results
+
+    def _hold_reason(self) -> str:
+        """Why automatic batches wait now ("" = they may run). A broken hook never stops
+        learning for good."""
+        if self.side_work_paused is None:
+            return ""
+        try:
+            return str(self.side_work_paused() or "")
+        except Exception:
+            logger.debug("side work check failed", exc_info=True)
+            return ""
+
+    def stop(self, *, actor: str) -> bool:
+        """ "Dừng" (H20 (j)): stop the batch running now; False when none runs."""
+        task = self._current
+        if task is None or task.done():
+            return False
+        task.cancel()
+        self._audit.record("learning.stop", "success", actor=actor)
+        return True
+
+    def _note_yield(self, learned: bool) -> None:
+        """Remember whether an automatic batch learned something and move ``min_turns`` by
+        the rule of ma_nguon-mau (H20 (d)): three in four batches empty, wait for one more
+        owner message (up to 4); nearly all learned something, lower it again. The owner gets
+        a notice when it moves."""
+        moved: tuple[int, int, str] | None = None
+        with self._db.session() as session:
+            row = self._settings_row(session)
+            history = [int(bool(v)) for v in (row.yields or []) if isinstance(v, int)]
+            history = [*history, int(learned)][-YIELD_KEEP:]
+            current = self._prefs_of(row).min_turns
+            low, high = MIN_TURNS_RANGE
+            if len(history) >= YIELD_NEED:
+                empty = history.count(0)
+                if empty * 4 >= len(history) * 3 and current < high:
+                    why = f"{empty}/{len(history)} lần học gần nhất không rút ra được gì"
+                    moved = (current, current + 1, why)
+                elif empty * 4 <= len(history) and low < current:
+                    why = f"{len(history) - empty}/{len(history)} lần học gần nhất đều có điều mới"
+                    moved = (current, current - 1, why)
+            if moved:
+                row.min_turns = moved[1]
+                history = []  # the evidence was about the old value: start over
+            row.yields = history
+        if moved is None:
+            return
+        before, after, why = moved
+        self._audit.record(
+            "learning.threshold",
+            "success",
+            actor="eve-learning",
+            details={"min_turns": [before, after], "why": why},
+        )
+        if self.notify is not None:
+            try:
+                self.notify(
+                    "Tự học đã chỉnh ngưỡng",
+                    f"Cuộc trò chuyện cần ít nhất {after} tin của bạn trước khi Eve học "
+                    f"(trước là {before}) vì {why}.",
+                )
+            except Exception:
+                logger.warning("learning threshold notice failed", exc_info=True)
 
     def reset_stale_runs(self, *, now: datetime | None = None) -> int:
         """Close runs left ``running`` by a process that stopped mid-run, and lists of
@@ -578,27 +738,33 @@ class LearningService:
 
     # -------------------------------------------------------------- extraction
     def _load(
-        self, conversation_id: str
+        self, conversation_id: str, tail: int | None = None
     ) -> tuple[Conversation, int, list[extract.TranscriptMessage]]:
+        """The conversation, its watermark and the messages to read: the new part, or with
+        ``tail`` its last ``tail`` messages ("Học thêm", H20 (g))."""
         with self._db.session() as session:
             conv = session.get(Conversation, conversation_id)
             if conv is None:
                 raise NotFoundError("conversation not found")
             mark = self._watermark(session, conversation_id)
-            rows = session.scalars(
-                select(ChatMessage)
-                .where(
-                    ChatMessage.conversation_id == conversation_id,
-                    ChatMessage.id > mark,
-                    ChatMessage.status == "complete",
-                )
-                .order_by(ChatMessage.id)
-            ).all()
+            query = select(ChatMessage).where(
+                ChatMessage.conversation_id == conversation_id,
+                ChatMessage.status == "complete",
+            )
+            if tail is None:
+                rows = session.scalars(
+                    query.where(ChatMessage.id > mark).order_by(ChatMessage.id)
+                ).all()
+            else:
+                newest = session.scalars(query.order_by(ChatMessage.id.desc()).limit(tail)).all()
+                rows = list(reversed(newest))
             messages = [extract.TranscriptMessage(m.id, m.role, m.content) for m in rows]
             session.expunge(conv)
             return conv, mark, messages
 
-    def _start_run(self, conversation_id: str, through: int, provider: str | None) -> int | None:
+    def _start_run(
+        self, conversation_id: str, through: int, provider: str | None, trigger: str = "manual"
+    ) -> int | None:
         """Claim the conversation in the database; ``None`` if another process holds it.
 
         A list of suggestions lives only in this process's memory, so a ``review`` row with
@@ -637,21 +803,30 @@ class LearningService:
                 through_message_id=through,
                 status="running",
                 provider=provider,
+                trigger=trigger,
             )
             session.add(run)
             session.flush()
             return run.id
 
-    def _abort_run(self, run_id: int, status: str = "error") -> None:
+    def _abort_run(self, run_id: int, status: str = "error", error: str = "internal") -> None:
         with self._db.session() as session:
             run = session.get(LearningRun, run_id)
             if run is not None and run.status == "running":
                 run.status = status
-                run.error = "internal"
+                run.error = error
                 run.finished_at = utcnow()
 
     def _finish_run(
-        self, run_id: int, status: str, candidates: int, written: int, error: str | None
+        self,
+        run_id: int,
+        status: str,
+        candidates: int,
+        written: int,
+        error: str | None,
+        *,
+        tokens: int = 0,
+        details: dict[str, Any] | None = None,
     ) -> None:
         with self._db.session() as session:
             run = session.get(LearningRun, run_id)
@@ -661,6 +836,16 @@ class LearningService:
                 run.written = written
                 run.error = error
                 run.finished_at = utcnow()
+                if tokens:
+                    run.tokens = int(run.tokens or 0) + tokens
+                if details:
+                    run.details = {**(run.details or {}), **details}
+
+    def _add_tokens(self, run_id: int, tokens: int) -> None:
+        with self._db.session() as session:
+            run = session.get(LearningRun, run_id)
+            if run is not None and tokens:
+                run.tokens = int(run.tokens or 0) + tokens
 
     def _claim_path(self, session: Session, title: str, created: datetime) -> str:
         """A path no file and no learned memory (ever) has used.
@@ -684,6 +869,7 @@ class LearningService:
         *,
         origin: str = memory_index.ORIGIN_LEARNED,
         actor: str = "eve-learning",
+        run_id: int | None = None,
     ) -> str:
         """Reserve a path (unique index, so two processes cannot both get it), then write the
         memory, the one it replaces (H4) and the index (H14) as one commit."""
@@ -702,6 +888,7 @@ class LearningService:
                         confidence=candidate.confidence,
                         conversation_id=conv_id,
                         message_ids=list(candidate.message_ids),
+                        run_id=run_id,
                     )
                     session.add(row)
                     session.flush()
@@ -1029,7 +1216,13 @@ class LearningService:
         return [note for note in window.values() if note is not None]
 
     def _write(
-        self, conv_id: str, accepted: list[extract.Candidate], rejected: dict[str, int]
+        self,
+        conv_id: str,
+        accepted: list[extract.Candidate],
+        rejected: dict[str, int],
+        *,
+        run_id: int | None = None,
+        suggest: bool = False,
     ) -> tuple[list[str], list[str], str | None]:
         """Write accepted candidates; stop at the first failure and report what got in.
 
@@ -1054,7 +1247,8 @@ class LearningService:
                     )
                     continue
                 try:
-                    if candidate.category == "instruction":
+                    if candidate.category == "instruction" or suggest:
+                        # "Đề xuất" mode (H20 (a)) sends every memory to "Chờ duyệt".
                         proposal = self.proposer(conv_id, candidate) if self.proposer else None
                         if proposal is None:
                             # No proposer wired (CLI tests) or an open proposal says the same.
@@ -1063,7 +1257,7 @@ class LearningService:
                         else:
                             proposed.append(proposal)
                         continue
-                    path = self._write_one(conv_id, candidate)
+                    path = self._write_one(conv_id, candidate, run_id=run_id)
                 except EveError as exc:
                     logger.warning(
                         "learning could not write a memory",
@@ -1074,9 +1268,11 @@ class LearningService:
                 written.append(path)
         return written, proposed, None
 
-    async def extract(self, conversation_id: str, *, actor: str = "eve") -> RunResult:
+    async def extract(
+        self, conversation_id: str, *, actor: str = "eve", trigger: str = "manual"
+    ) -> RunResult:
         """Run Level 1 extraction on the new part of one conversation."""
-        result = await self._guarded(conversation_id, actor, preview=False)
+        result = await self._guarded(conversation_id, actor, preview=False, trigger=trigger)
         if isinstance(result, PreviewResult):  # pragma: no cover - preview=False never holds
             raise EveError("internal")
         return result
@@ -1086,7 +1282,7 @@ class LearningService:
         of one chat, with nothing written yet. The owner ticks what to keep with
         :meth:`keep`. A new ask for the same chat replaces a list still open."""
         await asyncio.to_thread(self._drop_previews, conversation_id, actor)
-        result = await self._guarded(conversation_id, actor, preview=True)
+        result = await self._guarded(conversation_id, actor, preview=True, trigger="manual")
         if isinstance(result, PreviewResult):
             return result
         return PreviewResult(
@@ -1094,7 +1290,7 @@ class LearningService:
         )
 
     async def _guarded(
-        self, conversation_id: str, actor: str, *, preview: bool
+        self, conversation_id: str, actor: str, *, preview: bool, trigger: str = "manual"
     ) -> RunResult | PreviewResult:
         if not self._settings.learning_enabled:
             raise LearningDisabledError("learning is disabled (EVE_LEARNING_ENABLED)")
@@ -1104,21 +1300,42 @@ class LearningService:
             return RunResult(conversation_id, "busy")
         self._running.add(conversation_id)
         try:
-            return await self._extract(conversation_id, actor, preview)
+            return await self._extract(conversation_id, actor, preview, trigger)
         finally:
             self._running.discard(conversation_id)
 
     async def _extract(
-        self, conversation_id: str, actor: str, preview: bool
+        self, conversation_id: str, actor: str, preview: bool, trigger: str = "manual"
     ) -> RunResult | PreviewResult:
-        conv, _, messages = await asyncio.to_thread(self._load, conversation_id)
+        auto = trigger == "auto"
+        conv, _, messages = await asyncio.to_thread(
+            self._load, conversation_id, MANUAL_TAIL if preview else None
+        )
         if conv.project_id is not None:
             # Project chats keep what Eve learns inside the project (round 5, W2).
             return RunResult(conversation_id, "project_chat")
         if not any(m.role == "user" for m in messages):
             return RunResult(conversation_id, "nothing_new")
+        if auto:
+            # Greetings, "ok" and thanks hold nothing to learn (H20 (c)).
+            real = [m for m in messages if m.role == "user" and not extract.trivial(m.content)]
+            if not real:
+                through_all = max(m.id for m in messages)
+                run_id = await asyncio.to_thread(
+                    self._start_run, conversation_id, through_all, None, trigger
+                )
+                if run_id is not None:
+                    await asyncio.to_thread(
+                        self._finish_run, run_id, "empty", 0, 0, None,
+                        details={"skipped": "trivial"},
+                    )  # fmt: skip
+                return RunResult(conversation_id, "trivial")
+            if len(real) < (await asyncio.to_thread(self.prefs)).min_turns:
+                return RunResult(conversation_id, "waiting")
         transcript, kept = extract.build_transcript(
-            messages, self._settings.learning_transcript_chars
+            messages,
+            self._settings.learning_transcript_chars,
+            self._settings.learning_message_chars,
         )
         # Only messages the model actually saw may be cited, and the watermark moves only
         # past them; anything cut by the size limit is read on the next run.
@@ -1127,7 +1344,9 @@ class LearningService:
         provider_id = self._settings.learning_provider or conv.provider
         if conv.provider and _local(conv.provider) and not _local(provider_id):
             provider_id = conv.provider  # kept on the owner's machine (see _learning_steps)
-        run_id = await asyncio.to_thread(self._start_run, conversation_id, through, provider_id)
+        run_id = await asyncio.to_thread(
+            self._start_run, conversation_id, through, provider_id, trigger
+        )
         if run_id is None:
             return RunResult(conversation_id, "busy")
         if not sources:
@@ -1136,10 +1355,22 @@ class LearningService:
             return RunResult(conversation_id, "empty")
         try:
             return await self._run(
-                conversation_id, conv, run_id, transcript, sources, actor, preview=preview
+                conversation_id,
+                conv,
+                run_id,
+                transcript,
+                sources,
+                actor,
+                preview=preview,
+                trigger=trigger,
             )
+        except asyncio.CancelledError:
+            # "Dừng" (H20 (j)) or shutdown: never leave the row "running". The watermark
+            # stays, so the same messages are read again by a later batch.
+            self._abort_run(run_id, "stopped", "stopped")
+            raise
         except BaseException:
-            # Unexpected error or shutdown (CancelledError): never leave the row "running".
+            # Unexpected error: never leave the row "running".
             self._abort_run(run_id)
             raise
 
@@ -1188,8 +1419,10 @@ class LearningService:
         actor: str,
         *,
         preview: bool = False,
+        trigger: str = "manual",
     ) -> RunResult | PreviewResult:
         prefs = await asyncio.to_thread(self.prefs)
+        auto = trigger == "auto"
         try:
             steps = await asyncio.to_thread(self._learning_steps, conv)
             known = await asyncio.to_thread(self.index_text)
@@ -1205,6 +1438,7 @@ class LearningService:
                 steps,
             )
             provider_id = used.provider
+            tokens = int(completion.usage.input_tokens + completion.usage.output_tokens)
         except EveError as exc:
             await asyncio.to_thread(self._finish_run, run_id, "error", 0, 0, exc.code)
             logger.warning(
@@ -1229,7 +1463,26 @@ class LearningService:
                     data={"reason": item.reason},
                 )
         candidates = len(accepted) + len(rejected_items)
+        if auto and not prefs.kinds.get("memory"):
+            # Memories switched off (H20 (b)): only instructions would go to "Chờ duyệt",
+            # and they are memories too.
+            rejected["kind_off"] = rejected.get("kind_off", 0) + len(accepted)
+            accepted = []
+        if auto and prefs.mode == "dry_run":
+            # "Chạy thử" (H20 (a)): record what would have been learned, write nothing.
+            tried = [f"{c.category}: {c.title}" for c in accepted][:20]
+            await asyncio.to_thread(
+                self._finish_run, run_id, "dry_run", candidates, 0, None,
+                tokens=tokens, details={"rejected": rejected, "tried": tried},
+            )  # fmt: skip
+            self._audit.record(
+                "learning.extract", "success", actor=actor, target=conversation_id,
+                details={"dry_run": len(tried), "rejected": rejected, "provider": provider_id},
+            )  # fmt: skip
+            await asyncio.to_thread(self._note_yield, bool(tried))
+            return RunResult(conversation_id, "dry_run", [], candidates, rejected)
         if preview:
+            await asyncio.to_thread(self._add_tokens, run_id, tokens)
             return await asyncio.to_thread(
                 self._hold,
                 conversation_id,
@@ -1241,10 +1494,30 @@ class LearningService:
                 candidates,
             )
         written, proposed, error = await asyncio.to_thread(
-            self._write, conversation_id, accepted, rejected
+            functools.partial(
+                self._write,
+                conversation_id,
+                accepted,
+                rejected,
+                run_id=run_id,
+                suggest=auto and prefs.mode == "suggest",
+            )
         )
         status = _status_of(written, proposed, error)
-        await asyncio.to_thread(self._finish_run, run_id, status, candidates, len(written), error)
+        await asyncio.to_thread(
+            functools.partial(
+                self._finish_run,
+                run_id,
+                status,
+                candidates,
+                len(written),
+                error,
+                tokens=tokens,
+                details={"rejected": rejected, "proposed": proposed},
+            )
+        )
+        if auto and status != "error":
+            await asyncio.to_thread(self._note_yield, bool(written or proposed))
         self._audit.record(
             "learning.extract",
             "failure" if error else "success",
@@ -1456,7 +1729,7 @@ class LearningService:
             rejected["not_chosen"] = len(held.candidates) - len(picked)
         try:
             written, proposed, error = await asyncio.to_thread(
-                self._write, conv_id, picked, rejected
+                functools.partial(self._write, conv_id, picked, rejected, run_id=held.run_id)
             )
         except BaseException:
             self._abort_run(held.run_id, UNSAVED)
@@ -1465,7 +1738,15 @@ class LearningService:
         if status == "error":
             status = UNSAVED
         await asyncio.to_thread(
-            self._finish_run, held.run_id, status, held.total, len(written), error
+            functools.partial(
+                self._finish_run,
+                held.run_id,
+                status,
+                held.total,
+                len(written),
+                error,
+                details={"rejected": rejected, "proposed": proposed},
+            )
         )
         self._audit.record(
             "learning.extract",
@@ -1519,6 +1800,152 @@ class LearningService:
                 )
                 for r in rows
             ]
+
+    # ------------------------------------------- the Hoạt động tab (v0.0.3 Đợt 5, H20 (j))
+    def undo_last_run(self, *, actor: str) -> dict[str, Any]:
+        """ "Hoàn tác lần học gần nhất": take back every memory the newest run that wrote
+        any still has, newest first. A memory the owner edited since is kept (and counted)."""
+        with self._db.session() as session:
+            run_id = session.scalar(
+                select(LearnedMemory.run_id)
+                .where(
+                    LearnedMemory.run_id.is_not(None),
+                    LearnedMemory.status.in_(("active", "edited", "superseded")),
+                )
+                .order_by(LearnedMemory.run_id.desc())
+                .limit(1)
+            )
+            if run_id is None:
+                raise NotFoundError("no learning run left to undo")
+            rows = session.scalars(
+                select(LearnedMemory)
+                .where(
+                    LearnedMemory.run_id == run_id,
+                    LearnedMemory.status.in_(("active", "edited", "superseded")),
+                )
+                .order_by(LearnedMemory.id.desc())
+            ).all()
+            todo = [(r.id, r.path, r.commit, r.status) for r in rows]
+        undone: list[str] = []
+        kept: list[str] = []
+        for row_id, path, commit, status in todo:
+            if status == "edited" or not commit:
+                kept.append(path)
+                continue
+            try:
+                self.undo_commit(commit, actor=actor)
+            except EveError:
+                kept.append(path)
+                continue
+            undone.append(path)
+            with self._db.session() as session:
+                row = session.get(LearnedMemory, row_id)
+                if row is not None:
+                    row.status = "reverted"
+                    row.updated_at = utcnow()
+            self.evidence.record("memory.reverted", path, source="undo_run", data={"run": run_id})
+        self._audit.record(
+            "learning.run.undo",
+            "success",
+            actor=actor,
+            target=str(run_id),
+            details={"undone": undone, "kept": kept},
+        )
+        return {"run": run_id, "undone": undone, "kept": kept}
+
+    def metrics(self) -> dict[str, int]:
+        """The figures line: memories kept, wiki pages learned, tokens, learning commits."""
+        since = datetime.combine(utcnow().astimezone(self.zone()).date(), time(0), self.zone())
+        with self._db.session() as session:
+            memories = session.scalar(
+                select(func.count())
+                .select_from(LearnedMemory)
+                .where(LearnedMemory.status.in_(("active", "edited")))
+            )
+            commits = session.scalar(
+                select(func.count(func.distinct(LearnedMemory.commit))).where(
+                    LearnedMemory.commit.is_not(None)
+                )
+            )
+            tokens = session.scalar(select(func.coalesce(func.sum(LearningRun.tokens), 0)))
+            today = session.scalar(
+                select(func.coalesce(func.sum(LearningRun.tokens), 0)).where(
+                    LearningRun.started_at >= since.astimezone(UTC)
+                )
+            )
+        wiki = 0
+        if (self.brain.root / "wiki").is_dir():
+            wiki = sum(
+                1
+                for n in self.brain.notes("wiki")
+                if n.frontmatter.get("origin") == memory_index.ORIGIN_LEARNED
+            )
+        return {
+            "memories": int(memories or 0),
+            "wiki": wiki,
+            "tokens": int(tokens or 0),
+            "tokens_today": int(today or 0),
+            "commits": int(commits or 0),
+        }
+
+    def commits(self, limit: int = 30) -> list[dict[str, Any]]:
+        """Learning commits, newest first, with the memories each wrote."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(LearnedMemory)
+                .where(LearnedMemory.commit.is_not(None))
+                .order_by(LearnedMemory.id.desc())
+                .limit(min(limit, 100) * 3)
+            ).all()
+            out: dict[str, dict[str, Any]] = {}
+            for row in rows:
+                sha = str(row.commit)
+                entry = out.setdefault(
+                    sha,
+                    {"commit": sha, "at": row.created_at, "run_id": row.run_id, "titles": [],
+                     "status": row.status},
+                )  # fmt: skip
+                entry["titles"].append(row.title)
+        return list(out.values())[: min(limit, 100)]
+
+    def log(self, days: int = 14) -> list[dict[str, Any]]:
+        """The learning diary by local day, newest first: runs, what was written, proposed or
+        only tried, and what was refused ("Bị chặn") with its reason."""
+        zone = self.zone()
+        start = utcnow() - timedelta(days=max(1, min(days, 90)))
+        with self._db.session() as session:
+            runs = session.scalars(
+                select(LearningRun)
+                .where(LearningRun.started_at >= start)
+                .order_by(LearningRun.id.desc())
+            ).all()
+            written = session.scalars(
+                select(LearnedMemory).where(LearnedMemory.created_at >= start)
+            ).all()
+            titles_by_run: dict[int, list[str]] = {}
+            for row in written:
+                if row.run_id is not None:
+                    titles_by_run.setdefault(row.run_id, []).append(row.title)
+            days_out: dict[str, dict[str, Any]] = {}
+            for run in runs:
+                at = run.started_at.astimezone(zone)
+                day = days_out.setdefault(
+                    at.date().isoformat(),
+                    {"day": at.date().isoformat(), "runs": 0, "written": [], "proposed": 0,
+                     "tried": [], "blocked": {}, "errors": 0, "tokens": 0},
+                )  # fmt: skip
+                day["runs"] += 1
+                day["tokens"] += int(run.tokens or 0)
+                if run.status in ("error", UNSAVED):
+                    day["errors"] += 1
+                details = run.details or {}
+                day["written"].extend(titles_by_run.get(run.id, []))
+                day["proposed"] += len(details.get("proposed") or [])
+                day["tried"].extend(str(t) for t in (details.get("tried") or [])[:20])
+                for reason, count in (details.get("rejected") or {}).items():
+                    if isinstance(count, int):
+                        day["blocked"][reason] = day["blocked"].get(reason, 0) + count
+        return list(days_out.values())
 
     # ------------------------------------------------------ owner review (LRN-02)
     def _view(self, row: LearnedMemory, conversation_title: str | None = None) -> MemoryView:

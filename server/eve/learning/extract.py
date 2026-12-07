@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import Any
 
 from eve.brain.notes import Note, tokens
+from eve.core.log import redact_text
 from eve.learning.memory_index import (
     KINDS,
     LEARNED_PREFIX,
@@ -109,13 +110,37 @@ class Rejected:
     reason: str
 
 
+#: Owner messages that hold nothing to learn (H20 (c), as in ma_nguon-mau): greetings,
+#: "ok", thanks. Compared without accents, punctuation or emoji.
+_TRIVIAL = frozenset(
+    {
+        "hi", "hello", "helo", "hey", "chao", "xin chao", "chao eve", "chao ban", "alo",
+        "ok", "oke", "okay", "okie", "ok em", "ok ban", "uh", "u", "uhm", "um", "vang", "da",
+        "duoc", "duoc roi", "roi", "tot", "tot lam", "hay", "hay qua", "dung roi", "chuan",
+        "cam on", "cam on em", "cam on ban", "cam on eve", "cam on nhe", "thanks", "thank you",
+        "thank", "thx", "tks", "ty", "bye", "tam biet", "yes", "no", "khong", "co",
+    }
+)  # fmt: skip
+_WORDS = re.compile(r"[^\w\s]+")
+
+
+def trivial(text: str) -> bool:
+    """Whether an owner message is only a greeting, "ok" or thanks."""
+    folded = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+    folded = "".join(c for c in folded if unicodedata.category(c) != "Mn")
+    folded = " ".join(_WORDS.sub(" ", folded).split())
+    return not folded or folded in _TRIVIAL
+
+
 def build_transcript(
-    messages: Sequence[TranscriptMessage], max_chars: int
+    messages: Sequence[TranscriptMessage], max_chars: int, message_chars: int = 3000
 ) -> tuple[str, list[TranscriptMessage]]:
     """Oldest new messages that fit in ``max_chars``, each tagged with id and role.
 
     Returns the transcript and the messages it holds. The caller moves its watermark only
     past those, so whatever did not fit is read on the next run instead of being skipped.
+    Values that look like credentials are masked and a message longer than
+    ``message_chars`` is cut (H21, as in ma_nguon-mau).
     """
     lines: list[str] = []
     kept: list[TranscriptMessage] = []
@@ -123,9 +148,10 @@ def build_transcript(
     for message in messages:
         who = "owner" if message.role == "user" else "assistant"
         # A quoted web page or tool result must not be able to forge an "[#id owner]" line.
-        text = message.content.strip().replace("[#", "[ #")
-        if message.role != "user" and len(text) > 1500:
-            text = text[:1500] + "…"
+        text = redact_text(message.content.strip()).replace("[#", "[ #")
+        limit = message_chars if message.role == "user" else min(1500, message_chars)
+        if len(text) > limit:
+            text = text[:limit] + "…"
         line = f"[#{message.id} {who}] {text}"
         if used + len(line) > max_chars and lines:
             break

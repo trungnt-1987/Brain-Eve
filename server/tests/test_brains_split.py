@@ -346,7 +346,7 @@ def test_an_older_v0_database_is_brought_up_first(settings: Settings) -> None:
     assert report.ok, report.errors
     assert report.revision == "0010_ui_layout"
     paths = brain_paths(settings, str(report.brain_id))
-    assert migrate.current(paths.db_url) == "0029_team_docs"
+    assert migrate.current(paths.db_url) == "0030_learning_modes"
 
 
 def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault) -> None:
@@ -354,7 +354,7 @@ def test_a_database_past_the_split_is_refused(settings: Settings, legacy: Vault)
     report = split(settings)
     assert not report.ok
     assert report.errors == [
-        "eve.db is at revision 0029_team_docs, expected one up to 0011_chat_list"
+        "eve.db is at revision 0030_learning_modes, expected one up to 0011_chat_list"
     ]
     assert not list_backups(settings.resolved_backup_dir)  # refused before the backup
 
@@ -476,7 +476,8 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
     captured = capsys.readouterr()
     assert "FAILED" in captured.out
     assert (
-        "the split of eve.db did not finish: eve.db is at revision 0029_team_docs" in captured.err
+        "the split of eve.db did not finish: eve.db is at revision 0030_learning_modes"
+        in captured.err
     )
     assert env.legacy_database_path.exists()
     assert not (env.data_dir / "core.db").exists()
@@ -486,7 +487,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
 _ENCRYPT_CALL = re.compile(r"\b_?vault\.encrypt\(")
 #: Modules that store Fernet tokens, and the columns they fill (security/columns.py).
 _KNOWN = {
-    "eve/auth/service.py": {"users.totp_secret_enc"},
+    "eve/auth/service.py": {"users.totp_secret_enc", "users.about_enc"},
     "eve/security/secrets.py": {"secrets.ciphertext"},
     "eve/mcp/external.py": {"mcp_servers.config"},
     "eve/mcp/results.py": {"tool_results.ciphertext"},

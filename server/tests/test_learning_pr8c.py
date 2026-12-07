@@ -279,7 +279,7 @@ def test_a_failed_write_keeps_the_owners_choice(
     assert shown.preview_id
     real = learner._write_one
 
-    def broken(conv_id: str, candidate: object) -> str:
+    def broken(conv_id: str, candidate: object, **_: object) -> str:
         raise ConflictError("could not reserve a file name for the memory")
 
     monkeypatch.setattr(learner, "_write_one", broken)
@@ -374,7 +374,7 @@ def test_a_claimed_list_is_not_closed_as_stale_mid_write(
     real = learner._write
     seen: list[str] = []
 
-    def write(*args: object) -> tuple[list[str], list[str], str | None]:
+    def write(*args: object, **_: object) -> tuple[list[str], list[str], str | None]:
         learner.reset_stale_runs(now=utcnow() + timedelta(minutes=2))
         seen.append(_run_status(state, cid))
         return real(*args)  # type: ignore[arg-type]

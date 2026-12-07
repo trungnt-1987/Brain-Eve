@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -577,6 +578,9 @@ class AppState:
         # learned instruction waiting for approval, and once a day what Eve remembered.
         self.improvements.on_proposed = self._proposal_notice
         self.learning.notify_digest = self._learning_digest
+        # v0.0.3 Đợt 5, H20 (d), (f): the threshold notice, and wait while the Model rests.
+        self.learning.notify = self._learning_notice
+        self.learning.side_work_paused = self._learning_hold
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
         self.projects.provider_check = self.chat.check_provider
@@ -658,6 +662,23 @@ class AppState:
             f'Mở cuộc trò chuyện và bấm "Chuyển về {label}" để dùng lại {label}.',
             source_ref=f"chat:{newest}",
         )
+
+    def _learning_notice(self, title: str, body: str) -> None:
+        self.jobs.inbox.add(InboxKind.LEARNING, title, body, source_ref="learning:threshold")
+
+    def _learning_hold(self) -> str:
+        """Why automatic learning waits: every account of the Model it runs on is resting
+        after hitting its limit (H20 (f)). Eve has no meter of a plan's used share, so it
+        waits for the limit itself rather than 80 % of it."""
+        registry = self.chat.registry
+        provider = self.settings.learning_provider or registry.main()
+        if not provider or provider not in registry.connected():
+            return ""
+        accounts = registry.models.view().accounts(provider, None)
+        now = time.time()
+        if accounts and all(until > now for _, until in accounts):
+            return f"{provider} đang nghỉ vì hết lượt"
+        return ""
 
     def _learning_digest(self, title: str, body: str) -> None:
         self.jobs.inbox.add(InboxKind.LEARNING_DIGEST, title, body, source_ref="learning:memories")

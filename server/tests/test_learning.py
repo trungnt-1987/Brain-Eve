@@ -72,7 +72,8 @@ def _user_ids(state: AppState, owner_id: int, cid: str) -> list[int]:
 
 def _learner(state: AppState, answer: str, **overrides: Any) -> LearningService:
     state.chat.registry.override("learner", lambda: FakeProvider(chunks=[answer]))
-    settings = state.settings.model_copy(update={"learning_provider": "learner", **overrides})
+    update = {"learning_provider": "learner", "learning_min_interval_seconds": 0, **overrides}
+    settings = state.settings.model_copy(update=update)
     return LearningService(
         state.db, state.brain, state.chat.registry, state.learning.evidence, state.audit, settings
     )
@@ -374,15 +375,16 @@ def test_extract_provider_error_is_recorded(
 
 
 def test_pending_and_sweep(state: AppState, owner_id: int, brain: BrainStore) -> None:
-    one = _chat(state, owner_id, "Chỉ một câu")
+    one = _chat(state, owner_id, "Cảm ơn nhé!")
     two = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    assert learner.pending() == []  # not idle yet
-    later = utcnow() + timedelta(minutes=11)
-    assert learner.pending(now=later) == [two]
-    assert one not in learner.pending(now=later)
+    assert learner.pending() == []  # not idle yet (15 minutes, H20 (c))
+    assert learner.pending(now=utcnow() + timedelta(minutes=11)) == []
+    later = utcnow() + timedelta(minutes=16)
+    assert learner.pending(now=later) == [one, two]
     results = asyncio.run(learner.sweep(now=later))
-    assert [(r.conversation_id, r.status) for r in results] == [(two, "empty")]
+    # A chat of only thanks is closed without a Model call (H20 (c)).
+    assert [(r.conversation_id, r.status) for r in results] == [(one, "trivial"), (two, "empty")]
     assert learner.pending(now=later) == []
 
 
@@ -794,7 +796,7 @@ def test_pending_is_not_starved_by_finished_conversations(
             )
     fresh = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    assert learner.pending(now=utcnow() + timedelta(minutes=11)) == [fresh]
+    assert learner.pending(now=utcnow() + timedelta(minutes=16)) == [fresh]
 
 
 def test_sweep_survives_failures_and_missing_git(
@@ -802,7 +804,7 @@ def test_sweep_survives_failures_and_missing_git(
 ) -> None:
     cid = _chat(state, owner_id, "Câu một", "Câu hai")
     learner = _learner(state, _answer())
-    later = utcnow() + timedelta(minutes=11)
+    later = utcnow() + timedelta(minutes=16)
     shutil.rmtree(state.brain.root / ".git")
     assert asyncio.run(learner.sweep(now=later)) == []  # no git vault: quiet no-op
     state.brain.init()

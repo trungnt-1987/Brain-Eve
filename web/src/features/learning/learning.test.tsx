@@ -97,6 +97,9 @@ const SETTINGS: LearningSettings = {
   idle_minutes: 10,
   min_confidence: 0.7,
   max_per_run: 5,
+  mode: 'auto',
+  kinds: { memory: true, wiki: true, skill: false, agent: false, workflow: false, task: false },
+  min_turns: 1,
   defaults: { idle_minutes: 10, min_confidence: 0.7, max_per_run: 5 },
   chosen: [],
   updated_at: null,
@@ -159,6 +162,24 @@ function setup(memories: LearnedMemory[], proposals: Proposal[]) {
     'GET /api/learning/proposals': () => jsonResponse(200, proposals),
     'GET /api/learning/settings': () => jsonResponse(200, SETTINGS),
     'GET /api/learning/runs': () => jsonResponse(200, RUNS),
+    'GET /api/learning/metrics': () =>
+      jsonResponse(200, { memories: 2, wiki: 0, tokens: 1200, tokens_today: 300, commits: 2 }),
+    'GET /api/learning/log': () =>
+      jsonResponse(200, [
+        {
+          day: '2026-12-07',
+          runs: 2,
+          written: ['Công cụ MikroTik'],
+          proposed: 1,
+          tried: [],
+          blocked: { 'secret:credential_phrase': 1 },
+          errors: 0,
+          tokens: 1200,
+        },
+      ]),
+    'GET /api/learning/commits': () =>
+      jsonResponse(200, [{ commit: 'abc12345def', at: '2026-12-07T02:00:00Z', run_id: 3, titles: ['Công cụ MikroTik'], status: 'active' }]),
+    'POST /api/learning/runs/last/undo': () => jsonResponse(200, { run: 3, undone: ['memory/learned/a.md'], kept: [] }),
     'POST /api/learning/memories/1/undo': () => jsonResponse(200, { commit: 'def5678' }),
     'POST /api/learning/memories/2/undo': () => jsonResponse(200, { commit: 'def5679' }),
     'DELETE /api/learning/memories/1': () => jsonResponse(204, null),
@@ -433,6 +454,28 @@ describe('Tự học page', () => {
     expect(screen.getByText('Cuộc trò chuyện đã xoá')).toBeInTheDocument();
     expect(screen.getByText(/provider_unavailable/)).toBeInTheDocument();
     expect(screen.getByText(/nhớ 2 điều/)).toBeInTheDocument();
+  });
+
+  it('shows the loop: mode, switches, figures, diary with blocked items, undo of the last run (H20)', async () => {
+    setup([memory()], []);
+    api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, mode: 'dry_run' }));
+    vi.stubGlobal('confirm', () => true);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page('/learning?tab=activity');
+    const dry = await screen.findByRole('radio', { name: /Chạy thử/ });
+    expect(screen.getByRole('radio', { name: /Tự ghi/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Ghi nhớ/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Kỹ năng/ })).toBeDisabled();
+    await user.click(dry);
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Chạy thử/ })).toBeChecked());
+    expect(sent.at(-1)?.body).toEqual({ mode: 'dry_run' });
+    expect(await screen.findByText('Commit học')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Nhật ký học theo ngày' })).toBeInTheDocument();
+    expect(screen.getByText(/có bí mật \(mật khẩu, khoá\) \(1\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dừng' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác lần học gần nhất' }));
+    expect(await screen.findByText('Đã hoàn tác 1 ghi nhớ của lần học gần nhất.')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('says so when the page cannot load', async () => {

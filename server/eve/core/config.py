@@ -405,12 +405,21 @@ class Settings(BaseSettings):
         description="Provider for extraction. Unset = the conversation's own provider, so chat "
         "text goes nowhere it has not already gone. 'ollama' keeps it on the LAN.",
     )
-    learning_idle_minutes: int = Field(default=10, ge=1, le=1440)
-    learning_min_user_messages: int = Field(default=2, ge=1, le=100)
+    #: Quiet time before a batch: 15 minutes as in ma_nguon-mau (v0.0.3 Đợt 5, H20 (c)).
+    learning_idle_minutes: int = Field(default=15, ge=1, le=1440)
+    #: Owner messages a chat needs before a batch; the yield rule moves it between 1 and 4
+    #: (H20 (d)). Greetings, "ok" and "cảm ơn" do not count.
+    learning_min_user_messages: int = Field(default=1, ge=1, le=100)
     learning_min_confidence: float = Field(default=0.7, ge=0.0, le=1.0)
     learning_max_per_run: int = Field(default=5, ge=1, le=20)
     learning_sweep_seconds: int = Field(default=60, ge=10, le=3600)
-    learning_transcript_chars: int = Field(default=24000, ge=2000, le=200000)
+    #: Characters one batch reads (~48,000 as in ma_nguon-mau, H20 (e)); the rest is read by
+    #: the next batch.
+    learning_transcript_chars: int = Field(default=48000, ge=2000, le=200000)
+    #: Characters kept of one message in a batch (H21); longer messages are cut.
+    learning_message_chars: int = Field(default=3000, ge=500, le=20000)
+    #: Seconds between two automatic batches (H20 (f)).
+    learning_min_interval_seconds: int = Field(default=90, ge=0, le=3600)
     #: Cap of the memory index read every chat turn (v0.0.3 Đợt 5, H14, as in ma_nguon-mau).
     memory_index_max: int = Field(default=20000, ge=2000, le=200000)
     #: GitHub repository the "report" of eve_improve opens a prefilled issue on (v0.0.3 Đợt 5,

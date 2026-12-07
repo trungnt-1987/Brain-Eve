@@ -50,6 +50,10 @@ class SettingsIn(BaseModel):
         default=None, ge=CONFIDENCE_RANGE[0], le=CONFIDENCE_RANGE[1]
     )
     max_per_run: int | None = Field(default=None, ge=PER_RUN_RANGE[0], le=PER_RUN_RANGE[1])
+    #: How the loop writes (v0.0.3 Đợt 5, H20 (a)); ``null`` = the default (``auto``).
+    mode: Literal["auto", "suggest", "dry_run"] | None = None
+    #: Switches per kind learned (H20 (b)); only the kinds named change.
+    kinds: dict[Literal["memory", "wiki", "skill", "agent", "workflow", "task"], bool] | None = None
 
 
 class KeepIn(BaseModel):
@@ -97,8 +101,9 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    if change.get("paused") is None:
-        change.pop("paused", None)  # the switch has no default to go back to
+    for switch in ("paused", "kinds"):
+        if change.get(switch) is None:
+            change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))
 
 
@@ -157,6 +162,40 @@ def migration(state: StateDep, _: SessionDep) -> dict[str, Any] | None:
 def undo_migration(state: StateDep, info: SessionDep) -> None:
     """Put Eve's memories back as they were before the move (one commit, N4)."""
     state.learning.undo_migration(actor=info.username)
+
+
+@router.post("/stop")
+def stop(state: StateDep, info: SessionDep) -> dict[str, bool]:
+    """ "Dừng" (v0.0.3 Đợt 5, H20 (j)): stop the batch running now."""
+    return {"stopped": state.learning.stop(actor=info.username)}
+
+
+@router.post("/runs/last/undo")
+def undo_last_run(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Hoàn tác lần học gần nhất" (H20 (j)): take back what the newest run wrote."""
+    return state.learning.undo_last_run(actor=info.username)
+
+
+@router.get("/metrics")
+def metrics(state: StateDep, _: SessionDep) -> dict[str, int]:
+    """The figures line of the Hoạt động tab (H20 (j))."""
+    return state.learning.metrics()
+
+
+@router.get("/commits")
+def commits(
+    state: StateDep, _: SessionDep, limit: Annotated[int, Query(ge=1, le=100)] = 30
+) -> list[dict[str, Any]]:
+    """Learning commits, newest first (H20 (j))."""
+    return state.learning.commits(limit)
+
+
+@router.get("/log")
+def log(
+    state: StateDep, _: SessionDep, days: Annotated[int, Query(ge=1, le=90)] = 14
+) -> list[dict[str, Any]]:
+    """The learning diary by day, with what was refused ("Bị chặn") (H20 (j))."""
+    return state.learning.log(days)
 
 
 @router.get("/runs")

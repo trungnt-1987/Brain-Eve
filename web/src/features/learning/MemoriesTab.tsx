@@ -400,15 +400,18 @@ function MigrationNote() {
   useEffect(() => {
     let live = true;
     getMigration()
-      .then((m) => live && setInfo(m))
+      .then((m) => {
+        if (!live) return;
+        // shown for 30 days after the move (read once, when loaded)
+        const recent = m !== null && Date.now() - new Date(m.at).getTime() <= 30 * 24 * 3600 * 1000;
+        setInfo(m && (m.undone || recent) ? m : null);
+      })
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, []);
   if (!info || info.files <= 0) return null;
-  const age = Date.now() - new Date(info.at).getTime();
-  if (!info.undone && age > 30 * 24 * 3600 * 1000) return null;
   return (
     <p className="lrn-note" role="status">
       {info.undone ? t('learn.migration.undone') : t('learn.migration.done', { count: info.files })}{' '}
