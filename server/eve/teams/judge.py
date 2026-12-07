@@ -1351,7 +1351,7 @@ class TeamJudge:
     # ------------------------------------------------------------------ labels
     def label(self, team_id: str, decision_id: int, label: str, *, by: str) -> DecisionView:
         """ "Đáng lẽ nên nói" / "Nên im (chen ngang)" on a decision; "" takes it away and
-        gives back exactly what it moved."""
+        gives back what is left of its move (both decay with the same half-life)."""
         if label and label not in LABELS:
             raise InvalidJudgeError("unknown label")
         now = self._clock()
@@ -1362,7 +1362,9 @@ class TeamJudge:
             if label == row.label:
                 return decision_view(row)
             if row.label and row.label_effect == "applied" and row.label_delta:
-                self._adjust(session, team_id, row.agent, -float(row.label_delta))
+                # Give back only what is left of the move: the offset decayed since (review 4D #3).
+                left = decayed(float(row.label_delta), row.label_at or now, now)
+                self._adjust(session, team_id, row.agent, -left)
             session.execute(delete(TeamJudgeCase).where(TeamJudgeCase.decision_id == row.id))
             row.label_delta = 0.0
             if not label:

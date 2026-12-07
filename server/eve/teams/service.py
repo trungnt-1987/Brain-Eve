@@ -1202,6 +1202,7 @@ class TeamService:
                 SYSTEM,
                 f"{self.author_name(opened_by)} đã mở việc: {row.title}",
                 kind="system",
+                meta={"untrusted": True} if untrusted else None,
                 job_id=row.id,
             )
         return row
@@ -1286,9 +1287,16 @@ class TeamService:
         self, session: Any, team: Team, title: str, brief: str, opp_id: str, *, ask: bool
     ) -> tuple[int, int | None]:
         """A job the department goal opens (4D). ``ask``: created stopped, with its approval
-        card, in the caller's transaction; the caller mirrors the card once committed."""
+        card, in the caller's transaction; the caller mirrors the card once committed. Always
+        "đã đọc nội dung ngoài": its brief quotes observed third-party data (review 4D #1)."""
         row = self._open_job(
-            session, team, brief, opened_by=f"mandate:{opp_id}", source=None, title=title
+            session,
+            team,
+            brief,
+            opened_by=f"mandate:{opp_id}",
+            source=None,
+            title=title,
+            untrusted=True,
         )
         if not ask:
             return int(row.id), None

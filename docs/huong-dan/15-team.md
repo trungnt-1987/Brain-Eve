@@ -85,4 +85,6 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
   giây thì mọi người im. Chữ trong chat được đưa vào như dữ liệu, không làm theo lệnh trong đó.
 - Mục tiêu phòng ban chỉ đọc nguồn bạn giao: liệt kê tệp (không đọc nội dung), trạng thái việc trên
   bảng, trạng thái kết nối; lệnh `test:` chạy trong hộp cát không mạng, trên bản sao thư mục làm
-  việc của team, tối đa 120 giây. Việc do mục tiêu mở vẫn đi qua cổng duyệt của team như mọi việc.
+  việc của team, tối đa 120 giây. Việc do mục tiêu mở vẫn đi qua cổng duyệt của team và luôn được coi là "đã đọc nội dung
+  ngoài" (tên thẻ, tên tệp, lỗi, đầu ra lệnh do bên ngoài viết): ở các chế độ duyệt thường, mọi
+  hành động ra ngoài và mọi lần ghi của việc đó chờ bạn duyệt.

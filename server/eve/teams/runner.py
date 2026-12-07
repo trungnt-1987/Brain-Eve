@@ -861,15 +861,21 @@ class TeamRunner:
                 _caps_of(team.caps),
             )
 
-    def _message_text(self, message_id: int | None) -> tuple[str, str]:
-        """Who wrote a message of the team, and its text."""
+    def _message_text(self, message_id: int | None) -> tuple[str, str, bool, bool]:
+        """Who wrote a message of the team, its text, whether the owner wrote it and whether it
+        carries third-party content (its own mark or its job's), so a volunteer answering it
+        later, out of the recent window, still counts as having read outside content."""
         if message_id is None:
-            return "", ""
+            return "", "", False, False
         with self._db.session() as session:
             row = session.get(TeamMessage, message_id)
             if row is None:
-                return "", ""
-            return self.teams.author_name(row.author), row.text
+                return "", "", False, False
+            tainted = bool((row.meta or {}).get("untrusted"))
+            if row.job_id is not None:
+                job = session.get(TeamJob, row.job_id)
+                tainted = tainted or bool(job is not None and job.untrusted)
+            return self.teams.author_name(row.author), row.text, row.author == OWNER, tainted
 
     async def reply(self, turn_id: int) -> str:
         """One assistant answers one of the owner's messages, or speaks up by itself when the
@@ -905,8 +911,13 @@ class TeamRunner:
             hint = f"{hint}\n{SOCIAL_HINT}".strip()
             system += INTERNAL_NOTE + TEXT_ONLY_NOTE + block + f"\n\n{hint}"
             if volunteer is not None:
-                who, said = await asyncio.to_thread(self._message_text, turn.message_id)
+                who, said, by_owner, said_tainted = await asyncio.to_thread(
+                    self._message_text, turn.message_id
+                )
+                tainted = tainted or said_tainted
                 asked = said
+                if not by_owner:  # another member's words are data, not the owner's request
+                    said = f"<chat_data>\n{fence_data(said)}\n</chat_data>"
                 if volunteer.kind == "clarify":
                     # The judge's words are data inside a fence; the question is the assistant's.
                     prompt = CLARIFY_PROMPT.format(

@@ -61,6 +61,7 @@ from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
+from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
 from eve.jobs.inbox import InboxKind, Level
@@ -668,7 +669,8 @@ class AppState:
         except (NotFoundError, EveError):
             return {"known": False}
         error = view.last_error or ("đã ngắt kết nối" if not view.enabled else "")
-        return {"known": True, "ok": not error, "error": error, "label": view.name}
+        # Connection errors can carry URLs or tokens: they go into chat and job briefs.
+        return {"known": True, "ok": not error, "error": redact_text(error), "label": view.name}
 
     def _team_test(self, command: str, folder: Path | None) -> dict[str, Any]:
         """A department goal's check command (written by the owner, 4D S3): run in the shared
@@ -696,7 +698,7 @@ class AppState:
         code = result.exit_code if result.exit_code is not None else 1
         if result.timed_out:
             code = 124
-        return {"ran": True, "exit": code, "output": result.output}
+        return {"ran": True, "exit": code, "output": redact_text(result.output or "")}
 
     def _note_title(self, path: str) -> str | None:
         try:

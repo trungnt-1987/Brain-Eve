@@ -25,6 +25,7 @@ from eve.teams.models import (
     TeamJob,
     TeamJudgeCase,
     TeamJudgeDecision,
+    TeamMessage,
     TeamOpportunity,
     TeamReaction,
     TeamTurn,
@@ -310,6 +311,14 @@ def test_labels_move_the_threshold_only_with_auto_on(brain: AppState) -> None:
         assert session.query(TeamJudgeCase).filter_by(team_id=tid, agent=b).count() == 1
     brain.teams.judge.label(tid, silent.id, "", by="t")
     assert brain.teams.judge.profiles(tid, [b])[0]["offset"] == pytest.approx(0.0)
+    # Taking a label away after 14 days gives back only what is left of it (#3).
+    brain.teams.judge.label(tid, silent.id, "should_speak", by="t")
+    at = datetime.now(UTC) + timedelta(days=14)
+    brain.teams.judge._clock = lambda: at
+    assert brain.teams.judge.profiles(tid, [b])[0]["offset"] == pytest.approx(-0.0375)
+    brain.teams.judge.label(tid, silent.id, "", by="t")
+    assert brain.teams.judge.profiles(tid, [b])[0]["offset"] == pytest.approx(0.0, abs=1e-6)
+    brain.teams.judge._clock = lambda: datetime.now(UTC)
     with brain.db.session() as session:
         assert session.query(TeamJudgeCase).filter_by(team_id=tid).count() == 0
     direct = next(d for d in decisions(brain, tid) if d.kind == "direct")
@@ -450,6 +459,17 @@ def test_goal_is_off_until_turned_on_and_acts_on_changes(brain: AppState) -> Non
         job = session.query(TeamJob).filter_by(team_id=tid).one()
         assert job.opened_by == f"mandate:{done['id']}"
         assert "bang-gia/a.md" in job.brief
+        # Observed data is fenced and the job counts as having read outside content (#1).
+        assert '<du_lieu nguon="muc-tieu">' in job.brief
+        assert job.untrusted is True
+        line = (
+            session.query(TeamMessage)
+            .filter_by(team_id=tid, job_id=job.id, author="system")
+            .order_by(TeamMessage.id)
+            .first()
+        )
+        assert line is not None
+        assert line.meta["untrusted"] is True
     # The same source within the cool-down opens nothing.
     _write(brain, "bang-gia/b.md", "Gói B")
     _later(brain, 125)
