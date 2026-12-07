@@ -43,6 +43,36 @@ Bạn sửa kỹ năng trong lúc chạy thì không áp dụng được nữa (
 Mỗi bộ não chạy một lần cải tiến một lúc. Bộ ví dụ niêm phong đã dùng để chấm thì lần sau không
 thể cho kết quả "Tốt hơn" nữa: thêm ví dụ mới (họ `family` mới) trước khi chạy lại.
 
+## Cải tiến có kiểm chứng
+
+Nút **Cải tiến có kiểm chứng** (huy hiệu có dấu tích) có trên kỹ năng của bộ não. Khác **Cải tiến**
+ở trên: bạn tự viết ca kiểm tra, tự chọn bản, và bản sửa chỉ dùng cho **một Cộng sự** (tệp kỹ năng
+không đổi). Eve chỉ gọi Model khi bạn bấm **So sánh** hoặc **Eve viết giúp**.
+
+1. **Bắt đầu theo dõi**: Eve lưu một bản gốc bất biến của tệp. Tệp đổi sau đó thì bấm **Lưu bản
+   mới**; các bản đang áp dụng tạm dừng cho tới lúc đó.
+2. Tab **Bộ ca** > **Thêm ca**: việc cần làm (như người dùng sẽ hỏi), tiêu chí chấm bằng mã (Có
+   chứa, Không chứa, Khớp biểu thức, Bằng đúng, JSON có các khoá, Tối đa số ký tự, Người dùng tự
+   xác nhận), đánh dấu tiêu chí **quyết định**. **Tự chia** xếp ca vào **Ca luyện** hoặc **Ca niêm
+   phong** theo nhóm; **Ca giữ nguyên** là việc kỹ năng phải tiếp tục làm đúng.
+3. Tab **Thử nghiệm** > **Thử nghiệm mới** > mở thử nghiệm > **Thêm bản sửa** (sửa thân kỹ năng,
+   không đổi phần đầu) hoặc **Eve viết giúp** (tối đa 2 bản, chỉ đọc ca luyện). Có thể **Đặt vùng
+   sửa** để chỉ cho sửa một đoạn.
+4. **So sánh trên ca luyện** để xem nhanh, rồi **So sánh cuối trên ca niêm phong** (mỗi ca niêm
+   phong chỉ dùng một lần). Kết quả: **Tốt hơn rõ rệt**, **Chưa rõ** hay **Bị loại** (làm hỏng ca
+   giữ nguyên là bị loại). Ca "Người dùng tự xác nhận" thì bấm **Đạt** / **Không đạt** ở **Từng lượt
+   trả lời**.
+5. **Duyệt đúng thay đổi này** > ở **Áp dụng cho một Cộng sự** chọn Cộng sự, tuỳ chọn **Tỉ lệ cuộc
+   trò chuyện dùng bản mới** (để trống là tất cả) hoặc **Kèm quy trình** (gói) > **Áp dụng**.
+6. Tab **Đang dùng**: **Hoàn tác** bất cứ lúc nào. Với bản theo tỉ lệ: **Các lần dùng** > chấm
+   **Đạt** / **Không đạt**; 2 cuộc trò chuyện không đạt là tạm dừng; đủ 7 ngày và 10 lần chấm thì
+   **Dùng cho mọi cuộc trò chuyện**.
+7. Tab **Mô tả**: thử một mô tả mới với câu hỏi mẫu (mỗi dòng `+ câu` nên chọn kỹ năng này, `- câu`
+   không nên chọn kỹ năng nào, `~ câu => mã-kỹ-năng-khác`) > **Đánh giá** > **Dùng mô tả này** (chỉ ở
+   cuộc trò chuyện chính).
+
+Bật/tắt tính năng, **Tạm dừng tất cả** và xuất/nhập quy trình ở **Tự học > Cải tiến**.
+
 ## Viết mô tả thế nào
 
 - Tối đa 1.024 ký tự. Nói thẳng kỹ năng làm gì và khi nào dùng, vd "Tóm tắt biên bản họp thành

@@ -51,6 +51,18 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Bài học và góp ý trong team | Khi Tự học đang bật, trợ lý rút được bài học khi làm việc trong team thì bài học đó chỉ dùng trong đúng team này (không vào bộ nhớ riêng, không sang team khác); kết quả bị huỷ thì không ghi. Trợ lý cũng có thể góp ý cho tin của đồng đội (tối đa 3 góp ý mỗi lượt); người nhận đọc góp ý một lần ở lượt sau, như lời tham khảo, không phải yêu cầu của Trưởng nhóm. Xem và **Thu hồi** bài học ở Tự học > **Bài học** (lọc **Team**). Xoá team xoá các góp ý |
 | Giao mục tiêu phòng ban | Tab **Mục tiêu** > ghi **Mục tiêu**, **Nguồn được giao** (mỗi dòng một nguồn: `folder:đường/dẫn` trong Brain, `kanban`, `mcp:<mã kết nối>`, `test:<lệnh>` chạy trong hộp cát) > chọn với từng loại cơ hội (tệp trong thư mục thay đổi, việc trên bảng bị lỗi, lệnh kiểm tra thất bại, kết nối không hoạt động): **Tự mở việc**, **Mở việc chờ duyệt**, **Chỉ đề xuất** hay **Chỉ theo dõi** > **Lưu mục tiêu** > **Bật**. Team xem nguồn theo chu kỳ (mặc định 60 phút, tối đa 48 lần mỗi ngày), mỗi nguồn nghỉ 60 phút giữa hai cơ hội; tối đa 3 việc tự mở mỗi ngày (quá thì chỉ đề xuất); thẻ đề xuất trong chat hết hạn sau 48 giờ. Mỗi lần lưu là một phiên bản mới; **Thu hồi** huỷ việc do mục tiêu mở mà chưa bắt đầu và bỏ các đề xuất đang mở |
 
+## Phép thử
+
+Tab **Phép thử** so sánh Team trước và sau **một** thay đổi (quy trình của một Cộng sự hoặc một kỹ
+năng):
+
+1. **Chụp cấu hình hiện tại** (tuỳ chọn ghi **Mã việc** để kèm tiêu chí nghiệm thu).
+2. Làm thay đổi (vd áp dụng quy trình nơi **Team** cho một Cộng sự), giao việc như thường, rồi chụp
+   lần nữa.
+3. **Ghi kết quả so sánh**: chọn **Trước**, **Sau**, loại thay đổi, mã Cộng sự hoặc kỹ năng, kết quả
+   **Tốt hơn** / **Như nhau** / **Kém hơn** / **Chưa rõ**. Nếu hai bản chụp khác nhau ở điều khác
+   (đổi thành viên, Model, lời dặn) thì Eve không ghi và nói lý do. Kết quả chỉ tính cho Team này.
+
 ## Cài đặt Team
 
 | Mục | Lựa chọn |

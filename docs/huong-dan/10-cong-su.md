@@ -92,6 +92,20 @@ gọi Model) và lập một mục tiêu, cách hiểu phải trích đúng mộ
 một mục tiêu; bấm lại không lập thêm. Mục tiêu mới hiện ở mục **Mục tiêu** bên cạnh, chưa được ghi
 ghi chú cho tới khi bạn bấm **Cho phép ghi**.
 
+## Quy trình đã duyệt
+
+Trong khung bên phải của một Cộng sự, mục **Quy trình đã duyệt**:
+
+1. Gõ **Nội dung quy trình** (10 đến 2.000 ký tự) > **Lưu bản nháp**. Câu bảo bỏ qua luật của bạn,
+   dòng đổi Model hay quyền, dấu điều khiển của Eve bị từ chối.
+2. Ở bản nháp, chọn nơi dùng: **Trò chuyện riêng**, **Team**, **Quy trình nhiều bước** > đánh dấu
+   **Đã đọc và đối chiếu với luật của Cộng sự** > **Áp dụng**. Tệp Cộng sự không đổi; trò chuyện bắt
+   đầu trước lúc áp dụng giữ lời dặn cũ.
+3. **Hoàn tác** bất cứ lúc nào. Sửa lời dặn hay **Luật chủ dặn** của Cộng sự thì quy trình tạm dừng.
+4. Khi Cộng sự có quy trình đang dùng, điều Tự học đề xuất thêm cho nó thành bản nháp ở đây (nguồn
+   "Tự học đề xuất") để bạn đọc.
+5. **Đề xuất cho Cộng sự khác**: chép quy trình sang Cộng sự khác thành bản nháp "chưa thử".
+
 ## Lưu ý an toàn
 
 - Trợ lý tự học bài học từ hội thoại (tối đa 12 bài học mỗi nơi nạp vào một lượt, 40 bài đang dùng

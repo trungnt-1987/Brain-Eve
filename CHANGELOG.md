@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5H: Cải tiến có kiểm chứng (07/12)
+
+- **Kho phiên bản và bộ ca** (M0-M1, như mẫu): trên trang Kỹ năng, nút **Cải tiến có kiểm chứng** lưu bản gốc bất biến của kỹ năng, rồi viết ca kiểm tra chấm bằng mã (có chứa, không chứa, biểu thức, bằng đúng, khoá JSON, số ký tự, chủ tự xác nhận); ca chia ca luyện, ca niêm phong (dùng một lần) và ca giữ nguyên.
+- **Thử nghiệm** (M2): tối đa 2 bản sửa (tự viết hoặc **Eve viết giúp**), so sánh trên ca luyện rồi so sánh cuối trên ca niêm phong, chỉ khi bấm, bằng Model của Eve; kết quả: Tốt hơn rõ rệt / Chưa rõ / Bị loại, kèm ngưỡng thí điểm.
+- **Áp dụng cho một Cộng sự** (M2E-M3): duyệt đúng thay đổi, áp dụng cho một Cộng sự (tệp kỹ năng không đổi), tuỳ chọn theo tỉ lệ cuộc trò chuyện, chấm Đạt/Không đạt, 2 lần không đạt là tạm dừng, đủ 7 ngày và 10 lần chấm mới dùng cho tất cả; Hoàn tác bất cứ lúc nào.
+- **Mô tả kỹ năng** (M4): thử mô tả mới bằng bộ chọn kỹ năng của Eve, chỉ dùng ở cuộc trò chuyện chính.
+- **Quy trình đã duyệt của Cộng sự** (M5-M6): đoạn quy trình thêm vào lời dặn ở nơi chọn (trò chuyện riêng, Team, Quy trình nhiều bước), gói kỹ năng + quy trình tất cả hoặc không gì, đề xuất cho Cộng sự khác.
+- **Team > Phép thử** (M7): chụp cấu hình Team trước và sau một thay đổi, ghi kết quả.
+- **Tự học > Cải tiến** (M8): bật/tắt, những gì đang áp dụng, **Tạm dừng tất cả**, nên cải tiến gì trước, xuất/nhập gói quy trình.
+- Tự chạy thử và tự kích hoạt luôn tắt như mẫu. `eve keys rotate --brain` xoay cả tệp phiên bản; bản xuất bộ não không mang dữ liệu Cải tiến.
+- ADR 0026. ISMS: tài sản TS85; rủi ro R176-R179.
+
 ### v0.0.3 Đợt 5, phần 5G: Tự học mức 2 (07/12)
 
 - **Wiki học như mẫu** (bảng giữ/bỏ 5F, F5; H12): Eve gộp điều mới vào trang có sẵn (tên trùng hoặc gần trùng), ghi nguồn `[[conversations/<ngày>]]` (bảng giữ/bỏ 5G, G1), điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới vào `wiki/index.md` (mục **Tự học**), mỗi lần ghi thêm một dòng `wiki/log.md`. Cả mẻ là một commit, Hoàn tác được.

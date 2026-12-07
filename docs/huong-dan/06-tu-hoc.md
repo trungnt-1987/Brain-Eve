@@ -45,6 +45,15 @@ Cũng ở tab Hoạt động:
 | **Curator (dọn dẹp định kỳ)** | Mặc định tắt. Bật **Tự chạy mỗi 24 giờ** để Eve sắp lại mục lục bộ nhớ và soát wiki (trang trùng, trang lẻ, liên kết hỏng, mâu thuẫn còn mở); tối đa 8 gợi ý hiện ngay trong thẻ và ở chuông. Curator không tự sửa gì. **Chạy ngay** chạy một lần cả khi đang tắt |
 | **Học từ lỗi** | Mặc định tắt. Bật cùng loại **Kỹ năng**, **Cộng sự** hoặc **Quy trình** ở trên: sau mỗi lượt có dùng loại đó, Model nền chấm "đúng / sai" dựa vào tin kế tiếp của bạn (tối đa 40 lần mỗi ngày). Sai đủ 3 lần thì Eve chạy thử bản sửa trên ca kiểm thử kín (tối đa 1 lần mỗi ngày); bản tốt hơn vào **Chờ duyệt**, không tự áp dụng. Ở chế độ **Chạy thử** Eve chỉ chấm |
 
+Tab **Cải tiến** (Cải tiến có kiểm chứng):
+
+| Mục | Dùng để |
+|---|---|
+| **Cải tiến có kiểm chứng** | **Bật** (gợi ý, mọi thay đổi chờ duyệt) hoặc **Tắt**. Tự chạy thử và tự kích hoạt luôn tắt |
+| **Đang áp dụng** | Mọi bản kỹ năng, mô tả, quy trình, gói đang dùng; **Tạm dừng tất cả** dừng hết và thu hồi mọi quyền tự mở thử |
+| **Nên cải tiến trước** | Xếp hạng từ thử nghiệm đang mở và lỗi lặp lại ở từ 2 việc riêng trở lên (Học từ lỗi) |
+| **Xuất gói quy trình** / **Nhập gói** | Chọn quy trình để tải tệp JSON; gói không mang kết quả thử, số điện thoại, email, khoá bí mật. Nhập vào là bản nháp "chưa thử" ở Cộng sự cùng mã |
+
 ## Dặn Eve ngay trong chat
 
 - "Nhớ giúp: văn phòng dùng FortiGate 60F" → Eve ghi nhớ ngay, dưới câu trả lời có nút Hoàn tác.
