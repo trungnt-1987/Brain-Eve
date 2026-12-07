@@ -23,7 +23,7 @@ function team(extra: Partial<Team> = {}): Team {
     status: 'active',
     approval: 'outside',
     level: 1,
-    caps: { task_turns: null, task_steps: null, help_depth: null, mentions: 3 },
+    caps: { task_turns: null, task_steps: null, help_depth: null, mentions: 3, auto_jobs: 5 },
     rev: 1,
     members: [
       { slug: 'viet-bai', name: 'Viết bài', role: '', leader: true, missing: false },
@@ -49,7 +49,7 @@ beforeEach(async () => {
         teams: [team()],
         count,
         overload_at: 5,
-        cap_ranges: { task_turns: [1, 1000], task_steps: [1, 500], help_depth: [0, 20], mentions: [1, 20] },
+        cap_ranges: { task_turns: [1, 1000], task_steps: [1, 500], help_depth: [0, 20], mentions: [1, 20], auto_jobs: [0, 50] },
       }),
     [`GET /api/teams/${TID}`]: () => jsonResponse(200, { team: team(), decisions: [] }),
     [`GET /api/teams/${TID}/messages`]: () =>
@@ -79,6 +79,10 @@ beforeEach(async () => {
         },
       ]),
     [`POST /api/teams/${TID}/approvals/5`]: () => jsonResponse(200, { id: 5, status: 'approved' }),
+    'GET /api/skills': () =>
+      jsonResponse(200, [
+        { slug: 'viet-blog', name: 'Viết blog', description: 'Bài blog', group: '', enabled: true, source: 'brain', readonly: false, uses: 0, last_used: null, stale: false },
+      ]),
     'GET /api/agents': () =>
       jsonResponse(200, {
         agents: [{ slug: 'viet-bai', name: 'Viết bài', role: 'Viết', skills: [], tags: [] }],
@@ -130,6 +134,39 @@ describe('TeamsPage', () => {
     expect(String(sent.client_msg_id)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 
+  it('offers the Brain skills after "/" in the team box', async () => {
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    const box = await screen.findByLabelText('Nhắn cho team');
+    await user.type(box, 'Làm theo /viet');
+    expect(await screen.findByRole('option', { name: /Viết blog/ })).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(box).toHaveValue('Làm theo /viet-blog ');
+    expect(bodies(`POST /api/teams/${TID}/messages`)).toHaveLength(0);
+  });
+
+  it('sends files with a message through the clip', async () => {
+    const extra = routedFetch({
+      [`POST /api/teams/${TID}/docs/upload-folder`]: () => jsonResponse(200, { path: `team-files/${TID}` }),
+      'POST /api/files/upload': () => jsonResponse(201, { path: `team-files/${TID}/bao-gia.pdf`, commit: 'abc' }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) =>
+      String(input).includes('/upload') ? extra.fn(input, init) : base(input, init),
+    );
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    await screen.findByLabelText('Nhắn cho team');
+    await user.upload(screen.getByTestId('team-clip'), new File(['%PDF'], 'bao-gia.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('bao-gia.pdf')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Gửi/ }));
+    await waitFor(() => expect(bodies(`POST /api/teams/${TID}/messages`)).toHaveLength(1));
+    const sent = bodies(`POST /api/teams/${TID}/messages`)[0] ?? {};
+    expect(sent.attachments).toEqual([`team-files/${TID}/bao-gia.pdf`]);
+    expect(sent.text).toBe('');
+  });
+
   it('decides an approval once with a click key', async () => {
     const user = userEvent.setup();
     page(`/teams?team=${TID}&tab=approvals`);
@@ -141,6 +178,59 @@ describe('TeamsPage', () => {
     const body = bodies(`POST /api/teams/${TID}/approvals/5`)[0] ?? {};
     expect(body.action).toBe('approve');
     expect(String(body.key)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  it('lists team documents, uploads into the team folder and attaches a link', async () => {
+    const docs = {
+      docs: [
+        {
+          id: 1, kind: 'file', name: 'brief.pdf', path: `team-files/${TID}/brief.pdf`, url: '', chars: 1200,
+          truncated: false, untrusted: true, added_by: 'owner', added_at: '2026-12-07T01:00:00Z',
+        },
+      ],
+      folder: 'du-an/marketing',
+      upload_folder: `team-files/${TID}`,
+      max_docs: 50,
+    };
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/docs`]: () => jsonResponse(200, docs),
+      [`POST /api/teams/${TID}/docs`]: () => jsonResponse(201, { ...docs.docs[0], id: 2 }),
+      [`POST /api/teams/${TID}/docs/upload-folder`]: () => jsonResponse(200, { path: `team-files/${TID}` }),
+      [`GET /api/teams/${TID}/assets`]: () =>
+        jsonResponse(200, {
+          files: [{ kind: 'file', name: 'Báo cáo Q1', path: 'bao-cao/q1.md', url: '', exists: true, message_id: 4, at: '2026-12-07T01:00:00Z' }],
+          links: [{ kind: 'link', name: 'https://example.net/x', path: '', url: 'https://example.net/x', exists: true, message_id: 4, at: '2026-12-07T01:00:00Z' }],
+        }),
+      'POST /api/files/upload': () => jsonResponse(201, { path: `team-files/${TID}/ke-hoach.md`, commit: 'abc' }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) => {
+      const key = `${init?.method ?? 'GET'} ${String(input).split('?')[0]}`;
+      return key.includes('/docs') || key.includes('/assets') || key.includes('/files/upload')
+        ? extra.fn(input, init)
+        : base(input, init);
+    });
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=docs`);
+    expect(await screen.findByText('brief.pdf')).toBeInTheDocument();
+    expect(screen.getByText('nguồn ngoài')).toBeInTheDocument();
+    expect(screen.getByText('du-an/marketing')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Báo cáo Q1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://example.net/x' })).toHaveAttribute('href', 'https://example.net/x');
+
+    await user.upload(screen.getByTestId('team-doc-upload'), new File(['# Kế hoạch'], 'ke-hoach.md', { type: 'text/markdown' }));
+    await waitFor(() =>
+      expect(extra.fn.mock.calls.some(([url]) => String(url).includes(`folder=${encodeURIComponent(`team-files/${TID}`)}`))).toBe(true),
+    );
+    await waitFor(() => expect(bodies(`POST /api/teams/${TID}/docs`)).toContainEqual({ path: `team-files/${TID}/ke-hoach.md` }));
+
+    await user.type(screen.getByLabelText('https://…'), 'https://example.com/a');
+    await user.type(screen.getByLabelText('Tên link (tuỳ chọn)'), 'Trang A');
+    await user.click(screen.getByRole('button', { name: 'Gắn link' }));
+    await waitFor(() =>
+      expect(bodies(`POST /api/teams/${TID}/docs`)).toContainEqual({ url: 'https://example.com/a', name: 'Trang A' }),
+    );
   });
 
   it('warns about overload when creating the fifth team', async () => {

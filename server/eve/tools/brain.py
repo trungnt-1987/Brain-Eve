@@ -44,7 +44,7 @@ UNTRUSTED_FOLDERS = ("sources",)
 #: Reports of a security audit (2F) are written by a chat that read uploaded code: reading them
 #: later taints that chat too (security review 2F, finding 4). Files downloaded from Zalo chats
 #: (3D) were sent by other people (security review 3D, finding 1).
-UNTRUSTED_PREFIXES = ("exports/security-audit/", "zalo-media/")
+UNTRUSTED_PREFIXES = ("exports/security-audit/", "zalo-media/", "team-files/")
 READ_MAX_CHARS = 20_000
 SEARCH_MAX = 10
 

@@ -40,11 +40,13 @@ from eve.agents.persona import PersonaService
 from eve.agents.store import Agent
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.fence import fence_data
 from eve.core.log import redact_text
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
+from eve.teams.docs import TeamDocs, flat_line
 from eve.teams.models import Team, TeamApproval, TeamJob, TeamMessage, TeamStep, TeamTurn
 from eve.teams.service import (
     LEVEL2_CEILINGS,
@@ -73,7 +75,7 @@ OPS_BY_ROLE: dict[str, set[str]] = {
         "set_cap",
         "interrupt",
     },
-    "member_reply": set(),
+    "member_reply": {"open_job"},
     "plan": {"assign", "ask_approval"},
     "work": {"request_help", "ask_approval", "done"},
     "help": {"request_help", "ask_approval", "done"},
@@ -94,6 +96,10 @@ LEVEL_OPS: dict[int, set[str]] = {
     },
 }
 OPS_PER_TURN = 10
+#: "/slug" in the owner's message or the job (the "/" menu of the team box, like the main chat).
+SKILL_RE = re.compile(r"(?:(?<=\s)|^)/([a-z0-9][a-z0-9-]{0,63})(?=\s|$)")
+SKILLS_PER_TURN = 3
+SKILL_CHARS = 12_000
 #: Tool rounds of one work step.
 WORK_ROUNDS = 12
 #: A step cut short by a restart runs again by itself at most this many times.
@@ -185,6 +191,16 @@ LEADER_HINTS = {
     '({"op": "interrupt", "job": <mã việc>}), mỗi lệnh một khối <!-- EVE_TEAM: {...} -->. '
     "Nói lại với Trưởng nhóm điều đã làm.",
 }
+#: F7 (like ma_nguon-mau 0.452): whoever answers the owner opens the job asked for, while the
+#: team has auto jobs left today; the coordinator still plans and assigns it.
+AUTO_JOB_HINT = (
+    "Nếu Trưởng nhóm đang GIAO một việc cần làm thật (viết, làm, sửa, tra cứu, lập kế hoạch...) "
+    "chứ không chỉ hỏi hay trò chuyện, hãy mở việc ngay thay vì chỉ hứa làm: "
+    '<!-- EVE_TEAM: {"op": "open_job", "title": "<tên việc ngắn>", "brief": "<yêu cầu đủ ý '
+    'của Trưởng nhóm, kèm thế nào là xong>"} -->. Điều phối sẽ lập kế hoạch, giao người, rồi '
+    "tổng hợp kết quả về đây. Mỗi tin của Trưởng nhóm chỉ mở một việc. Câu hỏi hay trò chuyện "
+    "thì chỉ trả lời, không mở việc."
+)
 STATUS_WORDS = {
     "queued": "chờ lượt",
     "running": "đang làm",
@@ -296,6 +312,10 @@ class TeamRunner:
         self._wake: asyncio.Event | None = None
         #: Reports jobs given from a chat back to that chat (wired by the app, 4B F2).
         self.report: Callable[[], Coroutine[Any, Any, object]] | None = None
+        #: The team's documents and working folder (4C), wired by the app.
+        self.docs: TeamDocs | None = None
+        #: The text of a skill by slug, or None (wired by the app: the Brain's skills).
+        self.skill_text: Callable[[str], str | None] | None = None
         self._kept_at = -HOUSEKEEP_SECONDS
         self._reporting: asyncio.Task[None] | None = None
         teams.kick = self.kick
@@ -554,6 +574,12 @@ class TeamRunner:
         for mid, author, _kind, text, meta in msg_rows:
             untrusted = untrusted or bool(meta.get("untrusted"))
             line = f"[#{mid}] {self.teams.author_name(author)}: {_clip(text, 1500)}"
+            sent = [f for f in meta.get("attachments") or [] if isinstance(f, dict)]
+            if sent:
+                names = ", ".join(
+                    fence_data(flat_line(str(f.get("name") or ""))) for f in sent[:10]
+                )
+                line += f" (kèm tệp: {names}; xem phần Tài liệu của team)"
             if used + len(line) > RECENT_CHARS:
                 break
             used += len(line)
@@ -770,9 +796,17 @@ class TeamRunner:
             is_leader = turn.agent == leader
             system, untrusted = await self._system(agent, team_id)
             block, tainted = await asyncio.to_thread(self._context, team_id)
+            auto_left = await asyncio.to_thread(self.teams.auto_jobs_left, team_id)
             hint = LEADER_HINTS.get(level, LEADER_HINTS[1]) if is_leader else ""
+            if auto_left > 0:
+                # F7: whoever answers opens the job; the coordinator keeps its other commands.
+                hint = AUTO_JOB_HINT + (f"\n{hint}" if is_leader and level >= 2 else "")
             system += INTERNAL_NOTE + TEXT_ONLY_NOTE + block + (f"\n\n{hint}" if hint else "")
             asked = await asyncio.to_thread(self._owner_text, turn.message_id)
+            system += await asyncio.to_thread(self.skills_for, asked)
+            docs, docs_untrusted = await asyncio.to_thread(self._docs_block, team_id, False)
+            system += docs
+            tainted = tainted or docs_untrusted
             prompt = f"Trả lời tin này của Trưởng nhóm trong nhóm (bạn là @{agent.name}):\n{asked}"
             text = await self._call(turn_id, team_id, agent, system, prompt)
         except asyncio.CancelledError:
@@ -814,7 +848,7 @@ class TeamRunner:
         clean, ops, notes = directives(text)
         role = "leader_reply" if is_leader else "member_reply"
         allowed = OPS_BY_ROLE[role] & (
-            LEVEL_OPS.get(level, set()) | {"open_job"} if is_leader else set()
+            LEVEL_OPS.get(level, set()) | {"open_job"} if is_leader else {"open_job"}
         )
         kept = []
         for op in ops[:OPS_PER_TURN]:
@@ -836,6 +870,12 @@ class TeamRunner:
                 },
             )
             for op in kept:
+                if op["op"] == "open_job" and turn.message_id is not None:
+                    done = await asyncio.to_thread(
+                        self._chat_job, team_id, agent, op, notes, turn.message_id, untrusted
+                    )
+                    if done or not is_leader:
+                        continue
                 await asyncio.to_thread(
                     self._leader_op,
                     team_id,
@@ -858,6 +898,89 @@ class TeamRunner:
                         untrusted=untrusted,
                     )
                 )
+
+    def _chat_job(
+        self,
+        team_id: str,
+        agent: Agent,
+        op: dict[str, Any],
+        notes: list[str],
+        owner_message: int,
+        untrusted: bool,
+    ) -> bool:
+        """F7: open the job asked for in the owner's message while the team has auto jobs
+        left today. False when it has none left: a coordinator then proposes or opens it as
+        its level allows; a member's command is dropped with a note."""
+        title = _s(op.get("title"), 120)
+        brief = _s(op.get("brief"), 4000) or title
+        if not brief:
+            notes.append("Lệnh mở việc thiếu nội dung, đã bỏ")
+            return True
+        if self.teams.auto_jobs_left(team_id) <= 0 and not self._chat_job_exists(
+            team_id, owner_message
+        ):
+            notes.append(
+                "Hôm nay team đã tự mở đủ số việc cho phép (Cài đặt Team > Giới hạn), "
+                "Trưởng nhóm giao việc để chạy tiếp"
+            )
+            return False
+        try:
+            _, why = self.teams.open_chat_job(
+                team_id,
+                agent.slug,
+                title,
+                brief,
+                owner_message=owner_message,
+                untrusted=untrusted,
+            )
+        except EveError as exc:
+            why = exc.message
+        if why:
+            notes.append(f"Chưa mở việc: {_clip(why, 160)}")
+        return True
+
+    def _chat_job_exists(self, team_id: str, owner_message: int) -> bool:
+        with self._db.session() as session:
+            return (
+                session.scalar(
+                    select(TeamJob.id).where(
+                        TeamJob.team_id == team_id,
+                        TeamJob.source_message_id == owner_message,
+                        TeamJob.opened_by.like("chat:%"),
+                    )
+                )
+                is not None
+            )
+
+    def _docs_block(self, team_id: str, tools: bool) -> tuple[str, bool]:
+        if self.docs is None:
+            return "", False
+        try:
+            return self.docs.block(team_id, tools=tools)
+        except Exception:  # a broken document never costs the turn
+            logger.warning("team documents not loaded", exc_info=True)
+            return "", False
+
+    def skills_for(self, *texts: str) -> str:
+        """The skills the owner called with "/slug" (the "/" menu of the team box, like
+        ma_nguon-mau's /skill), at most :data:`SKILLS_PER_TURN`, as one prompt block."""
+        lookup = self.skill_text
+        if lookup is None:
+            return ""
+        seen: set[str] = set()
+        parts: list[str] = []
+        for text in texts:
+            for match in SKILL_RE.finditer(text or ""):
+                slug = match.group(1)
+                if slug in seen or len(parts) >= SKILLS_PER_TURN:
+                    continue
+                seen.add(slug)
+                body = lookup(slug)
+                if body:
+                    parts.append(
+                        f"\n\n## Trưởng nhóm gọi kỹ năng /{slug}\n{_clip(body, SKILL_CHARS)}"
+                    )
+        return "".join(parts)
 
     def _label(self, slug: str) -> str:
         agent = self._agent(slug)
@@ -1052,7 +1175,22 @@ class TeamRunner:
                 "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
+                "skill_source": self._skill_source(session, job),
             }
+
+    @staticmethod
+    def _skill_source(session: Any, job: TeamJob) -> str:
+        """Text whose "/slug" calls a skill in the job's steps: only the owner's own words
+        (the brief of a job the owner gave on the page, or the owner's message an assistant
+        opened the job from), never a brief an assistant or outside content wrote."""
+        texts: list[str] = []
+        if job.opened_by == OWNER and not job.untrusted:
+            texts.append(job.brief or "")
+        if job.source_message_id is not None:
+            msg = session.get(TeamMessage, job.source_message_id)
+            if msg is not None and msg.team_id == job.team_id and msg.author == OWNER:
+                texts.append(msg.text or "")
+        return "\n".join(texts)
 
     def _block(self, job_id: int, reason: str, note: str) -> None:
         with self._db.session() as session:
@@ -1409,6 +1547,12 @@ class TeamRunner:
         block, tainted = await asyncio.to_thread(self._context, team_id)
         untrusted = untrusted or tainted or bool(state.get("untrusted"))
         system += INTERNAL_NOTE + block
+        system += await asyncio.to_thread(self.skills_for, state.get("skill_source", ""))
+        docs, docs_untrusted = await asyncio.to_thread(
+            self._docs_block, team_id, step.kind in ("work", "help")
+        )
+        system += docs
+        untrusted = untrusted or docs_untrusted
         head = f"# VIỆC #{job_id}: {state['title']}\nYêu cầu của Trưởng nhóm:\n{state['brief']}"
         feedback = f"\n\n# PHẢN HỒI CỦA TRƯỞNG NHÓM\n{step.feedback}" if step.feedback else ""
         gate: _Gate | None = None
