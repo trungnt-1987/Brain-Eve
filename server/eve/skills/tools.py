@@ -12,7 +12,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 from eve.brain.notes import tokens
@@ -20,6 +22,8 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.mcp.types import Level, Receipt, Tool, ToolContext, ToolError
 from eve.skills.finder import SkillFinder
 from eve.skills.store import DEFAULT_GROUP, Skill, SkillStore
+
+logger = logging.getLogger("eve.skills")
 
 SECTIONED_ABOVE = 8000
 FULL_MAX = 40_000
@@ -76,6 +80,8 @@ class SkillTools:
         #: Slugs suggested in each conversation's last turn (a load the suggestions missed
         #: teaches routing that request, as in ma_nguon-mau).
         self.suggested: dict[str, tuple[set[str], str]] = {}
+        #: (conversation, slug) of each skill loaded: learning from mistakes (5G, H8).
+        self.on_use: Callable[[str, str], None] | None = None
 
     def remember_suggested(self, conversation_id: str | None, slugs: list[str], query: str) -> None:
         if conversation_id:
@@ -103,6 +109,11 @@ class SkillTools:
         text = render_skill(skill, str(args.get("task") or ""), section, bool(args.get("full")))
         slugs, query = self.suggested.get(ctx.conversation_id or "", (set(), ""))
         self.store.note_use(skill.slug, query, suggested=skill.slug in slugs or not query)
+        if self.on_use is not None and ctx.conversation_id:
+            try:
+                self.on_use(ctx.conversation_id, skill.slug)
+            except Exception:  # noting a use never costs the skill its answer
+                logger.warning("skill use not noted", exc_info=True)
         return text
 
     def _find(self, query: str) -> str:

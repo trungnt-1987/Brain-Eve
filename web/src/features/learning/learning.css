@@ -224,3 +224,10 @@
 .lrn-day p { margin: 0.2rem 0 0; }
 .lrn-day-label { color: var(--muted, #667085); }
 .lrn-day-blocked { color: var(--danger, #b42318); }
+
+/* 5G: guidance, Curator, learning from mistakes, lessons */
+.lrn-guidance { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
+.lrn-issues { margin: 6px 0 0; padding-left: 18px; }
+.lrn-issues li { margin: 2px 0; overflow-wrap: anywhere; }
+.lrn-lesson-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
+.lrn-curator-last { margin-top: 6px; }

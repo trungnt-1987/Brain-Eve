@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -71,6 +73,9 @@ from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
+from eve.learning import conversation_log
+from eve.learning.auto_learning import AutoLearner
+from eve.learning.capability_writer import APPROVAL_SOURCE, CapabilityWriter
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
 from eve.learning.evidence import EvidenceStore
@@ -79,6 +84,7 @@ from eve.learning.improve import Wiring as ImproveWiring
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
+from eve.learning.skill_runs import SkillRuns
 from eve.loops.incidents import IncidentService
 from eve.loops.service import LoopService, RunView
 from eve.loops.store import Loop, LoopStore
@@ -468,6 +474,37 @@ class CoreState:
         )
 
 
+def _log_turn(brain: BrainStore, learning: LearningService, request: str, answer: str) -> None:
+    """The daily conversation log the Wiki cites (5G, table 5G G1, like ma_nguon-mau)."""
+    try:
+        when = datetime.now(learning.zone())
+    except Exception:  # no time zone yet: UTC
+        when = datetime.now(UTC)
+    conversation_log.append(brain.root, when, request, answer)
+
+
+def _answered(auto: AutoLearner, log: Callable[[str, str], None], **turn: Any) -> None:
+    """A finished owner turn: the daily conversation log, and learning from mistakes (5G)."""
+    log(str(turn.get("request") or ""), str(turn.get("answer") or ""))
+    workflow = turn.get("workflow")
+    if workflow and workflow[0] and workflow[1]:
+        auto.observe_workflow(
+            conversation_id=turn["conversation_id"],
+            slug=str(workflow[0]),
+            run_id=str(workflow[1]),
+            request=turn["request"],
+            output=turn["answer"],
+        )
+        return
+    auto.observe_turn(
+        conversation_id=turn["conversation_id"],
+        persona=turn.get("persona"),
+        request=turn["request"],
+        answer=turn["answer"],
+        message_id=int(turn.get("message_id") or 0),
+    )
+
+
 @dataclass
 class AppState:
     """Everything a request handler may need inside one Brain."""
@@ -489,6 +526,8 @@ class AppState:
     improvements: ImprovementService
     #: Changes eve_improve made on the owner's word, numbered #N (v0.0.3 Đợt 5, H18).
     improve: Improvements
+    #: "Cải tiến" a skill with examples and a sealed verdict (5G, H7).
+    skill_runs: SkillRuns
     jobs: JobsModule
     channels: ChannelService
     projects: ProjectService
@@ -594,6 +633,16 @@ class AppState:
         # Team cards go to the shared "Phê duyệt" queue; the owner decides there (4B).
         self.teams.queue = self.approvals
         self.approvals.register("team", on_decided=self.teams.on_queue_decided, label="Team")
+        # Tasks Eve learned wait in the same queue; approving one hands its card to Eve (5G, G2).
+        writer = self.learning.capability_writer
+        if writer is not None:
+            writer.approvals = self.approvals
+            writer.delegate = lambda card_id, actor: self.jobs.tasks.delegate(
+                card_id, at_due=False, actor=actor
+            )
+            self.approvals.register(
+                APPROVAL_SOURCE, on_decided=writer.on_task_decided, label="Tự học"
+            )
         self.team_runner.skill_text = self._skill_command
         self.team_runner.docs = self.team_docs
         # 4D: the judge's labels move thresholds only while the assistant's Auto is on (like
@@ -928,6 +977,23 @@ class AppState:
         )
         # Eve improves itself on the owner's word (v0.0.3 Đợt 5, H18/H19): change #N, undo.
         improvements = ImprovementService(db, brain, evidence, audit)
+        # Skills, assistants, workflows and tasks learned from chats: proposals only (5G, H5).
+        learning.capability_writer = CapabilityWriter(
+            skills=skills,
+            agents=agents,
+            workflows=workflows,
+            proposals=improvements,
+            kanban=jobs.kanban,
+        )
+        # Learning from mistakes (5G, H8): off until the owner turns it on.
+        fixer = AutoLearner(
+            learning, skills=skills, agents=agents, workflows=workflows, proposals=improvements
+        )
+        learning.auto = fixer
+        skill_tools.on_use = fixer.note_skill_use
+        chat.on_answered = functools.partial(
+            _answered, fixer, functools.partial(_log_turn, brain, learning)
+        )
         improve = Improvements(
             brain,
             paths.root / "improve-changes.json",
@@ -1075,6 +1141,7 @@ class AppState:
             learning=learning,
             improvements=improvements,
             improve=improve,
+            skill_runs=SkillRuns(brain, skills, registry, paths.root / "skill-runs"),
             jobs=jobs,
             channels=channels,
             projects=ProjectService(

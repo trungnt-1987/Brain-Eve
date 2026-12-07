@@ -44,6 +44,36 @@ beforeEach(async () => {
     'DELETE /api/skills/bao-cao-tuan': () => jsonResponse(200, { slug: 'bao-cao-tuan', commit: 'abc1234' }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'def5678' }),
     'POST /api/skills': () => jsonResponse(201, { slug: 'moi', commit: 'c2' }),
+    'GET /api/learning/skill-runs/bao-cao-tuan': () =>
+      jsonResponse(200, {
+        examples: { ok: true, tuning: 4, qualification: 12, estimated_calls: 67 },
+        protected: false,
+        runs: [
+          {
+            run_id: `ilr_${'a'.repeat(24)}`,
+            slug: 'bao-cao-tuan',
+            state: 'done',
+            created_at: 1_796_000_000,
+            finished_at: 1_796_000_100,
+            estimated_calls: 67,
+            progress: 6,
+            error: '',
+            chosen: 'c1',
+            verdict: 'helped',
+            outcomes: { win: 10, tie: 2, loss: 0 },
+            p_value: 0.002,
+            regressions: [],
+            base_pass_rate: 0.2,
+            candidate_pass_rate: 0.9,
+            chosen_text: '---\nname: Báo cáo tuần\n---\nBản mới',
+            applied_at: null,
+            undone_at: null,
+          },
+        ],
+      }),
+    [`POST /api/learning/skill-runs/run/ilr_${'a'.repeat(24)}/apply`]: () =>
+      jsonResponse(200, { applied: true, commit: 'c9' }),
+    'PUT /api/learning/skill-runs/bao-cao-tuan/examples': () => jsonResponse(200, { commit: 'c3' }),
   });
   vi.stubGlobal('fetch', api.fn);
   setCsrfToken('tok');
@@ -170,5 +200,29 @@ describe('SkillsPage', () => {
       references: { 'mau.md': '# Mẫu' },
       replace: true,
     });
+  });
+
+  it('improves a skill: examples, a sealed verdict, Apply only for a better result (5G H7)', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Cải tiến kỹ năng Báo cáo tuần' }));
+    expect(screen.queryByRole('button', { name: 'Cải tiến kỹ năng query-wiki' })).not.toBeInTheDocument();
+    const dialog = within(await screen.findByRole('dialog', { name: /Cải tiến: Báo cáo tuần/ }));
+    expect(await dialog.findByText(/4 ví dụ để sửa, 12 ví dụ niêm phong/)).toBeInTheDocument();
+    expect(dialog.getByText('Tốt hơn')).toBeInTheDocument();
+    expect(dialog.getByText(/thắng 10, hoà 2, thua 0/)).toBeInTheDocument();
+    await user.click(dialog.getByText('Ví dụ (examples.json)'));
+    const box = dialog.getByRole('textbox', { name: 'Ví dụ (examples.json)' });
+    await user.click(box);
+    await user.paste('{"a": 1}');
+    await user.click(dialog.getByRole('button', { name: 'Lưu ví dụ' }));
+    expect(await dialog.findByText('Ví dụ phải là một danh sách JSON.')).toBeInTheDocument();
+    await user.clear(box);
+    await user.paste('[{"prompt": "p", "expected": "x"}]');
+    await user.click(dialog.getByRole('button', { name: 'Lưu ví dụ' }));
+    expect(await dialog.findByText('Đã lưu ví dụ.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Áp dụng' }));
+    expect(await dialog.findByText('Đã áp dụng bản mới.')).toBeInTheDocument();
+    expect(calls(`/api/learning/skill-runs/run/ilr_${'a'.repeat(24)}/apply`)).toHaveLength(1);
   });
 });

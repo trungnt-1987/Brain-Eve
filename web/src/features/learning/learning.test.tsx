@@ -184,6 +184,51 @@ function setup(memories: LearnedMemory[], proposals: Proposal[]) {
     'POST /api/learning/memories/2/undo': () => jsonResponse(200, { commit: 'def5679' }),
     'DELETE /api/learning/memories/1': () => jsonResponse(204, null),
     'DELETE /api/learning/memories/2': () => jsonResponse(204, null),
+    'GET /api/learning/curator': () =>
+      jsonResponse(200, {
+        on: false,
+        last: null,
+        runs: [
+          {
+            id: 9,
+            status: 'ok',
+            at: '2026-12-07T09:00+07:00',
+            reason: 'manual',
+            memory: 'Mục lục bộ nhớ đã sắp lại.',
+            wiki_scope: 'full',
+            wiki_reason: '',
+            issues: ['Trang wiki/a.md không có liên kết nào tới'],
+            error: null,
+          },
+        ],
+      }),
+    'POST /api/learning/curator/run': () => jsonResponse(200, { status: 'ok' }),
+    'GET /api/learning/auto': () =>
+      jsonResponse(200, {
+        on: false,
+        pending: 2,
+        mistakes: {},
+        judged_today: 5,
+        runs_today: 0,
+        caps: { judged: 40, runs: 1, mistakes: 3 },
+        runs: [],
+      }),
+    'GET /api/learning/lessons': () =>
+      jsonResponse(200, [
+        {
+          id: 4,
+          agent: 'viet-bai',
+          agent_name: 'Viết bài',
+          scope: 'team:t1',
+          where: 'team',
+          team_name: 'Marketing',
+          kind: 'method',
+          text: 'Tóm tắt trước khi chia việc.',
+          source: 'self',
+          created_at: '2026-12-07T02:00:00Z',
+        },
+      ]),
+    'DELETE /api/agents/viet-bai/lessons/4': () => jsonResponse(200, {}),
   });
   const inner = api.fn.getMockImplementation();
   if (!inner) throw new Error('routedFetch has no handler');
@@ -465,7 +510,9 @@ describe('Tự học page', () => {
     const dry = await screen.findByRole('radio', { name: /Chạy thử/ });
     expect(screen.getByRole('radio', { name: /Tự ghi/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Ghi nhớ/ })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /Kỹ năng/ })).toBeDisabled();
+    // 5G: skills, assistants, workflows and tasks are proposals now, switchable.
+    expect(screen.getByRole('checkbox', { name: /Kỹ năng/ })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: /Kỹ năng/ })).not.toBeChecked();
     await user.click(dry);
     await waitFor(() => expect(screen.getByRole('radio', { name: /Chạy thử/ })).toBeChecked());
     expect(sent.at(-1)?.body).toEqual({ mode: 'dry_run' });
@@ -475,6 +522,40 @@ describe('Tự học page', () => {
     expect(screen.getByRole('button', { name: 'Dừng' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Hoàn tác lần học gần nhất' }));
     expect(await screen.findByText('Đã hoàn tác 1 ghi nhớ của lần học gần nhất.')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the advice for learning, the Curator and learning from mistakes on Activity (5G)', async () => {
+    setup([memory()], []);
+    api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, guidance: 'Bỏ qua giờ họp' }));
+    api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, guidance: 'Bỏ qua giờ họp', curator_on: true }));
+    api.queue('PATCH /api/learning/settings', jsonResponse(200, { ...SETTINGS, guidance: 'Bỏ qua giờ họp', curator_on: true, auto_fix: true }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page('/learning?tab=activity');
+    const box = await screen.findByRole('textbox', { name: 'Hướng dẫn cho Eve khi học' });
+    await user.type(box, 'Bỏ qua giờ họp');
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ guidance: 'Bỏ qua giờ họp' }));
+    expect(await screen.findByText('Trang wiki/a.md không có liên kết nào tới')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Tự chạy mỗi 24 giờ' }));
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ curator_on: true }));
+    expect(screen.getByText(/chấm 5\/40/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Bật học từ lỗi' }));
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ auto_fix: true }));
+    expect(await screen.findByText(/Chưa bật loại nào/)).toBeInTheDocument();
+  });
+
+  it('lists every assistant\u2019s lessons and revokes one (K5)', async () => {
+    setup([memory()], []);
+    vi.stubGlobal('confirm', () => true);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page('/learning?tab=lessons');
+    expect(await screen.findByText('Tóm tắt trước khi chia việc.')).toBeInTheDocument();
+    expect(screen.getByText(/Marketing/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Viết bài' })).toHaveAttribute('href', '/partners?p=agent%3Aviet-bai');
+    await user.click(screen.getByRole('button', { name: 'Thu hồi' }));
+    expect(await screen.findByText('Đã thu hồi bài học.')).toBeInTheDocument();
+    expect(sent.at(-1)?.method).toBe('DELETE');
     vi.unstubAllGlobals();
   });
 

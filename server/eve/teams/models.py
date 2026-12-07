@@ -21,6 +21,9 @@
   team judge.
 * ``team_mandates`` and the rows that hang on them (4D): the team's department goal ("Mục tiêu
   phòng ban"), what it watches, what it saw and the opportunities it found.
+* ``team_peer_feedback`` (v0.0.3 Đợt 5, 5G): a written note one assistant left on a
+  teammate's message (``peer_feedback``), shown once in the receiver's next turn in this team,
+  like ma_nguon-mau's peer feedback.
 * ``team_acceptance`` (4E): the owner's acceptance criteria of a job ("Nghiệm thu"), every
   check round in ``team_acceptance_checks`` and the owner's decisions, once per key, in
   ``team_acceptance_decisions``, like ma_nguon-mau's team acceptance.
@@ -392,6 +395,43 @@ class TeamReaction(Base):
     source: Mapped[str] = mapped_column(String(8), default="op")
     decision_id: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamPeerFeedback(Base):
+    """A teammate's written note on an assistant's message (5G, like ma_nguon-mau).
+
+    The runner sets who wrote it and in what role; the note is advice for the receiver, never
+    the owner's request. ``status`` is ``active`` until shown, or ``evidence`` when its job
+    was cancelled or edited meanwhile (kept, never shown)."""
+
+    __tablename__ = "team_peer_feedback"
+    __table_args__ = (
+        Index("ix_team_peer_feedback_rx", "team_id", "receiver", "status", "id"),
+        Index("uq_team_peer_feedback_nonce", "nonce", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    #: The assistant the note is for (slug) and who wrote it (slug).
+    receiver: Mapped[str] = mapped_column(String(80))
+    author: Mapped[str] = mapped_column(String(80))
+    #: leader (the team's coordinator) or teammate.
+    author_role: Mapped[str] = mapped_column(String(10), default="teammate")
+    message_id: Mapped[int] = mapped_column(Integer)
+    job_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    job_rev: Mapped[int | None] = mapped_column(Integer, default=None)
+    note: Mapped[str] = mapped_column(Text, default="")
+    #: Written in a turn that read third-party text: the receiver's turn is guarded too.
+    untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    evidence_reason: Mapped[str] = mapped_column(String(40), default="")
+    #: One note per command of one turn.
+    nonce: Mapped[str] = mapped_column(String(80))
+    #: The team turn it came from, and the one that showed it.
+    turn_ref: Mapped[str] = mapped_column(String(40), default="")
+    delivered_turn: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    delivered_at: Mapped[datetime | None] = mapped_column(default=None)
 
 
 # ---------------------------------------------------------------------- 4D: department goal

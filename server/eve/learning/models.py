@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Float, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Float, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -126,5 +126,106 @@ class LearningSettings(Base):
     min_turns: Mapped[int | None] = mapped_column(Integer, default=None)
     #: 1/0 for the last automatic batches (did it learn something), newest last.
     yields: Mapped[list[int] | None] = mapped_column(JSON, default=None)
+    #: The owner's advice on what to learn, at most 12 lines (v0.0.3 Đợt 5, H9).
+    guidance: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Curator (H13): on/off (empty = off, like ma_nguon-mau) and when it last ran.
+    curator_on: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    curator_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: Learning from mistakes (H8): on/off (empty = off, like ma_nguon-mau in practice).
+    auto_fix: Mapped[bool | None] = mapped_column(Boolean, default=None)
     updated_at: Mapped[datetime | None] = mapped_column(default=None)
     updated_by: Mapped[str | None] = mapped_column(String(64), default=None)
+
+
+# ---------------------------------------------------------------------- 5G: H8
+class AutoEpisode(Base):
+    """One piece of the owner's work a skill, an assistant or a workflow did (H8): judged
+    later with the owner's next message in that chat as its follow-up."""
+
+    __tablename__ = "auto_episodes"
+    __table_args__ = (
+        Index("ix_auto_episodes_state", "state", "created_at"),
+        Index("ix_auto_episodes_conv", "conversation_id", "state"),
+    )
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    #: skill, agent or workflow.
+    kind: Mapped[str] = mapped_column(String(10))
+    slug: Mapped[str] = mapped_column(String(80))
+    conversation_id: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[int] = mapped_column(Integer, default=0)
+    request: Mapped[str] = mapped_column(Text, default="")
+    answer: Mapped[str] = mapped_column(Text, default="")
+    follow_up: Mapped[str | None] = mapped_column(Text, default=None)
+    #: {"run_id": ...} for a workflow.
+    extra: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: pending, judged, skipped or expired.
+    state: Mapped[str] = mapped_column(String(10), default="pending")
+    #: ok, mistake, unsure, or why it was skipped.
+    verdict: Mapped[str] = mapped_column(String(40), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    judged_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class AutoMistake(Base):
+    """A judged mistake with one test case that reproduces it without tools (H8)."""
+
+    __tablename__ = "auto_mistakes"
+    __table_args__ = (Index("ix_auto_mistakes_target", "target", "run_id"),)
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    #: kind:slug, or workflow:slug#step.
+    target: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(10))
+    slug: Mapped[str] = mapped_column(String(80))
+    step: Mapped[int] = mapped_column(Integer, default=-1)
+    episode_id: Mapped[str] = mapped_column(String(24))
+    what: Mapped[str] = mapped_column(Text, default="")
+    right_way: Mapped[str] = mapped_column(Text, default="")
+    case_prompt: Mapped[str] = mapped_column(Text, default="")
+    criteria: Mapped[list[str]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    run_id: Mapped[str | None] = mapped_column(String(24), default=None)
+
+
+class AutoRun(Base):
+    """One learning run from mistakes (H8): its sealed verdict and the proposal it made."""
+
+    __tablename__ = "auto_runs"
+    __table_args__ = (Index("ix_auto_runs_target", "target", "started_at"),)
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    target: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(10))
+    slug: Mapped[str] = mapped_column(String(80))
+    step: Mapped[int] = mapped_column(Integer, default=-1)
+    #: running, done, skipped or failed.
+    state: Mapped[str] = mapped_column(String(10), default="running")
+    verdict: Mapped[str] = mapped_column(String(20), default="")
+    report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(String(300), default="")
+    #: The improvement proposal ("Chờ duyệt") a helped run made.
+    proposal_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    started_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class AutoSkip(Base):
+    """A target that cannot be tested: left alone until ``until`` (H8)."""
+
+    __tablename__ = "auto_skips"
+
+    target: Mapped[str] = mapped_column(String(120), primary_key=True)
+    until: Mapped[datetime] = mapped_column()
+    reason: Mapped[str] = mapped_column(String(40), default="")
+
+
+class AutoCounter(Base):
+    """Judgements and runs per local day (H8 caps: 40 and 1)."""
+
+    __tablename__ = "auto_counters"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    judged: Mapped[int] = mapped_column(Integer, default=0)
+    runs: Mapped[int] = mapped_column(Integer, default=0)

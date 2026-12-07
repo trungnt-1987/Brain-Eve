@@ -60,9 +60,12 @@ JUDGE_PRIVATE_IGNORE = "memory/learned/bots/*.private.json"
 #: Pictures sent in chat and pictures Eve draws (v0.0.3 Đợt 5, 5D): in backups, not in git.
 #: Only Eve's month folders: a note's own images under attachments/ stay in history.
 CHAT_IMAGES_IGNORE = "attachments/[0-9][0-9][0-9][0-9]-[0-9][0-9]/"
+#: The daily conversation log (5G, like ma_nguon-mau): raw chat, never committed, not notes.
+CONVERSATIONS_IGNORE = "memory/conversations/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
     f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n{CHAT_IMAGES_IGNORE}\n"
+    f"{CONVERSATIONS_IGNORE}\n"
 )
 
 
@@ -159,6 +162,7 @@ class BrainStore:
                     ZALO_MEDIA_IGNORE,
                     JUDGE_PRIVATE_IGNORE,
                     CHAT_IMAGES_IGNORE,
+                    CONVERSATIONS_IGNORE,
                 )
                 if x not in lines
             ]
@@ -220,6 +224,8 @@ class BrainStore:
             rel_dir = Path(dirpath).relative_to(self.root).parts
             if len(rel_dir) == 2 and rel_dir[0] == "projects" and "files" in dirnames:
                 dirnames.remove("files")  # uploaded project files are not notes
+            if rel_dir == ("memory",) and "conversations" in dirnames:
+                dirnames.remove("conversations")  # the daily chat log is not notes (5G)
             if not rel_dir and ZALO_MEDIA_IGNORE.rstrip("/") in dirnames:
                 dirnames.remove(ZALO_MEDIA_IGNORE.rstrip("/"))  # files from Zalo chats (3D)
             for name in filenames:

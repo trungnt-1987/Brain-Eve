@@ -1,4 +1,4 @@
-# Vận hành tự học (Mức 1) và cải tiến có duyệt
+# Vận hành tự học và cải tiến có duyệt
 
 Mốc M6, ADR [0008](../adr/0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) và
 [0023](../adr/0023-bo-nho-va-vong-tu-hoc.md) (v0.0.3 Đợt 5). Rủi ro R07, R50–R54, R162–R166.
@@ -212,7 +212,7 @@ Tự học > **Hoạt động** có thẻ **Vòng tự học**:
 | **Tự ghi** (mặc định) | Eve ghi ngay vào bộ nhớ; mỗi ghi nhớ hoàn tác được |
 | **Đề xuất** | Mọi điều học được vào **Chờ duyệt**, duyệt rồi mới ghi; điều về dự án thành đề xuất loại **Ghi nhớ dự án** |
 | **Chạy thử** | Eve chỉ ghi vào nhật ký điều sẽ học, không ghi gì vào bộ nhớ |
-| Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau |
+| Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; **Kỹ năng**, **Cộng sự**, **Quy trình**, **Việc** tắt mặc định, bật thì chỉ đề xuất (mục 9) |
 | **Dừng** | Dừng mẻ đang chạy; các tin đã đọc dở sẽ được đọc lại ở lần sau |
 | **Hoàn tác lần học gần nhất** | Bỏ mọi ghi nhớ và trang Wiki của mẻ gần nhất còn giữ; điều người dùng đã sửa sau đó được giữ lại |
 
@@ -261,3 +261,40 @@ mỗi lần sửa có mã `#N`, xem lại bằng "lịch sử sửa", hoàn tác
 **Hồ sơ người dùng** nằm ở `<thư mục dữ liệu>/user_profile.md` (quyền 600, tối đa 4.000 ký tự),
 có trong bản sao lưu là `core/user_profile.md`.
 
+## 9. Tự học mức 2 (v0.0.3 Đợt 5, 5G)
+
+| Phần | Mặc định | Giới hạn | Nơi lưu |
+|---|---|---|---|
+| Wiki học như mẫu | Bật (loại **Wiki**) | Gộp vào trang có tên trùng hoặc gần trùng; cả mẻ một commit | `wiki/*.md`, `wiki/index.md`, `wiki/log.md`, `wiki/_open-questions.md` |
+| Hướng dẫn khi học | Trống | 12 dòng, 1.500 ký tự | `learning_settings.guidance` |
+| Curator | Tắt | Mỗi 24 giờ; tối đa 8 gợi ý; đọc toàn bộ wiki lần đầu và mỗi 30 ngày; bỏ qua bộ não 14 ngày không ai trò chuyện | `learning_runs` (mã hội thoại `curator`), `learning_settings.curator_at` |
+| Kỹ năng, Cộng sự, Quy trình | Tắt | Chỉ đề xuất, chạy thử rồi Chờ duyệt | Đề xuất cải tiến (mục 4) |
+| Việc | Tắt | Tối đa 3 thẻ mỗi mẻ, cột **Chưa làm**, chờ ở **Phê duyệt** (nguồn "Tự học"): Duyệt = giao cho Eve ngay, Từ chối = xoá thẻ | Bảng Việc (nhãn "tự học"), CSDL Brain `approvals` |
+| Bài học Team, góp ý đồng đội | Bài học: khi Tự học bật; góp ý: luôn có | 3 góp ý mỗi lượt, 600 ký tự; đọc 5 góp ý không quá 30 ngày | `agent_lessons` (phạm vi `team:<mã>`), `team_peer_feedback` |
+| Cải tiến kỹ năng | Chủ bấm | 13-40 ví dụ; một lần chạy mỗi bộ não | `skills/<slug>/examples.json`, `<thư mục Brain>/skill-runs/ilr_*.json` |
+| Học từ lỗi | Tắt | Chấm 40 lần mỗi ngày; 3 lỗi mới chạy; 1 lần chạy mỗi ngày; mỗi mục nghỉ 3 ngày; ca 16-24 | `auto_episodes`, `auto_mistakes`, `auto_runs`, `auto_skips`, `auto_counters` |
+
+Kiểm tra nhanh:
+
+- `GET /api/learning/curator`: Curator bật hay tắt, lần chạy theo lịch gần nhất, các lần chạy mới
+  nhất kèm gợi ý.
+- `GET /api/learning/auto`: số lần chấm, số lần chạy hôm nay, các lần chạy và lỗi gần nhất.
+- `GET /api/learning/skill-runs/<slug>`: ví dụ đã sẵn sàng chưa, lần chạy gần nhất.
+- Nhật ký: `learning.curator`, `learning.settings`, `learning.skill_examples`,
+  `learning.skill_run`, `learning.skill_run_cancel|apply|undo`.
+
+Học từ lỗi giữ bản chép lượt chat (yêu cầu, câu trả lời, tin kế tiếp) trong `auto_episodes`,
+chấm trên Model nền cho mọi chat (như mẫu, bảng 5G G5); bản chép tự hết hạn, không bị xoá theo
+cuộc trò chuyện. Như mẫu (G6), số đề xuất Kỹ năng/Cộng sự/Quy trình mỗi mẻ và các tệp
+`wiki/log.md`, `wiki/_open-questions.md` không bị giới hạn.
+
+**Nhật ký hội thoại** (G1): `memory/conversations/<YYYY-MM-DD>.md` theo múi giờ của Brain, mỗi
+lượt chat hoàn tất một mục `## HH:MM` (lời chủ, câu trả lời của Eve), che bí mật, tin trên 4.000
+ký tự giữ 2.800 đầu và 1.000 cuối. Quyền 600, trong `.gitignore` (dòng `memory/conversations/`
+được thêm vào vault cũ khi khởi động), có trong bản sao lưu, không phải ghi chú. Wiki dẫn nguồn
+`[[conversations/<ngày>]]`; Curator không coi liên kết này là gãy.
+
+Một lần cải tiến đang chạy khi máy chủ khởi động lại được đánh dấu lỗi `interrupted`; chạy
+lại từ hộp thoại. Áp dụng bị từ chối khi tệp kỹ năng đã đổi sau lúc bắt đầu chạy (xung đột 409).
+Migration Brain `0033_learning_l2`; hạ migration thì mất hướng dẫn, Curator, Học từ lỗi và góp ý
+đồng đội (bài học đã ghi vẫn còn).

@@ -18,6 +18,7 @@ import {
   Upload,
   X,
   Copy,
+  FlaskConical,
   Sparkles,
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -30,6 +31,7 @@ import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { ImproveDialog } from './ImproveDialog';
 import {
   confirmImport,
   copySkill,
@@ -73,6 +75,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [improving, setImproving] = useState<SkillSummary | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -321,6 +324,17 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                           </button>
                         )}
                         {!skill.readonly && (
+                          <button
+                            type="button"
+                            className="icon"
+                            title={t('skills.improve.open')}
+                            aria-label={t('skills.improve.openNamed', { name: skill.name })}
+                            onClick={() => setImproving(skill)}
+                          >
+                            <FlaskConical aria-hidden="true" />
+                          </button>
+                        )}
+                        {!skill.readonly && (
                           <a
                             className="icon sk-link"
                             href={exportUrl(skill.slug)}
@@ -377,6 +391,9 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
         />
       )}
       {auditing && <AuditPanel onClose={() => setAuditing(false)} />}
+      {improving && (
+        <ImproveDialog slug={improving.slug} name={improving.name} onClose={() => setImproving(null)} />
+      )}
       <UndoToasts undo={undo} />
     </section>
   );

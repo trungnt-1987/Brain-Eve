@@ -15,7 +15,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning import harness
 from eve.learning.service import (
     CONFIDENCE_RANGE,
@@ -54,6 +54,11 @@ class SettingsIn(BaseModel):
     mode: Literal["auto", "suggest", "dry_run"] | None = None
     #: Switches per kind learned (H20 (b)); only the kinds named change.
     kinds: dict[Literal["memory", "wiki", "skill", "agent", "workflow", "task"], bool] | None = None
+    #: The owner's advice on what to learn (5G, H9): at most 12 lines; "" clears it.
+    guidance: str | None = Field(default=None, max_length=4000)
+    #: The periodic Curator (5G, H13), off by default.
+    curator_on: bool | None = None
+    auto_fix: bool | None = None
 
 
 class KeepIn(BaseModel):
@@ -101,10 +106,70 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    for switch in ("paused", "kinds"):
+    for switch in ("paused", "kinds", "curator_on", "auto_fix", "guidance"):
         if change.get(switch) is None:
             change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))
+
+
+@router.get("/curator")
+def curator(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The Curator (5G, H13): on or off, when it last ran on schedule, its newest runs."""
+    prefs = state.learning.prefs()
+    return {
+        "on": prefs.curator_on,
+        "last": prefs.curator_at.isoformat() if prefs.curator_at else None,
+        "runs": state.learning.curator.recent(),
+    }
+
+
+@router.post("/curator/run")
+async def curator_run(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Chạy ngay": one Curator run now, even when it is off (audited)."""
+    report = await state.learning.curator.run(reason="manual", actor=info.username)
+    if report.status == "busy":
+        raise ConflictError("the Curator is running already")
+    return asdict(report)
+
+
+@router.get("/lessons")
+def lessons(
+    state: StateDep,
+    _: SessionDep,
+    agent: Annotated[str | None, Query(max_length=80)] = None,
+    where: Annotated[str | None, Query(pattern="^(all|dm|team|customers)$")] = None,
+) -> list[dict[str, Any]]:
+    """The "Bài học" table (K5): every assistant's lessons in use, in DMs, teams and with
+    customers, with the assistant's and the team's names. Revoke goes through the assistant's
+    own lesson routes."""
+    names = {a.slug: a.name for a in state.agents.all()}
+    teams: dict[str, str] = {}
+    out = []
+    for view in state.lessons.overview(agent=agent, where=where):
+        team = ""
+        if view.scope.startswith("team:"):
+            tid = view.scope[len("team:") :]
+            if tid not in teams:
+                try:
+                    teams[tid] = state.teams.get(tid).name
+                except EveError:
+                    teams[tid] = ""
+            team = teams[tid]
+        out.append(
+            {
+                "id": view.id,
+                "agent": view.agent,
+                "agent_name": names.get(view.agent, view.agent),
+                "scope": view.scope,
+                "where": view.where,
+                "team_name": team,
+                "kind": view.kind,
+                "text": view.text,
+                "source": view.source,
+                "created_at": view.created_at.isoformat(),
+            }
+        )
+    return out
 
 
 @router.get("/memories")
@@ -310,3 +375,75 @@ def decide(
         "rollback": service.rollback,
     }[action]
     return asdict(handler(proposal_id, actor=info.username))
+
+
+# ---------------------------------------------------------------- "Cải tiến" a skill (H7)
+SkillSlug = Annotated[str, Path(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=64)]
+RunId = Annotated[str, Path(pattern=r"^ilr_[0-9a-f]{24}$")]
+
+
+class ExamplesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[Any] = Field(max_length=40)
+
+
+class SkillRunIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    k: int = Field(default=1, ge=1, le=3)
+
+
+@router.get("/skill-runs/{slug}")
+def skill_run_status(slug: SkillSlug, state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The skill's examples (how many tuning and sealed cases) and its last runs."""
+    return state.skill_runs.status(slug)
+
+
+@router.put("/skill-runs/{slug}/examples")
+def save_examples(
+    slug: SkillSlug, body: ExamplesIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    commit = state.skill_runs.save_examples(slug, body.items, actor=info.username)
+    state.audit.record("learning.skill_examples", "success", actor=info.username, target=slug)
+    return {"commit": commit}
+
+
+@router.post("/skill-runs/{slug}", status_code=202)
+async def start_skill_run(
+    slug: SkillSlug, body: SkillRunIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Start "Cải tiến": text only, nothing changes until "Áp dụng" (audited)."""
+    run = state.skill_runs.start(slug, actor=info.username, k=body.k)
+    state.audit.record("learning.skill_run", "success", actor=info.username, target=slug)
+    return run
+
+
+@router.post("/skill-runs/run/{run_id}/{action}")
+def skill_run_action(
+    run_id: RunId,
+    action: Literal["cancel", "apply", "undo"],
+    state: StateDep,
+    info: SessionDep,
+) -> dict[str, Any]:
+    runs = state.skill_runs
+    if action == "cancel":
+        out = runs.cancel(run_id)
+    elif action == "apply":
+        out = runs.apply(run_id, actor=info.username)
+    else:
+        out = runs.undo(run_id, actor=info.username)
+    state.audit.record(
+        f"learning.skill_run_{action}", "success", actor=info.username, target=run_id
+    )
+    return out
+
+
+@router.get("/auto")
+def auto_status(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """Learning from mistakes (H8): on/off, what waits to be judged, open mistakes per
+    target, today's counts against the caps and the last runs."""
+    auto = state.learning.auto
+    if auto is None:
+        raise NotFoundError("learning from mistakes is not available")
+    return auto.stats()

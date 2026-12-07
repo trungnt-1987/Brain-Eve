@@ -24,6 +24,25 @@ nội dung khi cần. Mở ở: thanh bên > Công việc & học tập > **Kỹ
 | Nhập kỹ năng | **Nhập từ tệp** > chọn `.zip`, `.skill` hoặc `SKILL.md` > xem trước > **Thêm vào bộ não**. Nếu bộ não đã có kỹ năng cùng tên, tích ô ghi đè để thay bản cũ (công tắc bật/tắt giữ nguyên), bỏ tích để thêm thành kỹ năng mới |
 | Xoá kỹ năng | **Xoá**, rồi xác nhận "Xoá kỹ năng «…»?" (như mẫu). Lỡ xoá: mở lịch sử ghi chú của bộ não để lấy lại |
 
+## Cải tiến một kỹ năng
+
+Nút **Cải tiến** (bình thí nghiệm) có trên kỹ năng của bộ não, không có trên kỹ năng hệ thống.
+
+1. **Cải tiến** > ô **Ví dụ (examples.json)**: dán danh sách JSON 13-40 ví dụ, mỗi ví dụ có
+   `prompt` (đề bài đủ dữ kiện) và `expected` (kết quả đúng, chữ hoặc JSON); thêm `family` để gom
+   các ví dụ giống nhau > **Lưu ví dụ**. Cũng có thể nhờ Eve viết tệp `skills/<mã>/examples.json`
+   trong trò chuyện.
+2. Hộp thoại báo số ví dụ để sửa, số ví dụ niêm phong và số lượt Model ước tính.
+   **Chạy cải tiến** > xác nhận.
+3. Eve viết vài bản mới của phần Nội dung (tên, mô tả giữ nguyên), chạy chữ thuần (không công cụ),
+   chấm bằng mã trên ví dụ niêm phong. Có thể đóng hộp thoại; **Dừng** để huỷ.
+4. Kết quả: **Tốt hơn** (có nút **Xem bản mới** và **Áp dụng**), **Chưa rõ hơn**, **Kém hơn** hay
+   **Làm hỏng ví dụ đang đúng** (giữ bản cũ). Áp dụng xong vẫn **Hoàn tác** được.
+
+Bạn sửa kỹ năng trong lúc chạy thì không áp dụng được nữa (Eve chỉ áp dụng lên đúng bản đã chấm).
+Mỗi bộ não chạy một lần cải tiến một lúc. Bộ ví dụ niêm phong đã dùng để chấm thì lần sau không
+thể cho kết quả "Tốt hơn" nữa: thêm ví dụ mới (họ `family` mới) trước khi chạy lại.
+
 ## Viết mô tả thế nào
 
 - Tối đa 1.024 ký tự. Nói thẳng kỹ năng làm gì và khi nào dùng, vd "Tóm tắt biên bản họp thành
