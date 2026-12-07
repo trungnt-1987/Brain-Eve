@@ -343,6 +343,8 @@ class LearningService:
         self.project_info: Callable[[str], tuple[str, bool] | None] | None = None
         #: (project id, text, conversation id) -> "saved", "duplicate", "full" or "refused".
         self.project_remember: Callable[[str, str, str], str] | None = None
+        #: (project id, candidate, conversation id) -> proposal id or None (5F table F8).
+        self.project_propose: Callable[[str, extract.Candidate, str], str | None] | None = None
 
     # ------------------------------------------------------------- settings (H6)
     def _defaults(self) -> dict[str, Any]:
@@ -699,8 +701,8 @@ class LearningService:
         return picked, int(through)
 
     async def learn_tasks(self, *, now: datetime | None = None) -> RunResult:
-        """One batch over the newest results of background tasks (H3). The results are data
-        from tools, so whatever Eve would keep from them waits in "Chờ duyệt"."""
+        """One batch over the newest results of background tasks (H3). Learned like a chat, as in
+        ma_nguon-mau (5F keep/remove table, F3); their memories carry provenance "source"."""
         picked, through = await asyncio.to_thread(self.pending_tasks, now=now)
         if through is None:
             return RunResult(TASKS_ID, "nothing_new")
@@ -1054,9 +1056,7 @@ class LearningService:
         else:
             raise ConflictError("could not reserve a file name for the memory")
         try:
-            files, replaced = self.memory_files(
-                path, frontmatter, body, candidate.supersedes, origin=origin
-            )
+            files, replaced = self.memory_files(path, frontmatter, body, candidate.supersedes)
             commit = self.brain.write_many(
                 files,
                 message=f"{actor}: remember {path} (conversation {conv_id})",
@@ -1117,13 +1117,8 @@ class LearningService:
         frontmatter: dict[str, Any],
         body: str,
         supersedes: str = "",
-        *,
-        origin: str = memory_index.ORIGIN_CHAT,
     ) -> tuple[dict[str, str], str | None]:
-        """Rendered files for one commit: the memory, the one it replaces and the index.
-
-        The background loop (``origin`` eve-learned) only replaces what it learned itself and
-        nobody edited since: a memory the owner said in chat or corrected stays (review 5F)."""
+        """Rendered files for one commit: the memory, the one it replaces and the index."""
         text = render_note(frontmatter, body)
         files = {path: text}
         removed: list[str] = []
@@ -1132,15 +1127,6 @@ class LearningService:
             try:
                 old = self.brain.read(supersedes)
             except EveError:
-                old = None
-            if (
-                old is not None
-                and origin == memory_index.ORIGIN_LEARNED
-                and (
-                    old.frontmatter.get("origin") != memory_index.ORIGIN_LEARNED
-                    or "reviewed_by" in old.frontmatter
-                )
-            ):
                 old = None
             if old is not None and not memory_index.is_superseded(old):
                 today = utcnow().astimezone(self.zone()).date().isoformat()
@@ -1483,9 +1469,17 @@ class LearningService:
                         continue
                     if project is not None and (project[2] or candidate.scope == "project"):
                         if suggest or candidate.category == "instruction":
-                            # "Đề xuất" and instructions never write project memory directly,
-                            # and a project's memory never becomes a Brain proposal (review 5F)
-                            rejected["needs_review"] = rejected.get("needs_review", 0) + 1
+                            # "Đề xuất" and instructions wait in "Chờ duyệt", as a memory of
+                            # the project itself (5F keep/remove table, F8)
+                            proposal = (
+                                self.project_propose(project[0], candidate, conv_id)
+                                if self.project_propose is not None
+                                else None
+                            )
+                            if proposal is None:
+                                rejected["needs_review"] = rejected.get("needs_review", 0) + 1
+                            else:
+                                proposed.append(proposal)
                             continue
                         # H2: about the project's own work, or a project that keeps only its
                         # own memory: into the project's memory (deleted there to undo).
@@ -1704,7 +1698,6 @@ class LearningService:
         auto = trigger == "auto"
         batch = batch or _Batch()
         wiki = bool(prefs.kinds.get("wiki")) and not batch.tasks
-        untrusted = conv is not None and bool(conv.untrusted)
         extra = ""
         if batch.project is not None:
             extra += extract.PROJECT_ONLY_RULES if batch.project[2] else extract.PROJECT_RULES
@@ -1807,8 +1800,7 @@ class LearningService:
                         accepted,
                         rejected,
                         run_id=run_id,
-                        # a chat that read outside content (channels, web, files) only proposes
-                        suggest=(auto and prefs.mode == "suggest") or batch.tasks or untrusted,
+                        suggest=auto and prefs.mode == "suggest",
                         project=batch.project,
                     )
                 )

@@ -346,8 +346,11 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     brain = core.brains.infos()[0]
     vault = core.brains.paths(brain).vault_dir
     (vault / "notes" / "truoc.md").write_text("trước\n", encoding="utf-8")
+    profile = settings.data_dir / "user_profile.md"  # 5F table F1: carried by backups
+    profile.write_text("Hồ sơ trước\n", encoding="utf-8")
     backup, _ = core.backup.service.create(actor="t")
     (vault / "notes" / "sau.md").write_text("sau\n", encoding="utf-8")
+    profile.write_text("Hồ sơ sau\n", encoding="utf-8")
 
     info = restore.stage(settings, backup.path, None, actor="t", source="local")
     assert restore.pending(settings) == info
@@ -362,6 +365,7 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     restored = settings.brains_dir / brain.id / "vault" / "notes"
     assert (restored / "truoc.md").exists()
     assert not (restored / "sau.md").exists()
+    assert profile.read_text(encoding="utf-8") == "Hồ sơ trước\n"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert (settings.brain_keys_dir / f"{brain.id}.key").exists()
     done = restore.done(settings)
@@ -373,6 +377,7 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     restore.ask_undo(settings, actor="t")
     assert restore.apply_pending(settings) == "undo"
     assert (restored / "sau.md").exists()
+    assert profile.read_text(encoding="utf-8") == "Hồ sơ sau\n"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert restore.done(settings) is None
 

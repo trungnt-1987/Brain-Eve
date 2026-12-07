@@ -210,7 +210,7 @@ Tự học > **Hoạt động** có thẻ **Vòng tự học**:
 | Mục | Ý nghĩa |
 |---|---|
 | **Tự ghi** (mặc định) | Eve ghi ngay vào bộ nhớ; mỗi ghi nhớ hoàn tác được |
-| **Đề xuất** | Mọi điều học được vào **Chờ duyệt**, duyệt rồi mới ghi |
+| **Đề xuất** | Mọi điều học được vào **Chờ duyệt**, duyệt rồi mới ghi; điều về dự án thành đề xuất loại **Ghi nhớ dự án** |
 | **Chạy thử** | Eve chỉ ghi vào nhật ký điều sẽ học, không ghi gì vào bộ nhớ |
 | Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau |
 | **Dừng** | Dừng mẻ đang chạy; các tin đã đọc dở sẽ được đọc lại ở lần sau |
@@ -243,7 +243,8 @@ công tắc loại và nhật ký chi tiết, vòng học quay về Tự ghi.
 |---|---|
 | Trò chuyện thường | `memory/learned/` (loại Về người dùng, Sở thích, Công việc, Quyết định, Nơi tra cứu); Chỉ dẫn vào Chờ duyệt |
 | Trò chuyện trong dự án | Điều về công việc của dự án vào **ghi nhớ của dự án**; điều về người dùng vào `memory/learned/`. Dự án bật "chỉ dùng ghi nhớ riêng" giữ mọi điều trong dự án |
-| Kết quả việc lặp | Luôn vào **Chờ duyệt** (là dữ liệu từ công cụ), tối đa 5 kết quả mỗi mẻ |
+| Kết quả việc lặp | Ghi thẳng như mẫu (nguồn `source`), tối đa 5 kết quả mỗi mẻ; bỏ việc chạy Model cục bộ |
+| Chat từ kênh, chatbot | Học như trò chuyện thường (như mẫu) |
 | Kiến thức chung người dùng nói | Trang mới `wiki/<tên>.md` (chỉ tạo mới, không ghi đè trang có sẵn) |
 
 **Mục lục bộ nhớ** `memory/MEMORY.md` do Eve dựng lại sau mỗi lần ghi; không sửa tay tệp này
@@ -254,5 +255,9 @@ nhận mục lục và 8 ghi nhớ khớp nhất.
 người dùng ngay trong chat; mỗi lần ghi có nút Hoàn tác dưới câu trả lời. Công cụ bị chặn khi lượt
 đó đã đọc nguồn ngoài (web, tệp, tin kênh). **Sửa trợ lý, kỹ năng, quy trình** (`eve_improve`):
 mỗi lần sửa có mã `#N`, xem lại bằng "lịch sử sửa", hoàn tác bằng "hoàn tác #N"; sổ ghi ở
-`<thư mục Brain>/improve-changes.json` (giữ 300 mục).
+`<thư mục Brain>/improve-changes.json` (giữ 300 mục). Sửa được mọi tệp chữ trong `agents/`,
+`skills/`, `workflows/`, `loops/`, `memory/`; lượt của việc lặp chủ đã đặt được coi là của chủ.
+
+**Hồ sơ người dùng** nằm ở `<thư mục dữ liệu>/user_profile.md` (quyền 600, tối đa 4.000 ký tự),
+có trong bản sao lưu là `core/user_profile.md`.
 

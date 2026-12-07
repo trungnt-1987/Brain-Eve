@@ -383,7 +383,9 @@ def _task_run(state: AppState, output: str) -> int:
         return int(run.id)
 
 
-def test_task_results_only_go_to_review(state: AppState, owner_id: int, brain: BrainStore) -> None:
+def test_task_results_are_learned_like_a_chat(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
     learner = _learner(state, _answer())
     assert [r.status for r in _sweep(learner)] == []  # no task ran yet: nothing to mark
     with state.db.session() as session:
@@ -393,13 +395,12 @@ def test_task_results_only_go_to_review(state: AppState, owner_id: int, brain: B
         _memory("FILE01", "FILE01 chạy Windows Server 2022.", [run_id], category="business")
     )
     learner = _learner(state, answer)
-    proposed: list[str] = []
-    learner.proposer = lambda conv, cand: proposed.append(cand.provenance) or "p1"
     results = _sweep(learner)
     assert [r.status for r in results] == ["ok"]
     assert results[0].conversation_id == "tasks"
-    assert results[0].written == []
-    assert proposed == ["source"]
+    assert len(results[0].written) == 1  # written like a chat memory (5F table F3)
+    note = brain.read(results[0].written[0])
+    assert note.frontmatter["provenance"] == "source"
     assert _sweep(learner) == []  # the watermark moved past the run
 
 
@@ -423,7 +424,11 @@ def test_hoc_sai_runs_the_next_batch_on_the_stronger_model(
 # -- security review 5F --------------------------------------------------------------------
 
 
-def test_untrusted_chat_only_proposes(state: AppState, owner_id: int, brain: BrainStore) -> None:
+def test_untrusted_chat_is_learned_like_any_chat(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    """5F keep/remove table F4: as in ma_nguon-mau, a chat that read outside content is learned
+    like any other chat."""
     from eve.chat.models import Conversation
 
     cid = _one(state, owner_id)
@@ -432,40 +437,9 @@ def test_untrusted_chat_only_proposes(state: AppState, owner_id: int, brain: Bra
         assert row is not None
         row.untrusted = True
     learner = _learner(state, _good(state, owner_id, cid))
-    proposed: list[str] = []
-    learner.proposer = lambda conv, cand: proposed.append(cand.title) or "p1"
     result = _sweep(learner)[0]
-    assert result.written == []
-    assert proposed == ["Công cụ MikroTik"]
-
-
-def test_loop_never_replaces_a_memory_said_in_chat(
-    state: AppState, owner_id: int, brain: BrainStore
-) -> None:
-    from eve.mcp.types import Mode, ToolContext
-    from eve.providers.base import ToolCall
-
-    args = {"op": "remember", "title": "Router", "text": "Văn phòng dùng router MikroTik."}
-    ctx = ToolContext(actor="trung", user_id=owner_id, conversation_id="c1")
-    out = asyncio.run(state.tooling.hub.call(ToolCall("1", "eve_memory", args), ctx, Mode.SAFE))
-    assert out.status == "ok"
-    said = brain.notes("memory/learned")[0].path
-    cid = _one(state, owner_id, "Văn phòng đổi sang router Ruijie")
-    first = _user_ids(state, owner_id, cid)[0]
-    answer = _answer(
-        _memory(
-            "Thiết bị định tuyến Ruijie",
-            "Từ tháng 12, chi nhánh Hà Nội chuyển sang Ruijie RG-EG105G làm cổng ra Internet.",
-            [first],
-            supersedes=said,
-        )
-    )
-    learner = _learner(state, answer)
-    result = _sweep(learner)[0]
-    assert result.status == "ok"
-    kept = brain.read(said)
-    assert kept.frontmatter.get("status") == "active"
-    assert "superseded_by" not in kept.frontmatter
+    assert result.proposed == []
+    assert len(result.written) == 1
 
 
 def test_task_results_start_from_now_and_skip_local_tasks(
@@ -515,3 +489,32 @@ def test_stop_while_writing_lets_the_write_finish(state: AppState) -> None:
     assert stopped
     assert not cancelled
     assert learner._stop_asked
+
+
+def test_suggest_mode_proposes_project_memories(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    """5F keep/remove table F8: in "Đề xuất" mode a project memory waits in "Chờ duyệt" as a
+    memory of that project; approving it writes the file into the project's memory."""
+    from eve.learning.sandbox import _check_path
+
+    cid = _chat(state, owner_id, "Dự án này dùng FortiGate 100F")
+    project = state.projects.create(owner_id, name="Văn phòng Hà Nội", actor="trung")
+    state.chat.update(owner_id, cid, project_id=project.id)
+    first = _user_ids(state, owner_id, cid)[0]
+    answer = _answer(
+        _memory("Tường lửa", "Văn phòng Hà Nội dùng FortiGate 100F.", [first],
+                category="business", scope="project"),
+    )  # fmt: skip
+    learner = _learner(state, answer)
+    _wire_projects(state, learner)
+    learner.project_propose = state._project_propose
+    learner.update_prefs({"mode": "suggest"}, actor="trung")
+    result = _sweep(learner)[0]
+    assert result.written == []
+    assert len(result.proposed) == 1
+    proposal = state.improvements.get(result.proposed[0])
+    assert proposal.target_path.startswith("projects/")
+    assert "/memory/" in proposal.target_path
+    assert _check_path(proposal.target_path) == proposal.target_path
+    assert state.projects.memories(owner_id, project.id) == []

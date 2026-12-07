@@ -585,6 +585,7 @@ class AppState:
         self.learning.project_remember = lambda pid, text, conv: (
             self.projects.remember(pid, text, conversation_id=conv, about_owner=False).status
         )
+        self.learning.project_propose = self._project_propose
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
         self.projects.provider_check = self.chat.check_provider
@@ -669,6 +670,14 @@ class AppState:
 
     def _learning_notice(self, title: str, body: str) -> None:
         self.jobs.inbox.add(InboxKind.LEARNING, title, body, source_ref="learning:threshold")
+
+    def _project_propose(self, project_id: str, candidate: Any, conversation_id: str) -> str | None:
+        """A memory learned in a project chat in "Đề xuất" mode waits in "Chờ duyệt" as a
+        memory of that project (v0.0.3 Đợt 5, 5F keep/remove table F8)."""
+        target = self.projects.memory_target(project_id, candidate.content, conversation_id)
+        if target is None:
+            return None
+        return self.improvements.propose_project_memory(conversation_id, target, candidate)
 
     def _learning_hold(self) -> str:
         """Why automatic learning waits: every account of the Model it runs on is resting

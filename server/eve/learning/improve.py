@@ -61,6 +61,8 @@ READ_OPS = frozenset({"status", "history", "report", "update"})
 REFUSED_ACTORS = ("team:", "chatbot:")
 #: Actors with a colon that still speak for the owner: their own channel (Telegram, Zalo).
 OWNER_PREFIXES = ("channel:",)
+#: Work the owner set up runs with the owner's word (ma_nguon-mau OWNER_SCHEDULED).
+OWNER_SCHEDULED = ("job:",)
 #: Folders an improvement may write (ma_nguon-mau: agents, skills, workflows, loops, memory).
 AREAS = {
     "agents": "agent",
@@ -143,11 +145,10 @@ def resolve(path: str) -> tuple[str, str]:
     if not raw:
         raise ImproveError("path is required, e.g. agents/tro-ly.md")
     try:
-        rel = normalize_path(raw)
+        # any text file of those folders, as in ma_nguon-mau (5F keep/remove table, F6)
+        rel = normalize_path(raw, notes_only=False)
     except InvalidPathError as exc:
-        raise ImproveError(
-            f"{raw}: {exc.message}. Only Markdown files (.md) of the Brain can be changed"
-        ) from exc
+        raise ImproveError(f"{raw}: {exc.message}") from exc
     parts = rel.split("/")
     kind = AREAS.get(parts[0])
     if kind is None or len(parts) < 2:
@@ -186,7 +187,7 @@ def validate(kind: str, rel: str, text: str) -> str:
         return "the new text is empty; to drop a change use op=undo"
     if len(text) > MAX_CHARS:
         return f"the file would be longer than {MAX_CHARS} characters"
-    if text.startswith("---"):
+    if rel.lower().endswith(".md") and text.startswith("---"):
         end = text.find("\n---", 3)
         if end < 0:
             return "the frontmatter is not closed with ---"
@@ -318,7 +319,7 @@ class Improvements:
     def _current(self, rel: str) -> str | None:
         try:
             # the store's own check: no symlinked folder leads outside the vault
-            _, full = self.brain._file(rel)
+            _, full = self.brain._file(rel, notes_only=False)
         except InvalidPathError as exc:
             raise ImproveError(f"{rel}: {exc.message}") from exc
         if full.is_symlink() or not full.is_file():
@@ -340,7 +341,8 @@ class Improvements:
             new = apply_edits(old, edits)
         else:
             new = str(content)
-        new = keep_marks(old, new, untrusted=untrusted, kind=kind)
+        if rel.lower().endswith(".md"):
+            new = keep_marks(old, new, untrusted=untrusted, kind=kind)
         why = validate(kind, rel, new)
         if why:
             raise ImproveError(why)
@@ -363,7 +365,9 @@ class Improvements:
                 return {"unchanged": True, "path": rel}
             note = " ".join(reason.split())[:300]
             commit = self.brain.apply(
-                {rel: new}, message=f"eve_improve: {rel}" + (f" ({note[:80]})" if note else "")
+                {rel: new},
+                message=f"eve_improve: {rel}" + (f" ({note[:80]})" if note else ""),
+                notes_only=False,
             )
             if commit is None:
                 return {"unchanged": True, "path": rel}
@@ -425,7 +429,9 @@ class Improvements:
                     f"{rel} was edited after change #{cid}; undoing it would throw those edits "
                     "away. Tell the user and undo only if they ask again (force=true)."
                 )
-            commit = self.brain.apply({rel: restored}, message=f"eve_improve: undo #{cid} {rel}")
+            commit = self.brain.apply(
+                {rel: restored}, message=f"eve_improve: undo #{cid} {rel}", notes_only=False
+            )
             added, removed, diff = diff_text(rel, current or "", restored or "")
             entry = self._append(
                 data,
@@ -481,9 +487,12 @@ def line(change: dict[str, Any]) -> str:
 
 
 def owner_turn(ctx: ToolContext) -> bool:
-    """A turn the owner started: their web chat or their own channel (H18). Background work
-    (actor ``eve``, no user) is nobody, never the owner."""
+    """A turn the owner started: their web chat or their own channel (H18), or work the owner
+    scheduled (a reminder or a scheduled job, ``job:`` turns), as in ma_nguon-mau (5F table,
+    F6). Auto, loops, workflows and assistants running alone are nobody, never the owner."""
     actor = ctx.actor or ""
+    if (ctx.conversation_id or "").startswith(OWNER_SCHEDULED):
+        return True
     if ctx.user_id is None or actor in ("", "eve"):
         return False
     return ":" not in actor or actor.startswith(OWNER_PREFIXES)
@@ -523,7 +532,7 @@ class ImproveTool:
             "Sửa được (op=save, mỗi thay đổi một mã #N, hoàn tác bằng op=undo): "
             "agents/<slug>.md (trợ lý), skills/<slug>/SKILL.md (kỹ năng), workflows/<slug>.md "
             "(quy trình), loops/<slug>.md (việc lặp), memory/... (ghi nhớ; ghi nhớ thường thì "
-            "dùng eve_memory). Chỉ tệp .md.",
+            "dùng eve_memory), kể cả tệp kèm (scripts của kỹ năng).",
         ]
         if not owner_turn(ctx):
             lines.append(

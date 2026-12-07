@@ -91,7 +91,7 @@ def test_paths_validation_and_secrets(state: AppState, owner: int) -> None:
     bad = [
         {"path": "notes/x.md", "content": "a"},
         {"path": "../x.md", "content": "a"},
-        {"path": "agents/x.py", "content": "a"},
+        {"path": "agents/.x.md", "content": "a"},
         {"path": "skills/SKILL.md", "content": "a"},
         {"path": "skills/s/SKILL.md", "content": "---\nname: s\n---\nbody"},
         {"path": AGENT, "content": "   "},
@@ -217,3 +217,19 @@ def test_undo_refuses_when_the_file_changed_since(state: AppState, owner: int) -
     forced = call(state, {"op": "undo", "id": 1, "force": True})
     assert forced.status == "ok"
     assert not (state.brain.root / AGENT).exists()
+
+
+def test_like_sample_scheduled_turns_and_any_text_file(state: AppState, owner: int) -> None:
+    """5F keep/remove table F6: work the owner scheduled counts as the owner, and any text
+    file of those folders can be changed (a skill's script), as in ma_nguon-mau."""
+    job = ToolContext(actor="eve", user_id=None, conversation_id="job:j1:abc")
+    assert improve.owner_turn(job)
+    assert not improve.owner_turn(ToolContext(actor="eve", user_id=None, conversation_id="c1"))
+    script = "skills/sao-luu/scripts/kiem-tra.py"
+    out = call(state, {"op": "save", "path": script, "content": "print('ok')\n"}, job)
+    assert out.status == "ok", out.text
+    assert _text(script, state) == "print('ok')\n"
+    assert call(state, {"op": "undo", "id": 1}, job).status == "ok"
+    assert not (state.brain.root / script).exists()
+    hidden = call(state, {"op": "save", "path": "skills/.x/a.py", "content": "x"}, job)
+    assert hidden.status == "error"

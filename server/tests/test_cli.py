@@ -43,7 +43,7 @@ def test_full_cli_flow(
     )
     assert cli.main(["db", "current"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "core: c0009_user_about"
+    assert lines[0] == "core: c0008_two_factor"
     brain_id, rest = lines[1].split(" ", 1)
     assert rest == "Bộ não chính: 0030_learning_modes"
     # A Brain key alone, then every key (ADR 0012 section 5).

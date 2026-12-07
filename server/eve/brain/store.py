@@ -338,10 +338,14 @@ class BrainStore:
                     raise
             return self.repo.commit_paths([rel for rel, _ in targets], message)
 
-    def apply(self, files: dict[str, str | None], *, message: str) -> str | None:
+    def apply(
+        self, files: dict[str, str | None], *, message: str, notes_only: bool = True
+    ) -> str | None:
         """Write (text) or remove (``None``) several notes as ONE commit (memory and its
-        index together, v0.0.3 Đợt 5 H14). ``None`` when nothing changed."""
-        targets = [(self._file(path), text) for path, text in files.items()]
+        index together, v0.0.3 Đợt 5 H14). ``None`` when nothing changed.
+
+        ``notes_only=False``: other text files too (``eve_improve``, as in ma_nguon-mau)."""
+        targets = [(self._file(path, notes_only=notes_only), text) for path, text in files.items()]
         if any(t is not None and len(t.encode("utf-8")) > MAX_NOTE_BYTES for _, t in targets):
             raise EveError("note is larger than 1 MB")
         with self._lock:

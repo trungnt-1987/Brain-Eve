@@ -487,7 +487,7 @@ def test_a_failed_split_stops_the_start(env: Settings, capsys: pytest.CaptureFix
 _ENCRYPT_CALL = re.compile(r"\b_?vault\.encrypt\(")
 #: Modules that store Fernet tokens, and the columns they fill (security/columns.py).
 _KNOWN = {
-    "eve/auth/service.py": {"users.totp_secret_enc", "users.about_enc"},
+    "eve/auth/service.py": {"users.totp_secret_enc"},
     "eve/security/secrets.py": {"secrets.ciphertext"},
     "eve/mcp/external.py": {"mcp_servers.config"},
     "eve/mcp/results.py": {"tool_results.ciphertext"},

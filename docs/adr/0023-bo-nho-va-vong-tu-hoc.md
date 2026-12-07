@@ -33,14 +33,17 @@ học từ chat dự án, kết quả việc nền (H2, H3).
    nhớ, sửa, quên, bật/tắt tự học, hồ sơ người dùng, bài học. Mỗi lần ghi có biên nhận Hoàn tác.
    Việc nền và trợ lý chạy một mình chỉ được đọc; team và chatbot không có công cụ này. Câu trả
    lời nói "đã ghi nhớ" mà không ghi thì Eve hiện cảnh báo.
-4. **Hồ sơ người dùng** của từng tài khoản (tối đa 4.000 ký tự) mã hoá trong CSDL lõi
-   (`users.about_enc`, migration lõi `c0009_user_about`), nạp vào các cuộc trò chuyện của người
-   đó (trừ dự án chỉ dùng ghi nhớ riêng).
-5. **Công cụ `eve_improve`** sửa ghi chú `.md` của trợ lý, kỹ năng, quy trình, việc lặp và bộ nhớ
-   theo lời chủ: mỗi lần sửa một commit, mã `#N`, Hoàn tác được, sổ ghi `improve-changes.json`
-   (giữ 300 mục). Lượt không phải của chủ (kênh lạ, việc nền) chỉ tạo đề xuất chờ duyệt; bí mật
-   bị từ chối; dấu `untrusted` và `created_by` được giữ. Lệnh `report` tạo link GitHub Issue điền
-   sẵn (kho `EVE_REPORT_REPO`), chủ tự bấm gửi.
+4. **Hồ sơ người dùng** như mẫu: một tệp `<thư mục dữ liệu>/user_profile.md` (quyền 600, tối đa
+   4.000 ký tự), nạp vào mọi cuộc trò chuyện (trừ dự án chỉ dùng ghi nhớ riêng). Mỗi bản cài Eve
+   là của một người trên máy riêng, dữ liệu độc lập, nên không cần hồ sơ theo tài khoản (bảng 5F,
+   F1). Tệp nằm trong bản sao lưu (`core/user_profile.md`) và được khôi phục, hoàn tác cùng CSDL lõi.
+5. **Công cụ `eve_improve`** sửa mọi tệp chữ của trợ lý, kỹ năng, quy trình, việc lặp và bộ nhớ
+   theo lời chủ (bảng 5F, F6 như mẫu): mỗi lần sửa một commit, mã `#N`, Hoàn tác được (từ chối khi
+   tệp đã bị sửa sau đó, trừ khi chủ ép), sổ ghi `improve-changes.json` (giữ 300 mục). Lượt của
+   việc lặp chủ đã đặt (`job:`) được coi là của chủ như mẫu; lượt khác không phải của chủ (kênh
+   lạ) chỉ tạo đề xuất chờ duyệt; bí mật bị từ chối; dấu `untrusted` và `created_by` được giữ
+   trong tệp `.md`. Lệnh `report` tạo link GitHub Issue điền sẵn (kho `EVE_REPORT_REPO`), chủ tự
+   bấm gửi.
 6. **Vòng tự học** như mẫu: chế độ **Tự ghi**, **Đề xuất** (mọi điều học được vào Chờ duyệt),
    **Chạy thử** (chỉ ghi nhật ký); công tắc theo loại (Ghi nhớ, Wiki; Kỹ năng, Cộng sự, Quy
    trình, Việc có ở phần sau); bỏ lời chào và "ok"; ngưỡng số tin tự chỉnh 1-4 theo kết quả 4 lần
@@ -48,9 +51,11 @@ học từ chat dự án, kết quả việc nền (H2, H3).
    động cách nhau ít nhất 90 giây; chờ khi mọi tài khoản của Model học đang nghỉ; nút **Dừng** và
    **Hoàn tác lần học gần nhất**; chỉ số, nhật ký theo ngày, danh sách commit.
 7. **Nguồn học mới**: chat trong dự án (điều về dự án vào ghi nhớ của dự án; dự án "chỉ dùng ghi
-   nhớ riêng" giữ mọi điều trong dự án), kết quả việc nền (luôn vào Chờ duyệt vì là dữ liệu từ
-   công cụ), trang Wiki mới (`wiki/<tên>.md`, chỉ tạo mới, không ghi đè). Sau khi chủ nói Eve
-   "học sai", mẻ kế tiếp chạy trên Model chính của thẻ thay vì Model nhẹ.
+   nhớ riêng" giữ mọi điều trong dự án; chế độ Đề xuất tạo đề xuất loại "Ghi nhớ dự án", bảng 5F
+   F8), kết quả việc lặp (ghi thẳng như mẫu, F3; bỏ việc chạy Model cục bộ), trang Wiki mới
+   (`wiki/<tên>.md`, chỉ tạo mới, không ghi đè). Chat từ kênh và chatbot được học như chat thường
+   (như mẫu, F4). Sau khi chủ nói Eve "học sai", mẻ kế tiếp chạy trên Model chính của thẻ thay vì
+   Model nhẹ. Wiki kiểu mẫu (mâu thuẫn, câu hỏi mở, mục lục, nhật ký) làm ở phần 5G (F5).
 
 ## Hệ quả
 
