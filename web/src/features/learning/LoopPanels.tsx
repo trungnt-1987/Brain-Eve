@@ -120,6 +120,9 @@ export function LoopCard({ settings, running, saving, onChange, onNote, onUndone
               />
               <span>{t(`learn.activity.kindNames.${kind}`)}</span>
               {!ready && <small className="lrn-meta">{t('learn.activity.kindLater')}</small>}
+              {ready && !['memory', 'wiki'].includes(kind) && (
+                <small className="lrn-meta">{t('learn.activity.kindProposals')}</small>
+              )}
             </label>
           );
         })}

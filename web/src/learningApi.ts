@@ -57,7 +57,7 @@ export type LearnMode = 'auto' | 'suggest' | 'dry_run';
 export type LearnKind = 'memory' | 'wiki' | 'skill' | 'agent' | 'workflow' | 'task';
 export const LEARN_KINDS: LearnKind[] = ['memory', 'wiki', 'skill', 'agent', 'workflow', 'task'];
 /** Kinds the loop can learn in this version; the others are shown switched off. */
-export const READY_KINDS: LearnKind[] = ['memory', 'wiki'];
+export const READY_KINDS: LearnKind[] = ['memory', 'wiki', 'skill', 'agent', 'workflow', 'task'];
 
 /** What this Brain's learning uses (H6): the owner's choice, else the server default. */
 export interface LearningSettings {
@@ -74,9 +74,19 @@ export interface LearningSettings {
   chosen: ('idle_minutes' | 'min_confidence' | 'max_per_run')[];
   updated_at: string | null;
   updated_by: string | null;
+  /** The owner's advice on what to learn, at most 12 lines (5G, H9). */
+  guidance?: string;
+  /** Curator (H13): on/off and when it last ran on schedule. */
+  curator_on?: boolean;
+  curator_at?: string | null;
+  /** Learning from mistakes (H8): off by default. */
+  auto_fix?: boolean;
 }
 
 export type SettingsChange = Partial<{
+  guidance: string;
+  curator_on: boolean;
+  auto_fix: boolean;
   paused: boolean;
   mode: LearnMode | null;
   kinds: Partial<Record<LearnKind, boolean>>;
@@ -253,3 +263,106 @@ export const createProposal = (input: {
 }) => request<Proposal>('POST', '/api/learning/proposals', input);
 export const actOnProposal = (id: string, action: ProposalAction) =>
   request<Proposal>('POST', `/api/learning/proposals/${id}/${action}`);
+
+
+// ---------------------------------------------------------------- 5G: Curator, H8, K5, H7
+export interface CuratorRun {
+  id: number;
+  status: string;
+  at: string;
+  reason: string;
+  memory: string;
+  wiki_scope: string;
+  wiki_reason: string;
+  issues: string[];
+  error: string | null;
+}
+export interface CuratorInfo {
+  on: boolean;
+  last: string | null;
+  runs: CuratorRun[];
+}
+export const getCurator = () => request<CuratorInfo>('GET', '/api/learning/curator');
+export const runCurator = () => request<Record<string, unknown>>('POST', '/api/learning/curator/run');
+
+export interface AutoRunRow {
+  id: string;
+  target: string;
+  kind: string;
+  slug: string;
+  state: string;
+  verdict: string;
+  error: string;
+  proposal_id: string | null;
+  started_at: string;
+  finished_at: string | null;
+  outcomes: { win: number; tie: number; loss: number } | null;
+  p_value: number | null;
+}
+export interface AutoInfo {
+  on: boolean;
+  pending: number;
+  mistakes: Record<string, number>;
+  judged_today: number;
+  runs_today: number;
+  caps: { judged: number; runs: number; mistakes: number };
+  runs: AutoRunRow[];
+}
+export const getAuto = () => request<AutoInfo>('GET', '/api/learning/auto');
+
+export type LessonWhere = 'all' | 'dm' | 'team' | 'customers';
+export interface LessonRow {
+  id: number;
+  agent: string;
+  agent_name: string;
+  scope: string;
+  where: LessonWhere;
+  team_name: string;
+  kind: string;
+  text: string;
+  source: string;
+  created_at: string;
+}
+export const listLessons = (filter: { agent?: string; where?: LessonWhere } = {}) => {
+  const q = new URLSearchParams();
+  if (filter.agent) q.set('agent', filter.agent);
+  if (filter.where) q.set('where', filter.where);
+  const qs = q.toString();
+  return request<LessonRow[]>('GET', `/api/learning/lessons${qs ? `?${qs}` : ''}`);
+};
+export const revokeLesson = (agent: string, id: number) =>
+  request<unknown>('DELETE', `/api/agents/${encodeURIComponent(agent)}/lessons/${id}`);
+
+export interface SkillRun {
+  run_id: string;
+  slug: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  created_at: number;
+  finished_at: number | null;
+  estimated_calls: number;
+  progress: number;
+  error: string;
+  chosen: string | null;
+  verdict: string | null;
+  outcomes: { win: number; tie: number; loss: number } | null;
+  p_value: number | null;
+  regressions: string[] | null;
+  base_pass_rate: number | null;
+  candidate_pass_rate: number | null;
+  chosen_text: string | null;
+  applied_at: number | null;
+  undone_at: number | null;
+}
+export interface SkillRunStatus {
+  examples: { ok: true; tuning: number; qualification: number; estimated_calls: number } | { ok: false; reason: string };
+  protected: boolean;
+  runs: SkillRun[];
+}
+export const getSkillRuns = (slug: string) =>
+  request<SkillRunStatus>('GET', `/api/learning/skill-runs/${encodeURIComponent(slug)}`);
+export const saveSkillExamples = (slug: string, items: unknown[]) =>
+  request<{ commit: string | null }>('PUT', `/api/learning/skill-runs/${encodeURIComponent(slug)}/examples`, { items });
+export const startSkillRun = (slug: string) =>
+  request<SkillRun>('POST', `/api/learning/skill-runs/${encodeURIComponent(slug)}`, { k: 1 });
+export const actOnSkillRun = (runId: string, action: 'cancel' | 'apply' | 'undo') =>
+  request<Record<string, unknown>>('POST', `/api/learning/skill-runs/run/${runId}/${action}`);

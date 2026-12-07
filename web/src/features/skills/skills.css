@@ -53,3 +53,12 @@
 @media (max-width: 640px) {
   .sk-item { flex-direction: column; }
 }
+
+/* 5G H7: "Cải tiến" a skill */
+.sk-improve-json { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 0.85rem; margin: 6px 0; }
+.sk-improve-runs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sk-improve-runs li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
+.sk-improve-actions { display: flex; gap: 6px; margin-top: 6px; }
+.sk-improve-text { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 0.85rem; }
+.sk-note { margin: 0; }
+.sk-note-bad { color: var(--danger, #b42318); }
