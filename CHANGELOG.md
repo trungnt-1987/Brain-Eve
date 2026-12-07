@@ -10,8 +10,21 @@
 - **Nghiệm thu** (bảng Đợt 4 F1, S1-S3, như team acceptance của mẫu): tab **Việc** > mở việc > **Nghiệm thu** để đặt tiêu chí: **Có file**, **File có nội dung** (số ký tự, cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt**, **Trưởng nhóm tự xác nhận**; tối đa 12 tiêu chí, 0–5 vòng sửa (mặc định 2). Chỉ chủ đặt được, trợ lý không có lệnh nào đặt tiêu chí.
 - Việc có tiêu chí: team gửi kết quả thì Eve kiểm sản phẩm trong nền (**Đang kiểm sản phẩm**). Đạt thì xong; chưa đạt thì team nhận bước sửa với đúng các dòng chưa đạt rồi kiểm lại; hết vòng sửa thì dừng ở **Chưa đạt nghiệm thu** (đặt lại tiêu chí để kiểm lại sản phẩm đó, hoặc **Thử lại**); có điều chưa rõ hoặc cần chủ xác nhận thì **Chờ nghiệm thu** với thẻ **Đạt** / **Chưa đạt** trong chat và chuông báo.
 - Lệnh kiểm tra chạy trong hộp cát `eve-sandbox` không mạng, trên bản sao (thư mục làm việc của team, file của tiêu chí, file lệnh nhắc tới), giữ mã thoát và 4.000 ký tự cuối đầu ra. Quyết định của chủ gắn với lần sửa yêu cầu, lần kiểm và SHA-256 của sản phẩm đã kiểm, mỗi khoá chỉ quyết một lần; mục Nghiệm thu báo file đổi sau khi đã nghiệm thu.
-- API mới: `GET|PUT /api/teams/{id}/jobs/{job}/acceptance`, `POST /api/teams/{id}/jobs/{job}/acceptance/decide`. Migration `0031_team_acceptance`.
+- API mới: `GET|PUT /api/teams/{id}/jobs/{job}/acceptance`, `POST /api/teams/{id}/jobs/{job}/acceptance/decide`. Migration `0032_team_acceptance`.
 - ISMS: tài sản TS77; rủi ro R144, R145, R146.
+
+### v0.0.3 Đợt 5, phần 5F: Bộ nhớ có mục lục, ghi nhớ trong chat và vòng tự học (07/12)
+
+- **Mục lục bộ nhớ** `memory/MEMORY.md` (ADR 0023): Eve tự dựng sau mỗi lần ghi, gom theo loại, dài quá `EVE_MEMORY_INDEX_MAX` thì rút gọn và tách sang `memory/muc-luc-*.md`. Model có công cụ chỉ nhận mục lục và tự đọc ghi nhớ cần dùng; Model không có công cụ nhận mục lục và 8 ghi nhớ khớp nhất.
+- **Loại ghi nhớ mới** như mẫu: Về người dùng, Sở thích, Công việc, Quyết định, Nơi tra cứu (Chỉ dẫn vẫn chờ duyệt). Sở thích và Quyết định có "Vì sao" và "Áp dụng". Ghi nhớ Eve đã học được chuyển một lần sang loại mới (một commit, có Hoàn tác); tệp người dùng tự viết không bị sửa.
+- **Ghi nhớ trong chat** (công cụ `eve_memory`): dặn "nhớ giúp", "sửa lại", "quên điều đó đi" là Eve làm ngay, kèm nút Hoàn tác dưới câu trả lời. Câu trả lời nói đã ghi nhớ mà không ghi thì có dòng cảnh báo. Việc nền chỉ đọc được; team và chatbot không dùng.
+- **Hồ sơ người dùng** (Cài đặt > Tài khoản): một tệp `user_profile.md` trong thư mục dữ liệu như mẫu (mỗi bản cài là của một người, dữ liệu độc lập), tối đa 4.000 ký tự, Eve đọc trong mọi cuộc trò chuyện và sửa được khi được dặn. Tệp có trong bản sao lưu (`core/user_profile.md`).
+- **Sửa trợ lý, kỹ năng, quy trình bằng lời** (công cụ `eve_improve`): mỗi lần sửa có mã `#N`, Hoàn tác được; sửa được mọi tệp chữ trong các khu vực cho phép; lượt không phải của chủ (trừ việc lặp chủ đã đặt) chỉ tạo đề xuất chờ duyệt. **Báo lỗi**: Eve soạn link GitHub Issue điền sẵn (kho `EVE_REPORT_REPO`), người dùng tự bấm gửi.
+- **Vòng tự học** (Tự học > Hoạt động): chế độ **Tự ghi**, **Đề xuất**, **Chạy thử**; công tắc Ghi nhớ và Wiki (Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau); bỏ qua lời chào và "ok"; ngưỡng số tin tự chỉnh 1-4 (báo khi đổi); mẻ tối đa 48.000 ký tự, mỗi tin cắt 3.000 ký tự và che bí mật; hai mẻ cách nhau ít nhất 90 giây; chờ khi Model học đang nghỉ; nút **Dừng**, **Hoàn tác lần học gần nhất**; chỉ số, nhật ký theo ngày và danh sách commit.
+- **Nguồn học mới**: chat trong dự án (điều về dự án vào ghi nhớ của dự án; chế độ Đề xuất tạo đề xuất loại "Ghi nhớ dự án"), kết quả việc lặp (ghi thẳng như mẫu), trang Wiki mới trong `wiki/`. Chat từ kênh và chatbot được học như chat thường (như mẫu). Sau khi người dùng nói Eve "học sai", mẻ kế tiếp dùng Model chính của thẻ.
+- Mặc định mới: chờ 15 phút im lặng (`EVE_LEARNING_IDLE_MINUTES`), từ 1 tin (`EVE_LEARNING_MIN_USER_MESSAGES`), mẻ 48.000 ký tự (`EVE_LEARNING_TRANSCRIPT_CHARS`). Biến mới: `EVE_LEARNING_MESSAGE_CHARS`, `EVE_LEARNING_MIN_INTERVAL_SECONDS`, `EVE_MEMORY_INDEX_MAX`, `EVE_REPORT_REPO`.
+- Migration Brain `0031_learning_modes`. ISMS: tài sản TS82; rủi ro R162-R166.
+- Bảng giữ/bỏ 5C, C3 (như mẫu): khi thẻ Model lỗi lúc chưa có chữ nào tới người dùng, Eve chuyển sang thẻ kế tiếp kể cả khi thẻ đó đã tự chạy công cụ (Codex, Claude Code).
 
 ### v0.0.3 Đợt 4, phần 4D: Trợ lý tự lên tiếng, emoji và Mục tiêu phòng ban (07/12)
 

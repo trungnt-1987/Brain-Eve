@@ -404,7 +404,8 @@
       "compactDone": "Compacted {{count}} older messages into one summary ({{model}}). The {{kept}} newest stay as they are; the next turn sends the summary instead of the compacted messages.",
       "compactFailed": "Could not compact: {{error}}",
       "failed": "The command did not run: {{error}}"
-    }
+    },
+    "memoryClaim": "The answer above says it remembered or forgot something, but this Brain's memory did not change. Say \"remember: ...\" or \"forget ...\" again to really do it."
   },
   "tools": {
     "open": "Tools",
@@ -497,11 +498,16 @@
     "title": "Self-learning",
     "open": "Learning and improvement",
     "category": {
+      "user": "About the user",
       "preference": "Preference",
-      "profile": "Profile",
-      "project": "Project",
-      "fact": "Fact",
-      "instruction": "Instruction"
+      "business": "Work",
+      "decision": "Decision",
+      "reference": "Where to look",
+      "instruction": "Instruction",
+      "profile": "About the user",
+      "project": "Work",
+      "fact": "Work",
+      "wiki": "Wiki page"
     },
     "action": {
       "write": "Write or edit note",
@@ -844,7 +850,12 @@
     "lockOn": "On",
     "lockOff": "Off",
     "lockOffSaved": "Auto-lock switched off.",
-    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code (the password while two-factor is off); removing it does not."
+    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code (the password while two-factor is off); removing it does not.",
+    "aboutTitle": "User profile",
+    "aboutLead": "How you want to be addressed, your language, layout and level of detail. Every Brain reads this before its own memory; the Brain's memory wins where they differ. You can also change it by asking in a chat.",
+    "aboutPlaceholder": "For example: Answer in English, briefly, with tables for comparisons.",
+    "aboutCount": "{{count}}/{{max}} characters",
+    "aboutSave": "Save profile"
   },
   "lock": {
     "title": "Eve is locked",

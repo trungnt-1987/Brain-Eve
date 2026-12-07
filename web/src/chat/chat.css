@@ -597,3 +597,13 @@
   .cx-pick { min-height: 44px; }
   .cx-pick-face { flex: 1; }
 }
+
+/* "Đã nhớ" said with nothing written (v0.0.3 Đợt 5, L43). */
+.cx-memory-claim {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--warn-soft, var(--err-soft));
+  color: var(--ink);
+  font-size: 0.85rem;
+}

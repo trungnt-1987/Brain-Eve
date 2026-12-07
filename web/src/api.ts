@@ -511,6 +511,8 @@ export interface ChatMessage {
     local?: string;
     /** Changes a tool made for this answer, each with "Hoàn tác" (v0.0.3 B3). */
     receipts?: ChatReceipt[];
+    /** The answer said it remembered or forgot something but nothing changed (v0.0.3 Đợt 5). */
+    memory_claim?: boolean;
     /** Files attached to this question (v0.0.3 Wiki). */
     attachments?: ChatAttachment[];
     /** A report of a goal the assistant works on (v0.0.3 Q4). */

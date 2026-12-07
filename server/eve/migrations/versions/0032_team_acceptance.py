@@ -9,8 +9,8 @@ ma_nguon-mau's team acceptance).
 
 Downgrade drops all three.
 
-Revision ID: 0031_team_acceptance
-Revises: 0030_team_judge
+Revision ID: 0032_team_acceptance
+Revises: 0031_learning_modes
 Create Date: 2026-12-07
 """
 
@@ -21,8 +21,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0031_team_acceptance"
-down_revision: str | None = "0030_team_judge"
+revision: str = "0032_team_acceptance"
+down_revision: str | None = "0031_learning_modes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

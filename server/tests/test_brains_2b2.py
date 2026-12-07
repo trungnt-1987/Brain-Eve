@@ -349,7 +349,8 @@ def test_full_export_is_sealed_and_imports_switched_off(
         learning = session.execute(sa.text("SELECT * FROM learning_settings")).mappings().all()
         assert [dict(r) for r in learning] == [
             {"id": 1, "paused": 1, "idle_minutes": None, "min_confidence": None,
-             "max_per_run": None, "digest_on": None, "updated_at": None, "updated_by": None}
+             "max_per_run": None, "digest_on": None, "updated_at": None, "updated_by": None,
+             "mode": None, "kinds": None, "min_turns": None, "yields": None}
         ]  # fmt: skip
         assert all(not j.enabled for j in session.query(ScheduledJob))
         items = session.query(InboxItem).all()

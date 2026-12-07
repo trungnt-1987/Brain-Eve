@@ -51,6 +51,12 @@ class LearningRun(Base):
     error: Mapped[str | None] = mapped_column(String(64), default=None)
     started_at: Mapped[datetime] = mapped_column(default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: ``auto`` (the background loop) or ``manual`` ("Học thêm") (v0.0.3 Đợt 5, H20).
+    trigger: Mapped[str] = mapped_column(String(10), default="auto", server_default="auto")
+    #: Tokens the extraction call used (the "Token" figure, H20 (j)).
+    tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: {"rejected": {reason: n}, "proposed": [...], "tried": [titles]} for the daily log.
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
 
 
 class LearnedMemory(Base):
@@ -69,6 +75,8 @@ class LearnedMemory(Base):
     status: Mapped[str] = mapped_column(String(16), default="active")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    #: The learning run that wrote it ("Hoàn tác lần học gần nhất", H20 (j)).
+    run_id: Mapped[int | None] = mapped_column(Integer, default=None, index=True)
 
 
 class Proposal(Base):
@@ -110,5 +118,13 @@ class LearningSettings(Base):
     max_per_run: Mapped[int | None] = mapped_column(Integer, default=None)
     #: The local day (``YYYY-MM-DD``) the last "Eve đã nhớ N điều hôm nay" went out (H8).
     digest_on: Mapped[str | None] = mapped_column(String(10), default=None)
+    #: ``auto``, ``suggest`` or ``dry_run`` (v0.0.3 Đợt 5, H20 (a)); empty = ``auto``.
+    mode: Mapped[str | None] = mapped_column(String(10), default=None)
+    #: Switches per kind learned (H20 (b)); missing keys follow the defaults.
+    kinds: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    #: Owner messages a chat needs before an automatic batch (H20 (d)); empty = default.
+    min_turns: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: 1/0 for the last automatic batches (did it learn something), newest last.
+    yields: Mapped[list[int] | None] = mapped_column(JSON, default=None)
     updated_at: Mapped[datetime | None] = mapped_column(default=None)
     updated_by: Mapped[str | None] = mapped_column(String(64), default=None)

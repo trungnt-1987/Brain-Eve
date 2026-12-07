@@ -396,6 +396,20 @@ def _undo(
     elif kind == "reminder":
         with contextlib.suppress(NotFoundError):
             state.jobs.jobs.delete(target, actor=info.username)
+    elif kind == "memory":
+        # eve_memory (v0.0.3 Đợt 5, H1): remembered, changed or forgotten from this chat
+        try:
+            state.learning.undo_chat(target, actor=info.username)
+        except EveError as exc:
+            raise ConflictError(
+                "the memory changed after this; open it on the Tự học page to change it"
+            ) from exc
+    elif kind == "improve":
+        # eve_improve (v0.0.3 Đợt 5, H18): a change #N made on the owner's word.
+        try:
+            state.improve.undo(target, actor=info.username)
+        except EveError as exc:
+            raise ConflictError(exc.message) from exc
     elif kind == "lesson":
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):

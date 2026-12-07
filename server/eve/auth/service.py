@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from eve.auth import devices, passwords, totp
 from eve.auth import display as ui_display
 from eve.auth import layout as ui_layout
+from eve.auth.about import clean_about, read_profile, write_profile
 from eve.auth.avatar import AvatarStore, clean_name
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
@@ -1488,6 +1489,31 @@ class AuthService:
         self._audit.record(
             "account.display_name", "success", actor=actor, ip=ip, details={"set": name is not None}
         )
+
+    def about(self, user_id: int | None = None) -> str:
+        """The user profile every Brain reads (H16), or empty. One for the whole server, as in
+        ma_nguon-mau (5F table, F1); ``user_id`` is kept for the callers."""
+        return read_profile(self._settings.data_dir)
+
+    def set_about(
+        self, user_id: int, text: str | None, *, ip: str | None = None, via: str = "settings"
+    ) -> str:
+        """Save the profile (at most :data:`ABOUT_MAX` characters); empty removes it."""
+        clean = clean_about(text)
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            actor = user.username
+        write_profile(self._settings.data_dir, clean)
+        self._audit.record(
+            "account.about",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"set": bool(clean), "chars": len(clean), "via": via},
+        )
+        return clean
 
     def set_avatar(self, user_id: int, data: bytes | None, *, ip: str | None = None) -> None:
         """Store a new profile picture (``None`` removes it) and delete the old file."""

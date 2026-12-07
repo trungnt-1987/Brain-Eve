@@ -36,6 +36,7 @@ from typing import Any
 
 from cryptography.fernet import Fernet
 
+from eve.auth.about import PROFILE_FILE
 from eve.backup.archive import BackupError, extract_backup
 from eve.brains.layout import valid_brain_id
 from eve.core.config import Settings
@@ -234,7 +235,7 @@ def _swap_out(settings: Settings, stamp: str) -> tuple[Path, Path]:
     """Move the live data and keys aside; return where they went."""
     data, keys = settings.data_dir, settings.resolved_master_key_file.parent
     old_data, old_keys = data / f"{BEFORE}{stamp}", keys / f"{BEFORE}{stamp}"
-    for name in ("core.db", "core.db-wal", "core.db-shm", "brains"):
+    for name in ("core.db", "core.db-wal", "core.db-shm", PROFILE_FILE, "brains"):
         _move(data / name, old_data / name)
     _move(settings.resolved_master_key_file, old_keys / "master.key")
     _move(settings.brain_keys_dir, old_keys / "brains")
@@ -264,6 +265,7 @@ def apply_pending(settings: Settings) -> str | None:
     old_data, old_keys = _swap_out(settings, stamp)
     data = settings.data_dir
     _move(folder / "data" / "core" / "core.db", data / "core.db")
+    _move(folder / "data" / "core" / PROFILE_FILE, data / PROFILE_FILE)
     _move(folder / "data" / "brains", data / "brains")
     if (folder / "keys").is_dir():
         _move(folder / "keys" / "master.key", settings.resolved_master_key_file)
@@ -317,6 +319,7 @@ def _undo(settings: Settings, info: dict[str, Any]) -> str | None:
     # What the restore brought is kept aside too, never deleted.
     _swap_out(settings, f"{_stamp()}-da-khoi-phuc")
     _move(old_data / "core.db", settings.data_dir / "core.db")
+    _move(old_data / PROFILE_FILE, settings.data_dir / PROFILE_FILE)
     _move(old_data / "brains", settings.data_dir / "brains")
     _move(old_keys / "master.key", settings.resolved_master_key_file)
     _move(old_keys / "brains", settings.brain_keys_dir)

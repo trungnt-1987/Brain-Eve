@@ -21,6 +21,7 @@ from typing import Literal
 from eve.brain.notes import Note, fold, tokens
 from eve.brain.search import query_terms, score_note
 from eve.brain.store import BrainStore
+from eve.learning.memory_index import is_active
 
 SectionKind = Literal["memory", "skill"]
 
@@ -73,7 +74,8 @@ class BrainContext:
 
     def memories(self, query: str) -> list[Note]:
         """Pinned memories first, then the most relevant others."""
-        notes = [n for n in self.store.notes("memory") if _enabled(n)]
+        # the index files and memories another one replaced are never copied in (H4, H14)
+        notes = [n for n in self.store.notes("memory") if is_active(n)]
         pinned = [n for n in notes if n.frontmatter.get("pinned") is True]
         terms = query_terms(query)
         scored = sorted(

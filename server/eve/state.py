@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from fastapi import Request
 from sqlalchemy import select
 from starlette.requests import HTTPConnection
 
+from eve import __version__
 from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
@@ -69,7 +71,11 @@ from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
+from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
+from eve.learning.chat_memory import Wiring as MemoryWiring
 from eve.learning.evidence import EvidenceStore
+from eve.learning.improve import Improvements, ImproveTool, improve_tool
+from eve.learning.improve import Wiring as ImproveWiring
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
@@ -474,6 +480,8 @@ class AppState:
     context_runtime: ContextRuntime
     learning: LearningService
     improvements: ImprovementService
+    #: Changes eve_improve made on the owner's word, numbered #N (v0.0.3 Đợt 5, H18).
+    improve: Improvements
     jobs: JobsModule
     channels: ChannelService
     projects: ProjectService
@@ -584,6 +592,14 @@ class AppState:
         # learned instruction waiting for approval, and once a day what Eve remembered.
         self.improvements.on_proposed = self._proposal_notice
         self.learning.notify_digest = self._learning_digest
+        # v0.0.3 Đợt 5, H20 (d), (f): the threshold notice, and wait while the Model rests.
+        self.learning.notify = self._learning_notice
+        self.learning.side_work_paused = self._learning_hold
+        self.learning.project_info = self.projects.learning_info
+        self.learning.project_remember = lambda pid, text, conv: (
+            self.projects.remember(pid, text, conversation_id=conv, about_owner=False).status
+        )
+        self.learning.project_propose = self._project_propose
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
         self.projects.provider_check = self.chat.check_provider
@@ -665,6 +681,31 @@ class AppState:
             f'Mở cuộc trò chuyện và bấm "Chuyển về {label}" để dùng lại {label}.',
             source_ref=f"chat:{newest}",
         )
+
+    def _learning_notice(self, title: str, body: str) -> None:
+        self.jobs.inbox.add(InboxKind.LEARNING, title, body, source_ref="learning:threshold")
+
+    def _project_propose(self, project_id: str, candidate: Any, conversation_id: str) -> str | None:
+        """A memory learned in a project chat in "Đề xuất" mode waits in "Chờ duyệt" as a
+        memory of that project (v0.0.3 Đợt 5, 5F keep/remove table F8)."""
+        target = self.projects.memory_target(project_id, candidate.content, conversation_id)
+        if target is None:
+            return None
+        return self.improvements.propose_project_memory(conversation_id, target, candidate)
+
+    def _learning_hold(self) -> str:
+        """Why automatic learning waits: every account of the Model it runs on is resting
+        after hitting its limit (H20 (f)). Eve has no meter of a plan's used share, so it
+        waits for the limit itself rather than 80 % of it."""
+        registry = self.chat.registry
+        provider = self.settings.learning_provider or registry.main()
+        if not provider or provider not in registry.connected():
+            return ""
+        accounts = registry.models.view().accounts(provider, None)
+        now = time.time()
+        if accounts and all(until > now for _, until in accounts):
+            return f"{provider} đang nghỉ vì hết lượt"
+        return ""
 
     def _learning_digest(self, title: str, body: str) -> None:
         self.jobs.inbox.add(InboxKind.LEARNING_DIGEST, title, body, source_ref="learning:memories")
@@ -816,7 +857,9 @@ class AppState:
         tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
-        runtime = ContextRuntime(brain_context, evidence, skills=finder)
+        runtime = ContextRuntime(
+            brain_context, evidence, skills=finder, index_max=settings.memory_index_max
+        )
         runtime.on_suggested = skill_tools.remember_suggested
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
@@ -831,6 +874,8 @@ class AppState:
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
+        # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
+        learning = LearningService(db, brain, registry, evidence, audit, settings)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)
@@ -841,6 +886,33 @@ class AppState:
         persona = PersonaService(db, agents, lessons, workflows)
         for tool in AgentTools(agents, workflows).tools():
             tooling.hub.register(tool)
+        tooling.hub.register(
+            memory_tool(
+                ChatMemory(
+                    learning,
+                    MemoryWiring(
+                        about_get=core.auth.about,
+                        about_set=lambda uid, text: core.auth.set_about(uid, text, via="chat"),
+                        lessons=lessons,
+                        agents=agents,
+                    ),
+                )
+            )
+        )
+        # Eve improves itself on the owner's word (v0.0.3 Đợt 5, H18/H19): change #N, undo.
+        improvements = ImprovementService(db, brain, evidence, audit)
+        improve = Improvements(
+            brain,
+            paths.root / "improve-changes.json",
+            ImproveWiring(
+                proposals=improvements,
+                versions=lambda: _versions(core),
+                repo=settings.report_repo,
+            ),
+        )
+        tooling.hub.register(improve_tool(ImproveTool(improve)))
+        chat.about_of = core.auth.about
+        chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
         runner = WorkflowRunner(
             db,
             persona,
@@ -973,8 +1045,9 @@ class AppState:
             chat=chat,
             tooling=tooling,
             context_runtime=runtime,
-            learning=LearningService(db, brain, registry, evidence, audit, settings),
-            improvements=ImprovementService(db, brain, evidence, audit),
+            learning=learning,
+            improvements=improvements,
+            improve=improve,
             jobs=jobs,
             channels=channels,
             projects=ProjectService(
@@ -1080,6 +1153,17 @@ class AppState:
     def close(self) -> None:
         """Release the database (after :meth:`stop`)."""
         self.db.dispose()
+
+
+def _versions(core: CoreState) -> tuple[str, str, bool]:
+    """(running version, newest known release or "", a newer one exists) for eve_improve."""
+    try:
+        view = core.updates.view()
+    except Exception:
+        logger.debug("update status unreadable", exc_info=True)
+        return __version__, "", False
+    latest = view.latest.version if view.latest is not None else ""
+    return __version__, latest, bool(view.newer)
 
 
 def brain_state(connection: HTTPConnection) -> AppState:

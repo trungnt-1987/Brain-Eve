@@ -25,6 +25,14 @@ export function saveProfile(displayName: string): Promise<SessionInfo> {
 }
 
 /** Store a new profile picture: a square PNG made in the browser (avatarImage.ts). */
+/** The user profile every Brain reads (v0.0.3 Đợt 5, H16). */
+export interface About {
+  about: string;
+  max: number;
+}
+export const getAbout = () => request<About>('GET', '/api/auth/about');
+export const saveAbout = (about: string) => request<About>('PUT', '/api/auth/about', { about });
+
 export function uploadAvatar(png: Blob): Promise<SessionInfo> {
   return requestBytes<SessionInfo>('PUT', '/api/auth/avatar', png, undefined, 'image/png');
 }

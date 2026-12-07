@@ -343,3 +343,7 @@ kbd {
 @media (hover: hover) {
   .set-nav a:hover svg { color: var(--brand); }
 }
+
+/* Hồ sơ người dùng (v0.0.3 Đợt 5, H16). */
+.acct-about { width: 100%; min-height: 110px; resize: vertical; font: inherit; }
+.acct-about-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }

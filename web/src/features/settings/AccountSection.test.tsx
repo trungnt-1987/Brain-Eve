@@ -29,6 +29,9 @@ beforeEach(async () => {
       jsonResponse(200, { ...SESSION, display_name: (JSON.parse(String(init?.body)) as { display_name: string }).display_name }),
     'PUT /api/auth/avatar': () => jsonResponse(200, { ...SESSION, avatar_url: '/api/auth/avatar/u1-0123456789abcdef.png' }),
     'DELETE /api/auth/avatar': () => jsonResponse(200, { ...SESSION, avatar_url: null }),
+    'GET /api/auth/about': () => jsonResponse(200, { about: '', max: 4000 }),
+    'PUT /api/auth/about': (init) =>
+      jsonResponse(200, { about: (JSON.parse(String(init?.body)) as { about: string }).about.trim(), max: 4000 }),
   });
   vi.stubGlobal('fetch', fetchMock.fn);
   setCsrfToken('tok');
@@ -119,6 +122,24 @@ describe('AccountSection', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Bỏ ảnh đại diện' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Đã bỏ ảnh đại diện.');
     expect(onSessionChange).toHaveBeenLastCalledWith(expect.objectContaining({ avatar_url: null }));
+  });
+
+  it('saves the user profile every Brain reads (v0.0.3 Đợt 5, H16)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByRole('textbox', { name: 'Hồ sơ người dùng' });
+    await waitFor(() => expect(box).toBeEnabled());
+    const save = screen.getByRole('button', { name: 'Lưu hồ sơ' });
+    expect(save).toBeDisabled();
+    await user.type(box, 'Trả lời ngắn gọn.');
+    await user.click(save);
+    const call = await waitFor(() => {
+      const found = fetchMock.fn.mock.calls.find(([url, init]) => url === '/api/auth/about' && init?.method === 'PUT');
+      expect(found).toBeTruthy();
+      return found;
+    });
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ about: 'Trả lời ngắn gọn.' });
+    expect(await screen.findByText('17/4000 ký tự')).toBeInTheDocument();
   });
 
   it('edits the display name in the "Sửa thông tin" dialog (M12 D2-31)', async () => {

@@ -204,3 +204,23 @@
   .lrn-cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .cx-msg-focus, .lrn-switch input::after { transition: none; } }
+
+/* v0.0.3 Đợt 5, H20: the learning loop on the Hoạt động tab. */
+.lrn-loop-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.lrn-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.5rem; }
+.lrn-mode { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.5rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border, #d0d5dd); border-radius: 0.5rem; cursor: pointer; }
+.lrn-mode input { grid-row: span 2; margin-top: 0.2rem; }
+.lrn-mode-on { border-color: var(--accent, #2563eb); }
+.lrn-mode-name { font-weight: 600; }
+.lrn-kinds { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; border: 0; padding: 0; margin: 0.75rem 0 0.25rem; }
+.lrn-kinds legend { font-weight: 600; margin-bottom: 0.35rem; }
+.lrn-kind { display: inline-flex; align-items: center; gap: 0.35rem; }
+.lrn-figures { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0 0 0.75rem; }
+.lrn-figures div { display: flex; gap: 0.35rem; align-items: baseline; }
+.lrn-figures dt { color: var(--muted, #667085); }
+.lrn-figures dd { margin: 0; font-weight: 600; }
+.lrn-days, .lrn-commits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.lrn-day-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: baseline; }
+.lrn-day p { margin: 0.2rem 0 0; }
+.lrn-day-label { color: var(--muted, #667085); }
+.lrn-day-blocked { color: var(--danger, #b42318); }
