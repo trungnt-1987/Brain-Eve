@@ -12,7 +12,7 @@ việc & học tập > **Team**.
 | Cột trái | Hai tab **Đang dùng** và **Đã lưu trữ**; nút **Tạo team**; mỗi dòng có tên, số thành viên, số việc đang mở, số thẻ chờ duyệt |
 | Đầu team | Tên, thành viên (Điều phối ghi kèm), nút **Cài đặt Team** |
 | Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; nhãn **tự lên tiếng** trên tin trợ lý nói khi không ai gọi; emoji trợ lý thả dưới tin; thẻ **Cơ hội từ mục tiêu phòng ban**; dòng "… đang trả lời" / "… đang làm việc" / "Đang xét ai nên lên tiếng"; ô nhắn, nút kẹp giấy (đính kèm tệp), công tắc **Giao việc**, nút **Gửi** |
-| Tab **Việc** | Mỗi việc: trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), lý do dừng, số lượt và bước đã dùng; mở ra xem các bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp) và kết quả từng bước |
+| Tab **Việc** | Mỗi việc: trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), lý do dừng (cả **Đang kiểm sản phẩm**, **Chờ nghiệm thu**, **Chưa đạt nghiệm thu**), số lượt và bước đã dùng; mở ra xem mục **Nghiệm thu** (tiêu chí, kết quả lần kiểm gần nhất kèm bằng chứng, vòng sửa đã dùng, các lần kiểm, nút **Đạt** / **Chưa đạt** khi chờ bạn), các bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp) và kết quả từng bước |
 | Tab **Chờ duyệt** | Thẻ chờ bạn quyết: kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Các thẻ này cũng hiện ở nút **Phê duyệt** cạnh chuông |
 | Tab **Tài liệu** | **Thư mục làm việc** của team; danh sách tài liệu đã gắn (tệp, thư mục, ảnh, link; nhãn "nguồn ngoài", "chỉ đọc phần đầu"); nút **Tải tệp lên**; ô tìm tệp hoặc thư mục của Brain để **Gắn**; ô **Gắn link**; mục **Trong chat của team**: tệp trợ lý đã tạo hay nhắc tới và link đã gửi trong chat, chỉ để xem lại (team không tự đọc) |
 | Tab **Lên tiếng** | **Độ hăng hái** của từng trợ lý (Ít nói, Vừa, Hăng hái) với ngưỡng hiện tại; danh sách **Quyết định gần đây** (ai, lên tiếng hay im, vì sao, điểm/ngưỡng, emoji đã thả), lọc theo trợ lý; nút **Lẽ ra nên nói** / **Lẽ ra nên im** |
@@ -33,6 +33,8 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Hỏi việc tới đâu | "Việc #12 của team Marketing tới đâu rồi?": Eve đọc trạng thái, các bước và kết quả |
 | Nhận báo cáo | Việc giao từ chat báo về đúng chat đó một lần cho mỗi trạng thái: xong, đang chờ bạn quyết ở Phê duyệt, dừng, huỷ. Việc giao từ Telegram/Zalo: kênh (và chat web của kênh đó) chỉ nhận một dòng trạng thái ("Team Marketing: việc #12 đã xong. Xem ở trang Team."); kết quả đầy đủ xem ở trang Team |
 | Quản lý team bằng lời | Trong chat chính, Telegram hay Zalo: tạo team (kèm tạo trợ lý mới nếu cần), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục. **Bớt thành viên** và **xoá team** Eve hỏi lại, chỉ làm khi bạn đồng ý; xoá chỉ được team đã lưu trữ |
+| Đặt tiêu chí nghiệm thu | Tab **Việc** > mở một việc chưa xong > **Nghiệm thu** > **Thêm tiêu chí**. Chọn loại: **Có file** (đường dẫn trong Brain), **File có nội dung** (ít nhất bao nhiêu ký tự, các cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt** (vd `python3 kiem-tra.py bao-cao/ket-qua.md`; đạt khi lệnh trả mã thoát 0), **Trưởng nhóm tự xác nhận** (một file, hoặc bỏ trống để xem tin kết quả). Tối đa 12 tiêu chí; **Số vòng sửa khi chưa đạt** 0–5 (mặc định 2) > **Lưu tiêu chí**. Chỉ bạn đặt được tiêu chí; trợ lý không có lệnh nào đặt hay đổi tiêu chí |
+| Nghiệm thu sản phẩm | Việc có tiêu chí thì khi team gửi kết quả, việc chưa xong ngay mà chuyển **Đang kiểm sản phẩm**. Đạt hết: việc **Xong** (chat có tin "Nghiệm thu đạt"). Có tiêu chí chưa đạt và còn vòng sửa: team nhận một bước sửa với đúng các dòng chưa đạt, tổng hợp lại rồi được kiểm lại. Hết vòng sửa: việc dừng ở **Chưa đạt nghiệm thu**; đặt lại tiêu chí thì Eve kiểm lại đúng sản phẩm đó (không làm lại), hoặc sửa tay rồi **Thử lại**. Có tiêu chí "chưa rõ" (file có từ trước khi giao việc, lệnh không chạy được, file quá lớn) hoặc tiêu chí **Trưởng nhóm tự xác nhận**: việc **Chờ nghiệm thu**, chat có thẻ nghiệm thu và chuông báo; bấm **Đạt** hoặc ghi điều cần sửa rồi **Chưa đạt** (ở thẻ trong chat hoặc trong mục Nghiệm thu) |
 | Điều khiển việc | Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu** (team làm lại theo yêu cầu mới), **Huỷ việc**, **Thử lại** (việc dừng vì lỗi hay vì Model), **Cho thêm lượt** (việc chạm giới hạn) |
 | Để trợ lý tự mở việc | Nhắn bình thường "Làm giúp bản kế hoạch quý 1 …" (không bật **Giao việc**): trợ lý đang trả lời tự mở một việc cho team, mỗi tin của bạn tối đa một việc. Mặc định tối đa 5 việc mỗi ngày (tính lại lúc 0 giờ UTC, tức 7 giờ sáng giờ Việt Nam); hết lượt thì Điều phối gửi **Đề xuất việc** như mức **Hỏi tôi trước**. Đổi số này ở **Cài đặt Team** > **Giới hạn** > **Việc trợ lý tự mở mỗi ngày** (0 = tắt) |
 | Dùng kỹ năng | Gõ `/` trong ô nhắn: chọn một kỹ năng của Brain (mũi tên lên xuống, Enter). `/ten-ky-nang` trong tin hay trong mô tả việc: trợ lý nhận đúng hướng dẫn của kỹ năng đó (tối đa 3 kỹ năng mỗi lượt) |
@@ -74,6 +76,16 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
   Team chưa đọc nội dung trang web của link (chỉ thấy địa chỉ); muốn team đọc thì để trợ lý dùng
   công cụ đọc web trong việc.
 - Một trợ lý trong team hay một Chatbot không giao việc hay quản lý team được.
+- Nghiệm thu: chỉ bạn đặt tiêu chí và lệnh kiểm tra. Đường dẫn tính từ thư mục gốc của Brain, không
+  ra ngoài Brain (không `..`, không đường dẫn tuyệt đối, symlink trỏ ra ngoài bị coi là chưa đạt).
+  Lệnh kiểm tra chạy trong hộp cát của Eve, không có mạng, tối đa 120 giây, trên **bản sao** của
+  thư mục làm việc của team, các file trong tiêu chí và các file lệnh nhắc tới (tệp bí mật như
+  `.env`, khoá không được gửi); lệnh sửa gì cũng chỉ sửa bản sao. Eve giữ mã thoát và 4.000 ký tự
+  cuối của đầu ra. File kiểm tra (vd `kiem-tra.py`) bị đổi trong lúc kiểm thì kết quả là "chưa rõ".
+  Bấm **Đạt** chỉ được khi sản phẩm còn đúng như lúc kiểm (so SHA-256); sản phẩm đã đổi thì Eve báo
+  để kiểm lại. Thẻ cũ (yêu cầu đã sửa, đã có lần kiểm mới) không quyết được; bấm lại (mạng chậm)
+  không quyết hai lần. File đổi sau khi đã nghiệm thu: mục Nghiệm thu báo "File đã đổi sau khi
+  nghiệm thu".
 - Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.
 - Model của một thành viên không dùng được công cụ (vd thẻ ChatGPT khi máy chủ tắt Codex): việc dừng ở phần của

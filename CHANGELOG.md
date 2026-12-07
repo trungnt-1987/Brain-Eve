@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 4, phần 4E: Nghiệm thu việc của Team (07/12)
+
+- **Nghiệm thu** (bảng Đợt 4 F1, S1-S3, như team acceptance của mẫu): tab **Việc** > mở việc > **Nghiệm thu** để đặt tiêu chí: **Có file**, **File có nội dung** (số ký tự, cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt**, **Trưởng nhóm tự xác nhận**; tối đa 12 tiêu chí, 0–5 vòng sửa (mặc định 2). Chỉ chủ đặt được, trợ lý không có lệnh nào đặt tiêu chí.
+- Việc có tiêu chí: team gửi kết quả thì Eve kiểm sản phẩm trong nền (**Đang kiểm sản phẩm**). Đạt thì xong; chưa đạt thì team nhận bước sửa với đúng các dòng chưa đạt rồi kiểm lại; hết vòng sửa thì dừng ở **Chưa đạt nghiệm thu** (đặt lại tiêu chí để kiểm lại sản phẩm đó, hoặc **Thử lại**); có điều chưa rõ hoặc cần chủ xác nhận thì **Chờ nghiệm thu** với thẻ **Đạt** / **Chưa đạt** trong chat và chuông báo.
+- Lệnh kiểm tra chạy trong hộp cát `eve-sandbox` không mạng, trên bản sao (thư mục làm việc của team, file của tiêu chí, file lệnh nhắc tới), giữ mã thoát và 4.000 ký tự cuối đầu ra. Quyết định của chủ gắn với lần sửa yêu cầu, lần kiểm và SHA-256 của sản phẩm đã kiểm, mỗi khoá chỉ quyết một lần; mục Nghiệm thu báo file đổi sau khi đã nghiệm thu.
+- API mới: `GET|PUT /api/teams/{id}/jobs/{job}/acceptance`, `POST /api/teams/{id}/jobs/{job}/acceptance/decide`. Migration `0031_team_acceptance`.
+- ISMS: tài sản TS77; rủi ro R144, R145, R146.
+
 ### v0.0.3 Đợt 4, phần 4D: Trợ lý tự lên tiếng, emoji và Mục tiêu phòng ban (07/12)
 
 - **Tự lên tiếng** (bảng Đợt 4 M1, như bộ xét của mẫu): tin chủ nhắn không gọi `@` ai thì ngoài người trả lời chính, Eve dùng Model nền xét các trợ lý còn lại theo dấu hiệu (được gọi tên, việc đang mở, từ khoá vai trò, câu hỏi cho cả team, vừa góp lời) và độ hăng hái: tối đa 1 người tự lên tiếng mỗi tin (nhãn **tự lên tiếng**), có thể "chờ thêm" rồi xét lại (tối đa 30 phút, sau đó hỏi lại cho rõ hoặc thôi); xét cả tin trợ lý trả lời nhau (sâu 2 tầng). Giới hạn mới trong **Cài đặt Team**: lượt xét mỗi ngày (40), số trợ lý tự lên tiếng mỗi tin (1), số emoji mỗi tin (2), **Khi Auto của trợ lý tắt** (vẫn xét bằng Model / chỉ xét bằng mã, như mẫu). Đặt hai số về 0 thì vẫn xét như mẫu, chỉ không ai nói hay thả emoji.
