@@ -85,6 +85,7 @@ from eve.loops.store import Loop, LoopStore
 from eve.loops.tools import LoopTools
 from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
+from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
@@ -547,6 +548,7 @@ class AppState:
             keep_all=lambda: bool(self.core.github_sync.config().get("sync_images")),
         )
         self.painter.sweeper = self.chat.pictures
+        self.chat.eyes = BorrowedEyes(self.chat.registry)
         # Cộng sự, Eve Core and Quy trình (v0.0.3 A1, A8).
         self.chat.persona = self.persona
         self.chat.workflows = self.workflow_runner

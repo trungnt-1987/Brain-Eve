@@ -519,3 +519,45 @@ def test_a_cleaned_picture_is_said_to_the_model(
     assert not asked.images
     assert "đã được dọn" in asked.content
     assert client.get(f"/api/chat/conversations/{conv}/images/{item['id']}").status_code == 404
+
+
+# -- borrowed eyes (bảng giữ/bỏ 5D, D2 = like ma_nguon-mau) ------------------------------------
+
+
+def test_a_card_without_eyes_gets_a_description_from_another_card(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    item = _upload(client, headers, "hoa-don.jpg", _photo(400, 300)).json()
+    blind = FakeProvider(chunks=["Tổng là 120.000đ."])
+    eyes = SeeingProvider(chunks=["Hoá đơn, tổng cộng 120.000đ, mã HD-77."], name="chatgpt")
+    state.chat.registry.override("fake", lambda: blind)
+    state.chat.registry.override("chatgpt", lambda: eyes)
+    user_id = _user(state)
+    events = reply(state, user_id, "Tổng bao nhiêu?", provider="fake", attachments=[item["id"]])
+    assert events[-1]["type"] == "done"
+    looked = eyes.requests[0].messages[0]
+    assert len(looked.images) == 1  # the other card saw the picture
+    assert "Tổng bao nhiêu?" in looked.content
+    asked = blind.requests[0].messages[-1]
+    assert not asked.images
+    assert "thẻ chatgpt đã xem hộ" in asked.content
+    assert "<mo_ta_anh>\nHoá đơn, tổng cộng 120.000đ, mã HD-77.\n</mo_ta_anh>" in asked.content
+
+    # Asked again: the description is remembered, the other card is not asked twice.
+    again = {"conversation_id": events[-1]["conversation_id"], "attachments": [item["id"]]}
+    row = state.chat.messages(user_id, again["conversation_id"])[0]
+    reply(state, user_id, "Tổng bao nhiêu?", provider="fake", replace_from=row.id, **again)
+    assert len(eyes.requests) == 1
+    assert "HD-77" in blind.requests[-1].messages[-1].content
+
+
+def test_without_other_eyes_the_card_says_it_cannot_see(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    item = _upload(client, headers, "anh.jpg", _photo(400, 300)).json()
+    blind = FakeProvider(chunks=["Tôi không xem được ảnh."])
+    state.chat.registry.override("fake", lambda: blind)
+    reply(state, _user(state), "Ảnh gì?", provider="fake", attachments=[item["id"]])
+    assert "không xem được ảnh" in blind.requests[0].messages[-1].content
