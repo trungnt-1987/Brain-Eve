@@ -344,7 +344,9 @@ async def write(experiment_id: Id, state: StateDep, info: SessionDep) -> dict[st
 
 
 @router.post("/experiments/{experiment_id}/run")
-def run(experiment_id: Id, body: RunIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
+async def run(
+    experiment_id: Id, body: RunIn, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
     out = state.improvement.experiments.start(experiment_id, body.phase, actor=info.username)
     _audit(state, f"run_{body.phase}", info.username, experiment_id)
     return out

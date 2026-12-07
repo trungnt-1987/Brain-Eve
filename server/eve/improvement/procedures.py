@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -134,6 +134,13 @@ def owner_rules_hash(agent_text: str, memory_text: str) -> str:
     """Everything the owner wrote for this assistant: the file outside Eve's managed parts
     (frontmatter included) and the "## Luật chủ dặn" lines of its memory."""
     return digest({"agent": _sections(agent_text, MANAGED_SECTIONS), "rules": _rules(memory_text)})
+
+
+def _naive_utc(value: datetime) -> datetime:
+    """SQLite gives naive UTC back; compare both sides that way."""
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
 
 
 def prompt_block(text: str) -> str:
@@ -384,10 +391,7 @@ class Procedures:
                     if bundle is None or bundle.state != "active":
                         return ""
                 if started_at is not None and surface == "dm":
-                    applied = row.created_at
-                    if started_at.tzinfo is None and applied.tzinfo is not None:
-                        applied = applied.replace(tzinfo=None)
-                    if started_at < applied:
+                    if _naive_utc(started_at) < _naive_utc(row.created_at):
                         return ""  # a chat started before keeps its prompt (pinned session)
                 if self._problem(row):
                     return ""

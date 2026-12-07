@@ -170,6 +170,8 @@ class Routing:
     ) -> dict[str, Any]:
         key = check_event_key(event_key)
         description = " ".join(str(description or "").split())
+        if not description:
+            raise ImprovementError("the description is empty")
         problem = check_description(description)
         if problem:
             raise ImprovementError(problem)
