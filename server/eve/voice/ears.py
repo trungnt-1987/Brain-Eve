@@ -50,6 +50,8 @@ AUDIO_TYPES = {
 }
 #: A 5-minute recording is about 1-5 MB; 25 MB is what the services take at most.
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
+#: Gemini's inline audio limit (about 20 MB after base64).
+GEMINI_MAX_BYTES = 14 * 1024 * 1024
 TIMEOUT = 120.0
 MAX_TEXT = 20_000
 #: Stock phrases speech-to-text "hears" in silence (Vietnamese and English videos).
@@ -171,7 +173,7 @@ class Ears:
                 tried += 1
                 try:
                     text = await self._one(card, account, audio, mime, ext, settings.language)
-                except (EveError, httpx.HTTPError, ValueError) as exc:
+                except (EveError, httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
                     # Never the recording or the words: the card, the account and the kind.
                     last = card
                     logger.warning(
@@ -239,6 +241,9 @@ class Ears:
         raise ValueError("unreachable")
 
     async def _gemini(self, account: str, audio: bytes, mime: str, language: str) -> str:
+        if len(audio) > GEMINI_MAX_BYTES:
+            # Gemini takes about 20 MB of inline data once encoded: a longer one cannot fit.
+            raise ValueError("too big for Gemini")
         key = self._models.credential("gemini", account)
         if not key:
             raise ValueError("no key")
@@ -268,7 +273,12 @@ class Ears:
         if response.status_code >= 400:
             raise ProviderError("gemini speech to text failed", provider="gemini", kind="other")
         payload = response.json()
-        parts = ((payload.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+        candidates = payload.get("candidates") if isinstance(payload, dict) else None
+        first = candidates[0] if isinstance(candidates, list) and candidates else {}
+        content = first.get("content") if isinstance(first, dict) else None
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            return ""
         return "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
 
 

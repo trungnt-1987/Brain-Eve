@@ -103,27 +103,29 @@ async def _read_audio(request: Request) -> bytes:
     declared = ascii_int(request.headers.get("content-length", ""))
     if declared is not None and declared > MAX_AUDIO_BYTES:
         raise PayloadTooLargeError("the recording is too big", limit=MAX_AUDIO_BYTES)
-    chunks: list[bytes] = []
-    size = 0
+    body = bytearray()
     async for chunk in request.stream():
-        size += len(chunk)
-        if size > MAX_AUDIO_BYTES:
+        if len(body) + len(chunk) > MAX_AUDIO_BYTES:
             raise PayloadTooLargeError("the recording is too big", limit=MAX_AUDIO_BYTES)
-        chunks.append(chunk)
-    return b"".join(chunks)
+        body += chunk
+    return bytes(body)
 
 
 @router.post("/api/voice/transcribe")
 async def transcribe(
     request: Request, core: CoreDep, state: StateDep, info: SessionDep
 ) -> HeardOut:
+    voice = _voice(core)
+    # The limit is checked before a byte of the recording is read.
+    voice.check_rate(info.user_id, "transcribe")
     audio = await _read_audio(request)
-    heard = await _voice(core).transcribe(
+    heard = await voice.transcribe(
         audio,
         request.headers.get("content-type", ""),
         user_id=info.user_id,
         actor=info.username,
         registry=state.chat.registry,
+        counted=True,
     )
     return HeardOut(text=heard.text, card=heard.card)
 

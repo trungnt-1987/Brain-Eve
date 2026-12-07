@@ -8,6 +8,7 @@ import asyncio
 import functools
 import json
 import stat
+import sys
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any
@@ -248,6 +249,7 @@ async def test_fpt_reads_text_and_waits_for_the_mp3() -> None:
         {"async": "http://file01.fpt.ai/a.mp3", "error": 0},
         {"async": "https://fpt.ai.evil.example/a.mp3", "error": 0},
         {"async": "https://u:p@file01.fpt.ai/a.mp3", "error": 0},
+        {"async": "https://[::1].fpt.ai/a.mp3", "error": 0},
         {"error": 1, "message": "out of quota"},
     ],
 )
@@ -275,8 +277,10 @@ async def test_fpt_without_a_key_says_so() -> None:
 def _fake_piper(tmp_path: Path) -> tuple[Path, Path]:
     binary = tmp_path / "piper"
     binary.write_text(
-        "#!/usr/bin/env python3\n"
-        "import sys\n"
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "if os.environ.get('EVE_MASTER_KEY_FILE') or 'SECRET_FOR_TEST' in os.environ:\n"
+        "    sys.exit(3)\n"
         "args = sys.argv[1:]\n"
         "out = args[args.index('--output_file') + 1]\n"
         "text = sys.stdin.read()\n"
@@ -293,7 +297,11 @@ def _fake_piper(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @sync
-async def test_piper_lists_whole_voices_and_reads_locally(tmp_path: Path) -> None:
+async def test_piper_lists_whole_voices_and_reads_locally(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Eve's own environment never reaches Piper (the fake one exits 3 if it sees it).
+    monkeypatch.setenv("SECRET_FOR_TEST", "x")
     binary, voices = _fake_piper(tmp_path)
     piper = PiperVoice(binary, voices)
     assert piper.voices() == ["vi_VN-test-medium"]
@@ -418,3 +426,93 @@ async def test_tidy_fixes_punctuation_but_keeps_the_words_when_the_model_rambles
     assert not ok
     assert kept == raw
     assert ramble.prompts[0].startswith("<voice>")
+
+
+@sync
+async def test_cancelling_a_reading_stops_piper(tmp_path: Path) -> None:
+    binary = tmp_path / "piper"
+    marker = tmp_path / "still-running"
+    binary.write_text(
+        f"#!{sys.executable}\n"
+        "import sys, time\n"
+        "sys.stdin.read()\n"
+        "time.sleep(3)\n"
+        f"open({str(marker)!r}, 'w').write('x')\n"
+    )
+    binary.chmod(binary.stat().st_mode | stat.S_IXUSR)
+    (tmp_path / "v").mkdir()
+    _, voices = _fake_piper(tmp_path / "v")
+    piper = PiperVoice(binary, voices)
+    task = asyncio.create_task(piper.speak("Xin chào", voice="", rate=1.0))
+    await asyncio.sleep(0.5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not piper._one.locked()
+    await asyncio.sleep(3.5)
+    assert not marker.exists()
+
+
+@sync
+async def test_fpt_gives_up_at_one_deadline() -> None:
+    now = [0.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json={"async": "https://file01.fpt.ai/a.mp3", "error": 0})
+        now[0] += 15.0  # each poll "takes" 15 s
+        return httpx.Response(404)
+
+    async def no_wait(_: float) -> None:
+        return None
+
+    fpt = FptVoice(
+        lambda: "fpt-key-123456",
+        transport=httpx.MockTransport(handler),
+        sleep=no_wait,
+        clock=lambda: now[0],
+    )
+    with pytest.raises(SpeakError, match="too long"):
+        await fpt.speak("Xin chào", voice="banmai", speed=0)
+    assert now[0] <= 60.0
+
+
+@sync
+async def test_a_broken_gemini_answer_moves_on_instead_of_failing() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"candidates": ["not-a-dict"]})
+
+    heard = await _ears(FakeModels({"gemini": {"main": "AIza"}}), handler).transcribe(
+        AUDIO, "audio/ogg", VoiceSettings(ears=["gemini"])
+    )
+    assert heard.text == ""
+
+    def broken(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=["list"])
+
+    empty = await _ears(FakeModels({"gemini": {"main": "AIza"}}), broken).transcribe(
+        AUDIO, "audio/ogg", VoiceSettings(ears=["gemini"])
+    )
+    assert empty.text == ""
+
+
+def test_the_rate_limit_comes_before_the_recording_is_read(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    csrf = {"X-CSRF-Token": login(client, owner_secret)}
+    voice = state.core.voice
+    for _ in range(voice.limiter.limit):
+        voice.check_rate(1, "transcribe")
+    read: list[int] = []
+
+    def body() -> Any:
+        read.append(1)
+        yield AUDIO
+
+    refused = client.post(
+        "/api/voice/transcribe", content=body(), headers={**csrf, "Content-Type": "audio/webm"}
+    )
+    assert refused.status_code == 429
+    assert read == []
+    # Reading aloud has its own budget: the microphone limit does not stop it.
+    voice.check_rate(1, "speak")

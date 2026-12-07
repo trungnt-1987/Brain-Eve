@@ -12,11 +12,13 @@ never the chat around it. Written for Eve, no code copied.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import re
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -66,9 +68,13 @@ def _fpt_file(url: object) -> str:
     """The MP3 address FPT.AI gave, only on FPT.AI's own HTTPS hosts."""
     if not isinstance(url, str):
         raise SpeakError("FPT.AI gave no audio")
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or parts.username or parts.port not in (None, 443):
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        raise SpeakError("FPT.AI gave an unexpected address") from None
+    if parts.scheme != "https" or parts.username or port not in (None, 443):
         raise SpeakError("FPT.AI gave an unexpected address")
     if not (host == "fpt.ai" or host.endswith(".fpt.ai")):
         raise SpeakError("FPT.AI gave an unexpected address")
@@ -84,10 +90,12 @@ class FptVoice:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._key = key
         self._transport = transport
         self._sleep = sleep
+        self._clock = clock
 
     def ready(self) -> bool:
         return bool(self._key())
@@ -124,18 +132,23 @@ class FptVoice:
                 # FPT.AI answers 200 with an error number when the allowance is used up.
                 raise SpeakError("FPT.AI refused the text", reason="refused")
             url = _fpt_file(payload.get("async"))
-            waited = 0.0
+            # One deadline for the whole wait, requests included.
+            deadline = self._clock() + FPT_WAIT
             step = 0.5
-            while waited < FPT_WAIT:
-                got = await client.get(url)
-                if got.status_code == 200 and got.content:
-                    if len(got.content) > MAX_AUDIO:
-                        raise SpeakError("FPT.AI audio too big")
-                    return got.content
-                if got.status_code not in (403, 404):
-                    raise SpeakError("FPT.AI audio not available", reason="service")
+            while self._clock() < deadline:
+                left = max(1.0, deadline - self._clock())
+                async with client.stream("GET", url, timeout=min(30.0, left)) as got:
+                    if got.status_code == 200:
+                        audio = bytearray()
+                        async for chunk in got.aiter_bytes():
+                            audio += chunk
+                            if len(audio) > MAX_AUDIO:
+                                raise SpeakError("FPT.AI audio too big")
+                        if audio:
+                            return bytes(audio)
+                    elif got.status_code not in (403, 404):
+                        raise SpeakError("FPT.AI audio not available", reason="service")
                 await self._sleep(step)
-                waited += step
                 step = min(2.0, step * 1.5)
         raise SpeakError("FPT.AI took too long", reason="slow")
 
@@ -181,6 +194,9 @@ class PiperVoice:
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                     start_new_session=True,
+                    # Nothing of Eve's own environment (keys, data paths) reaches Piper.
+                    env={"PATH": str(self._binary.parent), "HOME": tmp, "LANG": "C.UTF-8"},
+                    cwd=tmp,
                 )
                 try:
                     await asyncio.wait_for(
@@ -188,12 +204,22 @@ class PiperVoice:
                         PIPER_SECONDS,
                     )
                 except TimeoutError:
-                    proc.kill()
-                    await proc.wait()
+                    await _stop(proc)
                     raise SpeakError("Piper took too long", reason="slow") from None
+                except BaseException:
+                    # Cancelled (request gone, shutdown): Piper must not go on reading alone.
+                    await _stop(proc)
+                    raise
                 if proc.returncode != 0 or not out.is_file():
                     raise SpeakError("Piper could not read this text", reason="service")
                 data = out.read_bytes()
         if not data or len(data) > MAX_AUDIO:
             raise SpeakError("Piper could not read this text", reason="service")
         return data
+
+
+async def _stop(proc: asyncio.subprocess.Process) -> None:
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await asyncio.shield(proc.wait())

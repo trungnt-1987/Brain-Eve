@@ -7,6 +7,7 @@ recording or the words (K3)."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 
@@ -67,6 +68,10 @@ class VoiceService:
         self._secrets = secrets
         self._audit = audit
         self.limiter = RateLimiter(settings.voice_per_minute)
+        # Reading a long answer aloud takes several parts: its own, larger budget.
+        self.speak_limiter = RateLimiter(settings.voice_per_minute * 4)
+        # At most two recordings are turned into words at once (memory).
+        self._hearing = asyncio.Semaphore(2)
         self.ears = ears or Ears(
             models,
             gemini_model=settings.gemini_model,
@@ -120,8 +125,10 @@ class VoiceService:
 
     # -- work --------------------------------------------------------------------------------
 
-    def _limit(self, user_id: int) -> None:
-        wait = self.limiter.hit(f"voice:{user_id}")
+    def check_rate(self, user_id: int, kind: str) -> None:
+        """Count one call; refuse it when the minute's budget is used."""
+        limiter = self.speak_limiter if kind == "speak" else self.limiter
+        wait = limiter.hit(f"voice:{kind}:{user_id}")
         if wait:
             raise RateLimitedError("too many voice requests", retry_after=wait)
 
@@ -133,11 +140,15 @@ class VoiceService:
         user_id: int,
         actor: str,
         registry: ProviderRegistry | None = None,
+        counted: bool = False,
     ) -> Heard:
-        self._limit(user_id)
+        """``counted``: the route already counted this call (before reading the body)."""
+        if not counted:
+            self.check_rate(user_id, "transcribe")
         settings = self._store.get()
         try:
-            heard = await self.ears.transcribe(audio, content_type, settings)
+            async with self._hearing:
+                heard = await self.ears.transcribe(audio, content_type, settings)
         except EveError as exc:
             self._record("voice.transcribe", actor, "-", outcome="failure", reason=exc.code)
             raise
@@ -174,7 +185,7 @@ class VoiceService:
         return fixed, True
 
     async def speak(self, text: str, *, user_id: int, actor: str) -> Speech:
-        self._limit(user_id)
+        self.check_rate(user_id, "speak")
         settings = self._store.get()
         words = speakable(text)
         if not words:

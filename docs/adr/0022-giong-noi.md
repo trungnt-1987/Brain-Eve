@@ -41,8 +41,10 @@ thứ tự ChatGPT đăng nhập, khoá OpenAI, khoá Groq, khoá Gemini; ghi â
      khác của Piper bị loại: vivos chỉ cho phi thương mại, 25hours_single không rõ giấy phép dữ liệu.
      Đọc từng lượt một (mỗi lần 100-200 MB RAM), tệp tạm trong thư mục riêng xoá ngay.
    Không dùng Edge TTS, OpenAI TTS (V2).
-6. **Giới hạn**: 20 lần nói thành chữ/đọc to mỗi phút cho tài khoản (`EVE_VOICE_PER_MINUTE`); mỗi
-   lần đọc tối đa 2.000 ký tự (trình duyệt chia câu trả lời dài thành nhiều phần).
+6. **Giới hạn**: 20 lần nói thành chữ mỗi phút cho tài khoản (`EVE_VOICE_PER_MINUTE`, kiểm trước khi
+   đọc bản ghi; nginx chuyển thẳng bản ghi, không đệm ra tệp), đọc to có ngân sách riêng gấp 4; tối đa
+   2 bản ghi xử lý cùng lúc; mỗi lần đọc tối đa 2.000 ký tự (trình duyệt chia câu trả lời dài thành
+   nhiều phần). Piper không nhận biến môi trường nào của Eve; bị huỷ thì tiến trình bị diệt.
 7. **Nhật ký**: `voice.transcribe`, `voice.speak`, `voice.settings`, `voice.fpt_key` chỉ ghi dịch vụ
    hoặc giọng đã dùng, số ký tự, kết quả; không ghi chữ, không ghi âm thanh.
 8. **Trang web**: micro chỉ chạy trên HTTPS hoặc localhost; nginx đổi `Permissions-Policy` thành
