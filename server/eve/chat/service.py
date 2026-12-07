@@ -1568,6 +1568,9 @@ class ChatService:
                 if round_no > 0 and parts and not parts[-1].endswith("\n"):
                     parts.append("\n\n")
                     yield {"type": "delta", "text": "\n\n"}
+                # A card that runs tools itself (Claude Code, ChatGPT through Codex) may have run
+                # one before failing: then no other card takes over (it would run it again).
+                card_acted = False
                 while True:
                     # Tools only for a card that can call them (the card may change below).
                     tools = all_tools if active.supports_tools else ()
@@ -1597,6 +1600,7 @@ class ChatService:
                                 yield {"type": "delta", "text": event.text}
                             elif isinstance(event, ToolDoneEvent):
                                 # The card ran this tool itself through the runner (B2).
+                                card_acted = True
                                 for ui_event in ran.pop(event.call.id, []):
                                     yield ui_event
                                 if parts and not parts[-1].endswith("\n"):
@@ -1604,6 +1608,7 @@ class ChatService:
                                     yield {"type": "delta", "text": "\n\n"}
                             elif isinstance(event, ToolCallEvent) and runner is not None:
                                 # The card is about to run it through the runner (B2).
+                                card_acted = True
                                 if not (memory_tool and event.call.name == MEMORY_TOOL):
                                     yield await self._call_event(event.call)
                             elif isinstance(event, ToolCallEvent):
@@ -1611,6 +1616,7 @@ class ChatService:
                             elif isinstance(event, ReasoningEvent):
                                 round_reasoning = event.text
                             elif isinstance(event, SteeredEvent):
+                                card_acted = True
                                 steered_id = await asyncio.to_thread(
                                     self._store_steer, conv.id, event.text
                                 )
@@ -1630,7 +1636,7 @@ class ChatService:
                     except EveError as exc:
                         # The next card takes over only while nothing has reached the owner:
                         # no text and no tool call yet, at most three times (ma_nguon-mau).
-                        if round_no > 0 or parts or calls or hops >= MAX_CHAT_HOPS:
+                        if round_no > 0 or parts or calls or card_acted or hops >= MAX_CHAT_HOPS:
                             raise
                         if not self.registry.failed(current, exc, chat=True):
                             raise

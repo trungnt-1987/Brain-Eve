@@ -99,6 +99,8 @@ interface Pending {
   startedAt: string;
   /** More words may go into this answer while it runs (ChatGPT through Codex, 5C). */
   steerable?: boolean;
+  /** The chat this answer belongs to (from ``start``); words are added only from that chat. */
+  conversationId?: string;
   /** A passing note about the connection (``reconnecting``, ``https``). */
   notice?: string | null;
 }
@@ -446,7 +448,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           setMessages((rows) =>
             rows.map((m) => (m.id < 0 && m.role === 'user' ? { ...m, id: event.user_message_id } : m)),
           );
-          setPending((p) => p ?? newPending());
+          setPending((p) => ({ ...(p ?? newPending()), conversationId: event.conversation_id }));
           void refreshChats();
           break;
         case 'context':
@@ -913,11 +915,16 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     reload(activeId);
   }
 
+  // Words go into the running answer only while it is the chat on screen.
+  const canSteer = Boolean(
+    pending?.steerable && pending.conversationId && pending.conversationId === activeId,
+  );
+
   function send(event?: FormEvent) {
     event?.preventDefault();
-    if (pending?.steerable && draft.trim()) {
+    if (canSteer && pending?.conversationId && draft.trim()) {
       // Added to the answer that is running (ChatGPT through Codex, 5C).
-      if (socket.current?.steer(draft.trim())) setDraft('');
+      if (socket.current?.steer(draft.trim(), pending.conversationId)) setDraft('');
       else setError(t('chat.error.offline'));
       return;
     }
@@ -1797,7 +1804,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
               />
-              {pending?.steerable && draft.trim() && (
+              {canSteer && draft.trim() && (
                 <button
                   type="submit"
                   className="cx-send"

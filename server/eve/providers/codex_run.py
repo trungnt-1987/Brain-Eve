@@ -229,42 +229,58 @@ class CodexRunner:
         )
         app = pool(self.config)
         proc = app.take(fingerprint)
-        if proc is None:
-            key = self.server.issue(tools, label="codex") if tools else ""
-            argv = [str(self.config.binary), "app-server", "--strict-config"]
-            for value in overrides:
-                argv += ["-c", value]
+        key = ""
+        handed = False  # once True, give_back owns the process
+        try:
+            if proc is None:
+                key = self.server.issue(tools, label="codex") if tools else ""
+                argv = [str(self.config.binary), "app-server", "--strict-config"]
+                for value in overrides:
+                    argv += ["-c", value]
+                try:
+                    proc = await CodexProcess.start(
+                        argv,
+                        env=_env(home, key or None),
+                        cwd=home.workspace,
+                        mcp_key=key,
+                        fingerprint=fingerprint,
+                    )
+                    proc.home = str(home.path)
+                    app.welcome_home(proc.home)
+                except CodexStartError as exc:
+                    logger.warning(
+                        "codex app-server did not start", extra={"error": str(exc)[:300]}
+                    )
+                    if key:
+                        self.server.revoke(key)
+                        key = ""
+                    async with contextlib.aclosing(
+                        self._exec(home, request, tools, overrides)
+                    ) as events:
+                        async for event in events:
+                            yield event
+                    return
+                proc.busy = True
+            if https:
+                yield NoticeEvent("https")
+            handed = True
+            keep = False
             try:
-                proc = await CodexProcess.start(
-                    argv,
-                    env=_env(home, key or None),
-                    cwd=home.workspace,
-                    mcp_key=key,
-                    fingerprint=fingerprint,
-                )
-                proc.home = str(home.path)
-                app.welcome_home(proc.home)
-            except CodexStartError as exc:
-                if key:
-                    self.server.revoke(key)
-                logger.warning("codex app-server did not start", extra={"error": str(exc)[:300]})
-                async with contextlib.aclosing(
-                    self._exec(home, request, tools, overrides)
-                ) as events:
+                async with contextlib.aclosing(self._turn(proc, home, request, tools)) as events:
                     async for event in events:
                         yield event
-                return
-            proc.busy = True
-        if https:
-            yield NoticeEvent("https")
-        keep = False
-        try:
-            async with contextlib.aclosing(self._turn(proc, home, request, tools)) as events:
-                async for event in events:
-                    yield event
-            keep = True
+                keep = True
+            finally:
+                await app.give_back(proc, keep=keep)
         finally:
-            await app.give_back(proc, keep=keep)
+            if not handed:
+                # Stopped before the turn began (cancelled while Codex was starting, or right
+                # after): the process and its key must not outlive the answer.
+                if proc is not None:
+                    proc.kill_now()
+                    key = key or proc.mcp_key
+                if key:
+                    self.server.revoke(key)
 
     async def _turn(
         self,
@@ -278,7 +294,11 @@ class CodexRunner:
         attached = ""
         if tools and request.tool_runner is not None:
             attached = self.server.attach(
-                proc.mcp_key, request.tool_runner, lambda event: queue.put_nowait(("tool", event))
+                proc.mcp_key,
+                request.tool_runner,
+                lambda event: queue.put_nowait(("tool", event)),
+                limit=request.max_tool_rounds,
+                stop=lambda: queue.put_nowait(("limit", None)),
             )
         steer = request.steer
         steer_task: asyncio.Task[str] | None = None
@@ -311,6 +331,7 @@ class CodexRunner:
                 steer.open = True
                 yield NoticeEvent("steer_open")
             usage: Usage | None = None
+            limited = False
             taking = True
             last_item = ""
             wrote = False
@@ -353,6 +374,17 @@ class CodexRunner:
                     if future is steer_task:
                         continue
                     tag, value = future.result()
+                    if tag == "limit":
+                        # The model keeps calling tools past the limit: stop the turn, keep
+                        # what was written.
+                        limited = True
+                        with contextlib.suppress(CodexRpcError, TimeoutError, ConnectionError):
+                            await proc.request(
+                                "turn/interrupt",
+                                {"threadId": thread_id, "turnId": turn_id},
+                                timeout=5,
+                            )
+                        continue
                     if tag == "tool":
                         yield value
                         if isinstance(value, ToolDoneEvent):
@@ -407,7 +439,9 @@ class CodexRunner:
                         if usage:
                             yield UsageEvent(usage)
                         yield Done(
-                            stop_reason="cancelled" if status == "interrupted" else "end_turn",
+                            stop_reason="cancelled"
+                            if status == "interrupted" and not limited
+                            else "end_turn",
                             usage=usage or Usage(),
                             model=str(request.model),
                         )
@@ -452,7 +486,10 @@ class CodexRunner:
         attached = ""
         if key and request.tool_runner is not None:
             attached = self.server.attach(
-                key, request.tool_runner, lambda event: queue.put_nowait(("tool", event))
+                key,
+                request.tool_runner,
+                lambda event: queue.put_nowait(("tool", event)),
+                limit=request.max_tool_rounds,
             )
         argv = [
             str(self.config.binary),
@@ -465,7 +502,7 @@ class CodexRunner:
             str(home.workspace),
         ]
         if request.model:
-            argv += ["-m", str(request.model)]
+            argv.append(f"--model={request.model}")  # one argument: never read as a flag
         effort = chatgpt_effort(request.effort)
         values = [*overrides, *([f'model_reasoning_effort="{effort}"'] if effort else [])]
         for value in values:
@@ -493,20 +530,31 @@ class CodexRunner:
             raise CodexStartError(f"could not start Codex: {type(exc).__name__}") from exc
 
         async def pump() -> None:
-            if proc.stdin is None or proc.stdout is None:  # created with PIPE
+            try:
+                if proc.stdin is None or proc.stdout is None:  # created with PIPE
+                    return
+                proc.stdin.write(prompt.encode())
+                await proc.stdin.drain()
+                proc.stdin.close()
+                async for line in proc.stdout:
+                    with contextlib.suppress(ValueError):
+                        event = json.loads(line)
+                        if isinstance(event, dict):
+                            queue.put_nowait(("line", event))
+            except (ConnectionError, ValueError, asyncio.LimitOverrunError):
+                logger.warning("codex exec output could not be read")
+            finally:
                 queue.put_nowait(("end", None))
-                return
-            proc.stdin.write(prompt.encode())
-            await proc.stdin.drain()
-            proc.stdin.close()
-            async for line in proc.stdout:
-                with contextlib.suppress(ValueError):
-                    event = json.loads(line)
-                    if isinstance(event, dict):
-                        queue.put_nowait(("line", event))
-            queue.put_nowait(("end", None))
+
+        async def drain_err() -> None:
+            # Read and drop: a full stderr pipe would stop Codex.
+            if proc.stderr is not None:
+                with contextlib.suppress(ConnectionError, ValueError):
+                    while await proc.stderr.read(65536):
+                        pass
 
         reader = asyncio.ensure_future(pump())
+        err_reader = asyncio.ensure_future(drain_err())
         usage: Usage | None = None
         wrote = used_tool = False
         failure: ProviderError | None = None
@@ -553,9 +601,10 @@ class CodexRunner:
                 yield UsageEvent(usage)
             yield Done(stop_reason="end_turn", usage=usage or Usage(), model=str(request.model))
         finally:
-            reader.cancel()
-            with contextlib.suppress(BaseException):
-                await reader
+            for task in (reader, err_reader):
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(proc.pid, 15)

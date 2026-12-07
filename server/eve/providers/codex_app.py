@@ -120,6 +120,10 @@ class CodexProcess:
             tail = " | ".join(list(self.stderr)[-3:])
             await self.close()
             raise CodexStartError(f"Codex did not start: {exc} {tail}"[:500]) from exc
+        except BaseException:
+            # Cancelled while starting (the owner pressed Stop): never leave it running.
+            self.kill_now()
+            raise
         return self
 
     @property
@@ -223,6 +227,14 @@ class CodexProcess:
                 self._write({"id": rid, "result": refusal})
             else:
                 self._write({"id": rid, "error": {"code": -32601, "message": "not supported"}})
+
+    def kill_now(self) -> None:
+        """End the process group at once, without waiting (cancellation, clean-up paths)."""
+        if self.alive:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(self.proc.pid, signal.SIGKILL)
+        for task in self._tasks:
+            task.cancel()
 
     async def close(self) -> None:
         if self.alive:

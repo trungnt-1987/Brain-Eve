@@ -469,6 +469,8 @@ class _Socket:
         self.task: asyncio.Task[None] | None = None
         self.cancel: CancelToken | None = None
         self.steer: SteerBox | None = None
+        #: The chat the running answer belongs to (set by its ``start`` event).
+        self.steer_conv = ""
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
 
@@ -553,6 +555,9 @@ class _Socket:
                 persona=_persona(frame.get("persona")),
                 steer=self.steer,
             ):
+                if event.get("type") == "start":
+                    # Words added mid-answer must name this chat (the page may show another).
+                    self.steer_conv = str(event.get("conversation_id") or "")
                 if event.get("type") == "delta":
                     parts.append(str(event.get("text") or ""))
                 elif event.get("type") == "done":
@@ -669,6 +674,7 @@ class _Socket:
             return True
         self.cancel = CancelToken()
         self.steer = SteerBox()
+        self.steer_conv = ""
         self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
         return True
 
@@ -688,7 +694,8 @@ class _Socket:
         if running and self.state.chat_limiter.hit(f"chat:{self.info.user_id}"):
             await self.send({"type": "steer_refused", "reason": "rate_limited", "text": text})
             return True
-        if not running or self.steer is None or not self.steer.put(text):
+        same_chat = bool(self.steer_conv) and frame.get("conversation_id") == self.steer_conv
+        if not running or not same_chat or self.steer is None or not self.steer.put(text):
             await self.send({"type": "steer_refused", "reason": "not_now", "text": text})
         return True
 

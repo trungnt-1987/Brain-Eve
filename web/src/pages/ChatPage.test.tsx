@@ -162,7 +162,7 @@ describe('ChatPage', () => {
     });
     await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'thêm ý');
     await user.click(screen.getByRole('button', { name: 'Gửi thêm vào câu trả lời đang chạy' }));
-    expect(ws.sent.at(-1)).toEqual({ type: 'steer', text: 'thêm ý' });
+    expect(ws.sent.at(-1)).toEqual({ type: 'steer', text: 'thêm ý', conversation_id: 'c1' });
     act(() => {
       ws.emit({ type: 'steered', text: 'thêm ý', message_id: 5 });
       ws.emit({ type: 'notice', code: 'reconnecting' });

@@ -301,6 +301,69 @@ def test_eve_s_tools_run_through_the_runner_and_only_during_the_turn(tmp_path: P
     assert "Bearer" not in joined
 
 
+def test_tool_calls_stop_at_the_answer_s_limit(tmp_path: Path) -> None:  # review 5C M1
+    cfg = config(tmp_path, {"mode": "loop", "tool": "eve_echo"})
+    calls: list[ToolCall] = []
+
+    async def runner(call: ToolCall) -> tuple[str, str]:
+        calls.append(call)
+        return "pong", "ok"
+
+    async def flow() -> list[ProviderEvent]:
+        events = await collect(
+            CodexRunner(cfg).stream(
+                TOKENS, request(tools=(ECHO,), tool_runner=runner, max_tool_rounds=2)
+            )
+        )
+        await close_pool()
+        return events
+
+    events = asyncio.run(flow())
+    assert len(calls) == 2  # the rest were refused without running
+    entries = log(tmp_path / "bin")
+    refused = [e for e in entries if e["kind"] == "call" and "limit" in e["text"]]
+    assert refused
+    assert any(e["kind"] == "interrupt" for e in entries)  # it kept calling: stopped
+    done = events[-1]
+    assert isinstance(done, Done)
+    assert done.stop_reason == "end_turn"
+
+
+def test_stopping_while_codex_starts_leaves_nothing_running(tmp_path: Path) -> None:  # M2
+    cfg = config(tmp_path, {"mode": "ok", "slow_init": 5})
+    server = TurnServer()
+
+    async def runner(call: ToolCall) -> tuple[str, str]:
+        return "pong", "ok"
+
+    async def flow() -> None:
+        stream = CodexRunner(cfg, server).stream(TOKENS, request(tools=(ECHO,), tool_runner=runner))
+        task = asyncio.ensure_future(collect(stream))
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if any(e["kind"] == "pid" for e in log(tmp_path / "bin")):
+                break
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.3)
+        await close_pool()
+        await server.stop()
+
+    asyncio.run(flow())
+    pid = next(e["pid"] for e in log(tmp_path / "bin") if e["kind"] == "pid")
+    gone = False
+    for _ in range(40):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            gone = True
+            break
+        time.sleep(0.05)
+    assert gone
+    assert server._lanes == {}
+
+
 def test_codex_asking_for_approval_is_always_refused(tmp_path: Path) -> None:
     cfg = config(tmp_path, {"mode": "approval"})
 
@@ -403,6 +466,18 @@ def test_codex_exec_answers_when_the_app_server_does_not_start(tmp_path: Path) -
     assert not any("Bạn là Eve." in a for a in run["argv"])
 
 
+def test_codex_exec_with_a_noisy_stderr_does_not_hang(tmp_path: Path) -> None:  # review L6
+    cfg = config(tmp_path, {"app_fail": True, "stderr_flood": True})
+
+    async def flow() -> list[ProviderEvent]:
+        return await asyncio.wait_for(collect(CodexRunner(cfg).stream(TOKENS, request())), 20)
+
+    events = asyncio.run(flow())
+    assert text_of(events) == "from exec"
+    run = next(e for e in log(tmp_path / "bin") if e["kind"] == "exec")
+    assert "--model=gpt-5.5" in run["argv"]
+
+
 def test_a_codex_that_exits_mid_answer_fails_as_down(tmp_path: Path) -> None:
     cfg = config(tmp_path, {"mode": "exit"})
 
@@ -498,7 +573,11 @@ def test_a_refused_sign_in_inside_codex_is_refreshed_and_tried_again(tmp_path: P
             if force:
                 (tmp_path / "bin" / "scenario.json").write_text(json.dumps({"mode": "ok"}))
                 return ChatGPTTokens(
-                    access="acc-2", refresh="r", account_id="ws-1", expires=time.time() + 7200
+                    access="acc-2",
+                    refresh="r",
+                    account_id="ws-1",
+                    email=TOKENS.email,
+                    expires=time.time() + 7200,
                 )
             return TOKENS
 

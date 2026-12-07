@@ -53,6 +53,12 @@ MAX_BODY = 1_000_000
 MAX_HEADERS = 16_384
 #: A connection that sends nothing for this long is closed (Codex reconnects on its own).
 IDLE_SECONDS = 120.0
+#: The same for a connection that has not yet made one request with a valid key, and the most
+#: time one request may take to arrive (a slow sender cannot hold a connection slot).
+FIRST_SECONDS = 10.0
+REQUEST_SECONDS = 30.0
+#: Tool calls refused past the limit before the turn is stopped.
+OVER_LIMIT = 3
 #: Most connections served at once (one or two per Codex process).
 MAX_CONNECTIONS = 64
 
@@ -71,6 +77,11 @@ class Lane:
     emit: Emit | None = None
     turn: str = ""
     names: frozenset[str] = field(default_factory=frozenset)
+    #: Tool calls allowed in the running turn (None: no limit) and calls made so far.
+    limit: int | None = None
+    calls: int = 0
+    #: Told once the model keeps calling well past the limit (the turn is then stopped).
+    stop: Callable[[], None] | None = None
 
 
 class TurnServer:
@@ -107,12 +118,23 @@ class TurnServer:
     def revoke(self, key: str) -> None:
         self._lanes.pop(self._digest(key), None)
 
-    def attach(self, key: str, runner: ToolRunner | None, emit: Emit) -> str:
-        """Let the key's process run tools for one turn; returns the turn's id."""
+    def attach(
+        self,
+        key: str,
+        runner: ToolRunner | None,
+        emit: Emit,
+        *,
+        limit: int | None = None,
+        stop: Callable[[], None] | None = None,
+    ) -> str:
+        """Let the key's process run tools for one turn; returns the turn's id. At most
+        ``limit`` calls run (the request's ``max_tool_rounds``, as on the other cards); later
+        ones are refused, and ``stop`` is called when the model does not give up."""
         lane = self._lanes.get(self._digest(key))
         if lane is None:
             raise KeyError("unknown key")
         lane.runner, lane.emit, lane.turn = runner, emit, uuid.uuid4().hex[:12]
+        lane.limit, lane.calls, lane.stop = limit, 0, stop
         return lane.turn
 
     def detach(self, key: str, turn: str) -> None:
@@ -120,6 +142,7 @@ class TurnServer:
         lane = self._lanes.get(self._digest(key))
         if lane is not None and lane.turn == turn:
             lane.runner, lane.emit, lane.turn = None, None, ""
+            lane.limit, lane.calls, lane.stop = None, 0, None
 
     def _lane(self, header: str) -> Lane | None:
         if not header.lower().startswith("bearer "):
@@ -167,12 +190,15 @@ class TurnServer:
             return
         self._open += 1
         conn = h11.Connection(h11.SERVER, max_incomplete_event_size=MAX_HEADERS)
+        idle = FIRST_SECONDS
         try:
             while True:
-                request, body = await self._read_request(conn, reader)
+                request, body = await self._read_request(conn, reader, idle)
                 if request is None:
                     return
                 status, payload = await self._handle(request, body)
+                if status not in {401, 403, 404}:
+                    idle = IDLE_SECONDS
                 if not await self._send(conn, writer, status, payload):
                     return
                 if conn.our_state is h11.MUST_CLOSE or conn.their_state is h11.MUST_CLOSE:
@@ -197,14 +223,21 @@ class TurnServer:
                 await writer.wait_closed()
 
     async def _read_request(
-        self, conn: h11.Connection, reader: asyncio.StreamReader
+        self, conn: h11.Connection, reader: asyncio.StreamReader, idle: float
     ) -> tuple[h11.Request | None, bytes]:
         request: h11.Request | None = None
         body = bytearray()
+        loop = asyncio.get_running_loop()
+        deadline: float | None = None
         while True:
             event = conn.next_event()
             if event is h11.NEED_DATA:
-                data = await asyncio.wait_for(reader.read(65536), IDLE_SECONDS)
+                wait = idle if deadline is None else deadline - loop.time()
+                if wait <= 0:
+                    raise TimeoutError("request too slow")
+                data = await asyncio.wait_for(reader.read(65536), wait)
+                if deadline is None:
+                    deadline = loop.time() + REQUEST_SECONDS
                 conn.receive_data(data)
                 if not data and conn.their_state is h11.IDLE:
                     return None, b""
@@ -311,6 +344,16 @@ class TurnServer:
         runner, emit = lane.runner, lane.emit
         if runner is None or emit is None:
             return _tool_text("No answer is running in this chat right now.", error=True)
+        lane.calls += 1
+        if lane.limit is not None and lane.calls > lane.limit:
+            if lane.calls > lane.limit + OVER_LIMIT and lane.stop is not None:
+                stop, lane.stop = lane.stop, None
+                stop()
+            return _tool_text(
+                "The tool limit for this answer is reached. Do not call more tools; "
+                "answer now with what you have.",
+                error=True,
+            )
         call = ToolCall(
             id=f"cx_{uuid.uuid4().hex[:12]}",
             name=tool,

@@ -32,18 +32,19 @@ công cụ kiểu hàm; Codex không chạy được thì trả lời chỉ bằ
 3. **Công cụ chỉ qua MCP Hub**: mỗi câu trả lời có một khoá ngẫu nhiên; máy chủ Eve mở cổng MCP
    HTTP chỉ trên `127.0.0.1` (cổng ngẫu nhiên, đường `/mcp`), chỉ nhận đúng Host loopback và khoá
    Bearer của câu trả lời đang chạy, chỉ liệt kê và chạy các công cụ Hub đã cho câu trả lời đó
-   (cùng mức quyền, cùng hộp hỏi Toàn quyền, cùng dấu "đã đọc dữ liệu ngoài"). Ngoài lúc câu trả
-   lời chạy, gọi công cụ bị từ chối. Khoá đi vào Codex qua biến môi trường, không ghi ra tệp. Codex
-   tự duyệt lời gọi tới máy chủ MCP này (`default_tools_approval_mode = approve`) vì Hub của Eve đã
+   (cùng mức quyền, cùng hộp hỏi Toàn quyền, cùng dấu "đã đọc dữ liệu ngoài", cùng giới hạn số
+   lượt công cụ; gọi quá giới hạn bị từ chối, cố gọi tiếp thì câu trả lời bị dừng). Ngoài lúc câu
+   trả lời chạy, gọi công cụ bị từ chối. Khoá đi vào Codex qua biến môi trường, không ghi ra tệp.
+   Codex tự duyệt lời gọi tới máy chủ MCP này (`default_tools_approval_mode = approve`) vì Hub của Eve đã
    hỏi chủ khi cần.
-4. **Đăng nhập**: mỗi tài khoản ChatGPT có thư mục Codex riêng (`<data>/codex/accounts/<mã>/`,
-   quyền 0700, tệp 0600). `auth.json` chỉ chứa access token; **refresh token không bao giờ đưa cho
+4. **Đăng nhập**: mỗi tài khoản ChatGPT (theo workspace và e-mail) có thư mục Codex riêng
+   (`<data>/codex/accounts/<mã>/`, quyền 0700, tệp 0600). `auth.json` chỉ chứa access token; **refresh token không bao giờ đưa cho
    Codex**, Eve là bên duy nhất làm mới đăng nhập (OpenAI huỷ refresh token ngay khi dùng, hai bên
    cùng làm mới sẽ làm mất đăng nhập). Token sắp hết hạn trong 30 phút thì Eve làm mới trước; Codex
    báo hết phiên thì Eve làm mới và chạy lại một lần nếu chưa gửi chữ nào.
 5. **App-server và nói thêm**: chạy `codex app-server` (JSON-RPC qua stdin/stdout). Khi câu trả
-   lời đang chạy, chủ gõ thêm thì tin đi vào bằng `turn/steer` (tối đa 4000 ký tự); không đưa được
-   thì gửi thành câu hỏi kế tiếp. Mọi yêu cầu Codex gửi ngược (xin duyệt, xin quyền, hỏi người dùng)
+   lời đang chạy, chủ gõ thêm trong đúng cuộc chat đó thì tin đi vào bằng `turn/steer` (tối đa
+   4000 ký tự); không đưa được thì gửi thành câu hỏi kế tiếp. Mọi yêu cầu Codex gửi ngược (xin duyệt, xin quyền, hỏi người dùng)
    đều bị từ chối. App-server không chạy được thì dùng `codex exec` (lời nhắc qua stdin); cả hai
    không chạy được thì trả lời chỉ bằng chữ qua HTTP.
 6. **Giữ sẵn tiến trình**: tiến trình rảnh giữ 300 giây (`EVE_CODEX_IDLE_SECONDS`), sống tối đa 1

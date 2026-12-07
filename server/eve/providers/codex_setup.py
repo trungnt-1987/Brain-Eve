@@ -144,7 +144,7 @@ class CodexHome:
         """Write the config and the sign-in; returns a stamp that changes with the token (a
         warm process started on another token is not used again)."""
         self.path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.path, 0o700)
+        os.chmod(self.path, 0o700)  # nosemgrep  # owner-only folder, stricter than default
         self.workspace.mkdir(exist_ok=True, mode=0o700)
         config = self.path / "config.toml"
         try:
@@ -165,7 +165,7 @@ class CodexHome:
                             "id_token": identity_token(tokens),
                             "access_token": tokens.access,
                             # Never the refresh token: Eve alone refreshes (see the module).
-                            "refresh_token": "",
+                            "refresh_token": "",  # nosec B105  # left empty on purpose
                             "account_id": tokens.account_id,
                         },
                         # "Just refreshed": Codex then does not try to refresh on its own.
@@ -191,8 +191,9 @@ def _auth_stamp(path: Path) -> str:
 
 
 def account_home(root: Path, tokens: ChatGPTTokens) -> CodexHome:
-    """The folder of the account these tokens belong to (by workspace, else by e-mail)."""
-    who = tokens.account_id or tokens.email or "default"
+    """The folder of the account these tokens belong to: workspace and e-mail together (two
+    seats of one ChatGPT workspace are two folders)."""
+    who = f"{tokens.account_id}|{tokens.email}" if tokens.account_id or tokens.email else "default"
     return CodexHome(root / "accounts" / hashlib.sha256(who.encode()).hexdigest()[:16])
 
 

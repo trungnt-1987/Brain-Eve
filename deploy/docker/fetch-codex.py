@@ -45,7 +45,7 @@ def main() -> int:
         return 2
     suffix, folder, package_sum, program_sum = PINS[arch]
     url = URL.format(version=VERSION, suffix=suffix)
-    with urllib.request.urlopen(url, timeout=600) as response:  # noqa: S310  # nosec B310 - fixed https URL
+    with urllib.request.urlopen(url, timeout=600) as response:  # noqa: S310  # nosec B310  # nosemgrep  # fixed https URL
         data = response.read()
     got = hashlib.sha256(data).hexdigest()
     if got != package_sum:
@@ -66,7 +66,7 @@ def main() -> int:
         print(f"fetch-codex: program checksum mismatch ({got})", file=sys.stderr)
         return 1
     out.write_bytes(program)
-    out.chmod(0o755)
+    out.chmod(0o755)  # nosemgrep  # a program: run by the eve user, owned by root
     print(f"fetch-codex: Codex {VERSION} for {arch} checked")
     return 0
 

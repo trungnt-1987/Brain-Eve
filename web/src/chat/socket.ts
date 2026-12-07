@@ -190,9 +190,9 @@ export class ChatSocket {
   }
 
   /** Add words to the answer that is running (only after ``notice`` steer_open). */
-  steer(text: string): boolean {
+  steer(text: string, conversationId: string): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
-    this.ws.send(JSON.stringify({ type: 'steer', text }));
+    this.ws.send(JSON.stringify({ type: 'steer', text, conversation_id: conversationId }));
     return true;
   }
 

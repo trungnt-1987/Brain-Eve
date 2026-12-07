@@ -57,11 +57,16 @@ def test_steered_words_are_stored_as_the_owner_s_and_late_ones_come_back(
         assert refused == {"type": "steer_refused", "reason": "not_now", "text": "early"}
         ws.send_json({"type": "send", "text": "hỏi", "provider": "fake"})
         events: list[dict[str, Any]] = []
+        conv_id = ""
         while True:
             event = ws.receive_json()
             events.append(event)
+            if event["type"] == "start":
+                conv_id = event["conversation_id"]
             if event == {"type": "notice", "code": "steer_open"}:
-                ws.send_json({"type": "steer", "text": "thêm ý"})
+                # words meant for another chat never go into this answer
+                ws.send_json({"type": "steer", "text": "lạc", "conversation_id": "other"})
+                ws.send_json({"type": "steer", "text": "thêm ý", "conversation_id": conv_id})
             if event["type"] in {"done", "error"}:
                 break
     kinds = [e["type"] for e in events]
@@ -69,6 +74,7 @@ def test_steered_words_are_stored_as_the_owner_s_and_late_ones_come_back(
     assert steered["text"] == "thêm ý"
     assert {"type": "steer_left", "texts": ["too late"]} in events
     assert kinds.index("steered") < kinds.index("done")
+    assert {"type": "steer_refused", "reason": "not_now", "text": "lạc"} in events
     conv = events[-1]["conversation_id"]
     rows = client.get(f"/api/chat/conversations/{conv}/messages").json()
     assert [(m["role"], m["content"]) for m in rows] == [
@@ -88,7 +94,9 @@ def test_a_card_that_takes_no_words_mid_answer_hands_them_back(
         ws.send_json({"type": "hello", "csrf": csrf})
         ws.receive_json()
         ws.send_json({"type": "send", "text": "hỏi", "provider": "fake"})
-        assert ws.receive_json()["type"] == "start"
+        start = ws.receive_json()
+        assert start["type"] == "start"
+        conv_id = start["conversation_id"]
         ws.send_json({"type": "steer", "text": "x" * 5000})
         seen: list[dict[str, Any]] = []
         sent = False
@@ -96,7 +104,7 @@ def test_a_card_that_takes_no_words_mid_answer_hands_them_back(
             event = ws.receive_json()
             seen.append(event)
             if event["type"] == "delta" and not sent:
-                ws.send_json({"type": "steer", "text": "thêm"})
+                ws.send_json({"type": "steer", "text": "thêm", "conversation_id": conv_id})
                 sent = True
             if event["type"] in {"done", "error"}:
                 break

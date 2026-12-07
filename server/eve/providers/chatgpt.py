@@ -315,6 +315,10 @@ class ChatGPTProvider(Provider):
                     "codex unavailable, answering in text only", extra={"error": str(exc)[:200]}
                 )
                 request = replace(request, tools=(), tool_runner=None)
+        elif request.purpose != "bot" and request.tools:
+            # Codex switched off (EVE_CODEX_MODE=off) or not in the image: the owner's work is
+            # answered in text only, as the setting says; only bots call function tools.
+            request = replace(request, tools=(), tool_runner=None)
         async with contextlib.aclosing(self._via_http(request)) as events:
             async for event in events:
                 yield event

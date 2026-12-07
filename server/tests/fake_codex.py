@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -81,6 +82,7 @@ def app_server(argv: list[str], sc: dict[str, Any]) -> None:
             "home": os.environ.get("CODEX_HOME"),
         }
     )
+    log({"kind": "pid", "pid": os.getpid()})
     pending_approval = False
     for line in sys.stdin:
         message = json.loads(line)
@@ -95,6 +97,8 @@ def app_server(argv: list[str], sc: dict[str, Any]) -> None:
                 note("turn/completed", {"turn": {"id": "u1", "status": "completed"}})
             continue
         if method == "initialize":
+            if sc.get("slow_init"):
+                time.sleep(float(sc["slow_init"]))
             send({"id": rid, "result": {"userAgent": "fake"}})
         elif method == "thread/start":
             log({"kind": "thread", "params": params})
@@ -115,6 +119,17 @@ def app_server(argv: list[str], sc: dict[str, Any]) -> None:
                 text = call_tool(values["mcp_servers.eve.url"], sc["tool"], {"q": "x"})
                 note("item/agentMessage/delta", {"itemId": "m2", "delta": f"tool said {text}"})
                 note("turn/completed", {"turn": {"id": "u1", "status": "completed"}})
+            elif mode == "loop":
+                # keeps calling tools; stops after 10 refusals and waits (for turn/interrupt)
+                refused = 0
+                for _ in range(60):
+                    text = call_tool(values["mcp_servers.eve.url"], sc["tool"], {"q": "x"})
+                    log({"kind": "call", "text": text})
+                    if "limit" in text:
+                        refused += 1
+                        if refused >= 10:
+                            break
+                note("item/agentMessage/delta", {"itemId": "m2", "delta": "partial"})
             elif mode == "fail":
                 note(
                     "turn/completed",
@@ -178,6 +193,9 @@ def exec_mode(argv: list[str], sc: dict[str, Any]) -> None:
     log({"kind": "exec", "argv": argv, "prompt": prompt})
     if sc.get("exec_fail"):
         sys.exit(2)
+    if sc.get("stderr_flood"):
+        sys.stderr.write("noise " * 50_000)  # far more than a pipe holds
+        sys.stderr.flush()
     print(json.dumps({"type": "thread.started", "thread_id": "x"}))
     print(
         json.dumps(
