@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright 2026 Ngô Thành Trung and Eve One contributors */
+/* Microphone of the chat box, "Đọc to" and Cài đặt > Giọng nói (v0.0.3 Đợt 5, 5E). */
+.voice-mic { display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 0; }
+.cx-mic { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.cx-mic svg { width: 18px; height: 18px; }
+.cx-mic:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.cx-mic.on, .cx-mic.on:hover:not(:disabled) { background: var(--danger, #c62828); color: #fff; }
+.cx-mic:disabled { opacity: 0.45; cursor: not-allowed; }
+.cx-mic:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.voice-mic-time, .voice-mic-note { font-size: 0.8rem; color: var(--muted); white-space: nowrap; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.voice-mic-note { white-space: normal; max-width: 34ch; color: var(--ink); }
+.spin { animation: voice-spin 1s linear infinite; }
+@keyframes voice-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.cx-read-error { font-size: 0.85rem; color: var(--ink); }
+.voice-ears { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.voice-ears li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voice-ears label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.voice-ready, .voice-missing { font-size: 0.8rem; color: var(--muted); }
+.voice-ready { color: var(--ok, inherit); }
+.voice-none { margin: 6px 0 0; }
+.voice-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.voice-key input { min-width: 16ch; flex: 1 1 16ch; }
+.voice-test { display: flex; align-items: center; gap: 12px; margin-top: 16px; }

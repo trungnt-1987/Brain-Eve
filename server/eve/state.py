@@ -102,6 +102,7 @@ from eve.teams.tools import TeamTools, chat_reporter
 from eve.tools.brain import BrainTools
 from eve.tools.notify import NotifyTools
 from eve.tools.zalo import ZaloTools
+from eve.voice.service import VoiceService
 from eve.wiki.recall import WikiRecall
 from eve.workflows.runner import WorkflowRunner
 from eve.workflows.store import WorkflowStore
@@ -144,6 +145,8 @@ class CoreState:
     presence: Presence = field(init=False)
     #: The shared eve-sandbox container (2F, V5): skill scripts, audit checks, Team commands.
     sandbox: SandboxClient = field(init=False)
+    #: Voice (v0.0.3 Đợt 5, 5E): speech to text and reading aloud, shared by every Brain.
+    voice: VoiceService = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -156,6 +159,7 @@ class CoreState:
         self.sandbox = SandboxClient(
             self.settings.sandbox_socket, max_timeout=self.settings.sandbox_timeout_s
         )
+        self.voice = VoiceService(self.settings, self.db, self.secrets, self.models, self.audit)
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).

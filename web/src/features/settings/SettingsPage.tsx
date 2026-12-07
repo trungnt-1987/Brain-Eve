@@ -18,6 +18,7 @@ import {
   Cpu,
   Keyboard,
   type LucideIcon,
+  Mic,
   Palette,
   ShieldCheck,
   Toolbox,
@@ -33,13 +34,14 @@ import { ModelsPage } from '../models/ModelsPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
+import { VoiceSection } from '../voice/VoiceSection';
 import { AccountSection } from './AccountSection';
 import { DisplaySection } from './DisplaySection';
 import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
 
-export type SectionId = 'display' | 'notify' | 'account' | 'shortcuts' | SystemId;
+export type SectionId = 'display' | 'notify' | 'voice' | 'account' | 'shortcuts' | SystemId;
 export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'update';
 
 interface Section {
@@ -56,6 +58,8 @@ export const SECTIONS: readonly Section[] = [
   { id: 'models', icon: Cpu },
   { id: 'display', icon: Palette },
   { id: 'notify', icon: Bell },
+  // Cài đặt > Giọng nói (v0.0.3 Đợt 5, 5E): microphone and reading aloud.
+  { id: 'voice', icon: Mic },
   { id: 'shortcuts', icon: Keyboard },
 ];
 
@@ -236,6 +240,7 @@ export function SettingsPage(props: Props) {
           )}
           {known === 'display' && <DisplaySection />}
           {known === 'notify' && <NotifySettings />}
+          {known === 'voice' && <VoiceSection />}
           {known === 'account' && (
             <AccountSection
               session={props.session}

@@ -211,6 +211,16 @@ class Settings(BaseSettings):
     codex_idle_seconds: int = Field(default=300, ge=0, le=3600)
     #: Most memory warm Codex processes may hold together (MB); also at most 25% of free RAM.
     codex_pool_mb: int = Field(default=1200, ge=0, le=16384)
+    # Voice (v0.0.3 Đợt 5, 5E). Piper reads answers aloud inside the server, no account.
+    #: The Piper program. Missing: Piper is not offered in Cài đặt > Giọng nói.
+    piper_bin: Path = Path("/opt/piper/bin/piper")
+    #: Folder of Piper voices (``<name>.onnx`` with its ``<name>.onnx.json``).
+    piper_voices_dir: Path = Path("/opt/piper/voices")
+    #: Speech-to-text and read-aloud calls per minute for the account.
+    voice_per_minute: int = Field(default=20, ge=1, le=600)
+    #: Models used to turn a recording into words (OpenAI and Groq keys).
+    voice_openai_model: str = Field(default="gpt-4o-mini-transcribe", max_length=100)
+    voice_groq_model: str = Field(default="whisper-large-v3-turbo", max_length=100)
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"

@@ -22,6 +22,8 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | Gửi câu hỏi | Gõ, `Enter`. Xuống dòng: `Shift` + `Enter` |
 | Dừng câu trả lời đang viết | **Dừng** |
 | Nói thêm khi Eve đang trả lời (thẻ ChatGPT) | Gõ tiếp rồi bấm nút gửi (**Gửi thêm vào câu trả lời đang chạy**) hoặc `Enter`: câu đó đi vào câu trả lời đang viết. Không kịp thì Eve gửi thành câu hỏi kế tiếp |
+| Nói thay vì gõ | Nút **micro** cạnh nút gửi > nói (tối đa 5 phút, có đồng hồ đếm) > bấm lần nữa. Chữ hiện trong ô chat, đọc lại rồi mới gửi. **X** huỷ bản ghi. Cần trang HTTPS và cho phép micro; dùng tài khoản ChatGPT/OpenAI/Groq/Gemini đã kết nối ở Models AI |
+| Nghe câu trả lời | **Đọc to** dưới câu trả lời; bấm **Dừng đọc** để ngừng. Giọng chọn ở Cài đặt > **Giọng nói** |
 | Sửa câu hỏi đã gửi | Di chuột vào tin nhắn > **Sửa** > **Gửi lại**. Câu trả lời và các tin sau câu đó bị xoá |
 | Lưu câu trả lời thành ghi chú | **Lưu thành ghi chú** dưới câu trả lời; ghi chú vào Second Brain |
 | Biến tin nhắn thành việc | **Tạo việc**; thẻ mới nằm ở Nhiệm vụ, bấm **Mở thẻ** để xem |

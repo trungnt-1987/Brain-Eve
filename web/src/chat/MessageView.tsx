@@ -21,6 +21,7 @@ import { Link } from 'react-router';
 import type { ChatMessage, ChatReceipt, ContextNote } from '../api';
 import { MessageResonance, type MessageResonanceProps } from '../features/resonance/MessageResonance';
 import { PursueMessage, type PursueMessageProps } from '../features/resonance/PursueMessage';
+import { ReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
 import { copyText } from './copy';
 import { Markdown } from './Markdown';
@@ -254,6 +255,7 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               <span>{copied ? t('chat.copied') : t('chat.copy')}</span>
             </button>
+            {!mine && message.content && <ReadAloud id={`msg-${message.id}`} text={message.content} />}
             {mine && onEdit && (
               <button type="button" onClick={() => setEditing(message.content)} disabled={busy}>
                 <Pencil aria-hidden="true" />

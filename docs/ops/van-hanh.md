@@ -175,6 +175,26 @@ Lệnh in `codex-cli 0.174.0`. Máy ít RAM có thể đặt `EVE_CODEX_POOL_MB=
 sẵn, mỗi câu khởi động Codex mới, chậm hơn khoảng 1-2 giây). Codex có lỗi thì đặt
 `EVE_CODEX_MODE=off`: thẻ ChatGPT quay về chỉ trả lời bằng chữ.
 
+### 4.7. Giọng nói (v0.0.3 Đợt 5, 5E)
+
+Micro trong ô chat và **Đọc to** (ADR 0022). Không cần cài gì thêm: image mới có sẵn Piper và
+giọng tiếng Việt.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Piper | `/opt/piper/bin/piper` (`piper-tts` 1.9.0, môi trường riêng, root); giọng `/opt/piper/voices/vi_VN-vais1000-medium.onnx`; giấy phép ở `/usr/local/share/doc/piper/` |
+| Khoá FPT.AI | Kho bí mật lõi, tên `voice.fpt.api_key` (nhập ở Cài đặt > Giọng nói) |
+| Micro | Chỉ chạy trên trang HTTPS (tên miền qua Cloudflare Tunnel) hoặc `localhost`; trang `http://<IP>:8080` không dùng được micro, đọc to vẫn chạy |
+| Biến `.env` | `EVE_VOICE_PER_MINUTE` (20), `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR` |
+
+Kiểm tra nhanh Piper sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec eve-server sh -c 'echo "Xin chào" | /opt/piper/bin/piper --model /opt/piper/voices/vi_VN-vais1000-medium.onnx --output_file /tmp/thu.wav && ls -l /tmp/thu.wav && rm /tmp/thu.wav'
+```
+
+Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng khoảng 100-200 MB RAM, đọc từng lượt một.
+
 ## 5. Cập nhật phiên bản và rollback
 
 Từ M9 PR11a, trang **Cài đặt > Hệ thống > Cập nhật** cho biết đang chạy bản nào, có bản mới không, bản mới

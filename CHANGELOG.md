@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5E: Giọng nói (07/12)
+
+- **Micro trong ô chat**: bấm để nói (tối đa 5 phút), bấm lần nữa để chuyển thành chữ. Chữ vào ô chat để đọc và sửa trước khi gửi. Eve dùng tài khoản đã kết nối ở Models AI theo thứ tự ChatGPT (đăng nhập) → OpenAI → Groq → Gemini (ADR 0022). Micro chỉ chạy trên trang HTTPS (hoặc localhost).
+- **Đọc to** dưới mỗi câu trả lời (bấm lần nữa để dừng), và tuỳ chọn **Tự đọc câu trả lời mới**.
+- **Cài đặt > Giọng nói**: bật/tắt từng dịch vụ nói thành chữ, ngôn ngữ, **Sửa câu sau khi nghe** (Model chạy nền thêm dấu câu, tắt mặc định), giọng đọc (**giọng trình duyệt** mặc định, **FPT.AI** với khoá riêng, **Piper** chạy ngay trong máy chủ), giọng và tốc độ, **Nghe thử**.
+- Bản ghi âm chỉ nằm trong bộ nhớ của một yêu cầu, không ghi đĩa, bỏ ngay khi có chữ. Nhật ký chỉ ghi dịch vụ đã dùng và số ký tự, không ghi nội dung.
+- Image máy chủ có thêm **Piper** (`piper-tts` 1.9.0, GPL-3.0, chạy như chương trình riêng) và giọng tiếng Việt `vi_VN-vais1000-medium` (dữ liệu VAIS-1000, CC BY 4.0), ghim SHA-256, khoảng 250 MB. Không dùng Edge TTS hay OpenAI TTS.
+- nginx: `Permissions-Policy` cho phép micro trên chính trang Eve (`microphone=(self)`), CSP thêm `media-src 'self' blob:`; đường `/api/voice/transcribe` nhận tối đa 26 MB.
+- Biến mới: `EVE_VOICE_PER_MINUTE`, `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR`.
+- ISMS: tài sản TS81; rủi ro R158-R161.
+
 ### v0.0.3 Đợt 5, phần 5C: thẻ ChatGPT chạy qua Codex, dùng được công cụ (07/12)
 
 - **Thẻ ChatGPT** (đăng nhập gói ChatGPT) nay chạy qua chương trình **Codex** chính thức của OpenAI (như mẫu, ADR 0021): dùng được công cụ của Eve, ghi nhớ dự án, Cộng sự, Team, Việc lặp, Quy trình. Codex chỉ làm "bộ não": không chạy lệnh, không sửa tệp, không tìm web riêng; mọi công cụ đi qua MCP Hub của Eve với cùng mức quyền và cùng hộp hỏi **Toàn quyền**.

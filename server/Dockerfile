@@ -34,6 +34,27 @@ RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
  && install -D -o root -g root -m 0644 /tmp/codex-LICENSE /usr/local/share/doc/codex/LICENSE \
  && install -D -o root -g root -m 0644 /tmp/codex-NOTICE /usr/local/share/doc/codex/NOTICE
 
+# Piper, the voice that reads answers aloud on the server (v0.0.3 Đợt 5, 5E): its own environment
+# with every package pinned by SHA-256, one Vietnamese voice pinned by SHA-256, and a test that it
+# really speaks before the image is made. GPL-3.0-or-later, run as a separate program (see
+# THIRD_PARTY_NOTICES.md); Eve's own code does not import it.
+FROM python:3.12-slim-bookworm AS piper
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+COPY deploy/docker/piper-requirements.txt /tmp/piper-requirements.txt
+COPY deploy/docker/fetch-piper-voice.py /tmp/fetch-piper-voice.py
+COPY licenses/piper-GPL-3.0.txt /tmp/piper-COPYING
+COPY licenses/piper-voice-vais1000.txt /tmp/piper-voice-NOTICE
+RUN python -m venv /opt/piper \
+ && /opt/piper/bin/pip install --only-binary=:all: --require-hashes -r /tmp/piper-requirements.txt \
+ && python /tmp/fetch-piper-voice.py /opt/piper/voices \
+ && echo "Xin chào, đây là giọng đọc của Eve." \
+    | /opt/piper/bin/piper --model /opt/piper/voices/vi_VN-vais1000-medium.onnx --output_file /tmp/check.wav \
+ && test "$(stat -c %s /tmp/check.wav)" -gt 20000 \
+ && rm -f /tmp/check.wav \
+ && install -D -o root -g root -m 0644 /tmp/piper-COPYING /usr/local/share/doc/piper/COPYING \
+ && install -D -o root -g root -m 0644 /tmp/piper-voice-NOTICE /usr/local/share/doc/piper/VOICE \
+ && chown -R root:root /opt/piper && chmod -R go=rX /opt/piper
+
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
       org.opencontainers.image.licenses="MIT"
@@ -59,6 +80,9 @@ COPY --from=build /opt/eve /opt/eve
 # Codex: owned by root, run by the eve user with Eve's locked-down settings (codex_setup.py).
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
 COPY --from=codex /usr/local/share/doc/codex /usr/local/share/doc/codex
+# Piper and its Vietnamese voice (5E), owned by root, run by the eve user one reading at a time.
+COPY --from=piper /opt/piper /opt/piper
+COPY --from=piper /usr/local/share/doc/piper /usr/local/share/doc/piper
 # Build stamp for Cài đặt > Giới thiệu (M9 PR9): when this layer was built, and the commit the
 # operator passes (docs/ops/van-hanh.md 5.2: EVE_COMMIT=$(git rev-parse --short HEAD)).
 ARG EVE_COMMIT=""

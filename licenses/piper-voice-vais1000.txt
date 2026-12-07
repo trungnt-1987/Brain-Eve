@@ -1,0 +1,16 @@
+Piper voice vi_VN-vais1000-medium (Vietnamese), used by Eve's "Đọc to" (read aloud).
+
+Voice model: rhasspy/piper-voices on Hugging Face, file vi/vi_VN/vais1000/medium,
+revision b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25. The piper-voices repository is
+published under the MIT License (Copyright the Piper voice authors, Michael Hansen
+and contributors).
+
+Training data: VAIS-1000 Vietnamese speech synthesis corpus
+(https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus),
+licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). Credit: the VAIS-1000 corpus authors.
+
+The voice was fine-tuned from the Piper U.S. English hifi_tts_92 base voice. It is run
+unchanged by the Piper program (piper-tts 1.9.0, GPL-3.0-or-later, see
+piper-GPL-3.0.txt; source: https://github.com/OHF-Voice/piper1-gpl and the piper-tts
+1.9.0 source package on PyPI) as a separate program; Eve's own code does not link to it.

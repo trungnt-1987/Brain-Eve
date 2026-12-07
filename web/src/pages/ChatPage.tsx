@@ -47,6 +47,8 @@ import {
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerPlus } from '../chat/ComposerPlus';
+import { MicButton } from '../features/voice/MicButton';
+import { autoRead } from '../features/voice/speaker';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
@@ -280,6 +282,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   const activityRef = useRef(onActivity);
   /** Words added mid-answer that the answer could not take (5C): sent next. */
   const steerLeft = useRef<string[]>([]);
+  const autoReadId = useRef<number | null>(null);
   const sendLater = useRef<((text: string) => void) | null>(null);
   /** The last workflow run of this chat on screen, kept after it ends (right column). */
   const [run, setRun] = useState<WorkflowLive | null>(null);
@@ -553,6 +556,8 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           );
           break;
         case 'done':
+          // "Tự đọc câu trả lời mới" (5E): read once the stored answer is back.
+          if (event.status === 'complete') autoReadId.current = event.message_id;
           setPending(null);
           setConfirming(null);
           setRun((r) => (r ? { ...r, finished: true } : r));
@@ -593,6 +598,18 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     },
     [refreshChats, refreshProjects, refreshProviders, reload, seen, t],
   );
+
+  // Read the new answer aloud when Cài đặt > Giọng nói says so (5E), once it is stored.
+  useEffect(() => {
+    const id = autoReadId.current;
+    if (id === null) return;
+    const answer = messages.find((m) => m.id === id);
+    if (!answer) return;
+    autoReadId.current = null;
+    if (answer.role === 'assistant' && answer.status === 'complete' && answer.content) {
+      void autoRead(`msg-${answer.id}`, answer.content);
+    }
+  }, [messages]);
 
   useEffect(() => {
     let active = true;
@@ -1803,6 +1820,13 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 onKeyDown={onKey}
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
+              />
+              <MicButton
+                disabled={connection !== 'open'}
+                onText={(heard) => {
+                  setDraft((d) => (d.trim() ? `${d.replace(/\s+$/, '')} ${heard}` : heard));
+                  composer.current?.focus();
+                }}
               />
               {canSteer && draft.trim() && (
                 <button
