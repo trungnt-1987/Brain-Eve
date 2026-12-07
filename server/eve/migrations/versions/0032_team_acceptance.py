@@ -109,15 +109,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
     with op.batch_alter_table("team_turns") as batch:
-        batch.add_column(
-            sa.Column("requests", sa.Integer(), nullable=False, server_default="0")
-        )
-        batch.add_column(
-            sa.Column("tokens_in", sa.Integer(), nullable=False, server_default="0")
-        )
-        batch.add_column(
-            sa.Column("tokens_out", sa.Integer(), nullable=False, server_default="0")
-        )
+        batch.add_column(sa.Column("requests", sa.Integer(), nullable=False, server_default="0"))
+        batch.add_column(sa.Column("tokens_in", sa.Integer(), nullable=False, server_default="0"))
+        batch.add_column(sa.Column("tokens_out", sa.Integer(), nullable=False, server_default="0"))
         batch.add_column(
             sa.Column("estimated", sa.Boolean(), nullable=False, server_default=sa.false())
         )
