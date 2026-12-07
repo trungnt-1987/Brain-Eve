@@ -590,6 +590,17 @@ class ChannelService:
                 sent += 1
         return sent
 
+    async def send_owner(self, channel_id: str, text: str) -> bool:
+        """Send ``text`` to the paired owner of ONE channel (a Team report back to the channel
+        that gave the job, v0.0.3 Đợt 4 4B). Nothing when the channel is off or not paired."""
+        with self._db.session() as session:
+            row = session.get(ChannelState, channel_id)
+            owner = row.owner_ref if row is not None and row.enabled else None
+        adapter = self.adapters.get(channel_id)
+        if owner is None or adapter is None or not adapter.available:
+            return False
+        return await self.deliver(adapter, owner, text)
+
     # -- inbound ------------------------------------------------------------------------------
 
     def _reject(self, channel_id: str, ip: str | None, reason: str) -> None:

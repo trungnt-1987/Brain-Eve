@@ -27,8 +27,9 @@ import functools
 import json
 import logging
 import re
+import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -109,6 +110,8 @@ INPUTS_CHARS = 16000
 #: may change (the tool itself refuses memory/, skills/, agents/, workflows/, loops/...).
 IN_SCOPE_FULL = frozenset({"note_update"})
 SYNTH_SEQ = 1_000_000
+#: How often the shared-queue upkeep and chat reports run (seconds).
+HOUSEKEEP_SECONDS = 10.0
 #: The largest id or limit a block may name (SQLite INTEGER, kept to 32 bits).
 MAX_INT = 2**31 - 1
 
@@ -291,6 +294,10 @@ class TeamRunner:
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
+        #: Reports jobs given from a chat back to that chat (wired by the app, 4B F2).
+        self.report: Callable[[], Coroutine[Any, Any, object]] | None = None
+        self._kept_at = -HOUSEKEEP_SECONDS
+        self._reporting: asyncio.Task[None] | None = None
         teams.kick = self.kick
 
     # ------------------------------------------------------------------ scheduling
@@ -345,6 +352,7 @@ class TeamRunner:
         return list(replies), list(jobs)
 
     async def tick(self) -> None:
+        await self._housekeeping()
         if self.paused() or self.providers is None:
             return
         replies, jobs = await asyncio.to_thread(self._queues)
@@ -357,6 +365,29 @@ class TeamRunner:
                 self._tasks[key] = task
                 task.add_done_callback(self._forget(key))
 
+    async def _housekeeping(self) -> None:
+        """Shared-queue upkeep (void items of stopped jobs, cards that expired there) and the
+        reports of jobs given from a chat; at most every ``HOUSEKEEP_SECONDS``."""
+        now = time.monotonic()
+        if now - self._kept_at < HOUSEKEEP_SECONDS:
+            return
+        self._kept_at = now
+        try:
+            await asyncio.to_thread(self.teams.flush_queue)
+            await asyncio.to_thread(self.teams.sync_queue)
+        except Exception:  # upkeep never stops the team loop
+            logger.warning("team upkeep failed", exc_info=True)
+        if self.report is not None and (self._reporting is None or self._reporting.done()):
+            # In its own task: a slow channel never holds up the teams (security review 4B, 7).
+            self._reporting = asyncio.create_task(self._report_once(), name="eve-team-report")
+
+    async def _report_once(self) -> None:
+        try:
+            if self.report is not None:
+                await self.report()
+        except Exception:
+            logger.warning("team reports failed", exc_info=True)
+
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
         def done(_: asyncio.Task[None]) -> None:
             self._tasks.pop(key, None)
@@ -365,14 +396,18 @@ class TeamRunner:
 
     async def drain(self, rounds: int = 50) -> None:
         """Run every queue until nothing is left (tests and the CLI)."""
-        for _ in range(rounds):
-            await self.tick()
-            if not self._tasks:
-                replies, jobs = await asyncio.to_thread(self._queues)
-                if not replies and not jobs:
-                    return
-                continue
-            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+        try:
+            for _ in range(rounds):
+                await self.tick()
+                if not self._tasks:
+                    replies, jobs = await asyncio.to_thread(self._queues)
+                    if not replies and not jobs:
+                        return
+                    continue
+                await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+        finally:
+            if self._reporting is not None:
+                await asyncio.gather(self._reporting, return_exceptions=True)
 
     async def _replies(self, team_id: str) -> None:
         while True:
@@ -1012,6 +1047,8 @@ class TeamRunner:
                 "steps": job.steps,
                 "caps": caps,
                 "leader": team.leader,
+                # A job given from a tainted chat follows the team's own mode, like
+                # ma_nguon-mau (owner, table 4 P3, 07/12).
                 "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
@@ -1147,28 +1184,59 @@ class TeamRunner:
             return "\n\n".join(parts)
 
     def _consume(self, job_id: int) -> list[tuple[int, int | None, list[dict[str, Any]]]]:
-        """Approved held calls of the job, marked consumed in the same transaction that
-        hands them out: they run once, never again after a restart."""
-        out = []
+        """Approved held calls of the job, marked consumed before they are handed out: they
+        run once, never again after a restart. A card in the shared queue is taken there
+        first (exactly that call, once); one taken back or expired there never runs."""
         with self._db.session() as session:
-            rows = session.scalars(
-                select(TeamApproval).where(
+            rows = session.execute(
+                select(TeamApproval.id, TeamApproval.queue_id, TeamApproval.held_ops).where(
                     TeamApproval.job_id == job_id,
                     TeamApproval.status == "approved",
                     TeamApproval.kind == "action",
                 )
             ).all()
-            for row in rows:
+        out = []
+        for approval_id, queue_id, held in rows:
+            ops = list(held or [])
+            if queue_id is not None:
+                op = ops[0] if len(ops) == 1 else {}
+                ok = len(ops) == 1 and self.teams.take_approved(
+                    str(queue_id), str(op.get("tool", "")), dict(op.get("arguments") or {})
+                )
+                if not ok:
+                    self._lost_approval(int(approval_id))
+                    continue
+            with self._db.session() as session:
                 done = rows_of(
                     session.execute(
                         update(TeamApproval)
-                        .where(TeamApproval.id == row.id, TeamApproval.status == "approved")
+                        .where(TeamApproval.id == approval_id, TeamApproval.status == "approved")
                         .values(status="consumed")
                     )
                 )
-                if done:
-                    out.append((row.id, row.step_id, list(row.held_ops or [])))
+                step_id = session.scalar(
+                    select(TeamApproval.step_id).where(TeamApproval.id == approval_id)
+                )
+            if done:
+                out.append((int(approval_id), step_id, ops))
         return out
+
+    def _lost_approval(self, approval_id: int) -> None:
+        """The shared item is no longer approved (taken back, expired): the call is not run
+        and the step is told so."""
+        with self._db.session() as session:
+            row = session.get(TeamApproval, approval_id)
+            if row is None or row.status != "approved":
+                return
+            row.status = "cancelled"
+            row.note = "Duyệt không còn hiệu lực (đã thu hồi hoặc hết hạn)"
+            step = session.get(TeamStep, row.step_id) if row.step_id else None
+            if step is not None:
+                line = (
+                    f"Không chạy {row.title}: duyệt không còn hiệu lực (đã thu hồi hoặc hết "
+                    "hạn). Không gọi lại; làm phần còn lại."
+                )
+                step.feedback = _clip(f"{step.feedback}\n{line}".strip(), 8000)
 
     def _job_untrusted(self, job_id: int) -> bool:
         with self._db.session() as session:
@@ -1211,10 +1279,11 @@ class TeamRunner:
             step = session.get(TeamStep, step_id) if step_id else None
             if step is not None:
                 lines = "\n".join(f"- {r['tool']}: {r['result']}" for r in results)
-                step.feedback = (
+                line = (
                     "Trưởng nhóm đã duyệt và Eve đã chạy đúng các lời gọi bạn xin (KHÔNG gọi "
                     f"lại):\n{lines}\nDùng kết quả này để làm tiếp phần của bạn."
                 )
+                step.feedback = _clip(f"{step.feedback}\n{line}".strip(), 8000)
                 # Already run: on a restart of this step they are not run a second time.
                 step.used = [
                     *(step.used or []),
@@ -1593,22 +1662,29 @@ class TeamRunner:
             if notes:
                 posted.meta = {**(posted.meta or {}), "notes": list(dict.fromkeys(notes))[:10]}
             approval: TeamApproval | None = None
+            extra: list[TeamApproval] = []
             if gate is not None and gate.held:
-                approval = TeamApproval(
-                    team_id=team_id,
-                    job_id=job_id,
-                    step_id=row.id,
-                    kind="action",
-                    title=f"{self._label(row.agent)} xin chạy {len(gate.held)} hành động ra ngoài",
-                    detail=clean[:4000],
-                    held_ops=gate.held,
-                    job_rev=job.rev,
-                    status="pending",
-                    note="",
-                    decided_by="",
-                    results=[],
-                    created_at=now,
-                )
+                # One card per held call: each is exactly one tool call in "Phê duyệt" (4B).
+                who = self._label(row.agent)
+                cards = [
+                    TeamApproval(
+                        team_id=team_id,
+                        job_id=job_id,
+                        step_id=row.id,
+                        kind="action",
+                        title=_clip(f"{who} xin chạy {op.get('tool', '')}", 300),
+                        detail=clean[:4000],
+                        held_ops=[op],
+                        job_rev=job.rev,
+                        status="pending",
+                        note="",
+                        decided_by="",
+                        results=[],
+                        created_at=now,
+                    )
+                    for op in gate.held
+                ]
+                approval, extra = cards[0], cards[1:]
             elif asks:
                 op = asks[0]
                 approval = TeamApproval(
@@ -1660,6 +1736,7 @@ class TeamRunner:
                 )
             if approval is not None:
                 session.add(approval)
+                session.add_all(extra)
                 # A held call or an open question: the step runs again after the decision.
                 row.status = "blocked" if approval.kind in ("action", "question") else "done"
                 job.status, job.blocked = "blocked", "approval"
@@ -1678,7 +1755,16 @@ class TeamRunner:
             title = job.title
             approval_title = approval.title if approval is not None else ""
             untrusted = bool(untrusted or job.untrusted)
-        if result == "blocked":
+            session.flush()
+            new_cards = [c.id for c in ([approval, *extra] if approval is not None else [])]
+        lost = self.teams.mirror(new_cards) if new_cards else []
+        if new_cards and len(lost) < len(new_cards):
+            # The shared queue rings the bell for each card it took ("Cần bạn duyệt").
+            if lost:
+                self.teams.notify(
+                    team_id, "chờ duyệt", approval_title, warn=True, untrusted=untrusted
+                )
+        elif result == "blocked":
             self.teams.notify(team_id, "chờ duyệt", approval_title, warn=True, untrusted=untrusted)
         elif result == "done":
             self.teams.notify(team_id, f'xong việc "{title}"', clean[:600], untrusted=untrusted)
