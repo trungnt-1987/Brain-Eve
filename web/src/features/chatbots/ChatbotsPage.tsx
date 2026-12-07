@@ -19,11 +19,13 @@ import {
   type BotEvent,
   type BotInput,
   type Chat,
+  type ChannelRow,
   checkAccount,
   createBot,
   deleteBot,
   ignoreChats,
   type Level,
+  listChannels,
   listChats,
   listChatbots,
   RAISED,
@@ -31,6 +33,7 @@ import {
   resolveEvent,
   type ReplyWhen,
   setBotEnabled,
+  setNoBot,
   stuckEvents,
   type TryResult,
   tryBot,
@@ -38,10 +41,13 @@ import {
   type ZaloChoice,
   zaloChoices,
 } from "./api";
+import { InboxTab } from "./InboxTab";
+import { StatsTab } from "./StatsTab";
 import "./i18n";
 import "./chatbots.css";
 
-type Tab = "bots" | "channels";
+type Tab = "inbox" | "bots" | "channels" | "stats";
+const TABS: Tab[] = ["inbox", "bots", "channels", "stats"];
 const LEVELS: Level[] = ["suggest", "read_docs", "auto", "full"];
 const AUDIENCES: Audience[] = ["nhom", "chon", "all"];
 const REPLY: ReplyWhen[] = ["mention", "always", "auto"];
@@ -85,6 +91,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [groupTyping, setGroupTyping] = useState(bot?.group_typing ?? true);
   const [avatarHint, setAvatarHint] = useState(bot?.avatar_hint ?? true);
   const [profile, setProfile] = useState(bot?.customer_profile ?? true);
+  const [friends, setFriends] = useState(bot?.accept_friends ?? false);
   const [labels, setLabels] = useState((bot?.skip_labels ?? []).join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -113,6 +120,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       group_typing: groupTyping,
       avatar_hint: avatarHint,
       customer_profile: profile,
+      accept_friends: friends,
       skip_labels: labels
         .split(",")
         .map((x) => x.trim())
@@ -348,6 +356,15 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         />
         {t("chatbots.form.avatarHint")}{" "}
         <span className="cb-muted">{t("chatbots.form.avatarLater")}</span>
+      </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={friends}
+          onChange={(e) => setFriends(e.target.checked)}
+        />
+        {t("chatbots.form.acceptFriends")}{" "}
+        <span className="cb-muted">{t("chatbots.form.acceptFriendsHint")}</span>
       </label>
       <label>
         {t("chatbots.form.skipLabels")}
@@ -710,6 +727,7 @@ function ChannelsTab({
   const [tgLabel, setTgLabel] = useState("");
   const [zalo, setZalo] = useState<ZaloChoice[]>([]);
   const [zaloPick, setZaloPick] = useState("");
+  const [rows, setRows] = useState<Record<string, ChannelRow>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -719,12 +737,25 @@ function ChannelsTab({
       .catch(() => setZalo([]));
   }, []);
 
+  const loadRows = useCallback(
+    () =>
+      listChannels()
+        .then((list) => setRows(Object.fromEntries(list.map((r) => [r.id, r]))))
+        .catch(() => setRows({})),
+    [],
+  );
+
+  useEffect(() => {
+    void loadRows();
+  }, [loadRows, accounts]);
+
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
     setError("");
     try {
       await run();
       onChanged();
+      void loadRows();
       return true;
     } catch (err) {
       setError(t("chatbots.failed", { message: errorText(err) }));
@@ -747,57 +778,82 @@ function ChannelsTab({
         <p className="cb-muted">{t("chatbots.channels.empty")}</p>
       )}
       <ul className="cb-bots">
-        {accounts.map((a) => (
-          <li key={a.id} className="cb-card">
-            <div className="cb-head">
-              <h2>{a.label}</h2>
-              <span className="cb-chip">{a.channel_name}</span>
-              {a.channel === "telegram" && (
-                <span className="cb-muted">@{a.external_id}</span>
+        {accounts.map((a) => {
+          const row = rows[a.id];
+          return (
+            <li key={a.id} className="cb-card">
+              <div className="cb-head">
+                <h2>{a.label}</h2>
+                <span className="cb-chip">{a.channel_name}</span>
+                {a.channel === "telegram" && (
+                  <span className="cb-muted">@{a.external_id}</span>
+                )}
+              </div>
+              <p className="cb-muted">
+                {a.bot_id
+                  ? t("chatbots.channels.servesBot", {
+                      name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
+                    })
+                  : t("chatbots.channels.free")}
+                {" · "}
+                {a.last_ok_at
+                  ? t("chatbots.channels.ok", {
+                      when: formatDateTime(a.last_ok_at),
+                    })
+                  : t("chatbots.channels.never")}
+              </p>
+              {row && (
+                <p className="cb-muted">
+                  {t("chatbots.channels.counts", {
+                    chats: row.chats,
+                    you: row.needs_you,
+                  })}
+                </p>
               )}
-            </div>
-            <p className="cb-muted">
-              {a.bot_id
-                ? t("chatbots.channels.servesBot", {
-                    name: bots.find((b) => b.id === a.bot_id)?.name ?? "",
-                  })
-                : t("chatbots.channels.free")}
-              {" · "}
-              {a.last_ok_at
-                ? t("chatbots.channels.ok", {
-                    when: formatDateTime(a.last_ok_at),
-                  })
-                : t("chatbots.channels.never")}
-            </p>
-            {a.last_error && <p className="cb-error">{a.last_error}</p>}
-            <div className="cb-actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => void act(() => checkAccount(a.id))}
-              >
-                {t("chatbots.channels.check")}
-              </button>
-              <button
-                type="button"
-                className="secondary danger"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      t("chatbots.channels.removeConfirm", { name: a.label }),
+              {a.last_error && <p className="cb-error">{a.last_error}</p>}
+              {!a.bot_id && row && (
+                <label className="cb-check">
+                  <input
+                    type="checkbox"
+                    checked={row.no_bot}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      void act(() => setNoBot(a.id, on));
+                    }}
+                  />
+                  {t("chatbots.channels.noBot")}
+                </label>
+              )}
+              <div className="cb-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void act(() => checkAccount(a.id))}
+                >
+                  {t("chatbots.channels.check")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary danger"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        t("chatbots.channels.removeConfirm", { name: a.label }),
+                      )
                     )
-                  )
-                    return;
-                  void act(() => removeAccount(a.id));
-                }}
-              >
-                {t("chatbots.channels.remove")}
-              </button>
-            </div>
-          </li>
-        ))}
+                      return;
+                    void act(() => removeAccount(a.id));
+                  }}
+                >
+                  {t("chatbots.channels.remove")}
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <form
         className="cb-form"
@@ -891,9 +947,11 @@ function ChannelsTab({
 export function ChatbotsPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "channels" ? "channels" : "bots";
+  const asked = params.get("tab");
+  const tab: Tab = TABS.includes(asked as Tab) ? (asked as Tab) : "inbox";
   const [bots, setBots] = useState<Bot[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [needsYou, setNeedsYou] = useState(0);
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
@@ -911,25 +969,37 @@ export function ChatbotsPage() {
   return (
     <div className="cb-page">
       <div className="cb-tabs" role="tablist" aria-label={t("chatbots.tabs")}>
-        {(["bots", "channels"] as Tab[]).map((id) => (
+        {TABS.map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => setParams(id === "bots" ? {} : { tab: id })}
+            onClick={() => setParams(id === "inbox" ? {} : { tab: id })}
           >
             {t(`chatbots.tab.${id}`)}
+            {id === "inbox" && needsYou > 0 && (
+              <span
+                className="cb-badge"
+                aria-label={t("chatbots.needsYouBadge", { n: needsYou })}
+              >
+                {needsYou}
+              </span>
+            )}
           </button>
         ))}
       </div>
       {error && <p className="cb-error">{error}</p>}
-      {tab === "bots" ? (
+      {tab === "inbox" && (
+        <InboxTab accounts={accounts} onNeedsYou={setNeedsYou} />
+      )}
+      {tab === "bots" && (
         <BotsTab bots={bots} accounts={accounts} onChanged={load} />
-      ) : (
+      )}
+      {tab === "channels" && (
         <ChannelsTab bots={bots} accounts={accounts} onChanged={load} />
       )}
-      <p className="cb-muted">{t("chatbots.later")}</p>
+      {tab === "stats" && <StatsTab accounts={accounts} />}
     </div>
   );
 }

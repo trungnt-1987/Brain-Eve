@@ -11,7 +11,19 @@
 - **Giao việc từ chat** (bảng Đợt 4 F2): trong chat chính, Telegram, Zalo cá nhân, "giao cho team … làm …" thành một việc của team như **Giao việc** (nhắm một người: "Giao cho @Tên"); gửi lại cùng yêu cầu không tạo việc thứ hai; mỗi chat tối đa 3 việc đang mở. Việc báo về đúng chat đã giao một lần cho mỗi trạng thái (xong kèm kết quả, chờ Phê duyệt, dừng, huỷ); việc giao từ kênh thì kênh chỉ nhận dòng trạng thái, kết quả xem ở trang Team. Cả Brain tối đa 20 việc giao bằng lời đang mở; việc hẹn giờ và lời nhắc chỉ xem và giao việc.
 - **Quản lý team bằng lời** (F3), công cụ `eve_team` (như `javis_team` của mẫu): xem team, trợ lý, tạo team (kèm tạo trợ lý mới), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục, hỏi việc tới đâu; bớt thành viên và xoá team (chỉ team đã lưu trữ) cần chủ đồng ý rõ. Chỉ lượt của chủ và việc hẹn giờ của chủ được dùng; trợ lý trong team và Chatbot thì không. Chat đã đọc nội dung ngoài (mọi kênh) chỉ xem và giao việc; việc giao từ đó bị coi là đã đọc nội dung ngoài và vẫn chờ duyệt hành động ra ngoài kể cả khi team đặt "tự làm, không hỏi".
 - **Sửa theo rà soát bảo mật độc lập 4B** (1 Cao, 3 Trung bình, 4 Thấp, đã sửa hết): việc giao từ chat đã đọc nội dung ngoài không chạy hành động ra ngoài mà không duyệt dù team ở chế độ tự làm; việc hẹn giờ không tạo, sửa, xoá team được; giới hạn việc đang mở áp cả cho việc hẹn giờ và cho cả Brain, đếm và tạo việc trong một khoá; kênh đọc trạng thái việc mà không đọc được nội dung; mỗi thẻ là một mục Phê duyệt riêng (không gộp thẻ của hai việc); quyết định bị lỡ do lỗi được áp lại, thẻ không vào được Phê duyệt vẫn báo chuông; báo cáo chạy riêng, mỗi lần gửi kênh tối đa 20 giây; mã yêu cầu gắn theo từng chat.
-- Migration `0026_team_queue` (`team_approvals.queue_id`, `team_jobs.origin`). ISMS: tài sản TS73, rủi ro R137-R139. Hướng dẫn: `docs/huong-dan/15-team.md`.
+- Migration `0027_team_queue` (`team_approvals.queue_id`, `team_jobs.origin`). ISMS: tài sản TS73, rủi ro R137-R139. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
+### v0.0.3 Đợt 3, phần 3B: Hộp thư Chatbot (Hội thoại, Kênh, Thống kê) (06/12)
+
+- Sửa: "Kết nối Claude" / đăng nhập Claude Code trên máy chủ đang mở nhiều tệp (trên 1024) kết thúc ngay, không có đường dẫn đăng nhập (theo dõi terminal bằng `poll` thay cho `select`).
+- **Hội thoại** (thẻ mặc định của trang Chatbot, số "Cần bạn" trên thẻ): mọi cuộc chat của các kênh, chia **Cần bạn**, **A.I. đang xử lý**, **Bạn đang xử lý**, **Chỉ ghi lại** (máy chủ tính, như mẫu); lọc theo tài khoản, thẻ, trạng thái, loại chat; tìm theo tên, số điện thoại, email, tin cuối. Ba chế độ mỗi chat: **A.I. tự trả lời**, **A.I. soạn, tôi duyệt** (nháp mã hoá; Gửi, Bỏ, Viết lại theo ý), **Tôi trả lời**. Gửi tay ở chat A.I. đang trả lời là **tiếp quản**. **Nhờ A.I. trả lời tin này**, **A.I. soạn theo ý này**. Câu chủ duyệt có thể cho bot học (`chatbot/<tên-bot>/da-xac-nhan.md`, 300 câu).
+- **Thông tin** mỗi chat: số điện thoại và email bot tự nhận ra, hồ sơ, ghi chú riêng của chủ (mã hoá), thẻ màu, tin đã ghim (tối đa 20), **Chỉ dặn cho khách này** (tối đa 10 câu, đưa vào lời dặn bot). Ghim, ẩn, chưa đọc, chặn (Zalo chặn luôn trên Zalo), rời nhóm Zalo, xoá, xuất JSON, xoá dữ liệu khách.
+- **Bàn với Cộng sự**: hỏi riêng Cộng sự về một khách, nhận tin gợi ý và bài học; lưu bài học cho mọi khách (phạm vi "customers" của Cộng sự) hoặc chỉ khách này.
+- **Kênh**: kênh chưa gắn bot vẫn ghi lại hội thoại (chỉ ghi lại); **Không cần bot**; số cuộc chat và số cần bạn. Xoá bot giữ hội thoại; xoá kênh xoá hội thoại của kênh.
+- **Thống kê**: hôm nay / 7 / 30 ngày, theo tài khoản; tin khách, câu A.I., câu chủ, thời gian chờ trung bình, so với kỳ trước, theo bot và theo kênh.
+- **Zalo**: câu trả lời trong nhóm gắn tên người vừa nhắn; chủ trả lời từ Hội thoại tới mọi người đã có trong lịch sử (không tính vào giới hạn của công cụ); bot tự nhận lời mời kết bạn khi bật (tắt mặc định, tối đa 10 mỗi giờ).
+- API `/api/chatbot-inbox/*` (chỉ chủ). Cơ sở dữ liệu: migration `0026_chatbot_inbox`.
+- ISMS: tài sản TS71; rủi ro R130-R133; TS69, R126 cập nhật.
 
 ### v0.0.3 Đợt 3, phần 3A: Chatbot, Telegram và Zalo cá nhân, nút Phê duyệt (06/12)
 

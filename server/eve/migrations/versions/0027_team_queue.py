@@ -9,8 +9,8 @@
 
 Downgrade drops the two columns.
 
-Revision ID: 0026_team_queue
-Revises: 0025_chatbots
+Revision ID: 0027_team_queue
+Revises: 0026_chatbot_inbox
 Create Date: 2026-12-06
 """
 
@@ -21,8 +21,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0026_team_queue"
-down_revision: str | None = "0025_chatbots"
+revision: str = "0027_team_queue"
+down_revision: str | None = "0026_chatbot_inbox"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

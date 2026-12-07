@@ -477,3 +477,55 @@ test('bridge: a chatbot only answers chats that wrote in 24 hours; Eve tools rea
   await assert.rejects(bridge.typing('888', 'user', 'bot'), { code: 'not_allowed' });
   assert.equal((await bridge.sendTo('888', 'Chào', 'user')).status, 'sent');
 });
+
+test('3B: a group reply tags the person, the owner replies to any chat the account knows', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  bridge.attach(api);
+  await bridge.onMessage(text('900', '3001', 'shop ơi', { group: true, from: '55', name: 'Lan' }));
+  await bridge.sendTo('900', 'Dạ có ạ', 'group', { purpose: 'bot', mention: { uid: '55', name: 'Lan' } });
+  const last = api.sent.at(-1).content;
+  assert.equal(last.msg, '@Lan Dạ có ạ');
+  assert.deepEqual(last.mentions, [{ pos: 0, uid: '55', len: 4 }]);
+  // A bad tag is dropped, the message still goes.
+  await bridge.sendTo('900', 'Chào', 'group', { purpose: 'bot', mention: { uid: 'x', name: 'Lan' } });
+  assert.equal(api.sent.at(-1).content.msg, 'Chào');
+  // A private message never carries a tag.
+  await bridge.onMessage(text('42', '3002', 'alo'));
+  await bridge.sendTo('42', 'Dạ', 'user', { purpose: 'bot', mention: { uid: '55', name: 'Lan' } });
+  assert.equal(api.sent.at(-1).content.msg, 'Dạ');
+  // The owner: a chat seen long ago is fine; a stranger is not (keep/remove 3B, B3).
+  bridge.now = () => T0 + 3 * 86_400_000;
+  await assert.rejects(bridge.sendTo('42', 'bot', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+  await bridge.sendTo('42', 'Chị ơi', 'user', { purpose: 'owner' });
+  bridge.friendList = async () => [];
+  await assert.rejects(bridge.sendTo('777', 'Chào', 'user', { purpose: 'owner' }), { code: 'not_allowed' });
+});
+
+test('3B: block, leave a group, friend requests and accepting one', async () => {
+  const bridge = await bridgeWith();
+  const api = fakeApi();
+  const calls = [];
+  api.blockUser = async (id) => calls.push(['block', id]);
+  api.unblockUser = async (id) => calls.push(['unblock', id]);
+  api.leaveGroup = async (id) => calls.push(['leave', id]);
+  api.acceptFriendRequest = async (id) => calls.push(['accept', id]);
+  api.getFriendRecommendations = async () => ({
+    recommItems: [
+      { dataInfo: { userId: '61', displayName: 'Mẹ An', recommType: 2, recommTime: T0, recommInfo: { message: 'Em là mẹ An lớp 2K10' } } },
+      { dataInfo: { userId: '62', displayName: 'Gợi ý', recommType: 1, recommInfo: { message: '' } } },
+      { dataInfo: { userId: 'bad', recommType: 2 } },
+    ],
+  });
+  bridge.attach(api);
+  assert.deepEqual(await bridge.block('42', true), { status: 'done' });
+  await bridge.block('42', false);
+  await bridge.leaveGroup('900');
+  const { requests } = await bridge.friendRequests();
+  assert.deepEqual(requests.map((r) => [r.user_id, r.name, r.message]), [['61', 'Mẹ An', 'Em là mẹ An lớp 2K10']]);
+  await bridge.acceptFriend('61');
+  assert.deepEqual(calls, [['block', '42'], ['unblock', '42'], ['leave', '900'], ['accept', '61']]);
+  // Accepted: the chatbot may now answer this person (they reached out).
+  await bridge.sendTo('61', 'Dạ chào chị', 'user', { purpose: 'bot' });
+  await assert.rejects(bridge.block('abc', true), { code: 'invalid_text' });
+});

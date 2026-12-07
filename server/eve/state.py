@@ -47,6 +47,7 @@ from eve.channels.zalo_personal import ZaloPersonalAdapter
 from eve.chat.attachments import AttachmentStore
 from eve.chat.service import ChatService
 from eve.chatbots.docs import BotDocs
+from eve.chatbots.inbox import Inbox
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
@@ -560,6 +561,7 @@ class AppState:
         bots.paused = lambda: self.paused
         bots.max_tokens = lambda: self.settings.chat_max_output_tokens
         self.chatbots.telegram.paused = lambda: self.paused
+        self.chatbots.inbox.paused = lambda: self.paused
         if self.chatbots.zalo is not None:
             self.chatbots.zalo.paused = lambda: self.paused
             self.chatbots.zalo.owner_ref = lambda: self.channels.owner_ref("zalo_personal")
@@ -806,6 +808,7 @@ class AppState:
             secrets=secrets,
             approvals=approvals,
             channels=channels,
+            inbox=Inbox(chatbot_store),
         )
         if isinstance(zalo, ZaloPersonalAdapter):
             zalo.on_account_removed(chatbots.on_zalo_account_removed)

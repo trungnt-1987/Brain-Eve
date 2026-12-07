@@ -412,3 +412,26 @@ def test_a_token_is_reminded_about_once_a_day_in_its_last_week(state: AppState) 
     assert models.remind_tokens(later) == [("claude_code", "main")]
     # The company plan enters its last week five days later; the expired one is never reminded.
     assert models.remind_tokens(today + timedelta(days=5)) == [("claude_code", "a1b2c3d4")]
+
+
+def test_a_sign_in_works_when_the_server_holds_many_open_files(tmp_path: Path) -> None:
+    # The terminal used to be watched with select(), which refuses descriptors numbered 1024 or
+    # more: on a busy server (or late in the test suite) the sign-in ended at once, no link.
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 1200:
+        pytest.skip("the open-file limit is too low for this test")
+    if soft != resource.RLIM_INFINITY and soft < 1200:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (1200, hard))
+    held = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
+    try:
+        cli, _ = _fake(tmp_path, mode="silent")
+        signin = ClaudeSignIn(cli=lambda: cli, start_wait=10)
+        _run, link = signin.start()
+        assert link == LINK
+        signin.stop()
+    finally:
+        for fd in held:
+            os.close(fd)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
