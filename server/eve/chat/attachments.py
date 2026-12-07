@@ -11,7 +11,12 @@ The text reaches the model fenced as data from a file, and a chat that has read 
 marked as having seen untrusted content (SR-01). When the message asks to keep it ("lưu vào
 nguồn", "ingest", "ghi vào bộ não" ...), the text is saved as ``sources/<name>.md`` (one
 commit, undoable) and the model distils it into ``wiki/`` with the ``ingest-source`` skill.
-Images wait for v0.0.3 Đợt 5 (WK2).
+
+Images (v0.0.3 Đợt 5, 5D; G3, G4, K1): JPEG, PNG, WebP and GIF are cleaned in a limited child
+process (:mod:`eve.media.image_prep`: metadata removed, long side 1568 px, at most 4.5 MB). When
+the message is sent, its pictures move into the Brain's ``attachments/YYYY-MM/`` folder (kept
+out of git, included in backups) so the chat can show them again; the Model sees a picture only
+in the turn it was sent with. Deleting the chat deletes its pictures.
 """
 
 from __future__ import annotations
@@ -31,10 +36,16 @@ from eve.brain.store import BrainStore
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.extract import slugify
+from eve.media.image_prep import ImagePrepError, is_image_name, prepare_image
 from eve.projects.extract import ExtractError, file_type, run_extraction
 
 STAGING_DAYS = 3
 MAX_FILES_PER_MESSAGE = 5
+#: Pictures in one message, as in ma_nguon-mau (each one costs real tokens).
+MAX_IMAGES_PER_MESSAGE = 4
+#: Where sent pictures and pictures Eve draws live in the vault (G4).
+ATTACHMENTS_DIR = "attachments"
+_IMAGE_REL = re.compile(r"^attachments/\d{4}-\d{2}/[0-9a-z-]{8,64}\.(?:jpg|png|webp)$")
 EXTRACT_MAX_CHARS = 400_000
 #: What one file puts into the turn it was sent with, and into later turns.
 TURN_CHARS = 20_000
@@ -69,9 +80,17 @@ class Attachment:
     chars: int
     truncated: bool
     created: float
+    #: Pictures only: the cleaned file's type and size in pixels.
+    mime: str = ""
+    width: int = 0
+    height: int = 0
+
+    @property
+    def is_image(self) -> bool:
+        return self.kind == "image"
 
     def public(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "name": self.name,
             "kind": self.kind,
@@ -79,6 +98,14 @@ class Attachment:
             "chars": self.chars,
             "truncated": self.truncated,
         }
+        if self.is_image:
+            out.update(mime=self.mime, width=self.width, height=self.height)
+        return out
+
+
+def image_rel_ok(rel: str) -> bool:
+    """A vault path Eve itself gave a picture (nothing else is ever read or served)."""
+    return bool(_IMAGE_REL.match(rel or ""))
 
 
 def wants_ingest(text: str) -> bool:
@@ -111,11 +138,14 @@ class AttachmentStore:
         """Read the uploaded file and stage it. ``upload`` is moved or removed."""
         try:
             safe = _safe_name(name)
+            if is_image_name(safe):
+                return self._add_image(upload, safe)
             try:
                 ext = file_type(safe)
             except ExtractError as exc:
                 raise AttachmentError(
-                    "Eve đọc được tệp PDF, Word, Excel, TXT, MD, CSV", reason=exc.code
+                    "Eve đọc được ảnh JPG, PNG, WebP, GIF và tệp PDF, Word, Excel, TXT, MD, CSV",
+                    reason=exc.code,
                 ) from exc
             size = upload.stat().st_size
             if size > self.max_bytes:
@@ -139,6 +169,57 @@ class AttachmentStore:
         finally:
             upload.unlink(missing_ok=True)
 
+    def _add_image(self, upload: Path, safe: str) -> Attachment:
+        size = upload.stat().st_size
+        if size > self.max_bytes:
+            raise AttachmentError("tệp quá lớn", reason="too_large")
+        att_id = secrets.token_hex(8)
+        folder = self.root / att_id
+        folder.mkdir(mode=0o700)
+        try:
+            found = prepare_image(upload, folder / "image")
+        except ImagePrepError as exc:
+            shutil.rmtree(folder, ignore_errors=True)
+            reason = exc.code if exc.code in {"too_large", "unsupported_type"} else "unreadable"
+            raise AttachmentError("không đọc được ảnh", reason=reason) from exc
+        item = Attachment(
+            att_id,
+            safe,
+            "image",
+            found.size,
+            0,
+            False,
+            time.time(),
+            found.mime,
+            found.width,
+            found.height,
+        )
+        (folder / "meta.json").write_text(
+            json.dumps(item.__dict__, ensure_ascii=False), encoding="utf-8"
+        )
+        return item
+
+    def image_file(self, att_id: str) -> Path:
+        """The cleaned picture of a staged image."""
+        folder = self._folder(att_id)
+        for found in folder.glob("image.*"):
+            if found.suffix in {".jpg", ".png", ".webp"} and not found.is_symlink():
+                return found
+        raise NotFoundError("attachment not found")
+
+    def keep_image(self, att_id: str, vault: Path, when: datetime | None = None) -> str:
+        """Move a staged picture into the vault's ``attachments/YYYY-MM/`` (G4); returns
+        its vault path. Called when the message it goes with is saved."""
+        source = self.image_file(att_id)
+        month = (when or datetime.now(UTC)).strftime("%Y-%m")
+        # A fresh name per message: deleting one chat never removes another chat's copy.
+        rel = f"{ATTACHMENTS_DIR}/{month}/{att_id}-{secrets.token_hex(4)}{source.suffix}"
+        target = safe_vault_file(vault, rel)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        target.chmod(0o600)
+        return rel
+
     def _folder(self, att_id: str) -> Path:
         if not _ID.match(att_id or ""):
             raise NotFoundError("attachment not found")
@@ -158,6 +239,8 @@ class AttachmentStore:
         """The file's text fenced as data for the prompt ("" when it is gone)."""
         try:
             item = self.get(att_id)
+            if item.is_image:
+                return ""
             text = self.text(att_id)
         except (NotFoundError, OSError, ValueError, TypeError):
             return ""
@@ -196,6 +279,8 @@ class AttachmentStore:
         now = datetime.now(UTC).isoformat(timespec="seconds")
         for att_id in ids:
             item = self.get(att_id)
+            if item.is_image:
+                continue
             stem = slugify(Path(item.name).stem, 60) or "nguon"
             rel = f"sources/{stem}.md"
             n = 2
@@ -215,3 +300,34 @@ class AttachmentStore:
             return [], None
         commit = brain.write_many(files, message=f"eve: save sources ({actor})")
         return paths, commit
+
+
+def safe_vault_file(vault: Path, rel: str) -> Path:
+    """The file of a picture Eve keeps in the vault; refuses anything else and any link."""
+    if not image_rel_ok(rel):
+        raise NotFoundError("image not found")
+    root = vault.resolve()
+    parent = vault / Path(rel).parent
+    for part in (vault / ATTACHMENTS_DIR, parent):
+        if part.is_symlink():
+            raise NotFoundError("image not found")
+    target = vault / rel
+    if target.is_symlink() or root not in target.resolve().parents:
+        raise NotFoundError("image not found")
+    return target
+
+
+def remove_images(vault: Path, rels: list[str]) -> int:
+    """Delete pictures of deleted messages (G4: they go with the chat); returns how many."""
+    removed = 0
+    for rel in rels:
+        try:
+            target = safe_vault_file(vault, rel)
+        except NotFoundError:
+            continue
+        try:
+            target.unlink()
+            removed += 1
+        except FileNotFoundError:
+            continue
+    return removed

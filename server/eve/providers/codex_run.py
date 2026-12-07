@@ -30,10 +30,12 @@ from eve.core.log import redact_text
 from eve.mcp.turn_server import TurnServer, turn_server
 from eve.providers.base import (
     Done,
+    ImagePart,
     NoticeEvent,
     ProviderError,
     ProviderEvent,
     ProviderRequest,
+    Role,
     SteeredEvent,
     TextDelta,
     ToolCallEvent,
@@ -320,7 +322,10 @@ class CodexRunner:
             thread_id = str((started.get("thread") or {}).get("id") or "")
             params: dict[str, Any] = {
                 "threadId": thread_id,
-                "input": [{"type": "text", "text": render_transcript(request)}],
+                "input": [
+                    {"type": "text", "text": render_transcript(request)},
+                    *({"type": "image", "url": i.data_url} for i in _last_images(request)),
+                ],
             }
             effort = chatgpt_effort(request.effort)
             if effort:
@@ -623,3 +628,10 @@ class CodexRunner:
 
 
 __all__ = ["CodexConfig", "CodexRunner", "CodexStartError", "ToolCallEvent", "turn_error"]
+
+
+def _last_images(request: ProviderRequest) -> tuple[ImagePart, ...]:
+    """Pictures of the question being answered (5D): Codex takes them as image input."""
+    if not request.messages or request.messages[-1].role is not Role.USER:
+        return ()
+    return request.messages[-1].images

@@ -57,9 +57,12 @@ LOOP_LOG_IGNORE = "loops/log/"
 ZALO_MEDIA_IGNORE = "zalo-media/"
 #: Cases a chatbot learned from customers' chats (bảng 3C, C8): never in git or on GitHub.
 JUDGE_PRIVATE_IGNORE = "memory/learned/bots/*.private.json"
+#: Pictures sent in chat and pictures Eve draws (v0.0.3 Đợt 5, 5D): in backups, not in git.
+#: Only Eve's month folders: a note's own images under attachments/ stay in history.
+CHAT_IMAGES_IGNORE = "attachments/[0-9][0-9][0-9][0-9]-[0-9][0-9]/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
-    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n"
+    f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n{CHAT_IMAGES_IGNORE}\n"
 )
 
 
@@ -155,6 +158,7 @@ class BrainStore:
                     LOOP_LOG_IGNORE,
                     ZALO_MEDIA_IGNORE,
                     JUDGE_PRIVATE_IGNORE,
+                    CHAT_IMAGES_IGNORE,
                 )
                 if x not in lines
             ]

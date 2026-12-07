@@ -27,3 +27,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0021](0021-chatgpt-qua-codex.md) | Thẻ ChatGPT chạy qua chương trình Codex, chỉ làm "bộ não" | Chấp nhận |
 | [0022](0022-giong-noi.md) | Giọng nói: nói thành chữ bằng Models đã kết nối, đọc to bằng trình duyệt, FPT.AI hoặc Piper | Chấp nhận |
 | [0023](0023-bo-nho-va-vong-tu-hoc.md) | Bộ nhớ có mục lục, công cụ ghi nhớ trong chat và vòng tự học như mẫu | Chấp nhận |
+| [0024](0024-anh-trong-chat-va-tao-anh.md) | Ảnh trong chat cho mọi Model đọc được ảnh, và Tạo ảnh bằng ChatGPT | Chấp nhận |

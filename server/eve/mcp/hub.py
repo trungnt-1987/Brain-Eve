@@ -362,7 +362,7 @@ class McpHub:
         text, ref = await asyncio.to_thread(
             self.results.shrink, text, tool=tool.name, conversation_id=ctx.conversation_id
         )
-        if receipt is not None and not (receipt.label or receipt.undo):
+        if receipt is not None and not (receipt.label or receipt.undo or receipt.images):
             receipt = None
         return finish("ok", text, ref, receipt)
 

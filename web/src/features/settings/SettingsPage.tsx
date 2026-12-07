@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   CircleArrowUp,
   Cpu,
+  ImageIcon,
   Keyboard,
   type LucideIcon,
   Mic,
@@ -34,6 +35,7 @@ import { ModelsPage } from '../models/ModelsPage';
 import { ToolsPage } from '../tools/ToolsPage';
 import { UpdatePage } from '../update/UpdatePage';
 import { NotifySettings } from '../notify/NotifySettings';
+import { ImagesSection } from '../images/ImagesSection';
 import { VoiceSection } from '../voice/VoiceSection';
 import { AccountSection } from './AccountSection';
 import { DisplaySection } from './DisplaySection';
@@ -41,7 +43,7 @@ import { ShortcutsSection } from './shortcuts';
 import './i18n';
 import './settings.css';
 
-export type SectionId = 'display' | 'notify' | 'voice' | 'account' | 'shortcuts' | SystemId;
+export type SectionId = 'display' | 'notify' | 'voice' | 'images' | 'account' | 'shortcuts' | SystemId;
 export type SystemId = 'brains' | 'models' | 'backup' | 'tools' | 'update';
 
 interface Section {
@@ -60,6 +62,8 @@ export const SECTIONS: readonly Section[] = [
   { id: 'notify', icon: Bell },
   // Cài đặt > Giọng nói (v0.0.3 Đợt 5, 5E): microphone and reading aloud.
   { id: 'voice', icon: Mic },
+  // Cài đặt > Tạo ảnh (5D): the daily limit and the usual quality of drawn pictures.
+  { id: 'images', icon: ImageIcon },
   { id: 'shortcuts', icon: Keyboard },
 ];
 
@@ -241,6 +245,7 @@ export function SettingsPage(props: Props) {
           {known === 'display' && <DisplaySection />}
           {known === 'notify' && <NotifySettings />}
           {known === 'voice' && <VoiceSection />}
+          {known === 'images' && <ImagesSection />}
           {known === 'account' && (
             <AccountSection
               session={props.session}

@@ -53,6 +53,18 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class ImagePart:
+    """A picture sent with a question (v0.0.3 Đợt 5, 5D): ``data`` is base64."""
+
+    mime: str
+    data: str
+
+    @property
+    def data_url(self) -> str:
+        return f"data:{self.mime};base64,{self.data}"
+
+
+@dataclass(frozen=True)
 class Message:
     """One turn in provider-neutral form."""
 
@@ -64,6 +76,9 @@ class Message:
     #: The model's own reasoning for this turn, sent back only where the API asks for it
     #: (DeepSeek in thinking mode wants it on assistant messages that called tools).
     reasoning: str | None = None
+    #: Pictures of a question; only the question being answered carries them (5D, as in
+    #: ma_nguon-mau: history keeps plain text, so nothing heavy is resent).
+    images: tuple[ImagePart, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -353,6 +368,9 @@ class Provider(ABC):
     offline: bool = False
     #: Whether :attr:`ProviderRequest.effort` changes anything for this provider.
     supports_effort: bool = False
+    #: Whether pictures of a question reach the model (5D). A provider without it gets a
+    #: plain line saying a picture was sent that it cannot see.
+    supports_images: bool = False
 
     def __init__(self, *, default_model: str, context_window: int, timeout: float) -> None:
         self.default_model = default_model

@@ -221,6 +221,12 @@ class Settings(BaseSettings):
     #: Models used to turn a recording into words (OpenAI and Groq keys).
     voice_openai_model: str = Field(default="gpt-4o-mini-transcribe", max_length=100)
     voice_groq_model: str = Field(default="whisper-large-v3-turbo", max_length=100)
+    # Pictures of the chats (v0.0.3 Đợt 5, 5D; bảng giữ/bỏ 5D, D1 = like ma_nguon-mau): the
+    # vault's attachments/YYYY-MM/ is cleaned like a cache. 0 turns a rule off.
+    #: Pictures older than this many days are removed.
+    media_max_age_days: int = Field(default=30, ge=0, le=3650)
+    #: When the pictures of one Brain pass this size (MB), the oldest are removed.
+    media_max_mb: int = Field(default=300, ge=0, le=1_000_000)
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"

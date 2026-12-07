@@ -10,7 +10,7 @@ cảnh, và có thể dùng công cụ trong giới hạn quyền đã chọn.
 | Danh sách bên trái | **Cuộc trò chuyện mới** (`Alt` + `N`), ô **Tìm trong lịch sử**, các nhóm Đã ghim, Chưa đọc, Hôm nay, Hôm qua, 7 ngày qua, 30 ngày qua, Cũ hơn |
 | Khung giữa | Các tin nhắn; ô **Nhắn cho Eve**; chọn **Model** và mức suy nghĩ (Effort); nút **Gửi** hoặc **Dừng** |
 | Khung phải **Thông tin cuộc trò chuyện** | **Ký ức đang dùng** (ghi chú Eve đã đọc cho câu trả lời gần nhất), **Kỹ năng đang dùng**, **Công cụ** và **Quyền công cụ** |
-| Nút "+" cạnh ô nhắn | **Đính kèm file** (`Ctrl` + `U`), **Chọn ghi chú trong bộ não** (gắn một ghi chú vào câu hỏi đầu), **Kết nối**; các dòng mờ "Sắp có" là tính năng của bản sau |
+| Nút "+" cạnh ô nhắn | **Đính kèm file** (`Ctrl` + `U`), **Tạo ảnh**, **Chọn ghi chú trong bộ não** (gắn một ghi chú vào câu hỏi đầu), **Kết nối**; các dòng mờ "Sắp có" là tính năng của bản sau |
 | Dòng dưới câu trả lời | Mỗi thay đổi Eve vừa làm bằng công cụ (vd "Đã tạo ghi chú «…»") kèm nút **Hoàn tác** |
 
 Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
@@ -29,7 +29,9 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 | Biến tin nhắn thành việc | **Tạo việc**; thẻ mới nằm ở Nhiệm vụ, bấm **Mở thẻ** để xem |
 | Ghim, đổi tên, chuyển vào dự án, xuất, lưu trữ hoặc xoá | Menu "..." của cuộc trò chuyện trong danh sách bên trái |
 | Tìm lại cuộc cũ | Ô **Tìm trong lịch sử** (tìm cả nội dung) |
-| Gửi kèm tệp | "+" > **Đính kèm file** hoặc `Ctrl` + `U`; nhận PDF, Word (.docx), Excel (.xlsx), TXT, MD, CSV, tối đa 5 tệp một câu hỏi. Chờ tệp hiện **Đã đọc** rồi gửi. Ảnh sẽ có ở bản sau |
+| Gửi kèm tệp | "+" > **Đính kèm file** hoặc `Ctrl` + `U`, kéo thả vào ô nhắn, hoặc dán (`Ctrl` + `V`); nhận PDF, Word (.docx), Excel (.xlsx), TXT, MD, CSV, tối đa 5 tệp một câu hỏi. Chờ tệp hiện **Đã đọc** rồi gửi |
+| Gửi kèm ảnh | Như gửi kèm tệp (cả dán ảnh chụp màn hình); nhận JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi, mỗi tệp tối đa 25 MB. Chờ ảnh hiện **Ảnh đã sẵn sàng** rồi gửi. Model không xem được ảnh (một số Model chạy tại chỗ, DeepSeek, Groq) nhận mô tả ảnh do thẻ khác đã kết nối xem hộ (thẻ chính, ChatGPT hoặc Claude Code); không thẻ nào xem được thì nói rõ là không xem được |
+| Tạo ảnh | "+" > **Tạo ảnh** > mô tả ảnh, chọn **Khung ảnh** (Vuông, Ngang, Dọc) và **Chất lượng**, đánh dấu ảnh mẫu nếu đang đính kèm ảnh > **Tạo ảnh**. Hoặc nói trong chat "vẽ giúp…". Cần tài khoản ChatGPT đăng nhập ở Models AI; gói Free có thể bị từ chối. Bấm vào ảnh để mở cỡ đầy đủ |
 | Lưu tệp vào bộ não | Gửi kèm tệp và viết rõ "lưu vào nguồn" (hoặc "ghi vào bộ não", "ingest"). Eve chép nội dung vào thư mục `sources/` của Second Brain rồi viết trang tóm tắt trong `wiki/`. Dòng "Đã lưu nguồn …" có **Hoàn tác** |
 | Hỏi lại kiến thức đã lưu | Hỏi bình thường; Eve tự tìm trong `wiki/` và `sources/` (công cụ `eve_wiki`) |
 | Bỏ một thay đổi Eve vừa làm | **Hoàn tác** ở dòng "Đã tạo …" dưới câu trả lời. Nếu ghi chú đã bị sửa sau đó, Eve báo không hoàn tác được: mở lịch sử ghi chú để khôi phục |
@@ -50,8 +52,10 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 ## Lưu ý
 
-- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh. Sau khi đọc chúng, mọi công cụ Toàn quyền và công cụ gửi dữ liệu ra ngoài đều hỏi lại.
+- Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, mọi công cụ Toàn quyền và công cụ gửi dữ liệu ra ngoài đều hỏi lại.
 - Tệp đính kèm được giữ trên máy chủ 3 ngày rồi tự xoá (sửa câu hỏi trong 3 ngày vẫn giữ tệp).
+- Ảnh gửi kèm được làm sạch trước khi dùng: bỏ thông tin vị trí và máy chụp (EXIF), thu nhỏ cạnh dài còn 1.568 điểm ảnh. Ảnh đã gửi và ảnh Eve tạo nằm trong bộ não ở `attachments/<năm-tháng>/`, có trong bản sao lưu; xoá cuộc trò chuyện (hoặc sửa câu hỏi) thì ảnh của các tin đó bị xoá theo. Ảnh được dọn như bộ nhớ đệm: quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá và tin hiện "Ảnh cũ đã được dọn khỏi bộ não". Muốn giữ lâu thì lưu ảnh ra máy hoặc bật đồng bộ ảnh lên GitHub (khi bật thì không dọn).
+- Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày; đổi ở Cài đặt > **Tạo ảnh** (0 là tắt).
 - Eve không tải hình ảnh từ địa chỉ bên ngoài trong câu trả lời, để không lộ địa chỉ IP của người dùng.
 - Cuộc trò chuyện dài được tự tóm tắt phần cũ ("Đang tóm tắt phần trò chuyện cũ…") để vừa với Model.
 - Báo "Model này chưa được kết nối" thì vào Cài đặt > Models AI.

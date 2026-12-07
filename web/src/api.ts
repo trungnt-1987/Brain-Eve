@@ -513,8 +513,10 @@ export interface ChatMessage {
     receipts?: ChatReceipt[];
     /** The answer said it remembered or forgot something but nothing changed (v0.0.3 Đợt 5). */
     memory_claim?: boolean;
-    /** Files attached to this question (v0.0.3 Wiki). */
+    /** Files attached to this question (v0.0.3 Wiki); pictures too (5D). */
     attachments?: ChatAttachment[];
+    /** Pictures Eve drew for this answer (5D). */
+    images?: ChatAttachment[];
     /** A report of a goal the assistant works on (v0.0.3 Q4). */
     goal?: { id: number; revision: number; report: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
@@ -646,10 +648,56 @@ export interface ChatReceipt {
 export interface ChatAttachment {
   id: string;
   name: string;
+  /** ``image`` for a picture (v0.0.3 Đợt 5, 5D); otherwise the file's type. */
   kind: string;
   size: number;
-  chars: number;
-  truncated: boolean;
+  chars?: number;
+  truncated?: boolean;
+  /** Pictures: the cleaned file's type, its size in pixels and where the Brain keeps it. */
+  mime?: string;
+  width?: number;
+  height?: number;
+  path?: string;
+  /** In this tab only: the picked file shown before the chat has an id. */
+  preview?: string;
+}
+
+/** A picture of one of the owner's chats (sent with a question or drawn by Eve). */
+export function chatImageUrl(conversationId: string, imageId: string): string {
+  return brainPath(`/api/chat/conversations/${encodeURIComponent(conversationId)}/images/${encodeURIComponent(imageId)}`);
+}
+
+/** Cài đặt > Tạo ảnh (5D). */
+export interface ImageSettings {
+  daily_max: number;
+  quality: 'low' | 'medium' | 'high';
+}
+
+export interface ImagesView {
+  settings: ImageSettings;
+  used_today: number;
+  available: boolean;
+}
+
+export function getImageSettings(): Promise<ImagesView> {
+  return request<ImagesView>('GET', '/api/images/settings');
+}
+
+export function saveImageSettings(settings: ImageSettings): Promise<ImagesView> {
+  return request<ImagesView>('PUT', '/api/images/settings', settings);
+}
+
+export interface DrawRequest {
+  prompt: string;
+  aspect: 'square' | 'landscape' | 'portrait';
+  quality?: 'low' | 'medium' | 'high';
+  references: string[];
+  conversation_id?: string;
+}
+
+/** "Tạo ảnh" in the "+" menu: draws with ChatGPT and records it in a chat. */
+export function drawImage(body: DrawRequest): Promise<{ conversation_id: string; image: ChatAttachment }> {
+  return request<{ conversation_id: string; image: ChatAttachment }>('POST', '/api/images/generate', body);
 }
 
 /** "Hoàn tác" under an answer: take back the change at ``index`` of that message. */

@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5D: Ảnh trong chat và Tạo ảnh (07/12)
+
+- **Gửi kèm ảnh** (bảng Đợt 5, G3): "+" > **Đính kèm file**, `Ctrl` + `U`, kéo thả hoặc dán ảnh vào ô nhắn; JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi, có ảnh xem trước. Mọi Model đọc được ảnh nhận ảnh (ChatGPT qua Codex, Claude API, Claude Code, Gemini, OpenAI và máy chủ tương thích, Ollama); Model không xem được ảnh nói rõ điều đó. Ảnh chỉ đi kèm câu hỏi hiện tại.
+- **Làm sạch ảnh** (K1): ảnh được đọc và ghi lại bằng Pillow 13 ngay trong máy chủ như mẫu (bảng giữ/bỏ 5D, D4), bỏ EXIF (vị trí, máy chụp), xoay đúng chiều, cạnh dài tối đa 1.568 điểm ảnh, tối đa 4,5 MB; chặn bom giải nén.
+- **Mắt mượn** (D2, như mẫu): Model không xem được ảnh nhận mô tả ảnh do thẻ khác đã kết nối viết (thẻ CHÍNH, rồi ChatGPT, rồi Claude Code); không thẻ nào xem được thì Model nói rõ là không xem được.
+- Ảnh người dùng gửi không đánh dấu cuộc trò chuyện "đã đọc nguồn ngoài" (D3, như mẫu); tệp đính kèm vẫn đánh dấu.
+- **Lưu ảnh trong bộ não** (G4): `attachments/YYYY-MM/`, ngoài git, có trong bản sao lưu, lên GitHub chỉ khi bật đồng bộ ảnh. Xoá cuộc trò chuyện hoặc sửa câu hỏi thì ảnh của các tin bị bỏ cũng bị xoá. Ảnh hiện trong tin nhắn, bấm để mở cỡ đầy đủ. **Dọn ảnh cũ** như mẫu (D1): ảnh quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá (không dọn khi bật đồng bộ ảnh lên GitHub); tin có ảnh đã dọn hiện "Ảnh cũ đã được dọn khỏi bộ não".
+- **Tạo ảnh** (G5) bằng tài khoản ChatGPT đã đăng nhập: công cụ `eve_generate_image` (mức An toàn, chạy cả trong việc lặp và Team như mẫu (D6), ảnh mẫu là ảnh của cuộc trò chuyện) và nút **Tạo ảnh** trong menu "+" (mô tả, khung Vuông/Ngang/Dọc, chất lượng, tối đa 4 ảnh mẫu). Gói Free có thể bị từ chối: Eve hiện lý do.
+- **Cài đặt > Tạo ảnh**: số ảnh mỗi ngày cho mỗi bộ não (mặc định 30, 0 là tắt, K2), chất lượng mặc định. Nhật ký `image.generate` không ghi mô tả ảnh (K3).
+- API mới: `GET /api/chat/conversations/{id}/images/{image}`, `GET|PUT /api/images/settings`, `POST /api/images/generate`; sự kiện chat `image`. Biến mới: `EVE_IMAGE_MODEL`, `EVE_MEDIA_MAX_AGE_DAYS`, `EVE_MEDIA_MAX_MB`.
+- Phụ thuộc mới: Pillow 13 (MIT-CMU). ADR 0024. ISMS: tài sản TS83; rủi ro R167-R170.
+
 ### v0.0.3 Đợt 4, phần 4E: Nghiệm thu việc của Team (07/12)
 
 - **Nghiệm thu** (bảng Đợt 4 F1, S1-S3, như team acceptance của mẫu): tab **Việc** > mở việc > **Nghiệm thu** để đặt tiêu chí: **Có file**, **File có nội dung** (số ký tự, cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt**, **Trưởng nhóm tự xác nhận**; tối đa 12 tiêu chí, 0–5 vòng sửa (mặc định 2). Chỉ chủ đặt được, trợ lý không có lệnh nào đặt tiêu chí.

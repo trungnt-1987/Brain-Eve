@@ -42,6 +42,10 @@ def to_gemini_contents(request: ProviderRequest) -> list[dict[str, Any]]:
             contents.append({"role": "user", "parts": [part]})
             continue
         parts: list[dict[str, Any]] = []
+        if message.role is Role.USER:
+            parts.extend(
+                {"inlineData": {"mimeType": i.mime, "data": i.data}} for i in message.images
+            )
         if message.content:
             parts.append({"text": message.content})
         for call in message.tool_calls:
@@ -57,6 +61,7 @@ class GeminiProvider(Provider):
     id = "gemini"
     label = "Google Gemini"
     supports_effort = True
+    supports_images = True
 
     def __init__(
         self,

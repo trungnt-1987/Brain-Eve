@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // WebSocket client for /ws/chat. The first frame proves the session's CSRF token; the
 // cookie alone is not enough because browsers send it on cross-site WebSocket handshakes.
-import { brainPath, type ContextNote, notifyAuth, type Reroute } from '../api';
+import { brainPath, type ChatAttachment, type ContextNote, notifyAuth, type Reroute } from '../api';
 
 export type ServerEvent =
   | { type: 'ready'; default_provider: string }
@@ -68,6 +68,8 @@ export type ServerEvent =
     }
   /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
   | { type: 'receipt'; id: string; tool: string; label: string }
+  /** A picture a tool drew for this answer (5D). */
+  | { type: 'image'; id: string; image: ChatAttachment }
   /** The answer claims a memory change that no tool made (v0.0.3 Đợt 5, L43). */
   | { type: 'memory_claim'; text: string }
   | {

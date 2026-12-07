@@ -299,7 +299,8 @@
         "connect": "Kết nối",
         "assistant": "Gọi trợ lý hoặc quy trình",
         "suggest": "Gợi ý câu tiếp theo",
-        "plan": "Kế hoạch việc dài"
+        "plan": "Kế hoạch việc dài",
+        "draw": "Tạo ảnh"
       },
       "soon": {
         "folder": "Cho Eve làm việc trong một thư mục",
@@ -339,8 +340,11 @@
       "wait": "Chờ đọc xong tệp rồi gửi.",
       "tooMany": "Mỗi câu hỏi gửi kèm tối đa {{count}} tệp.",
       "tooLarge": "Tệp quá lớn.",
-      "badType": "Chỉ đọc được PDF, Word, Excel, TXT, MD, CSV.",
-      "unreadable": "Không đọc được tệp này."
+      "badType": "Chỉ đọc được PDF, Word, Excel, TXT, MD, CSV và ảnh JPG, PNG, WebP, GIF.",
+      "unreadable": "Không đọc được tệp này.",
+      "tooManyImages": "Mỗi câu hỏi gửi kèm tối đa {{count}} ảnh.",
+      "imageReady": "Ảnh đã sẵn sàng",
+      "badImage": "Không đọc được ảnh này (JPG, PNG, WebP, GIF)."
     },
     "receipts": {
       "title": "Thay đổi Eve đã làm",
@@ -405,7 +409,40 @@
       "compactFailed": "Không nén được: {{error}}",
       "failed": "Lệnh không chạy được: {{error}}"
     },
-    "memoryClaim": "Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng ghi nhớ của Brain này không đổi gì. Nhắn lại \"nhớ giúp: ...\" hoặc \"quên ...\" để Eve làm thật."
+    "memoryClaim": "Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng ghi nhớ của Brain này không đổi gì. Nhắn lại \"nhớ giúp: ...\" hoặc \"quên ...\" để Eve làm thật.",
+    "pictures": {
+      "sent": "Ảnh gửi kèm",
+      "drawn": "Ảnh Eve đã tạo",
+      "open": "Mở ảnh cỡ đầy đủ",
+      "saving": "Đang lưu ảnh…",
+      "cleaned": "Ảnh cũ đã được dọn khỏi bộ não"
+    },
+    "draw": {
+      "title": "Tạo ảnh",
+      "prompt": "Mô tả ảnh",
+      "promptHint": "Ví dụ: logo tối giản hình chiếc lá màu xanh, nền trắng",
+      "aspect": "Khung ảnh",
+      "aspects": {
+        "square": "Vuông",
+        "landscape": "Ngang",
+        "portrait": "Dọc"
+      },
+      "quality": "Chất lượng",
+      "references": "Ảnh mẫu để làm theo (tối đa {{count}})",
+      "used": "Hôm nay bộ não này đã tạo {{used}}/{{max}} ảnh.",
+      "off": "Tạo ảnh đang tắt trong Cài đặt > Tạo ảnh.",
+      "working": "Đang tạo ảnh, có thể mất một phút…",
+      "drawing": "Đang tạo…",
+      "submit": "Tạo ảnh",
+      "errors": {
+        "needsChatgpt": "Cần đăng nhập tài khoản ChatGPT ở Models AI để tạo ảnh.",
+        "limit": "Đã hết lượt tạo ảnh hôm nay (đổi giới hạn ở Cài đặt > Tạo ảnh).",
+        "invalid": "Yêu cầu chưa hợp lệ: cần mô tả ảnh và tối đa 4 ảnh mẫu.",
+        "failed": "Không tạo được ảnh. Thử lại sau.",
+        "failedWhy": "Không tạo được ảnh. Lý do: {{reason}}",
+        "open": "Đã tạo ảnh nhưng không mở được cuộc trò chuyện."
+      }
+    }
   },
   "tools": {
     "open": "Công cụ",
@@ -1374,5 +1411,34 @@
       "library": "Thư viện MCP"
     },
     "attention": "cần xem"
+  },
+  "images": {
+    "section": "Tạo ảnh",
+    "lead": "Eve tạo ảnh bằng tài khoản ChatGPT đã đăng nhập ở Models AI. Ảnh được lưu trong bộ não và có trong bản sao lưu.",
+    "loadError": "Không tải được cài đặt tạo ảnh.",
+    "saved": "Đã lưu",
+    "saveError": "Không lưu được",
+    "account": {
+      "label": "Tài khoản ChatGPT",
+      "ready": "Đã có tài khoản ChatGPT đăng nhập. Gói Free có thể bị từ chối tạo ảnh.",
+      "missing": "Chưa có tài khoản ChatGPT đăng nhập.",
+      "link": "Mở Models AI"
+    },
+    "used": "Hôm nay: {{used}}/{{max}} ảnh",
+    "usedOff": "Đang tắt",
+    "daily": {
+      "label": "Số ảnh mỗi ngày",
+      "hint": "Mỗi bộ não tạo tối đa bấy nhiêu ảnh một ngày. 0 = tắt tạo ảnh."
+    },
+    "dailyBad": "Nhập số nguyên từ 0 đến {{max}}.",
+    "quality": {
+      "label": "Chất lượng mặc định",
+      "hint": "Dùng khi lúc tạo ảnh không chọn. Chất lượng cao chậm hơn và tốn lượt hơn."
+    },
+    "qualities": {
+      "low": "Thấp",
+      "medium": "Vừa",
+      "high": "Cao"
+    }
   }
 }

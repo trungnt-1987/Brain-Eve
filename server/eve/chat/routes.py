@@ -35,7 +35,8 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Path, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep, cookie_name
@@ -452,6 +453,27 @@ async def upload_attachment(
         upload.unlink(missing_ok=True)
     state.audit.record("chat.attach", "success", actor=info.username, target=item.id)
     return item.public()
+
+
+@router.get("/api/chat/conversations/{conversation_id}/images/{image_id}")
+def chat_image(
+    state: StateDep,
+    info: SessionDep,
+    conversation_id: str,
+    image_id: Annotated[str, Path(pattern=r"^[0-9a-z-]{8,64}$")],
+) -> FileResponse:
+    """A picture of one of the owner's chats (5D), served sandboxed and never cached."""
+    path, mime = state.chat.image_file(info.user_id, conversation_id, image_id)
+    return FileResponse(
+        path,
+        media_type=mime,
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )
 
 
 @router.get("/api/chat/search")

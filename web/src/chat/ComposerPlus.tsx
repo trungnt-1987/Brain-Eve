@@ -5,8 +5,8 @@
 // Eve can already do works, the rest is greyed with "Sắp có" and one line on what it will do,
 // as Settings shows sections that are not built yet (M9.2 G5).
 //
-// Working today: "Đính kèm file" (v0.0.3: PDF, Word, Excel, TXT, MD, CSV read as text; images
-// come later), "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
+// Working today: "Đính kèm file" (v0.0.3: PDF, Word, Excel, TXT, MD, CSV read as text; pictures
+// from Đợt 5, 5D), "Tạo ảnh" (5D: Eve's own row, not in ma_nguon-mau's menu), "Chọn ghi chú trong bộ não" (the same attachment as "Hỏi Eve về ghi chú này" in
 // the Second Brain, so only for a new chat) and "Kết nối" (opens the Kết nối screen).
 import {
   Bot,
@@ -14,6 +14,7 @@ import {
   FileText,
   FolderOpen,
   GitBranch,
+  ImagePlus,
   type LucideIcon,
   ListChecks,
   Paperclip,
@@ -35,6 +36,7 @@ import { useDialogKeys } from '../features/learning/dialog';
 
 type ItemId =
   | 'attach'
+  | 'draw'
   | 'folder'
   | 'github'
   | 'undo'
@@ -57,6 +59,7 @@ interface Item {
 /** Same order as the sample's menu. */
 export const PLUS_ITEMS: readonly Item[] = [
   { id: 'attach', icon: Paperclip, keys: 'Ctrl+U', ready: true },
+  { id: 'draw', icon: ImagePlus, ready: true },
   { id: 'folder', icon: FolderOpen },
   { id: 'github', icon: GitBranch },
   { id: 'undo', icon: Undo2 },
@@ -77,12 +80,22 @@ interface Props {
   onAttachFiles: (files: File[]) => void;
   /** "Lệnh và kỹ năng": put "/" in the box, which opens the "/" menu (v0.0.3 A8). */
   onSlash?: () => void;
+  /** "Tạo ảnh": opens the drawing box (5D); without it the row is not shown. */
+  onDraw?: () => void;
 }
 
-/** What "Đính kèm file" accepts: the types the server can read as text (as Dự án). */
-export const ATTACH_TYPES = '.pdf,.docx,.xlsx,.txt,.md,.csv';
+/** What "Đính kèm file" accepts: the types the server can read as text (as Dự án) and pictures
+ * the Models can look at (5D). */
+export const IMAGE_TYPES = '.jpg,.jpeg,.png,.webp,.gif';
+export const ATTACH_TYPES = `.pdf,.docx,.xlsx,.txt,.md,.csv,${IMAGE_TYPES}`;
 
-export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, onSlash }: Props) {
+/** A picture by its name, as the server decides (eve.media.image_prep.is_image_name). */
+export function isImageName(name: string): boolean {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 && IMAGE_TYPES.split(',').includes(name.slice(dot).toLowerCase());
+}
+
+export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, onSlash, onDraw }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -147,6 +160,7 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
     else if (id === 'connect') void navigate('/connections');
     else if (id === 'commands') onSlash?.();
     else if (id === 'assistant') void navigate('/partners');
+    else if (id === 'draw') onDraw?.();
   }
 
   return (
@@ -180,7 +194,7 @@ export function ComposerPlus({ started, disabled, onAttachNote, onAttachFiles, o
       </button>
       {open && (
         <div className="cx-plus-menu" id={menuId} role="menu" aria-label={t('chat.plus.menu')}>
-          {PLUS_ITEMS.map(({ id, icon: Icon, ready, keys }) => {
+          {PLUS_ITEMS.filter(({ id }) => id !== 'draw' || onDraw).map(({ id, icon: Icon, ready, keys }) => {
             const blocked = id === 'note' && started;
             const off = !ready || blocked;
             return (
