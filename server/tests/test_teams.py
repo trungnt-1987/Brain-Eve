@@ -124,6 +124,7 @@ def test_create_settings_and_confirmations(brain: AppState) -> None:
         "judge_daily": 40,
         "volunteer_k": 1,
         "react_k": 2,
+        "judge_off_batch": 1,
     }
     with pytest.raises(TeamConfirmError):
         brain.teams.update(tid, team.rev, actor="t", approval="auto")

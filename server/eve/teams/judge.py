@@ -561,6 +561,8 @@ class Batch:
     waits: dict[str, int] | None = None
     job_ids: list[int] | None = None
     excerpt: str = ""
+    #: False: members whose Auto is off are judged by code only (silent "code_only").
+    off_batch: bool = True
 
 
 class InvalidJudgeError(EveError):
@@ -819,6 +821,11 @@ class TeamJudge:
                         continue
                 else:
                     feats = {"relation": member.get("relation") or batch.kind}
+                if not batch.off_batch and not self._resonance(member["agent"]):
+                    self.record(
+                        session, batch, member["agent"], "silent", code="code_only", features=feats
+                    )
+                    continue
                 passed.append((member, feats))
             for member, feats in passed[BATCH_MAX:]:
                 self.record(

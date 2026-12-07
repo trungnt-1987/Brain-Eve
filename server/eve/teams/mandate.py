@@ -929,7 +929,6 @@ class MandateService:
             + (" (chờ duyệt)" if ask else "")
             + f". Lý do: {_clip(opp.reason, 240)}",
             kind="system",
-            meta={"untrusted": True},
             job_id=job_id,
         )
         return approval_id
@@ -942,7 +941,7 @@ class MandateService:
             SYSTEM,
             f"Cơ hội theo mục tiêu: {_clip(opp.reason, 300)}",
             kind="opportunity",
-            meta={"opportunity": _card(opp), "untrusted": True},
+            meta={"opportunity": _card(opp)},
         )
         opp.message_id = msg.id
 

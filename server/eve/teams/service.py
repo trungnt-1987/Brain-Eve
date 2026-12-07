@@ -69,6 +69,9 @@ CAP_RANGES: dict[str, tuple[int, int]] = {
     "judge_daily": (1, 1000),
     "volunteer_k": (0, 5),
     "react_k": (0, 8),
+    # 1: an assistant whose Auto is off is still judged by the Model; 0: by code only, so it
+    # never speaks up by itself (ma_nguon-mau's judge_off_batch, owner table 6 J2).
+    "judge_off_batch": (0, 1),
 }
 #: New teams have no limit on work (owner 05/12 V1); a message calls at most three assistants.
 DEFAULT_CAPS: dict[str, int | None] = {
@@ -81,9 +84,10 @@ DEFAULT_CAPS: dict[str, int | None] = {
     "judge_daily": 40,
     "volunteer_k": 1,
     "react_k": 2,
+    "judge_off_batch": 1,
 }
 #: Limits that always need a number ("Không giới hạn" makes no sense for them).
-NUMBER_CAPS = ("mentions", "auto_jobs", "volunteer_k", "react_k")
+NUMBER_CAPS = ("mentions", "auto_jobs", "volunteer_k", "react_k", "judge_off_batch")
 #: "Tự làm, báo tôi": a job the coordinator opens by itself stays within these (ma_nguon-mau).
 LEVEL2_CEILINGS = {"task_turns": 24, "task_steps": 12, "help_depth": 3}
 #: "Cho thêm lượt": each click lifts the limit that was hit by this much.
@@ -1002,10 +1006,9 @@ class TeamService:
         """4D: waits this message unblocks are judged again; the members it did not call are
         judged once, after the direct answers (the judge turn queues after them); a message
         like "sao không trả lời?" points to the last silent decision."""
-        caps = _caps_of(team.caps)
         self.judge.release(session, team.id, "owner_message", at=msg.created_at)
         others = [m for m in members if m not in called]
-        if others and (caps.get("volunteer_k") or caps.get("react_k")):
+        if others:  # like ma_nguon-mau, also when both numbers are 0 (owner, table 6 J3)
             session.add(
                 TeamTurn(
                     team_id=team.id,
@@ -1287,16 +1290,11 @@ class TeamService:
         self, session: Any, team: Team, title: str, brief: str, opp_id: str, *, ask: bool
     ) -> tuple[int, int | None]:
         """A job the department goal opens (4D). ``ask``: created stopped, with its approval
-        card, in the caller's transaction; the caller mirrors the card once committed. Always
-        "đã đọc nội dung ngoài": its brief quotes observed third-party data (review 4D #1)."""
+        card, in the caller's transaction; the caller mirrors the card once committed. Like
+        ma_nguon-mau the job follows the team's gate as an ordinary job (owner, table 6 J1);
+        the observed data in its brief stays fenced."""
         row = self._open_job(
-            session,
-            team,
-            brief,
-            opened_by=f"mandate:{opp_id}",
-            source=None,
-            title=title,
-            untrusted=True,
+            session, team, brief, opened_by=f"mandate:{opp_id}", source=None, title=title
         )
         if not ask:
             return int(row.id), None

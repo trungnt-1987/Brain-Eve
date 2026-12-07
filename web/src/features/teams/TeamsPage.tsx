@@ -1494,7 +1494,6 @@ function JudgePane({ team }: { team: Team }) {
   const [page, setPage] = useState<JudgePage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const archived = team.status === 'archived';
-  const off = team.caps.volunteer_k === 0 && team.caps.react_k === 0;
 
   const load = useCallback(async () => {
     try {
@@ -1537,7 +1536,6 @@ function JudgePane({ team }: { team: Team }) {
   return (
     <div className="tm-pane tm-judge">
       <p className="muted">{t('teams.judge.help')}</p>
-      {off ? <p className="sk-badge warn">{t('teams.judge.offHint')}</p> : null}
       {error ? <p className="error">{error}</p> : null}
       <h3>{t('teams.judge.membersTitle')}</h3>
       <ul className="sk-list tm-judge-members">
@@ -2266,6 +2264,22 @@ function SettingsDialog({
               </div>
             );
           })}
+          <div className="tm-cap">
+            <label htmlFor="cap-judge_off_batch">{t('teams.set.cap.judge_off_batch')}</label>
+            <span />
+            <select
+              id="cap-judge_off_batch"
+              value={String(caps.judge_off_batch ?? 1)}
+              disabled={archived}
+              onChange={(e) => setCaps((old) => ({ ...old, judge_off_batch: Number(e.target.value) }))}
+            >
+              {[1, 0].map((v) => (
+                <option key={v} value={v}>
+                  {t(`teams.set.offBatch.${v}`)}
+                </option>
+              ))}
+            </select>
+          </div>
           <p className="muted">{t('teams.set.autoJobsHint')}</p>
           <p className="muted">{t('teams.set.judgeHint')}</p>
         </fieldset>

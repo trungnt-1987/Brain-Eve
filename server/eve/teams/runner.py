@@ -1166,10 +1166,8 @@ class TeamRunner:
             for who in asked or []:
                 receivers.setdefault(who, "ask_peer")
             receivers = {k: v for k, v in receivers.items() if k in members and k != slug}
-            caps = _caps_of(team.caps)
-            judging = bool(caps.get("volunteer_k") or caps.get("react_k"))
             excerpt = msg.text
-            if not receivers or not judging or team.status != "active":
+            if not receivers or team.status != "active":
                 return
         allowed = judge.plan_related(
             team_id, msg_id, slug, receivers, root_id=root, depth=depth, via=via, excerpt=excerpt
@@ -1297,10 +1295,6 @@ class TeamRunner:
                 slugs = [m for m in members if m not in direct]
                 kind = "message"
                 via = ""
-            if not (k or react):
-                if waits:
-                    judge.cancel_waits(session, waits.values(), "judge_off")
-                return None
             people = self._judge_members(session, team, slugs, members)
             for person in people:
                 person["relation"] = relation.get(person["agent"], "")
@@ -1320,6 +1314,7 @@ class TeamRunner:
                 "mentions": mentions,
             }
             team_name, daily = team.name, caps.get("judge_daily")
+            off_batch = caps.get("judge_off_batch") != 0
         if direct:
             judge.record_direct(team.id, msg.id, msg.text, direct)
         batch = Batch(
@@ -1332,6 +1327,7 @@ class TeamRunner:
             via=via,
             waits=waits,
             job_ids=[msg.job_id] if msg.job_id else [],
+            off_batch=off_batch,
         )
         return judge.prepare(
             batch,

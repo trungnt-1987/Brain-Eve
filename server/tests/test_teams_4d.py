@@ -26,7 +26,6 @@ from eve.teams.models import (
     TeamJob,
     TeamJudgeCase,
     TeamJudgeDecision,
-    TeamMessage,
     TeamOpportunity,
     TeamReaction,
     TeamTurn,
@@ -186,13 +185,26 @@ def test_no_signal_costs_no_model_call_and_switching_off(brain: AppState) -> Non
     assert [(d.agent, d.code) for d in decisions(brain, tid) if d.kind == "message"] == [
         (b, "no_signal")
     ]
+    # Like ma_nguon-mau (table 6 J3): with both numbers at 0 the judge still runs, nobody is
+    # chosen to speak and no emoji is placed.
     team = brain.teams.get(tid)
     brain.teams.update(tid, team.rev, actor="t", caps={"volunteer_k": 0, "react_k": 0})
-    brain.teams.post(tid, "@Bán hàng còn hàng không?", client_msg_id="c-2", actor="t")
+    brain.teams.post(tid, "@Bán hàng kho còn hàng không?", client_msg_id="c-2", actor="t")
     with brain.db.session() as session:
-        assert (
-            not session.query(TeamTurn).filter_by(team_id=tid, role="judge", status="queued").all()
-        )
+        assert session.query(TeamTurn).filter_by(team_id=tid, role="judge").count() == 2
+    fake.answers = [{"decisions": [verdict(b, "speak", 0.95, react="like")]}]
+    drain(brain)
+    assert len(fake.prompts) == 1
+    last = [d for d in decisions(brain, tid) if d.agent == b][-1]
+    assert (last.verdict, last.code) == ("silent", "k_zero")
+    assert brain.teams.judge.reactions(tid) == []
+    # judge_off_batch 0 (table 6 J2): an assistant whose Auto is off is judged by code only.
+    team = brain.teams.get(tid)
+    brain.teams.update(tid, team.rev, actor="t", caps={"volunteer_k": 1, "judge_off_batch": 0})
+    brain.teams.post(tid, "@Bán hàng kho hết hàng chưa?", client_msg_id="c-3", actor="t")
+    drain(brain)
+    assert len(fake.prompts) == 1
+    assert [d for d in decisions(brain, tid) if d.agent == b][-1].code == "code_only"
 
 
 def test_daily_cap_and_bad_answers(brain: AppState) -> None:
@@ -465,17 +477,9 @@ def test_goal_is_off_until_turned_on_and_acts_on_changes(brain: AppState) -> Non
         job = session.query(TeamJob).filter_by(team_id=tid).one()
         assert job.opened_by == f"mandate:{done['id']}"
         assert "bang-gia/a.md" in job.brief
-        # Observed data is fenced and the job counts as having read outside content (#1).
+        # Observed data is fenced; like ma_nguon-mau the job is an ordinary one (table 6 J1).
         assert '<du_lieu nguon="muc-tieu">' in job.brief
-        assert job.untrusted is True
-        line = (
-            session.query(TeamMessage)
-            .filter_by(team_id=tid, job_id=job.id, author="system")
-            .order_by(TeamMessage.id)
-            .first()
-        )
-        assert line is not None
-        assert line.meta["untrusted"] is True
+        assert job.untrusted is False
     # The same source within the cool-down opens nothing.
     _write(brain, "bang-gia/b.md", "Gói B")
     _later(brain, 125)

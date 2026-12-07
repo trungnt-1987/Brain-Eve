@@ -32,6 +32,7 @@ function team(extra: Partial<Team> = {}): Team {
       judge_daily: 40,
       volunteer_k: 1,
       react_k: 2,
+      judge_off_batch: 1,
     },
     rev: 1,
     members: [

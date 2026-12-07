@@ -12,7 +12,8 @@ export type CapName =
   | 'auto_jobs'
   | 'judge_daily'
   | 'volunteer_k'
-  | 'react_k';
+  | 'react_k'
+  | 'judge_off_batch';
 
 export interface Member {
   slug: string;
