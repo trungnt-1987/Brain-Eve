@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5A: sửa lỗi "Nguồn" trong chat dự án (07/12)
+
+- Sửa: câu trả lời lấy từ ghi nhớ của dự án vẫn ghi "Nguồn" là một tệp PDF. Danh sách dưới câu trả lời là mọi tài liệu đã đưa cho Eve, nên nay ghi đúng là **"Tài liệu đã đưa cho Eve tham khảo"**.
+- Lời nhắc tách riêng **Ghi nhớ của dự án** (khối rào riêng, ghi rõ không phải tài liệu) và từng tài liệu (đúng tên tệp). Khi được hỏi thông tin lấy từ đâu, Eve nói đúng tên tài liệu, hoặc nói rõ là từ ghi nhớ của dự án, hoặc từ hiểu biết chung; không đoán tên tài liệu.
+- Ghi nhớ của dự án trong lời nhắc nay cũng qua bộ rào dữ liệu (NFKC, đổi `<` `>`) như tài liệu.
+
 ### v0.0.3 Đợt 3, phần 3C: Bộ phán xử nhóm (06/12)
 
 - **Tự đánh giá** trong nhóm nay đi qua **Bộ phán xử** như mẫu: nhận ra bot được gọi (tag, trả lời, tên khác do chủ đặt, tên tài khoản), lọc thô không tốn Model, Model nền cho điểm so với ngưỡng của từng nhóm (mặc định 0,60, tự chỉnh trong ±0,25), chờ 20 giây khi tự lên tiếng, không có tài liệu thì im, lỗi thì im.
