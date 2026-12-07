@@ -1681,7 +1681,7 @@ class AuthService:
                         lockouts=0,
                         locked_until=None,
                         account_flags=_dump_flags(
-                            {**account_flags(user.account_flags), "generated_password": False}
+                            {**account_flags(user.account_flags), "generated_password": False}  # nosec B105
                         ),
                     )
                     .execution_options(synchronize_session=False)
