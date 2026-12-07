@@ -43,6 +43,9 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.security.audit import AuditLog
+from eve.teams.acceptance import CHECKING as ACCEPT_CHECKING
+from eve.teams.acceptance import REVIEW as ACCEPT_REVIEW
+from eve.teams.acceptance import AcceptanceService
 from eve.teams.judge import TeamJudge
 from eve.teams.models import (
     Team,
@@ -55,6 +58,7 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.teams.quality import QualityService
 
 APPROVAL_MODES = ("outside", "plan", "step", "auto")
 LEVELS = (1, 2, 3)
@@ -362,6 +366,13 @@ def _phase(job: TeamJob) -> tuple[str, str, bool]:
             f"{job.blocked_note or '-'}",
             False,
         )
+    if job.blocked == ACCEPT_REVIEW:
+        return (
+            "needs_acceptance",
+            "Đang chờ Trưởng nhóm nghiệm thu sản phẩm trong trang Team (Eve không tự nghiệm thu "
+            "thay).",
+            False,
+        )
     return "blocked", f"Việc đang dừng ({job.blocked or '-'}): {job.blocked_note or '-'}", False
 
 
@@ -372,6 +383,7 @@ SHORT_PHASE = {
     "cancelled": "đã huỷ",
     "failed": "bị lỗi",
     "needs_owner": "đang chờ quyết ở nút Phê duyệt",
+    "needs_acceptance": "đang chờ nghiệm thu",
     "blocked": "đang dừng",
 }
 
@@ -428,6 +440,10 @@ class TeamService:
         agents.blockers.append(self.teams_of)
         #: Who speaks up by themselves, and the assistants' emoji (4D).
         self.judge = TeamJudge(db, clock=clock)
+        #: Acceptance of jobs (4E): criteria, check rounds, the owner's decisions.
+        self.acceptance = AcceptanceService(db, self, clock=clock)
+        self.quality = QualityService(db, self, self.acceptance, clock=clock)
+        self.acceptance.quality = self.quality
         #: Department goals (4D), wired by the app; deleting a team forgets its goal.
         self.on_delete: list[Callable[[Any, str], None]] = []
 
@@ -715,6 +731,7 @@ class TeamService:
                     raise TeamConfirmError("the coordinator will manage the team: confirm first")
                 changes["level"] = level
             if caps is not None:
+                before = _caps_of(team.caps)
                 merged = _caps_of(team.caps)
                 for key, value in caps.items():
                     if key not in CAP_RANGES:
@@ -730,6 +747,11 @@ class TeamService:
                 return self._view(session, team)
             for key, value in changes.items():
                 setattr(team, key, value)
+            if "caps" in changes and not actor.startswith(("agent:", "team:")):
+                # Only a limit the owner really changed counts as saved again (review M1:
+                # the settings dialog always sends every limit).
+                saved = [k for k, v in changes["caps"].items() if before.get(k) != v]
+                self.quality.caps_saved(session, team_id, saved)
             team.rev += 1
             team.updated_at = self._clock()
             if "approval" in changes or "level" in changes:
@@ -838,6 +860,8 @@ class TeamService:
                 ).all()
             )
             self.judge.forget_team(session, team_id)
+            self.acceptance.forget_team(session, team_id)
+            self.quality.forget_team(session, team_id)
             for hook in self.on_delete:
                 hook(session, team_id)
             for model in (
@@ -1198,6 +1222,8 @@ class TeamService:
         )
         session.add(row)
         session.flush()
+        # The team's quality policy (E4): every job has an acceptance contract.
+        self.quality.ensure(session, row)
         if opened_by != OWNER:
             self.add_message(
                 session,
@@ -1381,6 +1407,7 @@ class TeamService:
 
     def _cancel_job(self, session: Any, job: TeamJob, why: str) -> None:
         now = self._clock()
+        self.acceptance.void_card(session, job.id)
         job.status = "cancelled"
         job.blocked = ""
         job.blocked_note = _clip(why, 1000)
@@ -1469,6 +1496,8 @@ class TeamService:
                     raise ConflictError("only a stopped job can be tried again")
                 if job.blocked == "approval":
                     raise ConflictError("the job waits for a decision")
+                if job.blocked in (ACCEPT_CHECKING, ACCEPT_REVIEW):
+                    raise ConflictError("the product is being checked or waits for acceptance")
                 session.execute(
                     update(TeamStep)
                     .where(TeamStep.job_id == job.id, TeamStep.status.in_(("error", "blocked")))
@@ -1504,6 +1533,7 @@ class TeamService:
     def _void_rev(self, session: Any, job: TeamJob, why: str) -> None:
         """Steps and approvals of an older revision of the request are void."""
         now = self._clock()
+        self.acceptance.void_card(session, job.id)
         session.execute(
             update(TeamStep)
             .where(

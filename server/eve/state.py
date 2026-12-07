@@ -603,6 +603,8 @@ class AppState:
         self.team_mandates.mcp_status = self._mcp_status
         self.team_mandates.run_test = self._team_test
         self.team_runner.mandates = self.team_mandates
+        self.teams.acceptance.root = lambda: self.brain.root
+        self.teams.acceptance.run_command = self._team_check
         self.team_runner.report = chat_reporter(self.teams, self.db, self.channels.send_owner)
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
@@ -782,6 +784,43 @@ class AppState:
         if result.timed_out:
             code = 124
         return {"ran": True, "exit": code, "output": redact_text(result.output or "")}
+
+    def _team_check(self, command: str, inputs: dict[str, Path]) -> dict[str, Any]:
+        """A job's acceptance check command (written by the owner, 4E S3): run in the shared
+        eve-sandbox without network, on a temporary copy of what it needs under ``brain/``
+        (S1, S2); the exit code and the last 4000 characters of output are kept."""
+        import shlex
+
+        from eve.sandbox.client import SandboxError, SandboxJob
+
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            return {"ran": False, "error": "lệnh không đọc được"}
+        if not argv:
+            return {"ran": False, "error": "lệnh trống"}
+        job = SandboxJob(
+            argv=argv,
+            inputs=dict(inputs),
+            cwd="src/brain" if inputs else "work",
+            timeout=max(1, min(120, self.settings.sandbox_timeout_s)),
+            tail=4000,
+            writable=True,
+        )
+        try:
+            result = self.core.sandbox.run(job)
+        except SandboxError as exc:
+            return {"ran": False, "error": exc.message}
+        code = result.exit_code if result.exit_code is not None else 1
+        if result.timed_out:
+            code = 124
+        from eve.mcp.guard import SecretGuard
+
+        # Private-key blocks too; a credential cut at the start of the kept tail is dropped.
+        output = SecretGuard.scrub(result.output or "")
+        if result.truncated and "\n" in output[:200]:
+            output = output.split("\n", 1)[1]
+        return {"ran": True, "exit": code, "output": output}
 
     def _note_title(self, path: str) -> str | None:
         try:

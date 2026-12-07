@@ -358,6 +358,7 @@ class TeamRunner:
         self.mandates: Any = None
         self._mandating: asyncio.Task[None] | None = None
         teams.kick = self.kick
+        teams.acceptance.kick = self.kick
 
     # ------------------------------------------------------------------ scheduling
     def kick(self) -> None:
@@ -412,6 +413,14 @@ class TeamRunner:
 
     async def tick(self) -> None:
         await self._housekeeping()
+        # 4E: products waiting for their acceptance check (also after a restart). A check
+        # needs no Model, so it runs while the Models rest too.
+        for job_id in await asyncio.to_thread(self.teams.acceptance.checking):
+            key = f"accept:{job_id}"
+            if key not in self._tasks:
+                task = asyncio.create_task(self.check_product(job_id), name=f"eve-team-{key}")
+                self._tasks[key] = task
+                task.add_done_callback(self._forget(key))
         if self.paused() or self.providers is None:
             return
         replies, jobs = await asyncio.to_thread(self._queues)
@@ -484,6 +493,28 @@ class TeamRunner:
                 await self.report()
         except Exception:
             logger.warning("team reports failed", exc_info=True)
+
+    async def check_product(self, job_id: int) -> None:
+        """One acceptance round of a job: files and check commands run in a worker thread
+        (a command can take minutes), and the round applies only if nothing changed."""
+        acceptance = self.teams.acceptance
+        try:
+            # A round voided because the owner amended the contract meanwhile (E4) is run
+            # again on the new one right away; anything else ends the loop.
+            for _ in range(3):
+                snap = await asyncio.to_thread(acceptance.snapshot, job_id)
+                if snap is None:
+                    return
+                results = await asyncio.to_thread(acceptance.run, snap)
+                if await asyncio.to_thread(acceptance.apply, snap, results) is not None:
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("team acceptance check failed")
+            await asyncio.to_thread(
+                acceptance.give_up, job_id, "Kiểm sản phẩm bị lỗi; bấm Thử lại để kiểm lại."
+            )
 
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
         def done(_: asyncio.Task[None]) -> None:
@@ -743,10 +774,25 @@ class TeamRunner:
             await asyncio.to_thread(self._spent, turn_id, job_id)
             if gate is None:
                 completion, _ = await self.providers.complete(request, steps)
+                await asyncio.to_thread(self._usage, turn_id, completion.usage)
                 return str(completion.text or "")
-            return await self._with_tools(request, steps, gate)
+            return await self._with_tools(request, steps, gate, turn_id)
 
-    async def _with_tools(self, request: ProviderRequest, steps: list[Any], gate: _Gate) -> str:
+    def _usage(self, turn_id: int, usage: Any) -> None:
+        """Count one Model call of a turn and its tokens (4E usage view)."""
+        with self._db.session() as session:
+            turn = session.get(TeamTurn, turn_id)
+            if turn is None:
+                return
+            turn.requests += 1
+            turn.tokens_in += int(getattr(usage, "input_tokens", 0) or 0)
+            turn.tokens_out += int(getattr(usage, "output_tokens", 0) or 0)
+            if usage is None or getattr(usage, "estimated", False):
+                turn.estimated = True
+
+    async def _with_tools(
+        self, request: ProviderRequest, steps: list[Any], gate: _Gate, turn_id: int | None = None
+    ) -> str:
         """``providers.complete`` in a loop with Eve's tools, every call through the gate."""
         hub = self.hub
         if hub is None:
@@ -805,6 +851,8 @@ class TeamRunner:
                 max_tool_rounds=WORK_ROUNDS,
             )
             completion, _ = await self.providers.complete(attempt, steps)
+            if turn_id is not None:
+                await asyncio.to_thread(self._usage, turn_id, completion.usage)
             if completion.text.strip():
                 texts.append(completion.text.strip())
             if not completion.tool_calls:
@@ -1680,7 +1728,7 @@ class TeamRunner:
             team = session.get(Team, job.team_id)
             if team is None:
                 return None
-            caps = _caps_of(team.caps)
+            caps = self.teams.quality.job_caps(session, job, _caps_of(team.caps))
             for key, value in (job.caps or {}).items():
                 caps[key] = value
             return {
@@ -1958,16 +2006,37 @@ class TeamRunner:
                     ],
                 ]
 
-    def _finish_job(self, job_id: int, result: str) -> None:
+    def _finish_job(self, job_id: int, result: str) -> str:
+        """Close a job with nothing left to run; one with acceptance criteria waits for its
+        check instead (4E), with the team's last result message as the product's text."""
         with self._db.session() as session:
             job = session.get(TeamJob, job_id)
             if job is None or job.status != "running":
-                return
+                return "gone"
+            last: int | None = None
+            for msg in session.scalars(
+                select(TeamMessage)
+                .where(
+                    TeamMessage.job_id == job_id,
+                    TeamMessage.kind == "result",
+                    TeamMessage.team_id == job.team_id,
+                )
+                .order_by(TeamMessage.id.desc())
+                .limit(20)
+            ):
+                # The summary of THIS revision of the request, not of an edited-away one.
+                step = session.get(TeamStep, _id((msg.meta or {}).get("step_id")))
+                if step is not None and step.job_id == job_id and step.job_rev == job.rev:
+                    last = int(msg.id)
+                    break
+            if self.teams.acceptance.start(session, job, last):
+                return "blocked"
             job.status = "done"
             job.result = _clip(result, 20000)
             job.finished_at = job.updated_at = self._clock()
             team_id, title, untrusted = job.team_id, job.title, bool(job.untrusted)
         self.teams.notify(team_id, f'xong việc "{title}"', result[:600], untrusted=untrusted)
+        return "done"
 
     async def run_job(self, job_id: int) -> str:
         """Run a job step by step until it is done, waits or is stopped."""
@@ -1995,8 +2064,7 @@ class TeamRunner:
                         self._block, job_id, "no_member", "team chưa có thành viên."
                     )
                     return "blocked"
-                await asyncio.to_thread(self._finish_job, job_id, "")
-                return "done"
+                return await asyncio.to_thread(self._finish_job, job_id, "")
             begun = await asyncio.to_thread(self._begin_step_checked, step_id, job_id, state)
             if isinstance(begun, str):
                 return begun
@@ -2418,10 +2486,14 @@ class TeamRunner:
             row.finished_at = now
             job.updated_at = now
             if row.kind == "synthesize" and approval is None:
-                job.status = "done"
-                job.result = _clip(clean, 20000)
-                job.finished_at = now
-                result = "done"
+                if self.teams.acceptance.start(session, job, posted_id):
+                    # 4E: the product is checked first (in the background, outside this turn).
+                    result = "checking"
+                else:
+                    job.status = "done"
+                    job.result = _clip(clean, 20000)
+                    job.finished_at = now
+                    result = "done"
             self._finish_turn_in(session, turn_id, "done")
             title = job.title
             approval_title = approval.title if approval is not None else ""
