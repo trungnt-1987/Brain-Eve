@@ -554,8 +554,10 @@ elif [ "$FOR_OTHER" = 0 ] && [ "$AUTO" = 0 ] && [ -r /dev/tty ]; then
   ask "Cài Eve để tự dùng (1) hay cài cho người khác (2)?" "1"
   [ "$REPLY" = 2 ] && FOR_OTHER=1
 fi
+CREATED=0
 if ! owner_exists && [ "$FOR_OTHER" = 0 ]; then
   for _try in 1 2 3; do
+    NEW_OWNER=""
     ask "Tên đăng nhập (3-64 ký tự a-z, 0-9, dấu chấm, gạch dưới)" "admin"
     NEW_OWNER="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
     if ! [[ "$NEW_OWNER" =~ ^[a-z0-9._]{3,64}$ ]]; then warn "Tên đăng nhập chưa hợp lệ."; continue; fi
@@ -575,6 +577,7 @@ if ! owner_exists && [ "$FOR_OTHER" = 0 ]; then
     [ "$GENERATED" = 1 ] && flags+=(--generated)
     if OUT="$(printf '%s\n' "$NEW_PASS" | compose exec -T eve-server eve owner create "$NEW_OWNER" "${flags[@]}" 2>&1)"; then
       log "đã tạo tài khoản chủ $NEW_OWNER (mật khẩu không ghi vào nhật ký)"
+      CREATED=1
       break
     fi
     log "owner create: $OUT"
@@ -583,10 +586,10 @@ if ! owner_exists && [ "$FOR_OTHER" = 0 ]; then
     NEW_OWNER=""
     [ "$AUTO" = 1 ] && break
   done
-  [ -n "$NEW_OWNER" ] || die "Không tạo được tài khoản chủ. Chạy lại lệnh cài, hoặc dùng --cho-nguoi-khac."
+  [ "$CREATED" = 1 ] || die "Không tạo được tài khoản chủ. Chạy lại lệnh cài, hoặc dùng --cho-nguoi-khac."
   ok "Đã tạo tài khoản chủ $NEW_OWNER"
 fi
-if [ -z "$NEW_OWNER" ] && [ "$FOR_OTHER" = 1 ]; then
+if [ "$CREATED" = 0 ] && [ "$FOR_OTHER" = 1 ]; then
   CODE_OUT=""
   if CODE_OUT="$(compose exec -T eve-server eve owner setup-code 2>&1)"; then
     log "đã tạo mã thiết lập (không ghi mã vào nhật ký)"
@@ -604,10 +607,19 @@ say ""
 say "${B}Cài xong Eve ($TAG).${N}"
 say "  Mở: $URL"
 [ "$NET" = lan ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
-if [ -n "$NEW_OWNER" ]; then
+if [ "$CREATED" = 1 ]; then
   say ""
   say "  Tên đăng nhập: $NEW_OWNER"
-  if [ "$GENERATED" = 1 ]; then
+  if [ "$GENERATED" = 1 ] && [ "$AUTO" = 1 ]; then
+    # Không có người ngồi trước màn hình: đầu ra thường bị script gọi ghi lại, nên mật khẩu vào một
+    # tệp chỉ root đọc được thay vì in ra (rà soát 5B, L3).
+    PASS_FILE=/root/eve-mat-khau-chu.txt
+    (umask 077 && printf '%s
+%s
+' "$NEW_OWNER" "$NEW_PASS" >"$PASS_FILE")
+    chmod 600 "$PASS_FILE"
+    say "  Mật khẩu do Eve tự tạo nằm trong $PASS_FILE (chỉ root đọc được). Đăng nhập, đổi mật khẩu rồi xoá tệp này."
+  elif [ "$GENERATED" = 1 ]; then
     say "  Mật khẩu do Eve tự tạo (chỉ hiện ở đây, không ghi vào nhật ký; nên đổi sau khi đăng nhập):"
     secret "    $NEW_PASS"
   fi

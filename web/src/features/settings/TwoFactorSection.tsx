@@ -77,9 +77,9 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
       if (then === 'start') {
         go({ kind: 'scan', start: await startTwoFactor(password) });
       } else {
-        const result = await renewRecoveryCodes(password);
-        onSessionChange(result);
-        go({ kind: 'codes', codes: result.recovery_codes });
+        const { recovery_codes: codes, ...next } = await renewRecoveryCodes(password);
+        onSessionChange(next);
+        go({ kind: 'codes', codes });
         setStatus({ ok: true, text: t('settings.twoFactor.renewed') });
       }
     });
@@ -88,9 +88,9 @@ export function TwoFactorSection({ session, onSessionChange }: Props) {
   function submitCode(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
-      const result = await enableTwoFactor(code);
-      onSessionChange(result);
-      go({ kind: 'codes', codes: result.recovery_codes });
+      const { recovery_codes: codes, ...next } = await enableTwoFactor(code);
+      onSessionChange(next);
+      go({ kind: 'codes', codes });
       setStatus({ ok: true, text: t('settings.twoFactor.enabled') });
     });
   }

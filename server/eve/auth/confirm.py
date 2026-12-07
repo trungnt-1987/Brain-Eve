@@ -27,7 +27,9 @@ def confirm_with_totp(
     if not code or not code.strip():
         raise TotpRequiredError("this change needs a TOTP code")
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-    state.auth.confirm_totp(user_id, code.strip(), ip=ip)
+    # Not stripped: with two-factor off the value is the password, which may start or end with
+    # a space (review 5B, L1); the TOTP check ignores spaces itself.
+    state.auth.confirm_totp(user_id, code, ip=ip)
 
 
 def confirm_with_secret(

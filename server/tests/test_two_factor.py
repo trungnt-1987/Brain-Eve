@@ -278,3 +278,16 @@ def test_recovery_code_helpers() -> None:
     assert totp.recovery_rows("{bad json") == []
     assert totp.normalize_recovery("abcd efgh jkmn") == "ABCDEFGHJKMN"
     assert totp.normalize_recovery("ABCD-EFGH-JKM0") is None  # 0 is not in the alphabet
+
+
+def test_step_up_keeps_spaces_of_the_password(state: AppState) -> None:
+    """Review 5B L1: with two-factor off the step-up value is the password, not trimmed."""
+    from types import SimpleNamespace
+
+    from eve.auth.confirm import confirm_with_totp
+
+    spaced = " trailing space password "
+    state.auth.create_owner("trung", spaced, two_factor=False)
+    request = SimpleNamespace(scope={"client": ("127.0.0.1", 1), "headers": []})
+    confirm_with_totp(state, request, _user(state).id, spaced)  # type: ignore[arg-type]
+    assert _user(state).failed_logins == 0
