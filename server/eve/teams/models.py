@@ -15,6 +15,12 @@
 * ``team_decisions``: decisions the owner pinned; every turn of the team reads them.
 * ``team_docs``: files, folders and links the owner attached to a team (4C); every turn reads
   the list and the text of the files, like ma_nguon-mau's team documents.
+* ``team_judge_*`` (4D): who speaks up by themselves on a message nobody addressed to them
+  (decisions, waits, the owner's labels as cases and threshold offsets, each assistant's
+  eagerness) and ``team_reactions``: the emoji assistants put on messages, like ma_nguon-mau's
+  team judge.
+* ``team_mandates`` and the rows that hang on them (4D): the team's department goal ("Mục tiêu
+  phòng ban"), what it watches, what it saw and the opportunities it found.
 """
 
 from __future__ import annotations
@@ -22,7 +28,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Float, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -106,6 +112,8 @@ class TeamTurn(Base):
     error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: The judge decision a ``member_volunteer`` turn carries out (4D).
+    judge_id: Mapped[int | None] = mapped_column(Integer, default=None)
 
 
 class TeamJob(Base):
@@ -236,3 +244,233 @@ class TeamDoc(Base):
     untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
     added_by: Mapped[str] = mapped_column(String(90), default="")
     added_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+# ---------------------------------------------------------------------- 4D: judge and emoji
+class TeamJudgeProfile(Base):
+    """How readily an assistant speaks up by itself (``low``, ``medium`` or ``high``)."""
+
+    __tablename__ = "team_judge_profiles"
+
+    agent: Mapped[str] = mapped_column(String(80), primary_key=True)
+    eagerness: Mapped[str] = mapped_column(String(8), default="medium")
+    source: Mapped[str] = mapped_column(String(40), default="")
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamJudgeDecision(Base):
+    """One speak / wait / silent decision for one assistant on one message, with the reason
+    and the owner's label ("Đáng lẽ nên nói" / "Nên im")."""
+
+    __tablename__ = "team_judge_decisions"
+    __table_args__ = (
+        Index("ix_team_judge_team", "team_id", "agent", "id"),
+        Index("ix_team_judge_message", "team_id", "message_id"),
+        Index("ix_team_judge_root", "team_id", "root_id", "kind"),
+        # One decision per assistant, message and kind (a retried batch never doubles one).
+        Index(
+            "uq_team_judge_once",
+            "team_id",
+            "agent",
+            "message_id",
+            "kind",
+            unique=True,
+            sqlite_where=text("kind IN ('direct', 'message', 'related')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    agent: Mapped[str] = mapped_column(String(80))
+    #: The message judged.
+    message_id: Mapped[int] = mapped_column(Integer)
+    #: The owner's message the chain started from (related reviews stop at depth 2).
+    root_id: Mapped[int] = mapped_column(Integer)
+    #: direct (called by "@"), message, related, wait (judged again) or clarify.
+    kind: Mapped[str] = mapped_column(String(10), default="message")
+    #: speak, wait or silent.
+    verdict: Mapped[str] = mapped_column(String(8))
+    score: Mapped[float | None] = mapped_column(Float, default=None)
+    threshold: Mapped[float | None] = mapped_column(Float, default=None)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    #: Why silent: no_signal, below_threshold, model_silent, not_selected, judge_cap ...
+    code: Mapped[str] = mapped_column(String(24), default="")
+    volunteer: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: The message the assistant posted when it spoke up.
+    reply_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    ask_clarify: Mapped[str] = mapped_column(String(300), default="")
+    #: The emoji the judge picked for it, and what became of it (placed, own_message ...).
+    react: Mapped[str] = mapped_column(String(8), default="")
+    react_note: Mapped[str] = mapped_column(String(16), default="")
+    features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    excerpt: Mapped[str] = mapped_column(String(600), default="")
+    label: Mapped[str] = mapped_column(String(16), default="")
+    label_effect: Mapped[str] = mapped_column(String(24), default="")
+    label_delta: Mapped[float] = mapped_column(Float, default=0.0)
+    label_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamJudgeOffset(Base):
+    """How much an assistant's threshold moved in one team from the owner's labels."""
+
+    __tablename__ = "team_judge_offsets"
+
+    team_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    agent: Mapped[str] = mapped_column(String(80), primary_key=True)
+    offset: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamJudgeCase(Base):
+    """A labelled example the judge reads next time, only in the team it came from."""
+
+    __tablename__ = "team_judge_cases"
+    __table_args__ = (Index("ix_team_judge_cases", "team_id", "agent", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    agent: Mapped[str] = mapped_column(String(80))
+    decision_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: speak or silent.
+    label: Mapped[str] = mapped_column(String(8))
+    excerpt: Mapped[str] = mapped_column(String(600), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamJudgeWait(Base):
+    """A decision to wait, released once (owner's next message, the speaker done, the job
+    changed) or expired after 30 minutes."""
+
+    __tablename__ = "team_judge_waits"
+    __table_args__ = (Index("ix_team_judge_waits", "status", "team_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    decision_id: Mapped[int] = mapped_column(Integer, unique=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    agent: Mapped[str] = mapped_column(String(80))
+    message_id: Mapped[int] = mapped_column(Integer)
+    root_id: Mapped[int] = mapped_column(Integer)
+    #: owner_message, speaker_done, job_change.
+    kinds: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: [{"id", "status"}]: the jobs whose change releases the wait, as they were.
+    job_ids: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    until_at: Mapped[datetime] = mapped_column()
+    #: waiting, released, judged, expired or cancelled.
+    status: Mapped[str] = mapped_column(String(10), default="waiting")
+    release_event: Mapped[str] = mapped_column(String(16), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamReaction(Base):
+    """An emoji an assistant put on a message (the owner's own emoji come in v0.0.4)."""
+
+    __tablename__ = "team_reactions"
+    __table_args__ = (
+        Index("uq_team_reactions", "message_id", "reactor", unique=True),
+        Index("ix_team_reactions_team", "team_id", "message_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[int] = mapped_column(Integer)
+    #: agent:<slug>.
+    reactor: Mapped[str] = mapped_column(String(90))
+    #: like, love, haha, wow, sad or angry.
+    value: Mapped[str] = mapped_column(String(8))
+    #: judge (picked by the judge batch) or op (the assistant's own command in a turn).
+    source: Mapped[str] = mapped_column(String(8), default="op")
+    decision_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+# ---------------------------------------------------------------------- 4D: department goal
+class TeamMandate(Base):
+    """The department goal of a team ("Mục tiêu phòng ban"), set only by the owner."""
+
+    __tablename__ = "team_mandates"
+
+    team_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    #: off, active, paused or revoked.
+    status: Mapped[str] = mapped_column(String(10), default="off")
+    outcome: Mapped[str] = mapped_column(Text, default="")
+    metrics: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: folder:<path>, kanban, mcp:<id>, test:<command>.
+    sources: Mapped[list[str]] = mapped_column(JSON, default=list)
+    scope: Mapped[str] = mapped_column(Text, default="")
+    budget: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    cadence_min: Mapped[int] = mapped_column(Integer, default=60)
+    #: {"act": [kinds], "approve": [kinds], "propose": [kinds]}.
+    autonomy: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    stop: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    observed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class TeamMandateVersion(Base):
+    __tablename__ = "team_mandate_versions"
+    __table_args__ = (Index("uq_team_mandate_versions", "team_id", "version", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    by: Mapped[str] = mapped_column(String(40), default="")
+    at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamObservation(Base):
+    """What one watched source looked like at one moment (code only, no Model)."""
+
+    __tablename__ = "team_observations"
+    __table_args__ = (
+        Index("ix_team_observations_src", "team_id", "source", "ref", "id"),
+        Index("ix_team_observations_day", "team_id", "observed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(8))
+    ref: Mapped[str] = mapped_column(String(400))
+    version_key: Mapped[str] = mapped_column(String(120))
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamOpportunity(Base):
+    """A change of a watched source worth acting on, and what became of it."""
+
+    __tablename__ = "team_opportunities"
+    __table_args__ = (
+        Index("uq_team_opportunities", "team_id", "source", "ref", "version_key", unique=True),
+        Index("ix_team_opportunities_team", "team_id", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    version: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(8))
+    ref: Mapped[str] = mapped_column(String(400))
+    version_key: Mapped[str] = mapped_column(String(120))
+    #: file_changed, job_failed, test_failing or connection_down.
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    benefit: Mapped[str] = mapped_column(String(300), default="")
+    evidence: Mapped[list[str]] = mapped_column(JSON, default=list)
+    observation_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: none, watch, propose, ask or enqueue.
+    decision: Mapped[str] = mapped_column(String(8), default="none")
+    #: open, watched, proposed, accepting, asked, enqueued, rejected, dismissed or expired.
+    status: Mapped[str] = mapped_column(String(10), default="open")
+    job_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    message_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    decided_by: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(default=utcnow)

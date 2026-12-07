@@ -117,3 +117,24 @@
 .tm-clip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 0.82rem; }
 .tm-clip svg { width: 14px; height: 14px; flex: none; }
 .tm-clip .icon { padding: 0; }
+
+/* 4D: the assistants' emoji, speaking up and the department goal. */
+.tm-msg-head .sk-badge svg { width: 12px; height: 12px; vertical-align: -2px; }
+.tm-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.tm-reaction { display: inline-flex; align-items: center; gap: 2px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 0.85rem; }
+.tm-reaction .tm-count { margin-left: 2px; }
+.tm-opportunity { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.tm-opportunity svg { width: 14px; height: 14px; vertical-align: -2px; }
+.tm-opportunity details summary { cursor: pointer; font-size: 0.82rem; }
+.tm-judge h3, .tm-goal h3 { margin: 16px 0 6px; font-size: 0.95rem; }
+.tm-judge-member { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tm-judge-member .tm-note { flex-basis: 100%; padding-left: 0; margin-top: 0; }
+.tm-judge-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tm-decision { display: grid; gap: 4px; }
+.tm-decision p { margin: 0; }
+.tm-decision.verdict-speak { box-shadow: inset 3px 0 0 var(--brand); }
+.tm-excerpt { font-style: italic; overflow-wrap: anywhere; }
+.tm-goal-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.tm-goal-form { display: grid; gap: 6px; max-width: 720px; }
+.tm-goal-form textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
+.tm-observation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
