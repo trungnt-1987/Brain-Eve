@@ -53,6 +53,12 @@
     "send": "Send",
     "stop": "Stop",
     "compacting": "Summarising older messages…",
+    "steer": "Add to the answer that is running",
+    "steered": "Added while answering",
+    "notice": {
+      "reconnecting": "The connection to ChatGPT dropped; reconnecting…",
+      "https": "Reaching ChatGPT over HTTPS (WebSocket is unstable on this server)."
+    },
     "status": {
       "cancelled": "stopped",
       "error": "error"

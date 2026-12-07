@@ -494,6 +494,8 @@ export interface ChatMessage {
     goal?: { id: number; revision: number; report: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
     auto?: { kind: string };
+    /** Words the owner added while the answer was running (ChatGPT through Codex, 5C). */
+    steered?: boolean;
   } | null;
   created_at: string;
 }

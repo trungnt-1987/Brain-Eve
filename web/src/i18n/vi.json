@@ -53,6 +53,12 @@
     "send": "Gửi",
     "stop": "Dừng",
     "compacting": "Đang tóm tắt phần trò chuyện cũ…",
+    "steer": "Gửi thêm vào câu trả lời đang chạy",
+    "steered": "Nói thêm khi đang trả lời",
+    "notice": {
+      "reconnecting": "Kết nối tới ChatGPT bị ngắt, đang kết nối lại…",
+      "https": "Đang tới ChatGPT qua HTTPS (WebSocket không ổn định trên máy chủ này)."
+    },
     "status": {
       "cancelled": "đã dừng",
       "error": "lỗi"

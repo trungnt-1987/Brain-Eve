@@ -45,6 +45,16 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   licenses) and `libatomic.so.1` (GCC runtime library exception) from the
   official `node:26-bookworm-slim` image at build time. Nothing of Node.js is
   in this repository; images are built by each user (decision D2).
+- Server image (v0.0.3 Đợt 5, 5C): the `codex` program of OpenAI's Codex CLI
+  0.174.0 (Apache-2.0, "Copyright 2025 OpenAI") runs the ChatGPT card. It is
+  not in this repository: `deploy/docker/fetch-codex.py` downloads the
+  `@openai/codex` npm package for the machine's architecture at image build
+  time, checks the package and the program against pinned SHA-256 values and
+  keeps only the program, unmodified. Its license and NOTICE, taken verbatim
+  from the upstream tag `rust-v0.174.0`, are in `licenses/` and travel in the
+  image at `/usr/local/share/doc/codex/`. The program has Rust libraries
+  compiled in under their own permissive licenses (the NOTICE names Ratatui,
+  MIT). Eve runs it as a separate program and copies none of its code.
 - Not copied into the repository, installed from npm at image build time:
   the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,

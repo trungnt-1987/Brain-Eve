@@ -20,6 +20,20 @@ RUN python -m venv /opt/eve \
 COPY deploy/docker/server-entrypoint.sh /src/eve-entrypoint
 RUN chown root:root /src/eve-entrypoint && chmod 0755 /src/eve-entrypoint
 
+# OpenAI's Codex for the ChatGPT card (v0.0.3 Đợt 5, 5C): the pinned version, checked by
+# SHA-256 (package and program) in fetch-codex.py; only the program is kept. TARGETARCH is set
+# by buildx; the classic builder leaves it empty and the machine's own architecture is used.
+FROM python:3.12-slim-bookworm AS codex
+ARG TARGETARCH
+COPY deploy/docker/fetch-codex.py /tmp/fetch-codex.py
+COPY licenses/openai-codex-Apache-2.0.txt /tmp/codex-LICENSE
+COPY licenses/openai-codex-NOTICE.txt /tmp/codex-NOTICE
+RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
+ && python /tmp/fetch-codex.py "$arch" /usr/local/bin/codex \
+ && chown root:root /usr/local/bin/codex && chmod 0755 /usr/local/bin/codex \
+ && install -D -o root -g root -m 0644 /tmp/codex-LICENSE /usr/local/share/doc/codex/LICENSE \
+ && install -D -o root -g root -m 0644 /tmp/codex-NOTICE /usr/local/share/doc/codex/NOTICE
+
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
       org.opencontainers.image.licenses="MIT"
@@ -42,6 +56,9 @@ RUN groupadd --system --gid 10001 eve \
  && chown -R eve:eve /var/lib/eve \
  && chmod 700 /var/lib/eve/keys
 COPY --from=build /opt/eve /opt/eve
+# Codex: owned by root, run by the eve user with Eve's locked-down settings (codex_setup.py).
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
+COPY --from=codex /usr/local/share/doc/codex /usr/local/share/doc/codex
 # Build stamp for Cài đặt > Giới thiệu (M9 PR9): when this layer was built, and the commit the
 # operator passes (docs/ops/van-hanh.md 5.2: EVE_COMMIT=$(git rev-parse --short HEAD)).
 ARG EVE_COMMIT=""

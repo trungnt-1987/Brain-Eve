@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5C: thẻ ChatGPT chạy qua Codex, dùng được công cụ (07/12)
+
+- **Thẻ ChatGPT** (đăng nhập gói ChatGPT) nay chạy qua chương trình **Codex** chính thức của OpenAI (như mẫu, ADR 0021): dùng được công cụ của Eve, ghi nhớ dự án, Cộng sự, Team, Việc lặp, Quy trình. Codex chỉ làm "bộ não": không chạy lệnh, không sửa tệp, không tìm web riêng; mọi công cụ đi qua MCP Hub của Eve với cùng mức quyền và cùng hộp hỏi **Toàn quyền**.
+- **Nói thêm khi đang trả lời**: khi ChatGPT đang viết, gõ thêm rồi bấm nút gửi (**Gửi thêm vào câu trả lời đang chạy**) hoặc `Enter` thì câu đó đi thẳng vào câu trả lời đang chạy (tin hiện dòng "Nói thêm khi đang trả lời"). Không đưa vào kịp thì Eve gửi thành câu hỏi kế tiếp.
+- **Chatbot** dùng ChatGPT gọi công cụ kiểu hàm (không qua Codex). Codex không chạy được thì thẻ ChatGPT vẫn trả lời bằng chữ như trước.
+- Tiến trình Codex được **giữ sẵn** 5 phút sau mỗi câu (câu sau trả lời nhanh hơn), trong giới hạn RAM. Đường WebSocket hỏng thì tự dùng HTTPS 3 ngày; ô chat hiện "Đang kết nối lại".
+- Eve vẫn là bên duy nhất làm mới đăng nhập ChatGPT (Codex không bao giờ nhận refresh token). Xoá tài khoản hoặc Ngắt kết nối thẻ ChatGPT xoá luôn thư mục Codex của tài khoản.
+- Image máy chủ có thêm chương trình `codex` 0.174.0 (Apache-2.0, khoảng 290 MB), tải lúc dựng image và kiểm SHA-256; giấy phép ở `licenses/` và trong image. Biến mới: `EVE_CODEX_MODE`, `EVE_CODEX_TRANSPORT`, `EVE_CODEX_IDLE_SECONDS`, `EVE_CODEX_POOL_MB`, `EVE_CODEX_BIN`.
+- Phụ thuộc mới: `h11` (MIT) cho cổng MCP nội bộ của từng câu trả lời (chỉ `127.0.0.1`).
+- ISMS: tài sản TS80; rủi ro R153-R157.
+
 ### v0.0.3 Đợt 5, phần 5B: tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, Chào mừng (07/12)
 
 - **Trình cài** hỏi cài để tự dùng hay cho người khác. Tự dùng: hỏi tên đăng nhập (mặc định `admin`) và mật khẩu; bấm Enter (hoặc `--tu-dong`) thì Eve tự tạo mật khẩu 20 ký tự và in ra **một lần** (không ghi nhật ký, không vào `.env`). Cho người khác (`--cho-nguoi-khac`): in mã thiết lập dùng một lần như trước.

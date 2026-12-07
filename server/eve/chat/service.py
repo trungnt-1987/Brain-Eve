@@ -47,12 +47,15 @@ from eve.providers.base import (
     CancelToken,
     Done,
     Message,
+    NoticeEvent,
     Provider,
     ProviderError,
     ProviderRequest,
     ProviderUnavailableError,
     ReasoningEvent,
     Role,
+    SteerBox,
+    SteeredEvent,
     TextDelta,
     ToolCall,
     ToolCallEvent,
@@ -830,6 +833,19 @@ class ChatService:
                 .values(summary=summary, summary_through_id=through_id)
             )
 
+    def _store_steer(self, conversation_id: str, text: str) -> int:
+        """The owner's words a running answer took (5C), as their own message."""
+        with self._db.session() as session:
+            message = ChatMessage(
+                conversation_id=conversation_id,
+                role="user",
+                content=text,
+                meta={"steered": True},
+            )
+            session.add(message)
+            session.flush()
+            return message.id
+
     def _finish_turn(self, conversation_id: str, message: ChatMessage) -> int:
         with self._db.session() as session:
             session.add(message)
@@ -1264,8 +1280,14 @@ class ChatService:
         note: str | None = None,
         attachments: list[str] | None = None,
         persona: str | None = None,
+        steer: SteerBox | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
+
+        ``steer`` carries words the owner adds while the answer runs (5C): a card that takes
+        them mid-answer (ChatGPT through Codex) gets them at once; each one is stored as a
+        message of the owner's and shown (``steered``); what no card took comes back at the
+        end (``steer_left``) for the page to send as the next message.
 
         ``persona`` starts a chat of the Cộng sự page (v0.0.3 A1): ``agent:<slug>`` answers as
         that assistant (its instructions, documents, memory, lessons and Model), ``core`` as Eve
@@ -1565,6 +1587,7 @@ class ChatService:
                         effort=current.effort,
                         tool_runner=runner,
                         max_tool_rounds=max_rounds,
+                        steer=steer,
                     )
                     try:
                         async for event in active.run(request, cancel):
@@ -1587,6 +1610,17 @@ class ChatService:
                                 calls.append(event.call)
                             elif isinstance(event, ReasoningEvent):
                                 round_reasoning = event.text
+                            elif isinstance(event, SteeredEvent):
+                                steered_id = await asyncio.to_thread(
+                                    self._store_steer, conv.id, event.text
+                                )
+                                yield {
+                                    "type": "steered",
+                                    "text": event.text,
+                                    "message_id": steered_id,
+                                }
+                            elif isinstance(event, NoticeEvent):
+                                yield {"type": "notice", "code": event.code}
                             elif isinstance(event, Done):
                                 done = event
                                 usage_in += event.usage.input_tokens
@@ -1649,6 +1683,10 @@ class ChatService:
                     break
             if done is None:  # Provider.run always ends with Done
                 raise RuntimeError("provider stream ended without Done")
+            if steer is not None:
+                left = steer.drain()
+                if left:
+                    yield {"type": "steer_left", "texts": left}
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
             answer = "".join(parts)
@@ -1754,6 +1792,10 @@ class ChatService:
                     error[key.removeprefix("error_")] = why[key]
             if local:
                 error["local"] = local
+            if steer is not None:
+                left = steer.drain()
+                if left:
+                    yield {"type": "steer_left", "texts": left}
             yield error
 
 

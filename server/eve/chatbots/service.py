@@ -343,7 +343,9 @@ class Chatbots:
         messages.append(Message(Role.USER, ask))
         await asyncio.to_thread(self.inbox.add_agent_note, chat_row_id, "owner", ask)
         steps = await asyncio.to_thread(runtime.providers.route, pin=pin, model=model)
-        request = ProviderRequest(messages=messages, system=system, max_tokens=runtime.max_tokens())
+        request = ProviderRequest(
+            messages=messages, system=system, max_tokens=runtime.max_tokens(), purpose="bot"
+        )
         try:
             completion, _ = await runtime.providers.complete(request, steps)
         except EveError as exc:

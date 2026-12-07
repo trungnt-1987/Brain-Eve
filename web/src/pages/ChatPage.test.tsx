@@ -145,6 +145,46 @@ describe('ChatPage', () => {
     expect(screen.queryByText(/12\+3 tokens/)).not.toBeInTheDocument();
   });
 
+  it('adds words to a running ChatGPT answer and sends late ones next (5C)', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
+    act(() => {
+      ws.emit({
+        type: 'start',
+        conversation_id: 'c1',
+        title: 'Hỏi',
+        user_message_id: 1,
+        provider: 'chatgpt',
+        model: null,
+      });
+      ws.emit({ type: 'notice', code: 'steer_open' });
+    });
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'thêm ý');
+    await user.click(screen.getByRole('button', { name: 'Gửi thêm vào câu trả lời đang chạy' }));
+    expect(ws.sent.at(-1)).toEqual({ type: 'steer', text: 'thêm ý' });
+    act(() => {
+      ws.emit({ type: 'steered', text: 'thêm ý', message_id: 5 });
+      ws.emit({ type: 'notice', code: 'reconnecting' });
+    });
+    expect(await screen.findByText('thêm ý')).toBeInTheDocument();
+    expect(screen.getByText('Nói thêm khi đang trả lời', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Kết nối tới ChatGPT bị ngắt, đang kết nối lại…')).toBeInTheDocument();
+    act(() => {
+      ws.emit({ type: 'steer_left', texts: ['muộn'] });
+      ws.emit({
+        type: 'done',
+        conversation_id: 'c1',
+        message_id: 6,
+        status: 'complete',
+        stop_reason: 'end_turn',
+        model: 'gpt-5.5',
+        usage: { input_tokens: 1, output_tokens: 1, estimated: false },
+      });
+    });
+    await waitFor(() => expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'muộn', conversation_id: 'c1' }));
+  });
+
   it('cancels and shows provider errors', async () => {
     const ws = await connected();
     const user = userEvent.setup();

@@ -37,7 +37,14 @@ export interface LiveTool {
 interface Props {
   message: ChatMessage;
   /** The answer still being written: text so far, tools running, notes used. */
-  live?: { tools: LiveTool[]; compacting: boolean; context: ContextNote[]; receipts?: ChatReceipt[] };
+  live?: {
+    tools: LiveTool[];
+    compacting: boolean;
+    context: ContextNote[];
+    receipts?: ChatReceipt[];
+    /** ChatGPT through Codex: reconnecting, or switched to HTTPS (5C). */
+    notice?: string | null;
+  };
   locale: string;
   busy: boolean;
   /** Edit this question (user messages that are already stored). */
@@ -159,10 +166,16 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
           <time dateTime={message.created_at} title={!mine && message.model ? message.model : undefined}>
             {time}
           </time>
+          {mine && message.meta?.steered && <span className="muted"> · {t('chat.steered')}</span>}
         </header>
         <MessageReroute message={message} labels={labels} />
         {live && <RunningTools tools={live.tools} />}
         {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
+        {live?.notice && (
+          <p className="muted" role="status">
+            {t(`chat.notice.${live.notice}`, { defaultValue: '' })}
+          </p>
+        )}
 
         {editing !== null ? (
           <form

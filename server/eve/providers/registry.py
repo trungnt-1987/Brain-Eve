@@ -10,6 +10,7 @@ Brain's own Claude Code sandbox and the providers set up in code (tests, plugins
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from eve.core.config import Settings
@@ -265,16 +266,12 @@ class ProviderRegistry:
             try:
                 provider = self.build(step)
                 effort = request.effort if request.effort is not None else step.effort
-                attempt = ProviderRequest(
-                    messages=request.messages,
-                    system=request.system,
+                attempt = replace(
+                    request,
                     model=step.model,
                     # Tools only for a card that can call them (v0.0.3 B4).
                     tools=request.tools if provider.supports_tools else (),
-                    max_tokens=request.max_tokens,
                     effort=effort,
-                    tool_runner=request.tool_runner,
-                    max_tool_rounds=request.max_tool_rounds,
                 )
                 return await provider.complete(attempt, cancel), step
             except EveError as exc:
