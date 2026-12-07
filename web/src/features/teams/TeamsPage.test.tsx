@@ -407,6 +407,7 @@ describe('TeamsPage', () => {
     expect(await screen.findByText('Đã trả lại để sửa')).toBeInTheDocument();
     const [body] = bodies(`POST /api/teams/${TID}/jobs/9/acceptance/decide`);
     expect(body).toMatchObject({ decision: 'reject', note: 'Thêm bảng giá', revision: 2, round: 3 });
+    expect(body?.contract_version).toBeUndefined();
     expect(String(body?.decision_key)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 
@@ -426,6 +427,8 @@ describe('TeamsPage', () => {
           job_id: 9, criteria: [{ kind: 'command_ok', label: '', command: 'python3 kiem.py bai.md' }], fix_rounds: 1,
           rounds_used: 0, status: 'pending', revision: 0, job_rev: 1, round: 0, confirmed_by: '', confirmed_at: null,
           set_by: 'trung', set_at: '2026-12-07T02:01:00Z', last: [], history: [], stale: [], waiting: false, editable: true,
+          origin: 'owner', template_version: null, contract_version: 1, contract_hash: 'h', expected_outputs: [], source_refs: [],
+          manifest_hash: 'm', completion_valid: false, verification: 'pending',
         };
         return jsonResponse(200, { acceptance: saved });
       },
@@ -452,5 +455,66 @@ describe('TeamsPage', () => {
       { criteria: [{ kind: 'command_ok', label: '', command: 'python3 kiem.py bai.md' }], fix_rounds: 1 },
     ]);
     expect(screen.getByText('python3 kiem.py bai.md')).toBeInTheDocument();
+  });
+
+  it('turns the team quality policy on only after the limit choice, and saves a template version', async () => {
+    const usage = {
+      attempts: 0, requests: 0, tokens_in: 0, tokens_out: 0, roles: {}, coverage: { status: 'partial' }, reference_usd: null,
+      money: { reported_usd: null, estimated_usd: null, subscription_equivalent_usd: null },
+    };
+    let quality = {
+      policy: {
+        enabled: false, cost_behavior: 'observe_only', limit_migration: 'retain', reference_usd: null as number | null,
+        limit_migration_selected: false, limit_migrated_at: null as string | null, explicit_caps: [] as string[],
+      },
+      template: null as unknown,
+      usage,
+    };
+    const extra = routedFetch({
+      [`GET /api/teams/${TID}/quality`]: () => jsonResponse(200, quality),
+      [`PUT /api/teams/${TID}/quality-policy`]: () => {
+        quality = {
+          ...quality,
+          policy: { ...quality.policy, enabled: true, limit_migration: 'observe', limit_migration_selected: true, reference_usd: 3 },
+        };
+        return jsonResponse(200, quality);
+      },
+      [`PUT /api/teams/${TID}/acceptance-template`]: () => {
+        quality = {
+          ...quality,
+          template: {
+            version: 1, criteria: [{ kind: 'owner_confirm', label: '', target: 'message' }], fix_rounds: 2,
+            expected_outputs: [], source_refs: [], created_at: '2026-12-07T02:00:00Z', actor: 'trung',
+          },
+        };
+        return jsonResponse(200, quality);
+      },
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) =>
+      /\/quality|\/acceptance-template/.test(String(input)) ? extra.fn(input, init) : base(input, init),
+    );
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    await user.click(await screen.findByRole('button', { name: 'Cài đặt Team' }));
+    await user.click(await screen.findByLabelText('Nghiệm thu mặc định'));
+    await user.click(screen.getByRole('button', { name: 'Lưu chính sách' }));
+    expect(await screen.findByText('Chọn cách áp dụng giới hạn lượt và nhập mức tham khảo hợp lệ.')).toBeInTheDocument();
+    expect(bodies(`PUT /api/teams/${TID}/quality-policy`)).toEqual([]);
+    await user.selectOptions(screen.getByLabelText('Giới hạn lượt hiện có'), 'observe');
+    await user.type(screen.getByLabelText('Mức tham khảo USD (tuỳ chọn)'), '3');
+    await user.click(screen.getByRole('button', { name: 'Lưu chính sách' }));
+    expect(await screen.findByText('Đã lưu chính sách chất lượng.')).toBeInTheDocument();
+    expect(bodies(`PUT /api/teams/${TID}/quality-policy`)).toEqual([
+      { enabled: true, reference_usd: 3, limit_migration: 'observe' },
+    ]);
+    await user.click(screen.getByText('Mẫu nghiệm thu của team'));
+    await user.click(screen.getByRole('button', { name: 'Sửa mẫu' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu mẫu' }));
+    expect(await screen.findByText('Đã lưu bản mới của mẫu. Việc đã có tiêu chí giữ nguyên bản cũ.')).toBeInTheDocument();
+    expect(bodies(`PUT /api/teams/${TID}/acceptance-template`)).toEqual([
+      { expected_version: 0, criteria: [{ kind: 'owner_confirm', label: '' }], fix_rounds: 2, expected_outputs: [], source_refs: [] },
+    ]);
   });
 });

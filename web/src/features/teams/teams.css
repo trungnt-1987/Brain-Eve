@@ -152,3 +152,10 @@
 .tm-acc-row > :not(button) { grid-column: 1; }
 .tm-acc-row > button { grid-column: 2; grid-row: 1; }
 .tm-accept .warn { color: var(--warn, #ef6c00); }
+
+/* 4E quality policy, template and usage (owner table 7 E4) */
+.tm-quality { margin: 1rem 0; display: grid; gap: 0.5rem; }
+.tm-quality details { margin: 0.25rem 0; }
+.tm-quality .tm-check, .tm-acc-form .tm-check { display: flex; align-items: center; gap: 0.4rem; }
+.tm-usage { margin-top: 0.5rem; }
+.tm-usage-body { display: grid; gap: 0.15rem; font-size: 0.9em; }

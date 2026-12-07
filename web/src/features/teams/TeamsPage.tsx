@@ -30,7 +30,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, type SyntheticEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -44,6 +44,8 @@ import '../settings/settings.css';
 import '../skills/skills.css';
 import {
   type Acceptance,
+  type Quality,
+  type Usage,
   addMember,
   addDoc,
   type Approval,
@@ -61,6 +63,8 @@ import {
   type Decision,
   deleteTeam,
   getAcceptance,
+  getJobUsage,
+  getQuality,
   getAssets,
   getDocs,
   getJob,
@@ -89,6 +93,8 @@ import {
   pinDecision,
   postMessage,
   putAcceptance,
+  putAcceptanceTemplate,
+  putQualityPolicy,
   putMandate,
   type Reaction,
   removeDoc,
@@ -814,6 +820,8 @@ function MessageRow({
               job={msg.meta.acceptance.job}
               revision={msg.meta.acceptance.revision}
               round={msg.meta.acceptance.round}
+              contractVersion={msg.meta.acceptance.contract_version}
+              manifestHash={msg.meta.acceptance.manifest_hash}
             />
           ) : null}
         </div>
@@ -1137,6 +1145,90 @@ function criterionOf(d: CriterionDraft): Criterion {
 
 const EMPTY_DRAFT: CriterionDraft = { kind: 'file_exists', label: '', path: '', min_chars: '', lines: '', command: '' };
 
+/** The rows of acceptance criteria being edited (a job's, or the team template's). */
+function CriteriaFields({ form, onChange }: { form: CriterionDraft[]; onChange: (form: CriterionDraft[]) => void }) {
+  const { t } = useTranslation();
+  function change(i: number, patch: Partial<CriterionDraft>) {
+    onChange(form.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  }
+  return (
+    <>
+            {form.map((d, i) => (
+              <fieldset key={i} className="tm-acc-row">
+                <select
+                  aria-label={t('teams.accept.title')}
+                  value={d.kind}
+                  onChange={(e) => change(i, { kind: e.target.value as CriterionKind })}
+                >
+                  {CRITERION_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`teams.accept.kind.${k}`)}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  placeholder={t('teams.accept.label')}
+                  aria-label={t('teams.accept.label')}
+                  maxLength={200}
+                  value={d.label}
+                  onChange={(e) => change(i, { label: e.target.value })}
+                />
+                {d.kind === 'command_ok' ? (
+                  <input
+                    placeholder={t('teams.accept.command')}
+                    aria-label={t('teams.accept.command')}
+                    maxLength={400}
+                    value={d.command}
+                    onChange={(e) => change(i, { command: e.target.value })}
+                  />
+                ) : (
+                  <input
+                    placeholder={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
+                    aria-label={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
+                    maxLength={400}
+                    value={d.path}
+                    onChange={(e) => change(i, { path: e.target.value })}
+                  />
+                )}
+                {d.kind === 'file_contains' ? (
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder={t('teams.accept.minChars')}
+                    aria-label={t('teams.accept.minChars')}
+                    value={d.min_chars}
+                    onChange={(e) => change(i, { min_chars: e.target.value })}
+                  />
+                ) : null}
+                {d.kind === 'file_contains' || d.kind === 'json_keys' ? (
+                  <textarea
+                    rows={2}
+                    placeholder={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
+                    aria-label={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
+                    value={d.lines}
+                    onChange={(e) => change(i, { lines: e.target.value })}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={t('teams.accept.remove')}
+                  title={t('teams.accept.remove')}
+                  onClick={() => onChange(form.filter((_, j) => j !== i))}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </fieldset>
+            ))}
+            {form.length < 12 ? (
+              <button type="button" className="secondary tm-small" onClick={() => onChange([...form, { ...EMPTY_DRAFT }])}>
+                <Plus aria-hidden="true" /> {t('teams.accept.add')}
+              </button>
+            ) : null}
+    </>
+  );
+}
+
 /** "Nghiệm thu" of a job: the owner's criteria, the last check with its evidence, the rounds,
  * and the decision when it waits for the owner (like ma_nguon-mau's acceptance panel). */
 function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
@@ -1160,17 +1252,14 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
 
   const live = ['queued', 'running', 'blocked'].includes(job.status);
   const locked = job.status === 'blocked' && ['acceptance_checking', 'acceptance_review'].includes(job.blocked);
-  const canEdit = team.status === 'active' && live && !locked;
+  // With the team's quality policy on, a waiting contract can be amended too (like the sample).
+  const canEdit = team.status === 'active' && live && (data ? data.editable : !locked);
 
   function startEdit() {
     setForm(data ? data.criteria.map(draftOf) : [{ ...EMPTY_DRAFT }]);
     setRounds(data ? data.fix_rounds : 2);
     setSaved(false);
     setError(null);
-  }
-
-  function change(i: number, patch: Partial<CriterionDraft>) {
-    setForm((f) => (f ? f.map((d, j) => (j === i ? { ...d, ...patch } : d)) : f));
   }
 
   async function save() {
@@ -1197,6 +1286,13 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
         {data ? <span className={`sk-badge tm-acc-${data.status}`}>{t(`teams.accept.status.${data.status}`)}</span> : null}
       </h4>
       {!data && !form ? <p className="muted">{t('teams.accept.none')}</p> : null}
+      {data && data.origin !== 'owner' ? (
+        <p className="muted">
+          {data.origin === 'template'
+            ? t('teams.accept.origin.template', { version: data.template_version ?? 0 })
+            : t('teams.accept.origin.fallback')}
+        </p>
+      ) : null}
       {data && !form ? (
         <>
           <ul className="tm-acc-list">
@@ -1222,10 +1318,33 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
                 </li>
               );
             })}
+            {(data.last ?? [])
+              .filter((c) => c.idx >= data.criteria.length)
+              .map((c) => (
+                <li key={`x${c.idx}`} className={`v-${c.verdict}`}>
+                  <div>
+                    <strong>{t(`teams.accept.kind.${c.kind}`)}</strong>{' '}
+                    <span className="muted">{c.evidence.path ?? ''}</span>
+                    <span className={`sk-badge tm-v-${c.verdict}`}>{t(`teams.accept.verdict.${c.verdict}`)}</span>
+                  </div>
+                  {c.evidence.detail ? <div className="muted">{c.evidence.detail}</div> : null}
+                </li>
+              ))}
           </ul>
+          {!data.last.length && (data.expected_outputs.length || data.source_refs.length) ? (
+            <p className="muted">
+              {t('teams.accept.contractExtra', {
+                outputs: data.expected_outputs.map((o) => o.path || t('teams.accept.kind.expected_message')).join(', ') || '-',
+                sources: data.source_refs.map((o) => o.path).join(', ') || '-',
+              })}
+            </p>
+          ) : null}
           <p className="muted">{t('teams.accept.rounds', { used: data.rounds_used, max: data.fix_rounds })}</p>
           {data.confirmed_by ? <p className="muted">{t('teams.accept.confirmedBy', { name: data.confirmed_by })}</p> : null}
           {data.stale.length ? <p className="warn">{t('teams.accept.stale', { paths: data.stale.join(', ') })}</p> : null}
+          {job.status === 'done' && data.verification === 'legacy_unverified' ? (
+            <p className="muted">{t('teams.quality.unverified')}</p>
+          ) : null}
           {data.history.length > 1 ? (
             <details>
               <summary>{t('teams.accept.history')}</summary>
@@ -1240,85 +1359,22 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
             </details>
           ) : null}
           {data.waiting && team.status === 'active' ? (
-            <AcceptanceDecide teamId={team.id} job={job.id} revision={data.revision} round={data.round} onDone={() => void load()} />
+            <AcceptanceDecide
+              teamId={team.id}
+              job={job.id}
+              revision={data.revision}
+              round={data.round}
+              contractVersion={data.contract_version}
+              manifestHash={data.manifest_hash}
+              onDone={() => void load()}
+            />
           ) : null}
         </>
       ) : null}
       {form ? (
         <div className="sk-form tm-acc-form">
           <p className="muted">{t('teams.accept.help')}</p>
-          {form.map((d, i) => (
-            <fieldset key={i} className="tm-acc-row">
-              <select
-                aria-label={t('teams.accept.title')}
-                value={d.kind}
-                onChange={(e) => change(i, { kind: e.target.value as CriterionKind })}
-              >
-                {CRITERION_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`teams.accept.kind.${k}`)}
-                  </option>
-                ))}
-              </select>
-              <input
-                placeholder={t('teams.accept.label')}
-                aria-label={t('teams.accept.label')}
-                maxLength={200}
-                value={d.label}
-                onChange={(e) => change(i, { label: e.target.value })}
-              />
-              {d.kind === 'command_ok' ? (
-                <input
-                  placeholder={t('teams.accept.command')}
-                  aria-label={t('teams.accept.command')}
-                  maxLength={400}
-                  value={d.command}
-                  onChange={(e) => change(i, { command: e.target.value })}
-                />
-              ) : (
-                <input
-                  placeholder={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
-                  aria-label={d.kind === 'owner_confirm' ? t('teams.accept.pathConfirm') : t('teams.accept.path')}
-                  maxLength={400}
-                  value={d.path}
-                  onChange={(e) => change(i, { path: e.target.value })}
-                />
-              )}
-              {d.kind === 'file_contains' ? (
-                <input
-                  type="number"
-                  min={0}
-                  placeholder={t('teams.accept.minChars')}
-                  aria-label={t('teams.accept.minChars')}
-                  value={d.min_chars}
-                  onChange={(e) => change(i, { min_chars: e.target.value })}
-                />
-              ) : null}
-              {d.kind === 'file_contains' || d.kind === 'json_keys' ? (
-                <textarea
-                  rows={2}
-                  placeholder={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
-                  aria-label={d.kind === 'json_keys' ? t('teams.accept.keys') : t('teams.accept.mustContain')}
-                  value={d.lines}
-                  onChange={(e) => change(i, { lines: e.target.value })}
-                />
-              ) : null}
-              <button
-                type="button"
-                className="icon"
-                aria-label={t('teams.accept.remove')}
-                title={t('teams.accept.remove')}
-                onClick={() => setForm(form.filter((_, j) => j !== i))}
-              >
-                <X aria-hidden="true" />
-              </button>
-            </fieldset>
-          ))}
-          {form.length < 12 ? (
-            <button type="button" className="secondary tm-small" onClick={() => setForm([...form, { ...EMPTY_DRAFT }])}>
-              <Plus aria-hidden="true" /> {t('teams.accept.add')}
-            </button>
-          ) : null}
+          <CriteriaFields form={form} onChange={setForm} />
           <label>
             {t('teams.accept.fixRounds')}
             <input type="number" min={0} max={5} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
@@ -1342,6 +1398,259 @@ function AcceptancePanel({ team, job }: { team: Team; job: Job }) {
       {!form && locked && team.status === 'active' ? <p className="muted">{t('teams.accept.locked')}</p> : null}
       {saved ? <p className="muted">{t('teams.accept.saved')}</p> : null}
       {!form && error ? <p className="error">{error}</p> : null}
+      <JobUsage teamId={team.id} jobId={job.id} />
+    </section>
+  );
+}
+
+/** Model calls and tokens of a job (4E usage, like the sample's task usage), loaded when opened. */
+function JobUsage({ teamId, jobId }: { teamId: string; jobId: number }) {
+  const { t } = useTranslation();
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function open(e: SyntheticEvent<HTMLDetailsElement>) {
+    if (!e.currentTarget.open) return;
+    try {
+      setUsage(await getJobUsage(teamId, jobId));
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  return (
+    <details className="tm-usage" onToggle={(e) => void open(e)}>
+      <summary>{t('teams.quality.task_usage')}</summary>
+      {error ? <p className="error">{error}</p> : null}
+      {usage ? <UsageBlock usage={usage} /> : null}
+    </details>
+  );
+}
+
+function UsageBlock({ usage }: { usage: Usage }) {
+  const { t } = useTranslation();
+  const money = (v: number | null) => (v === null ? t('teams.quality.unknown') : `${v.toFixed(4)} USD`);
+  const measured = (usage.money.reported_usd ?? 0) + (usage.money.estimated_usd ?? 0);
+  return (
+    <div className="muted tm-usage-body">
+      <div>
+        {t('teams.quality.attempts')}: {usage.attempts} · {t('teams.quality.requests')}: {usage.requests}
+      </div>
+      <div>
+        {t('teams.quality.tokens')}: {usage.tokens_in} / {usage.tokens_out}
+      </div>
+      <div>
+        {t('teams.quality.reported')}: {money(usage.money.reported_usd)}
+      </div>
+      <div>
+        {t('teams.quality.estimated')}: {money(usage.money.estimated_usd)}
+      </div>
+      <div>
+        {t('teams.quality.subscription')}: {money(usage.money.subscription_equivalent_usd)}
+      </div>
+      {usage.coverage.status !== 'observed' ? <div>{t('teams.quality.partial')}</div> : null}
+      {usage.reference_usd !== null && measured > usage.reference_usd ? (
+        <div>{t('teams.quality.above_reference')}</div>
+      ) : null}
+      {Object.keys(usage.roles).length ? (
+        <details>
+          <summary>{t('teams.quality.roles')}</summary>
+          {Object.entries(usage.roles).map(([role, r]) => (
+            <div key={role}>
+              {t(`teams.quality.role.${role}`, { defaultValue: role })}: {r.attempts} · {r.tokens_in} / {r.tokens_out}
+            </div>
+          ))}
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Chất lượng và nghiệm thu" of a team (4E, owner table 7 E4, like the sample): the
+ * opt-in policy, the one-time choice for the turn limit already set, a reference amount that is
+ * only observed, the versioned default criteria, and the team's Model usage. */
+function QualitySection({ team }: { team: Team }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<Quality | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [migration, setMigration] = useState<'' | 'retain' | 'observe'>('');
+  const [reference, setReference] = useState('');
+  const [form, setForm] = useState<CriterionDraft[] | null>(null);
+  const [rounds, setRounds] = useState(2);
+  const [message_, setMessage] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const archived = team.status !== 'active';
+
+  const take = useCallback((q: Quality) => {
+    setData(q);
+    setEnabled(q.policy.enabled);
+    setMigration(q.policy.limit_migration_selected ? q.policy.limit_migration : '');
+    setReference(q.policy.reference_usd === null ? '' : String(q.policy.reference_usd));
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    getQuality(team.id)
+      .then((q) => {
+        if (alive) take(q);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(message(err));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [team.id, take]);
+
+  async function run(work: () => Promise<Quality>, done: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      take(await work());
+      setNotice(done);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function savePolicy() {
+    const value = reference.trim() === '' ? null : Number(reference);
+    if ((enabled && !migration) || (value !== null && (!Number.isFinite(value) || value < 0))) {
+      setError(t('teams.quality.invalid'));
+      return;
+    }
+    void run(
+      () =>
+        putQualityPolicy(team.id, {
+          enabled,
+          reference_usd: value,
+          ...(migration ? { limit_migration: migration } : {}),
+        }),
+      t('teams.quality.saved'),
+    );
+  }
+
+  function editTemplate() {
+    const tpl = data?.template;
+    setForm(tpl ? tpl.criteria.filter((c) => !(c.kind === 'owner_confirm' && !c.path)).map(draftOf) : []);
+    setMessage(tpl ? tpl.criteria.some((c) => c.kind === 'owner_confirm' && !c.path) : true);
+    setRounds(tpl ? tpl.fix_rounds : 2);
+  }
+
+  function saveTemplate() {
+    if (!form) return;
+    const criteria = form.map(criterionOf);
+    if (message_) criteria.push({ kind: 'owner_confirm', label: '' });
+    if (!criteria.length) {
+      setError(t('teams.quality.needCriteria'));
+      return;
+    }
+    const tpl = data?.template;
+    void run(async () => {
+      const q = await putAcceptanceTemplate(team.id, {
+        expected_version: tpl?.version ?? 0,
+        criteria,
+        fix_rounds: rounds,
+        expected_outputs: tpl?.expected_outputs ?? [],
+        source_refs: (tpl?.source_refs ?? []).map(({ target, path, label }) => ({ target, path, label })),
+      });
+      setForm(null);
+      return q;
+    }, t('teams.quality.templateSaved'));
+  }
+
+  if (!data) return error ? <p className="error">{error}</p> : null;
+  const tpl = data.template;
+  return (
+    <section className="tm-quality" aria-label={t('teams.quality.title')}>
+      <h3>{t('teams.quality.title')}</h3>
+      <p className="muted">{t('teams.quality.explain')}</p>
+      <fieldset className="sk-form" disabled={archived || busy}>
+        <label className="tm-check">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{' '}
+          {t('teams.quality.enable')}
+        </label>
+        <label>
+          {t('teams.quality.limit_choice')}
+          <select value={migration} onChange={(e) => setMigration(e.target.value as '' | 'retain' | 'observe')}>
+            <option value="">{t('teams.quality.choose')}</option>
+            <option value="observe">{t('teams.quality.observe')}</option>
+            <option value="retain">{t('teams.quality.retain')}</option>
+          </select>
+        </label>
+        {data.policy.enabled && data.policy.limit_migration === 'observe' ? (
+          <p className="muted">{t('teams.quality.caps_explain')}</p>
+        ) : null}
+        <label>
+          {t('teams.quality.reference')}
+          <input type="number" min={0} step="any" value={reference} onChange={(e) => setReference(e.target.value)} />
+        </label>
+        <div className="tm-actions">
+          <button type="button" onClick={savePolicy}>
+            {t('teams.quality.savePolicy')}
+          </button>
+        </div>
+      </fieldset>
+      <details>
+        <summary>
+          {t('teams.quality.template')}
+          {tpl ? ` · ${t('teams.quality.version', { version: tpl.version })}` : ''}
+        </summary>
+        {!form ? (
+          <>
+            {tpl ? (
+              <ul className="tm-acc-list">
+                {tpl.criteria.map((c, i) => (
+                  <li key={i}>
+                    <strong>{c.label || t(`teams.accept.kind.${c.kind}`)}</strong>{' '}
+                    <span className="muted">{c.path || c.command || ''}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t('teams.quality.noTemplate')}</p>
+            )}
+            {!archived ? (
+              <button type="button" className="secondary tm-small" disabled={busy} onClick={editTemplate}>
+                {t('teams.quality.editTemplate')}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <div className="sk-form tm-acc-form">
+            <p className="muted">{t('teams.accept.help')}</p>
+            <label className="tm-check">
+              <input type="checkbox" checked={message_} onChange={(e) => setMessage(e.target.checked)} />{' '}
+              {t('teams.quality.confirmMessage')}
+            </label>
+            <CriteriaFields form={form} onChange={setForm} />
+            <label>
+              {t('teams.accept.fixRounds')}
+              <input type="number" min={0} max={5} value={rounds} onChange={(e) => setRounds(Number(e.target.value))} />
+            </label>
+            <div className="tm-actions">
+              <button type="button" disabled={busy} onClick={saveTemplate}>
+                {t('teams.quality.saveTemplate')}
+              </button>
+              <button type="button" className="secondary" onClick={() => setForm(null)}>
+                {t('teams.form.cancel')}
+              </button>
+            </div>
+          </div>
+        )}
+      </details>
+      <details>
+        <summary>{t('teams.quality.usage')}</summary>
+        <p className="muted">{t('teams.quality.usage_explain')}</p>
+        <UsageBlock usage={data.usage} />
+      </details>
+      {notice ? <p className="muted">{notice}</p> : null}
+      {error ? <p className="error">{error}</p> : null}
     </section>
   );
 }
@@ -1353,12 +1662,16 @@ function AcceptanceDecide({
   job,
   revision,
   round,
+  contractVersion,
+  manifestHash,
   onDone,
 }: {
   teamId: string;
   job: number;
   revision: number;
   round: number;
+  contractVersion?: number;
+  manifestHash?: string;
   onDone?: () => void;
 }) {
   const { t } = useTranslation();
@@ -1383,6 +1696,8 @@ function AcceptanceDecide({
         note: note.trim(),
         revision,
         round,
+        contract_version: contractVersion,
+        manifest_hash: manifestHash,
         decision_key: keys.current[decision],
       });
       setDone(decision);
@@ -2627,6 +2942,8 @@ function SettingsDialog({
           <p className="muted">{t('teams.set.autoJobsHint')}</p>
           <p className="muted">{t('teams.set.judgeHint')}</p>
         </fieldset>
+
+        <QualitySection team={team} />
 
         <h3>{t('teams.set.membersTitle')}</h3>
         <ul className="tm-member-list">
