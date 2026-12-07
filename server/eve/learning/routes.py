@@ -15,7 +15,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import NotFoundError
+from eve.core.errors import ConflictError, NotFoundError
 from eve.learning import harness
 from eve.learning.service import (
     CONFIDENCE_RANGE,
@@ -54,6 +54,10 @@ class SettingsIn(BaseModel):
     mode: Literal["auto", "suggest", "dry_run"] | None = None
     #: Switches per kind learned (H20 (b)); only the kinds named change.
     kinds: dict[Literal["memory", "wiki", "skill", "agent", "workflow", "task"], bool] | None = None
+    #: The owner's advice on what to learn (5G, H9): at most 12 lines; "" clears it.
+    guidance: str | None = Field(default=None, max_length=4000)
+    #: The periodic Curator (5G, H13), off by default.
+    curator_on: bool | None = None
 
 
 class KeepIn(BaseModel):
@@ -101,10 +105,30 @@ def settings(state: StateDep, _: SessionDep) -> dict[str, Any]:
 def update_settings(body: SettingsIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Pause or resume learning, or change a number (audited as ``learning.settings``)."""
     change = {name: getattr(body, name) for name in body.model_fields_set}
-    for switch in ("paused", "kinds"):
+    for switch in ("paused", "kinds", "curator_on", "guidance"):
         if change.get(switch) is None:
             change.pop(switch, None)  # switches have no default to go back to
     return asdict(state.learning.update_prefs(change, actor=info.username))
+
+
+@router.get("/curator")
+def curator(state: StateDep, _: SessionDep) -> dict[str, Any]:
+    """The Curator (5G, H13): on or off, when it last ran on schedule, its newest runs."""
+    prefs = state.learning.prefs()
+    return {
+        "on": prefs.curator_on,
+        "last": prefs.curator_at.isoformat() if prefs.curator_at else None,
+        "runs": state.learning.curator.recent(),
+    }
+
+
+@router.post("/curator/run")
+async def curator_run(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """ "Chạy ngay": one Curator run now, even when it is off (audited)."""
+    report = await state.learning.curator.run(reason="manual", actor=info.username)
+    if report.status == "busy":
+        raise ConflictError("the Curator is running already")
+    return asdict(report)
 
 
 @router.get("/memories")

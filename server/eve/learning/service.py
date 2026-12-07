@@ -36,6 +36,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.learning import extract, memory_index, wiki_pages
+from eve.learning.curator import CURATOR_ID, Curator
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate, WikiItem
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, LearningSettings
@@ -367,6 +368,8 @@ class LearningService:
         self.side_work_paused: Callable[[], str] | None = None
         #: Tells the owner the loop moved its own threshold (H20 (d)): (title, body).
         self.notify: Callable[[str, str], object] | None = None
+        #: The periodic tidy-up (H13), off until the owner turns it on.
+        self.curator = Curator(self)
         #: The batch running now, so "Dừng" can stop it (H20 (j)).
         self._current: asyncio.Task[RunResult] | None = None
         #: "Dừng" while a batch writes: the write ends whole, then the sweep stops (review 5F).
@@ -892,9 +895,19 @@ class LearningService:
             except Exception:
                 logger.exception("learning sweep failed")
             try:
+                await self.curator.tick()
+            except Exception:
+                logger.exception("curator failed")
+            try:
                 await asyncio.to_thread(self.digest)
             except Exception:
                 logger.exception("learning digest failed")
+
+    def mark_curator(self, when: datetime) -> None:
+        """When the curator last ran on schedule (H13): the next run is 24 hours later."""
+        with self._db.session() as session:
+            row = self._settings_row(session)
+            row.curator_at = when
 
     # ----------------------------------------------------------- daily digest (H8)
     def digest(self, *, now: datetime | None = None) -> int:
@@ -2486,6 +2499,19 @@ class LearningService:
                 )  # fmt: skip
                 day["runs"] += 1
                 day["tokens"] += int(run.tokens or 0)
+                if run.conversation_id == CURATOR_ID:
+                    # the curator's suggestions go to "Hoạt động" (H13), nothing was written
+                    info = run.details or {}
+                    day.setdefault("curator", []).append(
+                        {
+                            "at": at.isoformat(timespec="minutes"),
+                            "memory": info.get("memory", ""),
+                            "wiki": info.get("wiki_reason", ""),
+                            "issues": list(info.get("issues") or []),
+                            "error": run.error,
+                        }
+                    )
+                    continue
                 if run.status in ("error", UNSAVED):
                     day["errors"] += 1
                 details = run.details or {}
