@@ -218,6 +218,7 @@ def build_prompt(
     project: str = "",
     wiki: str | None = None,
     guidance: str = "",
+    capabilities: str | None = None,
 ) -> tuple[str, str]:
     """System prompt and user message for the extraction call. ``known`` is the memory index
     (so the model can name a memory it replaces instead of writing a near copy); ``extra``
@@ -234,6 +235,8 @@ def build_prompt(
     head = f"<known>\n{known.strip()}\n</known>\n\n" if known.strip() else ""
     if wiki is not None:
         head += f"<wiki>\n{wiki.strip() or '(empty)'}\n</wiki>\n\n"
+    if capabilities is not None:
+        head += f"<capabilities>\n{capabilities.strip() or '(empty)'}\n</capabilities>\n\n"
     if project.strip():
         head += f"<project>{_clean(project, 120)}</project>\n\n"
     return system, f"{head}<transcript>\n{transcript}\n</transcript>"

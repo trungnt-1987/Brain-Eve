@@ -35,7 +35,8 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.jobs.models import JobRun, ScheduledJob
-from eve.learning import extract, memory_index, wiki_pages
+from eve.learning import capabilities, extract, memory_index, wiki_pages
+from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.curator import CURATOR_ID, Curator
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate, WikiItem
@@ -370,6 +371,8 @@ class LearningService:
         self.notify: Callable[[str, str], object] | None = None
         #: The periodic tidy-up (H13), off until the owner turns it on.
         self.curator = Curator(self)
+        #: Skills, assistants, workflows and tasks learned as proposals (5G, H5; AppState).
+        self.capability_writer: CapabilityWriter | None = None
         #: The batch running now, so "Dừng" can stop it (H20 (j)).
         self._current: asyncio.Task[RunResult] | None = None
         #: "Dừng" while a batch writes: the write ends whole, then the sweep stops (review 5F).
@@ -1905,6 +1908,17 @@ class LearningService:
             extra += extract.WIKI_RULES.replace("{today}", day)
         if batch.tasks:
             extra += extract.TASK_RULES
+        cap_kinds = (
+            [k for k in capabilities.KINDS if prefs.kinds.get(k)]
+            if self.capability_writer is not None and not batch.tasks and not preview
+            else []
+        )
+        existing: capabilities.Existing | None = None
+        if cap_kinds:
+            extra += capabilities.rules(cap_kinds)
+            writer = self.capability_writer
+            if writer is not None:
+                existing = await asyncio.to_thread(writer.existing)
         stronger = await asyncio.to_thread(self._wrong_pending)
         try:
             steps = await asyncio.to_thread(self._learning_steps, conv, stronger=stronger)
@@ -1918,6 +1932,9 @@ class LearningService:
                 project=batch.project[1] if batch.project else "",
                 wiki=wiki_pages.for_prompt(pages) if wiki else None,
                 guidance=prefs.guidance,
+                capabilities=(
+                    capabilities.listing(existing, cap_kinds) if existing is not None else None
+                ),
             )
             completion, used = await self.registry.complete(
                 ProviderRequest(
@@ -1950,7 +1967,14 @@ class LearningService:
                 completion.text, set(sources), max_items=prefs.max_per_run, sources=sources
             )
             rejected_items = [*rejected_items, *wiki_rejected]
+        manifest = (
+            capabilities.parse(completion.text, cap_kinds, existing)
+            if existing is not None
+            else capabilities.Manifest()
+        )
         rejected: dict[str, int] = {}
+        if manifest.blocked:
+            rejected["capability_blocked"] = len(manifest.blocked)
         for item in rejected_items:
             rejected[item.reason] = rejected.get(item.reason, 0) + 1
             if item.reason.startswith("secret:") or item.reason == "injection":
@@ -1960,7 +1984,10 @@ class LearningService:
                     source=conversation_id,
                     data={"reason": item.reason},
                 )
-        candidates = len(accepted) + len(wiki_items) + len(rejected_items)
+        candidates = (
+            len(accepted) + len(wiki_items) + len(rejected_items)
+            + len(manifest.items) + len(manifest.tasks) + len(manifest.blocked)
+        )  # fmt: skip
         if auto and not prefs.kinds.get("memory"):
             # Memories switched off (H20 (b)): only wiki pages stay (instructions are
             # memories too).
@@ -1971,10 +1998,13 @@ class LearningService:
             # "Chạy thử" (H20 (a)): record what would have been learned, write nothing.
             tried = [f"{c.category}: {c.title}" for c in accepted]
             tried += [f"wiki: {w.title}" for w in wiki_items]
+            tried += [f"{i.kind}: {i.name}" for i in manifest.items]
+            tried += [f"task: {t.title}" for t in manifest.tasks]
             tried = tried[:20]
             await asyncio.to_thread(
                 self._finish_run, run_id, "dry_run", candidates, 0, None,
-                tokens=tokens, details={"rejected": rejected, "tried": tried},
+                tokens=tokens,
+                details={"rejected": rejected, "tried": tried, "blocked": manifest.blocked[:20]},
             )  # fmt: skip
             self._audit.record(
                 "learning.extract", "success", actor=actor, target=conversation_id,
@@ -2033,6 +2063,13 @@ class LearningService:
                             extra={"conversation": conversation_id, "code": exc.code},
                         )
                         error = exc.code
+            cards: list[str] = []
+            if (manifest.items or manifest.tasks) and error is None:
+                more, cards, used_tokens = await self._learn_capabilities(
+                    conversation_id, manifest, transcript, steps
+                )
+                proposed = [*proposed, *more]
+                tokens += used_tokens
         finally:
             self._writing = False
         status = _status_of(written, proposed, error)
@@ -2048,6 +2085,8 @@ class LearningService:
                 details={
                     "rejected": rejected,
                     "proposed": proposed,
+                    **({"tasks": cards} if cards else {}),
+                    **({"blocked": manifest.blocked[:20]} if manifest.blocked else {}),
                     **({"stronger": True} if stronger else {}),
                 },
             )
@@ -2077,6 +2116,70 @@ class LearningService:
             },
         )
         return RunResult(conversation_id, status, written, candidates, rejected, error, proposed)
+
+    async def _learn_capabilities(
+        self,
+        conv_id: str,
+        manifest: capabilities.Manifest,
+        transcript: str,
+        steps: list[Step],
+    ) -> tuple[list[str], list[str], int]:
+        """Skills, assistants and workflows as proposals after a second, independent look;
+        tasks as cards for the owner (5G, H5, H20 (h)(i)). Returns proposal ids, card ids
+        and the tokens the second look used."""
+        writer = self.capability_writer
+        if writer is None:
+            return [], [], 0
+        day = utcnow().astimezone(self.zone()).date().isoformat()
+        proposed: list[str] = []
+        tokens = 0
+        items = manifest.items
+        if items:
+            try:
+                completion, _ = await self.registry.complete(
+                    ProviderRequest(
+                        messages=[
+                            Message(Role.USER, capabilities.verify_prompt(items, transcript))
+                        ],
+                        system=capabilities.VERIFY_SYSTEM,
+                        max_tokens=400,
+                    ),
+                    steps,
+                )
+                tokens = int(completion.usage.input_tokens + completion.usage.output_tokens)
+                keep = capabilities.kept(completion.text, items)
+            except EveError as exc:
+                logger.warning("second look failed", extra={"code": exc.code})
+                keep = []  # fail closed: nothing is proposed without the second look
+            for item in items:
+                if item not in keep:
+                    manifest.blocked.append(f"{item.kind} {item.slug}: vòng kiểm tra thứ hai bỏ")
+            for item in keep:
+                try:
+                    ids = await asyncio.to_thread(
+                        functools.partial(writer.propose, item, conversation_id=conv_id, day=day)
+                    )
+                except (EveError, OSError) as exc:
+                    manifest.blocked.append(f"{item.kind} {item.slug}: {exc}")
+                    continue
+                proposed.extend(ids)
+                for pid in ids:
+                    self.evidence.record(
+                        f"{item.kind}.proposed", item.slug, source=conv_id, data={"proposal": pid}
+                    )
+        cards: list[str] = []
+        for task in manifest.tasks[: capabilities.TASKS_PER_BATCH]:
+            try:
+                card = await asyncio.to_thread(
+                    functools.partial(writer.task, task, conversation_id=conv_id)
+                )
+            except EveError as exc:
+                manifest.blocked.append(f"task {task.title[:40]}: {exc.code}")
+                continue
+            if card:
+                cards.append(card)
+                self.evidence.record("task.proposed", card, source=conv_id)
+        return proposed, cards, tokens
 
     # ------------------------------------------------------- "Học thêm" with ticks (C1)
     def _hold(
@@ -2518,6 +2621,11 @@ class LearningService:
                 day["written"].extend(titles_by_run.get(run.id, []))
                 day["proposed"] += len(details.get("proposed") or [])
                 day["tried"].extend(str(t) for t in (details.get("tried") or [])[:20])
+                # what the gates refused, by name (5G, "Bị chặn")
+                day.setdefault("blocked_items", []).extend(
+                    str(b) for b in (details.get("blocked") or [])[:20]
+                )
+                day["tasks"] = day.get("tasks", 0) + len(details.get("tasks") or [])
                 for reason, count in (details.get("rejected") or {}).items():
                     if isinstance(count, int):
                         day["blocked"][reason] = day["blocked"].get(reason, 0) + count

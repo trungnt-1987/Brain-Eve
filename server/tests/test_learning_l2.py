@@ -341,3 +341,131 @@ def test_guidance_and_curator_api(client: Any, owner_secret: str, state: AppStat
     assert ran.status_code == 200
     assert ran.json()["status"] in ("ok", "error")
     assert client.get("/api/learning/curator").json()["runs"]
+
+
+# -------------------------------------------------- skills, assistants, workflows, tasks (H5)
+def _caps() -> Any:
+    from eve.learning import capabilities
+
+    return capabilities
+
+
+def test_capability_gates() -> None:
+    caps = _caps()
+    existing = caps.Existing(
+        skills={
+            "tom-tat-hop": {"description": "Tóm tắt họp", "path": "skills/tom-tat-hop/SKILL.md"},
+            "ghi-chu": {"description": "Ghi chú", "system": True},
+            "cu": {"description": "Cũ", "off": True},
+            "khoa": {"description": "Khoá", "locked": True},
+        },
+        agents={"bien-tap": {"role": "Biên tập bài"}},
+        workflows={},
+    )
+    body = "## Khi nào dùng\nKhi cần.\n\n## Quy trình\n1. Đọc.\n2. Viết."
+    answer = json.dumps(
+        {
+            "skills": [
+                {"op": "create", "slug": "tom-tat-hop-v2", "name": "x", "description": "Tóm tắt.",
+                 "group": "Văn phòng", "body": body, "confidence": 3},
+                {"op": "update", "slug": "ghi-chu", "body": body, "reason": "sai", "confidence": 3},
+                {"op": "create", "slug": "cu", "name": "Cũ", "description": "Làm lại.",
+                 "group": "A", "body": body, "confidence": 3},
+                {"op": "update", "slug": "khoa", "body": body, "reason": "sai", "confidence": 3},
+                {"op": "update", "slug": "tom-tat-hop", "body": body, "confidence": 3},
+                {"op": "create", "slug": "lap-bao-cao", "name": "Lập báo cáo",
+                 "description": "Kích hoạt khi cần báo cáo.", "group": "A", "body": body,
+                 "confidence": 3},
+                {"op": "create", "slug": "kiem-tra-sao-luu", "name": "Kiểm tra sao lưu",
+                 "description": "Kiểm tra bản sao lưu Synology hằng tuần.", "group": "Hệ thống",
+                 "body": body, "confidence": 3},
+                {"op": "create", "slug": "it-chac", "name": "Ít chắc", "description": "x.",
+                 "group": "A", "body": body, "confidence": 1},
+            ],
+            "agents": [
+                {"op": "update", "slug": "bien-tap", "body": "Viết lại hết", "reason": "r",
+                 "confidence": 3},
+                {"op": "update", "slug": "bien-tap",
+                 "add_rules": ["Không dùng markdown khi nhắn Zalo"], "reason": "chủ dặn",
+                 "confidence": 3},
+            ],
+            "workflows": [
+                {"op": "create", "slug": "dang-bai", "name": "Đăng bài",
+                 "steps": [{"agent": "bien-tap", "task": "Sửa {{input}}"},
+                           {"agent": "khong-co", "task": "Đăng"}], "confidence": 3},
+                {"op": "create", "slug": "mot-buoc", "name": "Một bước",
+                 "steps": [{"agent": "bien-tap", "task": "Sửa"}], "confidence": 3},
+            ],
+            "tasks": [
+                {"title": "Đăng bài lên fanpage", "intent": "Đăng bài lên fanpage công ty",
+                 "confidence": 3},
+                {"title": "Tổng hợp ghi chú tuần", "intent": "Gom ghi chú tuần vào một trang",
+                 "priority": 1, "confidence": 3},
+                {"title": "Đăng nhập Zalo để lấy tin", "confidence": 3},
+            ],
+        },
+        ensure_ascii=False,
+    )  # fmt: skip
+    out = caps.parse(answer, caps.KINDS, existing)
+    names = [(i.kind, i.op, i.slug) for i in out.items]
+    assert names == [("skill", "create", "kiem-tra-sao-luu"), ("agent", "update", "bien-tap")]
+    blocked = "\n".join(out.blocked)
+    assert "bản sao gần giống của tom-tat-hop" in blocked
+    assert "kỹ năng hệ thống" in blocked
+    assert "không hồi sinh" in blocked
+    assert "chủ đã khoá" in blocked
+    assert "sửa mà không nêu lý do" in blocked
+    assert "sáo rỗng" in blocked
+    assert "chỉ được THÊM luật" in blocked
+    assert "trợ lý không có" in blocked
+    assert "cần ít nhất 2 bước" in blocked
+    assert [t.title for t in out.tasks] == ["Tổng hợp ghi chú tuần"]
+    assert "gửi hoặc đăng ra ngoài" in blocked
+    assert "cần chính chủ đăng nhập" in blocked
+    text = caps.history("Thân\n\n## Lịch sử (tự học)\n- [1] a", "lý do", "2026-12-07", "")
+    assert text.endswith("## Lịch sử (tự học)\n- [1] a\n- [2026-12-07] lý do\n")
+
+
+def test_capabilities_become_proposals_and_cards(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    body = "## Khi nào dùng\nKhi cần kiểm tra.\n\n## Quy trình\n1. Mở DSM.\n2. Xem nhật ký."
+    _chat(state, owner_id, "Kiểm tra sao lưu Synology hằng tuần giúp tôi, mở DSM xem nhật ký")
+    learner_answer = json.dumps(
+        {
+            "memories": [],
+            "skills": [
+                {"op": "create", "slug": "kiem-tra-sao-luu", "name": "Kiểm tra sao lưu",
+                 "description": "Kiểm tra bản sao lưu Synology hằng tuần.", "group": "Hệ thống",
+                 "body": body, "confidence": 3},
+                {"op": "create", "slug": "bo-di", "name": "Bỏ đi", "description": "Không cần.",
+                 "group": "A", "body": body, "confidence": 3},
+            ],
+            "tasks": [{"title": "Tổng hợp ghi chú tuần", "intent": "Gom ghi chú tuần",
+                       "confidence": 3}],
+            "keep": ["skill:kiem-tra-sao-luu"],
+        },
+        ensure_ascii=False,
+    )  # fmt: skip
+    learner = _learner(state, learner_answer)
+    learner.capability_writer = state.learning.capability_writer
+    learner.update_prefs({"kinds": {"skill": True, "task": True}}, actor="trung")
+    result = _sweep(learner)[0]
+    assert len(result.proposed) == 1
+    view = state.improvements.get(result.proposed[0])
+    assert view.target_path == "skills/kiem-tra-sao-luu/SKILL.md"
+    assert view.status in ("passed", "failed")
+    assert not (brain.root / "skills" / "kiem-tra-sao-luu").exists()  # nothing written
+    cards = state.jobs.kanban.board()
+    titles = [c.title for col in cards.values() for c in col] if isinstance(cards, dict) else []
+    assert "Tổng hợp ghi chú tuần" in str(cards) or "Tổng hợp ghi chú tuần" in titles
+    day = learner.log()[0]
+    assert any("vòng kiểm tra thứ hai bỏ" in b for b in day["blocked_items"])
+    assert day["tasks"] == 1
+
+
+def test_capabilities_off_by_default(state: AppState, owner_id: int, brain: BrainStore) -> None:
+    learner = _learner(state, "{}")
+    learner.capability_writer = state.learning.capability_writer
+    kinds = learner.prefs().kinds
+    assert not any(kinds[k] for k in ("skill", "agent", "workflow", "task"))

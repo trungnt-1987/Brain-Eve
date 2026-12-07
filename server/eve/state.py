@@ -71,6 +71,7 @@ from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
+from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
 from eve.learning.evidence import EvidenceStore
@@ -928,6 +929,14 @@ class AppState:
         )
         # Eve improves itself on the owner's word (v0.0.3 Đợt 5, H18/H19): change #N, undo.
         improvements = ImprovementService(db, brain, evidence, audit)
+        # Skills, assistants, workflows and tasks learned from chats: proposals only (5G, H5).
+        learning.capability_writer = CapabilityWriter(
+            skills=skills,
+            agents=agents,
+            workflows=workflows,
+            proposals=improvements,
+            kanban=jobs.kanban,
+        )
         improve = Improvements(
             brain,
             paths.root / "improve-changes.json",
