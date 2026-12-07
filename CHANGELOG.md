@@ -14,6 +14,23 @@
 - API mới: `GET /api/teams/{id}/judge`, `PUT /api/teams/{id}/judge/members/{slug}`, `POST /api/teams/{id}/judge/decisions/{id}/label`, `GET /api/teams/{id}/reactions`, `GET|PUT /api/teams/{id}/mandate`, `POST /api/teams/{id}/mandate/status`, `POST /api/teams/{id}/mandate/revoke`, `POST /api/teams/{id}/opportunities/{id}`. Migration `0030_team_judge`.
 - ISMS: tài sản TS75, TS76; rủi ro R142, R143.
 
+### v0.0.3 Đợt 5, phần 5B: tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, Chào mừng (07/12)
+
+- **Trình cài** hỏi cài để tự dùng hay cho người khác. Tự dùng: hỏi tên đăng nhập (mặc định `admin`) và mật khẩu; bấm Enter (hoặc `--tu-dong`) thì Eve tự tạo mật khẩu 20 ký tự và in ra **một lần** (không ghi nhật ký, không vào `.env`). Cho người khác (`--cho-nguoi-khac`): in mã thiết lập dùng một lần như trước.
+- **Xác thực 2 lớp không còn bắt buộc** (ADR 0020). Tài khoản chưa bật chỉ cần tên và mật khẩu; tài khoản đã bật thì trang đăng nhập hỏi thêm mã 6 số (hoặc mã khôi phục) sau khi mật khẩu đúng.
+- **Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp**: **Bật** (mật khẩu, quét mã QR, nhập một mã, nhận 10 **mã khôi phục** hiện một lần), **Tắt** (mật khẩu và mã hiện tại hoặc mã khôi phục), **Tạo bộ mã khôi phục mới**. Mọi thay đổi và mỗi lần đăng nhập bằng mã khôi phục đều báo lên chuông.
+- Khi chưa bật 2 lớp, các bước nhạy cảm (xoá dự án, Toàn quyền, quay lại bản cũ, đặt PIN, đăng xuất thiết bị mới hơn...) hỏi **mật khẩu hoặc PIN** thay cho mã 6 số.
+- Trang **Thiết lập lần đầu**: ô "Bật xác thực 2 lớp ngay" (mặc định không tích).
+- Sau lần đăng nhập đầu: hộp **Chào mừng** (tên hiển thị, Model chính, múi giờ; Bỏ qua được). Sau đó dải nhắc **Nên bật xác thực 2 lớp** (Để sau = 30 ngày) và nhắc đổi mật khẩu do trình cài tạo.
+- Dòng lệnh: `eve owner create --password-stdin [--2fa] [--generated]`, `eve owner exists`, `eve owner reset-totp <tên> --off` (tắt 2 lớp khi mất cả điện thoại và mã khôi phục).
+- CSDL lõi: migration `c0008_two_factor`. Sổ rủi ro R150-R152.
+
+### v0.0.3 Đợt 5, phần 5A: sửa lỗi "Nguồn" trong chat dự án (07/12)
+
+- Sửa: câu trả lời lấy từ ghi nhớ của dự án vẫn ghi "Nguồn" là một tệp PDF. Danh sách dưới câu trả lời là mọi tài liệu đã đưa cho Eve, nên nay ghi đúng là **"Tài liệu đã đưa cho Eve tham khảo"**.
+- Lời nhắc tách riêng **Ghi nhớ của dự án** (khối rào riêng, ghi rõ không phải tài liệu) và từng tài liệu (đúng tên tệp). Khi được hỏi thông tin lấy từ đâu, Eve nói đúng tên tài liệu, hoặc nói rõ là từ ghi nhớ của dự án, hoặc từ hiểu biết chung; không đoán tên tài liệu.
+- Ghi nhớ của dự án trong lời nhắc nay cũng qua bộ rào dữ liệu (NFKC, đổi `<` `>`) như tài liệu.
+
 ### v0.0.3 Đợt 4, phần 4C: Tài liệu của team, kỹ năng "/" và việc trợ lý tự mở (07/12)
 
 - **Tab Tài liệu** của mỗi team (bảng Đợt 4 F4, như khung thông tin team của mẫu): **Tải tệp lên** (lưu ở `team-files/<mã team>/` của Brain), tìm và **Gắn** tệp hay thư mục của Brain, **Gắn link**; **Thư mục làm việc** của team. Mọi lượt của team đọc các tài liệu (tệp chữ, `.pdf`, `.docx`, `.xlsx` đọc phần đầu, tối đa 6.000 ký tự mỗi tệp, 24.000 mỗi lượt), thấy cây thư mục làm việc (2 tầng), tên ảnh và địa chỉ link. Tối đa 50 tài liệu mỗi team; bỏ khỏi team không xoá tệp; xoá team xoá danh sách.

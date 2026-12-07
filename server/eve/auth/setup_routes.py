@@ -5,8 +5,12 @@ code (v0.0.3 Đợt 1, D2). Three calls, no session:
 
 1. ``GET`` tells the sign-in page whether to show "Thiết lập lần đầu";
 2. ``POST /begin`` checks the code and hands out a fresh TOTP secret (with its QR code);
-3. ``POST /finish`` checks the code again, the name and password rules and one code from the
-   authenticator app, then creates the account and ends the setup code.
+3. ``POST /finish`` checks the code again and the name and password rules, then creates the
+   account and ends the setup code.
+
+Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B, ADR 0020): ``/finish`` without ``secret``
+makes a password-only account. With ``secret`` it also needs one code from the authenticator
+app, and answers with the recovery codes, shown once.
 
 Nothing is kept between 2 and 3: the browser sends the secret back, and it only counts with a
 valid setup code and a TOTP code made from it. Every call is refused once an owner exists.
@@ -62,8 +66,14 @@ class FinishIn(BaseModel):
     code: str = Field(min_length=1, max_length=64)
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
-    secret: str = Field(min_length=16, max_length=64, pattern=r"^[A-Z2-7]+=*$")
-    totp: str = Field(min_length=6, max_length=8)
+    #: Both left out: no two-factor sign-in (it can be turned on later in Cài đặt).
+    secret: str | None = Field(default=None, min_length=16, max_length=64, pattern=r"^[A-Z2-7]+=*$")
+    totp: str | None = Field(default=None, min_length=6, max_length=8)
+
+
+class FinishOut(BaseModel):
+    #: Empty without two-factor sign-in.
+    recovery_codes: list[str]
 
 
 def _setup(state: AppState) -> OwnerSetup:
@@ -80,7 +90,9 @@ def _guard(request: Request, state: AppState) -> None:
         raise ConflictError("an owner account already exists")
 
 
-def _qr(uri: str) -> str:
+def qr_data_url(uri: str) -> str:
+    """The URI as an SVG QR code in a ``data:`` URL, drawn on the server so the secret goes
+    through no extra library in the browser."""
     out = io.BytesIO()
     segno.make(uri, error="m").save(out, kind="svg", scale=5, border=2, xmldecl=False, svgns=True)
     return "data:image/svg+xml;base64," + base64.b64encode(out.getvalue()).decode("ascii")
@@ -103,24 +115,32 @@ def setup_begin(body: BeginIn, request: Request, state: StateDep) -> BeginOut:
     username = state.auth.clean_username(body.username)
     secret = totp.new_secret()
     uri = totp.provisioning_uri(secret, username)
-    return BeginOut(secret=secret, uri=uri, qr=_qr(uri))
+    return BeginOut(secret=secret, uri=uri, qr=qr_data_url(uri))
 
 
-@router.post("/finish", status_code=204)
-def setup_finish(body: FinishIn, request: Request, state: StateDep) -> None:
+@router.post("/finish")
+def setup_finish(body: FinishIn, request: Request, state: StateDep) -> FinishOut:
     _guard(request, state)
     setup = _setup(state)
     with _FINISH:
         setup.check(body.code)
         username = state.auth.clean_username(body.username)
-        step = totp.verify(body.secret, body.totp, None)
-        if step is None:
-            raise WrongCodeError("the code from the authenticator app is wrong")
+        step: int | None = None
+        if body.secret is not None:
+            step = totp.verify(body.secret, body.totp or "", None)
+            if step is None:
+                raise WrongCodeError("the code from the authenticator app is wrong")
         ip = client_ip(request.scope, state.settings.trusted_proxy_header)
-        state.auth.create_owner(
-            username, body.password, secret=body.secret, totp_step=step, actor=f"setup:{ip}"
+        enrollment = state.auth.create_owner(
+            username,
+            body.password,
+            secret=body.secret,
+            totp_step=step,
+            actor=f"setup:{ip}",
+            two_factor=body.secret is not None,
         )
         setup.clear()
+    return FinishOut(recovery_codes=list(enrollment.recovery_codes))
 
 
 __all__ = ["WrongSetupCodeError", "router"]

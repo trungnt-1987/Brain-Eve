@@ -9,8 +9,10 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 |---|---|---|
 | **Hiển thị** | **Chế độ màu** (Sáng, Tối, Hệ thống, Theo giờ), **Bảng màu** (6 bảng), **Cỡ chữ**, **Ngôn ngữ**, **Định dạng ngày**, **Định dạng giờ**, **Múi giờ** | Mỗi dòng ghi rõ "Trình duyệt này" hay "Mọi thiết bị" |
 | **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử**; **Bộ lọc thông báo** (mức báo từng nhóm, luật riêng, thay đổi gần đây, thống kê 7 ngày) | Thông báo đẩy: từng trình duyệt; bộ lọc: máy chủ |
-| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mã xác thực 6 số), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Khoá khôi phục sao lưu** (xem mã, tải lại tệp: cần mật khẩu và mã 6 số); **Nhật ký bảo mật** | Máy chủ |
+| **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mật khẩu hiện tại; thêm mã 6 số nếu đã bật xác thực 2 lớp), **Xác thực 2 lớp** (bật bằng mật khẩu và mã QR, nhận 10 mã khôi phục; tắt cần mật khẩu và mã hiện tại hoặc mã khôi phục; tạo bộ mã khôi phục mới), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Khoá khôi phục sao lưu** (xem mã, tải lại tệp: cần mật khẩu và mã 6 số); **Nhật ký bảo mật** | Máy chủ |
 | **Phím tắt** | Danh sách phím theo màn hình (cũng mở bằng `?`) | |
+
+Ở mọi chỗ trong tài liệu ghi "cần mã xác thực" hay "mã 6 số": khi tài khoản chưa bật xác thực 2 lớp, Eve hỏi **mật khẩu hoặc PIN** thay cho mã đó (v0.0.3 Đợt 5, ADR 0020).
 
 ## Hệ thống
 
@@ -27,6 +29,8 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | Việc | Cách làm |
 |---|---|
 | Đặt PIN để mở khoá nhanh | Tài khoản và bảo mật > **PIN mở khoá nhanh** > nhập 6 số |
+| Bật xác thực 2 lớp | Tài khoản và bảo mật > **Xác thực 2 lớp** > **Bật xác thực 2 lớp** > nhập mật khẩu > quét mã QR bằng ứng dụng xác thực > nhập mã 6 số > chép 10 mã khôi phục ra chỗ an toàn |
+| Mất điện thoại có ứng dụng xác thực | Đăng nhập, ở ô mã nhập một **mã khôi phục** (mỗi mã dùng một lần); vào Xác thực 2 lớp tắt rồi bật lại với điện thoại mới. Mất cả mã khôi phục: quản trị máy chủ chạy `docker compose exec eve-server eve owner reset-totp <tên> --off` |
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |
 | Đưa Eve sang máy mới | Máy mới: **Thiết lập lần đầu** > **Khôi phục từ bản sao lưu** (xem [13-sao-luu.md](13-sao-luu.md)) |

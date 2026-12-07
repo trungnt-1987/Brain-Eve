@@ -52,11 +52,19 @@ rồi chép lên máy (WinSCP hoặc `scp`).
    hầm SSH) hoặc `2` mạng LAN.
 4. **Cổng:** mặc định 8080. Nếu 8080 đã có dịch vụ khác dùng, bộ cài báo tên dịch vụ đó và đề xuất
    cổng trống gần nhất; bấm Enter để dùng, hoặc gõ cổng khác.
-5. Cuối cùng bộ cài in địa chỉ mở Eve và **mã thiết lập** (dùng một lần, hết hạn sau 24 giờ). Gửi mã
-   cho người dùng qua kênh riêng. Người dùng mở Eve, nhập mã, tự đặt tên đăng nhập, mật khẩu và quét
-   mã QR vào ứng dụng xác thực. Người cài không biết mật khẩu hay khoá xác thực của họ (ADR 0015).
-   Ở chế độ mạng LAN, Eve chạy `http` thường: ai nghe được mạng LAN thấy mã thiết lập, mật khẩu và
-   khoá xác thực lúc thiết lập. Nên thiết lập qua đường hầm SSH
+5. **Tài khoản chủ** (ADR 0020): bộ cài hỏi `1` cài để tự dùng (mặc định) hay `2` cài cho người
+   khác.
+   - **Tự dùng:** nhập tên đăng nhập (Enter = `admin`) và mật khẩu (ít nhất 12 ký tự, nhập hai lần).
+     Bấm Enter ở ô mật khẩu thì Eve tự tạo mật khẩu 20 ký tự và in ra màn hình **một lần**: chép
+     ngay, đăng nhập rồi đổi sang mật khẩu của bạn. Mật khẩu không ghi vào nhật ký hay `.env`.
+   - **Cho người khác** (hoặc chạy với `--cho-nguoi-khac`): bộ cài in **mã thiết lập** (dùng một
+     lần, hết hạn sau 24 giờ). Gửi mã cho người dùng qua kênh riêng. Người dùng mở Eve, nhập mã, tự
+     đặt tên đăng nhập và mật khẩu. Người cài không biết mật khẩu của họ (ADR 0015).
+   - Xác thực 2 lớp không bắt buộc. Người dùng bật sau ở Cài đặt > Tài khoản và bảo mật > Xác thực 2
+     lớp (nên bật).
+   - Với `--tu-dong` (không hỏi gì): tài khoản `admin`, mật khẩu tự tạo.
+   Ở chế độ mạng LAN, Eve chạy `http` thường: ai nghe được mạng LAN thấy mã thiết lập và mật khẩu
+   lúc thiết lập. Nên thiết lập qua đường hầm SSH
    (`ssh -L 8080:127.0.0.1:<cổng> <tài khoản>@<máy Eve>`, rồi mở `http://localhost:8080`), hoặc
    đặt Eve sau HTTPS trước khi dùng thật.
 6. Sao lưu `deploy/volumes/keys/master.key` ra chỗ an toàn ngoài máy, theo

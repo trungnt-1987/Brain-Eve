@@ -123,7 +123,7 @@ class ProjectPatch(BaseModel):
 class TrashIn(BaseModel):
     """Deleting a project needs a fresh TOTP code (round 5, Y1)."""
 
-    code: str = Field(min_length=6, max_length=12)
+    code: str = Field(min_length=1, max_length=256)
 
 
 class InstructionsIO(BaseModel):

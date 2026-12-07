@@ -24,14 +24,16 @@ export function beginSetup(code: string, username: string): Promise<SetupBegin> 
   return request<SetupBegin>('POST', '/api/auth/setup/begin', { code, username });
 }
 
+/** Create the owner. ``secret`` and ``totp`` only when two-factor is turned on now (optional
+ * since v0.0.3 Đợt 5, 5B); the recovery codes come back once, empty without it. */
 export function finishSetup(body: {
   code: string;
   username: string;
   password: string;
-  secret: string;
-  totp: string;
-}): Promise<undefined> {
-  return request<undefined>('POST', '/api/auth/setup/finish', body);
+  secret?: string;
+  totp?: string;
+}): Promise<{ recovery_codes: string[] }> {
+  return request<{ recovery_codes: string[] }>('POST', '/api/auth/setup/finish', body);
 }
 
 // ---- Restore an earlier Eve before any account exists (v0.0.3 Đợt 2, 2E, design C2) -------

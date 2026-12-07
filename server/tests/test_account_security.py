@@ -285,17 +285,21 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     assert here.json()["error"]["code"] == "current_session"
     assert end("0" * 24, "123456").status_code == 404
     assert end("xyz", "123456").status_code == 422
-    assert end(rows[1]["ref"], "12345").status_code == 422
+    short = end(rows[1]["ref"], "12345")  # any length is accepted now (password when 2FA off)
+    assert short.status_code == 400
+    assert short.json()["error"]["code"] == "wrong_code"
     # The phone signed in after this device, so it needs a code.
     assert rows[1]["needs_code"] is True
     assert rows[0]["needs_code"] is False
+    with state.core.db.session() as session:
+        before = session.query(User).one().failed_logins
     missing = client.post(
         f"/api/auth/sessions/{rows[1]['ref']}/end", json={}, headers={"X-CSRF-Token": csrf}
     )
     assert missing.status_code == 400
     assert missing.json()["error"]["code"] == "totp_required"
     with state.core.db.session() as session:
-        assert session.query(User).one().failed_logins == 0
+        assert session.query(User).one().failed_logins == before  # asking is not a failure
     # The try is in the security log: an older session going after a newer one is the clearest
     # sign of a stolen session (review L1).
     [refused] = _audit(state, "account.session_end")
@@ -313,7 +317,7 @@ def test_device_list_and_sign_out(client: TestClient, state: AppState, owner_sec
     assert wrong.json()["error"]["code"] == "wrong_code"
     assert phone.get("/api/auth/session").status_code == 200
     with state.core.db.session() as session:
-        assert session.query(User).one().failed_logins == 1
+        assert session.query(User).one().failed_logins == 2  # with the short code above
 
     code = _again(state, owner_secret)
     ended = end(rows[1]["ref"], code)
@@ -678,7 +682,13 @@ def test_a_sign_in_from_a_new_kind_of_device_is_marked(
     _second_client(client, state, owner_secret, CHROME_WIN)
     logins = [e.details for e in _audit(state, "auth.login") if e.outcome == "success"]
     assert [d["new_device"] for d in logins] == [False, True, False, True]  # type: ignore[index]
-    assert logins[1] == {"browser": "Safari", "os": "iOS", "kind": "phone", "new_device": True}
+    assert logins[1] == {
+        "browser": "Safari",
+        "os": "iOS",
+        "kind": "phone",
+        "new_device": True,
+        "by": "totp",
+    }
     # A device last seen more than 90 days ago is new again.
     with state.core.db.session() as session:
         for row in session.query(AuditEvent).filter(AuditEvent.action == "auth.login"):
@@ -686,7 +696,13 @@ def test_a_sign_in_from_a_new_kind_of_device_is_marked(
                 row.ts = utcnow() - timedelta(days=91)
     _second_client(client, state, owner_secret, CHROME_WIN)
     last = [e.details for e in _audit(state, "auth.login") if e.outcome == "success"][-1]
-    assert last == {"browser": "Chrome", "os": "Windows", "kind": "desktop", "new_device": True}
+    assert last == {
+        "browser": "Chrome",
+        "os": "Windows",
+        "kind": "desktop",
+        "new_device": True,
+        "by": "totp",
+    }
 
 
 def test_unknown_sign_in_names_are_masked(

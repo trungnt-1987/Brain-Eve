@@ -13,7 +13,10 @@
 # trên máy, in khoá công khai để người cài thêm vào kho (Settings > Deploy keys), rồi làm tiếp.
 # Bộ cài kiểm tra máy (K5), cài các gói còn thiếu từ kho apt chính thức (K7), lấy bản phát hành đã
 # ký mới nhất (ghim khoá ký sau khi người cài so dấu vân tay, K4), tạo .env, thư mục dữ liệu, build, khoá chủ, CSDL, tự chạy khi khởi động, cài trình cập nhật
-# và in một mã thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2).
+# rồi tạo tài khoản chủ: "cài để tự dùng" hỏi tên đăng nhập và mật khẩu ngay (Enter = tự tạo mật
+# khẩu, in một lần; v0.0.3 Đợt 5, 5B, ADR 0020), "cài cho người khác" (--cho-nguoi-khac) in một mã
+# thiết lập dùng một lần để người dùng tự tạo tài khoản trên trình duyệt (D2). Xác thực 2 lớp
+# không bắt buộc: người dùng tự bật sau trong Cài đặt.
 # Chạy lại không hỏng gì: bước nào đã xong thì bỏ qua. `--go` gỡ Eve khỏi máy, giữ dữ liệu.
 # Nhật ký: /var/log/eve/eve-cai-dat.log (K6), không chứa mật khẩu, khoá bí mật hay mã thiết lập.
 # Hướng dẫn: docs/deploy/cai-dat-mot-lenh.md.
@@ -43,6 +46,7 @@ SIGNER_FILE=""
 EXPECT_FP=""
 AUTO=0
 ACTION=install
+FOR_OTHER=0
 
 usage() {
   cat <<'EOF'
@@ -56,7 +60,9 @@ Cách dùng: sudo bash eve-cai-dat.sh [tuỳ chọn]
   --mang lan|may-nay   Mở Eve cho mạng LAN, hay chỉ máy này (127.0.0.1, dùng kèm Cloudflare Tunnel)
   --khoa-ky TỆP        Khoá công khai ký bản phát hành (.pub), thay vì lấy từ chữ ký của tag
   --van-tay SHA256:…   Dấu vân tay khoá ký phải khớp (bắt buộc với --tu-dong)
-  --tu-dong            Không hỏi gì; dùng mặc định cho mọi câu hỏi
+  --tu-dong            Không hỏi gì; dùng mặc định cho mọi câu hỏi (tài khoản "admin", mật khẩu tự tạo)
+  --cho-nguoi-khac     Cài cho người khác: không tạo tài khoản, in mã thiết lập dùng một lần để
+                       người dùng tự tạo tài khoản của họ trên trình duyệt
   --go                 Gỡ Eve khỏi máy (dừng, bỏ tự chạy, gỡ trình cập nhật); GIỮ dữ liệu và mã
   -h, --help           In hướng dẫn này
 EOF
@@ -72,6 +78,7 @@ while [ $# -gt 0 ]; do
     --khoa-ky) SIGNER_FILE="${2:?}"; shift 2 ;;
     --van-tay) EXPECT_FP="${2:?}"; shift 2 ;;
     --tu-dong) AUTO=1; shift ;;
+    --cho-nguoi-khac) FOR_OTHER=1; shift ;;
     --go) ACTION=uninstall; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Không hiểu tuỳ chọn: $1" >&2; usage >&2; exit 2 ;;
@@ -523,30 +530,107 @@ run systemctl enable eve-updater-apply.service
 run systemctl enable --now eve-updater-apply.path
 ok "Trình cập nhật: kiểm tra mỗi ngày 03:00, nút Cập nhật ngay dùng được"
 
-# ------------------------------------------------------------------------------- 9. tài khoản chủ (D2)
+# ------------------------------------------------------------------------------- 9. tài khoản chủ
+# Cài để tự dùng (mặc định, v0.0.3 Đợt 5, 5B): hỏi tên đăng nhập và mật khẩu ngay; Enter hoặc
+# không có bàn phím (--tu-dong) thì tự tạo mật khẩu và in ra MỘT lần. Mật khẩu đi vào máy chủ
+# qua stdin (không nằm trong tham số lệnh, .env hay nhật ký), lưu dạng Argon2. Không hỏi mã 2 lớp:
+# người dùng tự bật sau trong Cài đặt > Tài khoản và bảo mật.
+# Cài cho người khác (--cho-nguoi-khac): in mã thiết lập dùng một lần như trước (D2).
 step "9/9 Tài khoản chủ"
-CODE_OUT=""
-if CODE_OUT="$(compose exec -T eve-server eve owner setup-code 2>&1)"; then
-  log "đã tạo mã thiết lập (không ghi mã vào nhật ký)"
-  HAS_CODE=1
-elif grep -q "already exists" <<<"$CODE_OUT"; then
+HAS_CODE=0
+NEW_OWNER=""
+NEW_PASS=""
+GENERATED=0
+gen_password() { python3 -I -c 'import secrets,string; a=string.ascii_letters+string.digits; print("".join(secrets.choice(a) for _ in range(20)))'; }
+owner_exists() { compose exec -T eve-server eve owner exists >>"$LOG" 2>&1; }
+read_secret() {  # read_secret "câu hỏi" -> REPLY, không hiện ra màn hình, không ghi nhật ký
+  printf '%s' "$1" >/dev/tty
+  IFS= read -rs REPLY </dev/tty || REPLY=""
+  printf '\n' >/dev/tty
+}
+if owner_exists; then
   ok "Eve đã có tài khoản chủ"
-  HAS_CODE=0
-else
-  # shellcheck disable=SC2001
-  log "setup-code: $(sed 's/[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}/*****/g' <<<"$CODE_OUT")"
-  die "Không tạo được mã thiết lập. Xem nhật ký."
+elif [ "$FOR_OTHER" = 0 ] && [ "$AUTO" = 0 ] && [ -r /dev/tty ]; then
+  ask "Cài Eve để tự dùng (1) hay cài cho người khác (2)?" "1"
+  [ "$REPLY" = 2 ] && FOR_OTHER=1
+fi
+CREATED=0
+if ! owner_exists && [ "$FOR_OTHER" = 0 ]; then
+  for _try in 1 2 3; do
+    NEW_OWNER=""
+    ask "Tên đăng nhập (3-64 ký tự a-z, 0-9, dấu chấm, gạch dưới)" "admin"
+    NEW_OWNER="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
+    if ! [[ "$NEW_OWNER" =~ ^[a-z0-9._]{3,64}$ ]]; then warn "Tên đăng nhập chưa hợp lệ."; continue; fi
+    GENERATED=0
+    if [ "$AUTO" = 0 ] && [ -r /dev/tty ]; then
+      read_secret "Mật khẩu (ít nhất 12 ký tự; Enter để Eve tự tạo): "
+      NEW_PASS="$REPLY"
+      if [ -n "$NEW_PASS" ]; then
+        read_secret "Nhập lại mật khẩu: "
+        if [ "$REPLY" != "$NEW_PASS" ]; then warn "Hai lần nhập không khớp."; NEW_PASS=""; continue; fi
+      fi
+    else
+      NEW_PASS=""
+    fi
+    if [ -z "$NEW_PASS" ]; then NEW_PASS="$(gen_password)"; GENERATED=1; fi
+    flags=(--password-stdin)
+    [ "$GENERATED" = 1 ] && flags+=(--generated)
+    if OUT="$(printf '%s\n' "$NEW_PASS" | compose exec -T eve-server eve owner create "$NEW_OWNER" "${flags[@]}" 2>&1)"; then
+      log "đã tạo tài khoản chủ $NEW_OWNER (mật khẩu không ghi vào nhật ký)"
+      CREATED=1
+      break
+    fi
+    log "owner create: $OUT"
+    warn "Chưa tạo được tài khoản: $(sed -n 's/^error: //p' <<<"$OUT" | head -1)"
+    NEW_PASS=""
+    NEW_OWNER=""
+    [ "$AUTO" = 1 ] && break
+  done
+  [ "$CREATED" = 1 ] || die "Không tạo được tài khoản chủ. Chạy lại lệnh cài, hoặc dùng --cho-nguoi-khac."
+  ok "Đã tạo tài khoản chủ $NEW_OWNER"
+fi
+if [ "$CREATED" = 0 ] && [ "$FOR_OTHER" = 1 ]; then
+  CODE_OUT=""
+  if CODE_OUT="$(compose exec -T eve-server eve owner setup-code 2>&1)"; then
+    log "đã tạo mã thiết lập (không ghi mã vào nhật ký)"
+    HAS_CODE=1
+  elif grep -q "already exists" <<<"$CODE_OUT"; then
+    ok "Eve đã có tài khoản chủ"
+  else
+    # shellcheck disable=SC2001
+    log "setup-code: $(sed 's/[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}-[A-Z2-9]\{5\}/*****/g' <<<"$CODE_OUT")"
+    die "Không tạo được mã thiết lập. Xem nhật ký."
+  fi
 fi
 
 say ""
 say "${B}Cài xong Eve ($TAG).${N}"
 say "  Mở: $URL"
 [ "$NET" = lan ] || say "  (Chỉ mở được trên máy này. Từ máy khác: ssh -L $PORT:127.0.0.1:$PORT <tài khoản>@<máy này>, rồi mở http://localhost:$PORT)"
+if [ "$CREATED" = 1 ]; then
+  say ""
+  say "  Tên đăng nhập: $NEW_OWNER"
+  if [ "$GENERATED" = 1 ] && [ "$AUTO" = 1 ]; then
+    # Không có người ngồi trước màn hình: đầu ra thường bị script gọi ghi lại, nên mật khẩu vào một
+    # tệp chỉ root đọc được thay vì in ra (rà soát 5B, L3).
+    PASS_FILE=/root/eve-mat-khau-chu.txt
+    (umask 077 && printf '%s
+%s
+' "$NEW_OWNER" "$NEW_PASS" >"$PASS_FILE")
+    chmod 600 "$PASS_FILE"
+    say "  Mật khẩu do Eve tự tạo nằm trong $PASS_FILE (chỉ root đọc được). Đăng nhập, đổi mật khẩu rồi xoá tệp này."
+  elif [ "$GENERATED" = 1 ]; then
+    say "  Mật khẩu do Eve tự tạo (chỉ hiện ở đây, không ghi vào nhật ký; nên đổi sau khi đăng nhập):"
+    secret "    $NEW_PASS"
+  fi
+  say "  Xác thực 2 lớp chưa bật. Nên bật trong Cài đặt > Tài khoản và bảo mật."
+  NEW_PASS=""
+fi
 if [ "${HAS_CODE:-0}" = 1 ]; then
   say ""
   say "  Mã thiết lập (dùng một lần, hết hạn sau 24 giờ; chỉ hiện ở đây, không ghi vào nhật ký):"
   secret "    $(sed -n 's/^Setup code: //p' <<<"$CODE_OUT")"
-  say "  Người dùng mở Eve, nhập mã, tự đặt tên đăng nhập, mật khẩu và quét mã QR vào ứng dụng xác thực."
+  say "  Người dùng mở Eve, nhập mã, tự đặt tên đăng nhập và mật khẩu (xác thực 2 lớp bật ngay hoặc sau)."
   say "  Cần mã mới: cd $DIR/deploy && sudo docker compose exec eve-server eve owner setup-code"
 fi
 if [ "${NEW_KEY:-0}" = 1 ]; then

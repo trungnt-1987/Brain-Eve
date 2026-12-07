@@ -177,6 +177,17 @@ class CoreState:
         self.github_sync = GitHubSync(self)
         self.cloud = CloudBackup(self.settings, self.secrets, self.audit)
         self.backup.cloud = self.cloud
+        # Two-factor on/off, recovery codes used or renewed: the default Brain's bell (5B).
+        self.auth.alert = self._security_alert
+
+    def _security_alert(self, title: str, body: str, warn: bool) -> None:
+        self.brains.default().jobs.inbox.add(
+            InboxKind.SYSTEM,
+            title,
+            body,
+            level=Level.WARNING if warn else Level.INFO,
+            source_ref="settings:account",
+        )
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
         spec = catalog.card(provider)

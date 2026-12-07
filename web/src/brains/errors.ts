@@ -47,6 +47,8 @@ function codeOf(err: unknown): string {
 }
 
 export function brainError(t: TFunction, err: unknown, max: number): string {
+  // Two-factor off (5B): the password or PIN confirmed in place of the code.
+  if (err instanceof ApiError && err.code === 'wrong_secret') return t('totp.wrongSecret');
   return t(`brains.error.${codeOf(err)}`, { max, chars: LABEL_MAX, min: PASSWORD_MIN });
 }
 

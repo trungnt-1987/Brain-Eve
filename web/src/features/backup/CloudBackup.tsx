@@ -50,6 +50,7 @@ type Msg = { ok: boolean; text: string } | null;
 export function cloudError(err: unknown, t: (k: string) => string): string {
   if (err instanceof ApiError) {
     if (err.code === 'wrong_code') return t('totp.wrong');
+    if (err.code === 'wrong_secret') return t('totp.wrongSecret');
     if (err.code === 'account_locked') return t('totp.locked');
     if (err.code === 'totp_required') return t('totp.title');
     return err.message;

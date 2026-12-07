@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // "Thiết lập lần đầu" (v0.0.3 Đợt 1, D2): while Eve has no owner, the sign-in page shows this
-// instead. 1) setup code + sign-in name, 2) password and the authenticator app (QR code and
-// key), checked with one 6-digit code, 3) done, go and sign in. The setup code comes from the
+// instead. 1) setup code + sign-in name, 2) password and, only if ticked, the authenticator
+// app (QR code and key) checked with one 6-digit code (optional since v0.0.3 Đợt 5, 5B),
+// 3) done (with the recovery codes when two-factor was turned on), go and sign in. The setup code comes from the
 // installer or `eve owner setup-code` on the server; whoever ran it never sees the password or
 // the TOTP key. Nothing is created before step 2 succeeds.
 import { Check, Copy } from 'lucide-react';
@@ -11,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { ApiError } from '../../api';
+import { RecoveryCodes } from '../../components/RecoveryCodes';
 import { AuthLayout } from '../AuthLayout';
 import { beginSetup, finishSetup, type SetupBegin } from './setupApi';
 import { SetupRestore } from './SetupRestore';
@@ -60,6 +62,8 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [totp, setTotp] = useState('');
+  const [withTotp, setWithTotp] = useState(false);
+  const [codes, setCodes] = useState<string[]>([]);
   const [begun, setBegun] = useState<SetupBegin | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +95,12 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await finishSetup({ code: code.trim(), username: name, password, secret: begun.secret, totp });
+      const done = await finishSetup(
+        withTotp
+          ? { code: code.trim(), username: name, password, secret: begun.secret, totp }
+          : { code: code.trim(), username: name, password },
+      );
+      setCodes(done.recovery_codes);
       setPassword('');
       setPassword2('');
       setStep(3);
@@ -128,11 +137,15 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
       <AuthLayout greeting={t('setup.greeting')}>
         <h1>{t('setup.doneTitle')}</h1>
         <p className="auth-lead" role="status">
-          {t('setup.doneBody', { username: name })}
+          {t(codes.length ? 'setup.doneBody' : 'setup.doneBodyNoCode', { username: name })}
         </p>
-        <button type="button" onClick={onDone}>
-          {t('setup.toLogin')}
-        </button>
+        {codes.length > 0 ? (
+          <RecoveryCodes codes={codes} onDone={onDone} />
+        ) : (
+          <button type="button" onClick={onDone}>
+            {t('setup.toLogin')}
+          </button>
+        )}
       </AuthLayout>
     );
   }
@@ -223,7 +236,12 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
               required
             />
           </label>
-          {begun && (
+          <label className="setup-check">
+            <input type="checkbox" checked={withTotp} onChange={(e) => setWithTotp(e.target.checked)} />
+            {t('setup.withTotp')}
+          </label>
+          <span className="setup-hint">{t('setup.withTotpHint')}</span>
+          {withTotp && begun && (
             <section className="setup-qr" aria-labelledby="setup-qr-title">
               <h2 id="setup-qr-title">{t('setup.qrTitle')}</h2>
               <p className="setup-hint">{t('setup.qrLead')}</p>
@@ -238,25 +256,27 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
               </div>
             </section>
           )}
-          <label>
-            {t('setup.totp')}
-            <input
-              name="totp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
-              required
-            />
-          </label>
+          {withTotp && (
+            <label>
+              {t('setup.totp')}
+              <input
+                name="totp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={totp}
+                onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
+                required
+              />
+            </label>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
           )}
-          <button type="submit" disabled={busy || !password || !password2 || totp.length !== 6}>
+          <button type="submit" disabled={busy || !password || !password2 || (withTotp && totp.length !== 6)}>
             {busy ? t('setup.creating') : t('setup.create')}
           </button>
           <div className="auth-actions">
