@@ -22,6 +22,7 @@ import {
 import { formatDateTime } from '../../ui/datetime';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { GovernancePanel } from '../improvement/GovernancePanel';
 import { ActivityTab } from './ActivityTab';
 import { LessonsTab } from './L2Panels';
 import './i18n';
@@ -29,8 +30,8 @@ import './learning.css';
 import { MemoriesTab } from './MemoriesTab';
 import { isPending, ReviewTab } from './ReviewTab';
 
-type Tab = 'review' | 'memories' | 'lessons' | 'activity';
-const TABS: Tab[] = ['review', 'memories', 'lessons', 'activity'];
+type Tab = 'review' | 'memories' | 'lessons' | 'activity' | 'improve';
+const TABS: Tab[] = ['review', 'memories', 'lessons', 'activity', 'improve'];
 
 function Summary({
   status,
@@ -214,6 +215,7 @@ export function LearningPage() {
         )}
         {tab === 'lessons' && <LessonsTab />}
         {tab === 'activity' && <ActivityTab status={status} onSettings={adopt} />}
+        {tab === 'improve' && <GovernancePanel />}
       </div>
       <UndoToasts undo={undo} />
     </section>

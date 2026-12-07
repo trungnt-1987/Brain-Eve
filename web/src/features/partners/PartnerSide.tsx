@@ -45,6 +45,7 @@ import {
   type WorkflowStep,
   type WorkflowSummary,
 } from './api';
+import { AgentProcedures } from '../improvement/AgentProcedures';
 
 const TOOL_MODES: ToolMode[] = ['off', 'readonly', 'safe', 'full'];
 const VARS = { input: '{{input}}', prev: '{{prev}}', interpolation: { escapeValue: false } };
@@ -571,6 +572,7 @@ function AgentPanel({
           </button>
         </form>
       </section>
+      <AgentProcedures slug={agent.slug} others={agents.map((a) => ({ slug: a.slug, name: a.name }))} />
       <section aria-labelledby="pt-memory">
         <h3 id="pt-memory">{t('partners.agent.memory')}</h3>
         <Link className="cx-side-link" to={`/brain?note=${encodeURIComponent(agent.memory_path)}`}>

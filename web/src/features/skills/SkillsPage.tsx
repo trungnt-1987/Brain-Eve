@@ -17,6 +17,7 @@ import {
   Trash2,
   Upload,
   X,
+  BadgeCheck,
   Copy,
   FlaskConical,
   Sparkles,
@@ -31,6 +32,7 @@ import { AUDIT_SKILL, AuditPanel } from '../audit/AuditPanel';
 import { useDialogKeys } from '../learning/dialog';
 import '../tasks/i18n';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
+import { VerifiedDialog } from '../improvement/VerifiedDialog';
 import { ImproveDialog } from './ImproveDialog';
 import {
   confirmImport,
@@ -76,6 +78,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [improving, setImproving] = useState<SkillSummary | null>(null);
+  const [verifying, setVerifying] = useState<SkillSummary | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -335,6 +338,17 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
                           </button>
                         )}
                         {!skill.readonly && (
+                          <button
+                            type="button"
+                            className="icon"
+                            title={t('imp.open')}
+                            aria-label={t('imp.openNamed', { name: skill.name })}
+                            onClick={() => setVerifying(skill)}
+                          >
+                            <BadgeCheck aria-hidden="true" />
+                          </button>
+                        )}
+                        {!skill.readonly && (
                           <a
                             className="icon sk-link"
                             href={exportUrl(skill.slug)}
@@ -393,6 +407,9 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
       {auditing && <AuditPanel onClose={() => setAuditing(false)} />}
       {improving && (
         <ImproveDialog slug={improving.slug} name={improving.name} onClose={() => setImproving(null)} />
+      )}
+      {verifying && (
+        <VerifiedDialog slug={verifying.slug} name={verifying.name} onClose={() => setVerifying(null)} />
       )}
       <UndoToasts undo={undo} />
     </section>

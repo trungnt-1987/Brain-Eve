@@ -70,6 +70,7 @@ const vi = {
       memories: 'Eve đã nhớ',
       lessons: 'Bài học',
       activity: 'Hoạt động',
+      improve: 'Cải tiến',
     },
     review: {
       empty: 'Không có đề xuất nào chờ duyệt.',
@@ -390,6 +391,7 @@ const en: typeof vi = {
       memories: 'Eve remembers',
       lessons: 'Lessons',
       activity: 'Activity',
+      improve: 'Improvement',
     },
     review: {
       empty: 'No proposal is waiting for you.',
