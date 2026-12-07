@@ -414,7 +414,8 @@
       "sent": "Attached pictures",
       "drawn": "Pictures Eve created",
       "open": "Open full size",
-      "saving": "Saving picture…"
+      "saving": "Saving picture…",
+      "cleaned": "This older picture was cleaned from the Brain"
     },
     "draw": {
       "title": "Create picture",

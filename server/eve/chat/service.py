@@ -48,6 +48,7 @@ from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.hub import McpHub
 from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
+from eve.media.gc import PictureSweeper
 from eve.projects.models import Project
 from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
 from eve.providers import catalog, compaction
@@ -263,6 +264,8 @@ class ChatService:
         #: Staged chat files and the vault they may be saved into (v0.0.3 Wiki).
         self.attachments: AttachmentStore | None = None
         self.brain: BrainStore | None = None
+        #: Cleans old chat pictures (5D, D1); set by the app state.
+        self.pictures: PictureSweeper | None = None
         #: The user profile of an account, read before the Brain's memory (v0.0.3 Đợt 5, H16).
         self.about_of: Callable[[int], str] | None = None
         #: A line for the prompt while saving new memories is off (H10), else "".
@@ -822,6 +825,8 @@ class ChatService:
         """What the question row records about its files; pictures move into the vault's
         ``attachments/YYYY-MM/`` first (5D, G4)."""
         out: list[dict[str, Any]] = []
+        if self.pictures is not None and any(f.is_image for f in files):
+            self.pictures.maybe()
         for item in files:
             row = item.public()
             if item.is_image:
@@ -863,9 +868,6 @@ class ChatService:
             if self.brain is not None:
                 remove_images(self.brain.root, [str(r["path"]) for r in rows if r.get("path")])
             raise
-        if rows:
-            # Reference pictures are third-party content, as attached files (SR-01).
-            self._mark_untrusted(conv_id)
         return conv_id
 
     def _record_drawing(
@@ -978,9 +980,15 @@ class ChatService:
                 text += f"\n\n[Ảnh Eve đã vẽ ở lượt này: {ids}]"
             return Message(Role(row.role), text)
         if row.id == current_id:
+            parts = self._image_parts(row)
             if ids:
                 text += f"\n\n[Ảnh kèm theo câu hỏi này: {ids}]"
-            return Message(Role.USER, text, images=self._image_parts(row))
+            if len(parts) < len(self._images_of(row)):
+                # Cleaned after 30 days or past the size cap (bảng 5D, D1).
+                text += (
+                    "\n\n[Một số ảnh của câu hỏi này đã được dọn khỏi bộ não, không gửi lại được.]"
+                )
+            return Message(Role.USER, text, images=parts)
         if ids:
             text += f"\n\n[Câu hỏi này có kèm ảnh, đã xem ở lượt trước: {ids}]"
         return Message(Role.USER, text)
@@ -1581,9 +1589,10 @@ class ChatService:
             # A pinned document holds third-party text (SR-01).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         command = self._command(content)
-        if file_rows:
-            # A file or picture is third-party content, also when a question is edited or
-            # asked again with it: the chat is guarded like after a web page (SR-01).
+        if any(r.get("kind") != "image" for r in file_rows):
+            # A file is third-party text, also when a question is edited or asked again with
+            # it: the chat is guarded like after a web page (SR-01). The owner's own pictures
+            # do not mark it, as in ma_nguon-mau (bảng giữ/bỏ 5D, D3).
             await asyncio.to_thread(self._mark_untrusted, conv.id)
         if (actor or "").startswith("channel:"):
             # Text from a messaging channel may be forwarded third-party content: mark the

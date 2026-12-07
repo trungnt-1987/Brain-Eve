@@ -85,6 +85,7 @@ from eve.loops.store import Loop, LoopStore
 from eve.loops.tools import LoopTools
 from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
+from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
 from eve.projects.service import ProjectService
@@ -537,6 +538,15 @@ class AppState:
             max_bytes=self.settings.project_max_file_mb * 1024 * 1024,
         )
         self.chat.brain = self.brain
+        # Old chat pictures are cleaned like a cache (5D, D1), except while GitHub sync keeps
+        # pictures.
+        self.chat.pictures = PictureSweeper(
+            self.brain.root,
+            max_age_days=self.settings.media_max_age_days,
+            max_mb=self.settings.media_max_mb,
+            keep_all=lambda: bool(self.core.github_sync.config().get("sync_images")),
+        )
+        self.painter.sweeper = self.chat.pictures
         # Cộng sự, Eve Core and Quy trình (v0.0.3 A1, A8).
         self.chat.persona = self.persona
         self.chat.workflows = self.workflow_runner

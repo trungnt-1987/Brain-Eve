@@ -2,14 +2,11 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Prepare an image the owner attached to a chat message (v0.0.3 Đợt 5, 5D; G3, K1).
 
-Like the project file reader (:mod:`eve.projects.extract`), decoding an untrusted picture never
-happens in the server process: :func:`prepare_image` starts ``python -I -B -m
-eve.media.image_prep`` with a time limit, and the child caps its own memory and CPU time. A
-crash, a hang or a decompression bomb ends only that child.
+Decoded in the server process with Pillow, as in ma_nguon-mau's vision_input (bảng giữ/bỏ 5D,
+D4), from a worker thread:
 
-The child (Pillow):
-
-* checks the content is really a JPEG, PNG, WebP or GIF (the extension alone is not trusted);
+* checks the content is really a JPEG, PNG, WebP or GIF (the extension alone is not trusted) and
+  refuses a picture of more than 60 million pixels (decompression bomb) before decoding it;
 * turns the picture the way the camera held it, then re-encodes it WITHOUT its metadata, so the
   GPS position, camera and time a phone writes into a photo never reach the disk or a Model
   (K1, A.8.12);
@@ -20,12 +17,6 @@ The child (Pillow):
 
 from __future__ import annotations
 
-import json
-import os
-import subprocess  # nosec B404  # runs our own module with a fixed argument list
-import sys
-import threading
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,11 +27,6 @@ MAX_SIDE = 1568
 MAX_BYTES = 4_500_000
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 60_000_000
-WORKER_TIMEOUT = 60
-#: Pictures cleaned at the same time (each child may use up to 1 GB).
-_WORKERS = threading.BoundedSemaphore(2)
-WORKER_MEMORY_BYTES = 1024 * 1024 * 1024
-WORKER_CPU_SECONDS = 40
 _FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
 
 
@@ -88,12 +74,9 @@ def _encode(image: Any, ext: str, out: Path, quality: int) -> int:
 
 
 def convert(source: Path, out_base: Path) -> PreparedImage:
-    """Child side: decode ``source`` and write the clean picture next to ``out_base``."""
+    """Decode ``source`` and write the clean picture next to ``out_base``."""
     from PIL import Image, ImageOps
 
-    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
-    # Pillow only warns between one and two times the limit: refuse those too.
-    warnings.simplefilter("error", Image.DecompressionBombWarning)
     if source.stat().st_size > MAX_INPUT_BYTES:
         raise ImagePrepError("too_large")
     with source.open("rb") as handle:
@@ -101,6 +84,10 @@ def convert(source: Path, out_base: Path) -> PreparedImage:
             raise ImagePrepError("not_an_image")
     with Image.open(source) as probe:
         fmt = str(probe.format or "")
+        width, height = probe.size
+        # Pillow only warns between one and two times its own limit: refuse by size first.
+        if width * height > MAX_PIXELS:
+            raise ImagePrepError("too_large")
         probe.verify()
     if fmt not in _FORMATS:
         raise ImagePrepError("unsupported_type")
@@ -136,71 +123,15 @@ def convert(source: Path, out_base: Path) -> PreparedImage:
     return PreparedImage(ext, MIME[ext], width, height, size)
 
 
-def _limit_self() -> None:
-    try:
-        import resource  # POSIX only
-    except ImportError:  # pragma: no cover - Windows development machines
-        return
-    resource.setrlimit(resource.RLIMIT_AS, (WORKER_MEMORY_BYTES, WORKER_MEMORY_BYTES))
-    resource.setrlimit(resource.RLIMIT_CPU, (WORKER_CPU_SECONDS, WORKER_CPU_SECONDS))
-
-
 def prepare_image(source: Path, out_base: Path) -> PreparedImage:
-    """Clean ``source`` in a separate, limited Python process; the result is written as
-    ``out_base`` with the right extension."""
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8"}
-    argv = [sys.executable, "-I", "-B", "-m", "eve.media.image_prep", str(source), str(out_base)]
+    """Clean ``source``; the result is written as ``out_base`` with the right extension.
+    Call it from a worker thread (``asyncio.to_thread``): decoding takes a moment."""
     try:
-        with _WORKERS:
-            result = subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
-                argv,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                cwd=source.parent,
-                timeout=WORKER_TIMEOUT,
-                env=env,
-                check=False,
-            )
-    except subprocess.TimeoutExpired as exc:
-        raise ImagePrepError("timeout") from exc
-    try:
-        data = json.loads(result.stdout.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ImagePrepError("unreadable") from exc
-    if not isinstance(data, dict):
-        raise ImagePrepError("unreadable")
-    if "error" in data:
-        raise ImagePrepError(str(data["error"])[:40])
-    ext = str(data.get("ext", ""))
-    if ext not in MIME or not out_base.with_suffix(f".{ext}").is_file():
-        raise ImagePrepError("unreadable")
-    return PreparedImage(
-        ext,
-        MIME[ext],
-        int(data.get("width", 0)),
-        int(data.get("height", 0)),
-        int(data.get("size", 0)),
-    )
-
-
-def main(argv: list[str]) -> int:
-    """Child entry point: ``image_prep.py <source> <out_base>`` -> one JSON line."""
-    try:
-        _limit_self()
-        if len(argv) != 2:
-            raise ImagePrepError("bad_arguments")
-        found = convert(Path(argv[0]), Path(argv[1]))
-        payload: dict[str, Any] = found.__dict__
-    except ImagePrepError as exc:
-        payload = {"error": exc.code}
-    except MemoryError:
-        payload = {"error": "too_large"}
-    except Exception as exc:  # any decoder problem: report a code, never content
+        return convert(source, out_base)
+    except ImagePrepError:
+        raise
+    except MemoryError as exc:
+        raise ImagePrepError("too_large") from exc
+    except Exception as exc:  # any decoder problem: a code, never content
         bomb = type(exc).__name__.startswith("DecompressionBomb")
-        payload = {"error": "too_large" if bomb else "unreadable"}
-    sys.stdout.write(json.dumps(payload))
-    return 0
-
-
-if __name__ == "__main__":  # pragma: no cover - exercised through prepare_image
-    raise SystemExit(main(sys.argv[1:]))
+        raise ImagePrepError("too_large" if bomb else "unreadable") from exc

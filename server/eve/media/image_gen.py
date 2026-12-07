@@ -16,6 +16,7 @@ account's card, size and quality, never the description (K3).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
@@ -33,6 +34,7 @@ from pydantic import BaseModel, Field, ValidationError
 from eve.chat.attachments import ATTACHMENTS_DIR, safe_vault_file
 from eve.core.db import Database
 from eve.core.errors import EveError
+from eve.media.gc import PictureSweeper
 from eve.providers.base import ImagePart, ProviderError
 from eve.providers.models import ModelsSettingRecord
 from eve.security.audit import AuditLog
@@ -195,6 +197,8 @@ class Painter:
         self.usage_file = usage_file
         self.settings = settings
         self.audit = audit
+        #: Cleans old chat pictures after a drawing (5D, D1); set by the app state.
+        self.sweeper: PictureSweeper | None = None
         self._lock = threading.Lock()
 
     # -- the daily allowance (K2) -------------------------------------------------------------
@@ -268,6 +272,8 @@ class Painter:
         try:
             picture = await self._first_answer(steps, prompt, aspect, quality, refs)
             saved = self._save(picture, aspect, quality)
+            if self.sweeper is not None:
+                await asyncio.to_thread(self.sweeper.maybe)
         except BaseException as exc:
             self._give_back()
             reason = getattr(exc, "kind", None) or getattr(exc, "code", "error")

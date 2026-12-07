@@ -127,6 +127,8 @@ function Pictures({
   label: string;
 }) {
   const { t } = useTranslation();
+  /** Pictures the server no longer has: cleaned after 30 days or past the size cap (D1). */
+  const [gone, setGone] = useState<string[]>([]);
   if (items.length === 0) return null;
   return (
     <ul className="cx-pictures" aria-label={label}>
@@ -134,12 +136,17 @@ function Pictures({
         const url = stored && conversationId ? chatImageUrl(conversationId, item.id) : null;
         const src = item.preview ?? url;
         const ratio = item.width && item.height ? `${item.width} / ${item.height}` : undefined;
+        const lost = () => setGone((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
         return (
           <li key={item.id}>
-            {src ? (
+            {gone.includes(item.id) ? (
+              <span className="cx-picture-wait" style={{ aspectRatio: ratio }}>
+                {t('chat.pictures.cleaned')}
+              </span>
+            ) : src ? (
               url ? (
                 <a href={url} target="_blank" rel="noopener noreferrer" title={t('chat.pictures.open')}>
-                  <img src={src} alt={item.name} loading="lazy" style={{ aspectRatio: ratio }} />
+                  <img src={src} alt={item.name} loading="lazy" style={{ aspectRatio: ratio }} onError={lost} />
                 </a>
               ) : (
                 <img src={src} alt={item.name} style={{ aspectRatio: ratio }} />

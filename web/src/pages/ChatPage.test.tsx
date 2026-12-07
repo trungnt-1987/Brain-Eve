@@ -1246,6 +1246,9 @@ describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
     );
     const drawn = within(screen.getByRole('list', { name: 'Ảnh Eve đã tạo' }));
     expect(drawn.getByRole('link', { name: 'logo.png' })).toHaveAttribute('href', '/api/chat/conversations/c1/images/eve-img-1');
+    // A picture cleaned from the Brain (older than 30 days, bảng 5D D1) says so.
+    fireEvent.error(sent.getByRole('img', { name: 'so-do.png' }));
+    expect(await screen.findByText('Ảnh cũ đã được dọn khỏi bộ não')).toBeInTheDocument();
   });
 
   it('draws a picture from the "+" menu and opens the chat it went to', async () => {

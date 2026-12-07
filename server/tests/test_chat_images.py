@@ -8,6 +8,7 @@ import asyncio
 import base64
 import io
 import json
+import os
 import subprocess  # nosec B404  # git check-ignore in a test
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from eve.chat.attachments import AttachmentStore, image_rel_ok
 from eve.chat.service import for_card
 from eve.core.errors import EveError
 from eve.mcp.types import ToolContext
+from eve.media.gc import PictureSweeper, plan
 from eve.media.image_gen import (
     ImageLimitError,
     ImageSettings,
@@ -155,7 +157,7 @@ def test_pictures_reach_a_model_that_sees_and_stay_with_the_chat(
     check = ["git", "check-ignore", "-q", row["path"]]
     ignored = subprocess.run(check, cwd=state.brain.root, check=False)  # noqa: S603  # nosec
     assert ignored.returncode == 0  # in backups, never in git history
-    assert state.chat._is_untrusted(conv)
+    assert not state.chat._is_untrusted(conv)  # the owner's own picture (bảng 5D, D3)
 
     # The chat shows it again, only to its owner and with a sandbox.
     shown = client.get(f"/api/chat/conversations/{conv}/images/{item['id']}")
@@ -382,10 +384,14 @@ def test_the_body_and_the_stream_like_the_sample() -> None:
 def test_the_tool_shows_the_picture_under_the_answer(state: AppState, owner_secret: str) -> None:
     painter = _painter(state, [_Painting()])
     tool = image_tool(painter, state.chat.image_file)
-    job = ToolContext(actor="trung", user_id=None, conversation_id="job:1")
+    job = ToolContext(actor="job:1", user_id=None, conversation_id="job:1")
+    out = asyncio.run(tool.handler({"prompt": "Con mèo", "references": ["a" * 16]}, job))
+    assert out == "Reference pictures are only available in a chat with the user."
+    # Scheduled work draws too (bảng 5D, D6): the answer names the file in the Brain.
     out = asyncio.run(tool.handler({"prompt": "Con mèo"}, job))
-    assert out == "Pictures can only be drawn in a chat with the user."
-    assert painter.used_today() == 0
+    assert not isinstance(out, str)
+    assert "saved in the Brain as attachments/" in out.text
+    assert painter.used_today() == 1
     ctx = ToolContext(actor="trung", user_id=_user(state), conversation_id="c" * 32)
     out = asyncio.run(tool.handler({"prompt": "Con mèo", "references": ["nope"]}, ctx))
     assert out == "Picture 'nope' is not in this chat."
@@ -421,7 +427,7 @@ def test_the_button_draws_into_a_chat(
     rows = state.chat.messages(_user(state), conv)
     assert rows[0].meta
     assert rows[0].meta["attachments"][0]["kind"] == "image"
-    assert state.chat._is_untrusted(conv)  # reference pictures are third-party content
+    assert not state.chat._is_untrusted(conv)  # the owner's pictures (bảng 5D, D3)
     picture = (rows[1].meta or {})["images"][0]
     shown = client.get(f"/api/chat/conversations/{conv}/images/{picture['id']}")
     assert shown.status_code == 200
@@ -463,3 +469,53 @@ def test_each_chat_keeps_its_own_copy_and_a_failed_question_leaves_none(
             conversation_id="f" * 32,
         )
     assert sorted(p.name for p in folder.rglob("*.jpg")) == before
+
+
+# -- cleaning old pictures (bảng giữ/bỏ 5D, D1 = like ma_nguon-mau) -----------------------------
+
+
+def test_old_pictures_go_first_and_notes_images_stay(tmp_path: Path) -> None:
+    month = tmp_path / "attachments" / "2026-11"
+    month.mkdir(parents=True)
+    now = 1_800_000_000.0
+    for name, age_days, size in (
+        ("a" * 16, 40, 10),
+        ("b" * 16, 5, 600_000),
+        ("c" * 16, 1, 600_000),
+    ):
+        path = month / f"{name}.png"
+        path.write_bytes(b"x" * size)
+        os.utime(path, (now - age_days * 86400, now - age_days * 86400))
+    note_image = tmp_path / "attachments" / "so-do-mang.png"  # a note's own image: knowledge
+    note_image.write_bytes(b"x" * 10)
+    os.utime(note_image, (now - 400 * 86400, now - 400 * 86400))
+
+    keep = {"all": True}
+    sweeper = PictureSweeper(tmp_path, max_age_days=30, max_mb=1, keep_all=lambda: keep["all"])
+    assert sweeper.sweep(now) == 0  # GitHub sync keeps pictures: nothing is cleaned
+    keep["all"] = False
+    assert sweeper.sweep(now) == 2  # too old, then the oldest until 1 MB fits
+    assert sorted(p.name for p in month.iterdir()) == [f"{'c' * 16}.png"]
+    assert note_image.exists()
+    assert sweeper.maybe() == 0  # at most every six hours
+    assert plan([("x", 1, now)], now, 0, 0) == []  # 0 turns both rules off
+
+
+def test_a_cleaned_picture_is_said_to_the_model(
+    client: TestClient, owner_secret: str, state: AppState
+) -> None:
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    item = _upload(client, headers, "anh.jpg", _photo(400, 300)).json()
+    provider = SeeingProvider(chunks=["Ừ."])
+    state.chat.registry.override("fake", lambda: provider)
+    user_id = _user(state)
+    events = reply(state, user_id, "Ảnh này?", provider="fake", attachments=[item["id"]])
+    conv = events[-1]["conversation_id"]
+    row = state.chat.messages(user_id, conv)[0]
+    (state.brain.root / row.meta["attachments"][0]["path"]).unlink()  # type: ignore[index]
+    again = {"conversation_id": conv, "replace_from": row.id, "attachments": [item["id"]]}
+    reply(state, user_id, "Ảnh này?", provider="fake", **again)
+    asked = provider.requests[-1].messages[-1]
+    assert not asked.images
+    assert "đã được dọn" in asked.content
+    assert client.get(f"/api/chat/conversations/{conv}/images/{item['id']}").status_code == 404
