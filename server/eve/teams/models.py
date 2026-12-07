@@ -117,6 +117,12 @@ class TeamTurn(Base):
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
     #: The judge decision a ``member_volunteer`` turn carries out (4D).
     judge_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: Model usage of the turn (4E usage view): calls made and tokens the Models reported;
+    #: ``estimated`` when a Model gave none and Eve guessed.
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    estimated: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class TeamJob(Base):
@@ -509,6 +515,16 @@ class TeamAcceptance(Base):
     set_by: Mapped[str] = mapped_column(String(40), default="")
     set_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    #: owner (set by hand), template (the team's template) or fallback (policy on, no template).
+    origin: Mapped[str] = mapped_column(String(12), default="owner")
+    template_version: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: Bumped on every new set of the criteria; a card is bound to it.
+    contract_version: Mapped[int] = mapped_column(Integer, default=1)
+    contract_hash: Mapped[str] = mapped_column(String(64), default="")
+    #: [{"target": "file"|"message", "path", "label", "required"}] the job must hand in.
+    expected_outputs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    #: [{"path", "sha256", "label"}] source files pinned when the contract was set.
+    source_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
 
 
 class TeamAcceptanceCheck(Base):
@@ -542,3 +558,37 @@ class TeamAcceptanceDecision(Base):
     payload_hash: Mapped[str] = mapped_column(String(64))
     result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamQualityPolicy(Base):
+    """A team's quality policy (4E, owner table 7 E4, like ma_nguon-mau): off by default."""
+
+    __tablename__ = "team_quality_policy"
+
+    team_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    #: {"enabled", "cost_behavior", "limit_migration", "reference_usd", ...}
+    body: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamQualityPolicyHistory(Base):
+    __tablename__ = "team_quality_policy_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32), index=True)
+    body: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    actor: Mapped[str] = mapped_column(String(90), default="")
+    at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamQualityTemplate(Base):
+    """One version of a team's default acceptance template; versions are never changed."""
+
+    __tablename__ = "team_quality_templates"
+
+    team_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    #: {"criteria", "fix_rounds", "expected_outputs", "source_refs"}
+    body: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    actor: Mapped[str] = mapped_column(String(90), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

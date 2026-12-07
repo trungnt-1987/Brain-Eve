@@ -160,8 +160,6 @@ def build_archive(
             if isinstance(source, bytes):
                 add_bytes(name, source)
             else:
-                if _SECRETS.check_path(name):
-                    continue  # an input named like a secret file never travels either
                 for rel, path, st in _walk(source, job.skip_dirs):
                     if count >= MAX_INPUT_FILES:
                         raise SandboxError(f"the input has more than {MAX_INPUT_FILES} files")

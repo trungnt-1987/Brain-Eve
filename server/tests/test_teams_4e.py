@@ -17,11 +17,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.core.errors import ConflictError
 from eve.providers.base import ProviderEvent, ProviderRequest
+from eve.resonance import pulse
+from eve.resonance.models import PulseSignal
 from eve.sandbox.client import SandboxClient
 from eve.state import AppState
 from eve.teams import acceptance as acc
-from eve.teams import runner as team_runner
 from eve.teams.models import (
     TeamAcceptance,
     TeamAcceptanceCheck,
@@ -29,6 +31,7 @@ from eve.teams.models import (
     TeamJob,
     TeamStep,
 )
+from eve.teams.quality import QualityError
 from tests.conftest import login
 from tests.test_agents import make_agent
 from tests.test_chat import owner_id
@@ -135,7 +138,6 @@ def test_criteria_are_checked_and_trimmed() -> None:
     assert acc.clean_fix_rounds(9) == 5
     with pytest.raises(acc.AcceptanceError):
         acc.clean_fix_rounds("x")
-    assert acc.SYNTH_SEQ == team_runner.SYNTH_SEQ
 
 
 def test_each_kind_gives_pass_fail_or_unknown(tmp_path: Path) -> None:
@@ -184,7 +186,7 @@ def test_each_kind_gives_pass_fail_or_unknown(tmp_path: Path) -> None:
 
 def test_command_gets_only_what_it_needs_and_a_changed_checker_is_unknown(tmp_path: Path) -> None:
     root = tmp_path / "brain"
-    for rel in ("team/x.md", "team/.env", "out/a.md", "check.py", "other/big.md", ".env"):
+    for rel in ("team/x.md", "team/.env", "out/a.md", "check.py", "other/big.md"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(rel)
     criteria = acc.clean_criteria(
@@ -245,10 +247,16 @@ def test_a_passing_product_closes_the_job(brain: AppState) -> None:
 
 def test_a_failed_check_gets_a_fix_round_then_passes(brain: AppState) -> None:
     crit = [{"kind": "file_contains", "path": "out/bai.md", "min_chars": 20}]
-    answers: list[Any] = [PLAN, None, "Tổng hợp 1", None, "Tổng hợp 2"]
+    answers: list[Any] = [PLAN, None, "Tổng hợp 1", None]
     tid, job_id, slugs = setup(brain, answers, crit)
     answers[1] = write(brain, "out/bai.md", "ngắn")
-    answers[3] = write(brain, "out/bai.md", "Một bài viết đủ dài cho khách hàng")
+    fixed = write(brain, "out/bai.md", "Một bài viết đủ dài cho khách hàng")
+
+    def resynth() -> str:
+        fixed()  # the product is put right during the fix round
+        return "Tổng hợp 2"
+
+    answers[3] = resynth
     provider = brain.chat.registry.get("fake")
     drain(brain)
     assert job_row(brain, job_id) == ("done", "")
@@ -257,12 +265,13 @@ def test_a_failed_check_gets_a_fix_round_then_passes(brain: AppState) -> None:
         ("plan", "done"),
         ("work", "done"),
         ("synthesize", "continued"),
-        ("work", "done"),
         ("synthesize", "done"),
     ]
-    assert steps[3].agent == slugs[1]
+    # Like ma_nguon-mau (owner table 7 E2): the member who handed in the result fixes it.
+    assert steps[3].agent == steps[2].agent == slugs[0]
     assert "NGHIỆM THU CHƯA ĐẠT (vòng sửa 1/2)" in steps[3].brief
     assert "chỉ có 4 ký tự, cần 20" in steps[3].brief
+    assert "Tổng hợp 1" in steps[3].brief
     view = brain.teams.acceptance.view(tid, job_id)
     assert view is not None
     assert (view["status"], view["rounds_used"], [h["verdict"] for h in view["history"]]) == (
@@ -317,7 +326,14 @@ def test_review_card_accept_is_bound_and_idempotent(brain: AppState) -> None:
     assert view["waiting"]
     assert not view["editable"]
     card = [m for m in brain.teams.messages(tid) if m.meta.get("acceptance")][-1]
-    assert card.meta["acceptance"] == {"job": job_id, "revision": 1, "round": 1, "decided": ""}
+    assert card.meta["acceptance"] == {
+        "job": job_id,
+        "revision": 1,
+        "round": 1,
+        "contract_version": 1,
+        "manifest_hash": view["manifest_hash"],
+        "decided": "",
+    }
     with pytest.raises(Exception, match="decide on the card first"):
         brain.teams.acceptance.set(tid, job_id, crit, 1, actor="trung")
     with pytest.raises(Exception, match="waits for acceptance"):
@@ -367,8 +383,9 @@ def test_reject_sends_the_product_back_with_the_note(brain: AppState) -> None:
     got = svc.decide(tid, job_id, "reject", note="Thêm giá", decision_key="k-000011", actor="trung")
     assert got["ok"]
     steps = sorted(brain.teams.job(tid, job_id).step_list, key=lambda s: s.id)
-    assert steps[-1].kind == "work"
-    assert steps[-1].agent == slugs[1]
+    assert (steps[-2].kind, steps[-2].status) == ("synthesize", "continued")
+    assert steps[-1].kind == "synthesize"
+    assert steps[-1].agent == slugs[0]
     assert "TRƯỞNG NHÓM CHƯA NGHIỆM THU: Thêm giá" in steps[-1].brief
     drain(brain)
     # Checked again after the fix: it waits for the owner again, rounds not used.
@@ -511,26 +528,26 @@ def test_deleting_the_team_forgets_its_acceptance(brain: AppState) -> None:
 # -- security review fixes ---------------------------------------------------------------------
 
 
-def test_links_to_secret_files_never_reach_the_sandbox_or_a_check(tmp_path: Path) -> None:
+def test_files_inside_the_brain_are_checked_like_the_sample(tmp_path: Path) -> None:
+    """Owner table 7 E3 (like ma_nguon-mau): any file inside the Brain is checked and sent,
+    names like ``.env`` included; links still never leave the Brain."""
     root = tmp_path / "brain"
     (root / "team").mkdir(parents=True)
-    (root / ".ssh").mkdir()
-    (root / ".ssh" / "config").write_text("Host x")
     (root / ".env").write_text("TOKEN=1")
     os.symlink(root / ".env", root / "team" / "out.md")
-    os.symlink(root / ".ssh", root / "team" / "linkdir")
-    os.symlink(root / ".ssh", root / "work")
+    (tmp_path / "outside.txt").write_text("x")
+    os.symlink(tmp_path / "outside.txt", root / "team" / "away.md")
     crit = acc.clean_criteria(
         [
             {"kind": "file_contains", "path": "team/out.md", "must_contain": ["TOKEN"]},
-            {"kind": "command_ok", "command": "cat team/linkdir/config work"},
+            {"kind": "command_ok", "command": "cat team/away.md team/out.md"},
         ]
     )
-    assert acc.command_inputs(root, crit[1]["command"], crit, "work") == {}
     verdict, ev = acc.check_one(crit[0], root)
-    assert verdict == "fail"
-    assert ev["error"] == "tệp bí mật, không kiểm"
-    assert "sha256" not in ev
+    assert verdict == "pass"
+    assert ev["sha256"]
+    sent = acc.command_inputs(root, crit[1]["command"], crit, None)
+    assert sent == {"brain/.env": (root / ".env").resolve()}
 
 
 def test_a_checker_changed_after_the_owner_set_it_is_unknown(brain: AppState) -> None:
@@ -584,3 +601,230 @@ def test_command_inputs_are_bound_and_big_products_by_size(tmp_path: Path) -> No
     assert acc.manifest_changes(manifest, root, None) == []
     (root / "r.md").write_text("b")
     assert acc.manifest_changes(manifest, root, None) == ["r.md"]
+
+
+# -- owner table 7: E4 quality policy and template, E5 reward signal ---------------------------
+
+
+def team_only(brain: AppState, answers: list[Any]) -> tuple[str, list[str]]:
+    provider = Act(answers)
+    brain.chat.registry.override("fake", lambda: provider)
+
+    async def quiet(turn_id: int, prompt: str) -> tuple[str | None, str]:
+        return '{"decisions": []}', ""
+
+    brain.team_runner._judge_ask = quiet  # type: ignore[method-assign]
+    slugs = [make_agent(brain, n, provider="fake") for n in ("Điều phối", "Viết bài")]
+    team = brain.teams.create("Nội dung", purpose="", members=slugs, actor="t")
+    return team.id, slugs
+
+
+def give(brain: AppState, tid: str, text: str = "Viết bài giới thiệu") -> int:
+    posted = brain.teams.post(tid, text, client_msg_id=f"c-{text[:8]}", as_job=True, actor="t")
+    assert posted.job is not None
+    return posted.job.id
+
+
+def signals(brain: AppState) -> list[tuple[str, str, float, float]]:
+    with brain.db.session() as session:
+        rows = session.query(PulseSignal).order_by(PulseSignal.id).all()
+        return [(r.agent, r.source_ref, r.value, round(r.weight, 4)) for r in rows]
+
+
+def test_quality_policy_gives_every_job_a_bound_contract(brain: AppState) -> None:
+    tid, _slugs = team_only(brain, [PLAN, "viết", "Tổng hợp"])
+    q = brain.teams.quality
+    assert q.policy(tid)["enabled"] is False
+    with pytest.raises(QualityError):
+        q.set_policy(tid, {"enabled": True}, actor="trung")  # the limit choice comes first
+    with pytest.raises(QualityError):
+        q.set_policy(tid, {"reference_usd": -1}, actor="trung")
+    got = q.set_policy(
+        tid, {"enabled": True, "limit_migration": "retain", "reference_usd": 2.5}, actor="trung"
+    )
+    assert (got["enabled"], got["cost_behavior"], got["reference_usd"]) == (
+        True,
+        "observe_only",
+        2.5,
+    )
+    job_id = give(brain, tid)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert (view["origin"], view["contract_version"]) == ("fallback", 1)
+    assert view["criteria"] == [{"kind": "owner_confirm", "label": "", "target": "message"}]
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    svc = brain.teams.acceptance
+    view = svc.view(tid, job_id)
+    assert view is not None
+    assert view["editable"]  # amending the contract while it waits is allowed with the policy
+    bare = svc.decide(tid, job_id, "accept", revision=1, round_=1, decision_key="q-0001", actor="t")
+    assert bare == {"ok": False, "error": "snapshot_required"}
+    full = {
+        "revision": 1,
+        "round_": 1,
+        "contract_version": 1,
+        "manifest_hash": view["manifest_hash"],
+    }
+    stale_full = dict(full, contract_version=0)
+    old = svc.decide(tid, job_id, "accept", **stale_full, decision_key="q-0002", actor="t")
+    assert old == {"ok": False, "error": "stale_card"}
+    got = svc.decide(tid, job_id, "accept", **full, decision_key="q-0003", actor="trung")
+    assert got["ok"]
+    view = svc.view(tid, job_id)
+    assert view is not None
+    assert (view["status"], view["verification"], view["completion_valid"]) == (
+        "accepted",
+        "verified",
+        True,
+    )
+    usage = q.usage(tid, job_id)
+    assert usage["requests"] >= 2
+    assert usage["money"]["reported_usd"] is None
+    assert usage["reference_usd"] == 2.5
+
+
+def test_template_is_versioned_and_jobs_take_its_contract(brain: AppState) -> None:
+    tid, _slugs = team_only(brain, [PLAN, "viết", "Tổng hợp"])
+    root = brain.brain.root
+    (root / "nguon.md").write_text("bảng giá")
+    q = brain.teams.quality
+    body: dict[str, Any] = {
+        "expected_version": 0,
+        "criteria": [
+            {"kind": "command_ok", "command": "pytest -q"},
+            {"kind": "owner_confirm"},
+        ],
+        "fix_rounds": 1,
+        "expected_outputs": [{"target": "message"}],
+        "source_refs": [{"path": "nguon.md", "sha256": "f" * 64}],
+    }
+    saved = q.set_template(tid, body, actor="trung")
+    assert saved["version"] == 1
+    assert "sha256" not in saved["source_refs"][0]  # never typed in
+    with pytest.raises(ConflictError):
+        q.set_template(tid, body, actor="trung")  # an old version was being edited
+    q.set_policy(tid, {"enabled": True, "limit_migration": "observe"}, actor="trung")
+    job_id = give(brain, tid)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert (view["origin"], view["template_version"], view["fix_rounds"]) == ("template", 1, 1)
+    cmd = view["criteria"][0]
+    # No script file to pin: like the sample, "unavailable", so it never passes on its own.
+    assert cmd["requires_isolated_checker"]
+    assert cmd["checker_sha256"] == "unavailable"
+    assert view["source_refs"][0]["sha256"] == acc.sha256_file(root / "nguon.md")
+    (root / "nguon.md").write_text("bảng giá mới")
+    drain(brain)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    kinds = {r["kind"]: r["verdict"] for r in view["last"]}
+    assert kinds == {
+        "command_ok": "unknown",
+        "owner_confirm": "unknown",
+        "expected_message": "pass",
+        "source_snapshot": "unknown",
+    }
+
+
+def test_policy_on_lets_the_owner_amend_a_waiting_contract(brain: AppState) -> None:
+    tid, _slugs = team_only(brain, [PLAN, "viết", "Tổng hợp"])
+    brain.teams.quality.set_policy(
+        tid, {"enabled": True, "limit_migration": "retain"}, actor="trung"
+    )
+    job_id = give(brain, tid)
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    write(brain, "out/bai.md", "Giới thiệu Eve")()
+    crit = [{"kind": "file_contains", "path": "out/bai.md", "must_contain": ["Eve"]}]
+    view = brain.teams.acceptance.set(tid, job_id, crit, 2, actor="trung")
+    assert view is not None
+    assert (view["origin"], view["contract_version"]) == ("owner", 2)
+    assert view["criteria"][0]["kind"] == "file_contains"
+    assert job_row(brain, job_id) == ("blocked", acc.CHECKING)
+    drain(brain)
+    assert job_row(brain, job_id) == ("done", "")
+
+
+def test_observe_lets_owner_jobs_run_past_the_old_turn_limit(brain: AppState) -> None:
+    tid, _slugs = team_only(brain, [PLAN, "viết", "Tổng hợp"])
+    team = brain.teams.get(tid)
+    brain.teams.update(tid, team.rev, caps={"task_turns": 1}, actor="trung")
+    q = brain.teams.quality
+    q.set_policy(tid, {"enabled": True, "limit_migration": "observe"}, actor="trung")
+    job_id = give(brain, tid)
+    with brain.db.session() as session:
+        job = session.get(TeamJob, job_id)
+        assert job is not None
+        assert q.job_caps(session, job, {"task_turns": 1})["task_turns"] is None
+        job.opened_by = "agent:x"  # a coordinator's own job keeps the limit
+        assert q.job_caps(session, job, {"task_turns": 1})["task_turns"] == 1
+    team = brain.teams.get(tid)
+    brain.teams.update(tid, team.rev, caps={"task_turns": 3}, actor="trung")
+    assert q.policy(tid)["explicit_caps"] == ["task_turns"]
+    with brain.db.session() as session:
+        job = session.get(TeamJob, job_id)
+        assert job is not None
+        assert q.job_caps(session, job, {"task_turns": 3})["task_turns"] == 3
+
+
+def test_acceptance_writes_the_reward_signal_once(brain: AppState) -> None:
+    crit = [{"kind": "file_exists", "path": "out/bai.md"}]
+    answers: list[Any] = [PLAN, None, "Tổng hợp"]
+    _tid, job_id, slugs = setup(brain, answers, crit)
+    answers[1] = write(brain, "out/bai.md", "bài")
+    drain(brain)
+    assert job_row(brain, job_id) == ("done", "")
+    ref = f"acceptance:{job_id}:1:objective_pass"
+    # 0.8 to the parts (capped 0.6), the rest to who wrote the summary; value +0.5, w 0.8.
+    assert signals(brain) == [(slugs[1], ref, 0.5, 0.48), (slugs[0], ref, 0.5, 0.32)]
+
+
+def test_a_final_failure_and_an_owner_accept_are_signals_too(brain: AppState) -> None:
+    crit = [{"kind": "file_exists", "path": "out/khong-co.md"}]
+    tid, job_id, slugs = setup(brain, [PLAN, "viết", "Tổng hợp"], crit, fix_rounds=0)
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.FAILED)
+    assert [s[1] for s in signals(brain)] == [f"acceptance:{job_id}:1:objective_fail"] * 2
+    assert all(s[2] == -0.5 for s in signals(brain))
+    assert pulse.attribute("L", ["a", "b"]) == {"a": 0.4, "b": 0.4, "L": 0.2}
+    crit2 = [{"kind": "owner_confirm"}]
+    brain.teams.acceptance.set(tid, job_id, crit2, 0, actor="trung")
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.REVIEW)
+    got = brain.teams.acceptance.decide(
+        tid, job_id, "accept", revision=1, round_=2, decision_key="s-000001", actor="trung"
+    )
+    assert got["ok"]
+    accepted = [s for s in signals(brain) if s[1].endswith(":accept")]
+    assert {s[0] for s in accepted} == set(slugs)
+    assert all(s[2] == 0.6 for s in accepted)
+
+
+def test_quality_routes_are_owner_only(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    state.init_vault()
+    tid, _slugs = team_only(state, [PLAN, "viết", "Tổng hợp"])
+    url = f"/api/teams/{tid}/quality"
+    assert client.get(url).status_code == 401
+    h = {"X-CSRF-Token": login(client, owner_secret)}
+    got = client.get(url).json()
+    assert got["policy"]["enabled"] is False
+    assert got["template"] is None
+    pol = f"/api/teams/{tid}/quality-policy"
+    assert client.put(pol, json={"enabled": True}).status_code in (401, 403)
+    res = client.put(pol, json={"enabled": True}, headers=h)
+    assert res.status_code == 422
+    assert res.json()["error"]["details"]["error"] == "limit_migration_required"
+    res = client.put(pol, json={"enabled": True, "limit_migration": "observe"}, headers=h)
+    assert res.status_code == 200
+    assert res.json()["policy"]["limit_migration"] == "observe"
+    tpl = f"/api/teams/{tid}/acceptance-template"
+    body: dict[str, Any] = {"expected_version": 0, "criteria": [{"kind": "owner_confirm"}]}
+    assert client.put(tpl, json=body, headers=h).json()["template"]["version"] == 1
+    res = client.put(tpl, json=body, headers=h)
+    assert res.status_code == 409
+    bad = {"expected_version": 1, "criteria": [{"kind": "file_exists", "path": "/etc/x"}]}
+    assert client.put(tpl, json=bad, headers=h).status_code == 422
+    assert client.get(f"/api/teams/{tid}/jobs/99/usage").status_code == 404

@@ -840,6 +840,8 @@ class AcceptanceDecideIn(BaseModel):
     note: str = Field(default="", max_length=2000)
     revision: int | None = Field(default=None, ge=0, le=2**31 - 1)
     round: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    contract_version: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    manifest_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     decision_key: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
 
 
@@ -857,6 +859,7 @@ DECIDE_ERRORS = {
     "decision_key_conflict": "Quyết định này đã gửi với nội dung khác",
     "no_member": "Team không còn ai để sửa",
     "bad_decision": "Quyết định không hợp lệ",
+    "snapshot_required": "Tải lại thẻ nghiệm thu rồi quyết lại",
 }
 
 
@@ -899,6 +902,8 @@ def decide_acceptance(
         note=body.note,
         revision=body.revision,
         round_=body.round,
+        contract_version=body.contract_version,
+        manifest_hash=body.manifest_hash,
         decision_key=body.decision_key,
         actor=info.username,
     )
@@ -909,3 +914,72 @@ def decide_acceptance(
             raise NotFoundError(text)
         raise ConflictError(text, error=code, path=str(out.get("path") or ""))
     return AcceptanceOut(acceptance=state.teams.acceptance.view(team_id, job_id))
+
+
+# -- quality policy and template (4E, owner table 7 E4) ---------------------------------------
+class QualityPolicyIn(BaseModel):
+    enabled: bool | None = None
+    limit_migration: Literal["retain", "observe"] | None = None
+    #: Sent as null: no reference amount.
+    reference_usd: float | None = Field(default=None, ge=0, le=1_000_000_000)
+
+
+class OutputIn(BaseModel):
+    target: Literal["file", "message"] = "file"
+    path: str = Field(default="", max_length=400)
+    label: str = Field(default="", max_length=200)
+
+
+class TemplateIn(BaseModel):
+    expected_version: int = Field(ge=0, le=2**31 - 1)
+    criteria: list[CriterionIn] = Field(min_length=1, max_length=12)
+    fix_rounds: int = Field(default=2, ge=0, le=5)
+    expected_outputs: list[OutputIn] = Field(default=[], max_length=12)
+    source_refs: list[OutputIn] = Field(default=[], max_length=12)
+
+
+class QualityOut(BaseModel):
+    policy: dict[str, Any]
+    template: dict[str, Any] | None
+    usage: dict[str, Any]
+
+
+def _quality(state: Any, team_id: str) -> QualityOut:
+    q = state.teams.quality
+    return QualityOut(
+        policy=q.policy(team_id), template=q.template(team_id), usage=q.usage(team_id)
+    )
+
+
+@router.get("/api/teams/{team_id}/quality")
+def get_quality(team_id: TeamPath, state: StateDep, info: BackgroundSessionDep) -> QualityOut:
+    return _quality(state, team_id)
+
+
+@router.put("/api/teams/{team_id}/quality-policy")
+def put_quality_policy(
+    team_id: TeamPath, body: QualityPolicyIn, state: StateDep, info: SessionDep
+) -> QualityOut:
+    """Only the owner turns the quality policy on or off."""
+    state.teams.quality.set_policy(
+        team_id, body.model_dump(exclude_unset=True), actor=info.username
+    )
+    return _quality(state, team_id)
+
+
+@router.put("/api/teams/{team_id}/acceptance-template")
+def put_acceptance_template(
+    team_id: TeamPath, body: TemplateIn, state: StateDep, info: SessionDep
+) -> QualityOut:
+    """Only the owner saves the team's default criteria (a check command too, Đợt 4 S3)."""
+    data = body.model_dump()
+    state.teams.quality.set_template(team_id, data, actor=info.username)
+    return _quality(state, team_id)
+
+
+@router.get("/api/teams/{team_id}/jobs/{job_id}/usage")
+def job_usage(
+    team_id: TeamPath, job_id: IdPath, state: StateDep, info: BackgroundSessionDep
+) -> dict[str, Any]:
+    state.teams.job(team_id, job_id)  # 404 for a job of another team
+    return state.teams.quality.usage(team_id, job_id)

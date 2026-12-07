@@ -58,6 +58,7 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.teams.quality import QualityService
 
 APPROVAL_MODES = ("outside", "plan", "step", "auto")
 LEVELS = (1, 2, 3)
@@ -441,6 +442,8 @@ class TeamService:
         self.judge = TeamJudge(db, clock=clock)
         #: Acceptance of jobs (4E): criteria, check rounds, the owner's decisions.
         self.acceptance = AcceptanceService(db, self, clock=clock)
+        self.quality = QualityService(db, self, self.acceptance, clock=clock)
+        self.acceptance.quality = self.quality
         #: Department goals (4D), wired by the app; deleting a team forgets its goal.
         self.on_delete: list[Callable[[Any, str], None]] = []
 
@@ -743,6 +746,8 @@ class TeamService:
                 return self._view(session, team)
             for key, value in changes.items():
                 setattr(team, key, value)
+            if "caps" in changes and caps is not None and not actor.startswith(("agent:", "team:")):
+                self.quality.caps_saved(session, team_id, list(caps))
             team.rev += 1
             team.updated_at = self._clock()
             if "approval" in changes or "level" in changes:
@@ -852,6 +857,7 @@ class TeamService:
             )
             self.judge.forget_team(session, team_id)
             self.acceptance.forget_team(session, team_id)
+            self.quality.forget_team(session, team_id)
             for hook in self.on_delete:
                 hook(session, team_id)
             for model in (
@@ -1212,6 +1218,8 @@ class TeamService:
         )
         session.add(row)
         session.flush()
+        # The team's quality policy (E4): every job has an acceptance contract.
+        self.quality.ensure(session, row)
         if opened_by != OWNER:
             self.add_message(
                 session,

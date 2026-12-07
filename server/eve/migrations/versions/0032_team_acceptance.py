@@ -6,8 +6,11 @@ ma_nguon-mau's team acceptance).
 * ``team_acceptance``: the owner's criteria of a job, its fix rounds and where the check stands.
 * ``team_acceptance_checks``: every criterion of every check round, with its evidence.
 * ``team_acceptance_decisions``: the owner's decisions on an acceptance card, by key.
+* ``team_quality_policy`` (+ ``_history``) and ``team_quality_templates``: a team's quality
+  policy and its versioned default acceptance template (owner table 7 E4, like the sample).
+* ``team_turns`` gets the Model usage of each turn (requests, tokens) for the usage view.
 
-Downgrade drops all three.
+Downgrade drops the tables and the columns.
 
 Revision ID: 0032_team_acceptance
 Revises: 0031_learning_modes
@@ -50,6 +53,12 @@ def upgrade() -> None:
         _s("set_by", 40),
         sa.Column("set_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
+        _s("origin", 12, "owner"),
+        sa.Column("template_version", sa.Integer(), nullable=True),
+        sa.Column("contract_version", sa.Integer(), nullable=False, server_default="1"),
+        _s("contract_hash", 64),
+        sa.Column("expected_outputs", sa.JSON(), nullable=False),
+        sa.Column("source_refs", sa.JSON(), nullable=False),
     )
     op.create_index("ix_team_acceptance_team", "team_acceptance", ["team_id", "status"])
     op.create_table(
@@ -77,9 +86,52 @@ def upgrade() -> None:
         sa.Column("result", sa.JSON(), nullable=False),
         sa.Column("at", sa.DateTime(), nullable=False),
     )
+    op.create_table(
+        "team_quality_policy",
+        sa.Column("team_id", sa.String(length=32), primary_key=True),
+        sa.Column("body", sa.JSON(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(), nullable=False),
+    )
+    op.create_table(
+        "team_quality_policy_history",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("team_id", sa.String(length=32), nullable=False, index=True),
+        sa.Column("body", sa.JSON(), nullable=False),
+        _s("actor", 90),
+        sa.Column("at", sa.DateTime(), nullable=False),
+    )
+    op.create_table(
+        "team_quality_templates",
+        sa.Column("team_id", sa.String(length=32), primary_key=True),
+        sa.Column("version", sa.Integer(), primary_key=True),
+        sa.Column("body", sa.JSON(), nullable=False),
+        _s("actor", 90),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+    )
+    with op.batch_alter_table("team_turns") as batch:
+        batch.add_column(
+            sa.Column("requests", sa.Integer(), nullable=False, server_default="0")
+        )
+        batch.add_column(
+            sa.Column("tokens_in", sa.Integer(), nullable=False, server_default="0")
+        )
+        batch.add_column(
+            sa.Column("tokens_out", sa.Integer(), nullable=False, server_default="0")
+        )
+        batch.add_column(
+            sa.Column("estimated", sa.Boolean(), nullable=False, server_default=sa.false())
+        )
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("team_turns") as batch:
+        batch.drop_column("estimated")
+        batch.drop_column("tokens_out")
+        batch.drop_column("tokens_in")
+        batch.drop_column("requests")
+    op.drop_table("team_quality_templates")
+    op.drop_table("team_quality_policy_history")
+    op.drop_table("team_quality_policy")
     op.drop_table("team_acceptance_decisions")
     op.drop_index("ix_team_acceptance_checks", table_name="team_acceptance_checks")
     op.drop_table("team_acceptance_checks")

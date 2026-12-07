@@ -41,7 +41,8 @@ from sqlalchemy import delete, func, select, update
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.mcp.guard import SecretGuard
+from eve.resonance import pulse
+from eve.resonance.models import PulseSignal
 from eve.teams.models import (
     Team,
     TeamAcceptance,
@@ -70,12 +71,8 @@ CHECKING = "acceptance_checking"
 REVIEW = "acceptance_review"
 FAILED = "acceptance_failed"
 BLOCKS = (CHECKING, REVIEW, FAILED)
-#: The synthesize step sits at this ``seq`` (the same as the runner's ``SYNTH_SEQ``).
-SYNTH_SEQ = 1_000_000
 BRIEF_CHARS = 8000
 SYSTEM = "system"
-
-_SECRETS = SecretGuard()
 
 MARK = {"pass": "đạt", "fail": "chưa đạt", "unknown": "chưa rõ"}
 
@@ -170,6 +167,32 @@ def clean_criteria(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
+def clean_outputs(value: Any) -> list[dict[str, Any]]:
+    """Expected products or pinned sources of a contract (template, E4): a file inside the
+    Brain or the result message; at most :data:`MAX_CRITERIA`."""
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list) or len(value) > MAX_CRITERIA:
+        raise AcceptanceError("danh sách sản phẩm không hợp lệ")
+    out: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise AcceptanceError("danh sách sản phẩm không hợp lệ")
+        if item.get("target") == "message":
+            entry: dict[str, Any] = {"target": "message"}
+        else:
+            path = _text(item.get("path"), 400)
+            if not rel_ok(path):
+                raise AcceptanceError("đường dẫn sản phẩm không hợp lệ")
+            entry = {"target": "file", "path": path.replace("\\", "/")}
+        if item.get("label"):
+            entry["label"] = _text(item.get("label"), 200)
+        if isinstance(item.get("sha256"), str) and len(item["sha256"]) <= 64:
+            entry["sha256"] = item["sha256"]
+        out.append(entry)
+    return out
+
+
 # ---------------------------------------------------------------------- evidence
 def sha256_file(path: Path) -> str | None:
     try:
@@ -195,12 +218,6 @@ def resolve_in(root: Path, rel: str) -> Path | None:
         return None
 
 
-def secret(*rels: str) -> bool:
-    """Whether a Brain path (as written, or as it resolves) names a secret file or folder
-    (``.env``, keys, ``.ssh`` ...): never read for a check, never sent to the sandbox."""
-    return any(_SECRETS.check_path(r) for r in rels if r)
-
-
 def _brain_rel(root: Path, path: Path) -> str:
     try:
         return path.relative_to(Path(root).resolve()).as_posix()
@@ -215,8 +232,6 @@ def file_evidence(root: Path, rel: str, since: float = 0.0) -> tuple[dict[str, A
     path = resolve_in(root, rel)
     if path is None:
         return {"path": rel, "error": "ngoài Brain"}, None
-    if secret(rel, _brain_rel(root, path)):
-        return {"path": rel, "error": "tệp bí mật, không kiểm"}, None
     if not path.is_file():
         return {"path": rel, "exists": False}, None
     try:
@@ -270,12 +285,45 @@ def script_sha(root: Path, command: str) -> dict[str, Any]:
     return {}
 
 
+def pin_criteria(
+    root: Path | None, criteria: list[dict[str, Any]], isolated: bool = False
+) -> list[dict[str, Any]]:
+    """The criteria with each check command's checker as it is now (E1). ``isolated`` (a
+    team with the quality policy on, or a template contract): a command must run in the
+    sandbox, and a command without a script file is pinned "unavailable" (like the sample),
+    so it is never passed without the owner."""
+    out: list[dict[str, Any]] = []
+    for c in criteria:
+        item = dict(c)
+        item.pop("checker_sha256", None)
+        item.pop("requires_isolated_checker", None)
+        if item["kind"] == "command_ok":
+            pinned = script_sha(root, item["command"]).get("script_sha256") if root else None
+            if isolated:
+                item["requires_isolated_checker"] = True
+            if pinned or isolated:
+                item["checker_sha256"] = pinned or "unavailable"
+        out.append(item)
+    return out
+
+
+def pin_sources(root: Path | None, sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Source files with their sha256 as they are when the contract is set."""
+    out: list[dict[str, Any]] = []
+    for src in sources:
+        item = dict(src)
+        if item.get("target") == "file" and item.get("path") and not item.get("sha256"):
+            ev = file_evidence(root, item["path"])[0] if root is not None else {}
+            item["sha256"] = ev.get("sha256") or "unavailable"
+        out.append(item)
+    return out
+
+
 def command_inputs(
     root: Path, command: str, criteria: list[dict[str, Any]], folder: str | None
 ) -> dict[str, Path]:
     """What a check command gets in the sandbox, under ``brain/`` (its working folder): the
-    team's working folder, the product files of the criteria and what the command names.
-    Secret files (``.env``, keys ...) never travel."""
+    team's working folder, the product files of the criteria and what the command names."""
     inputs: dict[str, Path] = {}
     base = Path(root).resolve()
     picked: list[tuple[str, Path]] = []
@@ -290,10 +338,9 @@ def command_inputs(
             if path is not None and path.is_file():
                 picked.append((rel, path))
     picked.extend(command_paths(root, command))
-    for rel, path in picked:
+    for _rel, path in picked:
         clean = _brain_rel(root, path)
-        # Checked as written AND as resolved: a link inside the Brain to ``.env`` is a secret.
-        if path == base or not clean or secret(rel, clean):
+        if path == base or not clean:
             continue
         if any(clean == k or clean.startswith(k + "/") for k in inputs):
             continue  # already inside a folder sent
@@ -326,7 +373,11 @@ def check_one(
         if run_command is None:
             return "unknown", {
                 "command": c["command"],
-                "detail": "máy chủ không chạy được lệnh kiểm tra",
+                "detail": (
+                    "chưa có hộp cát kiểm độc lập bảo vệ bộ kiểm; cần Trưởng nhóm xem kết quả"
+                    if c.get("requires_isolated_checker")
+                    else "máy chủ không chạy được lệnh kiểm tra"
+                ),
             }
         before = script_sha(root, c["command"])
         res = run_command(c["command"]) or {}
@@ -421,6 +472,8 @@ def run_checks(
     run_command: Callable[[str], dict[str, Any]] | None = None,
     since: float = 0.0,
     message: tuple[int, str] | None = None,
+    expected_outputs: list[dict[str, Any]] | None = None,
+    source_refs: list[dict[str, Any]] | None = None,
 ) -> list[Result]:
     results: list[Result] = []
     for c in criteria:
@@ -434,6 +487,32 @@ def run_checks(
             logger.warning("acceptance check failed", exc_info=True)
             verdict, ev = "unknown", {"detail": f"lỗi khi kiểm: {type(exc).__name__}"}
         results.append((c, verdict, ev))
+    # The template's contract (E4, like the sample): products the job must hand in, and
+    # sources that must still be what they were when the contract was set.
+    for out in expected_outputs or []:
+        if out.get("target") == "message":
+            ev = message_evidence(message)
+            results.append(
+                ({"kind": "expected_message"}, "pass" if ev.get("sha256") else "unknown", ev)
+            )
+            continue
+        c = {"kind": "file_exists", "path": out["path"], "label": out.get("label", "")}
+        try:
+            results.append((c, *check_one(c, root, run_command, since)))
+        except Exception as exc:
+            logger.warning("acceptance check failed", exc_info=True)
+            results.append((c, "unknown", {"detail": f"lỗi khi kiểm: {type(exc).__name__}"}))
+    for src in source_refs or []:
+        if src.get("target") == "file" and src.get("path") and src.get("sha256"):
+            ev, _ = file_evidence(root, src["path"])
+            same = ev.get("sha256") == src["sha256"]
+            c = {"kind": "source_snapshot", "path": src["path"], "label": src.get("label", "")}
+            if same:
+                results.append((c, "pass", ev))
+            else:
+                results.append(
+                    (c, "unknown", dict(ev, pinned=src["sha256"], detail="nguồn đã thay đổi"))
+                )
     return results
 
 
@@ -510,7 +589,12 @@ def summarize(results: list[Result]) -> str:
 def lines(results: list[Result]) -> list[str]:
     out = []
     for c, verdict, ev in results:
-        what = c.get("label") or c.get("path") or c.get("command") or c["kind"]
+        what = (
+            c.get("label")
+            or c.get("path")
+            or c.get("command")
+            or {"expected_message": "tin kết quả"}.get(c["kind"], c["kind"])
+        )
         detail = f" ({ev['detail']})" if ev.get("detail") else ""
         out.append(f"- {what}: {MARK[verdict]}{detail}")
     return out
@@ -571,6 +655,9 @@ class Snapshot:
     message: tuple[int, str] | None
     since: float
     folder: str | None
+    contract_version: int = 1
+    expected_outputs: list[dict[str, Any]] | None = None
+    source_refs: list[dict[str, Any]] | None = None
 
 
 class AcceptanceService:
@@ -586,6 +673,8 @@ class AcceptanceService:
         self.run_command: Callable[[str, dict[str, Path]], dict[str, Any]] | None = None
         #: Wakes the team loop (wired by the runner).
         self.kick: Callable[[], None] = lambda: None
+        #: The team quality policy (E4), wired by the team service.
+        self.quality: Any = None
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ reading
@@ -593,16 +682,24 @@ class AcceptanceService:
         return self.root() if self.root is not None else None
 
     def _claim(
-        self, session: Any, job_id: int, *, blocked: str = "", rev: int | None = None
+        self,
+        session: Any,
+        job_id: int,
+        *,
+        blocked: str = "",
+        rev: int | None = None,
+        any_block: bool = False,
     ) -> bool:
         """Compare-and-set on the job as the transaction's FIRST statement: it holds the
         database's write lock from here on, so an owner's cancel or edit committed meanwhile
         is seen (no lost update) and none can slip in before this transaction ends.
         ``blocked``: the job must still wait there; empty: it must still be open and not in
-        a check or a review."""
+        a check or a review (``any_block``: in a check or a review too)."""
         q = update(TeamJob).where(TeamJob.id == job_id)
         if blocked:
             q = q.where(TeamJob.status == "blocked", TeamJob.blocked == blocked)
+        elif any_block:
+            q = q.where(TeamJob.status.in_(("queued", "running", "blocked")))
         else:
             q = q.where(
                 TeamJob.status.in_(("queued", "running", "blocked")),
@@ -648,6 +745,7 @@ class AcceptanceService:
             acc = session.get(TeamAcceptance, job_id)
             if acc is None:
                 return None
+            policy_on = self.quality is not None and self.quality.enabled(session, team_id)
             rows = self._checks(session, job_id)
             last = max((r.round for r in rows), default=0)
             status = acc.status
@@ -699,11 +797,30 @@ class AcceptanceService:
                 "history": history,
                 "waiting": status == "review" and job.blocked == REVIEW,
                 "editable": job.status not in ("done", "cancelled", "failed")
-                and not (job.status == "blocked" and job.blocked in (CHECKING, REVIEW)),
+                and (
+                    policy_on or not (job.status == "blocked" and job.blocked in (CHECKING, REVIEW))
+                ),
+                "origin": acc.origin,
+                "template_version": acc.template_version,
+                "contract_version": acc.contract_version,
+                "contract_hash": acc.contract_hash,
+                "expected_outputs": list(acc.expected_outputs or []),
+                "source_refs": list(acc.source_refs or []),
+                "manifest_hash": digest(acc.manifest or []),
             }
             confirmed = dict(acc.confirmed_hashes or {})
+            has_manifest = bool(acc.manifest)
         root = self._root()
         data["stale"] = stale(status, confirmed, last_rows, root) if root is not None else []
+        done = status in ("passed", "accepted")
+        data["completion_valid"] = done and not data["stale"] and has_manifest
+        data["verification"] = (
+            "verified"
+            if data["completion_valid"]
+            else "legacy_unverified"
+            if done and not has_manifest
+            else "pending"
+        )
         return data
 
     # ------------------------------------------------------------------ the owner
@@ -711,20 +828,29 @@ class AcceptanceService:
         self, team_id: str, job_id: int, criteria: Any, fix_rounds: Any, *, actor: str
     ) -> dict[str, Any] | None:
         """The owner sets the criteria of a job not finished yet; a new set restarts the
-        rounds. On a job stopped at ``acceptance_failed`` the same product is checked again
-        against the new criteria, without redoing the work."""
+        rounds and is a new contract version. On a job stopped at ``acceptance_failed`` the
+        same product is checked again against the new criteria, without redoing the work;
+        with the team's quality policy on (E4, like the sample) the owner may also amend the
+        contract while the product is being checked or waits for a decision."""
         crit = clean_criteria(criteria)
         rounds = clean_fix_rounds(fix_rounds)
         root = self._root()
-        for c in crit:
-            # The checker as the owner saw it: changed later (by anyone) means "chưa rõ".
-            if c["kind"] == "command_ok" and root is not None:
-                pinned = script_sha(root, c["command"])
-                if pinned.get("script_sha256"):
-                    c["checker_sha256"] = pinned["script_sha256"]
+        # Read first, in its own transaction: the write transaction below starts with the CAS.
+        with self._db.session() as session:
+            self._job(session, team_id, job_id)
+            policy_on = self.quality is not None and self.quality.enabled(session, team_id)
+            old = session.get(TeamAcceptance, job_id)
+            isolated = policy_on or bool(
+                old is not None
+                and (
+                    old.origin in ("template", "fallback")
+                    or any(c.get("requires_isolated_checker") for c in old.criteria or [])
+                )
+            )
+        crit = pin_criteria(root, crit, isolated)
         now = self._clock()
         with self._lock, self._db.session() as session:
-            claimed = self._claim(session, job_id)
+            claimed = self._claim(session, job_id, any_block=policy_on)
             job = self._job(session, team_id, job_id)
             team = session.get(Team, team_id)
             if team is None or team.status != "active":
@@ -738,7 +864,9 @@ class AcceptanceService:
                 )
             acc = session.get(TeamAcceptance, job_id)
             if acc is None:
-                acc = TeamAcceptance(job_id=job_id, team_id=team_id, revision=0, set_at=now)
+                acc = TeamAcceptance(
+                    job_id=job_id, team_id=team_id, revision=0, set_at=now, contract_version=0
+                )
                 session.add(acc)
             acc.criteria = crit
             acc.fix_rounds = rounds
@@ -747,8 +875,12 @@ class AcceptanceService:
             acc.manifest = []
             acc.confirmed_by, acc.confirmed_at, acc.confirmed_hashes = "", None, {}
             acc.set_by, acc.set_at, acc.updated_at = actor[:40], now, now
+            acc.origin, acc.template_version = "owner", None
+            acc.expected_outputs, acc.source_refs = [], []
+            acc.contract_version = int(acc.contract_version or 0) + 1
+            acc.contract_hash = digest([crit, [], [], rounds])
             self._close_card(session, acc, "stale")
-            recheck = job.status == "blocked" and job.blocked == FAILED and acc.result_message_id
+            recheck = job.status == "blocked" and job.blocked in BLOCKS and acc.result_message_id
             if recheck:
                 acc.status, acc.revision = "checking", job.rev
                 job.blocked, job.blocked_note = CHECKING, "Đang kiểm lại sản phẩm theo tiêu chí mới"
@@ -778,6 +910,51 @@ class AcceptanceService:
         )
         self.kick()
         return self.view(team_id, job_id)
+
+    def ensure_contract(
+        self,
+        session: Any,
+        job: TeamJob,
+        template: dict[str, Any] | None,
+        *,
+        root: Path | None = None,
+    ) -> bool:
+        """A job of a team whose quality policy is on always has a contract (E4, like the
+        sample): the team's template, or the owner confirms the result message. Called in the
+        transaction that opened the job (or turned the policy on). Never replaces one."""
+        if session.get(TeamAcceptance, job.id) is not None:
+            return False
+        body = template or {}
+        crit = body.get("criteria") or [{"kind": "owner_confirm", "target": "message"}]
+        crit = pin_criteria(root, clean_criteria(crit), isolated=True)
+        rounds = clean_fix_rounds(body.get("fix_rounds"))
+        outputs = clean_outputs(body.get("expected_outputs"))
+        sources = pin_sources(root, clean_outputs(body.get("source_refs")))
+        now = self._clock()
+        session.add(
+            TeamAcceptance(
+                job_id=job.id,
+                team_id=job.team_id,
+                criteria=crit,
+                fix_rounds=rounds,
+                rounds_used=0,
+                status="pending",
+                revision=0,
+                manifest=[],
+                confirmed_by="",
+                confirmed_hashes={},
+                set_by="eve",
+                set_at=now,
+                updated_at=now,
+                origin="template" if template else "fallback",
+                template_version=body.get("version") if template else None,
+                contract_version=1,
+                contract_hash=digest([crit, outputs, sources, rounds]),
+                expected_outputs=outputs,
+                source_refs=sources,
+            )
+        )
+        return True
 
     # ------------------------------------------------------------------ the runner
     def start(self, session: Any, job: TeamJob, result_message_id: int | None) -> bool:
@@ -830,6 +1007,9 @@ class AcceptanceService:
                 message=self._message(session, acc.result_message_id),
                 since=job.created_at.timestamp() if job.created_at else 0.0,
                 folder=team.folder if team is not None else None,
+                contract_version=acc.contract_version,
+                expected_outputs=list(acc.expected_outputs or []),
+                source_refs=list(acc.source_refs or []),
             )
 
     def _stop(self, session: Any, job: TeamJob, why: str) -> None:
@@ -872,6 +1052,8 @@ class AcceptanceService:
             run if runner is not None else None,
             snap.since,
             snap.message,
+            snap.expected_outputs,
+            snap.source_refs,
         )
 
     def apply(self, snap: Snapshot, results: list[Result]) -> str | None:
@@ -895,6 +1077,7 @@ class AcceptanceService:
                 or acc.status != "checking"
                 or acc.revision != snap.rev
                 or list(acc.criteria or []) != snap.criteria
+                or acc.contract_version != snap.contract_version
             ):
                 return None
             untrusted = bool(job.untrusted)
@@ -931,6 +1114,7 @@ class AcceptanceService:
             title = job.title
             if summary == "pass":
                 self._close(session, job, acc, "passed", message)
+                self._signal(session, job, "objective_pass")
                 self.teams.add_message(
                     session,
                     job.team_id,
@@ -985,6 +1169,8 @@ class AcceptanceService:
                             "job": job.id,
                             "revision": snap.rev,
                             "round": rnd,
+                            "contract_version": acc.contract_version,
+                            "manifest_hash": digest(acc.manifest or []),
                             "decided": "",
                         }
                     },
@@ -1018,7 +1204,48 @@ class AcceptanceService:
             job_id=job.id,
             meta={"acceptance_result": "fail", "round": rnd},
         )
+        self._signal(session, job, "objective_fail")
         return "failed"
+
+    def _signal(self, session: Any, job: TeamJob, event: str) -> None:
+        """The reward signal of an acceptance (owner table 7 E5, like ma_nguon-mau): written
+        by Eve, never from an assistant's words, once per (job, revision, event), shared
+        between who made the result as on a summary (0.8 to the parts, 0.2 to the summary)."""
+        value, weight = pulse.HOST_EVENT[event]
+        steps = list(
+            session.scalars(
+                select(TeamStep)
+                .where(
+                    TeamStep.job_id == job.id,
+                    TeamStep.job_rev == job.rev,
+                    TeamStep.status == "done",
+                )
+                .order_by(TeamStep.id)
+            ).all()
+        )
+        synth = [s for s in steps if s.kind == "synthesize"]
+        work = [s.agent for s in steps if s.kind == "work"]
+        if synth:
+            shares = pulse.attribute(synth[-1].agent, work)
+        else:
+            authors = list(dict.fromkeys(work))
+            shares = {a: 1.0 / len(authors) for a in authors} if authors else {}
+        ref = f"acceptance:{job.id}:{job.rev}:{event}"
+        done = set(
+            session.scalars(select(PulseSignal.agent).where(PulseSignal.source_ref == ref)).all()
+        )
+        for agent, share in shares.items():
+            if agent and share > 0 and agent not in done:
+                session.add(
+                    PulseSignal(
+                        agent=agent,
+                        source_ref=ref,
+                        kind="host_event",
+                        value=value,
+                        weight=weight * min(1.0, share),
+                        created_at=self._clock(),
+                    )
+                )
 
     def _close(
         self,
@@ -1035,45 +1262,39 @@ class AcceptanceService:
         job.finished_at = job.updated_at = now
 
     def _fix(self, session: Any, job: TeamJob, acc: TeamAcceptance, extra: str) -> bool:
-        """A fix step for the member whose work the product is, then a new summary: the
-        summary that was checked is set aside (``continued``)."""
-        rev = job.rev
-        steps = list(
-            session.scalars(
-                select(TeamStep)
-                .where(TeamStep.job_id == job.id, TeamStep.job_rev == rev)
-                .order_by(TeamStep.id)
-            ).all()
-        )
-        work = [s for s in steps if s.kind in ("work", "help") and s.status == "done"]
-        synth = [s for s in steps if s.kind == "synthesize" and s.status == "done"]
-        team = session.get(Team, job.team_id)
-        agent = (
-            work[-1].agent
-            if work
-            else synth[-1].agent
-            if synth
-            else (team.leader if team is not None else "")
-        )
-        if not agent:
+        """A fix step for the member who produced the checked result (owner table 7 E2, like
+        ma_nguon-mau): the step whose message is the result is set aside (``continued``) and
+        the same member gets the same kind of step again, with the failed lines and the result
+        it handed in. No such step: no fix round (the job stops)."""
+        msg = session.get(TeamMessage, acc.result_message_id) if acc.result_message_id else None
+        step_id = (msg.meta or {}).get("step_id") if msg is not None else None
+        step = session.get(TeamStep, int(step_id)) if isinstance(step_id, int) else None
+        if (
+            step is None
+            or step.job_id != job.id
+            or step.job_rev != job.rev
+            or step.status != "done"
+            or not step.agent
+        ):
             return False
-        base = work[-1].brief if work and work[-1].brief else job.brief
-        for s in synth:
-            s.status = "continued"
-        seq = max((s.seq for s in steps if s.seq < SYNTH_SEQ), default=0) + 1
+        step.status = "continued"
+        before = _clip(msg.text or "", 4000) if msg is not None else ""
+        note = f"{extra}\n\n# KẾT QUẢ ĐÃ NỘP LẦN TRƯỚC\n{before}" if before else extra
         session.add(
             TeamStep(
                 job_id=job.id,
                 team_id=job.team_id,
-                kind="work",
-                agent=agent,
-                brief=_clip(f"{base}\n\n{extra}", BRIEF_CHARS),
+                kind=step.kind,
+                agent=step.agent,
+                brief=_clip(f"{step.brief}\n\n{note}" if step.brief else note, BRIEF_CHARS),
                 status="pending",
                 output="",
-                seq=seq,
-                job_rev=rev,
-                depth=0,
-                feedback="",
+                seq=step.seq,
+                job_rev=job.rev,
+                depth=step.depth,
+                parent_id=step.parent_id,
+                # A summary step reads the owner's words from here (its prompt has no brief).
+                feedback=_clip(note, BRIEF_CHARS) if step.kind == "synthesize" else "",
                 used=[],
                 resumes=0,
             )
@@ -1113,17 +1334,23 @@ class AcceptanceService:
         note: str = "",
         revision: int | None = None,
         round_: int | None = None,
+        contract_version: int | None = None,
+        manifest_hash: str | None = None,
         decision_key: str,
         actor: str,
     ) -> dict[str, Any]:
         """The owner's "Đạt" (accept) or "Chưa đạt" (reject, with what to change) on the card.
-        Bound to what the owner saw (revision and round), once per ``decision_key``."""
+        Bound to what the owner saw (revision, round, contract version and the manifest of
+        the round), once per ``decision_key``. With the quality policy on, or on a contract
+        from the template, all four are required (like the sample)."""
         decision = (decision or "").strip().lower()
         note = (note or "").strip()[:2000]
         key = (decision_key or "").strip()[:64]
         if not key:
             raise AcceptanceError("decision_key is required")
-        payload = digest([team_id, decision, note, revision, round_])
+        payload = digest(
+            [team_id, decision, note, revision, round_, contract_version, manifest_hash]
+        )
         root = self._root()
         notify: tuple[str, str, bool] | None = None
         # The product is hashed before the transaction (it can be large); the transaction then
@@ -1133,6 +1360,9 @@ class AcceptanceService:
             acc0 = session.get(TeamAcceptance, job_id)
             manifest = list(acc0.manifest or []) if acc0 is not None else []
             message0 = self._message(session, acc0.result_message_id) if acc0 else None
+            protected = bool(acc0 is not None and acc0.origin in ("template", "fallback")) or (
+                self.quality is not None and self.quality.enabled(session, team_id)
+            )
         changes = (
             manifest_changes(manifest, root, message0)
             if decision == "accept" and root is not None
@@ -1154,6 +1384,12 @@ class AcceptanceService:
                 return {"ok": False, "error": "not_waiting"}
             if team is None or team.status != "active":
                 return {"ok": False, "error": "not_waiting"}
+            if protected and None in (revision, round_, contract_version, manifest_hash):
+                return {"ok": False, "error": "snapshot_required"}
+            if (contract_version is not None and contract_version != acc.contract_version) or (
+                manifest_hash is not None and manifest_hash != digest(acc.manifest or [])
+            ):
+                return {"ok": False, "error": "stale_card"}
             if decision == "accept" and (
                 root is None
                 or list(acc.manifest or []) != manifest
@@ -1221,6 +1457,7 @@ class AcceptanceService:
             if changes:
                 return {"ok": False, "error": "product_changed", "path": changes[0]}
             self._close(session, job, acc, "accepted", message)
+            self._signal(session, job, "accept")
             acc.confirmed_by, acc.confirmed_at = actor[:40], self._clock()
             acc.confirmed_hashes = {
                 i["path"]: i["sha256"]

@@ -499,11 +499,15 @@ class TeamRunner:
         (a command can take minutes), and the round applies only if nothing changed."""
         acceptance = self.teams.acceptance
         try:
-            snap = await asyncio.to_thread(acceptance.snapshot, job_id)
-            if snap is None:
-                return
-            results = await asyncio.to_thread(acceptance.run, snap)
-            await asyncio.to_thread(acceptance.apply, snap, results)
+            # A round voided because the owner amended the contract meanwhile (E4) is run
+            # again on the new one right away; anything else ends the loop.
+            for _ in range(3):
+                snap = await asyncio.to_thread(acceptance.snapshot, job_id)
+                if snap is None:
+                    return
+                results = await asyncio.to_thread(acceptance.run, snap)
+                if await asyncio.to_thread(acceptance.apply, snap, results) is not None:
+                    return
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -770,10 +774,25 @@ class TeamRunner:
             await asyncio.to_thread(self._spent, turn_id, job_id)
             if gate is None:
                 completion, _ = await self.providers.complete(request, steps)
+                await asyncio.to_thread(self._usage, turn_id, completion.usage)
                 return str(completion.text or "")
-            return await self._with_tools(request, steps, gate)
+            return await self._with_tools(request, steps, gate, turn_id)
 
-    async def _with_tools(self, request: ProviderRequest, steps: list[Any], gate: _Gate) -> str:
+    def _usage(self, turn_id: int, usage: Any) -> None:
+        """Count one Model call of a turn and its tokens (4E usage view)."""
+        with self._db.session() as session:
+            turn = session.get(TeamTurn, turn_id)
+            if turn is None:
+                return
+            turn.requests += 1
+            turn.tokens_in += int(getattr(usage, "input_tokens", 0) or 0)
+            turn.tokens_out += int(getattr(usage, "output_tokens", 0) or 0)
+            if usage is None or getattr(usage, "estimated", False):
+                turn.estimated = True
+
+    async def _with_tools(
+        self, request: ProviderRequest, steps: list[Any], gate: _Gate, turn_id: int | None = None
+    ) -> str:
         """``providers.complete`` in a loop with Eve's tools, every call through the gate."""
         hub = self.hub
         if hub is None:
@@ -832,6 +851,8 @@ class TeamRunner:
                 max_tool_rounds=WORK_ROUNDS,
             )
             completion, _ = await self.providers.complete(attempt, steps)
+            if turn_id is not None:
+                await asyncio.to_thread(self._usage, turn_id, completion.usage)
             if completion.text.strip():
                 texts.append(completion.text.strip())
             if not completion.tool_calls:
@@ -1707,7 +1728,7 @@ class TeamRunner:
             team = session.get(Team, job.team_id)
             if team is None:
                 return None
-            caps = _caps_of(team.caps)
+            caps = self.teams.quality.job_caps(session, job, _caps_of(team.caps))
             for key, value in (job.caps or {}).items():
                 caps[key] = value
             return {
