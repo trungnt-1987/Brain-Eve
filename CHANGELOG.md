@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5D: Ảnh trong chat và Tạo ảnh (07/12)
+
+- **Gửi kèm ảnh** (bảng Đợt 5, G3): "+" > **Đính kèm file**, `Ctrl` + `U`, kéo thả hoặc dán ảnh vào ô nhắn; JPG, PNG, WebP, GIF, tối đa 4 ảnh một câu hỏi, có ảnh xem trước. Mọi Model đọc được ảnh nhận ảnh (ChatGPT qua Codex, Claude API, Claude Code, Gemini, OpenAI và máy chủ tương thích, Ollama); Model không xem được ảnh nói rõ điều đó. Ảnh chỉ đi kèm câu hỏi hiện tại.
+- **Làm sạch ảnh** (K1): ảnh được đọc và ghi lại trong tiến trình con giới hạn (Pillow 13), bỏ EXIF (vị trí, máy chụp), xoay đúng chiều, cạnh dài tối đa 1.568 điểm ảnh, tối đa 4,5 MB; chặn bom giải nén.
+- **Lưu ảnh trong bộ não** (G4): `attachments/YYYY-MM/`, ngoài git, có trong bản sao lưu, lên GitHub chỉ khi bật đồng bộ ảnh. Xoá cuộc trò chuyện hoặc sửa câu hỏi thì ảnh của các tin bị bỏ cũng bị xoá. Ảnh hiện trong tin nhắn, bấm để mở cỡ đầy đủ.
+- **Tạo ảnh** (G5) bằng tài khoản ChatGPT đã đăng nhập: công cụ chat `eve_generate_image` (mức An toàn, ảnh mẫu là ảnh của cuộc trò chuyện) và nút **Tạo ảnh** trong menu "+" (mô tả, khung Vuông/Ngang/Dọc, chất lượng, tối đa 4 ảnh mẫu). Gói Free có thể bị từ chối: Eve hiện lý do.
+- **Cài đặt > Tạo ảnh**: số ảnh mỗi ngày cho mỗi bộ não (mặc định 30, 0 là tắt, K2), chất lượng mặc định. Nhật ký `image.generate` không ghi mô tả ảnh (K3).
+- API mới: `GET /api/chat/conversations/{id}/images/{image}`, `GET|PUT /api/images/settings`, `POST /api/images/generate`; sự kiện chat `image`. Biến mới: `EVE_IMAGE_MODEL`.
+- Phụ thuộc mới: Pillow 13 (MIT-CMU). ADR 0024. ISMS: tài sản TS83; rủi ro R167-R170.
+
 ### v0.0.3 Đợt 5, phần 5F: Bộ nhớ có mục lục, ghi nhớ trong chat và vòng tự học (07/12)
 
 - **Mục lục bộ nhớ** `memory/MEMORY.md` (ADR 0023): Eve tự dựng sau mỗi lần ghi, gom theo loại, dài quá `EVE_MEMORY_INDEX_MAX` thì rút gọn và tách sang `memory/muc-luc-*.md`. Model có công cụ chỉ nhận mục lục và tự đọc ghi nhớ cần dùng; Model không có công cụ nhận mục lục và 8 ghi nhớ khớp nhất.

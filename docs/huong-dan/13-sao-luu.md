@@ -83,7 +83,7 @@ không đi theo bản sao lưu).
 
 Đồng bộ ghi chú của mọi bộ não với **một repository GitHub riêng tư**, cả hai chiều: thay đổi trên máy
 này đi lên, thay đổi từ máy khác đi xuống. Dùng để có bản ngoài máy chủ và để nhiều máy (máy nhà, VPS)
-dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn; video, âm thanh, PDF không bao giờ.
+dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn (kể cả ảnh chat trong `attachments/<năm-tháng>/`); video, âm thanh, PDF không bao giờ.
 
 1. Tạo repository mới trên github.com, chọn **Private** (bắt buộc: Eve chỉ nhận github.com và từ
    chối repository công khai).
