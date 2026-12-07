@@ -38,6 +38,7 @@ export function size(bytes: number): string {
 function errorText(err: unknown, t: (k: string) => string): string {
   if (err instanceof ApiError) {
     if (err.code === 'wrong_code') return t('totp.wrong');
+    if (err.code === 'wrong_secret') return t('totp.wrongSecret');
     if (err.code === 'account_locked') return t('totp.locked');
     if (err.code === 'backup_busy') return t('backup.busy');
     return err.message;

@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next';
 import { ApiError } from '../../api';
 import { useDialogKeys } from '../learning/dialog';
 import { postSession } from '../../auth/sessionChannel';
+import { useTwoFactorOn } from '../../auth/twoFactor';
 import { changePassword } from './settingsApi';
 import { strength } from './strength';
 import './i18n';
@@ -87,6 +88,7 @@ function PasswordDialog({
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
   const [totp, setTotp] = useState('');
+  const twoFactor = useTwoFactorOn();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -123,7 +125,7 @@ function PasswordDialog({
   }
 
   const score = strength(next, username);
-  const ready = current.length > 0 && next.length >= 12 && again.length > 0 && totp.length === 6;
+  const ready = current.length > 0 && next.length >= 12 && again.length > 0 && (!twoFactor || totp.length === 6);
   const kind = show ? 'text' : 'password';
 
   return createPortal(
@@ -145,7 +147,7 @@ function PasswordDialog({
           </button>
         </div>
         <div className="key-dialog-body pw-body">
-        <p className="muted" id={`${id}-lead`}>{t('settings.password.lead')}</p>
+        <p className="muted" id={`${id}-lead`}>{t(twoFactor ? 'settings.password.lead' : 'settings.password.leadNoCode')}</p>
         <form className="acct-form pw-form" onSubmit={submit} noValidate>
           {/* Lets password managers file the new password under the right account. */}
           <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
@@ -196,16 +198,18 @@ function PasswordDialog({
             <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
             {t('settings.password.show')}
           </label>
-          <label>
-            {t('settings.password.totp')}
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            />
-          </label>
+          {twoFactor && (
+            <label>
+              {t('settings.password.totp')}
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={totp}
+                onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </label>
+          )}
           <div className="acct-actions">
             <button type="submit" disabled={busy || !ready}>
               {busy ? t('settings.password.saving') : t('settings.password.save')}

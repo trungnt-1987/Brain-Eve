@@ -19,7 +19,10 @@
     },
     "greeting": "Xin chào, tôi là Eve",
     "lead": "Đăng nhập để tiếp tục.",
-    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại."
+    "ended": "Phiên đã kết thúc. Vui lòng đăng nhập lại.",
+    "code2fa": "Mã xác thực (6 số) hoặc mã khôi phục",
+    "asked2fa": "Tài khoản này bật xác thực 2 lớp. Nhập mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục.",
+    "back2fa": "Nhập lại tên và mật khẩu"
   },
   "home": {
     "welcome": "Xin chào, {{username}}",
@@ -827,6 +830,7 @@
       "mismatch": "Hai lần nhập PIN không khớp.",
       "weak_pin": "PIN phải đủ 6 số và không dễ đoán (như 111111, 123456, 121212).",
       "wrong_code": "Mã xác thực không đúng hoặc đã dùng. Chờ mã mới rồi thử lại.",
+      "wrong_secret": "Mật khẩu hoặc PIN không đúng.",
       "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
       "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
       "generic": "Không lưu được. Vui lòng thử lại."
@@ -834,7 +838,7 @@
     "lockOn": "Đang bật",
     "lockOff": "Đang tắt",
     "lockOffSaved": "Đã tắt tự động khoá.",
-    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới; tắt PIN thì không cần."
+    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần."
   },
   "lock": {
     "title": "Eve đang khoá",
@@ -864,6 +868,13 @@
     "confirmTitle": "Xác nhận",
     "secretLabel": "Mật khẩu hoặc mã PIN",
     "wrongSecret": "Mật khẩu hoặc PIN không đúng."
+  },
+  "recovery": {
+    "title": "Mã khôi phục",
+    "lead": "Chép 10 mã này ra chỗ an toàn ngay (giấy, trình quản lý mật khẩu). Chúng chỉ hiện một lần. Mất điện thoại thì đăng nhập bằng một mã ở ô mã xác thực; mỗi mã dùng được một lần.",
+    "copy": "Chép tất cả",
+    "copied": "Đã chép",
+    "done": "Tôi đã lưu xong"
   },
   "connections": {
     "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",

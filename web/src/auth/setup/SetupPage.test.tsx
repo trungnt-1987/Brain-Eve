@@ -45,12 +45,18 @@ async function stepOne(user: ReturnType<typeof userEvent.setup>, code = CODE) {
   await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 }
 
-async function stepTwo(user: ReturnType<typeof userEvent.setup>, password2 = 'correct horse battery') {
+async function stepTwo(user: ReturnType<typeof userEvent.setup>, password2 = 'correct horse battery', withTotp = true) {
   await user.type(await screen.findByLabelText(/^Mật khẩu/), 'correct horse battery');
   await user.type(screen.getByLabelText('Nhập lại mật khẩu'), password2);
-  await user.type(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), '12a3456');
+  if (withTotp) {
+    // Two-factor sign-in is optional since 5B: ticked here, so the QR code and the code show.
+    await user.click(screen.getByLabelText('Bật xác thực 2 lớp ngay'));
+    await user.type(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), '12a3456');
+  }
   await user.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
 }
+
+const CODES = { recovery_codes: ['ABCD-EFGH-JKMN', 'PQRS-TUVW-XYZ2'] };
 
 describe('SignInGate', () => {
   it('shows the normal sign-in page once an owner exists', async () => {
@@ -82,7 +88,7 @@ describe('SetupPage', () => {
     const begin = vi.fn<Handler>(() => jsonResponse(200, BEGUN));
     const finish = vi.fn<Handler>(() => {
       serve({ has_owner: true, code_pending: false, expires_at: null });
-      return new Response(null, { status: 204 });
+      return jsonResponse(200, CODES);
     });
     serve(PENDING, { 'POST /api/auth/setup/begin': begin, 'POST /api/auth/setup/finish': finish });
     render(<SignInGate onSignedIn={vi.fn()} />);
@@ -93,8 +99,11 @@ describe('SetupPage', () => {
     expect(begin).toHaveBeenCalledWith({ code: CODE, username: 'trung' });
 
     expect(await screen.findByText('2/3')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Bật xác thực 2 lớp ngay'));
     expect(screen.getByRole('img', { name: 'Mã QR để thêm Eve vào ứng dụng xác thực' })).toHaveAttribute('src', BEGUN.qr);
     expect(screen.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Bật xác thực 2 lớp ngay'));
     await stepTwo(user);
     expect(finish).toHaveBeenCalledWith({
       code: CODE,
@@ -106,6 +115,23 @@ describe('SetupPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Đã tạo tài khoản' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('tên trung');
+    expect(screen.getByText('ABCD-EFGH-JKMN')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tôi đã lưu xong' }));
+    expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeInTheDocument();
+  });
+
+  it('creates a password-only owner when two-factor is left off', async () => {
+    const finish = vi.fn<Handler>(() => {
+      serve({ has_owner: true, code_pending: false, expires_at: null });
+      return jsonResponse(200, { recovery_codes: [] });
+    });
+    serve(PENDING, { 'POST /api/auth/setup/begin': () => jsonResponse(200, BEGUN), 'POST /api/auth/setup/finish': finish });
+    render(<SignInGate onSignedIn={vi.fn()} />);
+    const user = userEvent.setup();
+    await stepOne(user);
+    await stepTwo(user, 'correct horse battery', false);
+    expect(finish).toHaveBeenCalledWith({ code: CODE, username: 'trung', password: 'correct horse battery' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Nên bật xác thực 2 lớp');
     await user.click(screen.getByRole('button', { name: 'Đến trang đăng nhập' }));
     expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeInTheDocument();
   });
@@ -127,7 +153,7 @@ describe('SetupPage', () => {
   });
 
   it('checks the two passwords match before sending anything', async () => {
-    const finish = vi.fn<Handler>(() => new Response(null, { status: 204 }));
+    const finish = vi.fn<Handler>(() => jsonResponse(200, CODES));
     serve(PENDING, {
       'POST /api/auth/setup/begin': () => jsonResponse(200, BEGUN),
       'POST /api/auth/setup/finish': finish,

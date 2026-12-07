@@ -19,7 +19,10 @@
     },
     "greeting": "Hello, I'm Eve",
     "lead": "Sign in to continue.",
-    "ended": "Your session has ended. Please sign in again."
+    "ended": "Your session has ended. Please sign in again.",
+    "code2fa": "Two-factor code (6 digits) or recovery code",
+    "asked2fa": "This account has two-factor sign-in on. Type the 6-digit code from the authenticator app, or a recovery code.",
+    "back2fa": "Change name or password"
   },
   "home": {
     "welcome": "Hello, {{username}}",
@@ -827,6 +830,7 @@
       "mismatch": "The two PINs do not match.",
       "weak_pin": "The PIN must be 6 digits and not easy to guess (like 111111, 123456, 121212).",
       "wrong_code": "The code is wrong or already used. Wait for a new code and try again.",
+      "wrong_secret": "The password or PIN is wrong.",
       "account_locked": "Account temporarily locked after too many failures. Try again in {{minutes}} minutes.",
       "rate_limited": "Too many attempts. Please wait a moment.",
       "generic": "Could not save. Please try again."
@@ -834,7 +838,7 @@
     "lockOn": "On",
     "lockOff": "Off",
     "lockOffSaved": "Auto-lock switched off.",
-    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code; removing it does not."
+    "pinLeadMore": "The PIN opens a locked session for {{count}} days after a full sign-in; after that, the password is needed. Too many wrong PINs end the session. Setting or changing the PIN needs a fresh two-factor code (the password while two-factor is off); removing it does not."
   },
   "lock": {
     "title": "Eve is locked",
@@ -864,6 +868,13 @@
     "confirmTitle": "Confirm",
     "secretLabel": "Password or PIN",
     "wrongSecret": "The password or PIN is wrong."
+  },
+  "recovery": {
+    "title": "Recovery codes",
+    "lead": "Copy these 10 codes somewhere safe now (paper, a password manager). They are shown only once. If the phone is lost, sign in with one of them in the code box; each works once.",
+    "copy": "Copy all",
+    "copied": "Copied",
+    "done": "I have saved them"
   },
   "connections": {
     "help": "MCP servers give Eve more tools and data sources.",

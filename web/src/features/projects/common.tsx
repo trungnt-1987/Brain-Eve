@@ -64,6 +64,7 @@ export function projectError(err: unknown, t: TFunction, maxBytes = 20 * 1024 * 
   }
   if (err.code === 'conflict' && typeof err.details.name === 'string') return t('projects.errors.duplicate');
   if (err.code === 'conflict' && err.message.includes('already')) return t('projects.errors.duplicate');
+  if (err.code === 'wrong_secret') return t('totp.wrongSecret');
   const known = [
     'invalid_project',
     'limit_reached',

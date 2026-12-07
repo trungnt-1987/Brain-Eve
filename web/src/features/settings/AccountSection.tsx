@@ -21,6 +21,8 @@ import { ProfileButton, ProfileDialog, ProfileWho, type ProfileStatus } from './
 import { SecurityLog } from './SecurityLog';
 import { PageIntro } from '../../ui/PageIntro';
 import { RecoveryKeyActions } from '../backup/CloudBackup';
+import { StepUpField, stepUpReady } from '../../components/StepUpField';
+import { TwoFactorSection } from './TwoFactorSection';
 import './i18n';
 
 const LOCK_CHOICES = [5, 10, 15, 30, 60];
@@ -35,7 +37,9 @@ interface Props {
 
 function errorKey(err: unknown): string {
   if (!(err instanceof ApiError)) return 'generic';
-  return ['weak_pin', 'wrong_code', 'account_locked', 'rate_limited'].includes(err.code) ? err.code : 'generic';
+  return ['weak_pin', 'wrong_code', 'wrong_secret', 'account_locked', 'rate_limited'].includes(err.code)
+    ? err.code
+    : 'generic';
 }
 
 export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
@@ -81,6 +85,7 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
         />
       )}
       <LockTime session={session} onSessionChange={onSessionChange} />
+      <TwoFactorSection session={session} onSessionChange={onSessionChange} />
       <PinSettings session={session} onSessionChange={onSessionChange} />
       {session.role === 'owner' && <RecoveryKeySection />}
       <DeviceList />
@@ -205,7 +210,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
     }
   }
 
-  const ready = pin.length === 6 && again.length === 6 && totp.length === 6;
+  const ready = pin.length === 6 && again.length === 6 && stepUpReady(totp, Boolean(session.two_factor ?? true));
 
   /** Switch the PIN off at once: no code since M12 (owner 03/12), it only removes a way in. */
   async function removeNow() {
@@ -271,16 +276,7 @@ function PinSettings({ session, onSessionChange }: Pick<Props, 'session' | 'onSe
               </label>
             </>
           )}
-          <label>
-            {t('account.totp')}
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={totp}
-              onChange={(e) => setTotp(digits(e.target.value))}
-            />
-          </label>
+          <StepUpField codeLabel={t('account.totp')} value={totp} onChange={setTotp} />
           <div className="acct-actions">
             <button type="submit" disabled={busy || !ready}>
               {t('account.savePin')}
