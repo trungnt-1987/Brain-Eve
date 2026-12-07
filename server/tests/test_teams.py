@@ -64,6 +64,12 @@ def team_with(brain: AppState, provider: FakeProvider, *names: str) -> tuple[str
     return team.id, slugs
 
 
+def no_auto_jobs(brain: AppState, team_id: str) -> None:
+    """Turn F7 off: replies then propose (level 1) or open as the coordinator (level 2+)."""
+    team = brain.teams.get(team_id)
+    brain.teams.update(team_id, team.rev, actor="t", caps={"auto_jobs": 0})
+
+
 def decide(brain: AppState, *args: Any, **kw: Any) -> Any:
     """The owner's click on a team card (through the shared "Phê duyệt" queue, 4B)."""
     return asyncio.run(brain.teams.decide_card(*args, **kw))
@@ -109,7 +115,13 @@ def test_create_settings_and_confirmations(brain: AppState) -> None:
     team = brain.teams.get(tid)
     assert team.leader == slugs[0]
     assert (team.approval, team.level) == ("outside", 1)
-    assert team.caps == {"task_turns": None, "task_steps": None, "help_depth": None, "mentions": 3}
+    assert team.caps == {
+        "task_turns": None,
+        "task_steps": None,
+        "help_depth": None,
+        "mentions": 3,
+        "auto_jobs": 5,
+    }
     with pytest.raises(TeamConfirmError):
         brain.teams.update(tid, team.rev, actor="t", approval="auto")
     with pytest.raises(TeamConfirmError):
@@ -170,6 +182,7 @@ def test_chat_routes_to_coordinator_or_mentions_and_dedupes(brain: AppState) -> 
 def test_level_one_proposes_and_owner_opens(brain: AppState) -> None:
     provider = Play(["Để mình đề xuất.\n" + block("open_job", title="Viết 3 bài", brief="3 bài")])
     tid, _ = team_with(brain, provider, "Viết bài")
+    no_auto_jobs(brain, tid)
     brain.teams.post(tid, "Viết giúp 3 bài", client_msg_id="c-0000003", actor="t")
     drain(brain)
     [prop] = [m for m in brain.teams.messages(tid) if m.kind == "proposal"]
@@ -442,6 +455,7 @@ def test_level_two_opens_jobs_within_ceilings_and_asks_owner(brain: AppState) ->
         ]
     )
     tid, slugs = team_with(brain, provider, "Viết bài", "Thiết kế")
+    no_auto_jobs(brain, tid)
     team = brain.teams.get(tid)
     brain.teams.update(tid, team.rev, actor="t", level=2)
     brain.teams.post(tid, "Làm báo cáo tuần", client_msg_id="c-0000014", actor="t")

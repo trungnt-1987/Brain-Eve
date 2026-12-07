@@ -4,7 +4,7 @@
 import { request } from '../../api';
 
 export type ApprovalMode = 'outside' | 'plan' | 'step' | 'auto';
-export type CapName = 'task_turns' | 'task_steps' | 'help_depth' | 'mentions';
+export type CapName = 'task_turns' | 'task_steps' | 'help_depth' | 'mentions' | 'auto_jobs';
 
 export interface Member {
   slug: string;
@@ -64,6 +64,7 @@ export interface TeamMessage {
     brief?: string;
     asks_owner?: boolean;
     untrusted?: boolean;
+    attachments?: { name: string; path: string; kind: string; doc: number }[];
     step?: string;
     tools?: string[];
     [key: string]: unknown;
@@ -165,11 +166,11 @@ export const archiveTeam = (id: string, on: boolean) => request<Team>('POST', `$
 export const deleteTeam = (id: string) => request<undefined>('DELETE', `${one(id)}?confirm=true`);
 export const listMessages = (id: string, after = 0) =>
   request<Messages>('GET', `${one(id)}/messages${after ? `?after=${after}` : ''}`, undefined, { background: true });
-export const postMessage = (id: string, text: string, clientMsgId: string, asJob: boolean) =>
+export const postMessage = (id: string, text: string, clientMsgId: string, asJob: boolean, attachments: string[] = []) =>
   request<{ message: TeamMessage; job: Job | null; replies: string[]; created: boolean }>(
     'POST',
     `${one(id)}/messages`,
-    { text, client_msg_id: clientMsgId, as_job: asJob },
+    { text, client_msg_id: clientMsgId, as_job: asJob, attachments },
   );
 export const stopReplies = (id: string) => request<{ stopped: number }>('POST', `${one(id)}/stop`, {});
 export const decideProposal = (id: string, messageId: number, accept: boolean) =>
@@ -187,6 +188,44 @@ export const pinDecision = (id: string, body: { text?: string; message_id?: numb
   request<Decision>('POST', `${one(id)}/decisions`, body);
 export const unpinDecision = (id: string, decisionId: number) =>
   request<undefined>('DELETE', `${one(id)}/decisions/${decisionId}`);
+
+export interface TeamDoc {
+  id: number;
+  kind: 'file' | 'folder' | 'image' | 'link';
+  name: string;
+  path: string;
+  url: string;
+  chars: number;
+  truncated: boolean;
+  untrusted: boolean;
+  added_by: string;
+  added_at: string;
+}
+
+export interface TeamDocs {
+  docs: TeamDoc[];
+  folder: string | null;
+  upload_folder: string;
+  max_docs: number;
+}
+
+export const getDocs = (id: string) => request<TeamDocs>('GET', `${one(id)}/docs`, undefined, { background: true });
+export const addDoc = (id: string, body: { path: string } | { url: string; name: string }) =>
+  request<TeamDoc>('POST', `${one(id)}/docs`, body);
+export const removeDoc = (id: string, docId: number) => request<undefined>('DELETE', `${one(id)}/docs/${docId}`);
+export const makeUploadFolder = (id: string) => request<{ path: string }>('POST', `${one(id)}/docs/upload-folder`, {});
+export interface TeamAsset {
+  kind: 'file' | 'link';
+  name: string;
+  path: string;
+  url: string;
+  exists: boolean;
+  message_id: number;
+  at: string;
+}
+export const getAssets = (id: string) =>
+  request<{ files: TeamAsset[]; links: TeamAsset[] }>('GET', `${one(id)}/assets`, undefined, { background: true });
+export const setFolder = (id: string, path: string | null) => request<TeamDocs>('PUT', `${one(id)}/folder`, { path });
 
 /** A key for one click: the same click sent twice decides once. */
 export function clickKey(): string {

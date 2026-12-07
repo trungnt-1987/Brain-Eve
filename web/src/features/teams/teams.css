@@ -98,3 +98,22 @@
   .tm-job-actions { flex-direction: row; flex-wrap: wrap; }
   .sk-item.tm-job { flex-direction: column; }
 }
+
+/* 4C: documents, links and the working folder of a team */
+.tm-docs { display: grid; gap: 14px; align-content: start; }
+.tm-docs-sec { display: grid; gap: 6px; }
+.tm-docs-sec h3 { margin: 0; font-size: 0.95rem; }
+.tm-docs-sec p { margin: 0; }
+.tm-docs-sec input[type='search'], .tm-doc-link input { width: 100%; box-sizing: border-box; }
+.tm-doc-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tm-doc-folder svg, .tm-doc-icon, .tm-doc-found svg { width: 16px; height: 16px; color: var(--brand); flex: none; }
+.tm-doc-found { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tm-doc-found li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tm-doc-path { min-width: 0; overflow-wrap: anywhere; }
+.tm-doc-found .tm-doc-path { flex: 1; }
+.tm-doc-link { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 6px; }
+@media (max-width: 640px) { .tm-doc-link { grid-template-columns: 1fr; } }
+.tm-clips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.tm-clip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 0.82rem; }
+.tm-clip svg { width: 14px; height: 14px; flex: none; }
+.tm-clip .icon { padding: 0; }
