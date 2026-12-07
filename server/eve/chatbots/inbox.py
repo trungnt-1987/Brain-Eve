@@ -109,6 +109,8 @@ class Inbox:
         self.store = store
         self._db = store._db
         self.paused: Callable[[], bool] = paused or (lambda: False)
+        #: Called with (account_id, chat_id) after a conversation is deleted (the judge forgets).
+        self.deleted: list[Callable[[str, str], None]] = []
 
     # ------------------------------------------------------------------ helpers
     def _context(self) -> tuple[dict[str, BotView], dict[str, AccountView], dict[str, bool]]:
@@ -415,6 +417,8 @@ class Inbox:
         self.store._audit.record(
             "chatbot.conversation.delete", "success", actor=actor, target=str(chat_row_id)
         )
+        for listener in list(self.deleted):
+            listener(account_id, chat_id)
 
     def set_note(self, chat_row_id: int, note: str) -> None:
         text = note.strip()[:NOTE_MAX]

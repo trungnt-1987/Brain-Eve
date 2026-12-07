@@ -30,12 +30,13 @@ Thẻ **Bot** > **Tạo bot**:
 | Cộng sự | Bot nói bằng vai trò và cách nói của Cộng sự này; sửa Cộng sự là bot đổi theo |
 | Trả lời trên kênh | Các tài khoản bot dùng |
 | Ai được bot trả lời | **Mọi chat riêng, và các nhóm được cho phép** (mặc định); **Chỉ người và nhóm được cho phép**; **Mọi cuộc chat, kể cả mọi nhóm** (cần xác nhận rủi ro) |
-| Trong nhóm, bot nói khi | **Được gọi tên, tag hoặc trả lời tin của bot** (mặc định); **Mọi tin trong nhóm**; **Bot tự đánh giá** (câu hỏi và tài liệu có đoạn khớp) |
+| Trong nhóm, bot nói khi | **Được gọi tên, tag hoặc trả lời tin của bot** (mặc định); **Mọi tin trong nhóm**; **Tự đánh giá** (Bộ phán xử quyết khi nào nên lên tiếng, xem dưới) |
 | Mức quyền | Xem bảng dưới |
 | Giờ trực | Ngoài giờ bot im lặng. Để **Cả ngày** nếu không cần |
 | Nhường khi chủ tài khoản tự nhắn tay | Zalo: khi ai đó gõ tay trên chính tài khoản đó trong một cuộc chat, bot im ở chat đó trong số phút này (mặc định 10). Khách nhắn trong lúc đó thì hết giờ nhường bot trả lời nếu chưa ai trả lời |
 | Chờ khách gõ xong | Chat riêng: gom các tin liên tiếp rồi trả lời một lần |
 | Ghi hồ sơ ngắn cho mỗi khách | Bot nhớ khách là ai, cần gì, cách xưng hô (mã hoá) |
+| Tên khác khách hay gọi bot | Chỉ hiện khi chọn Tự đánh giá. Ví dụ "Bé Na, Shop": gọi các tên này là gọi bot (tối đa 10). Tên tài khoản kênh từ 4 chữ trở lên cũng được tính |
 | Nhãn Zalo bot không tham gia | Ví dụ "Gia đình": chat gắn nhãn này bot không trả lời |
 | Zalo: tự nhận lời mời kết bạn | Tắt mặc định. Bật thì mỗi giờ Eve nhận tối đa 10 lời mời (trong giờ trực, khi bot đang bật, trừ chế độ "Chỉ người và nhóm được cho phép"); người mới hiện ở Hội thoại với thẻ "Bạn mới" |
 
@@ -112,6 +113,69 @@ thoại để bạn tự trả lời; đánh dấu **Không cần bot** thì cá
 Hôm nay, 7 ngày hoặc 30 ngày, cho mọi tài khoản hoặc một tài khoản: tin khách nhắn, câu A.I. trả
 lời, câu bạn trả lời, thời gian khách chờ trung bình, số cuộc chat có tin, số đang cần bạn; mỗi số
 kèm số của kỳ trước. Bên dưới chia theo bot và theo kênh.
+
+## Bộ phán xử nhóm
+
+Khi bot ở chế độ **Tự đánh giá**, mỗi tin trong nhóm đi qua **Bộ phán xử**. Bộ phán xử chỉ quyết
+bot **nên nói hay im**; câu trả lời vẫn do Cộng sự viết. Không có gì phải chỉnh: bot học dần từ
+phản ứng trong nhóm và nút **Đúng/Sai** của bạn.
+
+| Bước | Làm gì |
+|---|---|
+| Có gọi bot không | Tag, trả lời tin của bot, gọi tên ("Bé Na ơi", "@Shop") là **chắc chắn gọi**: bot luôn trả lời, không cần hỏi Model. Tên của Cộng sự không tính (thường là tên một người trong nhóm) |
+| Lọc thô | Tin quá ngắn, chuyện riêng không có dấu hỏi, tin gắn tên người khác: bot im, không tốn lượt Model |
+| Hỏi Model nền | Với tin đáng cân nhắc: Model nền đọc vai của bot, bài học, ca tương tự, 8 tin gần nhất và đoạn tài liệu khớp, cho điểm 0-1. Bot nói khi điểm đạt **ngưỡng** của nhóm đó (mặc định 0,60) |
+| Chờ 20 giây | Lên tiếng khi không ai gọi: bot chờ 20 giây; nếu bạn hoặc ai khác nói trước thì bot thôi |
+| Không có tài liệu thì im | Tự lên tiếng cần tài liệu của bot nói về chuyện đó |
+
+Lỗi gì (Model chậm, trả lời sai khuôn) thì bot **im** cho an toàn, trừ khi được gọi chắc chắn.
+Không giới hạn số lần hỏi Model (như mẫu); mỗi lúc tối đa 3 lần hỏi chạy cùng nhau, còn lại chờ.
+
+**Bot học thế nào**
+
+- Khách hỏi lại "sao không trả lời" sau khi bot im: lần im đó là **lẽ ra nên nói**, ngưỡng của nhóm
+  hạ một chút. Ai đó nói "đừng chen", "ai hỏi bot": lần nói đó là **chen ngang**, ngưỡng tăng.
+  Khách cảm ơn hoặc nói tiếp với bot: **đúng**.
+- Mỗi người lạ tạo tối đa 3 nhãn mỗi giờ; mỗi bot tối đa 50 ca mới mỗi ngày (đếm trong bộ nhớ,
+  khởi động lại thì đếm lại, như mẫu). Nhóm bot bị chặn hoặc chưa được phép thì không dạy được bot.
+- Bạn **Tiếp quản** một nhóm (trả lời tay từ Hội thoại): những lần bot tự lên tiếng 10 phút trước
+  đó tính là chen ngang. **Nhờ A.I. trả lời** tin bot đã im: lần im đó là lẽ ra nên nói.
+- Zalo: khách thả tim, like... vào câu bot vừa tự lên tiếng là tín hiệu "đúng"; thả giận là "chen
+  ngang". Bot cũng có thể thả cảm xúc vào tin khách khi im; Model được dặn "đừng thả cho mọi tin"
+  (như mẫu).
+- **Chủ bot**: người được dạy bot ngay trong nhóm. Ở bảng Bộ phán xử, bấm **Đặt làm chủ bot** trên
+  một dòng của người đó. Chủ bot gọi bot và nói như "đừng chen chuyện phiếm" hoặc "ai gọi Bé Na là
+  gọi em": Eve rút thành bài học hoặc tên gọi mới (nhận mọi tên, như mẫu; tối đa 10 tên). Người
+  khác không dạy được.
+- **Tự soát hằng ngày**: khi có đủ 8 nhãn mới hoặc 40 lần im, tối đa mỗi ngày một lần, Model chính
+  đọc báo cáo của bot đó và sửa tối đa 3 chỗ (bài học, ca, ngưỡng một nhóm, mức hăng hái), mỗi chỗ
+  có bằng chứng; đổi ngưỡng hay mức hăng hái cần ít nhất 2 lần đã chấm. Bài học tự soát viết ra chỉ
+  là dữ liệu tham khảo, không phải luật như bài học của bạn. Không xoá những gì bạn viết, không đổi
+  núm bạn vừa chỉnh. Chuông báo bạn mỗi lần.
+  Sau đó Eve tự đo: tỉ lệ sai tăng quá 15% thì tự hoàn lại.
+
+**Bảng Bộ phán xử** (thẻ Bot > nút **Bộ phán xử**): số lần cân nhắc, im, đã chấm; danh sách từng
+lần với lý do và điểm/ngưỡng; nút **Đúng/Sai** (mạnh nhất); chủ bot; bài học; ca đã học (xoá
+được); hồ sơ vai soạn từ Cộng sự (sửa được); thay đổi gần đây với **Hoàn lại**; **Quên hết**.
+Trong Hội thoại, dưới tin khách bot im có dòng "Bot im: lý do".
+
+Hỏi Eve trong chat ("bộ phán xử của Nhi dạo này thế nào", "đặt mức hăng hái của Nhi thấp xuống")
+cũng được: Eve dùng hai công cụ chỉ dành cho chủ, đề xuất trước rồi mới đổi. Bot khách không bao
+giờ có hai công cụ này.
+
+**Dữ liệu**: lưu chữ thường trong cơ sở dữ liệu của bộ não (như mẫu). Mỗi tin giữ tối đa 400 ký tự,
+14 ngày (đã chấm 180 ngày); ca đã học 180 ngày, riêng ca của bạn và nhật ký thay đổi giữ mãi (dọn
+mỗi giờ). Xoá dữ liệu khách, xoá cuộc chat, xoá kênh, xoá bot hoặc
+**Quên hết** là xoá theo, kể cả ca bạn hay tự soát đã thêm từ tin của người đó và chữ còn lưu trong
+nhật ký thay đổi (thay đổi đó thôi hoàn lại được). Xuất dữ liệu khách có cả ca đã học từ tin của họ.
+Chat riêng không qua bộ phán xử.
+
+**Bản sao "đã học" trong bộ não** (như mẫu): mỗi 10 phút Eve ghi `memory/learned/bots/<bot>.json`
+(hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; không có chữ khách; đi theo bộ não
+lên GitHub) và `memory/learned/bots/<bot>.private.json` (ca học từ chat của khách; không vào lịch sử
+git, không lên GitHub, chỉ đi theo khi chép cả thư mục bộ não). Chép bộ não sang máy khác hoặc khôi
+phục: bot cùng tên nhận lại những phần đang trống (bot đã có bài học thì giữ bài học của nó). Xoá dữ
+liệu khách, **Quên hết** và xoá bot cập nhật hai tệp này ngay.
 
 ## Lưu ý an toàn
 

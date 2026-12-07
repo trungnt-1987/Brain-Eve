@@ -326,8 +326,34 @@ class ZaloChatbots:
         self._labels[account.external_id] = (now, by_thread)
         return by_thread
 
+    def _reaction(self, account: AccountView, entry: dict[str, Any]) -> None:
+        """Someone reacted in a group: the Bộ phán xử may learn from it (3C). Never answered."""
+        reaction = entry.get("reaction") or {}
+        if (
+            entry.get("type") != "group"
+            or entry.get("from_self")
+            or entry.get("replayed")
+            or reaction.get("removed")
+            or not reaction.get("name")
+            or not entry.get("target_msg_id")
+            or not account.bot_id
+        ):
+            return
+        self.runtime.spawn(
+            self.runtime.reaction_seen(
+                account,
+                str(entry.get("thread_id", "")),
+                str(entry.get("sender_id") or ""),
+                str(entry["target_msg_id"]),
+                str(reaction["name"]),
+            )
+        )
+
     async def _entry(self, account: AccountView, entry: dict[str, Any]) -> bool:
         kind = str(entry.get("kind") or "text")
+        if kind == "reaction":
+            self._reaction(account, entry)
+            return False
         if kind not in ANSWERABLE:
             return False
         if entry.get("replayed") and not entry.get("recovered"):
@@ -348,6 +374,7 @@ class ZaloChatbots:
                 self.runtime.owner_wrote(
                     account.bot_id or "", account.id, chat_id, text, chat_type,
                     msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
+                    reply_to_sender=str((entry.get("reply_to") or {}).get("sender_id") or ""),
                 )
             )  # fmt: skip
             return False
