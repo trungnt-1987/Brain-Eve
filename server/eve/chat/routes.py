@@ -404,6 +404,12 @@ def _undo(
             raise ConflictError(
                 "the memory changed after this; open it on the Tự học page to change it"
             ) from exc
+    elif kind == "improve":
+        # eve_improve (v0.0.3 Đợt 5, H18): a change #N made on the owner's word.
+        try:
+            state.improve.undo(target, actor=info.username)
+        except EveError as exc:
+            raise ConflictError(exc.message) from exc
     elif kind == "lesson":
         # A lesson an assistant just learned (v0.0.3 A1): revoked, so it is not learned again.
         with contextlib.suppress(NotFoundError):

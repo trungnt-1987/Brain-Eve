@@ -152,7 +152,9 @@ class ContextRuntime:
             raw = memory_index.rebuild(None, active) or "" if active else ""
         except OSError:
             return ""
-        return memory_index.fit(raw, self.index_max) if raw.strip() else ""
+        if not raw.strip() or raw.strip() == memory_index.SEED.strip():
+            return ""  # nothing remembered yet: no index block, no "đang dùng" line
+        return memory_index.fit(raw, self.index_max)
 
     def build(
         self,

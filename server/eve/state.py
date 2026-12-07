@@ -22,6 +22,7 @@ from fastapi import Request
 from sqlalchemy import select
 from starlette.requests import HTTPConnection
 
+from eve import __version__
 from eve.agents.lessons import LessonStore
 from eve.agents.persona import PersonaService
 from eve.agents.store import AgentStore
@@ -70,6 +71,8 @@ from eve.jobs.service import JobView
 from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
 from eve.learning.chat_memory import Wiring as MemoryWiring
 from eve.learning.evidence import EvidenceStore
+from eve.learning.improve import Improvements, ImproveTool, improve_tool
+from eve.learning.improve import Wiring as ImproveWiring
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
@@ -473,6 +476,8 @@ class AppState:
     context_runtime: ContextRuntime
     learning: LearningService
     improvements: ImprovementService
+    #: Changes eve_improve made on the owner's word, numbered #N (v0.0.3 Đợt 5, H18).
+    improve: Improvements
     jobs: JobsModule
     channels: ChannelService
     projects: ProjectService
@@ -771,6 +776,18 @@ class AppState:
                 )
             )
         )
+        # Eve improves itself on the owner's word (v0.0.3 Đợt 5, H18/H19): change #N, undo.
+        improvements = ImprovementService(db, brain, evidence, audit)
+        improve = Improvements(
+            brain,
+            paths.root / "improve-changes.json",
+            ImproveWiring(
+                proposals=improvements,
+                versions=lambda: _versions(core),
+                repo=settings.report_repo,
+            ),
+        )
+        tooling.hub.register(improve_tool(ImproveTool(improve)))
         chat.about_of = core.auth.about
         chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
         runner = WorkflowRunner(
@@ -906,7 +923,8 @@ class AppState:
             tooling=tooling,
             context_runtime=runtime,
             learning=learning,
-            improvements=ImprovementService(db, brain, evidence, audit),
+            improvements=improvements,
+            improve=improve,
             jobs=jobs,
             channels=channels,
             projects=ProjectService(
@@ -1011,6 +1029,17 @@ class AppState:
     def close(self) -> None:
         """Release the database (after :meth:`stop`)."""
         self.db.dispose()
+
+
+def _versions(core: CoreState) -> tuple[str, str, bool]:
+    """(running version, newest known release or "", a newer one exists) for eve_improve."""
+    try:
+        view = core.updates.view()
+    except Exception:
+        logger.debug("update status unreadable", exc_info=True)
+        return __version__, "", False
+    latest = view.latest.version if view.latest is not None else ""
+    return __version__, latest, bool(view.newer)
 
 
 def brain_state(connection: HTTPConnection) -> AppState:
