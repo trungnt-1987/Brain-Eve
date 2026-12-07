@@ -585,7 +585,11 @@ def test_search_names_the_project_and_hides_the_trash(state: AppState, owner_id:
     assert state.chat.search(owner_id, "fortigate") == []
 
 
-def test_learning_skips_project_chats(state: AppState, owner_id: int) -> None:
+def test_learning_reads_project_chats_until_the_project_goes(
+    state: AppState, owner_id: int
+) -> None:
+    """v0.0.3 Đợt 5 H2: project chats are learned too (round 5 W2 skipped them); a chat
+    whose project was deleted is not."""
     state.brain.init()
     p = state.projects.create(owner_id, name="P", actor="t")
     state.chat.registry.override("fake", lambda: FakeProvider())
@@ -597,7 +601,8 @@ def test_learning_skips_project_chats(state: AppState, owner_id: int) -> None:
     later = utcnow() + timedelta(days=1)
     pending = state.learning.pending(now=later)
     assert plain in pending
-    assert in_project not in pending
+    assert in_project in pending
+    state.learning.project_info = lambda _pid: None  # the project is gone
     result = asyncio.run(state.learning.extract(in_project))
     assert result.status == "project_chat"
 

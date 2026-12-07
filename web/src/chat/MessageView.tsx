@@ -241,6 +241,11 @@ export function MessageView({ message, live, busy, onEdit, onSaveNote, onCreateT
             onUndo={!live && onUndo && message.id > 0 ? (index) => onUndo(message, index) : undefined}
           />
         )}
+        {!mine && !live && message.meta?.memory_claim && (
+          <p className="cx-memory-claim" role="note">
+            {t('chat.memoryClaim')}
+          </p>
+        )}
         {!mine && !live && (
           <>
             <MessageError message={message} />

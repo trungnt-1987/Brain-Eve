@@ -28,6 +28,7 @@ Tệp `eve-backup-<YYYYMMDDTHHMMSSZ>.tar.gz` (giờ UTC):
 |---|---|---|
 | `db/eve.db` | SQLite online backup API | Nhất quán kể cả khi Eve đang chạy |
 | `vault/` | Toàn bộ vault **kèm `.git`** | Giữ được lịch sử để rollback ghi chú |
+| `core/user_profile.md` | Chép tệp | Hồ sơ người dùng (v0.0.3 Đợt 5), chỉ có khi đã viết hồ sơ |
 | `manifest.json` | SHA-256 + kích thước từng tệp | Dùng để kiểm tra toàn vẹn |
 
 ## 3. Các lệnh

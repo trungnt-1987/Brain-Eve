@@ -890,6 +890,39 @@ class ProjectService:
         self.brain.delete(path, actor=actor)
         self._audit.record("project.memory_delete", "success", actor=actor, target=project_id)
 
+    def learning_info(self, project_id: str) -> tuple[str, bool] | None:
+        """Name and "memory only" switch of a live project, for the learning loop (H2)."""
+        with self._db.session() as session:
+            row = session.get(Project, project_id)
+            if row is None or row.deleted_at is not None:
+                return None
+            return row.name, bool(row.memory_only)
+
+    def memory_target(
+        self, project_id: str, content: str, conversation_id: str
+    ) -> tuple[str, dict[str, Any], str] | None:
+        """Where a proposed memory of this project would be written (5F table F8): (path,
+        frontmatter, project name), or None for a gone project or text that is screened out."""
+        content = " ".join(content.split())
+        if len(content) < 3 or len(content) > MAX_MEMORY_CHARS or screen(content):
+            return None
+        with self._db.session() as session:
+            row = session.get(Project, project_id)
+            if row is None or row.deleted_at is not None:
+                return None
+            folder, name = row.folder, row.name
+        now = self._clock()
+        stem = f"{now:%Y%m%d-%H%M%S}-{_ascii_slug(content, 32)}"
+        memory_id = stem
+        while self.brain.exists(self._memory_path(folder, memory_id)):
+            memory_id = f"{stem}-{secrets.token_hex(2)}"
+        front: dict[str, Any] = {
+            "source": "eve",
+            "created": now.isoformat(timespec="seconds"),
+            "conversation": conversation_id,
+        }
+        return self._memory_path(folder, memory_id), front, name
+
     def remember(
         self, project_id: str, content: str, *, conversation_id: str, about_owner: bool
     ) -> RememberResult:

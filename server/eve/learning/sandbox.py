@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import re
 import shutil
 import tempfile
 import uuid
@@ -60,6 +61,10 @@ MAX_PROPOSAL_BYTES = 64_000
 OPEN_STATES = ("draft", "passed", "failed")
 #: ``created_by`` of proposals that Level 1 learning makes on its own.
 LEARNING_ACTOR = "eve-learning"
+#: A project's own memory (v0.0.3 Đợt 5, 5F table F8): proposals may add one there too.
+PROJECT_MEMORY = re.compile(
+    r"^projects/[a-z0-9][a-z0-9-]{0,79}/memory/[a-z0-9][a-z0-9-]{0,79}\.md$"
+)
 
 
 def _diff_lines(text: str) -> list[str]:
@@ -148,7 +153,8 @@ def run_cases(store: BrainStore, cases: list[EvalCase]) -> list[CaseResult]:
     runtime = ContextRuntime(BrainContext(store))
     results = []
     for case in cases:
-        picked = set(runtime.build(case.query).paths)
+        # the memories a card without tools gets copied in (with tools only the index is read)
+        picked = set(runtime.build(case.query, can_load=False).paths)
         missing = [p for p in case.expect if p not in picked]
         unwanted = [p for p in case.forbid if p in picked]
         results.append(CaseResult(case.path, not missing and not unwanted, missing, unwanted))
@@ -180,6 +186,8 @@ def _check_path(path: str) -> str:
         rel = normalize_path(path)
     except InvalidPathError as exc:
         raise ProposalError(exc.message) from exc
+    if PROJECT_MEMORY.match(rel):
+        return rel
     if rel.split("/", 1)[0] not in ALLOWED_FOLDERS or "/" not in rel:
         raise ProposalError(f"proposals may only change notes in {', '.join(ALLOWED_FOLDERS)}")
     return rel
@@ -335,14 +343,20 @@ class ImprovementService:
             target_path=path,
             action="write",
             body=candidate.content,
+            # N4: a standing instruction is kept as a "preference" once the owner approves it
             frontmatter={
                 "title": candidate.title,
+                "type": "preference",
+                "hook": candidate.hook or candidate.title,
+                "provenance": "user",
+                "origin": "eve-proposal",
+                "status": "active",
                 "source": "eve-proposal",
-                "category": candidate.category,
                 "conversation": conversation_id,
                 "messages": list(candidate.message_ids),
                 "created": created.isoformat(timespec="seconds"),
-                "tags": ["eve-proposal", candidate.category],
+                "updated": created.date().isoformat(),
+                "tags": ["eve-proposal", "preference"],
             },
             actor=LEARNING_ACTOR,
         )
@@ -351,6 +365,48 @@ class ImprovementService:
                 self.on_proposed(view)
             except Exception:
                 # The proposal is saved; a notice that cannot go out must not lose it.
+                logger.warning("proposal notice not sent", exc_info=True)
+        return view.id
+
+    def propose_project_memory(
+        self,
+        conversation_id: str,
+        target: tuple[str, dict[str, Any], str],
+        candidate: Candidate,
+    ) -> str | None:
+        """A memory of a project waiting for the owner ("Đề xuất" mode, 5F table F8).
+
+        ``target`` is (path in the project's memory folder, its frontmatter, project name) from
+        :meth:`ProjectService.memory_target`. Approving it writes the file there, so it becomes
+        an ordinary project memory. ``None`` when an open proposal already says the same."""
+        path, front, name = target
+        with self._db.session() as session:
+            open_rows = session.scalars(
+                select(Proposal).where(
+                    Proposal.created_by == LEARNING_ACTOR, Proposal.status.in_(OPEN_STATES)
+                )
+            ).all()
+            for row in open_rows:
+                body = parse_note(row.target_path, row.proposed_text or "").body
+                if similarity(candidate.content, body) >= DUPLICATE_THRESHOLD:
+                    return None
+        ids = ", ".join(str(i) for i in candidate.message_ids)
+        view = self.create(
+            title=f"{name}: {candidate.title}"[:200],
+            rationale=(
+                f"Ghi nhớ cho dự án {name}, Eve rút từ cuộc trò chuyện {conversation_id} "
+                f"(tin nhắn {ids}). Duyệt thì ghi vào ghi nhớ của dự án."
+            ),
+            target_path=path,
+            action="write",
+            body=candidate.content,
+            frontmatter=front,
+            actor=LEARNING_ACTOR,
+        )
+        if self.on_proposed is not None:
+            try:
+                self.on_proposed(view)
+            except Exception:
                 logger.warning("proposal notice not sent", exc_info=True)
         return view.id
 

@@ -15,6 +15,19 @@ Eve thì luôn chờ duyệt.
 Công tắc Tự học bật/tắt việc tự học. Tắt thì Eve ngừng tự đọc và ghi nhớ; nút **Học thêm** trong
 trò chuyện vẫn dùng được.
 
+Thẻ **Vòng tự học** ở tab Hoạt động chọn cách Eve ghi: **Tự ghi** (ghi ngay, hoàn tác được),
+**Đề xuất** (mọi điều học được chờ duyệt) hoặc **Chạy thử** (chỉ ghi nhật ký). Bên dưới có công
+tắc Ghi nhớ và Wiki, nút **Dừng** và **Hoàn tác lần học gần nhất**, các con số và nhật ký theo
+ngày.
+
+## Dặn Eve ngay trong chat
+
+- "Nhớ giúp: văn phòng dùng FortiGate 60F" → Eve ghi nhớ ngay, dưới câu trả lời có nút Hoàn tác.
+- "Sửa lại: giờ dùng FortiGate 100F", "Quên điều đó đi" → Eve sửa hoặc bỏ ghi nhớ.
+- "Eve học sai rồi" → Eve bỏ ghi nhớ đó, lần học sau dùng Model mạnh hơn.
+- "Sửa kỹ năng sao lưu: thêm bước kiểm tra" → Eve sửa kỹ năng, báo mã `#N` để hoàn tác.
+- **Cài đặt > Tài khoản > Hồ sơ người dùng**: vài dòng về bản thân để Eve luôn biết.
+
 ## Duyệt một đề xuất
 
 1. Thẻ **Chờ duyệt** > mở đề xuất.

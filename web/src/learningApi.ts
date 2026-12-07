@@ -16,6 +16,11 @@ export interface LearningStatus {
   memories: number;
   /** Memories still kept (not deleted or undone): the summary line of H1. */
   memories_kept: number;
+  /** v0.0.3 Đợt 5, H20: how the loop writes, what it learns, and the chats it reads now. */
+  mode?: LearnMode;
+  kinds?: Record<LearnKind, boolean>;
+  min_turns?: number;
+  running?: string[];
   runs: number;
   last_run_at: string | null;
   evidence: Record<string, number>;
@@ -31,7 +36,7 @@ export interface LearnedMemory {
   conversation_id: string | null;
   message_ids: number[];
   commit: string | null;
-  status: 'active' | 'edited' | 'deleted' | 'reverted' | 'missing';
+  status: 'active' | 'edited' | 'deleted' | 'reverted' | 'missing' | 'superseded';
   exists: boolean;
   body: string | null;
   content_hash: string | null;
@@ -40,7 +45,19 @@ export interface LearnedMemory {
   /** Title of the chat it was learned from ("Học từ: ...", H2): "" when untitled, null when
    * the chat no longer exists. */
   conversation_title: string | null;
+  /** The memory that replaced this one (v0.0.3 Đợt 5, H4). */
+  superseded_by?: string | null;
+  /** eve-learned (background learning) or eve-chat (asked in a chat). */
+  origin?: string | null;
 }
+
+/** How the loop writes (H20 (a)): writes, sends to review, or only tries. */
+export type LearnMode = 'auto' | 'suggest' | 'dry_run';
+/** What the loop learns (H20 (b)). */
+export type LearnKind = 'memory' | 'wiki' | 'skill' | 'agent' | 'workflow' | 'task';
+export const LEARN_KINDS: LearnKind[] = ['memory', 'wiki', 'skill', 'agent', 'workflow', 'task'];
+/** Kinds the loop can learn in this version; the others are shown switched off. */
+export const READY_KINDS: LearnKind[] = ['memory', 'wiki'];
 
 /** What this Brain's learning uses (H6): the owner's choice, else the server default. */
 export interface LearningSettings {
@@ -48,6 +65,10 @@ export interface LearningSettings {
   idle_minutes: number;
   min_confidence: number;
   max_per_run: number;
+  mode: LearnMode;
+  kinds: Record<LearnKind, boolean>;
+  /** Owner messages a chat needs before an automatic batch; Eve moves it by itself (1-4). */
+  min_turns: number;
   defaults: { idle_minutes: number; min_confidence: number; max_per_run: number };
   /** The numbers the owner chose; the others follow the defaults. */
   chosen: ('idle_minutes' | 'min_confidence' | 'max_per_run')[];
@@ -57,6 +78,8 @@ export interface LearningSettings {
 
 export type SettingsChange = Partial<{
   paused: boolean;
+  mode: LearnMode | null;
+  kinds: Partial<Record<LearnKind, boolean>>;
   idle_minutes: number | null;
   min_confidence: number | null;
   max_per_run: number | null;
@@ -132,9 +155,49 @@ export const listMemories = (conversationId?: string) =>
       ? `/api/learning/memories?conversation_id=${encodeURIComponent(conversationId)}`
       : '/api/learning/memories',
   );
+/** The move of Eve's memories to the new kinds (v0.0.3 Đợt 5, N4). */
+export interface Migration {
+  commit: string;
+  files: number;
+  at: string;
+  undone: boolean;
+}
+export const getMigration = () => request<Migration | null>('GET', '/api/learning/migration');
+export const undoMigration = () => request<undefined>('POST', '/api/learning/migration/undo');
 export const getSettings = () => request<LearningSettings>('GET', '/api/learning/settings');
 export const patchSettings = (change: SettingsChange) =>
   request<LearningSettings>('PATCH', '/api/learning/settings', change);
+export interface Metrics {
+  memories: number;
+  wiki: number;
+  tokens: number;
+  tokens_today: number;
+  commits: number;
+}
+export interface LearnCommit {
+  commit: string;
+  at: string;
+  run_id: number | null;
+  titles: string[];
+  status: string;
+}
+export interface LogDay {
+  day: string;
+  runs: number;
+  written: string[];
+  proposed: number;
+  tried: string[];
+  /** Reason -> how many were refused ("Bị chặn"). */
+  blocked: Record<string, number>;
+  errors: number;
+  tokens: number;
+}
+export const getMetrics = () => request<Metrics>('GET', '/api/learning/metrics');
+export const listCommits = (limit = 30) => request<LearnCommit[]>('GET', `/api/learning/commits?limit=${limit}`);
+export const getLog = (days = 14) => request<LogDay[]>('GET', `/api/learning/log?days=${days}`);
+export const stopLearning = () => request<{ stopped: boolean }>('POST', '/api/learning/stop');
+export const undoLastRun = () =>
+  request<{ run: number; undone: string[]; kept: string[] }>('POST', '/api/learning/runs/last/undo');
 export const listRuns = (limit = 20) => request<Run[]>('GET', `/api/learning/runs?limit=${limit}`);
 export const editMemory = (id: number, body: string, baseHash: string) =>
   request<LearnedMemory>('PUT', `/api/learning/memories/${id}`, { body, base_hash: baseHash });

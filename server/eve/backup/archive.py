@@ -5,6 +5,7 @@
 An archive is ``eve-backup-<UTC timestamp>.tar.gz``. Format 2 (several Brains) holds:
 
 * ``core/core.db``: the shared database (accounts, sessions, audit, Brain list);
+* ``core/user_profile.md`` when the owner wrote a profile (5F, like ma_nguon-mau);
 * ``brains/<id>/brain.db`` and ``brains/<id>/vault/`` for every Brain;
 * ``manifest.json``: format version, Eve version, time, the Brain ids and SHA-256 + size of
   every file.
@@ -25,6 +26,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sqlite3
 import tarfile
 import tempfile
@@ -37,6 +39,7 @@ from typing import Any
 from sqlalchemy.engine import make_url
 
 from eve import __version__
+from eve.auth.about import PROFILE_FILE
 from eve.core.errors import EveError, NotFoundError
 
 FORMAT_VERSION = 2
@@ -80,6 +83,12 @@ def sqlite_path(database_url: str) -> Path | None:
     if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
         return None
     return Path(url.database)
+
+
+def core_file_dir(core_url: str) -> Path:
+    """Folder of the core database (the data folder)."""
+    path = sqlite_path(core_url)
+    return path.parent if path is not None else Path("/nonexistent")
 
 
 def _sha256(path: Path) -> str:
@@ -161,6 +170,12 @@ def create_full_backup(
         core_file = _snapshot(core_url, Path(tmp) / "core.db")
         if core_file is not None:
             members.append((core_file, "core/core.db"))
+            # the user profile every Brain reads (v0.0.3 Đợt 5, 5F table F1)
+            profile = core_file_dir(core_url) / PROFILE_FILE
+            if profile.is_file() and not profile.is_symlink():
+                copy = Path(tmp) / PROFILE_FILE
+                shutil.copyfile(profile, copy)
+                members.append((copy, f"core/{PROFILE_FILE}"))
         for brain in brains:
             if not _BRAIN_DIR.fullmatch(brain.id):
                 raise BackupError("invalid Brain id", brain=brain.id)

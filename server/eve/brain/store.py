@@ -338,6 +338,36 @@ class BrainStore:
                     raise
             return self.repo.commit_paths([rel for rel, _ in targets], message)
 
+    def apply(
+        self, files: dict[str, str | None], *, message: str, notes_only: bool = True
+    ) -> str | None:
+        """Write (text) or remove (``None``) several notes as ONE commit (memory and its
+        index together, v0.0.3 Đợt 5 H14). ``None`` when nothing changed.
+
+        ``notes_only=False``: other text files too (``eve_improve``, as in ma_nguon-mau)."""
+        targets = [(self._file(path, notes_only=notes_only), text) for path, text in files.items()]
+        if any(t is not None and len(t.encode("utf-8")) > MAX_NOTE_BYTES for _, t in targets):
+            raise EveError("note is larger than 1 MB")
+        with self._lock:
+            touched: list[str] = []
+            for (rel, full), text in targets:
+                if text is None:
+                    if full.exists():
+                        full.unlink()
+                        touched.append(rel)
+                    continue
+                touched.append(rel)
+                full.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(dir=full.parent, suffix=".tmp")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                        handle.write(text)
+                    os.replace(tmp, full)
+                except BaseException:
+                    Path(tmp).unlink(missing_ok=True)
+                    raise
+            return self.repo.commit_paths(touched, message) if touched else None
+
     def delete(self, path: str, *, actor: str) -> str | None:
         """Remove a note and commit the deletion."""
         rel, full = self._file(path)
