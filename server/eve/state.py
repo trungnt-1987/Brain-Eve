@@ -80,6 +80,7 @@ from eve.learning.improve import Wiring as ImproveWiring
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
 from eve.learning.service import LearningService
+from eve.learning.skill_runs import SkillRuns
 from eve.loops.incidents import IncidentService
 from eve.loops.service import LoopService, RunView
 from eve.loops.store import Loop, LoopStore
@@ -490,6 +491,8 @@ class AppState:
     improvements: ImprovementService
     #: Changes eve_improve made on the owner's word, numbered #N (v0.0.3 Đợt 5, H18).
     improve: Improvements
+    #: "Cải tiến" a skill with examples and a sealed verdict (5G, H7).
+    skill_runs: SkillRuns
     jobs: JobsModule
     channels: ChannelService
     projects: ProjectService
@@ -1084,6 +1087,7 @@ class AppState:
             learning=learning,
             improvements=improvements,
             improve=improve,
+            skill_runs=SkillRuns(brain, skills, registry, paths.root / "skill-runs"),
             jobs=jobs,
             channels=channels,
             projects=ProjectService(
