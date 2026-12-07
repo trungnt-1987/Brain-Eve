@@ -212,6 +212,7 @@ export const getDocs = (id: string) => request<TeamDocs>('GET', `${one(id)}/docs
 export const addDoc = (id: string, body: { path: string } | { url: string; name: string }) =>
   request<TeamDoc>('POST', `${one(id)}/docs`, body);
 export const removeDoc = (id: string, docId: number) => request<undefined>('DELETE', `${one(id)}/docs/${docId}`);
+export const makeUploadFolder = (id: string) => request<{ path: string }>('POST', `${one(id)}/docs/upload-folder`, {});
 export const setFolder = (id: string, path: string | null) => request<TeamDocs>('PUT', `${one(id)}/folder`, { path });
 
 /** A key for one click: the same click sent twice decides once. */

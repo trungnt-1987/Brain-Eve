@@ -1168,7 +1168,22 @@ class TeamRunner:
                 "approval": team.approval,
                 "members": self.teams._members(session, job.team_id),
                 "untrusted": bool(job.untrusted),
+                "skill_source": self._skill_source(session, job),
             }
+
+    @staticmethod
+    def _skill_source(session: Any, job: TeamJob) -> str:
+        """Text whose "/slug" calls a skill in the job's steps: only the owner's own words
+        (the brief of a job the owner gave on the page, or the owner's message an assistant
+        opened the job from), never a brief an assistant or outside content wrote."""
+        texts: list[str] = []
+        if job.opened_by == OWNER and not job.untrusted:
+            texts.append(job.brief or "")
+        if job.source_message_id is not None:
+            msg = session.get(TeamMessage, job.source_message_id)
+            if msg is not None and msg.team_id == job.team_id and msg.author == OWNER:
+                texts.append(msg.text or "")
+        return "\n".join(texts)
 
     def _block(self, job_id: int, reason: str, note: str) -> None:
         with self._db.session() as session:
@@ -1525,7 +1540,7 @@ class TeamRunner:
         block, tainted = await asyncio.to_thread(self._context, team_id)
         untrusted = untrusted or tainted or bool(state.get("untrusted"))
         system += INTERNAL_NOTE + block
-        system += await asyncio.to_thread(self.skills_for, state["brief"])
+        system += await asyncio.to_thread(self.skills_for, state.get("skill_source", ""))
         docs, docs_untrusted = await asyncio.to_thread(
             self._docs_block, team_id, step.kind in ("work", "help")
         )

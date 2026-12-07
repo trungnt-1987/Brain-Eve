@@ -21,6 +21,7 @@ Removing a document removes it from the team only; the file stays in the Brain.
 
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -51,6 +52,8 @@ DOC_CHARS = 6_000
 TURN_CHARS = 24_000
 TREE_DEPTH = 2
 TREE_MAX = 120
+#: Entries of one folder looked at for the tree.
+TREE_SCAN = 1_000
 HIDDEN = ("node_modules", "__pycache__")
 
 
@@ -98,11 +101,21 @@ def _safe_name(name: str) -> str:
     return s[:120] or "file"
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]+")
+
+
+def _flat(text: str) -> str:
+    """One line: a name or address in the prompt cannot start a heading of its own."""
+    return _CONTROL.sub(" ", str(text or ""))
+
+
 def check_url(url: str) -> str:
     """Only plain web addresses: http(s), a host, no user name or password in it."""
     url = (url or "").strip()
     if len(url) > 2000:
         raise TeamDocError("the link is too long")
+    if _CONTROL.search(url) or any(ch.isspace() for ch in url):
+        raise TeamDocError("a link cannot hold spaces or line breaks")
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise TeamDocError("a link starts with http:// or https://")
@@ -125,14 +138,22 @@ class TeamDocs:
             raise NotFoundError("team not found")
         return team
 
-    def upload_folder(self, team_id: str) -> str:
-        """The team's own folder for uploads (made when first asked)."""
+    def upload_folder(self, team_id: str, *, make: bool = False) -> str:
+        """The team's own folder for uploads; ``make`` creates it (an active team only)."""
         with self._db.session() as session:
-            self._team(session, team_id)
+            team = self._team(session, team_id)
+            if make and team.status != "active":
+                raise ConflictError("the team is archived")
         rel = f"{UPLOAD_ROOT}/{team_id}"
-        _, full = self._area.resolve(rel)
-        full.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if make:
+            _, full = self._area.resolve(rel)
+            full.mkdir(parents=True, exist_ok=True, mode=0o700)
         return rel
+
+    def _active(self, team_id: str) -> None:
+        with self._db.session() as session:
+            if self._team(session, team_id).status != "active":
+                raise ConflictError("the team is archived")
 
     def _count(self, session: Any, team_id: str) -> int:
         return int(
@@ -162,6 +183,7 @@ class TeamDocs:
     # ------------------------------------------------------------------ changes
     def add_path(self, team_id: str, path: str, *, actor: str) -> DocView:
         """Attach a file or folder of the Brain (an upload into the team's folder too)."""
+        self._active(team_id)
         rel, full = self._area.resolve(path)
         if not rel:
             raise TeamDocError("pick a file or a folder inside the Brain")
@@ -170,7 +192,7 @@ class TeamDocs:
         name = _safe_name(PurePosixPath(rel).name)
         ext = full.suffix.lower()
         # Uploads, sources/, Zalo media, audit reports: text from outside the Brain's notes.
-        uploaded = rel.startswith(f"{UPLOAD_ROOT}/") or is_untrusted(rel)
+        uploaded = is_untrusted(rel + "/")
         text, truncated, outside = "", False, False
         if full.is_dir():
             kind = "folder"
@@ -230,12 +252,16 @@ class TeamDocs:
             session.flush()
             return _view(row)
 
-    def remove(self, team_id: str, doc_id: int) -> None:
+    def remove(self, team_id: str, doc_id: int) -> DocView:
         with self._db.session() as session:
+            if self._team(session, team_id).status != "active":
+                raise ConflictError("the team is archived")
             row = session.get(TeamDoc, doc_id)
             if row is None or row.team_id != team_id:
                 raise NotFoundError("document not found")
+            view = _view(row)
             session.delete(row)
+            return view
 
     def forget_team(self, session: Any, team_id: str) -> None:
         session.execute(delete(TeamDoc).where(TeamDoc.team_id == team_id))
@@ -248,6 +274,8 @@ class TeamDocs:
                 raise TeamDocError("pick a folder inside the Brain")
         with self._db.session() as session:
             team = self._team(session, team_id)
+            if team.status != "active":
+                raise ConflictError("the team is archived")
             team.folder = rel
         return rel
 
@@ -271,7 +299,11 @@ class TeamDocs:
 
         def walk(folder: Path, level: int) -> None:
             try:
-                kids = sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+                # A huge folder costs every turn: look at a bounded number of entries.
+                kids = sorted(
+                    itertools.islice(folder.iterdir(), TREE_SCAN),
+                    key=lambda p: (not p.is_dir(), p.name.lower()),
+                )
             except OSError:
                 return
             for kid in kids:
@@ -281,7 +313,7 @@ class TeamDocs:
                     continue
                 folder_kid = kid.is_dir()
                 lines.append(
-                    "  " * level + "- " + fence_data(kid.name) + ("/" if folder_kid else "")
+                    "  " * level + "- " + fence_data(_flat(kid.name)) + ("/" if folder_kid else "")
                 )
                 if folder_kid and level + 1 < TREE_DEPTH:
                     walk(kid, level + 1)
@@ -325,18 +357,20 @@ class TeamDocs:
             for kind, name, path, url, text, truncated, outside in rows:
                 where = url if kind == "link" else path
                 label = {"folder": "thư mục", "image": "ảnh", "link": "link"}.get(kind, "tệp")
-                listed.append(f"- [{label}] {fence_data(name)}: {fence_data(where)}")
+                listed.append(f"- [{label}] {fence_data(_flat(name))}: {fence_data(_flat(where))}")
+                # Listed is enough: a work step can open an upload by its path, and a link or
+                # a picture is third-party too (review 4C).
+                untrusted = untrusted or bool(outside) or (bool(path) and is_untrusted(path + "/"))
                 if kind == "folder":
                     tree = self.tree(path)
                     if tree:
                         loaded.append(
-                            f"\n\n## {fence_data(name)} (cây thư mục)\n" + "\n".join(tree)
+                            f"\n\n## {fence_data(_flat(name))} (cây thư mục)\n" + "\n".join(tree)
                         )
                 if not text or used >= TURN_CHARS:
                     continue
                 part = _clip(text, min(DOC_CHARS, TURN_CHARS - used))
                 used += len(part)
-                untrusted = untrusted or outside
                 cut = " (đã cắt bớt)" if truncated or len(part) < len(text) else ""
                 if outside:
                     loaded.append(
@@ -355,9 +389,10 @@ class TeamDocs:
                 out += "\n\n# NỘI DUNG TÀI LIỆU CỦA TEAM (nạp sẵn)" + "".join(loaded)
         if folder:
             tree = self.tree(folder)
+            untrusted = untrusted or is_untrusted(folder + "/")
             out += (
                 "\n\n# THƯ MỤC LÀM VIỆC CỦA TEAM\n"
-                f"Trưởng nhóm ghim thư mục: {fence_data(folder)}\n"
+                f"Trưởng nhóm ghim thư mục: {fence_data(_flat(folder))}\n"
                 + (
                     "Lượt làm việc này đọc và ghi file trong thư mục đó bằng công cụ của Eve "
                     "khi bước của bạn cần.\n"

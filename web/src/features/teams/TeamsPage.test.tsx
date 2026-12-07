@@ -173,6 +173,7 @@ describe('TeamsPage', () => {
     const extra = routedFetch({
       [`GET /api/teams/${TID}/docs`]: () => jsonResponse(200, docs),
       [`POST /api/teams/${TID}/docs`]: () => jsonResponse(201, { ...docs.docs[0], id: 2 }),
+      [`POST /api/teams/${TID}/docs/upload-folder`]: () => jsonResponse(200, { path: `team-files/${TID}` }),
       'POST /api/files/upload': () => jsonResponse(201, { path: `team-files/${TID}/ke-hoach.md`, commit: 'abc' }),
     });
     const base = api.fn.getMockImplementation();

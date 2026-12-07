@@ -476,17 +476,41 @@ def add_doc(team_id: TeamPath, body: DocIn, state: StateDep, info: SessionDep) -
     else:
         raise TeamDocError("give a path or a link")
     state.audit.record(
-        "team.doc", "success", actor=info.username, target=team_id, details={"kind": view.kind}
+        "team.doc",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"kind": view.kind, "path": view.path, "url": view.url[:300]},
     )
     return DocOut(**view.__dict__)
 
 
+class UploadFolderOut(BaseModel):
+    path: str
+
+
+@router.post("/api/teams/{team_id}/docs/upload-folder")
+def upload_folder(team_id: TeamPath, state: StateDep, info: SessionDep) -> UploadFolderOut:
+    """Make the team's upload folder before the page sends files into it."""
+    return UploadFolderOut(path=state.team_docs.upload_folder(team_id, make=True))
+
+
 @router.delete("/api/teams/{team_id}/docs/{doc_id}", status_code=204)
 def remove_doc(team_id: TeamPath, doc_id: IdPath, state: StateDep, info: SessionDep) -> None:
-    state.team_docs.remove(team_id, doc_id)
+    view = state.team_docs.remove(team_id, doc_id)
+    state.audit.record(
+        "team.doc_remove",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"kind": view.kind, "path": view.path, "url": view.url[:300]},
+    )
 
 
 @router.put("/api/teams/{team_id}/folder")
 def set_folder(team_id: TeamPath, body: FolderIn, state: StateDep, info: SessionDep) -> DocsOut:
-    state.team_docs.set_folder(team_id, body.path or None)
+    folder = state.team_docs.set_folder(team_id, body.path or None)
+    state.audit.record(
+        "team.folder", "success", actor=info.username, target=team_id, details={"path": folder}
+    )
     return _docs_out(state, team_id)

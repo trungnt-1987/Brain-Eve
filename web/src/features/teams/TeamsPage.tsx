@@ -61,6 +61,7 @@ import {
   listJobs,
   listMessages,
   listTeams,
+  makeUploadFolder,
   type Pending,
   pinDecision,
   postMessage,
@@ -854,9 +855,10 @@ function DocsPane({ team }: { team: Team }) {
     if (!data || !files?.length) return;
     const list = Array.from(files);
     await run('upload', async () => {
+      const folder = (await makeUploadFolder(team.id)).path;
       for (const file of list) {
         setBusy(t('teams.docs.uploading', { name: file.name }));
-        const change = await uploadFile(data.upload_folder, file);
+        const change = await uploadFile(folder, file);
         await addDoc(team.id, { path: change.path });
       }
     });
