@@ -9,6 +9,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 |---|---|---|
 | **Hiển thị** | **Chế độ màu** (Sáng, Tối, Hệ thống, Theo giờ), **Bảng màu** (6 bảng), **Cỡ chữ**, **Ngôn ngữ**, **Định dạng ngày**, **Định dạng giờ**, **Múi giờ** | Mỗi dòng ghi rõ "Trình duyệt này" hay "Mọi thiết bị" |
 | **Thông báo** | Bật thông báo đẩy trên trình duyệt hoặc điện thoại, **Gửi thử**; **Bộ lọc thông báo** (mức báo từng nhóm, luật riêng, thay đổi gần đây, thống kê 7 ngày) | Thông báo đẩy: từng trình duyệt; bộ lọc: máy chủ |
+| **Giọng nói** | **Nói thành chữ**: bật/tắt ChatGPT, OpenAI, Groq, Gemini (Eve thử từ trên xuống, chỉ dịch vụ đã kết nối ở Models AI), **Ngôn ngữ khi nói**, **Sửa câu sau khi nghe** (Model chạy nền thêm dấu câu). **Đọc to**: **Giọng đọc** (giọng của trình duyệt, FPT.AI cần **Khoá API FPT.AI**, Piper chạy trong máy chủ), giọng, **Tốc độ đọc**, **Tự đọc câu trả lời mới**, **Nghe thử** | Máy chủ (tên giọng trình duyệt có trên từng thiết bị) |
 | **Tài khoản và bảo mật** | Ảnh đại diện và tên hiển thị (**Sửa thông tin**), **Đổi mật khẩu** (cần mật khẩu hiện tại; thêm mã 6 số nếu đã bật xác thực 2 lớp), **Xác thực 2 lớp** (bật bằng mật khẩu và mã QR, nhận 10 mã khôi phục; tắt cần mật khẩu và mã hiện tại hoặc mã khôi phục; tạo bộ mã khôi phục mới), **Đăng xuất**; **Tự động khoá** (thời gian không dùng thì khoá; tắt cần mã xác thực); **PIN mở khoá nhanh** (6 số, dùng chung mọi thiết bị); **Thiết bị đang đăng nhập** (đăng xuất từ xa); **Khoá khôi phục sao lưu** (xem mã, tải lại tệp: cần mật khẩu và mã 6 số); **Nhật ký bảo mật** | Máy chủ |
 | **Phím tắt** | Danh sách phím theo màn hình (cũng mở bằng `?`) | |
 
@@ -34,6 +35,7 @@ chỉ riêng (ví dụ `/settings/backup`), nên đánh dấu trang được.
 | Đăng xuất một máy bị mất | Tài khoản và bảo mật > **Thiết bị đang đăng nhập** > đăng xuất máy đó; rồi đổi mật khẩu |
 | Xem ai đã làm gì | Tài khoản và bảo mật > **Nhật ký bảo mật** (đăng nhập, đổi khoá, bật kênh, thêm tài khoản Zalo...) |
 | Đưa Eve sang máy mới | Máy mới: **Thiết lập lần đầu** > **Khôi phục từ bản sao lưu** (xem [13-sao-luu.md](13-sao-luu.md)) |
+| Dùng giọng FPT.AI | Đăng ký ở console.fpt.ai, tạo khoá API > Giọng nói > **Khoá API FPT.AI** > dán > **Lưu khoá** > **Giọng đọc**: FPT.AI > chọn giọng > **Nghe thử**. Gói miễn phí đọc 100.000 ký tự mỗi tháng |
 | Đổi giao diện tối theo giờ | Hiển thị > **Chế độ màu** > Theo giờ > **Sáng từ**, **Tối từ** |
 
 ## Lưu ý an toàn

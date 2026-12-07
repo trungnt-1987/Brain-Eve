@@ -198,6 +198,29 @@ class Settings(BaseSettings):
     #: (``client_version``, required by OpenAI; newer models are only listed for newer
     #: versions). Raise it when OpenAI's Codex moves on (M12, as Codex CLI 0.173.0 does).
     chatgpt_client_version: str = Field(default="0.173.0", pattern=r"^\d{1,3}\.\d{1,4}\.\d{1,4}$")
+    # Codex (v0.0.3 Đợt 5, 5C): the ChatGPT card answers the owner through OpenAI's own Codex
+    # runtime, pinned in the server image; Eve's tools reach it only through Eve's MCP Hub.
+    #: The Codex program. Missing: the card answers in text only, as before.
+    codex_bin: Path = Path("/usr/local/bin/codex")
+    #: ``on``: owner chats, assistants, teams and scheduled work go through Codex when the
+    #: program is there; ``off``: never (text only).
+    codex_mode: str = Field(default="on", pattern=r"^(on|off)$")
+    #: ``auto``: WebSocket like Codex, HTTPS for 3 days after it broke here; ``http``; ``ws``.
+    codex_transport: str = Field(default="auto", pattern=r"^(auto|http|ws)$")
+    #: A Codex process left idle this long is stopped (it is kept warm for the next turn).
+    codex_idle_seconds: int = Field(default=300, ge=0, le=3600)
+    #: Most memory warm Codex processes may hold together (MB); also at most 25% of free RAM.
+    codex_pool_mb: int = Field(default=1200, ge=0, le=16384)
+    # Voice (v0.0.3 Đợt 5, 5E). Piper reads answers aloud inside the server, no account.
+    #: The Piper program. Missing: Piper is not offered in Cài đặt > Giọng nói.
+    piper_bin: Path = Path("/opt/piper/bin/piper")
+    #: Folder of Piper voices (``<name>.onnx`` with its ``<name>.onnx.json``).
+    piper_voices_dir: Path = Path("/opt/piper/voices")
+    #: Speech-to-text and read-aloud calls per minute for the account.
+    voice_per_minute: int = Field(default=20, ge=1, le=600)
+    #: Models used to turn a recording into words (OpenAI and Groq keys).
+    voice_openai_model: str = Field(default="gpt-4o-mini-transcribe", max_length=100)
+    voice_groq_model: str = Field(default="whisper-large-v3-turbo", max_length=100)
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
     gemini_model: str = "gemini-2.5-flash"

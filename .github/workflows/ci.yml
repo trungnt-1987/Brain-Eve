@@ -229,6 +229,9 @@ jobs:
             test "$(docker run --rm --entrypoint stat eve-server:$tag -c '%a %U' /usr/local/bin/eve-entrypoint)" = "755 root"
             docker run --rm eve-server:$tag eve --version
             test "$(docker run --rm eve-server:$tag id -u)" = "10001"
+            # Codex for the ChatGPT card (5C): pinned, owned by root, runs as the eve user.
+            test "$(docker run --rm --entrypoint stat eve-server:$tag -c '%a %U' /usr/local/bin/codex)" = "755 root"
+            docker run --rm --entrypoint /usr/local/bin/codex eve-server:$tag --version | grep -q "codex-cli 0.174.0"
             echo "== eve-web:$tag"
             test "$(docker run --rm --entrypoint stat eve-web:$tag -c '%a %U' /etc/nginx/conf.d/default.conf)" = "644 root"
             docker run --rm --add-host eve-server:127.0.0.1 eve-web:$tag nginx -t

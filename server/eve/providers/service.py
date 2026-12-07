@@ -51,6 +51,7 @@ from eve.providers.build import build_provider
 from eve.providers.chatgpt_auth import (
     ChatGPTSignIn,
     ChatGPTSignInState,
+    ChatGPTTokens,
     SignInResult,
     TokenStore,
 )
@@ -1030,6 +1031,7 @@ class ModelsService:
                 raise NotFoundError("unknown account")
             secret = spec.secret_for(account)
             if secret in self._names():
+                self._forget_codex(provider, secret)
                 self._secrets.delete(secret, actor=actor)
             self.sessions.remove(account)
             doc.accounts[provider] = [a for a in accounts if a.id != account]
@@ -1040,6 +1042,21 @@ class ModelsService:
         self.rest.wake(provider, account)
         self._lists.pop(provider, None)
         self._record("models.disconnect", actor, provider, account=account)
+
+    def _forget_codex(self, provider: str, secret: str) -> None:
+        """Signing a ChatGPT account out also clears its Codex folder (v0.0.3 Đợt 5, 5C)."""
+        if provider != "chatgpt":
+            return
+        from eve.providers.codex_run import forget_account
+
+        try:
+            tokens = ChatGPTTokens.loads(self._secrets.get(secret))
+        except (NotFoundError, ValueError):
+            return
+        try:
+            forget_account(self._settings.data_dir / "codex", tokens)
+        except OSError:
+            logger.warning("could not clear the Codex folder of a ChatGPT account")
 
     def disconnect(self, provider: str, *, actor: str | None = None) -> None:
         """Disconnect a whole card ("Ngắt kết nối" in a card's menu, as in ma_nguon-mau): every
@@ -1056,6 +1073,7 @@ class ModelsService:
             for account in self.accounts(provider, doc, names):
                 secret = spec.secret_for(account.id)
                 if secret in names:
+                    self._forget_codex(provider, secret)
                     self._secrets.delete(secret, actor=actor)
                 self.sessions.remove(account.id)
             doc.accounts.pop(provider, None)

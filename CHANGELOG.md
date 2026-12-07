@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5E: Giọng nói (07/12)
+
+- **Micro trong ô chat**: bấm để nói (tối đa 5 phút), bấm lần nữa để chuyển thành chữ. Chữ vào ô chat để đọc và sửa trước khi gửi. Eve dùng tài khoản đã kết nối ở Models AI theo thứ tự ChatGPT (đăng nhập) → OpenAI → Groq → Gemini (ADR 0022). Micro chỉ chạy trên trang HTTPS (hoặc localhost).
+- **Đọc to** dưới mỗi câu trả lời (bấm lần nữa để dừng), và tuỳ chọn **Tự đọc câu trả lời mới**.
+- **Cài đặt > Giọng nói**: bật/tắt từng dịch vụ nói thành chữ, ngôn ngữ, **Sửa câu sau khi nghe** (Model chạy nền thêm dấu câu, tắt mặc định), giọng đọc (**giọng trình duyệt** mặc định, **FPT.AI** với khoá riêng, **Piper** chạy ngay trong máy chủ), giọng và tốc độ, **Nghe thử**.
+- Bản ghi âm chỉ nằm trong bộ nhớ của một yêu cầu, không ghi đĩa, bỏ ngay khi có chữ. Nhật ký chỉ ghi dịch vụ đã dùng và số ký tự, không ghi nội dung.
+- Image máy chủ có thêm **Piper** (`piper-tts` 1.9.0, GPL-3.0, chạy như chương trình riêng) và giọng tiếng Việt `vi_VN-vais1000-medium` (dữ liệu VAIS-1000, CC BY 4.0), ghim SHA-256, khoảng 250 MB. Không dùng Edge TTS hay OpenAI TTS.
+- nginx: `Permissions-Policy` cho phép micro trên chính trang Eve (`microphone=(self)`), CSP thêm `media-src 'self' blob:`; đường `/api/voice/transcribe` nhận tối đa 26 MB.
+- Biến mới: `EVE_VOICE_PER_MINUTE`, `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR`.
+- ISMS: tài sản TS81; rủi ro R158-R161.
+
+### v0.0.3 Đợt 5, phần 5C: thẻ ChatGPT chạy qua Codex, dùng được công cụ (07/12)
+
+- **Thẻ ChatGPT** (đăng nhập gói ChatGPT) nay chạy qua chương trình **Codex** chính thức của OpenAI (như mẫu, ADR 0021): dùng được công cụ của Eve, ghi nhớ dự án, Cộng sự, Team, Việc lặp, Quy trình. Codex chỉ làm "bộ não": không chạy lệnh, không sửa tệp, không tìm web riêng; mọi công cụ đi qua MCP Hub của Eve với cùng mức quyền và cùng hộp hỏi **Toàn quyền**.
+- **Nói thêm khi đang trả lời**: khi ChatGPT đang viết, gõ thêm rồi bấm nút gửi (**Gửi thêm vào câu trả lời đang chạy**) hoặc `Enter` thì câu đó đi thẳng vào câu trả lời đang chạy (tin hiện dòng "Nói thêm khi đang trả lời"). Không đưa vào kịp thì Eve gửi thành câu hỏi kế tiếp.
+- **Ghi nhớ dự án luôn có** trong chat dự án (bảng Đợt 5, G2): Eve ghi nhớ khi được dặn "hãy nhớ…" ở mọi mức dùng công cụ, kể cả Tắt công cụ và khi máy chủ tắt công cụ chat; chat đã đọc dữ liệu bên ngoài thì vẫn hỏi trước.
+- **Chatbot** dùng ChatGPT gọi công cụ kiểu hàm (không qua Codex). Codex không chạy được thì thẻ ChatGPT vẫn trả lời bằng chữ như trước.
+- Tiến trình Codex được **giữ sẵn** 5 phút sau mỗi câu (câu sau trả lời nhanh hơn), trong giới hạn RAM. Đường WebSocket hỏng thì tự dùng HTTPS 3 ngày; ô chat hiện "Đang kết nối lại".
+- Eve vẫn là bên duy nhất làm mới đăng nhập ChatGPT (Codex không bao giờ nhận refresh token). Xoá tài khoản hoặc Ngắt kết nối thẻ ChatGPT xoá luôn thư mục Codex của tài khoản.
+- Image máy chủ có thêm chương trình `codex` 0.174.0 (Apache-2.0, khoảng 290 MB), tải lúc dựng image và kiểm SHA-256; giấy phép ở `licenses/` và trong image. Biến mới: `EVE_CODEX_MODE`, `EVE_CODEX_TRANSPORT`, `EVE_CODEX_IDLE_SECONDS`, `EVE_CODEX_POOL_MB`, `EVE_CODEX_BIN`.
+- Phụ thuộc mới: `h11` (MIT) cho cổng MCP nội bộ của từng câu trả lời (chỉ `127.0.0.1`).
+- ISMS: tài sản TS80; rủi ro R153-R157.
+
 ### v0.0.3 Đợt 5, phần 5B: tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, Chào mừng (07/12)
 
 - **Trình cài** hỏi cài để tự dùng hay cho người khác. Tự dùng: hỏi tên đăng nhập (mặc định `admin`) và mật khẩu; bấm Enter (hoặc `--tu-dong`) thì Eve tự tạo mật khẩu 20 ký tự và in ra **một lần** (không ghi nhật ký, không vào `.env`). Cho người khác (`--cho-nguoi-khac`): in mã thiết lập dùng một lần như trước.

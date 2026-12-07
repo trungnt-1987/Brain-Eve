@@ -220,6 +220,29 @@ export async function requestBytes<T>(
   return (await response.json()) as T;
 }
 
+/** POST JSON and get audio back (Đọc to, v0.0.3 Đợt 5, 5E). */
+export async function requestAudio(path: string, body: unknown, signal?: AbortSignal): Promise<Blob> {
+  const headers: Record<string, string> = { Accept: 'audio/*', 'Content-Type': 'application/json' };
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  lastActivitySent = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(brainPath(path), {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    reportFailure(error);
+    throw error;
+  }
+  reportResponse(response);
+  if (!response.ok) throw await toApiError(response, path);
+  return response.blob();
+}
+
 export async function getSession(): Promise<SessionInfo | null> {
   try {
     const info = await request<SessionInfo>('GET', '/api/auth/session');
@@ -494,6 +517,8 @@ export interface ChatMessage {
     goal?: { id: number; revision: number; report: string };
     /** A message the assistant sent by itself with Auto on (v0.0.3 Q4). */
     auto?: { kind: string };
+    /** Words the owner added while the answer was running (ChatGPT through Codex, 5C). */
+    steered?: boolean;
   } | null;
   created_at: string;
 }

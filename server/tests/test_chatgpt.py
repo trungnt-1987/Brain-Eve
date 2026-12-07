@@ -635,6 +635,15 @@ def test_the_page_signs_in_saves_an_account_and_never_shows_a_token(
     saved = ChatGPTTokens.loads(state.core.secrets.get(catalog.BY_ID["chatgpt"].secret_main))
     assert saved.refresh == "refresh-1"
 
+    # Signing out also clears the account's Codex folder (v0.0.3 Đợt 5, 5C).
+    from eve.providers.codex_setup import account_home
+
+    home = account_home(state.core.settings.data_dir / "codex", saved)
+    home.prepare(saved)
+    assert (home.path / "auth.json").exists()
+    state.core.models.remove_account("chatgpt", "main")
+    assert not home.path.exists()
+
     # No key can be pasted on this card, and Claude's sign-in is not its own.
     pasted = api.post("/api/models/chatgpt/accounts", json={"value": "sk-" + "a" * 40})
     assert pasted.status_code == 400 or pasted.status_code == 422

@@ -39,6 +39,8 @@ dependencies = [
   # Project documents (EVE-095): PDF text and safe XML parsing for .docx/.xlsx.
   "pypdf>=6.1,<8",
   "defusedxml>=0.7.1,<1",
+  # ChatGPT through Codex (v0.0.3 Đợt 5, 5C): the loopback MCP endpoint of one answer. MIT.
+  "h11>=0.16,<1",
 ]
 
 [project.optional-dependencies]

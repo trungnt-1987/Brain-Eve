@@ -39,7 +39,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
+from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
 from eve.projects.models import Project
 from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
 from eve.providers import catalog, compaction
@@ -47,12 +47,15 @@ from eve.providers.base import (
     CancelToken,
     Done,
     Message,
+    NoticeEvent,
     Provider,
     ProviderError,
     ProviderRequest,
     ProviderUnavailableError,
     ReasoningEvent,
     Role,
+    SteerBox,
+    SteeredEvent,
     TextDelta,
     ToolCall,
     ToolCallEvent,
@@ -830,6 +833,19 @@ class ChatService:
                 .values(summary=summary, summary_through_id=through_id)
             )
 
+    def _store_steer(self, conversation_id: str, text: str) -> int:
+        """The owner's words a running answer took (5C), as their own message."""
+        with self._db.session() as session:
+            message = ChatMessage(
+                conversation_id=conversation_id,
+                role="user",
+                content=text,
+                meta={"steered": True},
+            )
+            session.add(message)
+            session.flush()
+            return message.id
+
     def _finish_turn(self, conversation_id: str, message: ChatMessage) -> int:
         with self._db.session() as session:
             session.add(message)
@@ -1264,8 +1280,14 @@ class ChatService:
         note: str | None = None,
         attachments: list[str] | None = None,
         persona: str | None = None,
+        steer: SteerBox | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Store the user message, stream the answer, store it. Yields protocol events.
+
+        ``steer`` carries words the owner adds while the answer runs (5C): a card that takes
+        them mid-answer (ChatGPT through Codex) gets them at once; each one is stored as a
+        message of the owner's and shown (``steered``); what no card took comes back at the
+        end (``steer_left``) for the page to send as the next message.
 
         ``persona`` starts a chat of the Cộng sự page (v0.0.3 A1): ``agent:<slug>`` answers as
         that assistant (its instructions, documents, memory, lessons and Model), ``core`` as Eve
@@ -1526,7 +1548,10 @@ class ChatService:
                 if self.hub is not None and mode is not Mode.OFF
                 else ()
             )
-            memory_allowed = project is not None and allowed(Level.SAFE, mode)
+            # The project's memory tool is always there in a project chat (v0.0.3 Đợt 5, G2, as
+            # in ma_nguon-mau), whatever the tool level and even with chat tools switched off
+            # server-wide; in a chat that read outside data it still asks first.
+            memory_allowed = project is not None
             if memory_allowed:
                 all_tools = (
                     *all_tools,
@@ -1546,6 +1571,9 @@ class ChatService:
                 if round_no > 0 and parts and not parts[-1].endswith("\n"):
                     parts.append("\n\n")
                     yield {"type": "delta", "text": "\n\n"}
+                # A card that runs tools itself (Claude Code, ChatGPT through Codex) may have run
+                # one before failing: then no other card takes over (it would run it again).
+                card_acted = False
                 while True:
                     # Tools only for a card that can call them (the card may change below).
                     tools = all_tools if active.supports_tools else ()
@@ -1565,6 +1593,7 @@ class ChatService:
                         effort=current.effort,
                         tool_runner=runner,
                         max_tool_rounds=max_rounds,
+                        steer=steer,
                     )
                     try:
                         async for event in active.run(request, cancel):
@@ -1574,6 +1603,7 @@ class ChatService:
                                 yield {"type": "delta", "text": event.text}
                             elif isinstance(event, ToolDoneEvent):
                                 # The card ran this tool itself through the runner (B2).
+                                card_acted = True
                                 for ui_event in ran.pop(event.call.id, []):
                                     yield ui_event
                                 if parts and not parts[-1].endswith("\n"):
@@ -1581,12 +1611,25 @@ class ChatService:
                                     yield {"type": "delta", "text": "\n\n"}
                             elif isinstance(event, ToolCallEvent) and runner is not None:
                                 # The card is about to run it through the runner (B2).
+                                card_acted = True
                                 if not (memory_tool and event.call.name == MEMORY_TOOL):
                                     yield await self._call_event(event.call)
                             elif isinstance(event, ToolCallEvent):
                                 calls.append(event.call)
                             elif isinstance(event, ReasoningEvent):
                                 round_reasoning = event.text
+                            elif isinstance(event, SteeredEvent):
+                                card_acted = True
+                                steered_id = await asyncio.to_thread(
+                                    self._store_steer, conv.id, event.text
+                                )
+                                yield {
+                                    "type": "steered",
+                                    "text": event.text,
+                                    "message_id": steered_id,
+                                }
+                            elif isinstance(event, NoticeEvent):
+                                yield {"type": "notice", "code": event.code}
                             elif isinstance(event, Done):
                                 done = event
                                 usage_in += event.usage.input_tokens
@@ -1596,7 +1639,7 @@ class ChatService:
                     except EveError as exc:
                         # The next card takes over only while nothing has reached the owner:
                         # no text and no tool call yet, at most three times (ma_nguon-mau).
-                        if round_no > 0 or parts or calls or hops >= MAX_CHAT_HOPS:
+                        if round_no > 0 or parts or calls or card_acted or hops >= MAX_CHAT_HOPS:
                             raise
                         if not self.registry.failed(current, exc, chat=True):
                             raise
@@ -1649,6 +1692,10 @@ class ChatService:
                     break
             if done is None:  # Provider.run always ends with Done
                 raise RuntimeError("provider stream ended without Done")
+            if steer is not None:
+                left = steer.drain()
+                if left:
+                    yield {"type": "steer_left", "texts": left}
             usage = Usage(usage_in, usage_out, estimated)
             status = "cancelled" if done.stop_reason == "cancelled" else "complete"
             answer = "".join(parts)
@@ -1754,6 +1801,10 @@ class ChatService:
                     error[key.removeprefix("error_")] = why[key]
             if local:
                 error["local"] = local
+            if steer is not None:
+                left = steer.drain()
+                if left:
+                    yield {"type": "steer_left", "texts": left}
             yield error
 
 

@@ -21,6 +21,14 @@ export type ServerEvent =
   | ({ type: 'reroute' } & Reroute)
   | { type: 'compacting' }
   | { type: 'delta'; text: string }
+  /** A passing note: ``steer_open`` (more words may go into this answer), ``reconnecting``,
+   * ``https`` (ChatGPT through Codex, v0.0.3 Đợt 5). */
+  | { type: 'notice'; code: string }
+  /** Words added mid-answer reached the model; stored as the owner's message. */
+  | { type: 'steered'; text: string; message_id: number }
+  /** Words the answer could not take: the page sends them as the next message. */
+  | { type: 'steer_refused'; reason: string; text: string }
+  | { type: 'steer_left'; texts: string[] }
   | { type: 'tool_call'; id?: string; name: string; level?: ToolLevel | null; source?: string | null }
   | {
       type: 'tool_confirm';
@@ -178,6 +186,13 @@ export class ChatSocket {
   send(frame: SendFrame): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({ type: 'send', ...frame }));
+    return true;
+  }
+
+  /** Add words to the answer that is running (only after ``notice`` steer_open). */
+  steer(text: string, conversationId: string): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: 'steer', text, conversation_id: conversationId }));
     return true;
   }
 

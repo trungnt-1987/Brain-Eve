@@ -83,6 +83,39 @@ ToolRunner = Callable[["ToolCall"], Awaitable[tuple[str, str]]]
 EFFORT_LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
 
 
+class SteerBox:
+    """Words the owner adds while an answer is still running (v0.0.3 Đợt 5, 5C).
+
+    The chat puts them in; a card that can take them mid-answer (ChatGPT through Codex) hands
+    them to the model right away and says so with :class:`SteeredEvent`. ``open`` is true only
+    while such a card is running a turn, so the chat knows whether to offer it."""
+
+    def __init__(self) -> None:
+        self._queue: asyncio.Queue[str] = asyncio.Queue()
+        self.open = False
+
+    def put(self, text: str) -> bool:
+        """Queue ``text``; False when no running turn takes it."""
+        if not self.open:
+            return False
+        self._queue.put_nowait(text)
+        return True
+
+    async def get(self) -> str:
+        return await self._queue.get()
+
+    def put_back(self, text: str) -> None:
+        """Keep ``text`` for :meth:`drain` (the turn could not take it any more)."""
+        self._queue.put_nowait(text)
+
+    def drain(self) -> list[str]:
+        """What was queued and not taken (the turn ended first)."""
+        out: list[str] = []
+        while not self._queue.empty():
+            out.append(self._queue.get_nowait())
+        return out
+
+
 @dataclass(frozen=True)
 class ProviderRequest:
     """Everything a provider needs for one completion."""
@@ -101,6 +134,12 @@ class ProviderRequest:
     tool_runner: ToolRunner | None = field(default=None, compare=False, repr=False)
     #: Most tool rounds the provider's own loop may take (with :attr:`tool_runner`).
     max_tool_rounds: int = 8
+    #: Who the answer is for (5C): ``owner`` (the owner, an assistant, a team, scheduled work)
+    #: or ``bot`` (a chatbot answering customers). The ChatGPT card runs owner work through
+    #: Codex and bots through its own function calls, as in ma_nguon-mau.
+    purpose: str = "owner"
+    #: The owner's words added mid-answer (5C); None where the caller cannot take any.
+    steer: SteerBox | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -160,7 +199,33 @@ class Done:
     type: str = "done"
 
 
-ProviderEvent = TextDelta | ToolCallEvent | ToolDoneEvent | ReasoningEvent | UsageEvent | Done
+@dataclass(frozen=True)
+class SteeredEvent:
+    """Words from :attr:`ProviderRequest.steer` reached the model mid-answer (5C)."""
+
+    text: str
+    type: str = "steered"
+
+
+@dataclass(frozen=True)
+class NoticeEvent:
+    """A passing note for the chat, by code (``reconnecting``: Codex lost its connection to
+    ChatGPT and tries again; ``https``: it switched to HTTPS). Never stored."""
+
+    code: str
+    type: str = "notice"
+
+
+ProviderEvent = (
+    TextDelta
+    | ToolCallEvent
+    | ToolDoneEvent
+    | ReasoningEvent
+    | UsageEvent
+    | SteeredEvent
+    | NoticeEvent
+    | Done
+)
 
 
 @dataclass(frozen=True)
