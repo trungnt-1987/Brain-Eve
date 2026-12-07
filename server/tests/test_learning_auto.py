@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from eve.chat.models import Conversation
 from eve.learning.auto_learning import (
     AutoLearner,
     build_cases,
@@ -34,6 +35,12 @@ def auto(state: AppState) -> AutoLearner:
     learner = state.learning.auto
     assert learner is not None
     return learner
+
+
+def _chat(state: AppState, conv: str, provider: str | None = None) -> str:
+    with state.db.session() as session:
+        session.add(Conversation(id=conv, user_id=1, provider=provider))
+    return conv
 
 
 def _turn_on(state: AppState, *, mode: str = "auto") -> None:
@@ -89,7 +96,7 @@ def test_episodes_get_follow_ups_and_mistakes_lead_to_a_proposal(
     state: AppState, auto: AutoLearner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _turn_on(state)
-    conv = "a" * 32
+    conv = _chat(state, "a" * 32)
     for i in range(3):
         auto.note_skill_use(conv, "bao-gia")
         made = auto.observe_turn(
@@ -106,7 +113,10 @@ def test_episodes_get_follow_ups_and_mistakes_lead_to_a_proposal(
 
     calls: dict[str, int] = {"judge": 0, "grade": 0}
 
-    async def background(system: str, prompt: str, max_tokens: int = 4000) -> str:
+    async def background(
+        system: str, prompt: str, max_tokens: int = 4000, steps: Any = None
+    ) -> str:
+        assert steps is None  # a cloud chat: the background Model
         if "careful reviewer" in system:
             calls["judge"] += 1
             assert "<du_lieu" in prompt or "Thiếu VND" in prompt
@@ -127,15 +137,15 @@ def test_episodes_get_follow_ups_and_mistakes_lead_to_a_proposal(
             return json.dumps({"pass": ok, "score": 1.0 if ok else 0.0, "feedback": ""})
         return f"<skill>Viết báo giá ngắn gọn, lịch sự.\n{RULE}</skill>"
 
-    async def main(system: str, prompt: str) -> str:
+    async def main(system: str, prompt: str, steps: Any = None) -> str:
         return "100 VND" if RULE in system else "100"
 
     monkeypatch.setattr(auto, "_background", background)
     monkeypatch.setattr(auto, "_main", main)
-    assert asyncio.run(auto.tick()) == {"judged": 3}
+    assert asyncio.run(auto.work()) == {"judged": 3}
     with state.db.session() as session:
         assert session.query(AutoMistake).count() == 3
-    out = asyncio.run(auto.tick())
+    out = asyncio.run(auto.work())
     assert out["run"]["verdict"] == "helped"
     proposal = out["run"]["proposal"]
     assert proposal
@@ -194,3 +204,102 @@ def test_auto_api_and_switch(client: Any, owner_secret: str, state: AppState) ->
     info = client.get("/api/learning/auto").json()
     assert info["on"] is True
     assert info["caps"] == {"judged": 40, "runs": 1, "mistakes": 3}
+
+
+def test_tick_runs_work_in_its_own_task(
+    state: AppState, auto: AutoLearner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _turn_on(state)
+    seen: list[str] = []
+
+    async def work() -> dict[str, Any]:
+        seen.append("work")
+        return {}
+
+    monkeypatch.setattr(auto, "work", work)
+
+    async def go() -> dict[str, Any]:
+        out = await auto.tick()
+        assert auto._task is not None
+        await auto._task
+        return out
+
+    assert asyncio.run(go()) == {"started": True}
+    assert seen == ["work"]
+
+
+def test_deleted_chat_leaves_no_copies(state: AppState, auto: AutoLearner) -> None:
+    _turn_on(state)
+    conv = _chat(state, "b" * 32)
+    auto.note_skill_use(conv, "bao-gia")
+    [episode] = auto.observe_turn(
+        conversation_id=conv, persona=None, request="giá?", answer="100", message_id=1
+    )
+    with state.db.session() as session:
+        session.add(
+            AutoMistake(
+                id="mk_x", target="skill:bao-gia", kind="skill", slug="bao-gia",
+                episode_id=episode, criteria=["x"],
+            )
+        )  # fmt: skip
+    auto.forget_conversation(conv)
+    with state.db.session() as session:
+        assert session.query(AutoEpisode).count() == 0
+        assert session.query(AutoMistake).count() == 0
+    # a chat removed another way (project purged) is tidied, even with the feature off
+    other = _chat(state, "c" * 32)
+    auto.note_skill_use(other, "bao-gia")
+    auto.observe_turn(
+        conversation_id=other, persona=None, request="giá?", answer="100", message_id=2
+    )
+    state.learning.update_prefs({"auto_fix": False}, actor="t")
+    with state.db.session() as session:
+        session.query(Conversation).filter_by(id=other).delete()
+    assert asyncio.run(auto.tick()) == {}
+    with state.db.session() as session:
+        assert session.query(AutoEpisode).count() == 0
+
+
+def test_local_chat_is_judged_on_its_own_card(
+    state: AppState, auto: AutoLearner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _turn_on(state)
+    conv = _chat(state, "d" * 32, provider="ollama")
+    auto.note_skill_use(conv, "bao-gia")
+    [episode_id] = auto.observe_turn(
+        conversation_id=conv, persona=None, request="giá?", answer="100", message_id=1
+    )
+    local_steps = ["local-step"]
+    monkeypatch.setattr(state.learning, "_learning_steps", lambda conv: local_steps)
+    used: list[Any] = []
+
+    async def background(
+        system: str, prompt: str, max_tokens: int = 4000, steps: Any = None
+    ) -> str:
+        used.append(steps)
+        return json.dumps({"verdict": "ok"})
+
+    monkeypatch.setattr(auto, "_background", background)
+    with state.db.session() as session:
+        episode = session.get(AutoEpisode, episode_id)
+        assert episode is not None
+        session.expunge(episode)
+    assert asyncio.run(auto.judge(episode)) == "ok"
+    assert used == [local_steps]
+    # no reachable local card: the chat is never sent anywhere else
+    monkeypatch.setattr(state.learning, "_learning_steps", lambda conv: [])
+    used.clear()
+    assert asyncio.run(auto.judge(episode)) == "skipped"
+    assert used == []
+
+
+def test_locked_or_switched_off_targets_are_left_alone(state: AppState, auto: AutoLearner) -> None:
+    assert auto.target("skill", "bao-gia") is not None
+    note = state.brain.read("skills/bao-gia/SKILL.md")
+    state.brain.apply(
+        {"skills/bao-gia/SKILL.md": "---\nname: Báo giá\ndescription: "
+         f"{note.frontmatter['description']}\nlearn_lock: true\n---\n{note.body}"},
+        message="lock",
+    )  # fmt: skip
+    state.skills._cache = None
+    assert auto.target("skill", "bao-gia") is None

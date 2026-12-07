@@ -2168,6 +2168,10 @@ class LearningService:
             for item in items:
                 if item not in keep:
                     manifest.blocked.append(f"{item.kind} {item.slug}: vòng kiểm tra thứ hai bỏ")
+            limit = max(1, self.prefs().max_per_run)
+            for item in keep[limit:]:
+                manifest.blocked.append(f"{item.kind} {item.slug}: quá {limit} mục một lần học")
+            keep = keep[:limit]
             for item in keep:
                 try:
                     ids = await asyncio.to_thread(

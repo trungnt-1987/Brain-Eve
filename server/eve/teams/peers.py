@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from eve.agents.models import AgentLesson, AgentLessonEvent
 from eve.core.db import Database
 from eve.core.fence import fence_data
 from eve.teams.docs import flat_line
@@ -182,4 +183,8 @@ class PeerNotes:
 
     @staticmethod
     def forget_team(session: Session, team_id: str) -> None:
+        """A deleted team leaves no notes and no lessons of its own scope behind."""
         session.execute(delete(TeamPeerFeedback).where(TeamPeerFeedback.team_id == team_id))
+        lessons = select(AgentLesson.id).where(AgentLesson.scope == team_scope(team_id))
+        session.execute(delete(AgentLessonEvent).where(AgentLessonEvent.lesson_id.in_(lessons)))
+        session.execute(delete(AgentLesson).where(AgentLesson.scope == team_scope(team_id)))

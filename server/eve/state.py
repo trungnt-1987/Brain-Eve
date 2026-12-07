@@ -970,6 +970,7 @@ class AppState:
         learning.auto = fixer
         skill_tools.on_use = fixer.note_skill_use
         chat.on_answered = functools.partial(_answered, fixer)
+        chat.on_deleted = fixer.forget_conversation
         improve = Improvements(
             brain,
             paths.root / "improve-changes.json",

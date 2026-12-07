@@ -77,6 +77,26 @@ def test_match_folds_names_and_guards_numbers() -> None:
     assert wiki_pages.match(names, "Sao lưu Synology") is None
 
 
+def test_wiki_side_files_stay_small() -> None:
+    log = None
+    for i in range(wiki_pages.LOG_ENTRIES + 5):
+        log = wiki_pages.log_add(log, "2026-12-07", ["a"], [], f"mẻ {i}")
+    assert log is not None
+    assert log.startswith(wiki_pages.LOG_HEAD)
+    assert log.count("## [") == wiki_pages.LOG_ENTRIES
+    assert "mẻ 4\n" not in log
+    assert f"mẻ {wiki_pages.LOG_ENTRIES + 4}" in log
+    questions = None
+    for i in range(wiki_pages.OPEN_LINES + 5):
+        questions = wiki_pages.open_question(questions, "2026-12-07", f"chủ đề {i}", "chưa rõ")
+    assert questions is not None
+    assert questions.count("- [ ]") == wiki_pages.OPEN_LINES
+    page = "# Trang\n"
+    for i in range(wiki_pages.CONFLICTS_MAX + 3):
+        page = wiki_pages.add_conflict(page, "2026-12-07", f"ý {i}")
+    assert page.count("- Quan điểm mới") == wiki_pages.CONFLICTS_MAX
+
+
 def test_index_log_and_open_questions_text() -> None:
     index = wiki_pages.index_add(None, "wiki/vlan.md", "VLAN", "Cách bật VLAN")
     assert index.startswith("# Wiki Index")
@@ -210,7 +230,7 @@ def test_wiki_prompt_lists_pages_and_guidance(
         seen.append(request)
         return await original(request, steps)
 
-    fake.complete = spy  # type: ignore[method-assign]
+    fake.complete = spy  # type: ignore[method-assign,assignment]
     learner.registry = fake
     _sweep(learner)
     assert seen
@@ -234,7 +254,7 @@ def test_guidance_is_checked() -> None:
 # ------------------------------------------------------------------------ Curator (H13)
 def _curator(state: AppState, answer: str) -> LearningService:
     learner = _learner(state, answer)
-    learner.notify = lambda title, body: notices.append((title, body))  # type: ignore[assignment]
+    learner.notify = lambda title, body: notices.append((title, body))
     return learner
 
 
@@ -462,6 +482,17 @@ def test_capabilities_become_proposals_and_cards(
     day = learner.log()[0]
     assert any("vòng kiểm tra thứ hai bỏ" in b for b in day["blocked_items"])
     assert day["tasks"] == 1
+    # learned again while the first still waits: no second proposal, no second card
+    caps = _caps()
+    writer = state.learning.capability_writer
+    assert writer is not None
+    again = caps.Item(
+        kind="skill", op="create", slug="kiem-tra-sao-luu", name="Kiểm tra sao lưu",
+        description="Kiểm tra bản sao lưu Synology hằng tuần.", group="Hệ thống", body=body,
+    )  # fmt: skip
+    assert writer.propose(again, conversation_id="x", day="2026-12-07") == []
+    task = caps.Task(title="Tổng hợp  ghi chú tuần", intent="Gom", priority=2)
+    assert writer.task(task, conversation_id="x") is None
 
 
 def test_capabilities_off_by_default(state: AppState, owner_id: int, brain: BrainStore) -> None:

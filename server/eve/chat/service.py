@@ -281,6 +281,8 @@ class ChatService:
         #: Each finished owner turn, for learning from mistakes (5G, H8): keyword arguments
         #: conversation_id, persona, request, answer, message_id, and workflow (slug, run_id).
         self.on_answered: Callable[..., None] | None = None
+        #: Called with the id of a deleted chat (learning from mistakes drops its copies).
+        self.on_deleted: Callable[[str], None] | None = None
 
     # -- conversations -----------------------------------------------------------------------
 
@@ -507,6 +509,11 @@ class ChatService:
             session.execute(delete(ChatMessage).where(ChatMessage.conversation_id == conv.id))
             session.delete(conv)
         self._remove_pictures(pictures)
+        if self.on_deleted is not None:
+            try:
+                self.on_deleted(conversation_id)
+            except Exception:  # deleting the chat never fails on a learning copy
+                logger.warning("chat delete hook failed", exc_info=True)
         self._audit.record("chat.delete", "success", actor=actor, target=conversation_id)
 
     def messages(

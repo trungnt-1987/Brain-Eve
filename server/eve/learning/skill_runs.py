@@ -223,7 +223,8 @@ class SkillRuns:
         self.registry = registry
         self.folder = folder
         self.clock = clock
-        self._lock = threading.Lock()
+        #: Re-entrant: apply/undo/start read runs while holding it.
+        self._lock = threading.RLock()
         self._cancel: set[str] = set()
         self._live: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -253,9 +254,17 @@ class SkillRuns:
             except (OSError, ValueError):
                 continue
             if run.get("state") == "running" and run.get("run_id") not in self._live:
-                # A restart cut it off: it never comes back and must not block the next run.
-                run.update(state="failed", error="interrupted", finished_at=self.clock())
-                self._save(run)
+                with self._lock:
+                    # Read again under the lock: the run may have just finished and saved.
+                    try:
+                        run = json.loads(path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        continue
+                    if run.get("state") == "running" and run.get("run_id") not in self._live:
+                        # A restart cut it off: it never comes back and must not block the
+                        # next run.
+                        run.update(state="failed", error="interrupted", finished_at=self.clock())
+                        self._save(run)
             if slug is None or run.get("slug") == slug:
                 out.append(run)
         return sorted(out, key=lambda r: r.get("created_at", 0), reverse=True)
@@ -439,9 +448,11 @@ class SkillRuns:
             run["state"], run["error"] = "failed", f"{type(exc).__name__}"[:300]
         run["finished_at"] = self.clock()
         self._cancel.discard(run["run_id"])
-        self._live.discard(run["run_id"])
+        with self._lock:  # the final state is on disk before the run stops being live
+            with contextlib.suppress(OSError):
+                self._save(run)
+            self._live.discard(run["run_id"])
         with contextlib.suppress(OSError):
-            self._save(run)
             self._prune()
 
     async def drain(self) -> None:
@@ -463,6 +474,10 @@ class SkillRuns:
             result = run.get("result") or {}
             if run.get("state") != "done" or result.get("chosen") in (None, "base"):
                 raise SkillRunError("lượt chạy này không có gì để áp dụng", reason="nothing")
+            if run.get("undone_at"):
+                raise SkillRunError(
+                    "bản này đã được hoàn tác; chạy cải tiến lại nếu muốn dùng", reason="undone"
+                )
             if run.get("applied_at"):
                 return {"run_id": run_id, "applied": True, "commit": run.get("commit")}
             verdict = (result.get("report") or {}).get("verdict")

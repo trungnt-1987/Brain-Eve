@@ -92,6 +92,10 @@ class CapabilityWriter:
         front: dict[str, Any],
         body: str,
     ) -> str | None:
+        if self.proposals.open_for(path):
+            # One open proposal per file: the same thing learned again waits for that one.
+            logger.info("learned proposal skipped, one is open", extra={"path": path})
+            return None
         try:
             view = self.proposals.create(
                 title=title,
@@ -228,6 +232,12 @@ class CapabilityWriter:
         from eve.jobs.kanban import Priority
 
         priority = {1: Priority.HIGH, 2: Priority.NORMAL, 3: Priority.LOW}[task.priority]
+        wanted = " ".join(task.title.split()).casefold()
+        for column, cards in self.kanban.board(done_days=0).items():
+            if column == "done":
+                continue
+            if any(" ".join(c.title.split()).casefold() == wanted for c in cards):
+                return None  # the same card is still waiting on the board
         card = self.kanban.create(
             task.title,
             description=(

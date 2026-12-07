@@ -173,6 +173,9 @@ def test_skill_run_applies_only_a_helped_result_and_undoes(
     assert "Đặt tên thành phố" in text  # the frontmatter is the skill's own
     state.skill_runs.undo(run["run_id"], actor="t")
     assert RULE not in (state.brain.root / "skills/dat-ten/SKILL.md").read_text(encoding="utf-8")
+    # applying again after the undo never claims success without writing
+    with pytest.raises(SkillRunError):
+        state.skill_runs.apply(run["run_id"], actor="t")
 
 
 def test_skill_run_without_gain_has_nothing_to_apply_and_one_run_at_a_time(

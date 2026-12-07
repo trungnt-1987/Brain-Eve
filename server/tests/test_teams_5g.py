@@ -131,9 +131,12 @@ def test_peer_feedback_on_a_cancelled_job_is_evidence_and_old_notes_wait_out(
     with brain.db.session() as session:
         gone = session.query(TeamPeerFeedback).filter_by(nonce="n9").one()
         assert (gone.status, gone.evidence_reason) == ("evidence", "late_cancelled")
+    brain.lessons.record_self(slugs[0], f"team:{tid}", ["Bài học của team này."], [])
+    assert brain.lessons.listing(slugs[0])
     brain.teams.delete(tid, confirm=True, actor="t")
     with brain.db.session() as session:
         assert session.query(TeamPeerFeedback).count() == 0
+    assert not [v for v in brain.lessons.listing(slugs[0]) if v.scope == f"team:{tid}"]
 
 
 def test_lessons_table_lists_every_assistant_with_team_names(
