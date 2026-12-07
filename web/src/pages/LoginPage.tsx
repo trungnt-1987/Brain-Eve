@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Sign-in with username, password and TOTP code, on the branded page (M9 PR2).
+// Sign-in with username and password, on the branded page (M9 PR2). The code from the
+// authenticator app is asked only when the account has two-factor sign-in on: the server answers
+// ``totp_required`` to a right password, then the code box shows (v0.0.3 Đợt 5, 5B). A
+// recovery code works in the same box.
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +21,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [totp, setTotp] = useState('');
+  const [needCode, setNeedCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,8 +30,13 @@ export function LoginPage({ onSignedIn, notice }: Props) {
     setBusy(true);
     setError(null);
     try {
-      onSignedIn(await login(username, password, totp));
+      onSignedIn(await login(username, password, needCode ? totp : ''));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'totp_required') {
+        setNeedCode(true);
+        setTotp('');
+        return;
+      }
       if (err instanceof ApiError) {
         const known = ['unauthenticated', 'account_locked', 'rate_limited', 'csrf_origin'];
         const key = known.includes(err.code) ? err.code : 'generic';
@@ -38,6 +47,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
       }
       setPassword('');
       setTotp('');
+      setNeedCode(false);
     } finally {
       setBusy(false);
     }
@@ -74,25 +84,43 @@ export function LoginPage({ onSignedIn, notice }: Props) {
             required
           />
         </label>
-        <label>
-          {t('login.totp')}
-          <input
-            name="totp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            value={totp}
-            onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
-            required
-          />
-        </label>
+        {needCode && (
+          <>
+            <p className="auth-notice" role="status">
+              {t('login.asked2fa')}
+            </p>
+            <label>
+              {t('login.code2fa')}
+              <input
+                name="totp"
+                autoFocus
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={20}
+                value={totp}
+                onChange={(e) => setTotp(e.target.value)}
+                required
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => {
+                setNeedCode(false);
+                setTotp('');
+              }}
+            >
+              {t('login.back2fa')}
+            </button>
+          </>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy || !username || !password || totp.length !== 6}>
+        <button type="submit" disabled={busy || !username || !password || (needCode && totp.trim().length < 6)}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
       </form>

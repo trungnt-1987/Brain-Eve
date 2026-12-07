@@ -76,7 +76,9 @@ def client(app_and_state: tuple[object, AppState]) -> Iterator[TestClient]:
 
 @pytest.fixture
 def owner_secret(state: AppState) -> str:
-    return state.auth.create_owner("trung", PASSWORD).totp_secret
+    secret = state.auth.create_owner("trung", PASSWORD).totp_secret
+    assert secret
+    return secret
 
 
 def login(client: TestClient, secret: str, *, now: float | None = None) -> str:

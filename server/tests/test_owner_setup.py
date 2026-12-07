@@ -131,7 +131,7 @@ def test_full_setup_then_sign_in(client: TestClient, state: AppState) -> None:
     assert out["uri"].startswith("otpauth://totp/Eve:chu.may?")
     assert out["qr"].startswith("data:image/svg+xml;base64,")
     secret = out["secret"]
-    assert _finish(client, code, secret) == 204
+    assert _finish(client, code, secret) == 200
     assert state.auth.has_owner()
     assert not _setup(state).path.exists()  # the code is used up
     assert client.get("/api/auth/setup").json()["has_owner"] is True
@@ -154,7 +154,7 @@ def test_finish_checks_everything(client: TestClient, state: AppState) -> None:
     assert _finish(client, code, secret, password="short") == 400
     assert _finish(client, "BBBBB-BBBBB-BBBBB-BBBBB", secret) == 400
     assert not state.auth.has_owner()
-    assert _finish(client, code, secret) == 204
+    assert _finish(client, code, secret) == 200
 
 
 def test_no_setup_once_an_owner_exists(

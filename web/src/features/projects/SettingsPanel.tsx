@@ -9,6 +9,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type ProviderInfo, listProviders } from '../../api';
+import { useTwoFactorOn } from '../../auth/twoFactor';
+import { StepUpField, stepUpReady } from '../../components/StepUpField';
 import { EFFORT_LEVELS, modelsOf } from '../../chat/ComposerTools';
 import {
   patchProject,
@@ -38,6 +40,7 @@ export function SettingsPanel({
   onTrashed: () => void;
 }) {
   const { t } = useTranslation();
+  const twoFactor = useTwoFactorOn();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description);
@@ -289,19 +292,13 @@ export function SettingsPanel({
             <p>
               <strong>{t('projects.settings.totpTitle', { name: project.name })}</strong>
             </p>
-            <label className="field">
-              <span>{t('projects.settings.totpLabel')}</span>
-              <input
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              />
-            </label>
+            <StepUpField
+              className="field"
+              autoFocus
+              codeLabel={t('projects.settings.totpLabel')}
+              value={code}
+              onChange={setCode}
+            />
             {trashError && (
               <p className="error" role="alert">
                 {trashError}
@@ -319,7 +316,7 @@ export function SettingsPanel({
               >
                 {t('projects.settings.cancel')}
               </button>
-              <button type="submit" className="btn-danger" disabled={busy || code.length !== 6}>
+              <button type="submit" className="btn-danger" disabled={busy || !stepUpReady(code, twoFactor)}>
                 {t('projects.settings.confirm')}
               </button>
             </div>

@@ -69,11 +69,26 @@ def _read_password(prompt: str) -> str:
     return first
 
 
+def _read_password_stdin() -> str:
+    """One line from standard input (the installer pipes it, so it never shows in ``ps``)."""
+    line = sys.stdin.readline()
+    if not line:
+        raise SystemExit("no password on standard input")
+    return line.rstrip("\r\n")
+
+
 def _print_enrollment(enrollment: OwnerEnrollment) -> None:
     print(f"User: {enrollment.username}")
+    if not enrollment.totp_secret:
+        print("Two-factor sign-in: off (turn it on in Cài đặt > Tài khoản và bảo mật).")
+        return
     print("Add this account to your authenticator app (shown once, not stored in logs):")
     print(f"  Secret: {enrollment.totp_secret}")
     print(f"  URI:    {enrollment.provisioning_uri}")
+    if enrollment.recovery_codes:
+        print("Recovery codes, each works once if the phone is lost (shown once):")
+        for code in enrollment.recovery_codes:
+            print(f"  {code}")
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -248,8 +263,25 @@ def cmd_owner(args: argparse.Namespace) -> int:
 def _owner_action(state: AppState, args: argparse.Namespace) -> None:
     if args.action == "create":
         username = args.username or input("Username: ")
-        enrollment = state.auth.create_owner(username, _read_password("Password (12+ chars): "))
+        password = (
+            _read_password_stdin()
+            if args.password_stdin
+            else _read_password("Password (12+ chars): ")
+        )
+        enrollment = state.auth.create_owner(
+            username,
+            password,
+            two_factor=args.two_factor,
+            generated=args.generated,
+            actor="installer" if args.generated or args.password_stdin else "cli",
+        )
         _print_enrollment(enrollment)
+    elif args.action == "exists":
+        # For the installer: exit 0 when an owner exists, 3 when not (nothing is changed).
+        if not state.auth.has_owner():
+            print("no owner account")
+            raise SystemExit(3)
+        print("owner account exists")
     elif args.action == "setup-code":
         from eve.auth.setup_code import OwnerSetup
 
@@ -263,7 +295,11 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
         state.auth.reset_password(args.username, _read_password("New password: "))
         print("password changed; all sessions ended")
     elif args.action == "reset-totp":
-        _print_enrollment(state.auth.reset_totp(args.username))
+        if args.off:
+            state.auth.remove_totp(args.username)
+            print("two-factor sign-in is off; all sessions ended")
+        else:
+            _print_enrollment(state.auth.reset_totp(args.username))
     elif args.action == "unlock":
         state.auth.unlock(args.username)
         print("account unlocked")
@@ -529,9 +565,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     owner = sub.add_parser("owner", help="owner account management")
     owner.add_argument(
-        "action", choices=["create", "setup-code", "reset-password", "reset-totp", "unlock"]
+        "action",
+        choices=["create", "exists", "setup-code", "reset-password", "reset-totp", "unlock"],
     )
     owner.add_argument("username", nargs="?")
+    owner.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="create: read the password from one line of standard input",
+    )
+    owner.add_argument(
+        "--2fa",
+        dest="two_factor",
+        action="store_true",
+        help="create: also turn two-factor sign-in on (default off, can be turned on later)",
+    )
+    owner.add_argument(
+        "--generated",
+        action="store_true",
+        help="create: the password was generated and shown once; suggest changing it",
+    )
+    owner.add_argument(
+        "--off", action="store_true", help="reset-totp: turn two-factor sign-in off instead"
+    )
     owner.set_defaults(func=cmd_owner)
 
     secret = sub.add_parser("secret", help="encrypted secrets (provider API keys, tokens)")
@@ -599,7 +655,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if (
         args.command == "owner"
-        and args.action not in ("create", "setup-code")
+        and args.action not in ("create", "exists", "setup-code")
         and not args.username
     ):
         parser.error("username is required")

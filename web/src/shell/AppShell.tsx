@@ -15,6 +15,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
+import { AccountNudges } from '../features/welcome/AccountNudges';
 import '../features/approvals/ApprovalsButton';
 import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
 import { pagePath, sourcePath } from '../features/notify/api';
@@ -420,6 +421,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               {screen && i18nHas(`sub.${screen.id}`) && <p className="page-sub">{t(`sub.${screen.id}`)}</p>}
             </div>
           </div>
+          <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />

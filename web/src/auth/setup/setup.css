@@ -48,3 +48,5 @@
 .setup-spin { width: 16px; height: 16px; vertical-align: -3px; animation: setup-spin 1.2s linear infinite; }
 @keyframes setup-spin { to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .setup-spin { animation: none; } }
+.setup-check { display: flex; align-items: center; gap: 0.5rem; flex-direction: row; font-weight: 600; margin-top: 0.4rem; }
+.setup-check input { width: auto; margin: 0; }

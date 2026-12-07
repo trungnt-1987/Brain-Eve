@@ -70,7 +70,7 @@ def ensure_quiet(core: CoreState) -> None:
 
 
 class TotpIn(BaseModel):
-    totp: str | None = Field(default=None, max_length=8)
+    totp: str | None = Field(default=None, max_length=256)
 
 
 class SecretTotpIn(TotpIn):

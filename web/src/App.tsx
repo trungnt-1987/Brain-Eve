@@ -13,6 +13,7 @@ import { LockScreen } from './auth/LockScreen';
 import { BrainsProvider } from './brains/BrainsContext';
 import { listenSession, postSession } from './auth/sessionChannel';
 import { SignInGate } from './auth/setup/SignInGate';
+import { setTwoFactorOn } from './auth/twoFactor';
 import { isReachable, useReachable } from './pwa/connection';
 import { PwaBands } from './pwa/PwaBands';
 import { AppShell } from './shell/AppShell';
@@ -38,6 +39,8 @@ function Screens() {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const reachable = useReachable();
+  const twoFactor = state.kind === 'signed-in' ? state.session.two_factor : undefined;
+  useEffect(() => setTwoFactorOn(twoFactor), [twoFactor]);
 
   const markLocked = useCallback(() => {
     setState((s) => (s.kind === 'signed-in' && !s.session.locked ? { ...s, session: { ...s.session, locked: true } } : s));

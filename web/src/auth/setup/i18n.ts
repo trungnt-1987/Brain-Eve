@@ -23,6 +23,8 @@ const vi = {
     password: 'Mật khẩu',
     passwordHint: 'Ít nhất 12 ký tự; nên là một câu dài dễ nhớ với bạn.',
     password2: 'Nhập lại mật khẩu',
+    withTotp: 'Bật xác thực 2 lớp ngay',
+    withTotpHint: 'Không bắt buộc. Bật thì mỗi lần đăng nhập cần thêm mã 6 số trong ứng dụng xác thực trên điện thoại. Bật sau cũng được, ở Cài đặt > Tài khoản và bảo mật.',
     qrTitle: 'Thêm Eve vào ứng dụng xác thực',
     qrLead: 'Mở Google Authenticator, Microsoft Authenticator hoặc 2FAS, quét mã QR này. Không quét được thì nhập khoá bên dưới.',
     qrAlt: 'Mã QR để thêm Eve vào ứng dụng xác thực',
@@ -35,6 +37,7 @@ const vi = {
     back: 'Quay lại',
     doneTitle: 'Đã tạo tài khoản',
     doneBody: 'Từ nay bạn đăng nhập bằng tên {{username}}, mật khẩu và mã 6 số trong ứng dụng xác thực. Mã thiết lập đã hết hiệu lực.',
+    doneBodyNoCode: 'Từ nay bạn đăng nhập bằng tên {{username}} và mật khẩu. Mã thiết lập đã hết hiệu lực. Nên bật xác thực 2 lớp ở Cài đặt > Tài khoản và bảo mật.',
     toLogin: 'Đến trang đăng nhập',
     restore: {
       link: 'Khôi phục từ bản sao lưu',
@@ -98,6 +101,8 @@ const en = {
     password: 'Password',
     passwordHint: 'At least 12 characters; a long sentence you remember works well.',
     password2: 'Password again',
+    withTotp: 'Turn two-factor sign-in on now',
+    withTotpHint: 'Optional. With it on, every sign-in also needs the 6-digit code from an authenticator app on your phone. You can turn it on later in Settings > Account and security.',
     qrTitle: 'Add Eve to your authenticator app',
     qrLead: 'Open Google Authenticator, Microsoft Authenticator or 2FAS and scan this QR code. If you cannot scan it, type the key below.',
     qrAlt: 'QR code to add Eve to an authenticator app',
@@ -110,6 +115,7 @@ const en = {
     back: 'Back',
     doneTitle: 'Account created',
     doneBody: 'From now on you sign in as {{username}}, with your password and the 6-digit code from the authenticator app. The setup code no longer works.',
+    doneBodyNoCode: 'From now on you sign in as {{username}} with your password. The setup code no longer works. Turning on two-factor sign-in in Settings > Account and security is recommended.',
     toLogin: 'Go to sign-in',
     restore: {
       link: 'Restore from a backup',

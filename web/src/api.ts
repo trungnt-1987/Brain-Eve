@@ -22,6 +22,28 @@ export interface SessionInfo {
   display_name?: string;
   /** Where the profile picture is served; null = the letter avatar. */
   avatar_url?: string | null;
+  /** Sign-in asks for a code from the authenticator app (optional since v0.0.3 Đợt 5, 5B). */
+  two_factor?: boolean;
+  /** Unused recovery codes; 0 while two-factor is off. */
+  recovery_left?: number;
+  /** Show the welcome screen (new account, not finished or skipped yet). */
+  welcome?: boolean;
+  /** The installer made the password: suggest changing it. */
+  generated_password?: boolean;
+  /** Show the reminder to turn two-factor on. */
+  two_factor_reminder?: boolean;
+}
+
+/** Answer of the calls that hand out recovery codes, shown once. */
+export interface RecoveryCodesResult extends SessionInfo {
+  recovery_codes: string[];
+}
+
+export interface TwoFactorStart {
+  secret: string;
+  uri: string;
+  /** The URI as an SVG QR code in a data: URL. */
+  qr: string;
 }
 
 /** What the server said about the session on some request: it locked, or it is gone. */
@@ -209,7 +231,9 @@ export async function getSession(): Promise<SessionInfo | null> {
   }
 }
 
-export async function login(username: string, password: string, totp: string): Promise<SessionInfo> {
+/** Sign in. ``totp`` is only needed when the account has two-factor on: without it a right
+ * password answers ``totp_required`` and the page asks for the code. */
+export async function login(username: string, password: string, totp = ''): Promise<SessionInfo> {
   const info = await request<SessionInfo>('POST', '/api/auth/login', { username, password, totp });
   setCsrfToken(info.csrf_token);
   return info;
@@ -218,6 +242,40 @@ export async function login(username: string, password: string, totp: string): P
 function keep(info: SessionInfo): SessionInfo {
   setCsrfToken(info.csrf_token);
   return info;
+}
+
+/** Step 1 of "Bật xác thực 2 lớp": the password, then a new secret to scan. */
+export function startTwoFactor(password: string): Promise<TwoFactorStart> {
+  return request<TwoFactorStart>('POST', '/api/auth/2fa/start', { password });
+}
+
+/** Step 2: a code from the new secret turns two-factor on; recovery codes come back once. */
+export async function enableTwoFactor(totp: string): Promise<RecoveryCodesResult> {
+  const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/enable', { totp });
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** Turn two-factor off with the password and a current code or a recovery code. */
+export async function disableTwoFactor(password: string, totp: string): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/disable', { password, totp }));
+}
+
+/** A new set of recovery codes after the password; the old set stops working. */
+export async function renewRecoveryCodes(password: string): Promise<RecoveryCodesResult> {
+  const info = await request<RecoveryCodesResult>('POST', '/api/auth/2fa/recovery', { password });
+  setCsrfToken(info.csrf_token);
+  return info;
+}
+
+/** "Để sau" on the reminder to turn two-factor on. */
+export async function remindTwoFactorLater(): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/2fa/later'));
+}
+
+/** The welcome screen was finished or skipped. */
+export async function finishWelcome(): Promise<SessionInfo> {
+  return keep(await request<SessionInfo>('POST', '/api/auth/welcome/done'));
 }
 
 /** Lock this session now (the Khoá button, or the idle timer). */

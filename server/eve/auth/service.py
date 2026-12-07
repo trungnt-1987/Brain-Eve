@@ -13,10 +13,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import itertools
+import json
+import logging
 import math
 import re
 import secrets
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -43,9 +45,17 @@ from eve.core.errors import (
 )
 from eve.security.audit import AuditLog
 from eve.security.models import AuditEvent
-from eve.security.vault import Vault
+from eve.security.vault import Vault, VaultError
+
+logger = logging.getLogger(__name__)
 
 MAX_LOCKOUT_EXPONENT = 5
+#: A secret from "Bật xác thực 2 lớp" must be confirmed with a code within this time.
+TWO_FACTOR_PENDING = timedelta(minutes=15)
+#: "Để sau" on the reminder to turn two-factor on hides it for this long.
+TWO_FACTOR_REMIND_LATER = timedelta(days=30)
+#: Fewer unused recovery codes than this, and the account page suggests a new set.
+RECOVERY_LOW = 3
 TOUCH_INTERVAL = timedelta(seconds=60)
 GENERIC_LOGIN_ERROR = "invalid username, password or code"
 
@@ -104,6 +114,18 @@ class SecretRequiredError(EveError):
     """
 
     code = "secret_required"
+
+
+class TwoFactorStateError(ConflictError):
+    """Two-factor sign-in is already on (to turn on) or off (to turn off or renew codes)."""
+
+    code = "two_factor_state"
+
+
+class TwoFactorExpiredError(EveError):
+    """The secret shown by "Bật xác thực 2 lớp" was not confirmed in time: start again."""
+
+    code = "two_factor_expired"
 
 
 class WrongSecretError(EveError):
@@ -165,11 +187,46 @@ def session_ref(session_id: str) -> str:
 
 @dataclass(frozen=True)
 class OwnerEnrollment:
-    """Returned once when the owner is created or TOTP is reset."""
+    """Returned once when the owner is created or TOTP is reset. Without two-factor sign-in
+    (v0.0.3 Đợt 5, 5B: optional) the secret, URI and codes are empty."""
 
     username: str
-    totp_secret: str
-    provisioning_uri: str
+    totp_secret: str | None = None
+    provisioning_uri: str | None = None
+    #: One-time codes for when the phone is lost, shown once (never stored in clear).
+    recovery_codes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Proof:
+    """What passed the second step of a sign-in: a TOTP step, a recovery code (with the
+    stored codes before and after it was used), or nothing because two-factor is off."""
+
+    step: int | None = None
+    recovery_before: str | None = None
+    recovery_after: str | None = None
+
+    @property
+    def by(self) -> str:
+        if self.step is not None:
+            return "totp"
+        return "recovery" if self.recovery_after is not None else "password"
+
+
+def account_flags(raw: str | None) -> dict[str, Any]:
+    """``users.account_flags`` as a dict; anything malformed counts as no flags."""
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _dump_flags(flags: dict[str, Any]) -> str | None:
+    kept = {k: v for k, v in flags.items() if v not in (None, False, "")}
+    return json.dumps(kept, separators=(",", ":"), sort_keys=True) if kept else None
 
 
 @dataclass(frozen=True)
@@ -210,6 +267,16 @@ class SessionInfo:
     display_name: str = ""
     #: File name of the profile picture, empty when the letter avatar is shown.
     avatar: str = ""
+    #: Sign-in asks for a code from the authenticator app (optional since 5B).
+    two_factor: bool = False
+    #: Unused recovery codes; 0 when two-factor is off.
+    recovery_left: int = 0
+    #: The welcome screen has not been finished or skipped yet (new accounts only).
+    welcome: bool = False
+    #: The password was made by the installer and shown once: suggest changing it.
+    generated_password: bool = False
+    #: Show the "turn two-factor on" reminder (off, and not put off with "Để sau").
+    two_factor_reminder: bool = False
 
     def csrf_matches(self, presented: str | None) -> bool:
         """Constant-time comparison of the ``X-CSRF-Token`` header."""
@@ -267,6 +334,16 @@ class AuthService:
         self._audit = audit
         self._settings = settings
         self.throttle = LoginThrottle(settings.login_max_failures, settings.login_lockout_minutes)
+        #: Puts a security notice on the bell: (title, body, warning). Set by the core state.
+        self.alert: Callable[[str, str, bool], None] | None = None
+
+    def _alert(self, title: str, body: str, *, warn: bool = False) -> None:
+        if self.alert is None:
+            return
+        try:
+            self.alert(title, body, warn)
+        except Exception:  # a notice must never undo the change it reports
+            logger.warning("security notice not shown", exc_info=True)
 
     # ---- owner management (CLI) -------------------------------------------------------
 
@@ -292,27 +369,47 @@ class AuthService:
         secret: str | None = None,
         totp_step: int | None = None,
         actor: str = "cli",
+        two_factor: bool = True,
+        generated: bool = False,
     ) -> OwnerEnrollment:
-        """Create the single owner account with mandatory TOTP. ``secret`` is given by the first
-        setup in the browser (setup code, D2), which has already checked a code from it at
-        ``totp_step``: that code cannot be used again to sign in."""
+        """Create the single owner account. Two-factor sign-in is optional (v0.0.3 Đợt 5,
+        5B): ``two_factor=False`` and no ``secret`` makes a password-only account that can turn
+        it on later in Cài đặt. ``secret`` is given by the first setup in the browser (setup
+        code, D2), which has already checked a code from it at ``totp_step``: that code cannot
+        be used again to sign in. ``generated``: the installer made the password and showed it
+        once, so the account page suggests changing it."""
         username = self.clean_username(username)
         passwords.check_policy(password, username)
         if self.has_owner():
             raise ConflictError("an owner account already exists")
-        secret = secret or totp.new_secret()
+        if secret is None and two_factor:
+            secret = totp.new_secret()
+        codes = totp.new_recovery_codes() if secret else []
+        flags = _dump_flags({"welcome": True, "generated_password": generated})
         with self._db.session() as session:
             session.add(
                 User(
                     username=username,
                     password_hash=passwords.hash_password(password),
-                    totp_secret_enc=self._vault.encrypt(secret),
-                    totp_last_step=totp_step,
+                    totp_secret_enc=self._vault.encrypt(secret) if secret else None,
+                    totp_last_step=totp_step if secret else None,
+                    totp_recovery=totp.store_recovery(codes) if codes else None,
+                    account_flags=flags,
                     role="owner",
                 )
             )
-        self._audit.record("user.create", "success", actor=actor, target=username)
-        return OwnerEnrollment(username, secret, totp.provisioning_uri(secret, username))
+        self._audit.record(
+            "user.create",
+            "success",
+            actor=actor,
+            target=username,
+            details={"two_factor": bool(secret), "generated_password": generated},
+        )
+        if not secret:
+            return OwnerEnrollment(username)
+        return OwnerEnrollment(
+            username, secret, totp.provisioning_uri(secret, username), tuple(codes)
+        )
 
     def reset_password(self, username: str, password: str) -> None:
         """Set a new password, unlock the account and end every session."""
@@ -326,16 +423,42 @@ class AuthService:
         self._audit.record("user.password_reset", "success", actor="cli", target=username)
 
     def reset_totp(self, username: str) -> OwnerEnrollment:
-        """Issue a new TOTP secret and end every session."""
+        """Issue a new TOTP secret and recovery codes, and end every session."""
         secret = totp.new_secret()
+        codes = totp.new_recovery_codes()
         with self._db.session() as session:
             user = self._user_by_name(session, username)
             user.totp_secret_enc = self._vault.encrypt(secret)
             user.totp_last_step = None
+            user.totp_recovery = totp.store_recovery(codes)
+            user.totp_pending_enc = None
+            user.totp_pending_at = None
             self._revoke_all(session, user.id)
             name = user.username
         self._audit.record("user.totp_reset", "success", actor="cli", target=name)
-        return OwnerEnrollment(name, secret, totp.provisioning_uri(secret, name))
+        return OwnerEnrollment(name, secret, totp.provisioning_uri(secret, name), tuple(codes))
+
+    def remove_totp(self, username: str) -> None:
+        """Turn two-factor sign-in off from the server's command line (phone and recovery
+        codes both lost), and end every session."""
+        with self._db.session() as session:
+            user = self._user_by_name(session, username)
+            user.totp_secret_enc = None
+            user.totp_last_step = None
+            user.totp_recovery = None
+            user.totp_pending_enc = None
+            user.totp_pending_at = None
+            self._revoke_all(session, user.id)
+            name = user.username
+        self._audit.record(
+            "user.totp_reset", "success", actor="cli", target=name, details={"off": True}
+        )
+        self._alert(
+            "Xác thực 2 lớp vừa bị tắt từ máy chủ",
+            f"Tài khoản {name}: lệnh trên máy chủ đã tắt xác thực 2 lớp và đăng xuất mọi thiết "
+            "bị. Nếu không phải bạn làm, đổi mật khẩu và bật lại ngay.",
+            warn=True,
+        )
 
     def unlock(self, username: str) -> None:
         """Clear a lockout."""
@@ -354,6 +477,13 @@ class AuthService:
             for user in session.scalars(select(User).where(User.totp_secret_enc.is_not(None))):
                 user.totp_secret_enc = self._vault.rotate(user.totp_secret_enc or "")
                 count += 1
+            # A secret waiting for its first code is simply dropped: start again.
+            session.execute(
+                update(User)
+                .where(User.totp_pending_enc.is_not(None))
+                .values(totp_pending_enc=None, totp_pending_at=None)
+                .execution_options(synchronize_session=False)
+            )
         return count
 
     # ---- login and sessions -----------------------------------------------------------
@@ -382,13 +512,13 @@ class AuthService:
         name = username.strip().lower()
         client = ip or "unknown"
         now = utcnow()
-        user, step = self._authenticate(name, password, code, ip, now)
+        user, proof = self._authenticate(name, password, code, ip, now)
         token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
         expires = now + self.session_lifetime
         evicted: list[Any] = []
         with self._db.session() as session:
-            claimed = self._claim_step(session, user, step, password, now)
+            claimed = self._claim_step(session, user, proof, password, now)
             if claimed:
                 self._purge_user_sessions(session, user.id, now)
                 if replaces:
@@ -423,8 +553,20 @@ class AuthService:
                 "os": device.os,
                 "kind": device.kind,
                 "new_device": self._is_new_device(name, device, now),
+                "by": proof.by,
             },
         )
+        if proof.recovery_after is not None:
+            left = len(totp.recovery_rows(proof.recovery_after))
+            self._audit.record(
+                "auth.recovery_code", "success", actor=name, ip=ip, details={"left": left}
+            )
+            self._alert(
+                "Có người đăng nhập bằng mã khôi phục",
+                f"Tài khoản {name} vừa đăng nhập bằng một mã khôi phục, còn {left} mã. Nếu "
+                "không phải bạn, đổi mật khẩu và tạo bộ mã khôi phục mới ngay.",
+                warn=True,
+            )
         for row in evicted:
             # ``ip`` is where the new sign-in came from; the device that was signed out is
             # named by its ref, its own address and the time it had signed in.
@@ -461,8 +603,14 @@ class AuthService:
         ip: str | None,
         now: datetime,
         action: str = "auth.login",
-    ) -> tuple[User, int]:
-        """Check lockouts, password and TOTP. Returns the user and the TOTP step to claim."""
+    ) -> tuple[User, _Proof]:
+        """Check lockouts, password and, when two-factor is on, a TOTP or recovery code.
+        Returns the user and what to claim.
+
+        With two-factor on, a right password without any code raises
+        :class:`TotpRequiredError` (the sign-in page then asks for the code). That is not
+        counted as a failure: nothing wrong was typed yet (as ma_nguon-mau ``needs_2fa``).
+        """
         wait = self.throttle.wait_seconds(ip or "unknown", now)
         if wait:
             passwords.burn_time(password)
@@ -484,25 +632,60 @@ class AuthService:
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
 
         password_ok = passwords.verify_password(user.password_hash, password)
-        step = None
-        if password_ok and user.totp_secret_enc:
-            secret = self._vault.decrypt(user.totp_secret_enc)
-            step = totp.verify(secret, code, user.totp_last_step)
-        if not password_ok or step is None:
-            reason = "bad_password" if not password_ok else "bad_totp"
-            self._fail(user.id, name, ip, reason, now, action)
+        if not password_ok:
+            self._fail(user.id, name, ip, "bad_password", now, action)
             raise AuthenticationError(GENERIC_LOGIN_ERROR)
-        return user, step
+        if not user.totp_secret_enc:
+            return user, _Proof()
+        given = (code or "").strip()
+        if not given:
+            raise TotpRequiredError("this account signs in with a code from the authenticator app")
+        proof = self._second_factor(user, given)
+        if proof is None:
+            self._fail(user.id, name, ip, "bad_totp", now, action)
+            raise AuthenticationError(GENERIC_LOGIN_ERROR)
+        return user, proof
+
+    def _second_factor(self, user: User, code: str) -> _Proof | None:
+        """A TOTP code, or else one of the recovery codes. Nothing is claimed here.
+
+        A secret that no longer decrypts (master key changed) still asks for a code: only a
+        recovery code gets in then, never the password alone (fail closed, as ma_nguon-mau).
+        """
+        try:
+            secret: str | None = self._vault.decrypt(user.totp_secret_enc or "")
+        except VaultError:
+            secret = None
+        step = totp.verify(secret, code, user.totp_last_step) if secret else None
+        if step is not None:
+            return _Proof(step=step)
+        after = totp.use_recovery(user.totp_recovery, code)
+        if after is None:
+            return None
+        return _Proof(recovery_before=user.totp_recovery, recovery_after=after)
 
     def _claim_step(
-        self, session: Session, user: User, step: int, password: str | None, now: datetime
+        self, session: Session, user: User, proof: _Proof, password: str | None, now: datetime
     ) -> bool:
-        """Use the TOTP step once. With the password too, it is a full sign-in: counters reset.
+        """Use the TOTP step or the recovery code once. With the password too, it is a full
+        sign-in: counters reset.
 
-        ``password=None`` is a TOTP-only check (PIN changes), which claims the step and
-        leaves the login counters alone.
+        ``password=None`` is a check without a sign-in (password change), which claims the
+        proof and leaves the login counters alone. Without two-factor the claim only checks
+        that two-factor is still off, so turning it on meanwhile is never skipped.
         """
-        values: dict[str, object] = {"totp_last_step": step}
+        values: dict[str, object] = {}
+        if proof.step is not None:
+            values["totp_last_step"] = proof.step
+            second: ColumnElement[bool] = or_(
+                User.totp_last_step.is_(None), User.totp_last_step < proof.step
+            )
+        elif proof.recovery_after is not None:
+            values["totp_recovery"] = proof.recovery_after
+            second = User.totp_recovery == proof.recovery_before
+        else:
+            values["updated_at"] = now
+            second = User.totp_secret_enc.is_(None)
         if password is not None:
             values.update(
                 failed_logins=0, lockouts=0, locked_until=None, last_login_at=now, pin_failed=0
@@ -513,7 +696,7 @@ class AuthService:
             update(User)
             .where(
                 User.id == user.id,
-                or_(User.totp_last_step.is_(None), User.totp_last_step < step),
+                second,
                 or_(User.locked_until.is_(None), User.locked_until <= now),
             )
             .values(**values)
@@ -523,6 +706,8 @@ class AuthService:
 
     def confirm_totp(self, user_id: int, code: str, *, ip: str | None = None) -> None:
         """Re-check the owner's TOTP before a destructive action (EVE-095: delete a project).
+        With two-factor off (5B) the value is the password or PIN, checked by
+        :meth:`confirm_secret` (400 ``wrong_secret``).
 
         The matched step is claimed atomically, so the same code cannot confirm twice or be
         reused for a login. A wrong code counts towards the login lockout and raises
@@ -533,6 +718,10 @@ class AuthService:
             user = session.get(User, user_id)
             if user is not None:
                 session.expunge(user)
+        if user is not None and user.is_active and not user.totp_secret_enc:
+            # Two-factor is off (5B): the password or PIN confirms instead.
+            self.confirm_secret(user_id, code, ip=ip)
+            return
         if user is None or not user.is_active or not user.totp_secret_enc:
             raise WrongCodeError("the code is not valid")
         if user.locked_until and user.locked_until > now:
@@ -777,6 +966,9 @@ class AuthService:
 
     def _info(self, row: AuthSession) -> SessionInfo:
         user = row.user
+        flags = account_flags(user.account_flags)
+        on = bool(user.totp_secret_enc)
+        welcome = bool(flags.get("welcome"))
         return SessionInfo(
             row.id,
             row.csrf_token,
@@ -790,7 +982,22 @@ class AuthService:
             quick_unlock_days=self._settings.session_quick_unlock_days,
             display_name=user.display_name or "",
             avatar=user.avatar or "",
+            two_factor=on,
+            recovery_left=len(totp.recovery_rows(user.totp_recovery)) if on else 0,
+            welcome=welcome,
+            generated_password=bool(flags.get("generated_password")),
+            two_factor_reminder=not on and not welcome and self._remind_due(flags),
         )
+
+    @staticmethod
+    def _remind_due(flags: dict[str, Any]) -> bool:
+        later = flags.get("two_factor_later")
+        if not isinstance(later, str):
+            return True
+        try:
+            return datetime.fromisoformat(later) <= utcnow()
+        except ValueError:
+            return True
 
     def _live_row(self, session: Session, token: str | None, now: datetime) -> AuthSession:
         if not token:
@@ -1059,6 +1266,209 @@ class AuthService:
             "auth.lock_minutes", "success", actor=name, ip=ip, details={"minutes": minutes}
         )
 
+    # ---- two-factor sign-in, optional (v0.0.3 Đợt 5, 5B; as ma_nguon-mau /auth/2fa/*) --------
+
+    def _load(self, user_id: int) -> User:
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                session.expunge(user)
+        if user is None or not user.is_active:
+            raise AuthenticationError("not signed in")
+        return user
+
+    def _check_password(self, user: User, password: str, ip: str | None, action: str) -> None:
+        """The account password, under the account lockout. Wrong: :class:`WrongPasswordError`
+        (400, the session stays), counted like a failed sign-in."""
+        now = utcnow()
+        if user.locked_until and user.locked_until > now:
+            passwords.burn_time(password)
+            wait = math.ceil((user.locked_until - now).total_seconds())
+            raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        if not passwords.verify_password(user.password_hash, password):
+            locked = self._register_account_failure(user.id, now)
+            self._audit.record(
+                action,
+                "failure",
+                actor=user.username,
+                ip=ip,
+                details={"reason": "bad_password", "account_locked": locked},
+            )
+            raise WrongPasswordError("the password is not valid")
+
+    def start_two_factor(
+        self, user_id: int, password: str, *, ip: str | None = None
+    ) -> OwnerEnrollment:
+        """Step 1 of "Bật xác thực 2 lớp": after the password, a NEW secret to scan. It is
+        kept encrypted for :data:`TWO_FACTOR_PENDING` and only works once a code from it is
+        confirmed; asking again replaces it."""
+        user = self._load(user_id)
+        if user.totp_secret_enc:
+            raise TwoFactorStateError("two-factor sign-in is already on")
+        self._check_password(user, password, ip, "account.two_factor")
+        secret = totp.new_secret()
+        with self._db.session() as session:
+            session.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(totp_pending_enc=self._vault.encrypt(secret), totp_pending_at=utcnow())
+                .execution_options(synchronize_session=False)
+            )
+        return OwnerEnrollment(user.username, secret, totp.provisioning_uri(secret, user.username))
+
+    def enable_two_factor(self, user_id: int, code: str, *, ip: str | None = None) -> list[str]:
+        """Step 2: a code from the new secret turns two-factor on. Returns the recovery codes,
+        shown once. Other devices stay signed in: this only adds a lock."""
+        user = self._load(user_id)
+        if user.totp_secret_enc:
+            raise TwoFactorStateError("two-factor sign-in is already on")
+        now = utcnow()
+        pending = user.totp_pending_enc
+        if (
+            not pending
+            or user.totp_pending_at is None
+            or now - user.totp_pending_at > TWO_FACTOR_PENDING
+        ):
+            raise TwoFactorExpiredError("start again: the secret was not confirmed in time")
+        try:
+            secret = self._vault.decrypt(pending)
+        except VaultError:
+            raise TwoFactorExpiredError("start again: the secret cannot be read") from None
+        step = totp.verify(secret, code, None)
+        if step is None:
+            locked = self._register_account_failure(user.id, now)
+            self._audit.record(
+                "account.two_factor",
+                "failure",
+                actor=user.username,
+                ip=ip,
+                details={"reason": "bad_totp", "account_locked": locked},
+            )
+            raise WrongCodeError("the code is not valid")
+        codes = totp.new_recovery_codes()
+        with self._db.session() as session:
+            result = session.execute(
+                update(User)
+                .where(
+                    User.id == user.id,
+                    User.totp_secret_enc.is_(None),
+                    User.totp_pending_enc == pending,
+                )
+                .values(
+                    totp_secret_enc=pending,
+                    totp_last_step=step,
+                    totp_recovery=totp.store_recovery(codes),
+                    totp_pending_enc=None,
+                    totp_pending_at=None,
+                    failed_logins=0,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if cast("CursorResult[Any]", result).rowcount != 1:
+                raise TwoFactorExpiredError("start again: the secret changed meanwhile")
+        self._audit.record(
+            "account.two_factor", "success", actor=user.username, ip=ip, details={"on": True}
+        )
+        self._alert(
+            "Xác thực 2 lớp vừa được bật",
+            f"Tài khoản {user.username}: từ giờ mỗi lần đăng nhập sẽ hỏi thêm mã 6 số từ ứng "
+            "dụng xác thực. Nếu không phải bạn làm, đăng nhập và kiểm tra ngay.",
+        )
+        return codes
+
+    def disable_two_factor(
+        self, user_id: int, password: str, code: str, *, ip: str | None = None
+    ) -> None:
+        """Turn two-factor off: the password AND a current code or a recovery code, because
+        this lowers protection (a borrowed open session alone must not do it)."""
+        user = self._load(user_id)
+        if not user.totp_secret_enc:
+            raise TwoFactorStateError("two-factor sign-in is already off")
+        self._check_password(user, password, ip, "account.two_factor")
+        now = utcnow()
+        proof = self._second_factor(user, code.strip())
+        done = False
+        if proof is not None:
+            with self._db.session() as session:
+                done = self._claim_step(session, user, proof, None, now)
+                if done:
+                    session.execute(
+                        update(User)
+                        .where(User.id == user.id)
+                        .values(
+                            totp_secret_enc=None,
+                            totp_last_step=None,
+                            totp_recovery=None,
+                            totp_pending_enc=None,
+                            totp_pending_at=None,
+                        )
+                        .execution_options(synchronize_session=False)
+                    )
+        if not done:
+            locked = self._register_account_failure(user.id, now)
+            self._audit.record(
+                "account.two_factor",
+                "failure",
+                actor=user.username,
+                ip=ip,
+                details={"reason": "bad_totp", "account_locked": locked},
+            )
+            raise WrongCodeError("the code is not valid")
+        self._audit.record(
+            "account.two_factor",
+            "success",
+            actor=user.username,
+            ip=ip,
+            details={"on": False, "by": proof.by if proof else ""},
+        )
+        self._alert(
+            "Xác thực 2 lớp vừa bị tắt",
+            f"Tài khoản {user.username}: từ giờ chỉ còn mật khẩu bảo vệ Eve. Nếu không phải bạn "
+            "làm, đổi mật khẩu và bật lại ngay.",
+            warn=True,
+        )
+
+    def renew_recovery_codes(
+        self, user_id: int, password: str, *, ip: str | None = None
+    ) -> list[str]:
+        """A new set of recovery codes after the password (as ma_nguon-mau); the old set
+        stops working at once."""
+        user = self._load(user_id)
+        if not user.totp_secret_enc:
+            raise TwoFactorStateError("two-factor sign-in is off")
+        self._check_password(user, password, ip, "account.recovery_codes")
+        codes = totp.new_recovery_codes()
+        with self._db.session() as session:
+            session.execute(
+                update(User)
+                .where(User.id == user.id, User.totp_secret_enc.is_not(None))
+                .values(totp_recovery=totp.store_recovery(codes))
+                .execution_options(synchronize_session=False)
+            )
+        self._audit.record("account.recovery_codes", "success", actor=user.username, ip=ip)
+        self._alert(
+            "Bộ mã khôi phục vừa được tạo lại",
+            f"Tài khoản {user.username}: bộ mã khôi phục cũ đã hết hiệu lực. Nếu không phải bạn "
+            "làm, đổi mật khẩu ngay.",
+        )
+        return codes
+
+    def _update_flags(self, user_id: int, **changes: Any) -> None:
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            user.account_flags = _dump_flags({**account_flags(user.account_flags), **changes})
+
+    def finish_welcome(self, user_id: int) -> None:
+        """The welcome screen was finished or skipped: it is not shown again."""
+        self._update_flags(user_id, welcome=False)
+
+    def remind_two_factor_later(self, user_id: int) -> None:
+        """ "Để sau" on the reminder to turn two-factor on."""
+        later = (utcnow() + TWO_FACTOR_REMIND_LATER).isoformat()
+        self._update_flags(user_id, two_factor_later=later)
+
     # ---- profile: display name and picture (M12 D2-31) ---------------------------------
 
     @property
@@ -1250,14 +1660,14 @@ class AuthService:
         if new == current:
             raise passwords.WeakPasswordError("the new password is the current one", reason="same")
         try:
-            user, step = self._authenticate(name, current, code, ip, now, "account.password")
+            user, proof = self._authenticate(name, current, code, ip, now, "account.password")
         except AuthenticationError:
             raise WrongPasswordError("the password or code is not valid") from None
         new_hash = passwords.hash_password(new)
         result: UnlockResult | None = None
         ended = 0
         with self._db.session() as session:
-            if self._claim_step(session, user, step, None, now):
+            if self._claim_step(session, user, proof, None, now):
                 row = session.get(AuthSession, session_id)
                 if row is None or row.revoked_at is not None:
                     # Signed out meanwhile: roll back, the password stays as it was.
@@ -1265,7 +1675,15 @@ class AuthService:
                 session.execute(
                     update(User)
                     .where(User.id == user.id)
-                    .values(password_hash=new_hash, failed_logins=0, lockouts=0, locked_until=None)
+                    .values(
+                        password_hash=new_hash,
+                        failed_logins=0,
+                        lockouts=0,
+                        locked_until=None,
+                        account_flags=_dump_flags(
+                            {**account_flags(user.account_flags), "generated_password": False}  # nosec B105
+                        ),
+                    )
                     .execution_options(synchronize_session=False)
                 )
                 ended = self._revoke_others(session, user.id, session_id, now)
