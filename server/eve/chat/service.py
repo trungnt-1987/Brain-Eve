@@ -39,7 +39,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.mcp.hub import McpHub
-from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext, allowed
+from eve.mcp.types import Confirmer, ConfirmRequest, Level, Mode, ToolContext
 from eve.projects.models import Project
 from eve.projects.service import MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS
 from eve.providers import catalog, compaction
@@ -1548,7 +1548,10 @@ class ChatService:
                 if self.hub is not None and mode is not Mode.OFF
                 else ()
             )
-            memory_allowed = project is not None and allowed(Level.SAFE, mode)
+            # The project's memory tool is always there in a project chat (v0.0.3 Đợt 5, G2, as
+            # in ma_nguon-mau), whatever the tool level and even with chat tools switched off
+            # server-wide; in a chat that read outside data it still asks first.
+            memory_allowed = project is not None
             if memory_allowed:
                 all_tools = (
                     *all_tools,

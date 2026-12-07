@@ -9,6 +9,7 @@
 
 - **Thẻ ChatGPT** (đăng nhập gói ChatGPT) nay chạy qua chương trình **Codex** chính thức của OpenAI (như mẫu, ADR 0021): dùng được công cụ của Eve, ghi nhớ dự án, Cộng sự, Team, Việc lặp, Quy trình. Codex chỉ làm "bộ não": không chạy lệnh, không sửa tệp, không tìm web riêng; mọi công cụ đi qua MCP Hub của Eve với cùng mức quyền và cùng hộp hỏi **Toàn quyền**.
 - **Nói thêm khi đang trả lời**: khi ChatGPT đang viết, gõ thêm rồi bấm nút gửi (**Gửi thêm vào câu trả lời đang chạy**) hoặc `Enter` thì câu đó đi thẳng vào câu trả lời đang chạy (tin hiện dòng "Nói thêm khi đang trả lời"). Không đưa vào kịp thì Eve gửi thành câu hỏi kế tiếp.
+- **Ghi nhớ dự án luôn có** trong chat dự án (bảng Đợt 5, G2): Eve ghi nhớ khi được dặn "hãy nhớ…" ở mọi mức dùng công cụ, kể cả Tắt công cụ và khi máy chủ tắt công cụ chat; chat đã đọc dữ liệu bên ngoài thì vẫn hỏi trước.
 - **Chatbot** dùng ChatGPT gọi công cụ kiểu hàm (không qua Codex). Codex không chạy được thì thẻ ChatGPT vẫn trả lời bằng chữ như trước.
 - Tiến trình Codex được **giữ sẵn** 5 phút sau mỗi câu (câu sau trả lời nhanh hơn), trong giới hạn RAM. Đường WebSocket hỏng thì tự dùng HTTPS 3 ngày; ô chat hiện "Đang kết nối lại".
 - Eve vẫn là bên duy nhất làm mới đăng nhập ChatGPT (Codex không bao giờ nhận refresh token). Xoá tài khoản hoặc Ngắt kết nối thẻ ChatGPT xoá luôn thư mục Codex của tài khoản.
