@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 4, phần 4E: Nghiệm thu việc của Team (07/12)
+
+- **Nghiệm thu** (bảng Đợt 4 F1, S1-S3, như team acceptance của mẫu): tab **Việc** > mở việc > **Nghiệm thu** để đặt tiêu chí: **Có file**, **File có nội dung** (số ký tự, cụm phải có), **File JSON có khoá**, **Lệnh kiểm tra chạy đạt**, **Trưởng nhóm tự xác nhận**; tối đa 12 tiêu chí, 0–5 vòng sửa (mặc định 2). Chỉ chủ đặt được, trợ lý không có lệnh nào đặt tiêu chí.
+- Việc có tiêu chí: team gửi kết quả thì Eve kiểm sản phẩm trong nền (**Đang kiểm sản phẩm**). Đạt thì xong; chưa đạt thì team nhận bước sửa với đúng các dòng chưa đạt rồi kiểm lại; hết vòng sửa thì dừng ở **Chưa đạt nghiệm thu** (đặt lại tiêu chí để kiểm lại sản phẩm đó, hoặc **Thử lại**); có điều chưa rõ hoặc cần chủ xác nhận thì **Chờ nghiệm thu** với thẻ **Đạt** / **Chưa đạt** trong chat và chuông báo.
+- Lệnh kiểm tra chạy trong hộp cát `eve-sandbox` không mạng, trên bản sao (thư mục làm việc của team, file của tiêu chí, file lệnh nhắc tới), giữ mã thoát và 4.000 ký tự cuối đầu ra. Quyết định của chủ gắn với lần sửa yêu cầu, lần kiểm và SHA-256 của sản phẩm đã kiểm, mỗi khoá chỉ quyết một lần; mục Nghiệm thu báo file đổi sau khi đã nghiệm thu.
+- Bảng giữ/bỏ 7: E1 giữ (khoá bộ kiểm lúc lưu tiêu chí). E2 như mẫu: chưa đạt thì người đã nộp kết quả nhận lại đúng bước đó (thường là Tổng hợp). E3 như mẫu: không còn bỏ tệp bí mật khỏi lần kiểm và hộp cát. E4 như mẫu: **Cài đặt Team** > **Chất lượng và nghiệm thu** (Nghiệm thu mặc định, cách áp dụng giới hạn lượt cũ, mức tham khảo USD chỉ để theo dõi, mẫu nghiệm thu có phiên bản, mức dùng Model của team và của việc). E5 như mẫu: nghiệm thu đạt, chưa đạt cuối cùng và chủ bấm Đạt ghi tín hiệu vào nhịp của trợ lý.
+- API mới: `GET|PUT /api/teams/{id}/jobs/{job}/acceptance`, `POST /api/teams/{id}/jobs/{job}/acceptance/decide`, `GET /api/teams/{id}/quality`, `PUT /api/teams/{id}/quality-policy`, `PUT /api/teams/{id}/acceptance-template`, `GET /api/teams/{id}/jobs/{job}/usage`. Migration `0032_team_acceptance`.
+- ISMS: tài sản TS77; rủi ro R144, R145, R146.
+
 ### v0.0.3 Đợt 5, phần 5F: Bộ nhớ có mục lục, ghi nhớ trong chat và vòng tự học (07/12)
 
 - **Mục lục bộ nhớ** `memory/MEMORY.md` (ADR 0023): Eve tự dựng sau mỗi lần ghi, gom theo loại, dài quá `EVE_MEMORY_INDEX_MAX` thì rút gọn và tách sang `memory/muc-luc-*.md`. Model có công cụ chỉ nhận mục lục và tự đọc ghi nhớ cần dùng; Model không có công cụ nhận mục lục và 8 ghi nhớ khớp nhất.

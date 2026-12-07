@@ -38,6 +38,19 @@ EMOJI = {
 }
 #: An Auto message seen and left for 24 hours without a reaction.
 IGNORED = (-0.15, 0.6)
+#: Events of the host (not an assistant's words) -> (value, weight), ma_nguon-mau 6.1. Team
+#: job acceptance (4E, owner table 7 E5) writes ``accept``, ``objective_pass`` and
+#: ``objective_fail``, once per job revision.
+HOST_EVENT = {
+    "accept": (0.6, 0.8),
+    "objective_pass": (0.5, 0.8),
+    "objective_fail": (-0.5, 0.8),
+}
+#: A team result's credit (ma_nguon-mau 6.5): 0.8 shared by the inputs of the summary, at
+#: most 0.6 each, 0.2 to the author of the summary.
+CONTRIB_INPUTS = 0.8
+CONTRIB_SYNTH = 0.2
+CONTRIB_CAP = 0.6
 
 
 @dataclass(frozen=True)
@@ -129,3 +142,37 @@ def decide(
                 return Decision(tier, "hold", "hysteresis")
             return Decision(tier + 1, "down", "low_demand")
     return Decision(tier, "hold", "steady")
+
+
+def attribute(synth: str, inputs: Iterable[str]) -> dict[str, float]:
+    """Share a signal on a team summary (ma_nguon-mau 6.5). ``inputs``: the assistant of each
+    part the summary was made from (one entry per part, repeats allowed). 0.8 is split evenly
+    over them, at most 0.6 each; what is over the cap goes to those still under it, and only
+    when everyone is at the cap to the summary's author; 0.2 goes to the author. No inputs: the
+    author gets all of it. The shares always add up to 1."""
+    items = [str(a) for a in inputs if a]
+    author = str(synth or "")
+    if not items:
+        return {author: 1.0}
+    per = CONTRIB_INPUTS / len(items)
+    raw: dict[str, float] = {}
+    for a in items:
+        raw[a] = raw.get(a, 0.0) + per
+    alloc = {a: min(v, CONTRIB_CAP) for a, v in raw.items()}
+    over = sum(max(0.0, v - CONTRIB_CAP) for v in raw.values())
+    to_author = 0.0
+    while over > 1e-12:
+        under = [a for a in alloc if alloc[a] < CONTRIB_CAP - 1e-12]
+        if not under:
+            to_author += over
+            break
+        each, over = over / len(under), 0.0
+        for a in under:
+            give = min(each, CONTRIB_CAP - alloc[a])
+            alloc[a] += give
+            over += each - give
+    alloc[author] = alloc.get(author, 0.0) + CONTRIB_SYNTH + to_author
+    total = sum(alloc.values())
+    if abs(total - 1.0) > 1e-9:
+        alloc[author] += 1.0 - total
+    return alloc
