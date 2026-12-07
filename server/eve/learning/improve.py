@@ -73,6 +73,9 @@ AREAS = {
 PROPOSAL_AREAS = ("memory", "skills", "agents", "workflows")
 #: Marks a change never sets or clears (brain tools, security review 2A, H2).
 KEPT_KEYS = ("untrusted", "created_by")
+#: Per folder, marks only the owner sets: a loop is switched on by the owner after reading it
+#: (as ``eve_loop_save`` saves loops off), never by an edit (security review 5F, #1).
+KEPT_BY_AREA = {"loop": {"enabled": False}}
 MAX_CHARS = 200_000
 DIFF_LINES = 60
 HISTORY_KEEP = 300
@@ -210,8 +213,10 @@ def validate(kind: str, rel: str, text: str) -> str:
     return ""
 
 
-def keep_marks(old: str | None, new: str, *, untrusted: bool) -> str:
-    """``new`` with the protected marks of ``old`` (and ``untrusted`` when the chat is tainted)."""
+def keep_marks(old: str | None, new: str, *, untrusted: bool, kind: str = "") -> str:
+    """``new`` with the protected marks of ``old`` (and ``untrusted`` when the chat is tainted).
+
+    Marks of :data:`KEPT_BY_AREA` keep their old value, or take the safe default on a new file."""
     front, body = split_frontmatter(new)
     old_front = split_frontmatter(old)[0] if old else {}
     wanted = dict(front)
@@ -220,6 +225,11 @@ def keep_marks(old: str | None, new: str, *, untrusted: bool) -> str:
             wanted[key] = old_front[key]
         else:
             wanted.pop(key, None)
+    for key, default in KEPT_BY_AREA.get(kind, {}).items():
+        if key in old_front:
+            wanted[key] = old_front[key]
+        elif old is None or key in wanted:
+            wanted[key] = default
     if untrusted:
         wanted["untrusted"] = True
     return new if wanted == front else render_note(wanted, body)
@@ -330,7 +340,7 @@ class Improvements:
             new = apply_edits(old, edits)
         else:
             new = str(content)
-        new = keep_marks(old, new, untrusted=untrusted)
+        new = keep_marks(old, new, untrusted=untrusted, kind=kind)
         why = validate(kind, rel, new)
         if why:
             raise ImproveError(why)
@@ -379,7 +389,9 @@ class Improvements:
             self._store(data)
         return dict(entry, diff=diff)
 
-    def undo(self, change_id: Any, *, actor: str) -> dict[str, Any]:
+    def undo(self, change_id: Any, *, actor: str, force: bool = False) -> dict[str, Any]:
+        """Take back change ``#N``. Refused when the file changed since (someone edited it
+        after Eve), unless ``force``: an undo never silently throws away later edits."""
         try:
             cid = int(str(change_id).strip().lstrip("#"))
         except (TypeError, ValueError) as exc:
@@ -407,9 +419,14 @@ class Improvements:
                     raise ImproveError(f"the text from before change #{cid} is not in the history")
             if current == restored:
                 raise ImproveError(f"{rel} is already as it was before change #{cid}")
+            drifted = current is not None and _sha(current) != change.get("after")
+            if drifted and not force:
+                raise ImproveError(
+                    f"{rel} was edited after change #{cid}; undoing it would throw those edits "
+                    "away. Tell the user and undo only if they ask again (force=true)."
+                )
             commit = self.brain.apply({rel: restored}, message=f"eve_improve: undo #{cid} {rel}")
             added, removed, diff = diff_text(rel, current or "", restored or "")
-            drifted = current is not None and _sha(current) != change.get("after")
             entry = self._append(
                 data,
                 {
@@ -544,10 +561,12 @@ class ImproveTool:
             self.wiring.repo, _str(args, "title", 400), _str(args, "body", 20_000), version
         )
         return (
-            "Link mở một issue điền sẵn trên GitHub của Eve (CHƯA gửi gì):\n"
+            "Link mở một issue điền sẵn trên GitHub của Eve (CHƯA đăng gì):\n"
             + url
-            + "\nĐưa nguyên link này cho người dùng và nói rõ: mở link, đọc lại nội dung, bấm "
-            "Submit new issue; chỉ cần một tài khoản GitHub. Đừng nói là đã gửi."
+            + "\nĐưa nguyên link này cho người dùng và nói rõ: mở link là nội dung trong link "
+            "được gửi tới GitHub (chưa đăng), nên đọc lại để chắc không có thông tin riêng; rồi "
+            "bấm Submit new issue, chỉ cần một tài khoản GitHub. Đừng nói là đã gửi. Không đưa "
+            "ghi nhớ, hồ sơ hay nội dung trò chuyện riêng vào báo lỗi."
         )
 
     def _op_update(self, args: dict[str, Any], ctx: ToolContext) -> str:
@@ -594,7 +613,9 @@ class ImproveTool:
         )
 
     def _op_undo(self, args: dict[str, Any], ctx: ToolContext) -> str | Receipt:
-        out = self.changes.undo(args.get("id"), actor=ctx.actor or "")
+        out = self.changes.undo(
+            args.get("id"), actor=ctx.actor or "", force=args.get("force") is True
+        )
         what = "xoá tệp đã tạo" if out.get("removed_file") else "khôi phục bản trước"
         text = (
             f"Đã hoàn tác #{out['undo_of']} ({what}) ở {out['path']}, ghi thành thay đổi "
@@ -683,6 +704,11 @@ def improve_tool(tool: ImproveTool) -> Tool:
                 },
                 "reason": {"type": "string", "description": "why, one sentence"},
                 "id": {"type": "integer", "description": "change number (op=undo)"},
+                "force": {
+                    "type": "boolean",
+                    "description": "op=undo only when the user asked again after being told "
+                    "the file was edited since",
+                },
                 "limit": {"type": "integer", "description": "how many (op=history)"},
                 "title": {"type": "string", "description": "one line (op=report)"},
                 "body": {"type": "string", "description": "details (op=report)"},

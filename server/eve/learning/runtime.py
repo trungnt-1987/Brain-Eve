@@ -142,14 +142,14 @@ class ContextRuntime:
         """``memory/MEMORY.md`` fitted to ``index_max`` (``EVE_MEMORY_INDEX_MAX``), or empty."""
         store = self.brain.store
         try:
-            raw = (store.root / memory_index.INDEX_PATH).read_text(
-                encoding="utf-8", errors="replace"
-            )
-        except FileNotFoundError:
-            # a Brain the learning loop has not indexed yet: draw the list now (not saved)
-            notes = store.notes("memory") if (store.root / "memory").is_dir() else []
-            active = [n for n in notes if memory_index.is_active(n)]
-            raw = memory_index.rebuild(None, active) or "" if active else ""
+            found = memory_index.read_index(store)
+            if found is not None:
+                raw = found
+            else:
+                # a Brain the learning loop has not indexed yet: draw the list now (not saved)
+                notes = store.notes("memory") if (store.root / "memory").is_dir() else []
+                active = [n for n in notes if memory_index.is_active(n)]
+                raw = memory_index.rebuild(None, active) or "" if active else ""
         except OSError:
             return ""
         if not raw.strip() or raw.strip() == memory_index.SEED.strip():

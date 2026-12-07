@@ -384,6 +384,10 @@ def _task_run(state: AppState, output: str) -> int:
 
 
 def test_task_results_only_go_to_review(state: AppState, owner_id: int, brain: BrainStore) -> None:
+    learner = _learner(state, _answer())
+    assert [r.status for r in _sweep(learner)] == []  # no task ran yet: nothing to mark
+    with state.db.session() as session:
+        session.add(LearningRun(conversation_id="tasks", status="empty", through_message_id=0))
     run_id = _task_run(state, "Máy chủ FILE01 chạy Windows Server 2022, ổ D còn 40 GB.")
     answer = _answer(
         _memory("FILE01", "FILE01 chạy Windows Server 2022.", [run_id], category="business")
@@ -414,3 +418,100 @@ def test_hoc_sai_runs_the_next_batch_on_the_stronger_model(
         assert row is not None
         assert (row.details or {}).get("stronger") is True
     assert not learner._wrong_pending()
+
+
+# -- security review 5F --------------------------------------------------------------------
+
+
+def test_untrusted_chat_only_proposes(state: AppState, owner_id: int, brain: BrainStore) -> None:
+    from eve.chat.models import Conversation
+
+    cid = _one(state, owner_id)
+    with state.db.session() as session:
+        row = session.get(Conversation, cid)
+        assert row is not None
+        row.untrusted = True
+    learner = _learner(state, _good(state, owner_id, cid))
+    proposed: list[str] = []
+    learner.proposer = lambda conv, cand: proposed.append(cand.title) or "p1"
+    result = _sweep(learner)[0]
+    assert result.written == []
+    assert proposed == ["Công cụ MikroTik"]
+
+
+def test_loop_never_replaces_a_memory_said_in_chat(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    from eve.mcp.types import Mode, ToolContext
+    from eve.providers.base import ToolCall
+
+    args = {"op": "remember", "title": "Router", "text": "Văn phòng dùng router MikroTik."}
+    ctx = ToolContext(actor="trung", user_id=owner_id, conversation_id="c1")
+    out = asyncio.run(state.tooling.hub.call(ToolCall("1", "eve_memory", args), ctx, Mode.SAFE))
+    assert out.status == "ok"
+    said = brain.notes("memory/learned")[0].path
+    cid = _one(state, owner_id, "Văn phòng đổi sang router Ruijie")
+    first = _user_ids(state, owner_id, cid)[0]
+    answer = _answer(
+        _memory(
+            "Thiết bị định tuyến Ruijie",
+            "Từ tháng 12, chi nhánh Hà Nội chuyển sang Ruijie RG-EG105G làm cổng ra Internet.",
+            [first],
+            supersedes=said,
+        )
+    )
+    learner = _learner(state, answer)
+    result = _sweep(learner)[0]
+    assert result.status == "ok"
+    kept = brain.read(said)
+    assert kept.frontmatter.get("status") == "active"
+    assert "superseded_by" not in kept.frontmatter
+
+
+def test_task_results_start_from_now_and_skip_local_tasks(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    from eve.jobs.models import JobRun, ScheduledJob
+
+    old = _task_run(state, "Kết quả cũ trước khi nâng cấp: FILE01 chạy Windows Server 2016.")
+    learner = _learner(state, _answer())
+    learner.proposer = lambda conv, cand: "p1"
+    assert [r.status for r in _sweep(learner)] == ["empty"]  # the starting mark, no Model call
+    with state.db.session() as session:
+        mark = session.query(LearningRun).filter(LearningRun.conversation_id == "tasks").one()
+        assert mark.through_message_id == old
+        session.add(
+            ScheduledJob(
+                id="job2", name="Kiểm tra LAN", schedule_kind="interval", interval_minutes=60,
+                timezone="Asia/Ho_Chi_Minh", action="prompt", payload="{}", provider="ollama",
+            )
+        )  # fmt: skip
+        session.flush()
+        long_ago = utcnow() - timedelta(hours=2)
+        session.add(
+            JobRun(
+                job_id="job2", trigger="schedule", status="ok", started_at=long_ago,
+                finished_at=long_ago, output="Máy NAS nội bộ 10.0.0.5 còn 2 TB trống, ổn định.",
+            )
+        )  # fmt: skip
+    picked, through = learner.pending_tasks(now=utcnow() + LATER)
+    assert picked == []  # kept on the owner's machine: never sent to a cloud Model
+    assert through is not None
+    assert through > old
+
+
+def test_stop_while_writing_lets_the_write_finish(state: AppState) -> None:
+    learner = _learner(state, _answer())
+
+    async def go() -> tuple[bool, bool]:
+        task = asyncio.create_task(asyncio.sleep(0.05))
+        learner._current = task  # type: ignore[assignment]
+        learner._writing = True
+        stopped = learner.stop(actor="trung")
+        await asyncio.sleep(0.1)
+        return stopped, task.cancelled()
+
+    stopped, cancelled = asyncio.run(go())
+    assert stopped
+    assert not cancelled
+    assert learner._stop_asked

@@ -335,6 +335,9 @@ class LearningService:
         self.notify: Callable[[str, str], object] | None = None
         #: The batch running now, so "Dừng" can stop it (H20 (j)).
         self._current: asyncio.Task[RunResult] | None = None
+        #: "Dừng" while a batch writes: the write ends whole, then the sweep stops (review 5F).
+        self._writing = False
+        self._stop_asked = False
         self._hold_logged = ""
         #: (project id) -> (name, keeps only its own memory) or None when gone (H2).
         self.project_info: Callable[[str], tuple[str, bool] | None] | None = None
@@ -575,6 +578,7 @@ class LearningService:
                 logger.info("automatic learning waits", extra={"reason": hold})
             return []
         self._hold_logged = ""
+        self._stop_asked = False
         conversations = await asyncio.to_thread(self.pending, now=now)
         gap = timedelta(seconds=self._settings.learning_min_interval_seconds)
         results = []
@@ -589,6 +593,9 @@ class LearningService:
                 finally:
                     self._current = None
                 results.append(result)
+                if self._stop_asked:
+                    self._stop_asked = False
+                    break  # "Dừng" came while this batch wrote: it ended whole, stop here
             except asyncio.CancelledError:
                 me = asyncio.current_task()
                 if me is not None and me.cancelling():
@@ -651,8 +658,21 @@ class LearningService:
             )
             if busy is not None:
                 return [], None
+            if mark == 0 and not session.scalar(
+                select(LearningRun.id).where(LearningRun.conversation_id == TASKS_ID).limit(1)
+            ):
+                # First look after the upgrade: start from now, never from every old result
+                # (security review 5F, #4). The empty run marks where reading starts.
+                last = session.scalar(select(func.max(JobRun.id)))
+                return [], (int(last) if last else None)
             rows = session.execute(
-                select(JobRun.id, ScheduledJob.name, JobRun.status, JobRun.output)
+                select(
+                    JobRun.id,
+                    ScheduledJob.name,
+                    JobRun.status,
+                    JobRun.output,
+                    ScheduledJob.provider,
+                )
                 .join(ScheduledJob, ScheduledJob.id == JobRun.job_id)
                 .where(
                     JobRun.id > mark,
@@ -667,10 +687,13 @@ class LearningService:
             return [], None
         picked: list[tuple[int, str, str, str]] = []
         through = rows[-1][0]
-        for run_id, name, status, output in rows:
+        learner = self._settings.learning_provider or self.registry.main() or ""
+        for run_id, name, status, output, provider in rows:
             if len(picked) >= TASK_MAX:
                 through = picked[-1][0]
                 break
+            if provider and _local(provider) and not _local(learner):
+                continue  # a task kept on the owner's machine never goes to the cloud (R52)
             if len(str(name or "")) + len(str(output or "").strip()) >= 40:
                 picked.append((int(run_id), str(name or ""), str(status), str(output or "")))
         return picked, int(through)
@@ -731,7 +754,10 @@ class LearningService:
         task = self._current
         if task is None or task.done():
             return False
-        task.cancel()
+        if self._writing:
+            self._stop_asked = True  # never cut a write in half: stop after it
+        else:
+            task.cancel()
         self._audit.record("learning.stop", "success", actor=actor)
         return True
 
@@ -1028,7 +1054,9 @@ class LearningService:
         else:
             raise ConflictError("could not reserve a file name for the memory")
         try:
-            files, replaced = self.memory_files(path, frontmatter, body, candidate.supersedes)
+            files, replaced = self.memory_files(
+                path, frontmatter, body, candidate.supersedes, origin=origin
+            )
             commit = self.brain.write_many(
                 files,
                 message=f"{actor}: remember {path} (conversation {conv_id})",
@@ -1064,12 +1092,7 @@ class LearningService:
     # ------------------------------------------------------------- index (H14)
     def index_text(self) -> str:
         """``memory/MEMORY.md`` as it is on disk, or empty."""
-        try:
-            return (self.brain.root / memory_index.INDEX_PATH).read_text(
-                encoding="utf-8", errors="replace"
-            )
-        except OSError:
-            return ""
+        return memory_index.read_index(self.brain) or ""
 
     def index_after(self, added: list[Note], removed: list[str]) -> str | None:
         """The index text after writing ``added`` and dropping ``removed``, or None when it
@@ -1089,9 +1112,18 @@ class LearningService:
         )
 
     def memory_files(
-        self, path: str, frontmatter: dict[str, Any], body: str, supersedes: str = ""
+        self,
+        path: str,
+        frontmatter: dict[str, Any],
+        body: str,
+        supersedes: str = "",
+        *,
+        origin: str = memory_index.ORIGIN_CHAT,
     ) -> tuple[dict[str, str], str | None]:
-        """Rendered files for one commit: the memory, the one it replaces and the index."""
+        """Rendered files for one commit: the memory, the one it replaces and the index.
+
+        The background loop (``origin`` eve-learned) only replaces what it learned itself and
+        nobody edited since: a memory the owner said in chat or corrected stays (review 5F)."""
         text = render_note(frontmatter, body)
         files = {path: text}
         removed: list[str] = []
@@ -1100,6 +1132,15 @@ class LearningService:
             try:
                 old = self.brain.read(supersedes)
             except EveError:
+                old = None
+            if (
+                old is not None
+                and origin == memory_index.ORIGIN_LEARNED
+                and (
+                    old.frontmatter.get("origin") != memory_index.ORIGIN_LEARNED
+                    or "reviewed_by" in old.frontmatter
+                )
+            ):
                 old = None
             if old is not None and not memory_index.is_superseded(old):
                 today = utcnow().astimezone(self.zone()).date().isoformat()
@@ -1437,6 +1478,11 @@ class LearningService:
                             written.append(page)
                         continue
                     if project is not None and (project[2] or candidate.scope == "project"):
+                        if suggest or candidate.category == "instruction":
+                            # "Đề xuất" and instructions never write project memory directly,
+                            # and a project's memory never becomes a Brain proposal (review 5F)
+                            rejected["needs_review"] = rejected.get("needs_review", 0) + 1
+                            continue
                         # H2: about the project's own work, or a project that keeps only its
                         # own memory: into the project's memory (deleted there to undo).
                         saved = (
@@ -1654,6 +1700,7 @@ class LearningService:
         auto = trigger == "auto"
         batch = batch or _Batch()
         wiki = bool(prefs.kinds.get("wiki")) and not batch.tasks
+        untrusted = conv is not None and bool(conv.untrusted)
         extra = ""
         if batch.project is not None:
             extra += extract.PROJECT_ONLY_RULES if batch.project[2] else extract.PROJECT_RULES
@@ -1746,17 +1793,24 @@ class LearningService:
                 rejected,
                 candidates,
             )
-        written, proposed, error = await asyncio.to_thread(
-            functools.partial(
-                self._write,
-                conversation_id,
-                accepted,
-                rejected,
-                run_id=run_id,
-                suggest=(auto and prefs.mode == "suggest") or batch.tasks,
-                project=batch.project,
+        self._writing = True
+        try:
+            written, proposed, error = await asyncio.shield(
+                asyncio.to_thread(
+                    functools.partial(
+                        self._write,
+                        conversation_id,
+                        accepted,
+                        rejected,
+                        run_id=run_id,
+                        # a chat that read outside content (channels, web, files) only proposes
+                        suggest=(auto and prefs.mode == "suggest") or batch.tasks or untrusted,
+                        project=batch.project,
+                    )
+                )
             )
-        )
+        finally:
+            self._writing = False
         status = _status_of(written, proposed, error)
         await asyncio.to_thread(
             functools.partial(

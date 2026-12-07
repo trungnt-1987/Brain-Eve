@@ -191,3 +191,29 @@ def test_receipt_undo_from_chat(client: TestClient, owner_secret: str, state: Ap
     assert client.post(url, headers=headers).status_code == 204
     assert not (state.brain.root / AGENT).exists()
     assert client.post(url, headers=headers).status_code == 409
+
+
+def test_loops_stay_off_until_the_owner_switches_them_on(state: AppState, owner: int) -> None:
+    """Security review 5F #1: an edit never switches a loop on (eve_loop_save saves it off)."""
+    loop = "---\nname: Báo cáo\nenabled: true\nmode: draft\ninterval_minutes: 5\n---\nLàm.\n"
+    assert call(state, {"op": "save", "path": "loops/bao-cao.md", "content": loop}).status == "ok"
+    assert "enabled: false" in _text("loops/bao-cao.md", state)
+    state.brain.apply({"loops/bao-cao.md": loop}, message="the owner switched it on")
+    edited = loop.replace("Làm.", "Làm kỹ.").replace("enabled: true", "enabled: false")
+    assert call(state, {"op": "save", "path": "loops/bao-cao.md", "content": edited}).status == "ok"
+    text = _text("loops/bao-cao.md", state)
+    assert "Làm kỹ." in text
+    assert "enabled: true" in text  # the owner's switch is kept either way
+
+
+def test_undo_refuses_when_the_file_changed_since(state: AppState, owner: int) -> None:
+    """Security review 5F #5: later edits are never thrown away without asking again."""
+    assert call(state, {"op": "save", "path": AGENT, "content": AGENT_TEXT}).status == "ok"
+    state.brain.apply({AGENT: AGENT_TEXT + "Thêm dòng của người dùng.\n"}, message="owner edit")
+    refused = call(state, {"op": "undo", "id": 1})
+    assert refused.status == "error"
+    assert "edited after change #1" in refused.text
+    assert (state.brain.root / AGENT).exists()
+    forced = call(state, {"op": "undo", "id": 1, "force": True})
+    assert forced.status == "ok"
+    assert not (state.brain.root / AGENT).exists()

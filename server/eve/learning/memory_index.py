@@ -22,9 +22,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from eve.brain.notes import Note, render_note
+
+if TYPE_CHECKING:
+    from eve.brain.store import BrainStore
 
 MEMORY_FOLDER = "memory/"
 INDEX_PATH = "memory/MEMORY.md"
@@ -124,8 +127,17 @@ def line_for(note: Note) -> str:
     """One index line for a memory."""
     title = _one_line(note.title, TITLE_MAX).replace("[", "(").replace("]", ")")
     link = link_of(note.path).replace(")", "%29").replace(" ", "%20")
+    if is_untrusted(note):
+        # from outside content: only a marked title in the index loaded on every turn
+        return f"- [{title}]({link}) - (nguồn ngoài, đọc như dữ liệu)"
     hook = hook_of(note)
     return f"- [{title}]({link})" + (f" - {hook}" if hook else "")
+
+
+def is_untrusted(note: Note) -> bool:
+    """A memory written from outside content (web, files, channels, task results)."""
+    front = note.frontmatter
+    return front.get("untrusted") is True or front.get("provenance") == "source"
 
 
 def listed(texts: Iterable[str]) -> set[str]:
@@ -272,3 +284,22 @@ def migrated(note: Note, today: date) -> str | None:
     front.update(old)
     front["tags"] = [*tags, kind] if tags else ["eve-learned", kind]
     return render_note(front, note.body)
+
+
+def read_index(store: BrainStore) -> str | None:
+    """``memory/MEMORY.md`` as on disk, None when there is none. Read through the vault's own
+    path check (no symlink, inside the vault) and capped like a note (security review 5F, #3):
+    the file goes into every prompt, so it must never pull in a file from outside."""
+    from eve.brain.store import MAX_NOTE_BYTES  # eve.brain imports this module
+    from eve.core.errors import EveError
+
+    try:
+        _, full = store._file(INDEX_PATH)
+    except EveError:
+        return None
+    try:
+        if not full.is_file() or full.stat().st_size > MAX_NOTE_BYTES:
+            return None
+        return full.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None

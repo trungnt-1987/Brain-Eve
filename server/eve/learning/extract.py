@@ -433,6 +433,8 @@ def note_for(
     }
     if candidate.supersedes:
         frontmatter["supersedes"] = candidate.supersedes
+    if candidate.provenance == "source":
+        frontmatter["untrusted"] = True  # read back as outside content (security review 5F)
     body = candidate.content
     if kind in REASONED_KINDS and (candidate.why or candidate.apply):
         body += "\n\n**Vì sao:** " + (candidate.why or "chưa rõ")

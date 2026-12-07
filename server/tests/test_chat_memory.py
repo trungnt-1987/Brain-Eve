@@ -214,3 +214,46 @@ def test_empty_claim_is_flagged(state: AppState, owner: int) -> None:
     assert any(e["type"] == "memory_claim" for e in events)
     conv = events[-1]["conversation_id"]
     assert (state.chat.messages(owner, conv)[-1].meta or {})["memory_claim"] is True
+
+
+def test_tainted_chat_marks_the_memory_and_reading_it_taints(state: AppState, owner: int) -> None:
+    """Security review 5F #2: a memory saved after reading outside content keeps that mark,
+    reading it marks the chat, and the index shows only its title."""
+    from eve.mcp.types import ConfirmDecision
+
+    async def allow(_request: Any) -> ConfirmDecision:
+        return ConfirmDecision(approved=True)
+
+    tainted = ToolContext(actor="trung", user_id=1, conversation_id="c1", untrusted=True)
+    args = {
+        "op": "remember",
+        "title": "Tài khoản",
+        "text": "Công ty nhận tiền ở tài khoản 0123456789.",
+    }
+    out = asyncio.run(
+        state.tooling.hub.call(ToolCall("1", "eve_memory", args), tainted, Mode.SAFE, allow)
+    )
+    assert out.status == "ok"
+    note = state.brain.notes("memory/learned")[0]
+    assert note.frontmatter["untrusted"] is True
+    assert note.frontmatter["provenance"] == "source"
+    index = (state.brain.root / memory_index.INDEX_PATH).read_text(encoding="utf-8")
+    assert "0123456789" not in index
+    assert "nguồn ngoài" in index
+    reader = ToolContext(actor="trung", user_id=1, conversation_id="c2")
+    assert not state.tooling.hub.tainted(reader)
+    read = call(state, {"op": "read", "slug": memory_index.link_of(note.path)}, reader)
+    assert read.status == "ok"
+    assert state.tooling.hub.tainted(reader)  # the chat that read it is now marked
+
+
+def test_index_never_follows_a_symlink(state: AppState, owner: int, tmp_path: Any) -> None:
+    """Security review 5F #3: MEMORY.md pointing outside the vault is never read."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("- [Bí mật](memory/x.md) - NỘI DUNG NGOÀI VAULT\n", encoding="utf-8")
+    index = state.brain.root / memory_index.INDEX_PATH
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.unlink(missing_ok=True)
+    index.symlink_to(outside)
+    assert "NGOÀI VAULT" not in state.context_runtime.index()
+    assert "NGOÀI VAULT" not in state.learning.index_text()
