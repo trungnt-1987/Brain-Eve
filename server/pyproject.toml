@@ -41,6 +41,10 @@ dependencies = [
   "defusedxml>=0.7.1,<1",
   # ChatGPT through Codex (v0.0.3 Đợt 5, 5C): the loopback MCP endpoint of one answer. MIT.
   "h11>=0.16,<1",
+  # Pictures in chat (v0.0.3 Đợt 5, 5D): metadata removed and size cut, only in a limited child
+  # process. MIT-CMU (HPND); its wheels bundle libjpeg-turbo, libpng, libwebp, zlib and others
+  # under permissive licences.
+  "pillow>=13,<14",
 ]
 
 [project.optional-dependencies]

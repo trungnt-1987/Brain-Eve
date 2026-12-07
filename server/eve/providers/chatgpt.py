@@ -35,6 +35,7 @@ import httpx
 from eve.core.log import redact_text
 from eve.providers.base import (
     Done,
+    ImagePart,
     Provider,
     ProviderError,
     ProviderEvent,
@@ -93,9 +94,12 @@ _REASONS = {
 }
 
 
-def _content(role: Role, text: str) -> list[dict[str, str]]:
+def _content(role: Role, text: str, images: tuple[ImagePart, ...] = ()) -> list[dict[str, str]]:
     kind = "output_text" if role == Role.ASSISTANT else "input_text"
-    return [{"type": kind, "text": text}]
+    parts = [{"type": kind, "text": text}]
+    if role == Role.USER:
+        parts.extend({"type": "input_image", "image_url": i.data_url} for i in images)
+    return parts
 
 
 def message_items(request: ProviderRequest) -> list[dict[str, Any]]:
@@ -113,12 +117,12 @@ def message_items(request: ProviderRequest) -> list[dict[str, Any]]:
                 )
             continue
         role = "assistant" if message.role == Role.ASSISTANT else "user"
-        if message.content:
+        if message.content or message.images:
             items.append(
                 {
                     "type": "message",
                     "role": role,
-                    "content": _content(message.role, message.content),
+                    "content": _content(message.role, message.content, message.images),
                 }
             )
         for call in message.tool_calls:
@@ -176,6 +180,7 @@ class ChatGPTProvider(Provider):
     supports_tools = True
     runs_tools = True
     supports_effort = True
+    supports_images = True  # input_image, through Codex as well
 
     def __init__(
         self,
@@ -249,6 +254,35 @@ class ChatGPTProvider(Provider):
         error.body = body
         error.detail = reason_from_body(body)
         return error
+
+    async def draw(self, body: dict[str, Any]) -> str:
+        """One picture through the Responses ``image_generation`` tool (5D, G5, as in
+        ma_nguon-mau): the base64 PNG of the last image the stream carried."""
+        tokens = await self._valid()
+        found = ""
+        # A picture takes longer than an answer: allow two minutes at least.
+        async with make_client(max(self.timeout, 120.0), self._transport) as client:
+            for attempt in range(2):
+                async with client.stream(
+                    "POST", RESPONSES_URL, headers=self._headers(tokens), json=body
+                ) as response:
+                    if response.status_code == 401 and attempt == 0:
+                        await response.aread()
+                        tokens = await self._valid(force=True)
+                        continue
+                    if response.status_code != 200:
+                        raise await self._failure(response)
+                    async for event in _events(response):
+                        kind = event.get("type")
+                        if kind in {"response.failed", "response.error", "error"}:
+                            raise _stream_error(event)
+                        picture = image_b64(event)
+                        if picture:
+                            found = picture
+                break
+        if not found:
+            raise ProviderError("ChatGPT returned no picture", provider=self.id, kind="other")
+        return found
 
     async def list_models(self) -> list[dict[str, str]]:
         """The account's models, live from OpenAI: ``[{id, description}]``, the account's own
@@ -513,3 +547,21 @@ def _stream_error(event: dict[str, Any]) -> ProviderError:
     )
     failure.detail = reason_from_body(json.dumps({"error": text}))
     return failure
+
+
+def image_b64(value: object) -> str:
+    """The newest picture in a stream event: an ``image_generation_call`` result, else a
+    partial image (searched through the whole event, whose shape may change)."""
+    found = ""
+    if isinstance(value, dict):
+        if value.get("type") == "image_generation_call" and isinstance(value.get("result"), str):
+            found = value["result"]
+        partial = value.get("partial_image_b64")
+        if isinstance(partial, str) and partial:
+            found = partial
+        for item in value.values():
+            found = image_b64(item) or found
+    elif isinstance(value, list):
+        for item in value:
+            found = image_b64(item) or found
+    return found

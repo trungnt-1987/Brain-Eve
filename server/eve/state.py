@@ -85,6 +85,8 @@ from eve.loops.store import Loop, LoopStore
 from eve.loops.tools import LoopTools
 from eve.mcp.background import BackgroundTools
 from eve.mcp.setup import Tooling, build_tooling
+from eve.media.image_gen import ImageSettingsStore, Painter
+from eve.media.tool import image_tool
 from eve.projects.service import ProjectService
 from eve.providers import catalog
 from eve.providers.registry import ProviderRegistry
@@ -156,6 +158,8 @@ class CoreState:
     sandbox: SandboxClient = field(init=False)
     #: Voice (v0.0.3 Đợt 5, 5E): speech to text and reading aloud, shared by every Brain.
     voice: VoiceService = field(init=False)
+    #: Cài đặt > Tạo ảnh (5D, K2): shared by every Brain; each Brain counts its own pictures.
+    image_settings: ImageSettingsStore = field(init=False)
 
     def __post_init__(self) -> None:
         self.notify_policy = NotifyPolicy(
@@ -169,6 +173,7 @@ class CoreState:
             self.settings.sandbox_socket, max_timeout=self.settings.sandbox_timeout_s
         )
         self.voice = VoiceService(self.settings, self.db, self.secrets, self.models, self.audit)
+        self.image_settings = ImageSettingsStore(self.db)
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -507,9 +512,19 @@ class AppState:
     #: Department goals of the teams (4D, M2): watched sources and the jobs they open.
     team_mandates: TeamMandates
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
+    #: Pictures Eve draws with the ChatGPT plan (5D, G5).
+    painter: Painter = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry)
+        self.painter = Painter(
+            self.chat.registry,
+            self.brain.root,
+            self.paths.root / "image-usage.json",
+            self.core.image_settings,
+            self.audit,
+        )
+        self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         # Projects (EVE-095): chats load project context; facts about the owner become
         # proposals (round 5 W2); purged projects drop their scheduler triggers.

@@ -67,6 +67,17 @@ def to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:
             )
             out.append({"role": message.role.value, "content": blocks})
             continue
+        if message.images and message.role is Role.USER:
+            content: list[dict[str, Any]] = [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": i.mime, "data": i.data},
+                }
+                for i in message.images
+            ]
+            content.append({"type": "text", "text": message.content})
+            out.append({"role": "user", "content": content})
+            continue
         out.append({"role": message.role.value, "content": message.content})
     return out
 
@@ -75,6 +86,7 @@ class AnthropicProvider(Provider):
     """Claude through the Messages API with an API key from the Claude Console."""
 
     id = "anthropic"
+    supports_images = True
     label = "Anthropic API"
     supports_effort = True
 

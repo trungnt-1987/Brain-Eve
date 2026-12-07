@@ -9,13 +9,15 @@ only ids, provider names and token counts are.
 from __future__ import annotations
 
 import asyncio
+import base64
 import functools
 import logging
 import re
 import uuid
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Integer, delete, func, select, text, update
@@ -27,10 +29,14 @@ from eve.brain.store import BrainStore
 from eve.chat.attachments import (
     LATER_CHARS,
     MAX_FILES_PER_MESSAGE,
+    MAX_IMAGES_PER_MESSAGE,
     TURN_CHARS,
     TURN_TOTAL_CHARS,
     Attachment,
     AttachmentStore,
+    image_rel_ok,
+    remove_images,
+    safe_vault_file,
     wants_ingest,
 )
 from eve.chat.commands import CORE_PERSONA, find_command
@@ -48,6 +54,7 @@ from eve.providers import catalog, compaction
 from eve.providers.base import (
     CancelToken,
     Done,
+    ImagePart,
     Message,
     NoticeEvent,
     Provider,
@@ -481,8 +488,16 @@ class ChatService:
         """Delete a conversation and its messages (the FTS index follows by trigger)."""
         with self._db.session() as session:
             conv = self._owned(session, user_id, conversation_id)
+            pictures = [
+                str(i["path"])
+                for m in session.scalars(
+                    select(ChatMessage).where(ChatMessage.conversation_id == conv.id)
+                )
+                for i in self._images_of(m)
+            ]
             session.execute(delete(ChatMessage).where(ChatMessage.conversation_id == conv.id))
             session.delete(conv)
+        self._remove_pictures(pictures)
         self._audit.record("chat.delete", "success", actor=actor, target=conversation_id)
 
     def messages(
@@ -721,13 +736,14 @@ class ChatService:
         if replace_from is not None and not conversation_id:
             raise InvalidChatError("replace_from needs a conversation")
         removed: int | None = None
+        doomed_pictures: list[str] = []
         with self._db.session() as session:
             if conversation_id:
                 conv = self._owned(session, user_id, conversation_id)
                 # Read before a retry deletes the failed answer (B2).
                 failed_local = self._failed_on_local(session, conv)
                 if replace_from is not None:
-                    removed = self._truncate(session, conv, replace_from)
+                    removed = self._truncate(session, conv, replace_from, doomed_pictures)
                 if provider is not None and (provider or None) != conv.provider:
                     self._check_provider(provider)
                     self._switch(conv, provider, failed_local)
@@ -771,11 +787,13 @@ class ChatService:
             if conv.summary_through_id is not None:
                 stmt = stmt.where(ChatMessage.id > conv.summary_through_id)
             history = [
-                (m.id, Message(Role(m.role), self._with_files(m, user_message.id)))
+                (m.id, self._turn(m, user_message.id))
                 for m in session.scalars(stmt.order_by(ChatMessage.id))
                 if m.content
             ]
             result = conv, user_message.id, history
+        still = {str(r.get("path")) for r in files or [] if r.get("kind") == "image"}
+        self._remove_pictures([p for p in doomed_pictures if p not in still])
         if removed is not None:
             # Recorded after the commit: the audit log writes on its own connection.
             self._audit.record(
@@ -791,9 +809,161 @@ class ChatService:
             return []
         if self.attachments is None:
             raise InvalidChatError("attachments are not available")
-        if len(ids) > MAX_FILES_PER_MESSAGE:
+        if len(ids) > MAX_FILES_PER_MESSAGE + MAX_IMAGES_PER_MESSAGE:
             raise InvalidChatError("too many files", limit=MAX_FILES_PER_MESSAGE)
-        return [self.attachments.get(str(i)) for i in dict.fromkeys(ids)]
+        found = [self.attachments.get(str(i)) for i in dict.fromkeys(ids)]
+        if sum(1 for f in found if f.is_image) > MAX_IMAGES_PER_MESSAGE:
+            raise InvalidChatError("too many images", limit=MAX_IMAGES_PER_MESSAGE)
+        if sum(1 for f in found if not f.is_image) > MAX_FILES_PER_MESSAGE:
+            raise InvalidChatError("too many files", limit=MAX_FILES_PER_MESSAGE)
+        return found
+
+    def _keep_images(self, files: list[Attachment]) -> list[dict[str, Any]]:
+        """What the question row records about its files; pictures move into the vault's
+        ``attachments/YYYY-MM/`` first (5D, G4)."""
+        out: list[dict[str, Any]] = []
+        for item in files:
+            row = item.public()
+            if item.is_image:
+                if self.attachments is None or self.brain is None:
+                    raise InvalidChatError("pictures are not available")
+                row["path"] = self.attachments.keep_image(item.id, self.brain.root)
+            out.append(row)
+        return out
+
+    def staged_images(self, ids: list[str]) -> list[Attachment]:
+        """Staged pictures for "Tạo ảnh" (references): pictures only, at most four."""
+        found = self._files(list(dict.fromkeys(ids)))
+        if any(not f.is_image for f in found):
+            raise InvalidChatError("references must be pictures")
+        return found
+
+    def staged_image_part(self, att_id: str) -> ImagePart:
+        if self.attachments is None:
+            raise InvalidChatError("pictures are not available")
+        item = self.attachments.get(att_id)
+        data = self.attachments.image_file(att_id).read_bytes()
+        return ImagePart(item.mime, base64.b64encode(data).decode("ascii"))
+
+    def add_drawing(
+        self,
+        user_id: int,
+        conversation_id: str | None,
+        prompt: str,
+        references: list[Attachment],
+        drawn: dict[str, Any],
+        details: dict[str, Any],
+    ) -> str:
+        """Record a picture drawn with "Tạo ảnh" in the "+" menu (5D, G5): the description as
+        the owner's message (with its reference pictures) and the picture as Eve's answer."""
+        rows = self._keep_images(references)
+        with self._db.session() as session:
+            if conversation_id:
+                conv = self._owned(session, user_id, conversation_id)
+            else:
+                conv = Conversation(
+                    id=uuid.uuid4().hex,
+                    user_id=user_id,
+                    title=" ".join(prompt.split())[:TITLE_CHARS],
+                )
+                session.add(conv)
+                session.flush()
+            conv.updated_at = utcnow()
+            session.add(
+                ChatMessage(
+                    conversation_id=conv.id,
+                    role="user",
+                    content=prompt,
+                    meta={"attachments": rows, "drawing": details}
+                    if rows
+                    else {"drawing": details},
+                )
+            )
+            session.flush()
+            session.add(
+                ChatMessage(
+                    conversation_id=conv.id,
+                    role="assistant",
+                    content="Đã tạo ảnh.",
+                    provider="chatgpt",
+                    meta={"images": [drawn], "drawing": details},
+                )
+            )
+            return conv.id
+
+    def image_file(self, user_id: int, conversation_id: str, image_id: str) -> tuple[Path, str]:
+        """A picture shown in one of the owner's chats: (file, type). Only pictures recorded
+        on a message of that chat are ever served (5D)."""
+        if self.brain is None:
+            raise NotFoundError("image not found")
+        with self._db.session() as session:
+            conv = self._owned(session, user_id, conversation_id)
+            rows = session.scalars(
+                select(ChatMessage).where(ChatMessage.conversation_id == conv.id)
+            )
+            for row in rows:
+                for item in self._images_of(row):
+                    if item.get("id") == image_id:
+                        path = safe_vault_file(self.brain.root, str(item["path"]))
+                        if not path.is_file():
+                            raise NotFoundError("image not found")
+                        return path, str(item.get("mime") or "image/jpeg")
+        raise NotFoundError("image not found")
+
+    def _reused_images(
+        self, user_id: int, conversation_id: str | None, replace_from: int | None
+    ) -> dict[str, dict[str, Any]]:
+        """Pictures of a question being edited or asked again: they stay where they are,
+        whatever happened to the staged copy (5D)."""
+        if not conversation_id or replace_from is None:
+            return {}
+        with self._db.session() as session:
+            conv = self._owned(session, user_id, conversation_id)
+            row = session.get(ChatMessage, replace_from)
+            if row is None or row.conversation_id != conv.id or row.role != "user":
+                return {}
+            return {str(i["id"]): i for i in self._images_of(row) if isinstance(i.get("id"), str)}
+
+    def _images_of(self, row: ChatMessage) -> list[dict[str, Any]]:
+        """Pictures a message shows: those sent with a question, those Eve drew."""
+        meta = row.meta or {}
+        found = [
+            dict(item)
+            for item in (meta.get("attachments") or []) + (meta.get("images") or [])
+            if isinstance(item, dict) and item.get("kind") == "image"
+        ]
+        return [i for i in found if image_rel_ok(str(i.get("path", "")))]
+
+    def _image_parts(self, row: ChatMessage) -> tuple[ImagePart, ...]:
+        """The pictures of the question being answered, read from the vault."""
+        if self.brain is None:
+            return ()
+        parts: list[ImagePart] = []
+        for item in self._images_of(row):
+            try:
+                data = safe_vault_file(self.brain.root, str(item["path"])).read_bytes()
+            except (EveError, OSError):
+                continue  # deleted by hand: the question goes without it
+            mime = str(item.get("mime") or "image/jpeg")
+            parts.append(ImagePart(mime, base64.b64encode(data).decode("ascii")))
+        return tuple(parts)
+
+    def _turn(self, row: ChatMessage, current_id: int) -> Message:
+        """A stored message as a turn: files fenced as data, pictures only on the question
+        being answered (older ones leave a short line, as in ma_nguon-mau's plain history)."""
+        text = self._with_files(row, current_id)
+        ids = ", ".join(str(i.get("id")) for i in self._images_of(row))
+        if row.role != "user":
+            if ids:
+                text += f"\n\n[Ảnh Eve đã vẽ ở lượt này: {ids}]"
+            return Message(Role(row.role), text)
+        if row.id == current_id:
+            if ids:
+                text += f"\n\n[Ảnh kèm theo câu hỏi này: {ids}]"
+            return Message(Role.USER, text, images=self._image_parts(row))
+        if ids:
+            text += f"\n\n[Câu hỏi này có kèm ảnh, đã xem ở lượt trước: {ids}]"
+        return Message(Role.USER, text)
 
     def _with_files(self, row: ChatMessage, current_id: int) -> str:
         """A question with the text of its attached files, fenced as data (v0.0.3 Wiki).
@@ -812,7 +982,14 @@ class ChatService:
             text += block
         return text
 
-    def _truncate(self, session: Session, conv: Conversation, from_id: int) -> int:
+    def _remove_pictures(self, paths: list[str]) -> None:
+        """Pictures of deleted messages go with them (5D, G4)."""
+        if paths and self.brain is not None:
+            remove_images(self.brain.root, paths)
+
+    def _truncate(
+        self, session: Session, conv: Conversation, from_id: int, pictures: list[str]
+    ) -> int:
         """Delete question ``from_id`` of ``conv`` and every later message; return how many."""
         first = session.get(ChatMessage, from_id)
         if first is None or first.conversation_id != conv.id or first.role != "user":
@@ -822,6 +999,7 @@ class ChatService:
         )
         removed = 0
         for message in session.scalars(doomed):
+            pictures.extend(str(i["path"]) for i in self._images_of(message))
             session.delete(message)
             removed += 1
         session.flush()
@@ -1015,6 +1193,10 @@ class ChatService:
             done = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
             meta.setdefault("receipts", []).append(done)
             events.append({"type": "receipt", "id": call.id, **done})
+            for picture in receipt.images:
+                # A picture Eve drew shows under the answer and stays with it (5D).
+                meta.setdefault("images", []).append(dict(picture))
+                events.append({"type": "image", "id": call.id, "image": dict(picture)})
         return events, outcome_text, status
 
     async def _call_event(self, call: ToolCall) -> dict[str, Any]:
@@ -1320,7 +1502,16 @@ class ChatService:
                 "message is too long", limit=self._settings.chat_max_message_chars
             )
         attached = await asyncio.to_thread(self._attached_note, note) if note else None
-        files = await asyncio.to_thread(self._files, attachments or [])
+        reused = await asyncio.to_thread(
+            self._reused_images, user_id, conversation_id, replace_from
+        )
+        ids = list(dict.fromkeys(attachments or []))
+        files = await asyncio.to_thread(self._files, [i for i in ids if i not in reused])
+        kept = {row["id"]: row for row in await asyncio.to_thread(self._keep_images, files)}
+        kept.update({i: reused[i] for i in ids if i in reused})
+        file_rows = [kept[i] for i in ids if i in kept]
+        if sum(1 for r in file_rows if r.get("kind") == "image") > MAX_IMAGES_PER_MESSAGE:
+            raise InvalidChatError("too many images", limit=MAX_IMAGES_PER_MESSAGE)
         cancel = cancel or CancelToken()
         if conversation_id:
             persona = await asyncio.to_thread(self._persona_of, user_id, conversation_id)
@@ -1340,7 +1531,7 @@ class ChatService:
             model,
             project_id,
             replace_from,
-            [f.public() for f in files],
+            file_rows,
             persona,
         )
         if conv.persona and conv.persona.startswith("workflow:"):
@@ -1582,8 +1773,6 @@ class ChatService:
                 if round_no > 0 and parts and not parts[-1].endswith("\n"):
                     parts.append("\n\n")
                     yield {"type": "delta", "text": "\n\n"}
-                # A card that runs tools itself (Claude Code, ChatGPT through Codex) may have run
-                # one before failing: then no other card takes over (it would run it again).
                 while True:
                     # Tools only for a card that can call them (the card may change below).
                     tools = all_tools if active.supports_tools else ()
@@ -1595,7 +1784,7 @@ class ChatService:
                             ctx, mode, confirm, cancel, project if memory_tool else None, meta, ran
                         )
                     request = ProviderRequest(
-                        messages=convo,
+                        messages=for_card(convo, active.supports_images),
                         system=system,
                         model=current.model,
                         tools=tools if round_no < max_rounds else (),
@@ -1849,3 +2038,20 @@ def _memory_changed(meta: dict[str, Any]) -> bool:
         for r in meta.get("receipts") or []
         if isinstance(r, dict)
     )
+
+
+def for_card(messages: list[Message], sees_images: bool) -> list[Message]:
+    """The turns for one card (5D): a card that cannot see pictures gets a plain line
+    instead, so it says so rather than guessing (as in ma_nguon-mau)."""
+    if sees_images or not any(m.images for m in messages):
+        return messages
+    out: list[Message] = []
+    for message in messages:
+        if message.images:
+            note = (
+                f"\n\n[Người dùng gửi kèm {len(message.images)} ảnh nhưng Model này không xem "
+                "được ảnh. Hãy nói rõ điều đó, đừng đoán nội dung ảnh.]"
+            )
+            message = replace(message, content=message.content + note, images=())
+        out.append(message)
+    return out

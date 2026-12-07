@@ -89,6 +89,14 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 - First setup (v0.0.3, 2026-12-05): `segno` (BSD-3-Clause) draws the QR code
   that adds Eve to an authenticator app, as an SVG image made on the server.
   Runtime dependency installed from PyPI, used unmodified. No code is copied.
+- Pictures in chat (v0.0.3 Đợt 5, 5D): `pillow` (MIT-CMU / HPND) removes the
+  metadata of attached photos and shrinks them. Its binary wheels bundle
+  libjpeg-turbo (IJG, BSD-3-Clause, zlib), libpng (libpng-2.0), libwebp
+  (BSD-3-Clause), zlib (Zlib), FreeType (FTL), Little CMS (MIT), libtiff
+  (libtiff), OpenJPEG (BSD-2-Clause) and others, whose notices ship inside the
+  wheel (`pillow-*.dist-info/licenses/LICENSE`). Runtime dependency installed from
+  PyPI, used unmodified, and run only in a separate, resource-limited process.
+  No code is copied.
 - OFL-1.1 (#3): the font is used unmodified and is not sold on its own; the
   license text travels with the built web assets. The reserved font name is
   not used for any modified version.

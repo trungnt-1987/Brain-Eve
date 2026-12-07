@@ -157,12 +157,37 @@ def render_transcript(request: ProviderRequest) -> str:
     return "\n".join(lines)
 
 
+def _prompt(request: ProviderRequest) -> str | AsyncIterator[dict[str, Any]]:
+    """The prompt: plain text, or one streamed user message when the question carries
+    pictures (5D; Claude Code reads image blocks of a streamed message)."""
+    text = render_transcript(request)
+    last = request.messages[-1] if request.messages else None
+    if last is None or last.role is not Role.USER or not last.images:
+        return text
+    content: list[dict[str, Any]] = [
+        {"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data}}
+        for i in last.images
+    ]
+    content.append({"type": "text", "text": text})
+
+    async def one() -> AsyncIterator[dict[str, Any]]:
+        yield {
+            "type": "user",
+            "message": {"role": "user", "content": content},
+            "parent_tool_use_id": None,
+            "session_id": "default",
+        }
+
+    return one()
+
+
 class ClaudeCodeProvider(Provider):
     """Claude via the Claude Code runtime."""
 
     id = "claude_code"
     label = "Claude Code"
     supports_tools = True  # Eve's tools only, through the in-process MCP server (v0.0.3 B2)
+    supports_images = True
     runs_tools = True
     supports_effort = True
 
@@ -282,7 +307,7 @@ class ClaudeCodeProvider(Provider):
         fallback: list[str] = []
         usage: Usage | None = None
         stop = "end_turn"
-        messages = query(prompt=render_transcript(request), options=options)
+        messages = query(prompt=_prompt(request), options=options)
 
         async def pump() -> None:
             # SDK messages and tool events share one queue: a tool runs while the SDK waits

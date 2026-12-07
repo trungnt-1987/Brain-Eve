@@ -86,6 +86,9 @@ class Receipt:
     label: str = ""
     undo: dict[str, Any] | None = None
     untrusted: bool = False
+    #: Pictures the tool made (5D): rows as a chat message records them, shown under the
+    #: answer and kept with it.
+    images: tuple[dict[str, Any], ...] = ()
 
 
 ToolHandler = Callable[[dict[str, Any], ToolContext], Coroutine[Any, Any, "str | Receipt"]]
