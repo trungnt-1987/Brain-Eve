@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -337,31 +338,48 @@ def test_memory_only_project_keeps_everything_in_the_project(
     assert len(state.projects.memories(owner_id, project.id)) == 1
 
 
+def _wiki(title: str, body: str, ids: list[int], **extra: Any) -> dict[str, Any]:
+    item = {"title": title, "hook": title, "body": body, "provenance": "user", "density": 2,
+            "same_as": "", "conflict_with": "", "message_ids": ids}  # fmt: skip
+    item.update(extra)
+    return item
+
+
+def _wiki_answer(*pages: dict[str, Any]) -> str:
+    return json.dumps({"memories": [], "wiki": list(pages)}, ensure_ascii=False)
+
+
 def test_wiki_pages_are_written_once_and_undone(
     state: AppState, owner_id: int, brain: BrainStore
 ) -> None:
     cid = _chat(state, owner_id, "VLAN 20 trên MikroTik cần bridge vlan-filtering=yes")
     first = _user_ids(state, owner_id, cid)[0]
-    page = _memory(
-        "VLAN trên MikroTik", "Bật vlan-filtering trên bridge để VLAN 20 chạy.", [first],
-        category="wiki",
+    page = _wiki(
+        "VLAN trên MikroTik", "Bật vlan-filtering trên bridge để VLAN 20 chạy (chat hôm nay).",
+        [first],
     )  # fmt: skip
-    learner = _learner(state, _answer(page))
+    learner = _learner(state, _wiki_answer(page))
     result = _sweep(learner)[0]
     assert result.written == ["wiki/vlan-tren-mikrotik.md"]
     text = (brain.root / "wiki" / "vlan-tren-mikrotik.md").read_text(encoding="utf-8")
     assert "vlan-filtering" in text
     assert "origin: eve-learned" in text
+    index = (brain.root / "wiki" / "index.md").read_text(encoding="utf-8")
+    assert "[[wiki/vlan-tren-mikrotik|VLAN trên MikroTik]]" in index
+    assert "## Tự học" in index
+    assert "Đã tạo" in (brain.root / "wiki" / "log.md").read_text(encoding="utf-8")
     undone = learner.undo_last_run(actor="trung")
     assert undone["undone"] == ["wiki/vlan-tren-mikrotik.md"]
     assert not (brain.root / "wiki" / "vlan-tren-mikrotik.md").exists()
+    index = (brain.root / "wiki" / "index.md").read_text(encoding="utf-8")
+    assert "vlan-tren-mikrotik" not in index
 
 
 def test_wiki_switch_off_keeps_wiki_out(state: AppState, owner_id: int, brain: BrainStore) -> None:
     cid = _chat(state, owner_id, "VLAN 20 trên MikroTik cần bridge vlan-filtering=yes")
     first = _user_ids(state, owner_id, cid)[0]
-    page = _memory("VLAN", "Bật vlan-filtering trên bridge.", [first], category="wiki")
-    learner = _learner(state, _answer(page))
+    page = _wiki("VLAN", "Bật vlan-filtering trên bridge cho VLAN 20.", [first])
+    learner = _learner(state, _wiki_answer(page))
     learner.update_prefs({"kinds": {"wiki": False}}, actor="trung")
     result = _sweep(learner)[0]
     assert result.written == []

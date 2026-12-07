@@ -35,11 +35,12 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.jobs.models import JobRun, ScheduledJob
-from eve.learning import extract, memory_index
+from eve.learning import extract, memory_index, wiki_pages
 from eve.learning.evidence import EvidenceStore
-from eve.learning.extract import Candidate
+from eve.learning.extract import Candidate, WikiItem
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
+from eve.learning.safety import screen
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -108,6 +109,32 @@ YIELD_KEEP = 12
 YIELD_NEED = 6
 #: Messages "Học thêm" reads from the end of a chat (H20 (g)).
 MANUAL_TAIL = 12
+#: The owner's advice on what to learn (H9, like ma_nguon-mau): at most 12 lines.
+GUIDANCE_LINES = 12
+GUIDANCE_CHARS = 1500
+
+
+def clean_guidance(text: str | None) -> str:
+    """The owner's learning advice as stored: at most 12 non-empty lines and 1,500
+    characters, without control characters. Text that reads like an injected instruction or
+    holds a secret is refused (422): it goes into every learning prompt."""
+    raw = (text or "").replace("\r\n", "\n")
+    lines = [
+        "".join(ch for ch in line if ch == "\t" or ord(ch) >= 32).strip()
+        for line in raw.split("\n")
+    ]
+    lines = [line for line in lines if line]
+    if len(lines) > GUIDANCE_LINES:
+        raise InvalidChoiceError(f"at most {GUIDANCE_LINES} lines")
+    out = "\n".join(lines)
+    if len(out) > GUIDANCE_CHARS:
+        raise InvalidChoiceError(f"at most {GUIDANCE_CHARS} characters")
+    problems = screen(out)
+    if problems:
+        raise InvalidChoiceError(f"refused: {problems[0]}")
+    return out
+
+
 _RANGES: dict[str, tuple[float, float]] = {
     "idle_minutes": IDLE_RANGE,
     "min_confidence": CONFIDENCE_RANGE,
@@ -215,6 +242,8 @@ class _Preview:
     created: datetime
     #: Everything the model proposed, kept or not (the run's ``candidates`` count).
     total: int
+    #: Wiki pages proposed (H12), listed after the memories.
+    wiki: list[WikiItem] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -247,6 +276,11 @@ class LearningPrefs:
     chosen: list[str]
     updated_at: datetime | None
     updated_by: str | None
+    #: The owner's advice on what to learn (H9), "" when none.
+    guidance: str = ""
+    #: Curator (H13): on/off and when it last ran.
+    curator_on: bool = False
+    curator_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -384,6 +418,9 @@ class LearningService:
             chosen=sorted(chosen),
             updated_at=row.updated_at if row is not None else None,
             updated_by=row.updated_by if row is not None else None,
+            guidance=(row.guidance or "") if row is not None else "",
+            curator_on=bool(row.curator_on) if row is not None else False,
+            curator_at=row.curator_at if row is not None else None,
         )
 
     @staticmethod
@@ -416,6 +453,8 @@ class LearningService:
             row = self._settings_row(session)
             before = self._prefs_of(row)
             for name, value in change.items():
+                if name == "guidance":
+                    value = clean_guidance(value) or None
                 if name == "kinds":
                     current = row.kinds if isinstance(row.kinds, dict) else {}
                     value = {**current, **{k: bool(v) for k, v in (value or {}).items()
@@ -435,9 +474,14 @@ class LearningService:
                 "mode",
                 "kinds",
                 "min_turns",
+                "curator_on",
             )
             if getattr(before, name) != getattr(after, name)
         }
+        if before.guidance != after.guidance:
+            # the text itself stays out of the audit log: only that it changed
+            changed["guidance"] = [len(before.guidance), len(after.guidance)]
+        changed = {**changed}
         self._audit.record(
             "learning.settings", "success", actor=actor, details={"changed": changed}
         )
@@ -1153,7 +1197,32 @@ class LearningService:
             index = self.index_after([], list(paths))
             if index is not None:
                 files[memory_index.INDEX_PATH] = index
+            files.update(self._wiki_after(files, [wiki_pages.INDEX], "xoá"))
             return self.brain.apply(files, message=f"eve: forget {', '.join(paths)} ({actor})")
+
+    def _wiki_after(
+        self, files: dict[str, str | None], shared: list[str], what: str
+    ) -> dict[str, str | None]:
+        """The wiki's index without the pages ``files`` removes, and a log entry (H12)."""
+        gone = [p for p, t in files.items() if t is None and wiki_pages.is_page(p)]
+        if not gone:
+            return {}
+        out: dict[str, str | None] = {}
+        index = self._text(wiki_pages.INDEX)
+        if index is not None:
+            kept = wiki_pages.index_drop(index, gone)
+            if kept != index:
+                out[wiki_pages.INDEX] = kept
+        if wiki_pages.LOG in shared or self._text(wiki_pages.LOG) is not None:
+            day = utcnow().astimezone(self.zone()).date().isoformat()
+            out[wiki_pages.LOG] = wiki_pages.log_add(
+                self._text(wiki_pages.LOG),
+                day,
+                [],
+                [],
+                f"{what} | " + ", ".join(p[:-3] for p in gone),
+            )
+        return out
 
     def undo_commit(self, sha: str, *, actor: str) -> str:
         """Take back one memory commit: its files go back to how they were before it, and the
@@ -1164,8 +1233,14 @@ class LearningService:
         with self._write_lock:
             parent = repo.parent(sha)
             files: dict[str, str | None] = {}
+            shared: list[str] = []
             for path in repo.changed_paths(sha):
                 if path == memory_index.INDEX_PATH:
+                    continue
+                if path in wiki_pages.SHARED:
+                    # the wiki's index, log and open questions grow with every batch: they
+                    # are drawn again below instead of reverted (H12)
+                    shared.append(path)
                     continue
                 if not path.startswith((memory_index.MEMORY_FOLDER, f"{WIKI_FOLDER}/")):
                     raise ConflictError("this change is not a memory")
@@ -1183,12 +1258,19 @@ class LearningService:
             index = self.index_after(added, [p for p, t in files.items() if t is None])
             if index is not None:
                 files[memory_index.INDEX_PATH] = index
+            files.update(self._wiki_after(files, shared, f"hoàn tác | {sha[:12]}"))
             commit = self.brain.apply(
                 files, message=f"eve: undo memory change {sha[:12]} ({actor})"
             )
         if commit is None:
             raise ConflictError("nothing to undo")
         with self._db.session() as session:
+            # every learned file of that commit is gone again (a wiki batch has several)
+            session.execute(
+                update(LearnedMemory)
+                .where(LearnedMemory.commit == sha, LearnedMemory.status == "active")
+                .values(status="reverted", updated_at=utcnow())
+            )
             for path, text in files.items():
                 if path == memory_index.INDEX_PATH or text is None:
                     continue
@@ -1375,54 +1457,168 @@ class LearningService:
         self._forgotten = window
         return [note for note in window.values() if note is not None]
 
+    def wiki_catalogue(self) -> list[wiki_pages.Page]:
+        """Every page under ``wiki/`` with its names (file, title, aliases)."""
+        if not (self.brain.root / WIKI_FOLDER).is_dir():
+            return []
+        return [
+            wiki_pages.page_from(n.path, n.frontmatter, n.body)
+            for n in self.brain.notes(WIKI_FOLDER)
+            if wiki_pages.is_page(n.path)
+        ]
+
+    def _text(self, path: str) -> str | None:
+        full = self.brain.root / path
+        return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
+
     def _write_wiki(
-        self, conv_id: str, candidate: extract.Candidate, *, run_id: int | None
-    ) -> str | None:
-        """A new wiki page from what the owner said (H20 (b)); None when a page with the
-        same name or the same text is there already. One commit, undone like a memory."""
-        slug = extract.slugify(candidate.title)
-        path = f"{WIKI_FOLDER}/{slug}.md"
-        existing = (
-            list(self.brain.notes(WIKI_FOLDER)) if (self.brain.root / WIKI_FOLDER).is_dir() else []
-        )
-        if self.brain.exists(path) or extract.find_duplicate(candidate, existing):
-            return None
-        created = utcnow()
-        front: dict[str, Any] = {
-            "title": candidate.title,
-            "origin": memory_index.ORIGIN_LEARNED,
-            "provenance": candidate.provenance,
-            "conversation": conv_id,
-            "messages": list(candidate.message_ids),
-            "created": created.isoformat(timespec="seconds"),
-            "tags": ["eve-learned", "wiki"],
-        }
-        with self._db.session() as session:
-            if session.scalar(select(LearnedMemory.id).where(LearnedMemory.path == path)):
-                return None  # a page Eve wrote there before and the owner removed
-            row = LearnedMemory(
-                path=path, title=candidate.title, category="wiki",
-                confidence=candidate.confidence, conversation_id=conv_id,
-                message_ids=list(candidate.message_ids), run_id=run_id,
-            )  # fmt: skip
-            session.add(row)
-            session.flush()
-            row_id = row.id
-        try:
-            commit = self.brain.write_many(
-                {path: render_note(front, candidate.content + "\n")},
-                message=f"eve-learning: wiki {path} (conversation {conv_id})",
-                create_only=True,
-            )
-        except BaseException:
-            self._release(path, row_id)
-            raise
-        with self._db.session() as session:
-            saved = session.get(LearnedMemory, row_id)
-            if saved is not None:
-                saved.commit = commit
-        self.evidence.record("wiki.extracted", path, source=conv_id, data={"commit": commit})
-        return path
+        self,
+        conv_id: str,
+        items: list[WikiItem],
+        rejected: dict[str, int],
+        *,
+        run_id: int | None,
+    ) -> list[str]:
+        """Learn into ``wiki/`` like ma_nguon-mau (H12, F5): new pages, a "Mâu thuẫn" section
+        on a page the chat contradicts, open questions for what needs a human, the index and
+        the log, all as ONE commit. Returns the pages written (new and contradicted)."""
+        if not items:
+            return []
+        day = utcnow().astimezone(self.zone()).date().isoformat()
+
+        def skip(reason: str) -> None:
+            rejected[reason] = rejected.get(reason, 0) + 1
+
+        with self._write_lock:
+            pages = self.wiki_catalogue()
+            names = wiki_pages.catalogue(pages)
+            files: dict[str, str] = {}
+
+            def current(path: str) -> str | None:
+                return files[path] if path in files else self._text(path)
+
+            def ask(subject: str, reason: str) -> None:
+                files[wiki_pages.OPEN_QUESTIONS] = wiki_pages.open_question(
+                    current(wiki_pages.OPEN_QUESTIONS), day, subject, reason
+                )
+
+            created: list[tuple[str, extract.WikiItem]] = []
+            changed: list[str] = []
+            with self._db.session() as session:
+                known = set(
+                    session.scalars(
+                        select(LearnedMemory.path).where(
+                            LearnedMemory.path.like(f"{WIKI_FOLDER}/%")
+                        )
+                    ).all()
+                )
+            for item in items:
+                if item.provenance == "assistant":
+                    # only the assistant said it: a question to check, never knowledge
+                    ask(item.title, "chỉ trợ lý nói, chưa có nguồn, cần xác minh")
+                    skip("assistant_only")
+                    continue
+                if item.conflict_with:
+                    page = wiki_pages.match(names, item.conflict_with)
+                    old = current(page.path) if page is not None else None
+                    if page is not None and old is not None:
+                        files[page.path] = wiki_pages.add_conflict(old, day, item.body)
+                        title = wiki_pages.link(page.path, page.title)
+                        ask(title, "mâu thuẫn với quan điểm mới")
+                        if page.path not in changed:
+                            changed.append(page.path)
+                        continue
+                if item.same_as:
+                    page = wiki_pages.match(names, item.same_as)
+                    if page is not None:
+                        ask(
+                            wiki_pages.link(page.path, page.title),
+                            f"đề xuất bổ sung từ chat {day} ({item.title})",
+                        )
+                    else:
+                        ask(
+                            item.title,
+                            f"Model báo trùng với '{item.same_as}' nhưng không tìm thấy trang đó",
+                        )
+                    skip("duplicate")
+                    continue
+                if wiki_pages.match(names, item.title) is not None:
+                    skip("duplicate")
+                    continue
+                slug = extract.slugify(item.title)
+                path = f"{WIKI_FOLDER}/{slug}.md"
+                if path in known and not self.brain.exists(path):
+                    skip("forgotten")  # a page Eve wrote before and the owner removed
+                    continue
+                number = 2
+                while self.brain.exists(path) or path in files or path in known:
+                    path = f"{WIKI_FOLDER}/{slug}-{number}.md"
+                    number += 1
+                front: dict[str, Any] = {
+                    "title": item.title,
+                    "type": "wiki",
+                    "status": "active",
+                    "hook": item.hook or item.title,
+                    "origin": memory_index.ORIGIN_LEARNED,
+                    "provenance": item.provenance,
+                    "created": day,
+                    "updated": day,
+                    "source": f"chat {day}",
+                    "conversation": conv_id,
+                    "messages": list(item.message_ids),
+                    "tags": ["wiki", "eve-learned"],
+                }
+                files[path] = render_note(front, item.body + "\n")
+                files[wiki_pages.INDEX] = wiki_pages.index_add(
+                    current(wiki_pages.INDEX), path, item.title, item.hook or item.title
+                )
+                page = wiki_pages.page_from(path, front, item.body)
+                for name in page.names:
+                    names.setdefault(wiki_pages.norm_name(name), page)
+                created.append((path, item))
+            if not files:
+                return []
+            if created or changed:
+                files[wiki_pages.LOG] = wiki_pages.log_add(
+                    current(wiki_pages.LOG),
+                    day,
+                    [wiki_pages.link(p, i.title) for p, i in created],
+                    [p[:-3] for p in changed],
+                    "ingest | tự học từ chat",
+                )
+            row_ids: list[int] = []
+            with self._db.session() as session:
+                for path, item in created:
+                    row = LearnedMemory(
+                        path=path, title=item.title, category="wiki",
+                        confidence=item.density / 3, conversation_id=conv_id,
+                        message_ids=list(item.message_ids), run_id=run_id,
+                    )  # fmt: skip
+                    session.add(row)
+                    session.flush()
+                    row_ids.append(row.id)
+            try:
+                commit = self.brain.write_many(
+                    files,
+                    message=(
+                        f"eve-learning: wiki +{len(created)} page, {len(changed)} conflict "
+                        f"(conversation {conv_id})"
+                    ),
+                    create_only=False,
+                )
+            except BaseException:
+                for (path, _), row_id in zip(created, row_ids, strict=True):
+                    self._release(path, row_id)
+                raise
+            with self._db.session() as session:
+                session.execute(
+                    update(LearnedMemory).where(LearnedMemory.id.in_(row_ids)).values(commit=commit)
+                )
+        for path, _ in created:
+            self.evidence.record("wiki.extracted", path, source=conv_id, data={"commit": commit})
+        for path in changed:
+            self.evidence.record("wiki.conflict", path, source=conv_id, data={"commit": commit})
+        return [p for p, _ in created] + changed
 
     def _write(
         self,
@@ -1457,16 +1653,6 @@ class LearningService:
                     )
                     continue
                 try:
-                    if candidate.category == "wiki":
-                        if suggest:
-                            rejected["needs_review"] = rejected.get("needs_review", 0) + 1
-                            continue
-                        page = self._write_wiki(conv_id, candidate, run_id=run_id)
-                        if page is None:
-                            rejected["duplicate"] = rejected.get("duplicate", 0) + 1
-                        else:
-                            written.append(page)
-                        continue
                     if project is not None and (project[2] or candidate.scope == "project"):
                         if suggest or candidate.category == "instruction":
                             # "Đề xuất" and instructions wait in "Chờ duyệt", as a memory of
@@ -1702,19 +1888,23 @@ class LearningService:
         if batch.project is not None:
             extra += extract.PROJECT_ONLY_RULES if batch.project[2] else extract.PROJECT_RULES
         if wiki:
-            extra += extract.WIKI_RULES
+            day = utcnow().astimezone(self.zone()).date().isoformat()
+            extra += extract.WIKI_RULES.replace("{today}", day)
         if batch.tasks:
             extra += extract.TASK_RULES
         stronger = await asyncio.to_thread(self._wrong_pending)
         try:
             steps = await asyncio.to_thread(self._learning_steps, conv, stronger=stronger)
             known = await asyncio.to_thread(self.index_text)
+            pages = await asyncio.to_thread(self.wiki_catalogue) if wiki else []
             system, user = extract.build_prompt(
                 transcript,
                 prefs.max_per_run,
                 memory_index.fit(known, KNOWN_MAX_CHARS),
                 extra=extra,
                 project=batch.project[1] if batch.project else "",
+                wiki=wiki_pages.for_prompt(pages) if wiki else None,
+                guidance=prefs.guidance,
             )
             completion, used = await self.registry.complete(
                 ProviderRequest(
@@ -1738,15 +1928,15 @@ class LearningService:
             min_confidence=prefs.min_confidence,
             max_items=prefs.max_per_run,
             sources=sources,
-            categories=(
-                ("business", "reference")
-                if batch.tasks
-                else (*extract.CATEGORIES, "wiki")
-                if wiki
-                else extract.CATEGORIES
-            ),
+            categories=(("business", "reference") if batch.tasks else extract.CATEGORIES),
             provenance="source" if batch.tasks else "",
         )
+        wiki_items: list[WikiItem] = []
+        if wiki:
+            wiki_items, wiki_rejected = extract.parse_wiki(
+                completion.text, set(sources), max_items=prefs.max_per_run, sources=sources
+            )
+            rejected_items = [*rejected_items, *wiki_rejected]
         rejected: dict[str, int] = {}
         for item in rejected_items:
             rejected[item.reason] = rejected.get(item.reason, 0) + 1
@@ -1757,17 +1947,18 @@ class LearningService:
                     source=conversation_id,
                     data={"reason": item.reason},
                 )
-        candidates = len(accepted) + len(rejected_items)
+        candidates = len(accepted) + len(wiki_items) + len(rejected_items)
         if auto and not prefs.kinds.get("memory"):
             # Memories switched off (H20 (b)): only wiki pages stay (instructions are
             # memories too).
-            off = [c for c in accepted if c.category != "wiki"]
-            if off:
-                rejected["kind_off"] = rejected.get("kind_off", 0) + len(off)
-            accepted = [c for c in accepted if c.category == "wiki"]
+            if accepted:
+                rejected["kind_off"] = rejected.get("kind_off", 0) + len(accepted)
+            accepted = []
         if auto and prefs.mode == "dry_run":
             # "Chạy thử" (H20 (a)): record what would have been learned, write nothing.
-            tried = [f"{c.category}: {c.title}" for c in accepted][:20]
+            tried = [f"{c.category}: {c.title}" for c in accepted]
+            tried += [f"wiki: {w.title}" for w in wiki_items]
+            tried = tried[:20]
             await asyncio.to_thread(
                 self._finish_run, run_id, "dry_run", candidates, 0, None,
                 tokens=tokens, details={"rejected": rejected, "tried": tried},
@@ -1789,6 +1980,7 @@ class LearningService:
                 accepted,
                 rejected,
                 candidates,
+                wiki_items,
             )
         self._writing = True
         try:
@@ -1805,6 +1997,29 @@ class LearningService:
                     )
                 )
             )
+            if wiki_items and error is None:
+                if auto and prefs.mode == "suggest":
+                    # "Đề xuất" keeps the wiki as it is (pages are not proposals)
+                    rejected["needs_review"] = rejected.get("needs_review", 0) + len(wiki_items)
+                else:
+                    try:
+                        written += await asyncio.shield(
+                            asyncio.to_thread(
+                                functools.partial(
+                                    self._write_wiki,
+                                    conversation_id,
+                                    wiki_items,
+                                    rejected,
+                                    run_id=run_id,
+                                )
+                            )
+                        )
+                    except EveError as exc:
+                        logger.warning(
+                            "learning could not write the wiki",
+                            extra={"conversation": conversation_id, "code": exc.code},
+                        )
+                        error = exc.code
         finally:
             self._writing = False
         status = _status_of(written, proposed, error)
@@ -1860,6 +2075,7 @@ class LearningService:
         accepted: list[Candidate],
         rejected: dict[str, int],
         total: int,
+        wiki: list[WikiItem] | None = None,
     ) -> PreviewResult:
         """Keep what Eve would write for the owner's ticks; write nothing yet.
 
@@ -1880,7 +2096,13 @@ class LearningService:
                 shown.append(candidate)
                 continue
             rejected[reason] = rejected.get(reason, 0) + 1
-        if not shown:
+        # What only the assistant said is never a page: left off the list (H12)
+        proposed_pages = wiki or []
+        pages = [w for w in proposed_pages if w.provenance != "assistant"]
+        if len(pages) < len(proposed_pages):
+            missing = len(proposed_pages) - len(pages)
+            rejected["assistant_only"] = rejected.get("assistant_only", 0) + missing
+        if not shown and not pages:
             self._finish_run(run_id, "empty", total, 0, None)
             self._audit.record(
                 "learning.extract",
@@ -1904,7 +2126,7 @@ class LearningService:
             if not getattr(claimed, "rowcount", 0):
                 return PreviewResult(conv_id, "error", rejected=rejected, error="interrupted")
         preview_id = secrets.token_urlsafe(16)
-        held = _Preview(conv_id, run_id, provider_id, actor, shown, rejected, created, total)
+        held = _Preview(conv_id, run_id, provider_id, actor, shown, rejected, created, total, pages)
         dropped: list[_Preview] = []
         with self._previews_lock:
             self._previews[preview_id] = held
@@ -1919,7 +2141,7 @@ class LearningService:
             actor=actor,
             target=conv_id,
             details={
-                "shown": len(shown),
+                "shown": len(shown) + len(pages),
                 "rejected": rejected,
                 "provider": provider_id,
                 "run": run_id,
@@ -1928,6 +2150,10 @@ class LearningService:
         items = [
             PreviewItem(i, c.title, c.category, c.content, c.confidence)
             for i, c in enumerate(shown)
+        ]
+        items += [
+            PreviewItem(len(shown) + i, w.title, "wiki", w.hook or w.body[:500], w.density / 3)
+            for i, w in enumerate(pages)
         ]
         return PreviewResult(conv_id, "review", preview_id, items, rejected, created + PREVIEW_TTL)
 
@@ -2009,7 +2235,7 @@ class LearningService:
             held = self._previews.get(preview_id)
             if held is None or held.actor != actor:
                 raise PreviewGoneError("this list has expired; press Học thêm again")
-            if any(not 0 <= i < len(held.candidates) for i in chosen):
+            if any(not 0 <= i < len(held.candidates) + len(held.wiki) for i in chosen):
                 raise InvalidChoiceError("a ticked item is not on the list")
             conv_id = held.conversation_id
             if conv_id in self._running:
@@ -2031,14 +2257,26 @@ class LearningService:
             raise PreviewGoneError("this chat can no longer be learned from")
         if not await asyncio.to_thread(self._close_review, held.run_id, "running"):
             raise PreviewGoneError("this list has expired; press Học thêm again")
-        picked = [held.candidates[i] for i in sorted(set(chosen))]
+        count = len(held.candidates)
+        ticked = sorted(set(chosen))
+        picked = [held.candidates[i] for i in ticked if i < count]
+        pages = [held.wiki[i - count] for i in ticked if i >= count]
         rejected = dict(held.rejected)
-        if len(picked) < len(held.candidates):
-            rejected["not_chosen"] = len(held.candidates) - len(picked)
+        if len(picked) + len(pages) < count + len(held.wiki):
+            rejected["not_chosen"] = count + len(held.wiki) - len(picked) - len(pages)
         try:
             written, proposed, error = await asyncio.to_thread(
                 functools.partial(self._write, conv_id, picked, rejected, run_id=held.run_id)
             )
+            if pages and error is None:
+                try:
+                    written += await asyncio.to_thread(
+                        functools.partial(
+                            self._write_wiki, conv_id, pages, rejected, run_id=held.run_id
+                        )
+                    )
+                except EveError as exc:
+                    error = exc.code
         except BaseException:
             self._abort_run(held.run_id, UNSAVED)
             raise
@@ -2067,7 +2305,7 @@ class LearningService:
                 "rejected": rejected,
                 "provider": held.provider,
                 "error": error,
-                "chosen": len(picked),
+                "chosen": len(picked) + len(pages),
                 "preview": True,
                 "run": held.run_id,
             },
@@ -2136,15 +2374,19 @@ class LearningService:
             todo = [(r.id, r.path, r.commit, r.status) for r in rows]
         undone: list[str] = []
         kept: list[str] = []
+        done: set[str] = set()
         for row_id, path, commit, status in todo:
             if status == "edited" or not commit:
                 kept.append(path)
                 continue
-            try:
-                self.undo_commit(commit, actor=actor)
-            except EveError:
-                kept.append(path)
-                continue
+            if commit not in done:
+                # wiki pages of one batch share one commit (H12): taken back once
+                try:
+                    self.undo_commit(commit, actor=actor)
+                except EveError:
+                    kept.append(path)
+                    continue
+                done.add(commit)
             undone.append(path)
             with self._db.session() as session:
                 row = session.get(LearnedMemory, row_id)

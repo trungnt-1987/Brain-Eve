@@ -126,5 +126,10 @@ class LearningSettings(Base):
     min_turns: Mapped[int | None] = mapped_column(Integer, default=None)
     #: 1/0 for the last automatic batches (did it learn something), newest last.
     yields: Mapped[list[int] | None] = mapped_column(JSON, default=None)
+    #: The owner's advice on what to learn, at most 12 lines (v0.0.3 Đợt 5, H9).
+    guidance: Mapped[str | None] = mapped_column(Text, default=None)
+    #: Curator (H13): on/off (empty = off, like ma_nguon-mau) and when it last ran.
+    curator_on: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    curator_at: Mapped[datetime | None] = mapped_column(default=None)
     updated_at: Mapped[datetime | None] = mapped_column(default=None)
     updated_by: Mapped[str | None] = mapped_column(String(64), default=None)
