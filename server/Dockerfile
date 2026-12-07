@@ -20,6 +20,41 @@ RUN python -m venv /opt/eve \
 COPY deploy/docker/server-entrypoint.sh /src/eve-entrypoint
 RUN chown root:root /src/eve-entrypoint && chmod 0755 /src/eve-entrypoint
 
+# OpenAI's Codex for the ChatGPT card (v0.0.3 Đợt 5, 5C): the pinned version, checked by
+# SHA-256 (package and program) in fetch-codex.py; only the program is kept. TARGETARCH is set
+# by buildx; the classic builder leaves it empty and the machine's own architecture is used.
+FROM python:3.12-slim-bookworm AS codex
+ARG TARGETARCH
+COPY deploy/docker/fetch-codex.py /tmp/fetch-codex.py
+COPY licenses/openai-codex-Apache-2.0.txt /tmp/codex-LICENSE
+COPY licenses/openai-codex-NOTICE.txt /tmp/codex-NOTICE
+RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
+ && python /tmp/fetch-codex.py "$arch" /usr/local/bin/codex \
+ && chown root:root /usr/local/bin/codex && chmod 0755 /usr/local/bin/codex \
+ && install -D -o root -g root -m 0644 /tmp/codex-LICENSE /usr/local/share/doc/codex/LICENSE \
+ && install -D -o root -g root -m 0644 /tmp/codex-NOTICE /usr/local/share/doc/codex/NOTICE
+
+# Piper, the voice that reads answers aloud on the server (v0.0.3 Đợt 5, 5E): its own environment
+# with every package pinned by SHA-256, one Vietnamese voice pinned by SHA-256, and a test that it
+# really speaks before the image is made. GPL-3.0-or-later, run as a separate program (see
+# THIRD_PARTY_NOTICES.md); Eve's own code does not import it.
+FROM python:3.12-slim-bookworm AS piper
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+COPY deploy/docker/piper-requirements.txt /tmp/piper-requirements.txt
+COPY deploy/docker/fetch-piper-voice.py /tmp/fetch-piper-voice.py
+COPY licenses/piper-GPL-3.0.txt /tmp/piper-COPYING
+COPY licenses/piper-voice-vais1000.txt /tmp/piper-voice-NOTICE
+RUN python -m venv /opt/piper \
+ && /opt/piper/bin/pip install --only-binary=:all: --require-hashes -r /tmp/piper-requirements.txt \
+ && python /tmp/fetch-piper-voice.py /opt/piper/voices \
+ && echo "Xin chào, đây là giọng đọc của Eve." \
+    | /opt/piper/bin/piper --model /opt/piper/voices/vi_VN-vais1000-medium.onnx --output_file /tmp/check.wav \
+ && test "$(stat -c %s /tmp/check.wav)" -gt 20000 \
+ && rm -f /tmp/check.wav \
+ && install -D -o root -g root -m 0644 /tmp/piper-COPYING /usr/local/share/doc/piper/COPYING \
+ && install -D -o root -g root -m 0644 /tmp/piper-voice-NOTICE /usr/local/share/doc/piper/VOICE \
+ && chown -R root:root /opt/piper && chmod -R go=rX /opt/piper
+
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Eve One server" \
       org.opencontainers.image.licenses="MIT"
@@ -42,6 +77,12 @@ RUN groupadd --system --gid 10001 eve \
  && chown -R eve:eve /var/lib/eve \
  && chmod 700 /var/lib/eve/keys
 COPY --from=build /opt/eve /opt/eve
+# Codex: owned by root, run by the eve user with Eve's locked-down settings (codex_setup.py).
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
+COPY --from=codex /usr/local/share/doc/codex /usr/local/share/doc/codex
+# Piper and its Vietnamese voice (5E), owned by root, run by the eve user one reading at a time.
+COPY --from=piper /opt/piper /opt/piper
+COPY --from=piper /usr/local/share/doc/piper /usr/local/share/doc/piper
 # Build stamp for Cài đặt > Giới thiệu (M9 PR9): when this layer was built, and the commit the
 # operator passes (docs/ops/van-hanh.md 5.2: EVE_COMMIT=$(git rev-parse --short HEAD)).
 ARG EVE_COMMIT=""

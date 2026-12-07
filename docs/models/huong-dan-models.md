@@ -133,6 +133,15 @@ mây?". Chọn **Không** thì cuộc đó vẫn ở Ollama; chọn **Có** thì
 phòng) và câu hỏi vừa lỗi được hỏi lại ở thẻ đó. Eve thử lại Ollama mỗi 2 phút; khi Ollama trả lời
 được 5 lần liền, Eve báo trong chuông và trong cuộc chat, kèm nút **Chuyển về Ollama**.
 
+## 3b. ChatGPT (đăng nhập gói, chạy qua Codex từ v0.0.3)
+
+Đăng nhập ở thẻ **ChatGPT** trên trang Models (mã thiết bị hoặc trình duyệt). Từ v0.0.3 Đợt 5,
+câu trả lời của thẻ này chạy qua chương trình Codex chính thức của OpenAI có sẵn trong image máy chủ,
+nên dùng được công cụ của Eve (theo mức quyền của cuộc chat), ghi nhớ dự án, Cộng sự, Team. Codex
+chỉ làm "bộ não": không tự chạy lệnh, không sửa tệp, không tìm web riêng (ADR 0021). Chatbot dùng
+ChatGPT thì gọi công cụ kiểu hàm, không qua Codex. Máy chủ đặt `EVE_CODEX_MODE=off` thì thẻ chỉ trả
+lời bằng chữ. Các biến khác: [ops/van-hanh.md](../ops/van-hanh.md) mục 4.6.
+
 ## 4. Biến môi trường liên quan
 
 | Biến | Mặc định | Ý nghĩa |

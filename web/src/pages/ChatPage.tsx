@@ -47,6 +47,8 @@ import {
 import { readNote, saveNote } from '../brainApi';
 import { ChatList } from '../chat/ChatList';
 import { ComposerPlus } from '../chat/ComposerPlus';
+import { MicButton } from '../features/voice/MicButton';
+import { autoRead } from '../features/voice/speaker';
 import { ComposerTools, contextTokens, type Effort, isEffort } from '../chat/ComposerTools';
 import { ContextPanel } from '../chat/ContextPanel';
 import { LocalAsk, LocalBack } from '../chat/LocalSwitch';
@@ -97,6 +99,12 @@ interface Pending {
   /** Changes tools made so far; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
   receipts: ChatReceipt[];
   startedAt: string;
+  /** More words may go into this answer while it runs (ChatGPT through Codex, 5C). */
+  steerable?: boolean;
+  /** The chat this answer belongs to (from ``start``); words are added only from that chat. */
+  conversationId?: string;
+  /** A passing note about the connection (``reconnecting``, ``https``). */
+  notice?: string | null;
 }
 
 /** A workflow run as it goes, in a workflow chat of the Cộng sự page (v0.0.3 A8). */
@@ -272,6 +280,10 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
   /** The answer of a "/" command: on this screen only, never sent nor saved (as in ma_nguon-mau). */
   const [notice, setNotice] = useState<{ command: string; lines: string[] } | null>(null);
   const activityRef = useRef(onActivity);
+  /** Words added mid-answer that the answer could not take (5C): sent next. */
+  const steerLeft = useRef<string[]>([]);
+  const autoReadId = useRef<number | null>(null);
+  const sendLater = useRef<((text: string) => void) | null>(null);
   /** The last workflow run of this chat on screen, kept after it ends (right column). */
   const [run, setRun] = useState<WorkflowLive | null>(null);
 
@@ -439,7 +451,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           setMessages((rows) =>
             rows.map((m) => (m.id < 0 && m.role === 'user' ? { ...m, id: event.user_message_id } : m)),
           );
-          setPending((p) => p ?? newPending());
+          setPending((p) => ({ ...(p ?? newPending()), conversationId: event.conversation_id }));
           void refreshChats();
           break;
         case 'context':
@@ -479,6 +491,38 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
         case 'compacting':
           setPending((p) => (p ? { ...p, compacting: true } : p));
           break;
+        case 'notice':
+          if (event.code === 'steer_open') setPending((p) => (p ? { ...p, steerable: true } : p));
+          else setPending((p) => (p ? { ...p, notice: event.code } : p));
+          break;
+        case 'steered': {
+          const at = new Date().toISOString();
+          setMessages((rows) => [
+            ...rows,
+            {
+              id: event.message_id,
+              role: 'user',
+              content: event.text,
+              provider: null,
+              model: null,
+              input_tokens: 0,
+              output_tokens: 0,
+              tokens_estimated: false,
+              status: 'complete',
+              created_at: at,
+              meta: { steered: true },
+            },
+          ]);
+          break;
+        }
+        case 'steer_refused':
+          // The answer could not take them now: they go as the next message.
+          if (event.text) steerLeft.current.push(event.text);
+          setPending((p) => (p ? { ...p, steerable: false } : p));
+          break;
+        case 'steer_left':
+          steerLeft.current.push(...event.texts);
+          break;
         case 'delta':
           setPending((p) => (p ? { ...p, compacting: false, text: p.text + event.text } : p));
           break;
@@ -512,16 +556,30 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
           );
           break;
         case 'done':
+          // "Tự đọc câu trả lời mới" (5E): read once the stored answer is back.
+          if (event.status === 'complete') autoReadId.current = event.message_id;
           setPending(null);
           setConfirming(null);
           setRun((r) => (r ? { ...r, finished: true } : r));
           reload(event.conversation_id);
           seen(event.conversation_id);
           activityRef.current?.();
+          if (steerLeft.current.length) {
+            // Words added too late for this answer go as the next question.
+            const left = steerLeft.current.join('\n\n');
+            steerLeft.current = [];
+            setTimeout(() => sendLater.current?.(left), 0);
+          }
           break;
         case 'error':
           setPending(null);
           setConfirming(null);
+          if (steerLeft.current.length) {
+            // Not lost: back in the box to send again.
+            const left = steerLeft.current.join('\n\n');
+            steerLeft.current = [];
+            setDraft((d) => (d ? `${left}\n\n${d}` : left));
+          }
           setError(
             [errorText(t, event.code, event.kind, event.message), errorReason(t, event.detail, event.status)]
               .filter(Boolean)
@@ -540,6 +598,18 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     },
     [refreshChats, refreshProjects, refreshProviders, reload, seen, t],
   );
+
+  // Read the new answer aloud when Cài đặt > Giọng nói says so (5E), once it is stored.
+  useEffect(() => {
+    const id = autoReadId.current;
+    if (id === null) return;
+    const answer = messages.find((m) => m.id === id);
+    if (!answer) return;
+    autoReadId.current = null;
+    if (answer.role === 'assistant' && answer.status === 'complete' && answer.content) {
+      void autoRead(`msg-${answer.id}`, answer.content);
+    }
+  }, [messages]);
 
   useEffect(() => {
     let active = true;
@@ -817,6 +887,12 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     return true;
   }
 
+  useEffect(() => {
+    sendLater.current = (text: string) => {
+      sendText(text);
+    };
+  });
+
   /** Upload picked files at once, so the question can go as soon as they are read. */
   function attachFiles(picked: File[]) {
     const room = MAX_FILES - files.length;
@@ -856,8 +932,19 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
     reload(activeId);
   }
 
+  // Words go into the running answer only while it is the chat on screen.
+  const canSteer = Boolean(
+    pending?.steerable && pending.conversationId && pending.conversationId === activeId,
+  );
+
   function send(event?: FormEvent) {
     event?.preventDefault();
+    if (canSteer && pending?.conversationId && draft.trim()) {
+      // Added to the answer that is running (ChatGPT through Codex, 5C).
+      if (socket.current?.steer(draft.trim(), pending.conversationId)) setDraft('');
+      else setError(t('chat.error.offline'));
+      return;
+    }
     // A session or system command at the start of the box runs here; nothing is sent.
     const command = leadingCommand(draft);
     if (command) {
@@ -1573,6 +1660,7 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                   compacting: pending.compacting,
                   context: pending.context,
                   receipts: pending.receipts,
+                  notice: pending.notice ?? null,
                 }}
                 locale={locale}
                 busy
@@ -1733,6 +1821,24 @@ export function ChatPage({ persona, list, side, welcome, onActivity }: ChatPageP
                 aria-autocomplete="list"
                 aria-controls={slashOpen ? 'chat-slash-menu' : undefined}
               />
+              <MicButton
+                disabled={connection !== 'open'}
+                onText={(heard) => {
+                  setDraft((d) => (d.trim() ? `${d.replace(/\s+$/, '')} ${heard}` : heard));
+                  composer.current?.focus();
+                }}
+              />
+              {canSteer && draft.trim() && (
+                <button
+                  type="submit"
+                  className="cx-send"
+                  disabled={connection !== 'open'}
+                  aria-label={t('chat.steer')}
+                  title={t('chat.steer')}
+                >
+                  <Send aria-hidden="true" />
+                </button>
+              )}
               {pending ? (
                 <button
                   type="button"

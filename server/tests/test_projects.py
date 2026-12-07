@@ -534,17 +534,28 @@ def test_memory_tool_needs_confirmation_in_untrusted_chat(state: AppState, owner
     assert state.projects.memories(owner_id, p.id) == []
 
 
-def test_readonly_mode_offers_no_memory_tool(state: AppState, owner_id: int) -> None:
+def test_the_memory_tool_is_always_there_in_a_project_chat(  # v0.0.3 Đợt 5 G2
+    state: AppState, owner_id: int
+) -> None:
     state.brain.init()
     p = state.projects.create(owner_id, name="P", actor="t")
     state.projects.update(owner_id, p.id, {"tool_mode": "readonly"}, actor="t")
     provider = FakeProvider()
     state.chat.registry.override("fake", lambda: provider)
     reply(state, owner_id, "hi", provider="fake", project_id=p.id)
-    assert MEMORY_TOOL not in {t.name for t in provider.requests[0].tools}
+    assert {t.name for t in provider.requests[0].tools} >= {MEMORY_TOOL}
+    provider.requests.clear()
+    reply(state, owner_id, "hi", provider="fake", project_id=p.id, tool_mode=Mode.OFF)
+    assert [t.name for t in provider.requests[0].tools] == [MEMORY_TOOL]
+    # chat tools switched off server-wide: still the memory tool, nothing else
+    state.chat._settings = state.chat._settings.model_copy(update={"chat_tools_enabled": False})
     provider.requests.clear()
     reply(state, owner_id, "hi", provider="fake", project_id=p.id, tool_mode=Mode.SAFE)
-    assert MEMORY_TOOL in {t.name for t in provider.requests[0].tools}
+    assert [t.name for t in provider.requests[0].tools] == [MEMORY_TOOL]
+    # outside a project: no memory tool
+    provider.requests.clear()
+    reply(state, owner_id, "hi", provider="fake", tool_mode=Mode.OFF)
+    assert MEMORY_TOOL not in {t.name for t in provider.requests[0].tools}
 
 
 def test_move_chat_into_project(api: TestClient, state: AppState) -> None:

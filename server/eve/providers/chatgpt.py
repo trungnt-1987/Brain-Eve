@@ -5,7 +5,13 @@
 The card signs in with the owner's ChatGPT account (see :mod:`eve.providers.chatgpt_auth`) and
 answers through ``chatgpt.com/backend-api/codex/responses``, a Responses-style stream, as
 ma_nguon-mau does. **Not an official API**: OpenAI may change or close it at any time, and the
-plan's own limits apply. Tools are not offered on this card.
+plan's own limits apply.
+
+Since v0.0.3 Đợt 5 (5C), as in ma_nguon-mau, the owner's work (chats, assistants, teams,
+scheduled work) runs through OpenAI's own Codex runtime pinned in the server image
+(:mod:`eve.providers.codex_run`), with Eve's tools through Eve's MCP Hub only; chatbots answer
+customers here, with Eve's tools as function calls. When Codex cannot run, the owner's answer
+comes from here in text only.
 
 The access token is refreshed before it runs out, and once more after a 401; the new tokens are
 saved through the account's :class:`~eve.providers.chatgpt_auth.TokenStore`. Written for Eve, no
@@ -14,11 +20,14 @@ code copied.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -32,10 +41,16 @@ from eve.providers.base import (
     ProviderRequest,
     Role,
     TextDelta,
+    ToolCall,
+    ToolCallEvent,
+    ToolDoneEvent,
     Usage,
     UsageEvent,
+    parse_arguments,
 )
 from eve.providers.chatgpt_auth import ChatGPTTokens, TokenStore, valid_tokens
+from eve.providers.codex_app import CodexStartError
+from eve.providers.codex_run import CodexConfig, CodexRunner
 from eve.providers.effort import chatgpt_effort
 from eve.providers.failover import (
     kind_from_status,
@@ -48,6 +63,8 @@ from eve.providers.http import make_client
 logger = logging.getLogger("eve.providers")
 
 RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
+#: A Codex turn starts on a token good for at least this long (Codex cannot refresh it).
+CODEX_TOKEN_MARGIN_S = 1800.0
 #: The models this ChatGPT account may use through Codex (M12 D2-39, as in ma_nguon-mau 0.692.0:
 #: only this list, never the general ChatGPT one, whose models a Codex account refuses).
 MODELS_URL = "https://chatgpt.com/backend-api/codex/models"
@@ -81,25 +98,68 @@ def _content(role: Role, text: str) -> list[dict[str, str]]:
     return [{"type": kind, "text": text}]
 
 
-def build_body(request: ProviderRequest) -> dict[str, Any]:
-    """The Responses body: the system prompt as instructions, the turns as message items."""
+def message_items(request: ProviderRequest) -> list[dict[str, Any]]:
+    """The turns as Responses input items (tool calls and results as function items)."""
     items: list[dict[str, Any]] = []
     for message in request.messages:
         if message.role == Role.TOOL:
-            continue  # this card has no tools
-        role = "assistant" if message.role == Role.ASSISTANT else "user"
-        if not message.content:
+            if message.tool_call_id:
+                items.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id,
+                        "output": message.content,
+                    }
+                )
             continue
-        items.append(
-            {"type": "message", "role": role, "content": _content(message.role, message.content)}
-        )
+        role = "assistant" if message.role == Role.ASSISTANT else "user"
+        if message.content:
+            items.append(
+                {
+                    "type": "message",
+                    "role": role,
+                    "content": _content(message.role, message.content),
+                }
+            )
+        for call in message.tool_calls:
+            items.append(_call_item(call))
+    return items
+
+
+def _call_item(call: ToolCall) -> dict[str, Any]:
+    return {
+        "type": "function_call",
+        "call_id": call.id,
+        "name": call.name,
+        "arguments": json.dumps(call.arguments, ensure_ascii=False),
+    }
+
+
+def build_body(
+    request: ProviderRequest, items: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The Responses body: the system prompt as instructions, the turns as message items and
+    Eve's tools as functions (chatbots, 5C)."""
     body: dict[str, Any] = {
         "model": request.model,
         "instructions": request.system or DEFAULT_INSTRUCTIONS,
-        "input": items,
+        "input": items if items is not None else message_items(request),
         "stream": True,
         "store": False,
     }
+    if request.tools:
+        body["tools"] = [
+            {
+                "type": "function",
+                "name": spec.name,
+                "description": spec.description,
+                "parameters": spec.parameters or {"type": "object", "properties": {}},
+                "strict": False,
+            }
+            for spec in request.tools
+        ]
+        body["tool_choice"] = "auto"
+        body["parallel_tool_calls"] = False
     effort = chatgpt_effort(request.effort)
     if effort:
         body["reasoning"] = {"effort": effort}
@@ -111,7 +171,10 @@ class ChatGPTProvider(Provider):
 
     id = "chatgpt"
     label = "ChatGPT"
-    supports_tools = False
+    #: Eve's tools: through Codex and Eve's MCP Hub for the owner, as function calls for
+    #: chatbots (5C); the card runs them itself through :attr:`ProviderRequest.tool_runner`.
+    supports_tools = True
+    runs_tools = True
     supports_effort = True
 
     def __init__(
@@ -125,10 +188,12 @@ class ChatGPTProvider(Provider):
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], float] | None = None,
+        codex: CodexConfig | None = None,
     ) -> None:
         super().__init__(
             default_model=default_model, context_window=context_window, timeout=timeout
         )
+        self._codex = codex
         self._tokens = tokens
         self._store = store
         self._client_version = client_version
@@ -231,36 +296,124 @@ class ChatGPTProvider(Provider):
             raise ValueError("ChatGPT returned no models")
         return out
 
+    def uses_codex(self, request: ProviderRequest | None = None) -> bool:
+        """Whether this answer goes through Codex (the owner's work, Codex in the image)."""
+        if self._codex is None or not self._codex.available():
+            return False
+        return request is None or request.purpose != "bot"
+
     async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        if self.uses_codex(request):
+            try:
+                async with contextlib.aclosing(self._via_codex(request)) as events:
+                    async for event in events:
+                        yield event
+                return
+            except CodexStartError as exc:
+                # Codex is there but does not run (5C): the answer comes in text only.
+                logger.warning(
+                    "codex unavailable, answering in text only", extra={"error": str(exc)[:200]}
+                )
+                request = replace(request, tools=(), tool_runner=None)
+        elif request.purpose != "bot" and request.tools:
+            # Codex switched off (EVE_CODEX_MODE=off) or not in the image: the owner's work is
+            # answered in text only, as the setting says; only bots call function tools.
+            request = replace(request, tools=(), tool_runner=None)
+        async with contextlib.aclosing(self._via_http(request)) as events:
+            async for event in events:
+                yield event
+
+    async def _via_codex(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        if self._codex is None:  # checked by uses_codex
+            raise CodexStartError("Codex is not set up")
+        runner = CodexRunner(self._codex)
         tokens = await self._valid()
-        body = build_body(request)
-        usage: Usage | None = None
+        if self._now() > tokens.expires - CODEX_TOKEN_MARGIN_S:
+            # A Codex turn may run long (tools, the owner's confirmations): start it on a
+            # token that outlives it, since Codex cannot refresh it (see codex_setup).
+            tokens = await self._valid(force=True)
+        for attempt in range(2):
+            sent = False
+            try:
+                async with contextlib.aclosing(runner.stream(tokens, request)) as events:
+                    async for event in events:
+                        if isinstance(event, (TextDelta, ToolCallEvent)):
+                            sent = True
+                        yield event
+                return
+            except ProviderError as exc:
+                if sent or attempt or exc.kind != "auth":
+                    raise
+                tokens = await self._valid(force=True)
+
+    def _now(self) -> float:
+        return self._clock() if self._clock is not None else time.time()
+
+    async def _via_http(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        tokens = await self._valid()
+        items = message_items(request)
+        usage_in = usage_out = 0
+        got_usage = False
         got_text = False
+        ran_tool = False
+        rounds = request.max_tool_rounds if request.tools else 0
         async with make_client(self.timeout, self._transport) as client:
-            for attempt in range(2):
-                async with client.stream(
-                    "POST", RESPONSES_URL, headers=self._headers(tokens), json=body
-                ) as response:
-                    if response.status_code == 401 and attempt == 0:
-                        await response.aread()
-                        tokens = await self._valid(force=True)
-                        continue
-                    if response.status_code != 200:
-                        raise await self._failure(response)
-                    async for event in _events(response):
-                        kind = event.get("type")
-                        if kind == "response.output_text.delta":
-                            text = _MARKERS.sub("", str(event.get("delta") or ""))
-                            if text:
-                                got_text = True
-                                yield TextDelta(text)
-                        elif kind == "response.completed":
-                            usage = _usage(event) or usage
-                        elif kind in {"response.failed", "response.error", "error"}:
-                            raise _stream_error(event)
+            for round_no in range(rounds + 1):
+                offer = request if round_no < rounds else replace(request, tools=())
+                body = build_body(offer, items)
+                calls: list[ToolCall] = []
+                for attempt in range(2):
+                    async with client.stream(
+                        "POST", RESPONSES_URL, headers=self._headers(tokens), json=body
+                    ) as response:
+                        if response.status_code == 401 and attempt == 0:
+                            await response.aread()
+                            tokens = await self._valid(force=True)
+                            continue
+                        if response.status_code != 200:
+                            raise await self._failure(response)
+                        async for event in _events(response):
+                            kind = event.get("type")
+                            if kind == "response.output_text.delta":
+                                text = _MARKERS.sub("", str(event.get("delta") or ""))
+                                if text:
+                                    got_text = True
+                                    yield TextDelta(text)
+                            elif kind == "response.output_item.done":
+                                call = _function_call(event.get("item"))
+                                if call is not None:
+                                    calls.append(call)
+                            elif kind == "response.completed":
+                                found = _usage(event)
+                                if found is not None:
+                                    got_usage = True
+                                    usage_in += found.input_tokens
+                                    usage_out += found.output_tokens
+                            elif kind in {"response.failed", "response.error", "error"}:
+                                raise _stream_error(event)
+                        break
+                if not calls:
                     break
-        if not got_text:
+                if request.tool_runner is None:
+                    for call in calls:
+                        yield ToolCallEvent(call)  # the caller runs them
+                    ran_tool = True
+                    break
+                for call in calls:
+                    yield ToolCallEvent(call)
+                    try:
+                        text, status = await request.tool_runner(call)
+                    except Exception:  # the hub never raises for tool problems; be safe anyway
+                        text, status = f"Tool {call.name!r} failed unexpectedly.", "error"
+                    yield ToolDoneEvent(call, status, text)
+                    ran_tool = True
+                    items.append(_call_item(call))
+                    items.append(
+                        {"type": "function_call_output", "call_id": call.id, "output": text}
+                    )
+        if not got_text and not ran_tool:
             raise ProviderError("ChatGPT returned an empty answer", provider=self.id, kind="other")
+        usage = Usage(input_tokens=usage_in, output_tokens=usage_out) if got_usage else None
         if usage:
             yield UsageEvent(usage)
         yield Done(stop_reason="end_turn", usage=usage or Usage(), model=str(request.model))
@@ -304,6 +457,19 @@ async def _events(response: httpx.Response) -> AsyncGenerator[dict[str, Any], No
             continue
         if isinstance(value, dict):
             yield value
+
+
+def _function_call(item: object) -> ToolCall | None:
+    """A ``function_call`` output item as a :class:`ToolCall`; anything else is None."""
+    if not isinstance(item, dict) or item.get("type") != "function_call":
+        return None
+    name = str(item.get("name") or "")
+    call_id = str(item.get("call_id") or item.get("id") or "")
+    if not name or not call_id:
+        return None
+    return ToolCall(
+        id=call_id[:64], name=name[:64], arguments=parse_arguments(item.get("arguments"))
+    )
 
 
 def _dict(value: object) -> dict[str, Any]:

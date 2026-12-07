@@ -45,6 +45,31 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   licenses) and `libatomic.so.1` (GCC runtime library exception) from the
   official `node:26-bookworm-slim` image at build time. Nothing of Node.js is
   in this repository; images are built by each user (decision D2).
+- Server image (v0.0.3 Đợt 5, 5C): the `codex` program of OpenAI's Codex CLI
+  0.174.0 (Apache-2.0, "Copyright 2025 OpenAI") runs the ChatGPT card. It is
+  not in this repository: `deploy/docker/fetch-codex.py` downloads the
+  `@openai/codex` npm package for the machine's architecture at image build
+  time, checks the package and the program against pinned SHA-256 values and
+  keeps only the program, unmodified. Its license and NOTICE, taken verbatim
+  from the upstream tag `rust-v0.174.0`, are in `licenses/` and travel in the
+  image at `/usr/local/share/doc/codex/`. The program has Rust libraries
+  compiled in under their own permissive licenses (the NOTICE names Ratatui,
+  MIT). Eve runs it as a separate program and copies none of its code.
+- Server image (v0.0.3 Đợt 5, 5E): **Piper** (`piper-tts` 1.9.0,
+  GPL-3.0-or-later, by the Open Home Foundation and Michael Hansen; it embeds
+  espeak-ng, GPL-3.0) reads answers aloud. It is installed at image build time
+  into its own environment `/opt/piper` from PyPI wheels pinned by SHA-256
+  (`deploy/docker/piper-requirements.txt`), with its dependencies onnxruntime
+  (MIT), numpy (BSD-3-Clause and others), protobuf (BSD-3-Clause), flatbuffers
+  (Apache-2.0), packaging (Apache-2.0 OR BSD-2-Clause) and pathvalidate (MIT).
+  Eve runs `piper` as a separate program over stdin and a temporary file; Eve's
+  code does not import or link it, and nothing of it is in this repository.
+  The GPL-3.0 text is in `licenses/piper-GPL-3.0.txt` and in the image at
+  `/usr/local/share/doc/piper/COPYING`; the corresponding source is the
+  `piper-tts` 1.9.0 source package on PyPI and https://github.com/OHF-Voice/piper1-gpl.
+  The voice `vi_VN-vais1000-medium` (rhasspy/piper-voices, MIT) is trained on
+  the VAIS-1000 corpus (CC BY 4.0); attribution in
+  `licenses/piper-voice-vais1000.txt` and `/usr/local/share/doc/piper/VOICE`.
 - Not copied into the repository, installed from npm at image build time:
   the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,

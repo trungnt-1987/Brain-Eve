@@ -76,7 +76,7 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 - Một trợ lý trong team hay một Chatbot không giao việc hay quản lý team được.
 - Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.
-- Model của một thành viên không dùng được công cụ (vd đăng nhập ChatGPT): việc dừng ở phần của
+- Model của một thành viên không dùng được công cụ (vd thẻ ChatGPT khi máy chủ tắt Codex): việc dừng ở phần của
   thành viên đó, báo đổi Model trong Cộng sự rồi **Thử lại**.
 - Không giới hạn nghĩa là một việc có thể dùng nhiều lượt Model: đặt giới hạn trong Cài đặt Team
   nếu cần giữ chi phí.

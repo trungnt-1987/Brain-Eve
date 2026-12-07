@@ -794,6 +794,7 @@ class ChatbotRuntime:
                         messages=[Message(Role.USER, prompt)],
                         system=system,
                         max_tokens=1500 if kind in ("profile", "review") else 400,
+                        purpose="bot",
                     ),
                     steps,
                 ),
@@ -1296,8 +1297,9 @@ class ChatbotRuntime:
         result = TurnResult("answer", docs=sorted({p.path for p in passages}))
         try:
             steps = await asyncio.to_thread(self.providers.route, pin=pin, model=model)
+            # Customers' answers: function tools on the ChatGPT card, not Codex (5C).
             request = ProviderRequest(
-                messages=messages, system=system, max_tokens=self.max_tokens()
+                messages=messages, system=system, max_tokens=self.max_tokens(), purpose="bot"
             )
             text = await self._complete(bot, item, request, steps, level, result, trial=trial)
         except EveError as exc:
@@ -1925,7 +1927,10 @@ class ChatbotRuntime:
             steps = await asyncio.to_thread(self._models().background, "light")
             completion, _ = await self._models().complete(
                 ProviderRequest(
-                    messages=[Message(Role.USER, prompt)], system=PROFILE_SYSTEM, max_tokens=900
+                    messages=[Message(Role.USER, prompt)],
+                    system=PROFILE_SYSTEM,
+                    max_tokens=900,
+                    purpose="bot",
                 ),
                 steps,
             )

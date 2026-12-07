@@ -151,6 +151,50 @@ git, không vào bản sao lưu), tự xoá sau 7 ngày, tối đa 5 bộ (bộ 
 `<thư mục bộ não>/audit/settings.json`. Nhật ký kiểm toán ghi `audit.upload`, `audit.delete`,
 `audit.settings`. Báo cáo kiểm tra nằm trong bộ não ở `exports/security-audit/<tên mã>/run-<N>/`.
 
+### 4.6. ChatGPT qua Codex (v0.0.3 Đợt 5, 5C)
+
+Thẻ ChatGPT chạy chương trình `codex` (OpenAI Codex CLI, bản ghim 0.174.0) ngay trong container
+`eve-server`, với cấu hình khoá chặt Eve tự ghi (ADR 0021). Không cần cài gì thêm: image mới đã có
+chương trình.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Chương trình | `/usr/local/bin/codex` (root, 0755); giấy phép ở `/usr/local/share/doc/codex/` |
+| Thư mục từng tài khoản | `<data>/codex/accounts/<mã>/` (0700): `config.toml`, `auth.json` (chỉ access token), trạng thái của Codex; `workspace/` rỗng |
+| Đường truyền | `<data>/codex/transport.json` ghi lần WebSocket hỏng gần nhất (dùng HTTPS 3 ngày) |
+| Công cụ | Cổng MCP chỉ trên `127.0.0.1` trong container, khoá riêng mỗi câu trả lời |
+| Biến `.env` | `EVE_CODEX_MODE` (on), `EVE_CODEX_TRANSPORT` (auto), `EVE_CODEX_IDLE_SECONDS` (300), `EVE_CODEX_POOL_MB` (1200) |
+
+Kiểm tra nhanh sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec eve-server codex --version
+```
+
+Lệnh in `codex-cli 0.174.0`. Máy ít RAM có thể đặt `EVE_CODEX_POOL_MB=0` (không giữ tiến trình
+sẵn, mỗi câu khởi động Codex mới, chậm hơn khoảng 1-2 giây). Codex có lỗi thì đặt
+`EVE_CODEX_MODE=off`: thẻ ChatGPT quay về chỉ trả lời bằng chữ.
+
+### 4.7. Giọng nói (v0.0.3 Đợt 5, 5E)
+
+Micro trong ô chat và **Đọc to** (ADR 0022). Không cần cài gì thêm: image mới có sẵn Piper và
+giọng tiếng Việt.
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Piper | `/opt/piper/bin/piper` (`piper-tts` 1.9.0, môi trường riêng, root); giọng `/opt/piper/voices/vi_VN-vais1000-medium.onnx`; giấy phép ở `/usr/local/share/doc/piper/` |
+| Khoá FPT.AI | Kho bí mật lõi, tên `voice.fpt.api_key` (nhập ở Cài đặt > Giọng nói) |
+| Micro | Chỉ chạy trên trang HTTPS (tên miền qua Cloudflare Tunnel) hoặc `localhost`; trang `http://<IP>:8080` không dùng được micro, đọc to vẫn chạy |
+| Biến `.env` | `EVE_VOICE_PER_MINUTE` (20), `EVE_VOICE_OPENAI_MODEL`, `EVE_VOICE_GROQ_MODEL`, `EVE_PIPER_BIN`, `EVE_PIPER_VOICES_DIR` |
+
+Kiểm tra nhanh Piper sau khi cập nhật:
+
+```bash
+docker compose -f deploy/docker-compose.yml exec eve-server sh -c 'echo "Xin chào" | /opt/piper/bin/piper --model /opt/piper/voices/vi_VN-vais1000-medium.onnx --output_file /tmp/thu.wav && ls -l /tmp/thu.wav && rm /tmp/thu.wav'
+```
+
+Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng khoảng 100-200 MB RAM, đọc từng lượt một.
+
 ## 5. Cập nhật phiên bản và rollback
 
 Từ M9 PR11a, trang **Cài đặt > Hệ thống > Cập nhật** cho biết đang chạy bản nào, có bản mới không, bản mới

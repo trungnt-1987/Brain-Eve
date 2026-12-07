@@ -24,3 +24,5 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0016](0016-cai-dat-cho-nguoi-thu-bang-deploy-key.md) | Cài cho người thử bằng deploy key riêng của từng máy | Thay thế một phần bởi 0017 |
 | [0017](0017-cong-khai-kho.md) | Công khai kho Brain-Eve trong giai đoạn thử nghiệm | Chấp nhận |
 | [0020](0020-xac-thuc-2-lop-tuy-chon.md) | Xác thực 2 lớp tuỳ chọn và tài khoản tạo ngay khi cài | Chấp nhận |
+| [0021](0021-chatgpt-qua-codex.md) | Thẻ ChatGPT chạy qua chương trình Codex, chỉ làm "bộ não" | Chấp nhận |
+| [0022](0022-giong-noi.md) | Giọng nói: nói thành chữ bằng Models đã kết nối, đọc to bằng trình duyệt, FPT.AI hoặc Piper | Chấp nhận |

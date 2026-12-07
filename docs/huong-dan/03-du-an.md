@@ -19,7 +19,7 @@ ghi nguồn dưới câu trả lời.
 | Hội thoại (khung chính) | **Hội thoại mới**, **Tất cả hội thoại**, **Đưa hội thoại có sẵn vào dự án**, **Đưa ra khỏi dự án** |
 | **Hướng dẫn** | Lời dặn Eve luôn đọc trong dự án (ví dụ: "trả lời theo chuẩn ISO 27001, dùng bảng"); **Lưu hướng dẫn** |
 | **Tài liệu** | **Tải tệp lên** (PDF, Word .docx, Excel .xlsx, TXT, MD, CSV; giới hạn cỡ tệp và số tài liệu ghi ngay dưới nút) hoặc **Thêm ghi chú từ Second Brain** (luôn dùng bản mới nhất); sửa **Mô tả ngắn**; **Gỡ tài liệu** |
-| **Ghi nhớ** | Điều Eve nhớ riêng cho dự án: Eve tự ghi khi được dặn "hãy nhớ…", hoặc bấm **Thêm ghi nhớ**; sửa, xoá; dưới câu trả lời có **Hoàn tác** khi Eve vừa ghi nhớ |
+| **Ghi nhớ** | Điều Eve nhớ riêng cho dự án: Eve tự ghi khi được dặn "hãy nhớ…" (ở mọi mức dùng công cụ, kể cả Tắt công cụ), hoặc bấm **Thêm ghi nhớ**; sửa, xoá; dưới câu trả lời có **Hoàn tác** khi Eve vừa ghi nhớ |
 | **Nhiệm vụ** | Các thẻ việc gắn với dự án |
 | **Cài đặt** | Thông tin chung; **Chuyển vào Thùng rác** (giữ 30 ngày rồi mới xoá hẳn); **Models** riêng cho dự án (mặc định theo Thứ tự dùng của trang Models), Model, Effort, **Mức dùng công cụ**; chỉ dùng ghi nhớ của dự án |
 

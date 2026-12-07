@@ -45,7 +45,7 @@ from eve.chat.attachments import AttachmentError
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
-from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo
+from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
 from eve.state import AppState, brain_state
 
 logger = logging.getLogger("eve.chat.ws")
@@ -57,6 +57,8 @@ WS_POLICY_VIOLATION = 1008
 WS_SESSION_ENDED = 4401
 WS_SESSION_LOCKED = 4423
 NOTE_PATH_MAX = 512
+#: Longest addition to a running answer (5C).
+STEER_MAX = 4000
 
 
 # -- models ----------------------------------------------------------------------------------
@@ -466,6 +468,9 @@ class _Socket:
         self.info = info
         self.task: asyncio.Task[None] | None = None
         self.cancel: CancelToken | None = None
+        self.steer: SteerBox | None = None
+        #: The chat the running answer belongs to (set by its ``start`` event).
+        self.steer_conv = ""
         self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
 
@@ -548,7 +553,11 @@ class _Socket:
                 note=_note_path(note),
                 attachments=_attachment_ids(frame.get("attachments")),
                 persona=_persona(frame.get("persona")),
+                steer=self.steer,
             ):
+                if event.get("type") == "start":
+                    # Words added mid-answer must name this chat (the page may show another).
+                    self.steer_conv = str(event.get("conversation_id") or "")
                 if event.get("type") == "delta":
                     parts.append(str(event.get("text") or ""))
                 elif event.get("type") == "done":
@@ -622,6 +631,8 @@ class _Socket:
             self.answer(frame)
         elif kind == "send":
             return await self._send(frame)
+        elif kind == "steer":
+            return await self._steer(frame)
         else:
             await self.error("bad_frame", "unknown frame type")
         return True
@@ -662,7 +673,30 @@ class _Socket:
             await self.error(err.code, err.message)
             return True
         self.cancel = CancelToken()
+        self.steer = SteerBox()
+        self.steer_conv = ""
         self.task = asyncio.create_task(self.run_reply(frame, self.cancel))
+        return True
+
+    async def _steer(self, frame: dict[str, Any]) -> bool:
+        """Words added while an answer runs (5C). Only a card that takes them mid-answer
+        accepts them; otherwise ``steer_refused`` hands them back for the page to send as the
+        next message (never an ``error``: the answer itself goes on)."""
+        text = str(frame.get("text") or "").strip()
+        if not text or len(text) > STEER_MAX:
+            await self.send(
+                {"type": "steer_refused", "reason": "bad_text", "text": text[:STEER_MAX]}
+            )
+            return True
+        if not await self._check_session(touch=True):
+            return False
+        running = self.task is not None and not self.task.done()
+        if running and self.state.chat_limiter.hit(f"chat:{self.info.user_id}"):
+            await self.send({"type": "steer_refused", "reason": "rate_limited", "text": text})
+            return True
+        same_chat = bool(self.steer_conv) and frame.get("conversation_id") == self.steer_conv
+        if not running or not same_chat or self.steer is None or not self.steer.put(text):
+            await self.send({"type": "steer_refused", "reason": "not_now", "text": text})
         return True
 
     async def shutdown(self) -> None:

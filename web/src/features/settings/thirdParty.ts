@@ -13,9 +13,13 @@ export interface Work {
   text?: string;
 }
 
-/** Works THIRD_PARTY_NOTICES.md lists as included in Eve One. */
+/** Works THIRD_PARTY_NOTICES.md lists as included in Eve One, and the Codex program the server
+ * image carries (its notes; license and NOTICE at /usr/local/share/doc/codex/ in the image). */
 export const INCLUDED: readonly Work[] = [
   { name: 'harness2', license: 'Apache-2.0', by: 'Google LLC' },
+  { name: 'OpenAI Codex CLI 0.174.0', license: 'Apache-2.0', by: 'OpenAI' },
+  { name: 'Piper (piper-tts) 1.9.0', license: 'GPL-3.0-or-later', by: 'Open Home Foundation' },
+  { name: 'Piper voice vi_VN vais1000 (VAIS-1000 data)', license: 'MIT, CC-BY-4.0', by: 'rhasspy/piper-voices' },
   {
     name: 'Be Vietnam Pro',
     license: 'OFL-1.1',
