@@ -10,6 +10,11 @@ import {
   ChevronDown,
   ChevronRight,
   CircleStop,
+  FileText,
+  Folder,
+  FolderOpen,
+  Image,
+  Link2,
   ListTodo,
   Pin,
   Plus,
@@ -17,6 +22,7 @@ import {
   Settings2,
   ShieldCheck,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -25,13 +31,16 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { formatDateTime } from '../../ui/datetime';
 import { useDialogKeys } from '../learning/dialog';
+import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
 import '../settings/settings.css';
 import '../skills/skills.css';
 import {
   addMember,
+  addDoc,
   type Approval,
   type ApprovalMode,
   archiveTeam,
@@ -42,6 +51,7 @@ import {
   decideProposal,
   type Decision,
   deleteTeam,
+  getDocs,
   getJob,
   getTeam,
   type Job,
@@ -54,9 +64,13 @@ import {
   type Pending,
   pinDecision,
   postMessage,
+  removeDoc,
   removeMember,
+  setFolder,
   stopReplies,
   type Team,
+  type TeamDoc,
+  type TeamDocs,
   type TeamList,
   type TeamMessage,
   unpinDecision,
@@ -65,10 +79,13 @@ import {
 import './i18n';
 import './teams.css';
 
-type Tab = 'chat' | 'jobs' | 'approvals';
+type Tab = 'chat' | 'jobs' | 'approvals' | 'docs';
+const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs'];
 const MODES: ApprovalMode[] = ['outside', 'plan', 'step', 'auto'];
 const LEVELS = [1, 2, 3] as const;
-const CAPS: CapName[] = ['task_turns', 'task_steps', 'help_depth', 'mentions'];
+const CAPS: CapName[] = ['task_turns', 'task_steps', 'help_depth', 'mentions', 'auto_jobs'];
+/** Limits that are always a number (no "Không giới hạn"). */
+const NUMBER_ONLY: CapName[] = ['mentions', 'auto_jobs'];
 const MESSAGE_POLL = 3000;
 const LIST_POLL = 15000;
 
@@ -224,7 +241,7 @@ function TeamPane({
 }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const tab = (['chat', 'jobs', 'approvals'].includes(params.get('tab') ?? '') ? params.get('tab') : 'chat') as Tab;
+  const tab = ((TABS as string[]).includes(params.get('tab') ?? '') ? params.get('tab') : 'chat') as Tab;
   const [team, setTeam] = useState<Team | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -273,7 +290,7 @@ function TeamPane({
         </button>
       </header>
       <div className="rc-tabs tm-tabs" role="tablist" aria-label={t('teams.tabs')}>
-        {(['chat', 'jobs', 'approvals'] as Tab[]).map((id) => (
+        {TABS.map((id) => (
           <button
             key={id}
             type="button"
@@ -292,6 +309,8 @@ function TeamPane({
         <ChatPane team={team} leaderName={leader?.name ?? ''} onChanged={() => void reload()} />
       ) : tab === 'jobs' ? (
         <JobsPane team={team} onChanged={() => void reload()} />
+      ) : tab === 'docs' ? (
+        <DocsPane team={team} />
       ) : (
         <ApprovalsPane team={team} onChanged={() => void reload()} />
       )}
@@ -321,6 +340,9 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [text, setText] = useState('');
+  const [caret, setCaret] = useState(0);
+  const [slashAt, setSlashAt] = useState(0);
+  const [slashOff, setSlashOff] = useState<number | null>(null);
   const [asJob, setAsJob] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -351,6 +373,20 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length]);
+
+  // "/" in the box offers the Brain's skills (like the main chat): "/slug" in a message or a job
+  // puts that skill in the turn's prompt (ma_nguon-mau's /skill, F11).
+  const slash = slashOff === null ? slashToken(text, caret) : null;
+  const slashAll = useSlashItems(slash !== null, false);
+  const skills = slash ? filterSlash(slashAll.filter((item) => item.kind === 'skill'), slash).slice(0, 40) : [];
+
+  function pickSkill(item: { slug: string }) {
+    if (!slash) return;
+    const next = `${text.slice(0, slash.start)}/${item.slug} ${text.slice(slash.end)}`;
+    setText(next);
+    setCaret(slash.start + item.slug.length + 2);
+    setSlashOff(null);
+  }
 
   async function send() {
     const body = text.trim();
@@ -428,14 +464,48 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
           <label className="visually-hidden" htmlFor={`tm-text-${team.id}`}>
             {t('teams.composer')}
           </label>
+          {skills.length ? (
+            <SlashMenu
+              items={skills}
+              index={Math.min(slashAt, skills.length - 1)}
+              grouped={!slash?.query}
+              onHover={setSlashAt}
+              onPick={pickSkill}
+            />
+          ) : null}
           <textarea
             id={`tm-text-${team.id}`}
             value={text}
             rows={2}
             maxLength={8000}
             placeholder={asJob ? t('teams.placeholderJob') : t('teams.placeholder')}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
+              setSlashAt(0);
+              setSlashOff(null);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             onKeyDown={(e) => {
+              if (skills.length) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const step = e.key === 'ArrowDown' ? 1 : -1;
+                  setSlashAt((Math.min(slashAt, skills.length - 1) + step + skills.length) % skills.length);
+                  return;
+                }
+                if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  const item = skills[Math.min(slashAt, skills.length - 1)];
+                  if (item) pickSkill(item);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setSlashOff(slash?.start ?? null);
+                  return;
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void send();
@@ -602,7 +672,7 @@ function JobRow({
   const [editing, setEditing] = useState<string | null>(null);
   const live = ['queued', 'running', 'blocked'].includes(job.status);
   const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
-  const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^agent:/, '')] ?? job.opened_by;
+  const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^(agent|chat):/, '')] ?? job.opened_by;
 
   useEffect(() => {
     if (!open) return;
@@ -726,6 +796,268 @@ function JobRow({
 }
 
 // -- approvals -----------------------------------------------------------------------------------
+
+// -- documents, links and the working folder (4C) -------------------------------------------------
+const DOC_ICONS = { file: FileText, folder: Folder, image: Image, link: Link2 } as const;
+
+function DocsPane({ team }: { team: Team }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<TeamDocs | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<FileEntry[] | null>(null);
+  const [url, setUrl] = useState('');
+  const [linkName, setLinkName] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const archived = team.status !== 'active';
+
+  const load = useCallback(async () => {
+    try {
+      setData(await getDocs(team.id));
+    } catch (err) {
+      setError(message(err));
+    }
+  }, [team.id]);
+
+  usePoll(load, 15000);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      searchFiles(term, 'name')
+        .then((rows) => alive && setFound(rows.slice(0, 20)))
+        .catch((err: unknown) => alive && setError(message(err)));
+    }, 300);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  async function run(label: string, work: () => Promise<unknown>) {
+    setError(null);
+    setBusy(label);
+    try {
+      await work();
+      await load();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function upload(files: FileList | null) {
+    if (!data || !files?.length) return;
+    const list = Array.from(files);
+    await run('upload', async () => {
+      for (const file of list) {
+        setBusy(t('teams.docs.uploading', { name: file.name }));
+        const change = await uploadFile(data.upload_folder, file);
+        await addDoc(team.id, { path: change.path });
+      }
+    });
+    if (fileInput.current) fileInput.current.value = '';
+  }
+
+  if (!data) return error ? <p className="error tm-pad">{error}</p> : null;
+  const full = data.docs.length >= data.max_docs;
+  const shown = query.trim().length >= 2 ? found : null;
+  return (
+    <div className="tm-pane tm-docs">
+      <p className="muted">{t('teams.docs.help')}</p>
+      {error ? <p className="error">{error}</p> : null}
+
+      <section className="tm-docs-sec">
+        <h3>{t('teams.docs.folderTitle')}</h3>
+        <p className="muted">{t('teams.docs.folderHint')}</p>
+        {data.folder ? (
+          <p className="tm-doc-folder">
+            <FolderOpen aria-hidden="true" /> <code>{data.folder}</code>
+            {archived ? null : (
+              <button
+                type="button"
+                className="secondary tm-small"
+                disabled={busy !== null}
+                onClick={() => void run('folder', () => setFolder(team.id, null))}
+              >
+                <X aria-hidden="true" /> {t('teams.docs.folderClear')}
+              </button>
+            )}
+          </p>
+        ) : (
+          <p className="muted">{t('teams.docs.folderNone')}</p>
+        )}
+      </section>
+
+      <section className="tm-docs-sec">
+        <h3>
+          {t('teams.tab.docs')} <span className="muted">{t('teams.docs.count', { count: data.docs.length, max: data.max_docs })}</span>
+        </h3>
+        {data.docs.length === 0 ? <p className="muted">{t('teams.docs.empty')}</p> : null}
+        <ul className="sk-list">
+          {data.docs.map((doc) => (
+            <DocRow
+              key={doc.id}
+              doc={doc}
+              disabled={archived || busy !== null}
+              onRemove={() => void run('remove', () => removeDoc(team.id, doc.id))}
+            />
+          ))}
+        </ul>
+      </section>
+
+      {archived ? null : (
+        <>
+          <section className="tm-docs-sec">
+            <div className="tm-actions">
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                data-testid="team-doc-upload"
+                onChange={(e) => void upload(e.target.files)}
+              />
+              <button
+                type="button"
+                className="secondary tm-small"
+                disabled={full || busy !== null}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Upload aria-hidden="true" /> {t('teams.docs.upload')}
+              </button>
+              {busy && busy !== 'upload' ? <span className="muted">{busy}</span> : null}
+            </div>
+            <p className="muted">{t('teams.docs.uploadHint', { folder: data.upload_folder })}</p>
+          </section>
+
+          <section className="tm-docs-sec">
+            <h3>{t('teams.docs.brainTitle')}</h3>
+            <input
+              type="search"
+              value={query}
+              maxLength={200}
+              placeholder={t('teams.docs.search')}
+              aria-label={t('teams.docs.search')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {shown && shown.length === 0 ? <p className="muted">{t('teams.docs.searchEmpty')}</p> : null}
+            {shown && shown.length ? (
+              <ul className="tm-doc-found">
+                {shown.map((entry) => (
+                  <li key={entry.path}>
+                    {entry.kind === 'dir' ? <Folder aria-hidden="true" /> : <FileText aria-hidden="true" />}
+                    <span className="tm-doc-path">{entry.path}</span>
+                    <button
+                      type="button"
+                      className="secondary tm-small"
+                      disabled={full || busy !== null}
+                      onClick={() => void run('attach', () => addDoc(team.id, { path: entry.path }))}
+                    >
+                      {t('teams.docs.attach')}
+                    </button>
+                    {entry.kind === 'dir' ? (
+                      <button
+                        type="button"
+                        className="secondary tm-small"
+                        disabled={busy !== null}
+                        onClick={() => void run('folder', () => setFolder(team.id, entry.path))}
+                      >
+                        {t('teams.docs.useFolder')}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          <section className="tm-docs-sec">
+            <h3>{t('teams.docs.linkTitle')}</h3>
+            <form
+              className="tm-doc-link"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!url.trim()) return;
+                void run('link', async () => {
+                  await addDoc(team.id, { url: url.trim(), name: linkName.trim() });
+                  setUrl('');
+                  setLinkName('');
+                });
+              }}
+            >
+              <input
+                type="url"
+                value={url}
+                maxLength={2000}
+                placeholder={t('teams.docs.linkUrl')}
+                aria-label={t('teams.docs.linkUrl')}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+              <input
+                type="text"
+                value={linkName}
+                maxLength={200}
+                placeholder={t('teams.docs.linkName')}
+                aria-label={t('teams.docs.linkName')}
+                onChange={(e) => setLinkName(e.target.value)}
+              />
+              <button type="submit" className="secondary tm-small" disabled={full || busy !== null || !url.trim()}>
+                <Link2 aria-hidden="true" /> {t('teams.docs.linkAdd')}
+              </button>
+            </form>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DocRow({ doc, disabled, onRemove }: { doc: TeamDoc; disabled: boolean; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const Icon = DOC_ICONS[doc.kind] ?? FileText;
+  const href = doc.kind === 'link' ? doc.url : doc.kind === 'folder' ? null : rawUrl(doc.path);
+  return (
+    <li className="sk-item tm-doc">
+      <div className="sk-main">
+        <div className="sk-title">
+          <Icon aria-hidden="true" className="tm-doc-icon" />
+          <strong>{doc.name}</strong>
+          <span className="sk-badge">{t(`teams.docs.kind.${doc.kind}`)}</span>
+          {doc.untrusted ? <span className="sk-badge warn">{t('teams.docs.outside')}</span> : null}
+          {doc.truncated ? <span className="sk-badge">{t('teams.docs.truncated')}</span> : null}
+        </div>
+        <p className="muted sk-meta">
+          <span className="tm-doc-path">{doc.kind === 'link' ? doc.url : doc.path}</span>
+          {doc.kind === 'image' ? <span>{t('teams.docs.imageNote')}</span> : null}
+          {doc.chars ? <span>{t('teams.docs.chars', { count: doc.chars })}</span> : null}
+          <time dateTime={doc.added_at}>{formatDateTime(doc.added_at)}</time>
+        </p>
+      </div>
+      <div className="sk-actions tm-actions">
+        {href ? (
+          <a className="secondary tm-small" href={href} target="_blank" rel="noopener noreferrer">
+            {t('teams.docs.open')}
+          </a>
+        ) : null}
+        <button
+          type="button"
+          className="icon tm-danger"
+          disabled={disabled}
+          aria-label={t('teams.docs.remove')}
+          title={`${t('teams.docs.remove')}. ${t('teams.docs.removeHint')}`}
+          onClick={onRemove}
+        >
+          <Trash2 aria-hidden="true" />
+        </button>
+      </div>
+    </li>
+  );
+}
 
 function ApprovalsPane({ team, onChanged }: { team: Team; onChanged: () => void }) {
   const { t } = useTranslation();
@@ -1150,7 +1482,7 @@ function SettingsDialog({
             return (
               <div key={cap} className="tm-cap">
                 <label htmlFor={`cap-${cap}`}>{t(`teams.set.cap.${cap}`)}</label>
-                {cap !== 'mentions' ? (
+                {!NUMBER_ONLY.includes(cap) ? (
                   <label className="tm-check">
                     <input
                       type="checkbox"
@@ -1176,6 +1508,7 @@ function SettingsDialog({
               </div>
             );
           })}
+          <p className="muted">{t('teams.set.autoJobsHint')}</p>
         </fieldset>
 
         <h3>{t('teams.set.membersTitle')}</h3>

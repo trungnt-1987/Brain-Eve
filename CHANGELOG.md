@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 4, phần 4C: Tài liệu của team, kỹ năng "/" và việc trợ lý tự mở (07/12)
+
+- **Tab Tài liệu** của mỗi team (bảng Đợt 4 F4, như khung thông tin team của mẫu): **Tải tệp lên** (lưu ở `team-files/<mã team>/` của Brain), tìm và **Gắn** tệp hay thư mục của Brain, **Gắn link**; **Thư mục làm việc** của team. Mọi lượt của team đọc các tài liệu (tệp chữ, `.pdf`, `.docx`, `.xlsx` đọc phần đầu, tối đa 6.000 ký tự mỗi tệp, 24.000 mỗi lượt), thấy cây thư mục làm việc (2 tầng), tên ảnh và địa chỉ link. Tối đa 50 tài liệu mỗi team; bỏ khỏi team không xoá tệp; xoá team xoá danh sách.
+- **Nguồn ngoài**: tệp tải lên, tệp lấy từ web, tin Zalo đã lưu, tệp trích chữ và link được đặt trong khung dữ liệu riêng, lượt đọc chúng được coi là "đã đọc nội dung ngoài" (cổng duyệt của team giữ hành động ra ngoài và lần ghi ở các chế độ duyệt thường).
+- **Kỹ năng "/"** trong ô nhắn của team (F11): gõ `/` để chọn kỹ năng của Brain; `/ten-ky-nang` trong tin hay mô tả việc đưa hướng dẫn của kỹ năng vào lượt của trợ lý (tối đa 3 mỗi lượt).
+- **Việc trợ lý tự mở** (F7, như mẫu 0.452): nhắn nhờ làm việc trong chat, trợ lý đang trả lời mở một việc cho team (một việc mỗi tin của chủ, Điều phối và thành viên cùng trả lời một tin chỉ mở một lần). Mặc định 5 việc mỗi ngày (theo múi giờ của Brain), đổi ở **Cài đặt Team** > **Giới hạn** (0 = tắt); hết lượt thì Điều phối gửi **Đề xuất việc**.
+- Migration `0029_team_docs` (bảng `team_docs`, cột `teams.folder`). ISMS: tài sản TS74, rủi ro R140-R141. Hướng dẫn: `docs/huong-dan/15-team.md`.
+
 ### v0.0.3 Đợt 4, phần 4B: Team dùng nút Phê duyệt, giao việc và quản lý team bằng lời (06/12)
 
 - **Thẻ duyệt của Team vào nút Phê duyệt** dùng chung của Đợt 3: mỗi lời gọi bị giữ là một mục riêng (đúng công cụ và tham số sẽ chạy), cùng kế hoạch, kết quả bước, câu hỏi của trợ lý. Quyết ở nút **Phê duyệt** hay tab **Chờ duyệt** của team đều đi qua một chỗ (so-và-đặt, khoá mỗi lần bấm), chạy đúng một lần; **Thu hồi** thẻ đã duyệt chưa chạy. Thẻ của Team không hết hạn (như mẫu, bảng 4 P7). Sửa yêu cầu, huỷ việc, lưu trữ, xoá team rút các mục còn chờ khỏi Phê duyệt. Quyết thẻ Team chỉ chủ Brain.

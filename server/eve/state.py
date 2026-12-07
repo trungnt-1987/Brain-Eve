@@ -61,6 +61,7 @@ from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
+from eve.files.area import FileArea
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
@@ -94,6 +95,7 @@ from eve.skills.store import SkillStore
 from eve.skills.tools import SkillTools
 from eve.system import updates as updates_mod
 from eve.system.updates import UpdateService
+from eve.teams.docs import TeamDocs
 from eve.teams.runner import TeamRunner
 from eve.teams.service import TeamService
 from eve.teams.tools import TeamTools, chat_reporter
@@ -475,6 +477,7 @@ class AppState:
     #: Team (v0.0.3 A4): group chats of assistants and the jobs they work on.
     teams: TeamService
     team_runner: TeamRunner
+    team_docs: TeamDocs
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -536,6 +539,8 @@ class AppState:
         # Team cards go to the shared "Phê duyệt" queue; the owner decides there (4B).
         self.teams.queue = self.approvals
         self.approvals.register("team", on_decided=self.teams.on_queue_decided, label="Team")
+        self.team_runner.skill_text = self._skill_command
+        self.team_runner.docs = self.team_docs
         self.team_runner.report = chat_reporter(self.teams, self.db, self.channels.send_owner)
         self.jobs.tasks.chat_title = self.chat.title_of
         self.jobs.tasks.owner_zone = self.core.auth.owner_timezone
@@ -752,6 +757,7 @@ class AppState:
         for tool in TeamTools(teams, agents, db).tools():
             tooling.hub.register(tool)
         resonance_tools.zone = lambda: jobs.tasks.tz
+        teams.zone = lambda: jobs.tasks.tz
         for tool in resonance_tools.tools():
             tooling.hub.register(tool)
         # The shared sandbox and the security-audit skill (2F): uploaded code stays outside
@@ -884,6 +890,7 @@ class AppState:
             chatbots=chatbots,
             teams=teams,
             team_runner=TeamRunner(teams),
+            team_docs=TeamDocs(db, FileArea(brain)),
         )
 
     # ------------------------------------------------------------------- background work

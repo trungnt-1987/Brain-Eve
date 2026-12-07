@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
 from eve.core.errors import PermissionDeniedError, RateLimitedError
+from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
     CAP_RANGES,
     OVERLOAD_AT,
@@ -414,3 +415,78 @@ def pin(team_id: TeamPath, body: PinIn, state: StateDep, info: SessionDep) -> Pi
 @router.delete("/api/teams/{team_id}/decisions/{decision_id}", status_code=204)
 def unpin(team_id: TeamPath, decision_id: IdPath, state: StateDep, info: SessionDep) -> None:
     state.teams.unpin(team_id, decision_id, actor=info.username)
+
+
+# -- documents, links and the working folder (4C, F4) ----------------------------------------
+
+
+class DocOut(BaseModel):
+    id: int
+    kind: str
+    name: str
+    path: str
+    url: str
+    chars: int
+    truncated: bool
+    untrusted: bool
+    added_by: str
+    added_at: datetime
+
+
+class DocsOut(BaseModel):
+    docs: list[DocOut]
+    folder: str | None
+    #: The team's own folder of the Brain where the page uploads files.
+    upload_folder: str
+    max_docs: int
+
+
+class DocIn(BaseModel):
+    path: str = Field(default="", max_length=600)
+    url: str = Field(default="", max_length=2000)
+    name: str = Field(default="", max_length=200)
+
+
+class FolderIn(BaseModel):
+    path: str | None = Field(default=None, max_length=600)
+
+
+def _docs_out(state: Any, team_id: str) -> DocsOut:
+    docs, folder = state.team_docs.all(team_id)
+    return DocsOut(
+        docs=[DocOut(**d.__dict__) for d in docs],
+        folder=folder,
+        upload_folder=state.team_docs.upload_folder(team_id),
+        max_docs=MAX_DOCS,
+    )
+
+
+@router.get("/api/teams/{team_id}/docs")
+def team_docs(team_id: TeamPath, state: StateDep, info: SessionDep) -> DocsOut:
+    return _docs_out(state, team_id)
+
+
+@router.post("/api/teams/{team_id}/docs", status_code=201)
+def add_doc(team_id: TeamPath, body: DocIn, state: StateDep, info: SessionDep) -> DocOut:
+    """Attach a file or folder of the Brain (``path``) or a link (``url``)."""
+    if body.url:
+        view = state.team_docs.add_link(team_id, body.url, body.name, actor=info.username)
+    elif body.path:
+        view = state.team_docs.add_path(team_id, body.path, actor=info.username)
+    else:
+        raise TeamDocError("give a path or a link")
+    state.audit.record(
+        "team.doc", "success", actor=info.username, target=team_id, details={"kind": view.kind}
+    )
+    return DocOut(**view.__dict__)
+
+
+@router.delete("/api/teams/{team_id}/docs/{doc_id}", status_code=204)
+def remove_doc(team_id: TeamPath, doc_id: IdPath, state: StateDep, info: SessionDep) -> None:
+    state.team_docs.remove(team_id, doc_id)
+
+
+@router.put("/api/teams/{team_id}/folder")
+def set_folder(team_id: TeamPath, body: FolderIn, state: StateDep, info: SessionDep) -> DocsOut:
+    state.team_docs.set_folder(team_id, body.path or None)
+    return _docs_out(state, team_id)

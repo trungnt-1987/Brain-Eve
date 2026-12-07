@@ -13,6 +13,8 @@
 * ``team_approvals``: what waits for the owner (a plan, a step, an outside action, a question),
   with the exact calls held back; decided once (compare-and-set and an idempotency key).
 * ``team_decisions``: decisions the owner pinned; every turn of the team reads them.
+* ``team_docs``: files, folders and links the owner attached to a team (4C); every turn reads
+  the list and the text of the files, like ma_nguon-mau's team documents.
 """
 
 from __future__ import annotations
@@ -47,6 +49,8 @@ class Team(Base):
     created_by: Mapped[str] = mapped_column(String(40), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    #: The Brain folder pinned as the team's working folder (4C), relative to the Brain.
+    folder: Mapped[str | None] = mapped_column(String(600), default=None)
 
 
 class TeamMember(Base):
@@ -211,3 +215,24 @@ class TeamDecision(Base):
     by: Mapped[str] = mapped_column(String(40), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     removed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class TeamDoc(Base):
+    __tablename__ = "team_docs"
+    __table_args__ = (Index("ix_team_docs_team", "team_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    #: file, folder, image or link.
+    kind: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str] = mapped_column(String(200))
+    #: Relative to the Brain (file, folder, image); empty for a link.
+    path: Mapped[str] = mapped_column(String(600), default="")
+    url: Mapped[str] = mapped_column(String(2000), default="")
+    #: What a turn reads of a file (a PDF, Word or Excel file is read once, when attached).
+    text: Mapped[str] = mapped_column(Text, default="")
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: The text came from outside the Brain's own notes (an upload, a PDF): third-party data.
+    untrusted: Mapped[bool] = mapped_column(Boolean, default=False)
+    added_by: Mapped[str] = mapped_column(String(90), default="")
+    added_at: Mapped[datetime] = mapped_column(default=utcnow)

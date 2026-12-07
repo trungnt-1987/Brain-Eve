@@ -29,7 +29,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -47,6 +47,7 @@ from eve.teams.models import (
     Team,
     TeamApproval,
     TeamDecision,
+    TeamDoc,
     TeamJob,
     TeamMember,
     TeamMessage,
@@ -62,6 +63,7 @@ CAP_RANGES: dict[str, tuple[int, int]] = {
     "task_steps": (1, 500),
     "help_depth": (0, 20),
     "mentions": (1, 20),
+    "auto_jobs": (0, 50),
 }
 #: New teams have no limit on work (owner 05/12 V1); a message calls at most three assistants.
 DEFAULT_CAPS: dict[str, int | None] = {
@@ -69,6 +71,8 @@ DEFAULT_CAPS: dict[str, int | None] = {
     "task_steps": None,
     "help_depth": None,
     "mentions": 3,
+    #: Jobs the assistants may open from the chat each day (F7, like ma_nguon-mau); 0 = off.
+    "auto_jobs": 5,
 }
 #: "Tự làm, báo tôi": a job the coordinator opens by itself stays within these (ma_nguon-mau).
 LEVEL2_CEILINGS = {"task_turns": 24, "task_steps": 12, "help_depth": 3}
@@ -390,6 +394,9 @@ class TeamService:
         self.agents = agents
         self.brain_id = brain_id
         self._clock = clock
+        #: The Brain's time zone (wired by the app): "a day" of auto jobs starts at its midnight,
+        #: like ma_nguon-mau's server-local day.
+        self.zone: Callable[[], tzinfo] = lambda: UTC
         #: Called after anything the runner should look at (a message, a decision).
         self.kick: Callable[[], None] = lambda: None
         #: The shared "Phê duyệt" queue (Đợt 3, 3A), wired by the app: every team card is
@@ -399,6 +406,8 @@ class TeamService:
         #: after the team's own transaction is committed (two writers on one SQLite file).
         self._void: list[tuple[str, int]] = []
         self._void_lock = threading.Lock()
+        #: One job per owner message even when two assistants answer it at once (F7).
+        self._chat_job_lock = threading.RLock()
         # An assistant in a team cannot be deleted from Cộng sự (its turns would break).
         agents.blockers.append(self.teams_of)
 
@@ -694,7 +703,7 @@ class TeamService:
                     if value is not None and not lo <= int(value) <= hi:
                         raise InvalidTeamError(f"{key} must be between {lo} and {hi}")
                     merged[key] = None if value is None else int(value)
-                if key_needed := [k for k in ("mentions",) if merged.get(k) is None]:
+                if key_needed := [k for k in ("mentions", "auto_jobs") if merged.get(k) is None]:
                     raise InvalidTeamError(f"{key_needed[0]} needs a number")
                 changes["caps"] = merged
             if not changes:
@@ -808,6 +817,7 @@ class TeamService:
                 ).all()
             )
             for model in (
+                TeamDoc,
                 TeamDecision,
                 TeamApproval,
                 TeamStep,
@@ -1135,6 +1145,82 @@ class TeamService:
                 job_id=row.id,
             )
         return row
+
+    def _day_start(self) -> datetime:
+        try:
+            zone = self.zone()
+        except Exception:  # an unknown zone name: count the day in UTC
+            zone = UTC
+        local = self._clock().astimezone(zone)
+        return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+    def auto_jobs_left(self, team_id: str) -> int:
+        """Jobs the assistants may still open from the chat today (F7): the team's
+        ``auto_jobs`` minus the ones opened from the chat since the Brain's midnight."""
+        with self._db.session() as session:
+            team = self._team(session, team_id)
+            cap = _caps_of(team.caps).get("auto_jobs")
+            cap = DEFAULT_CAPS["auto_jobs"] if cap is None else cap
+            if not cap:
+                return 0
+            used = session.scalar(
+                select(func.count(TeamJob.id)).where(
+                    TeamJob.team_id == team_id,
+                    TeamJob.opened_by.like("chat:%"),
+                    TeamJob.created_at >= self._day_start(),
+                )
+            )
+        return max(0, int(cap) - int(used or 0))
+
+    def open_chat_job(
+        self,
+        team_id: str,
+        agent: str,
+        title: str,
+        brief: str,
+        *,
+        owner_message: int,
+        untrusted: bool = False,
+    ) -> tuple[JobView | None, str]:
+        """An assistant answering the owner opens the job asked for (F7, like ma_nguon-mau
+        0.452): one job per owner message (the coordinator and a member answering the same
+        message open it once), at most ``auto_jobs`` a day. Returns (job, why not)."""
+        with self._chat_job_lock:
+            with self._db.session() as session:
+                team = self._team(session, team_id)
+                if team.status != "active":
+                    return None, "team đã lưu trữ"
+                owner_msg = session.get(TeamMessage, owner_message)
+                if owner_msg is None or owner_msg.team_id != team_id or owner_msg.author != OWNER:
+                    return None, "chỉ mở việc khi trả lời tin của Trưởng nhóm"
+                same = session.scalar(
+                    select(TeamJob).where(
+                        TeamJob.team_id == team_id,
+                        TeamJob.source_message_id == owner_message,
+                        TeamJob.opened_by.like("chat:%"),
+                    )
+                )
+                if same is not None:
+                    return _job_view(same), ""
+            if self.auto_jobs_left(team_id) <= 0:
+                return None, (
+                    "hôm nay team đã tự mở đủ số việc cho phép (Cài đặt Team > Giới hạn); "
+                    "Trưởng nhóm giao việc để chạy tiếp"
+                )
+            with self._db.session() as session:
+                team = self._team(session, team_id)
+                row = self._open_job(
+                    session,
+                    team,
+                    f"{title}\n{brief}".strip() if title else brief,
+                    opened_by=f"chat:{agent}",
+                    source=owner_message,
+                    title=title,
+                    untrusted=untrusted,
+                )
+                view = _job_view(row)
+            self.kick()
+            return view, ""
 
     def open_job(
         self,

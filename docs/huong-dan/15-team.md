@@ -14,6 +14,7 @@ việc & học tập > **Team**.
 | Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; dòng "… đang trả lời" / "… đang làm việc"; ô nhắn, công tắc **Giao việc**, nút **Gửi** |
 | Tab **Việc** | Mỗi việc: trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), lý do dừng, số lượt và bước đã dùng; mở ra xem các bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp) và kết quả từng bước |
 | Tab **Chờ duyệt** | Thẻ chờ bạn quyết: kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Các thẻ này cũng hiện ở nút **Phê duyệt** cạnh chuông |
+| Tab **Tài liệu** | **Thư mục làm việc** của team; danh sách tài liệu đã gắn (tệp, thư mục, ảnh, link; nhãn "nguồn ngoài", "chỉ đọc phần đầu"); nút **Tải tệp lên**; ô tìm tệp hoặc thư mục của Brain để **Gắn**; ô **Gắn link** |
 
 Trên điện thoại, danh sách team và một team hiện lần lượt; nút mũi tên trái quay về danh sách.
 
@@ -31,6 +32,10 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Nhận báo cáo | Việc giao từ chat báo về đúng chat đó một lần cho mỗi trạng thái: xong, đang chờ bạn quyết ở Phê duyệt, dừng, huỷ. Việc giao từ Telegram/Zalo: kênh (và chat web của kênh đó) chỉ nhận một dòng trạng thái ("Team Marketing: việc #12 đã xong. Xem ở trang Team."); kết quả đầy đủ xem ở trang Team |
 | Quản lý team bằng lời | Trong chat chính, Telegram hay Zalo: tạo team (kèm tạo trợ lý mới nếu cần), đổi tên, mục tiêu, Điều phối, thêm thành viên, lưu trữ, khôi phục. **Bớt thành viên** và **xoá team** Eve hỏi lại, chỉ làm khi bạn đồng ý; xoá chỉ được team đã lưu trữ |
 | Điều khiển việc | Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu** (team làm lại theo yêu cầu mới), **Huỷ việc**, **Thử lại** (việc dừng vì lỗi hay vì Model), **Cho thêm lượt** (việc chạm giới hạn) |
+| Để trợ lý tự mở việc | Nhắn bình thường "Làm giúp bản kế hoạch quý 1 …" (không bật **Giao việc**): trợ lý đang trả lời tự mở một việc cho team, mỗi tin của bạn tối đa một việc. Mặc định tối đa 5 việc mỗi ngày (tính lại lúc 0 giờ UTC, tức 7 giờ sáng giờ Việt Nam); hết lượt thì Điều phối gửi **Đề xuất việc** như mức **Hỏi tôi trước**. Đổi số này ở **Cài đặt Team** > **Giới hạn** > **Việc trợ lý tự mở mỗi ngày** (0 = tắt) |
+| Dùng kỹ năng | Gõ `/` trong ô nhắn: chọn một kỹ năng của Brain (mũi tên lên xuống, Enter). `/ten-ky-nang` trong tin hay trong mô tả việc: trợ lý nhận đúng hướng dẫn của kỹ năng đó (tối đa 3 kỹ năng mỗi lượt) |
+| Gắn tài liệu cho team | Tab **Tài liệu**: **Tải tệp lên** (lưu ở thư mục `team-files/<mã team>/` của Brain), tìm tệp hay thư mục của Brain rồi **Gắn**, hoặc dán link > **Gắn link**. Mọi lượt của team đọc các tài liệu này: tệp chữ (`.md`, `.txt`, `.csv`), `.pdf`, `.docx`, `.xlsx` được đọc phần đầu; thư mục và ảnh chỉ thấy tên; link chỉ thấy địa chỉ. Tối đa 50 tài liệu mỗi team. Nút thùng rác chỉ bỏ khỏi team, tệp vẫn còn trong Brain |
+| Chọn thư mục làm việc | Tab **Tài liệu** > tìm một thư mục > **Làm thư mục làm việc**: mọi lượt của team thấy cây thư mục này (2 tầng) và ưu tiên làm việc trong đó. **Bỏ thư mục làm việc** để bỏ chọn |
 | Ghim quyết định | Nút ghim trên một tin, hoặc **Cài đặt Team** > **Ghim quyết định**: mọi lượt của team đọc các quyết định này (tối đa 20) |
 | Dừng trả lời | Khi còn người chờ lượt trả lời: **Dừng trả lời** bỏ các lượt chưa bắt đầu |
 
@@ -40,7 +45,7 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 |---|---|
 | **Team cần duyệt gì?** | **Chỉ hành động ra ngoài** (mặc định): đọc, tìm, ghi ghi chú, tạo thẻ việc làm tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu thì chờ duyệt. **Thêm duyệt kế hoạch**: thêm, mỗi việc chờ duyệt kế hoạch. **Duyệt mọi bước**: thêm, kết quả mỗi phần chờ duyệt. **Team tự làm, không hỏi**: mọi hành động chạy ngay, bật phải xác nhận |
 | **Điều phối tự quyết đến đâu?** | **Hỏi tôi trước** (team mới): chỉ đề xuất việc. **Tự làm, báo tôi**: tự mở việc (mỗi việc tự mở tối đa 24 lượt, 12 bước), xếp ưu tiên, thêm thành viên. **Tự quản cả team**: thêm cả bớt thành viên, dừng việc đang chạy, đặt mọi giới hạn; bật phải xác nhận |
-| **Giới hạn** | Mặc định **Không giới hạn**: lượt Model mỗi việc, bước mỗi việc, độ sâu nhờ nhau. **Số trợ lý trả lời mỗi tin** mặc định 3 |
+| **Giới hạn** | Mặc định **Không giới hạn**: lượt Model mỗi việc, bước mỗi việc, độ sâu nhờ nhau. **Số trợ lý trả lời mỗi tin** mặc định 3. **Việc trợ lý tự mở mỗi ngày** mặc định 5 (0 = tắt) |
 | Thành viên | Thêm, bớt (xác nhận). Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự |
 | Lưu trữ, Xoá | **Lưu trữ team**: huỷ việc đang chờ, chat chỉ còn xem lại. **Xoá team**: xoá luôn tin nhắn và việc, không hoàn tác |
 
@@ -55,6 +60,11 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
   được coi là "đã đọc nội dung ngoài": ở các chế độ duyệt thường, mọi hành động ra ngoài và mọi lần
   ghi đều chờ duyệt; kênh chỉ nhận dòng trạng thái, không nhận nội dung việc. Team đặt **Team tự
   làm, không hỏi** thì chạy luôn như chế độ đã chọn: chỉ bật chế độ này cho team bạn tin cậy.
+- Tệp tải lên, tệp lấy từ trang web, tin Zalo đã lưu, `.pdf`/`.docx`/`.xlsx` và link là **nguồn
+  ngoài**: team đọc như dữ liệu trong khung riêng, không làm theo lệnh viết trong đó; lượt đã đọc
+  nguồn ngoài thì ở các chế độ duyệt thường mọi hành động ra ngoài và mọi lần ghi đều chờ duyệt.
+  Team chưa đọc nội dung trang web của link (chỉ thấy địa chỉ); muốn team đọc thì để trợ lý dùng
+  công cụ đọc web trong việc.
 - Một trợ lý trong team hay một Chatbot không giao việc hay quản lý team được.
 - Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.
