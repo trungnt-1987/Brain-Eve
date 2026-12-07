@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from eve.agents.models import AgentLesson, AgentLessonEvent
 from eve.core.db import Database
-from eve.core.fence import fence_data
 from eve.teams.docs import flat_line
 from eve.teams.models import TeamJob, TeamPeerFeedback
 
@@ -115,13 +114,13 @@ class PeerNotes:
 
     def block(
         self, team_id: str, receiver: str, name_of: Callable[[str], str]
-    ) -> tuple[str, list[int], bool]:
-        """The notes ``receiver`` has not seen yet in this team: (block, ids, untrusted).
+    ) -> tuple[str, list[int]]:
+        """The notes ``receiver`` has not seen yet in this team: (block, ids). Shown as a
+        teammate's advice, like ma_nguon-mau (table 5G, G4).
         A note whose job was cancelled or edited since is demoted to evidence, not shown."""
         since = self._clock() - timedelta(days=PEER_DAYS)
         lines: list[str] = []
         ids: list[int] = []
-        untrusted = False
         with self._db.session() as session:
             rows = session.scalars(
                 select(TeamPeerFeedback)
@@ -151,13 +150,12 @@ class PeerNotes:
                 rev = f", bản {row.job_rev}" if row.job_rev is not None else ""
                 lines.append(
                     f"- [G{row.id}] về tin #{row.message_id}{rev} · từ {flat_line(who)} ({role}): "
-                    f'"{fence_data(row.note)}"'
+                    f'"{row.note}"'
                 )
                 ids.append(row.id)
-                untrusted = untrusted or bool(row.untrusted)
         if not lines:
-            return "", [], False
-        return "\n\n" + PEER_HEADER + "\n" + "\n".join(lines) + "\n" + PEER_NOTE, ids, untrusted
+            return "", []
+        return "\n\n" + PEER_HEADER + "\n" + "\n".join(lines) + "\n" + PEER_NOTE, ids
 
     def delivered(self, ids: Iterable[int], turn_ref: str) -> None:
         wanted = [int(i) for i in ids]

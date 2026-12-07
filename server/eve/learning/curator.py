@@ -194,7 +194,7 @@ class Curator:
                 page = wiki_pages.match(names, clean.rsplit("/", 1)[-1])
                 if page is not None:
                     linked.add(page.path[:-3])
-                elif not clean.startswith(("sources/", "memory/")):
+                elif not clean.startswith(("sources/", "memory/", "conversations/")):
                     broken.append(f"{note.path}: [[{target}]]")
         orphans = [p.path for p in pages if p.path[:-3] not in linked]
         lines = []

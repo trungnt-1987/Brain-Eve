@@ -724,11 +724,9 @@ class TeamRunner:
         # 5G (H6, like ma_nguon-mau): lessons of a team turn go to THIS team's scope only.
         if persona._learning():
             text += TEAM_LEARN_BLOCK
-        block, shown, peer_untrusted = await asyncio.to_thread(
-            self.peers.block, team_id, agent.slug, self._label
-        )
+        block, shown = await asyncio.to_thread(self.peers.block, team_id, agent.slug, self._label)
         self._peer_shown[(team_id, agent.slug)] = shown
-        return text + block + "\n\n" + PEER_HINT, untrusted or peer_untrusted
+        return text + block + "\n\n" + PEER_HINT, untrusted
 
     @staticmethod
     def _take_lessons(text: str) -> tuple[str, list[str]]:
@@ -740,10 +738,11 @@ class TeamRunner:
     def _keep_lessons(
         self, team_id: str, slug: str, lessons: list[str], refs: list[str], untrusted: bool
     ) -> None:
-        """Store a team turn's lessons in the team's scope, once its answer stands. Nothing is
-        learned from a turn that read third-party text (SR-01) or while learning is off."""
+        """Store a team turn's lessons in the team's scope, once its answer stands, while
+        learning is on. Like ma_nguon-mau, a turn that read third-party text learns too (table
+        5G, G3); the owner revokes a lesson in Tự học > Bài học."""
         persona = self.persona
-        if not lessons or untrusted or persona is None or not persona._learning():
+        if not lessons or persona is None or not persona._learning():
             return
         try:
             persona.lessons.record_self(slug, team_scope(team_id), lessons, refs)
@@ -1310,7 +1309,7 @@ class TeamRunner:
             author_role=role,
             message_id=mid,
             job_id=msg.job_id if msg is not None else None,
-            note=redact_text(note),
+            note=note,
             nonce=nonce,
             turn_ref=f"turn:{turn_id}",
             untrusted=untrusted,

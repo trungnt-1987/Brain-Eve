@@ -7,16 +7,18 @@
 
 ### v0.0.3 Đợt 5, phần 5G: Tự học mức 2 (07/12)
 
-- **Wiki học như mẫu** (bảng giữ/bỏ 5F, F5; H12): Eve gộp điều mới vào trang có sẵn (tên trùng hoặc gần trùng), ghi nguồn "(chat <ngày>)", điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới vào `wiki/index.md` (mục **Tự học**), mỗi lần ghi thêm một dòng `wiki/log.md`. Cả mẻ là một commit, Hoàn tác được.
+- **Wiki học như mẫu** (bảng giữ/bỏ 5F, F5; H12): Eve gộp điều mới vào trang có sẵn (tên trùng hoặc gần trùng), ghi nguồn `[[conversations/<ngày>]]` (bảng giữ/bỏ 5G, G1), điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới vào `wiki/index.md` (mục **Tự học**), mỗi lần ghi thêm một dòng `wiki/log.md`. Cả mẻ là một commit, Hoàn tác được.
 - **Hướng dẫn cho Eve khi học** (H9): Tự học > **Hoạt động**, tối đa 12 dòng Eve đọc trước mỗi lần học.
 - **Curator** (H13), mặc định tắt: bật thì mỗi 24 giờ sắp lại mục lục bộ nhớ và soát wiki (trang trùng, trang lẻ, liên kết hỏng, mâu thuẫn còn mở), đưa tối đa 8 gợi ý vào Hoạt động và chuông; không tự sửa gì. Nút **Chạy ngay**.
-- **Kỹ năng, Cộng sự, Quy trình, Việc** học từ trò chuyện (H5, H20): mỗi loại có công tắc riêng, mặc định tắt. Bật thì Kỹ năng, Cộng sự, Quy trình thành đề xuất chạy thử rồi **Chờ duyệt**; Việc thành thẻ **Chưa làm** gán cho chủ (tối đa 3 mỗi mẻ). Không ghi đè, không đụng kỹ năng hệ thống, kỹ năng đã tắt hay tệp có `learn_lock: true`; Cộng sự chỉ được thêm luật.
+- **Kỹ năng, Cộng sự, Quy trình, Việc** học từ trò chuyện (H5, H20): mỗi loại có công tắc riêng, mặc định tắt. Bật thì Kỹ năng, Cộng sự, Quy trình thành đề xuất chạy thử rồi **Chờ duyệt**; Việc thành thẻ **Chưa làm** và chờ ở nút **Phê duyệt**: Duyệt là Eve làm ngay, Từ chối là xoá thẻ (G2; tối đa 3 mỗi mẻ). Nút **Học thêm** cũng học các loại này như mẫu (G7). Không ghi đè, không đụng kỹ năng hệ thống, kỹ năng đã tắt hay tệp có `learn_lock: true`; Cộng sự chỉ được thêm luật.
 - **Bài học trong Team** (H6): bài học Cộng sự rút ra khi làm việc trong team chỉ dùng trong đúng team đó. Cộng sự góp ý cho tin của đồng đội (`peer_feedback`, tối đa 3 mỗi lượt); người nhận đọc góp ý một lần ở lượt sau, như lời tham khảo, không phải yêu cầu của chủ.
+- **Nhật ký hội thoại theo ngày** (G1, như mẫu): mỗi lượt chat ghi thêm vào `memory/conversations/<ngày>.md` (che bí mật, tin dài bị cắt giữa), không vào git, không lên GitHub, có trong bản sao lưu.
+- Theo bảng giữ/bỏ 5G (cả 7 điểm như mẫu): bài học Team ghi cả từ lượt đã đọc nguồn ngoài (G3); góp ý của đồng đội không đóng khung, không mang dấu nguồn ngoài (G4); Học từ lỗi chấm mọi chat trên Model nền, bản chép tự hết hạn (G5); không giới hạn số đề xuất mỗi mẻ và tệp phụ của Wiki (G6).
 - **Tab Bài học** (K5) ở trang Tự học: mọi bài học đang dùng của các Cộng sự (chat riêng, Team, với khách), nguồn, nút **Thu hồi**.
 - **Cải tiến kỹ năng** (H7): Kỹ năng > nút **Cải tiến** trên kỹ năng của bộ não. Dán 13-40 ví dụ có đáp án (`skills/<slug>/examples.json`); Eve thử viết bản tốt hơn, chấm bằng mã trên ví dụ niêm phong; chỉ kết quả **Tốt hơn** mới có **Áp dụng** (một commit, **Hoàn tác** được).
 - **Học từ lỗi** (H8, lựa chọn 1), mặc định tắt: Model nền chấm lượt có dùng Kỹ năng, Cộng sự hay Quy trình (tối đa 40 lần mỗi ngày); đủ 3 lỗi thì Eve chạy thử bản sửa trên ca kiểm thử kín (tối đa 1 lần mỗi ngày), bản tốt hơn vào **Chờ duyệt**, không tự áp dụng.
 - API mới: `GET /api/learning/curator`, `POST /api/learning/curator/run`, `GET /api/learning/lessons`, `GET /api/learning/skill-runs/{slug}`, `PUT /api/learning/skill-runs/{slug}/examples`, `POST /api/learning/skill-runs/{slug}`, `POST /api/learning/skill-runs/run/{id}/{cancel|apply|undo}`, `GET /api/learning/auto`; `PATCH /api/learning/settings` nhận thêm `guidance`, `curator_on`, `auto_fix`. Migration Brain `0033_learning_l2`.
-- ADR 0025. ISMS: tài sản TS84; rủi ro R171-R174.
+- ADR 0025. ISMS: tài sản TS84; rủi ro R171-R175.
 
 ### v0.0.3 Đợt 5, phần 5D: Ảnh trong chat và Tạo ảnh (07/12)
 

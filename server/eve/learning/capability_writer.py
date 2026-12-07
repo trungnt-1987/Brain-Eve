@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from eve.core.errors import EveError
@@ -21,6 +22,7 @@ from eve.learning.sandbox import LEARNING_ACTOR
 
 if TYPE_CHECKING:
     from eve.agents.store import AgentStore
+    from eve.approvals.service import ApprovalService, ApprovalView
     from eve.jobs.kanban import KanbanService
     from eve.learning.sandbox import ImprovementService
     from eve.skills.store import SkillStore
@@ -28,6 +30,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.learning")
 TASK_LABEL = "tự học"
+#: Learned tasks wait in the shared "Phê duyệt" queue under this source.
+APPROVAL_SOURCE = "learning"
 
 
 class CapabilityWriter:
@@ -45,6 +49,9 @@ class CapabilityWriter:
         self.workflows = workflows
         self.proposals = proposals
         self.kanban = kanban
+        #: The shared "Phê duyệt" queue and "hand this card to Eve now" (set by the app).
+        self.approvals: ApprovalService | None = None
+        self.delegate: Callable[[str, str], object] | None = None
 
     # ------------------------------------------------------------------ what exists
     def existing(self) -> caps.Existing:
@@ -92,10 +99,6 @@ class CapabilityWriter:
         front: dict[str, Any],
         body: str,
     ) -> str | None:
-        if self.proposals.open_for(path):
-            # One open proposal per file: the same thing learned again waits for that one.
-            logger.info("learned proposal skipped, one is open", extra={"path": path})
-            return None
         try:
             view = self.proposals.create(
                 title=title,
@@ -226,26 +229,52 @@ class CapabilityWriter:
 
     # ------------------------------------------------------------------ tasks
     def task(self, task: caps.Task, *, conversation_id: str) -> str | None:
-        """A card in "Chưa làm", assigned to the owner: nothing runs before they move it."""
+        """A card in "Chưa làm" and an item in the shared "Phê duyệt" queue (table 5G, G2):
+        approving it hands the card to Eve, who works on it at once; rejecting it removes the
+        card. Nothing runs before the owner approves."""
         if self.kanban is None:
             return None
         from eve.jobs.kanban import Priority
 
         priority = {1: Priority.HIGH, 2: Priority.NORMAL, 3: Priority.LOW}[task.priority]
-        wanted = " ".join(task.title.split()).casefold()
-        for column, cards in self.kanban.board(done_days=0).items():
-            if column == "done":
-                continue
-            if any(" ".join(c.title.split()).casefold() == wanted for c in cards):
-                return None  # the same card is still waiting on the board
         card = self.kanban.create(
             task.title,
             description=(
                 f"{task.intent}\n\n(Eve đề xuất từ cuộc trò chuyện {conversation_id}; "
-                "chỉ làm khi chủ chuyển việc này cho Eve.)"
+                "Eve làm khi chủ duyệt ở Phê duyệt.)"
             ),
             priority=priority,
             labels=[TASK_LABEL],
             source="learning",
         )
+        if self.approvals is not None:
+            try:
+                self.approvals.request(
+                    APPROVAL_SOURCE,
+                    "plan",
+                    f"Việc Eve học được: {task.title}",
+                    summary=task.intent,
+                    ref=f"card:{card.id}",
+                    context={"card": card.id, "conversation": conversation_id},
+                    untrusted=True,
+                )
+            except EveError:
+                logger.warning("learned task not queued for approval", exc_info=True)
         return card.id
+
+    def on_task_decided(self, view: ApprovalView) -> None:
+        """The owner decided a learned task: approved = Eve works on the card now; rejected =
+        the card goes. Expired or revoked: the card stays for the owner."""
+        if view.source != APPROVAL_SOURCE or not view.ref.startswith("card:"):
+            return
+        card_id = view.ref.removeprefix("card:")
+        if self.kanban is None:
+            return
+        try:
+            card = self.kanban.get(card_id)
+        except EveError:
+            return  # the owner removed the card meanwhile
+        if view.status == "approved" and self.delegate is not None:
+            self.delegate(card.id, view.decided_by or "owner")
+        elif view.status == "rejected":
+            self.kanban.delete(card.id, card.version)

@@ -38,11 +38,6 @@ LOG_HEAD = "# Wiki Log\n"
 OPEN_HEAD = "# Open Questions\n"
 CONFLICT_HEAD = "## Mâu thuẫn"
 CLOSE_RATIO = 0.88
-#: Side files stay small (git keeps everything older): log entries, open questions kept,
-#: and new views kept under "Mâu thuẫn" on one page.
-LOG_ENTRIES = 300
-OPEN_LINES = 300
-CONFLICTS_MAX = 20
 #: Size of the page list put in the learning prompt.
 PROMPT_CHARS = 4000
 _DIGITS = re.compile(r"\d+")
@@ -199,11 +194,7 @@ def log_add(text: str | None, day: str, created: list[str], changed: list[str], 
         entry += "\nĐã tạo:\n" + "".join(f"- {item}\n" for item in created)
     if changed:
         entry += "\nĐã thêm mục Mâu thuẫn:\n" + "".join(f"- {item}\n" for item in changed)
-    text = current.rstrip() + "\n" + entry
-    parts = re.split(r"(?m)^(?=## \[)", text)
-    if len(parts) - 1 > LOG_ENTRIES:
-        text = parts[0].rstrip() + "\n\n" + "".join(parts[-LOG_ENTRIES:])
-    return text
+    return current.rstrip() + "\n" + entry
 
 
 def open_question(text: str | None, day: str, subject: str, reason: str) -> str:
@@ -212,22 +203,15 @@ def open_question(text: str | None, day: str, subject: str, reason: str) -> str:
     line = f"- [ ] ({day}) {subject}: {_one_line(reason, 300)} - status: open"
     if line in current:
         return current
-    lines = (current.rstrip() + "\n" + line).split("\n")
-    items = [i for i, row in enumerate(lines) if row.startswith("- [")]
-    if len(items) > OPEN_LINES:
-        drop = set(items[: len(items) - OPEN_LINES])
-        lines = [row for i, row in enumerate(lines) if i not in drop]
-    return "\n".join(lines) + "\n"
+    return current.rstrip() + "\n" + line + "\n"
 
 
 def add_conflict(text: str, day: str, view: str) -> str:
     """The old page with the new view under "## Mâu thuẫn" (never overwritten)."""
     entry = (
-        f"- Quan điểm mới (chat {day}): {_one_line(view, 500)}\n"
+        f"- Quan điểm mới ([[conversations/{day}]]): {_one_line(view, 500)}\n"
         "- Cần xác minh (xem _open-questions).\n"
     )
     if CONFLICT_HEAD in text:
-        if text.count("- Quan điểm mới (chat ") >= CONFLICTS_MAX:
-            return text  # enough open views on this page: the open question still records it
         return text.rstrip() + "\n" + entry
     return text.rstrip() + f"\n\n{CONFLICT_HEAD}\n" + entry

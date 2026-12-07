@@ -269,7 +269,7 @@ có trong bản sao lưu là `core/user_profile.md`.
 | Hướng dẫn khi học | Trống | 12 dòng, 1.500 ký tự | `learning_settings.guidance` |
 | Curator | Tắt | Mỗi 24 giờ; tối đa 8 gợi ý; đọc toàn bộ wiki lần đầu và mỗi 30 ngày; bỏ qua bộ não 14 ngày không ai trò chuyện | `learning_runs` (mã hội thoại `curator`), `learning_settings.curator_at` |
 | Kỹ năng, Cộng sự, Quy trình | Tắt | Chỉ đề xuất, chạy thử rồi Chờ duyệt | Đề xuất cải tiến (mục 4) |
-| Việc | Tắt | Tối đa 3 thẻ mỗi mẻ, cột **Chưa làm**, gán cho chủ | Bảng Việc (nhãn "tự học") |
+| Việc | Tắt | Tối đa 3 thẻ mỗi mẻ, cột **Chưa làm**, chờ ở **Phê duyệt** (nguồn "Tự học"): Duyệt = giao cho Eve ngay, Từ chối = xoá thẻ | Bảng Việc (nhãn "tự học"), CSDL Brain `approvals` |
 | Bài học Team, góp ý đồng đội | Bài học: khi Tự học bật; góp ý: luôn có | 3 góp ý mỗi lượt, 600 ký tự; đọc 5 góp ý không quá 30 ngày | `agent_lessons` (phạm vi `team:<mã>`), `team_peer_feedback` |
 | Cải tiến kỹ năng | Chủ bấm | 13-40 ví dụ; một lần chạy mỗi bộ não | `skills/<slug>/examples.json`, `<thư mục Brain>/skill-runs/ilr_*.json` |
 | Học từ lỗi | Tắt | Chấm 40 lần mỗi ngày; 3 lỗi mới chạy; 1 lần chạy mỗi ngày; mỗi mục nghỉ 3 ngày; ca 16-24 | `auto_episodes`, `auto_mistakes`, `auto_runs`, `auto_skips`, `auto_counters` |
@@ -283,11 +283,16 @@ Kiểm tra nhanh:
 - Nhật ký: `learning.curator`, `learning.settings`, `learning.skill_examples`,
   `learning.skill_run`, `learning.skill_run_cancel|apply|undo`.
 
-Học từ lỗi giữ bản chép lượt chat (yêu cầu, câu trả lời, tin kế tiếp) trong `auto_episodes`;
-xoá cuộc trò chuyện thì bản chép và các lỗi rút từ nó bị xoá; chat trên Model cục bộ chỉ được
-chấm và học trên đúng thẻ đó. Mẻ học tạo tối đa `max_per_run` đề xuất, không tạo đề xuất thứ
-hai cho tệp đang có đề xuất chờ, không tạo thẻ trùng tên thẻ còn mở. `wiki/log.md` giữ 300 mục,
-`wiki/_open-questions.md` 300 câu, mỗi trang tối đa 20 quan điểm trong mục Mâu thuẫn.
+Học từ lỗi giữ bản chép lượt chat (yêu cầu, câu trả lời, tin kế tiếp) trong `auto_episodes`,
+chấm trên Model nền cho mọi chat (như mẫu, bảng 5G G5); bản chép tự hết hạn, không bị xoá theo
+cuộc trò chuyện. Như mẫu (G6), số đề xuất Kỹ năng/Cộng sự/Quy trình mỗi mẻ và các tệp
+`wiki/log.md`, `wiki/_open-questions.md` không bị giới hạn.
+
+**Nhật ký hội thoại** (G1): `memory/conversations/<YYYY-MM-DD>.md` theo múi giờ của Brain, mỗi
+lượt chat hoàn tất một mục `## HH:MM` (lời chủ, câu trả lời của Eve), che bí mật, tin trên 4.000
+ký tự giữ 2.800 đầu và 1.000 cuối. Quyền 600, trong `.gitignore` (dòng `memory/conversations/`
+được thêm vào vault cũ khi khởi động), có trong bản sao lưu, không phải ghi chú. Wiki dẫn nguồn
+`[[conversations/<ngày>]]`; Curator không coi liên kết này là gãy.
 
 Một lần cải tiến đang chạy khi máy chủ khởi động lại được đánh dấu lỗi `interrupted`; chạy
 lại từ hộp thoại. Áp dụng bị từ chối khi tệp kỹ năng đã đổi sau lúc bắt đầu chạy (xung đột 409).

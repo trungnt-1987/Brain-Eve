@@ -77,26 +77,6 @@ def test_match_folds_names_and_guards_numbers() -> None:
     assert wiki_pages.match(names, "Sao lưu Synology") is None
 
 
-def test_wiki_side_files_stay_small() -> None:
-    log = None
-    for i in range(wiki_pages.LOG_ENTRIES + 5):
-        log = wiki_pages.log_add(log, "2026-12-07", ["a"], [], f"mẻ {i}")
-    assert log is not None
-    assert log.startswith(wiki_pages.LOG_HEAD)
-    assert log.count("## [") == wiki_pages.LOG_ENTRIES
-    assert "mẻ 4\n" not in log
-    assert f"mẻ {wiki_pages.LOG_ENTRIES + 4}" in log
-    questions = None
-    for i in range(wiki_pages.OPEN_LINES + 5):
-        questions = wiki_pages.open_question(questions, "2026-12-07", f"chủ đề {i}", "chưa rõ")
-    assert questions is not None
-    assert questions.count("- [ ]") == wiki_pages.OPEN_LINES
-    page = "# Trang\n"
-    for i in range(wiki_pages.CONFLICTS_MAX + 3):
-        page = wiki_pages.add_conflict(page, "2026-12-07", f"ý {i}")
-    assert page.count("- Quan điểm mới") == wiki_pages.CONFLICTS_MAX
-
-
 def test_index_log_and_open_questions_text() -> None:
     index = wiki_pages.index_add(None, "wiki/vlan.md", "VLAN", "Cách bật VLAN")
     assert index.startswith("# Wiki Index")
@@ -110,7 +90,7 @@ def test_index_log_and_open_questions_text() -> None:
     assert "- [ ] (2026-12-07) VLAN: cần xác minh - status: open" in asked
     assert wiki_pages.open_question(asked, "2026-12-07", "VLAN", "cần xác minh") == asked
     page = wiki_pages.add_conflict("# VLAN\nCũ.\n", "2026-12-07", "Mới khác")
-    assert "## Mâu thuẫn\n- Quan điểm mới (chat 2026-12-07): Mới khác" in page
+    assert "## Mâu thuẫn\n- Quan điểm mới ([[conversations/2026-12-07]]): Mới khác" in page
     assert page.startswith("# VLAN\nCũ.")
 
 
@@ -160,7 +140,7 @@ def test_wiki_conflict_same_as_and_assistant_only(
     assert "vlan-filtering" in old
     questions = (brain.root / "wiki" / "_open-questions.md").read_text(encoding="utf-8")
     assert "[[wiki/vlan|VLAN MikroTik]]: mâu thuẫn với quan điểm mới" in questions
-    assert "đề xuất bổ sung từ chat" in questions
+    assert "đề xuất bổ sung từ [[conversations/" in questions
     assert "(Trunk MikroTik)" in questions
     assert "Đoán của trợ lý: chỉ trợ lý nói" in questions
     assert not (brain.root / "wiki" / "trunk-mikrotik.md").exists()
@@ -237,7 +217,7 @@ def test_wiki_prompt_lists_pages_and_guidance(
     request = seen[0]
     assert request.system.startswith("The owner's guidance")
     assert "<guidance>\nKhông cần nhớ giờ họp hằng ngày\n</guidance>" in request.system
-    assert "(chat " in request.system  # the citation rule with today's date
+    assert "[[conversations/" in request.system  # the citation rule with today's date
     assert "- VLAN MikroTik: Cách bật VLAN" in request.messages[0].content
 
 
@@ -482,17 +462,10 @@ def test_capabilities_become_proposals_and_cards(
     day = learner.log()[0]
     assert any("vòng kiểm tra thứ hai bỏ" in b for b in day["blocked_items"])
     assert day["tasks"] == 1
-    # learned again while the first still waits: no second proposal, no second card
-    caps = _caps()
-    writer = state.learning.capability_writer
-    assert writer is not None
-    again = caps.Item(
-        kind="skill", op="create", slug="kiem-tra-sao-luu", name="Kiểm tra sao lưu",
-        description="Kiểm tra bản sao lưu Synology hằng tuần.", group="Hệ thống", body=body,
-    )  # fmt: skip
-    assert writer.propose(again, conversation_id="x", day="2026-12-07") == []
-    task = caps.Task(title="Tổng hợp  ghi chú tuần", intent="Gom", priority=2)
-    assert writer.task(task, conversation_id="x") is None
+    # the learned task also waits in the shared "Phê duyệt" queue (table 5G, G2)
+    [item] = state.approvals.listing("pending")
+    assert item.source == "learning"
+    assert item.title == "Việc Eve học được: Tổng hợp ghi chú tuần"
 
 
 def test_capabilities_off_by_default(state: AppState, owner_id: int, brain: BrainStore) -> None:
@@ -500,3 +473,64 @@ def test_capabilities_off_by_default(state: AppState, owner_id: int, brain: Brai
     learner.capability_writer = state.learning.capability_writer
     kinds = learner.prefs().kinds
     assert not any(kinds[k] for k in ("skill", "agent", "workflow", "task"))
+
+
+# ------------------------------------------------------------- table 5G answers (G1, G2, G7)
+def test_conversation_log_is_daily_redacted_clipped_and_not_notes(state: AppState) -> None:
+    import os
+    import stat
+    from datetime import datetime
+
+    from eve.learning import conversation_log
+
+    state.init_vault()
+    root = state.brain.root
+    when = datetime(2026, 12, 7, 9, 30)
+    long = "a" * 5000
+    path = conversation_log.append(root, when, "Mật khẩu sk-ant-api03-" + "x" * 40, long)
+    assert path is not None
+    assert path == root / "memory/conversations/2026-12-07.md"
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    text = path.read_text(encoding="utf-8")
+    assert "## 09:30\n**Bạn:** " in text
+    assert "sk-ant-api03-xxxx" not in text
+    assert "[… cắt 1200 ký tự giữa" in text
+    conversation_log.append(root, when, "hai", "ba")
+    assert path.read_text(encoding="utf-8").count("## 09:30") == 2
+    # never committed, never read as a memory
+    assert "memory/conversations/" in (root / ".gitignore").read_text(encoding="utf-8")
+    assert not [p for p in state.brain.iter_paths("memory") if "conversations" in p]
+    assert conversation_log.link("2026-12-07") == "[[conversations/2026-12-07]]"
+
+
+def test_owner_turn_writes_the_daily_log(state: AppState, owner_id: int) -> None:
+    state.init_vault()
+    _chat(state, owner_id, "Văn phòng dùng FortiGate 60F")
+    logs = list((state.brain.root / "memory/conversations").glob("*.md"))
+    assert len(logs) == 1
+    assert "FortiGate 60F" in logs[0].read_text(encoding="utf-8")
+
+
+def test_learned_task_waits_in_approvals_and_runs_when_approved(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eve.jobs.kanban import Assignee
+    from eve.learning import capabilities as caps
+
+    state.init_vault()
+    writer = state.learning.capability_writer
+    assert writer is not None
+    handed: list[tuple[str, str]] = []
+    monkeypatch.setattr(writer, "delegate", lambda card, actor: handed.append((card, actor)))
+    keep = writer.task(caps.Task("Tổng hợp ghi chú", "Gom ghi chú tuần", 2), conversation_id="c")
+    drop = writer.task(caps.Task("Dọn thư mục", "Dọn thư mục tạm", 3), conversation_id="c")
+    assert keep is not None
+    assert drop is not None
+    pending = {a.ref: a for a in state.approvals.listing("pending")}
+    assert set(pending) == {f"card:{keep}", f"card:{drop}"}
+    assert state.jobs.kanban.get(keep).assignee == Assignee.ME.value
+    asyncio.run(state.approvals.decide(pending[f"card:{keep}"].id, "approve", actor="trung"))
+    assert handed == [(keep, "trung")]  # Eve's "Giao cho Eve", run now
+    asyncio.run(state.approvals.decide(pending[f"card:{drop}"].id, "reject", actor="trung"))
+    with pytest.raises(Exception, match="not found"):
+        state.jobs.kanban.get(drop)

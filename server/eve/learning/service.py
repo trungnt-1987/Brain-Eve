@@ -35,7 +35,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.jobs.models import JobRun, ScheduledJob
-from eve.learning import capabilities, extract, memory_index, wiki_pages
+from eve.learning import capabilities, conversation_log, extract, memory_index, wiki_pages
 from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.curator import CURATOR_ID, Curator
 from eve.learning.evidence import EvidenceStore
@@ -1563,7 +1563,7 @@ class LearningService:
                     if page is not None:
                         ask(
                             wiki_pages.link(page.path, page.title),
-                            f"đề xuất bổ sung từ chat {day} ({item.title})",
+                            f"đề xuất bổ sung từ {conversation_log.link(day)} ({item.title})",
                         )
                     else:
                         ask(
@@ -1593,7 +1593,7 @@ class LearningService:
                     "provenance": item.provenance,
                     "created": day,
                     "updated": day,
-                    "source": f"chat {day}",
+                    "source": conversation_log.link(day),
                     "conversation": conv_id,
                     "messages": list(item.message_ids),
                     "tags": ["wiki", "eve-learned"],
@@ -1924,7 +1924,7 @@ class LearningService:
             extra += extract.TASK_RULES
         cap_kinds = (
             [k for k in capabilities.KINDS if prefs.kinds.get(k)]
-            if self.capability_writer is not None and not batch.tasks and not preview
+            if self.capability_writer is not None and not batch.tasks
             else []
         )
         existing: capabilities.Existing | None = None
@@ -2027,6 +2027,14 @@ class LearningService:
             await asyncio.to_thread(self._note_yield, bool(tried))
             return RunResult(conversation_id, "dry_run", [], candidates, rejected)
         if preview:
+            if manifest.items or manifest.tasks:
+                # Like ma_nguon-mau's "Học ngay" (table 5G, G7): skills, assistants, workflows
+                # and tasks go the same way as in an automatic batch (Chờ duyệt, Phê duyệt);
+                # the box only ticks memories and wiki pages.
+                _more, _cards, used_tokens = await self._learn_capabilities(
+                    conversation_id, manifest, transcript, steps
+                )
+                tokens += used_tokens
             await asyncio.to_thread(self._add_tokens, run_id, tokens)
             return await asyncio.to_thread(
                 self._hold,
@@ -2168,10 +2176,6 @@ class LearningService:
             for item in items:
                 if item not in keep:
                     manifest.blocked.append(f"{item.kind} {item.slug}: vòng kiểm tra thứ hai bỏ")
-            limit = max(1, self.prefs().max_per_run)
-            for item in keep[limit:]:
-                manifest.blocked.append(f"{item.kind} {item.slug}: quá {limit} mục một lần học")
-            keep = keep[:limit]
             for item in keep:
                 try:
                     ids = await asyncio.to_thread(

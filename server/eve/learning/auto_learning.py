@@ -38,7 +38,6 @@ from sqlalchemy import delete, func, select, update
 
 from eve.agents.store import AgentStore
 from eve.brain.notes import Note
-from eve.chat.models import Conversation
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
@@ -48,7 +47,6 @@ from eve.learning.models import AutoCounter, AutoEpisode, AutoMistake, AutoRun, 
 from eve.learning.safety import screen
 from eve.learning.sandbox import ImprovementService
 from eve.providers.base import Message, ProviderRequest, Role
-from eve.providers.routing import Step
 from eve.skills.store import SkillStore
 from eve.workflows.store import WorkflowStore
 
@@ -63,8 +61,6 @@ RUNS_PER_DAY = 1
 MIN_MISTAKES = 3
 COOL_DOWN = timedelta(days=3)
 SKIP_UNTESTABLE = timedelta(days=14)
-#: A run whose local card is not reachable waits this long before trying again.
-LOCAL_RETRY = timedelta(days=1)
 READY_AFTER = timedelta(hours=2)
 EXPIRE_AFTER = timedelta(days=7)
 MISTAKE_TTL = timedelta(days=30)
@@ -412,21 +408,6 @@ class AutoLearner:
                 created.append(episode.id)
         return created
 
-    def forget_conversation(self, conversation_id: str) -> None:
-        """A deleted chat leaves no copy here: its episodes and the mistakes judged from them
-        go (runs keep only their numbers)."""
-        self._uses.pop(conversation_id, None)
-        with self._db.session() as session:
-            ids = list(
-                session.scalars(
-                    select(AutoEpisode.id).where(AutoEpisode.conversation_id == conversation_id)
-                )
-            )
-            if not ids:
-                return
-            session.execute(delete(AutoMistake).where(AutoMistake.episode_id.in_(ids)))
-            session.execute(delete(AutoEpisode).where(AutoEpisode.id.in_(ids)))
-
     # ------------------------------------------------------------------ targets
     def _note(self, path: str) -> Note | None:
         try:
@@ -488,27 +469,8 @@ class AutoLearner:
         )  # fmt: skip
 
     # ------------------------------------------------------------------ Model calls
-    def _privacy(self, conversation_id: str) -> tuple[bool, list[Step] | None]:
-        """Whether the chat still exists, and the steps of its local card (``None`` for a
-        chat on a cloud card). A chat kept on the owner's machine is judged and learned there
-        only, never on a cloud Model (risk R52, like the learning service)."""
-        from eve.learning.service import _local
-
-        with self._db.session() as session:
-            conv = session.get(Conversation, conversation_id)
-            if conv is None:
-                return False, None
-            session.expunge(conv)
-        own = conv.provider or self.learning._last_card(conv)
-        if not _local(own):
-            return True, None
-        return True, self.learning._learning_steps(conv)
-
-    async def _background(
-        self, system: str, prompt: str, max_tokens: int = 4000, steps: list[Step] | None = None
-    ) -> str:
-        if steps is None:
-            steps = await asyncio.to_thread(self.learning.registry.background, "mid")
+    async def _background(self, system: str, prompt: str, max_tokens: int = 4000) -> str:
+        steps = await asyncio.to_thread(self.learning.registry.background, "mid")
         try:
             completion, _ = await self.learning.registry.complete(
                 ProviderRequest(
@@ -520,9 +482,8 @@ class AutoLearner:
             raise _EngineError(exc.code) from exc
         return completion.text
 
-    async def _main(self, system: str, prompt: str, steps: list[Step] | None = None) -> str:
-        if steps is None:
-            steps = await asyncio.to_thread(self.learning.registry.route)
+    async def _main(self, system: str, prompt: str) -> str:
+        steps = await asyncio.to_thread(self.learning.registry.route)
         completion, _ = await self.learning.registry.complete(
             ProviderRequest(messages=[Message(Role.USER, prompt)], system=system, max_tokens=2000),
             steps,
@@ -574,17 +535,6 @@ class AutoLearner:
                     AutoEpisode.state != "pending", AutoEpisode.created_at < now - KEEP_EPISODES
                 )
             )
-            # Chats deleted some other way (a project purged for good) leave no copy either.
-            gone = list(
-                session.scalars(
-                    select(AutoEpisode.id).where(
-                        AutoEpisode.conversation_id.not_in(select(Conversation.id))
-                    )
-                )
-            )
-            if gone:
-                session.execute(delete(AutoMistake).where(AutoMistake.episode_id.in_(gone)))
-                session.execute(delete(AutoEpisode).where(AutoEpisode.id.in_(gone)))
 
     async def judge_ready(self) -> int:
         now = utcnow()
@@ -667,13 +617,7 @@ class AutoLearner:
                 return "skipped"
             target_text = target.text if kind == "skill" else target.system(target.text)
             steps = []
-        exists, local = await asyncio.to_thread(self._privacy, episode.conversation_id)
-        if not exists or (local is not None and not local):
-            self._close(episode.id, "skipped", "chat_gone" if not exists else "local_unavailable")
-            return "skipped"
-        raw = await self._background(
-            JSON_SYSTEM, judge_prompt(kind, target_text, episode), 1500, steps=local
-        )
+        raw = await self._background(JSON_SYSTEM, judge_prompt(kind, target_text, episode), 1500)
         self._bump("judged")
         try:
             data = parse_json(raw)
@@ -799,40 +743,7 @@ class AutoLearner:
                         .limit(6)
                     ).all()
                 )
-                origins = list(
-                    session.scalars(
-                        select(AutoEpisode.conversation_id).where(
-                            AutoEpisode.id.in_([m.episode_id for m in mistakes])
-                        )
-                    )
-                )
                 session.expunge_all()
-            # A mistake from a chat kept on the owner's machine: the whole run stays on that
-            # card (risk R52). Otherwise good turns of such chats are left out.
-            local: list[Step] | None = None
-            for conversation_id in dict.fromkeys(origins):
-                _, found = await asyncio.to_thread(self._privacy, conversation_id)
-                if found is None:
-                    continue
-                if not found:
-                    with self._db.session() as session:
-                        session.merge(
-                            AutoSkip(
-                                target=key,
-                                until=utcnow() + LOCAL_RETRY,
-                                reason="local_unavailable",
-                            )
-                        )
-                    return finish("skipped", error="local_unavailable")
-                local = found
-                break
-            if local is None:
-                kept: list[AutoEpisode] = []
-                for episode in oks:
-                    exists, own = await asyncio.to_thread(self._privacy, episode.conversation_id)
-                    if exists and own is None:
-                        kept.append(episode)
-                oks = kept
             target = self.target(kind, slug, step)
             if target is None or (kind == "workflow" and not placeholders(target.text)):
                 use_mistakes()
@@ -853,7 +764,6 @@ class AutoLearner:
                             WRITER_SYSTEM,
                             writer_prompt(kind, shown, mistakes, oks),
                             8000,
-                            steps=local,
                         )
                     )
                 )
@@ -868,9 +778,7 @@ class AutoLearner:
                 return finish("skipped", error=str(exc)[:200])
 
             async def solve(version: str, case_prompt: str) -> str:
-                return await self._main(
-                    target.system(version), target.prompt(version, case_prompt), steps=local
-                )
+                return await self._main(target.system(version), target.prompt(version, case_prompt))
 
             async def improve(instructions: str) -> str:
                 system = (
@@ -881,7 +789,7 @@ class AutoLearner:
                         else ""
                     )
                 )
-                answer = await self._background(system, instructions, 6000, steps=local)
+                answer = await self._background(system, instructions, 6000)
                 check_candidate(kind, lp.extract_text(answer), target.text)
                 return answer
 
@@ -892,7 +800,6 @@ class AutoLearner:
                         GRADER_SYSTEM,
                         grader_prompt(case.prompt, criteria, output),
                         600,
-                        steps=local,
                     )
                 )
                 score = max(0.0, min(1.0, float(data.get("score", 0))))

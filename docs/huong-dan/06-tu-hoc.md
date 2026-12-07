@@ -23,9 +23,16 @@ tắc theo loại, nút **Dừng** và **Hoàn tác lần học gần nhất**, 
 | Loại | Mặc định | Eve làm gì |
 |---|---|---|
 | **Ghi nhớ** | Bật | Ghi vào bộ nhớ theo chế độ ở trên |
-| **Wiki** | Bật | Ghi vào trang Wiki: gộp vào trang có sẵn cùng chủ đề, ghi nguồn "(chat <ngày>)", điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới có trong `wiki/index.md` |
+| **Wiki** | Bật | Ghi vào trang Wiki: gộp vào trang có sẵn cùng chủ đề, ghi nguồn `[[conversations/<ngày>]]`, điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới có trong `wiki/index.md` |
 | **Kỹ năng**, **Cộng sự**, **Quy trình** | Tắt | Chỉ **đề xuất**: Eve chạy thử trên bản sao rồi đưa vào **Chờ duyệt**; không bao giờ ghi đè, không đụng kỹ năng hệ thống hay kỹ năng bạn đã tắt; Cộng sự chỉ được thêm luật |
-| **Việc** | Tắt | Thẻ ở cột **Chưa làm** của bảng Việc, gán cho bạn, nhãn "tự học" (tối đa 3 mỗi lần học); chỉ chạy khi bạn kéo thẻ |
+| **Việc** | Tắt | Thẻ ở cột **Chưa làm** (nhãn "tự học", tối đa 3 mỗi lần học) và một mục ở nút **Phê duyệt** cạnh chuông: **Duyệt** là Eve làm việc đó ngay, **Từ chối** là thẻ bị xoá |
+
+Nút **Học thêm** trong trò chuyện cũng học các loại đang bật: kỹ năng, Cộng sự, quy trình vào
+**Chờ duyệt**, việc vào **Phê duyệt**; hộp chọn từng điều chỉ liệt kê ghi nhớ và trang Wiki.
+
+**Nhật ký hội thoại**: mỗi lượt trò chuyện được ghi thêm vào `memory/conversations/<ngày>.md`
+(đã che bí mật) để trang Wiki dẫn nguồn. Tệp này không vào git, không lên GitHub, có trong bản
+sao lưu, không hiện trong danh sách ghi chú; xoá ở **Tệp tin** nếu không muốn giữ.
 
 Muốn Eve không bao giờ sửa một kỹ năng, Cộng sự hay quy trình: thêm `learn_lock: true` vào
 frontmatter của tệp đó.

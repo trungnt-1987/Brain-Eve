@@ -308,18 +308,6 @@ class ImprovementService:
         )
         return self._view(row)
 
-    def open_for(self, target_path: str) -> bool:
-        """Whether a proposal for ``target_path`` still waits (draft, tested or failed)."""
-        with self._db.session() as session:
-            return (
-                session.scalar(
-                    select(Proposal.id)
-                    .where(Proposal.target_path == target_path, Proposal.status.in_(OPEN_STATES))
-                    .limit(1)
-                )
-                is not None
-            )
-
     def propose_learned(self, conversation_id: str, candidate: Candidate) -> str | None:
         """Turn a learned standing instruction into a draft for the owner (never auto-applied).
 

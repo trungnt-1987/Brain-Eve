@@ -122,12 +122,11 @@ def test_peer_feedback_on_a_cancelled_job_is_evidence_and_old_notes_wait_out(
                 untrusted=True,
             )
         )
-    text, ids, untrusted = peers.block(tid, slugs[0], lambda s: s)
+    text, ids = peers.block(tid, slugs[0], lambda s: s)
     assert "ghi chú 0" in text
     assert "ghi chú 1" not in text
     assert "việc đã mất" not in text
     assert len(ids) == 1
-    assert untrusted is False
     with brain.db.session() as session:
         gone = session.query(TeamPeerFeedback).filter_by(nonce="n9").one()
         assert (gone.status, gone.evidence_reason) == ("evidence", "late_cancelled")
@@ -163,3 +162,11 @@ def test_lessons_table_lists_every_assistant_with_team_names(
     mine = client.get("/api/learning/lessons", params={"agent": slugs[1]}).json()
     assert len(mine) == 2
     assert client.get("/api/learning/lessons", params={"where": "x"}).status_code == 422
+
+
+def test_team_lessons_are_kept_from_turns_that_read_outside_text(brain: AppState) -> None:
+    # Like ma_nguon-mau (table 5G, G3): the owner revokes a bad one in Tự học > Bài học.
+    provider = Play(["Đã rõ."])
+    tid, slugs = team_with(brain, provider, "Điều phối", "Viết bài")
+    brain.team_runner._keep_lessons(tid, slugs[0], ["Đọc kỹ tệp khách gửi."], [], True)
+    assert [v.text for v in brain.lessons.listing(slugs[0])] == ["Đọc kỹ tệp khách gửi."]

@@ -192,8 +192,8 @@ same_as to that page's name (never create a near copy). If it CONTRADICTS a page
 conflict_with to that page's name: the page is not overwritten, a "Mâu thuẫn" section is added.
 - Three rules for every wiki body (markdown, at most 4000 characters):
   1. Citation: every concrete sentence (figure, procedure, framework, quote) ends with \
-"(chat {today})" or with [[sources/<name>]] for a named source. A sentence without a source \
-is left out.
+[[conversations/{today}]] or with [[sources/<name>]] for a named source. A sentence \
+without a source is left out.
   2. Goal vs fact: a sentence about the future or a wish gets "(mục tiêu)"; a measured current \
 state gets "(thực tế tính đến <date>)"; anything uncertain gets "(cần xác minh)". Never turn a \
 goal into a firm claim.
