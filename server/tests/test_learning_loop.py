@@ -124,7 +124,12 @@ def test_suggest_sends_memories_to_review(
     cid = _one(state, owner_id)
     learner = _learner(state, _good(state, owner_id, cid))
     proposed: list[str] = []
-    learner.proposer = lambda conv, cand: proposed.append(cand.title) or f"p{len(proposed)}"
+
+    def proposer(conv: str, cand: Any) -> str | None:
+        proposed.append(cand.title)
+        return f"p{len(proposed)}"
+
+    learner.proposer = proposer
     learner.update_prefs({"mode": "suggest"}, actor="trung")
     results = _sweep(learner)
     assert results[0].status == "ok"
@@ -229,7 +234,7 @@ def test_hoc_them_reads_last_12_messages(state: AppState, owner_id: int, brain: 
         seen.append(request.messages[0].content)
         return await real(request, steps)
 
-    learner.registry.complete = spy  # type: ignore[method-assign]
+    learner.registry.complete = spy  # type: ignore[method-assign,assignment]
     asyncio.run(learner.preview(cid, actor="trung"))
     assert "Câu số 2 " in seen[0]
     assert "Câu số 1 " not in seen[0]

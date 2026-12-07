@@ -88,7 +88,7 @@ def test_save_edit_history_and_undo(state: AppState, owner: int) -> None:
 
 
 def test_paths_validation_and_secrets(state: AppState, owner: int) -> None:
-    bad = [
+    bad: list[dict[str, Any]] = [
         {"path": "notes/x.md", "content": "a"},
         {"path": "../x.md", "content": "a"},
         {"path": "agents/.x.md", "content": "a"},
