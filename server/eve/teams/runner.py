@@ -40,12 +40,13 @@ from eve.agents.persona import PersonaService
 from eve.agents.store import Agent
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.fence import fence_data
 from eve.core.log import redact_text
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role, ToolCall
-from eve.teams.docs import TeamDocs
+from eve.teams.docs import TeamDocs, flat_line
 from eve.teams.models import Team, TeamApproval, TeamJob, TeamMessage, TeamStep, TeamTurn
 from eve.teams.service import (
     LEVEL2_CEILINGS,
@@ -573,6 +574,12 @@ class TeamRunner:
         for mid, author, _kind, text, meta in msg_rows:
             untrusted = untrusted or bool(meta.get("untrusted"))
             line = f"[#{mid}] {self.teams.author_name(author)}: {_clip(text, 1500)}"
+            sent = [f for f in meta.get("attachments") or [] if isinstance(f, dict)]
+            if sent:
+                names = ", ".join(
+                    fence_data(flat_line(str(f.get("name") or ""))) for f in sent[:10]
+                )
+                line += f" (kèm tệp: {names}; xem phần Tài liệu của team)"
             if used + len(line) > RECENT_CHARS:
                 break
             used += len(line)

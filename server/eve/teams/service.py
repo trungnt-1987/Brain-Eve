@@ -84,6 +84,8 @@ MAX_TEAMS = 50
 MAX_MEMBERS = 12
 DECISIONS_MAX = 20
 MESSAGE_CHARS = 8000
+#: Files sent with one message of the team box (like ma_nguon-mau's MAX_PER_SEND).
+ATTACH_PER_MESSAGE = 10
 OWNER = "owner"
 SYSTEM = "system"
 #: The source name of Team items in the shared "Phê duyệt" queue (4B).
@@ -891,11 +893,16 @@ class TeamService:
         actor: str,
         origin: dict[str, Any] | None = None,
         untrusted: bool = False,
+        attachments: list[dict[str, Any]] | None = None,
     ) -> PostResult:
         """The owner's message. Without "@", the coordinator answers; with "@", the named
         assistants answer in order (at most ``mentions``). ``as_job`` hands it to the team as
-        a job instead ("Giao việc")."""
+        a job instead ("Giao việc"). ``attachments``: files sent with it (already team
+        documents), like ma_nguon-mau's clip in the team box (owner, table 5 F3)."""
         text = (text or "").strip()
+        files = list(attachments or [])[:ATTACH_PER_MESSAGE]
+        if not text and files:
+            text = "Tệp đính kèm: " + ", ".join(str(f.get("name") or "") for f in files)
         if not text:
             raise InvalidTeamError("empty message")
         if len(text) > MESSAGE_CHARS:
@@ -928,6 +935,8 @@ class TeamService:
                 raise ConflictError("this message was already sent") from None
             job: JobView | None = None
             replies: list[str] = []
+            if files:
+                msg.meta = {**(msg.meta or {}), "attachments": files}
             if untrusted:
                 # Given from a chat that read third-party content (a channel, a tainted web
                 # chat): the team sees it marked, and the job is tainted before it can run.

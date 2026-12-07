@@ -11,10 +11,10 @@ việc & học tập > **Team**.
 |---|---|
 | Cột trái | Hai tab **Đang dùng** và **Đã lưu trữ**; nút **Tạo team**; mỗi dòng có tên, số thành viên, số việc đang mở, số thẻ chờ duyệt |
 | Đầu team | Tên, thành viên (Điều phối ghi kèm), nút **Cài đặt Team** |
-| Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; dòng "… đang trả lời" / "… đang làm việc"; ô nhắn, công tắc **Giao việc**, nút **Gửi** |
+| Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; dòng "… đang trả lời" / "… đang làm việc"; ô nhắn, nút kẹp giấy (đính kèm tệp), công tắc **Giao việc**, nút **Gửi** |
 | Tab **Việc** | Mỗi việc: trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), lý do dừng, số lượt và bước đã dùng; mở ra xem các bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp) và kết quả từng bước |
 | Tab **Chờ duyệt** | Thẻ chờ bạn quyết: kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Các thẻ này cũng hiện ở nút **Phê duyệt** cạnh chuông |
-| Tab **Tài liệu** | **Thư mục làm việc** của team; danh sách tài liệu đã gắn (tệp, thư mục, ảnh, link; nhãn "nguồn ngoài", "chỉ đọc phần đầu"); nút **Tải tệp lên**; ô tìm tệp hoặc thư mục của Brain để **Gắn**; ô **Gắn link** |
+| Tab **Tài liệu** | **Thư mục làm việc** của team; danh sách tài liệu đã gắn (tệp, thư mục, ảnh, link; nhãn "nguồn ngoài", "chỉ đọc phần đầu"); nút **Tải tệp lên**; ô tìm tệp hoặc thư mục của Brain để **Gắn**; ô **Gắn link**; mục **Trong chat của team**: tệp trợ lý đã tạo hay nhắc tới và link đã gửi trong chat, chỉ để xem lại (team không tự đọc) |
 
 Trên điện thoại, danh sách team và một team hiện lần lượt; nút mũi tên trái quay về danh sách.
 
@@ -34,6 +34,7 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Điều khiển việc | Tab **Việc**: **Ưu tiên lên đầu**, **Sửa yêu cầu** (team làm lại theo yêu cầu mới), **Huỷ việc**, **Thử lại** (việc dừng vì lỗi hay vì Model), **Cho thêm lượt** (việc chạm giới hạn) |
 | Để trợ lý tự mở việc | Nhắn bình thường "Làm giúp bản kế hoạch quý 1 …" (không bật **Giao việc**): trợ lý đang trả lời tự mở một việc cho team, mỗi tin của bạn tối đa một việc. Mặc định tối đa 5 việc mỗi ngày (tính lại lúc 0 giờ UTC, tức 7 giờ sáng giờ Việt Nam); hết lượt thì Điều phối gửi **Đề xuất việc** như mức **Hỏi tôi trước**. Đổi số này ở **Cài đặt Team** > **Giới hạn** > **Việc trợ lý tự mở mỗi ngày** (0 = tắt) |
 | Dùng kỹ năng | Gõ `/` trong ô nhắn: chọn một kỹ năng của Brain (mũi tên lên xuống, Enter). `/ten-ky-nang` trong tin hay trong mô tả việc: trợ lý nhận đúng hướng dẫn của kỹ năng đó (tối đa 3 kỹ năng mỗi lượt) |
+| Gửi tệp trong chat | Bấm nút kẹp giấy cạnh ô nhắn, chọn tệp (tối đa 10 mỗi tin), nhắn kèm hoặc không, **Gửi**. Tệp vào thư mục tải lên của team và vào tab **Tài liệu** |
 | Gắn tài liệu cho team | Tab **Tài liệu**: **Tải tệp lên** (lưu ở thư mục `team-files/<mã team>/` của Brain), tìm tệp hay thư mục của Brain rồi **Gắn**, hoặc dán link > **Gắn link**. Mọi lượt của team đọc các tài liệu này: tệp chữ (`.md`, `.txt`, `.csv`), `.pdf`, `.docx`, `.xlsx` được đọc phần đầu; thư mục và ảnh chỉ thấy tên; link chỉ thấy địa chỉ. Tối đa 50 tài liệu mỗi team. Nút thùng rác chỉ bỏ khỏi team, tệp vẫn còn trong Brain |
 | Chọn thư mục làm việc | Tab **Tài liệu** > tìm một thư mục > **Làm thư mục làm việc**: mọi lượt của team thấy cây thư mục này (2 tầng) và ưu tiên làm việc trong đó. **Bỏ thư mục làm việc** để bỏ chọn |
 | Ghim quyết định | Nút ghim trên một tin, hoặc **Cài đặt Team** > **Ghim quyết định**: mọi lượt của team đọc các quyết định này (tối đa 20) |

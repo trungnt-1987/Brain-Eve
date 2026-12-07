@@ -16,6 +16,7 @@ import {
   Image,
   Link2,
   ListTodo,
+  Paperclip,
   Pin,
   Plus,
   Send,
@@ -51,6 +52,7 @@ import {
   decideProposal,
   type Decision,
   deleteTeam,
+  getAssets,
   getDocs,
   getJob,
   getTeam,
@@ -70,6 +72,7 @@ import {
   setFolder,
   stopReplies,
   type Team,
+  type TeamAsset,
   type TeamDoc,
   type TeamDocs,
   type TeamList,
@@ -81,6 +84,8 @@ import './i18n';
 import './teams.css';
 
 type Tab = 'chat' | 'jobs' | 'approvals' | 'docs';
+/** Files sent with one message (like ma_nguon-mau's MAX_PER_SEND). */
+const MAX_CLIP = 10;
 const TABS: Tab[] = ['chat', 'jobs', 'approvals', 'docs'];
 const MODES: ApprovalMode[] = ['outside', 'plan', 'step', 'auto'];
 const LEVELS = [1, 2, 3] as const;
@@ -347,6 +352,11 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
   const [asJob, setAsJob] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Files sent with the next message (the clip, like ma_nguon-mau's team box, table 5 F3):
+  // uploaded into the team's folder at once, attached to the team when the message goes.
+  const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const clip = useRef<HTMLInputElement>(null);
   const draftKey = useRef(clickKey());
   const bottom = useRef<HTMLDivElement>(null);
   const last = useRef(0);
@@ -389,15 +399,41 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
     setSlashOff(null);
   }
 
+  async function attach(picked: FileList | null) {
+    if (!picked?.length) return;
+    const list = Array.from(picked).slice(0, MAX_CLIP - files.length);
+    setError(null);
+    try {
+      const folder = (await makeUploadFolder(team.id)).path;
+      for (const file of list) {
+        setUploading(file.name);
+        const change = await uploadFile(folder, file);
+        setFiles((old) => (old.length >= MAX_CLIP ? old : [...old, { name: file.name, path: change.path }]));
+      }
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setUploading(null);
+      if (clip.current) clip.current.value = '';
+    }
+  }
+
   async function send() {
     const body = text.trim();
-    if (!body || busy) return;
+    if ((!body && !files.length) || busy || uploading) return;
     setBusy(true);
     setError(null);
     try {
-      await postMessage(team.id, body, draftKey.current, asJob);
+      await postMessage(
+        team.id,
+        body,
+        draftKey.current,
+        asJob,
+        files.map((f) => f.path),
+      );
       draftKey.current = clickKey();
       setText('');
+      setFiles([]);
       setAsJob(false);
       await poll();
       onChanged();
@@ -513,7 +549,43 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
               }
             }}
           />
+          {files.length || uploading ? (
+            <ul className="tm-clips" aria-label={t('teams.clip.list')}>
+              {files.map((f) => (
+                <li key={f.path} className="tm-clip">
+                  <FileText aria-hidden="true" /> {f.name}
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={t('teams.clip.remove', { name: f.name })}
+                    onClick={() => setFiles((old) => old.filter((x) => x.path !== f.path))}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+              {uploading ? <li className="tm-clip muted">{t('teams.docs.uploading', { name: uploading })}</li> : null}
+            </ul>
+          ) : null}
           <div className="tm-composer-bar">
+            <input
+              ref={clip}
+              type="file"
+              multiple
+              hidden
+              data-testid="team-clip"
+              onChange={(e) => void attach(e.target.files)}
+            />
+            <button
+              type="button"
+              className="icon"
+              title={t('teams.clip.add')}
+              aria-label={t('teams.clip.add')}
+              disabled={files.length >= MAX_CLIP || uploading !== null}
+              onClick={() => clip.current?.click()}
+            >
+              <Paperclip aria-hidden="true" />
+            </button>
             <label className="tm-asjob" title={t('teams.asJobHint')}>
               <span className="switch">
                 <input type="checkbox" role="switch" checked={asJob} onChange={(e) => setAsJob(e.target.checked)} />
@@ -522,7 +594,11 @@ function ChatPane({ team, leaderName, onChanged }: { team: Team; leaderName: str
               <ListTodo aria-hidden="true" /> {t('teams.asJob')}
             </label>
             <span className="muted tm-route">{leaderName ? t('teams.routeHint') : ''}</span>
-            <button type="submit" className="sk-btn" disabled={busy || !text.trim()}>
+            <button
+              type="submit"
+              className="sk-btn"
+              disabled={busy || uploading !== null || (!text.trim() && !files.length)}
+            >
               <Send aria-hidden="true" /> {t('teams.send')}
             </button>
           </div>
@@ -573,6 +649,18 @@ function MessageRow({
         ) : null}
       </div>
       <div className="tm-msg-text">{msg.text}</div>
+      {msg.meta.attachments?.length ? (
+        <ul className="tm-clips">
+          {msg.meta.attachments.map((f) => (
+            <li key={f.path} className="tm-clip">
+              <FileText aria-hidden="true" />
+              <a href={rawUrl(f.path)} target="_blank" rel="noopener noreferrer">
+                {f.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {msg.kind === 'proposal' ? (
         <div className="tm-proposal">
           {msg.meta.brief ? <p className="muted">{msg.meta.brief}</p> : null}
@@ -810,12 +898,15 @@ function DocsPane({ team }: { team: Team }) {
   const [found, setFound] = useState<FileEntry[] | null>(null);
   const [url, setUrl] = useState('');
   const [linkName, setLinkName] = useState('');
+  const [assets, setAssets] = useState<{ files: TeamAsset[]; links: TeamAsset[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const archived = team.status !== 'active';
 
   const load = useCallback(async () => {
     try {
-      setData(await getDocs(team.id));
+      const [docs, found] = await Promise.all([getDocs(team.id), getAssets(team.id)]);
+      setData(docs);
+      setAssets(found);
     } catch (err) {
       setError(message(err));
     }
@@ -911,6 +1002,36 @@ function DocsPane({ team }: { team: Team }) {
           ))}
         </ul>
       </section>
+
+      {assets && (assets.files.length || assets.links.length) ? (
+        <section className="tm-docs-sec">
+          <h3>{t('teams.docs.chatTitle')}</h3>
+          <p className="muted">{t('teams.docs.chatHint')}</p>
+          <ul className="tm-doc-found">
+            {[...assets.files, ...assets.links].map((a) => (
+              <li key={`${a.kind}:${a.path || a.url}`}>
+                {a.kind === 'link' ? <Link2 aria-hidden="true" /> : <FileText aria-hidden="true" />}
+                {a.kind === 'link' || a.exists ? (
+                  <a
+                    className="tm-doc-path"
+                    href={a.kind === 'link' ? a.url : rawUrl(a.path)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {a.name}
+                  </a>
+                ) : (
+                  <span className="tm-doc-path">{a.name}</span>
+                )}
+                <span className="muted">
+                  {a.kind === 'link' ? a.url : a.path}
+                  {a.kind === 'file' && !a.exists ? ` (${t('teams.docs.moved')})` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {archived ? null : (
         <>

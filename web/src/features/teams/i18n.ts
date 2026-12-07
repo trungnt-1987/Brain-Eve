@@ -128,6 +128,14 @@ const vi = {
       remove: 'Bỏ khỏi team',
       removeHint: 'Chỉ bỏ khỏi danh sách của team, tệp vẫn còn trong Brain.',
       open: 'Mở',
+      chatTitle: 'Trong chat của team',
+      chatHint: 'Tệp trợ lý đã tạo hay nhắc tới và link đã gửi trong chat. Chỉ để xem lại, team không tự đọc các mục này.',
+      moved: 'không còn ở đó',
+    },
+    clip: {
+      add: 'Đính kèm tệp (tối đa 10)',
+      list: 'Tệp gửi kèm',
+      remove: 'Bỏ {{name}}',
     },
     form: {
       name: 'Tên team',
@@ -305,6 +313,14 @@ const en = {
       remove: 'Remove from team',
       removeHint: 'Only removed from the team list; the file stays in the Brain.',
       open: 'Open',
+      chatTitle: 'In the team chat',
+      chatHint: 'Files the assistants made or named and links sent in the chat. For looking back only; the team does not read these by itself.',
+      moved: 'no longer there',
+    },
+    clip: {
+      add: 'Attach files (at most 10)',
+      list: 'Files to send',
+      remove: 'Remove {{name}}',
     },
     form: {
       name: 'Team name',

@@ -64,6 +64,7 @@ export interface TeamMessage {
     brief?: string;
     asks_owner?: boolean;
     untrusted?: boolean;
+    attachments?: { name: string; path: string; kind: string; doc: number }[];
     step?: string;
     tools?: string[];
     [key: string]: unknown;
@@ -165,11 +166,11 @@ export const archiveTeam = (id: string, on: boolean) => request<Team>('POST', `$
 export const deleteTeam = (id: string) => request<undefined>('DELETE', `${one(id)}?confirm=true`);
 export const listMessages = (id: string, after = 0) =>
   request<Messages>('GET', `${one(id)}/messages${after ? `?after=${after}` : ''}`, undefined, { background: true });
-export const postMessage = (id: string, text: string, clientMsgId: string, asJob: boolean) =>
+export const postMessage = (id: string, text: string, clientMsgId: string, asJob: boolean, attachments: string[] = []) =>
   request<{ message: TeamMessage; job: Job | null; replies: string[]; created: boolean }>(
     'POST',
     `${one(id)}/messages`,
-    { text, client_msg_id: clientMsgId, as_job: asJob },
+    { text, client_msg_id: clientMsgId, as_job: asJob, attachments },
   );
 export const stopReplies = (id: string) => request<{ stopped: number }>('POST', `${one(id)}/stop`, {});
 export const decideProposal = (id: string, messageId: number, accept: boolean) =>
@@ -213,6 +214,17 @@ export const addDoc = (id: string, body: { path: string } | { url: string; name:
   request<TeamDoc>('POST', `${one(id)}/docs`, body);
 export const removeDoc = (id: string, docId: number) => request<undefined>('DELETE', `${one(id)}/docs/${docId}`);
 export const makeUploadFolder = (id: string) => request<{ path: string }>('POST', `${one(id)}/docs/upload-folder`, {});
+export interface TeamAsset {
+  kind: 'file' | 'link';
+  name: string;
+  path: string;
+  url: string;
+  exists: boolean;
+  message_id: number;
+  at: string;
+}
+export const getAssets = (id: string) =>
+  request<{ files: TeamAsset[]; links: TeamAsset[] }>('GET', `${one(id)}/assets`, undefined, { background: true });
 export const setFolder = (id: string, path: string | null) => request<TeamDocs>('PUT', `${one(id)}/folder`, { path });
 
 /** A key for one click: the same click sent twice decides once. */

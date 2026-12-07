@@ -37,7 +37,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.files.area import IMAGE_EXTS, FileArea
 from eve.projects.extract import ExtractError, run_extraction
-from eve.teams.models import Team, TeamDoc
+from eve.teams.models import Team, TeamDoc, TeamMessage
 from eve.tools.brain import is_untrusted
 
 #: The folder of the Brain that holds files uploaded into teams.
@@ -104,7 +104,7 @@ def _safe_name(name: str) -> str:
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]+")
 
 
-def _flat(text: str) -> str:
+def flat_line(text: str) -> str:
     """One line: a name or address in the prompt cannot start a heading of its own."""
     return _CONTROL.sub(" ", str(text or ""))
 
@@ -122,6 +122,27 @@ def check_url(url: str) -> str:
     if parts.username or parts.password:
         raise TeamDocError("a link cannot hold a user name or password")
     return url
+
+
+#: Messages of the chat looked at for "Trong chat của team" (table 5 F4).
+ASSET_MESSAGES = 500
+ASSET_MAX = 100
+_MD_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(([^)\s]{1,600})\)")
+_URL = re.compile(r"https?://[^\s<>()\[\]\"'`]{1,1990}", re.IGNORECASE)
+_BARE_PATH = re.compile(r"(?<![\w/.:-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,8})(?![\w/])")
+
+
+@dataclass(frozen=True)
+class AssetView:
+    """A file an assistant named or a link someone sent in the team chat: shown only."""
+
+    kind: str  # "file" | "link"
+    name: str
+    path: str
+    url: str
+    exists: bool
+    message_id: int
+    at: datetime
 
 
 class TeamDocs:
@@ -287,6 +308,73 @@ class TeamDocs:
             ).all()
             return [_view(r) for r in rows], team.folder
 
+    def assets(self, team_id: str) -> tuple[list[AssetView], list[AssetView]]:
+        """Files the assistants named and links sent in the team chat, newest first, like
+        ma_nguon-mau's team info panel (owner, table 5 F4). Only shown on the page, never put
+        into a prompt. A markdown link to a file is kept even when the file moved; a bare
+        path only when the file is there."""
+        with self._db.session() as session:
+            self._team(session, team_id)
+            rows = [
+                (m.id, m.author, m.text or "", m.created_at)
+                for m in session.scalars(
+                    select(TeamMessage)
+                    .where(TeamMessage.team_id == team_id)
+                    .order_by(TeamMessage.id.desc())
+                    .limit(ASSET_MESSAGES)
+                ).all()
+            ]
+        files: dict[str, AssetView] = {}
+        links: dict[str, AssetView] = {}
+        for mid, author, text, at in rows:
+            for label, target in _MD_LINK.findall(text):
+                if target.lower().startswith(("http://", "https://")):
+                    self._link(links, target, label, mid, at)
+                elif author.startswith("agent:"):
+                    self._file(files, target, label, mid, at, need=False)
+            for url in _URL.findall(_MD_LINK.sub(" ", text)):
+                self._link(links, url.rstrip(".,;:!?"), "", mid, at)
+            if author.startswith("agent:"):
+                for path in _BARE_PATH.findall(_URL.sub(" ", _MD_LINK.sub(" ", text))):
+                    self._file(files, path, "", mid, at, need=True)
+        return list(files.values())[:ASSET_MAX], list(links.values())[:ASSET_MAX]
+
+    def _link(
+        self, out: dict[str, AssetView], url: str, label: str, mid: int, at: datetime
+    ) -> None:
+        if url in out or len(out) >= ASSET_MAX:
+            return
+        try:
+            url = check_url(url)
+        except TeamDocError:
+            return
+        name = flat_line(label).strip()[:120] or _clip(url, 120)
+        out[url] = AssetView("link", name, "", url, True, mid, at)
+
+    def _file(
+        self,
+        out: dict[str, AssetView],
+        path: str,
+        label: str,
+        mid: int,
+        at: datetime,
+        *,
+        need: bool,
+    ) -> None:
+        if len(out) >= ASSET_MAX:
+            return
+        try:
+            rel, full = self._area.resolve(path.split("#", 1)[0])
+        except EveError:
+            return
+        if not rel or rel in out:
+            return
+        exists = full.is_file()
+        if need and not exists:
+            return
+        name = flat_line(label).strip()[:120] or _safe_name(PurePosixPath(rel).name)
+        out[rel] = AssetView("file", name, rel, "", exists, mid, at)
+
     # ------------------------------------------------------------------ prompt
     def tree(self, rel: str) -> list[str]:
         try:
@@ -313,7 +401,10 @@ class TeamDocs:
                     continue
                 folder_kid = kid.is_dir()
                 lines.append(
-                    "  " * level + "- " + fence_data(_flat(kid.name)) + ("/" if folder_kid else "")
+                    "  " * level
+                    + "- "
+                    + fence_data(flat_line(kid.name))
+                    + ("/" if folder_kid else "")
                 )
                 if folder_kid and level + 1 < TREE_DEPTH:
                     walk(kid, level + 1)
@@ -357,16 +448,15 @@ class TeamDocs:
             for kind, name, path, url, text, truncated, outside in rows:
                 where = url if kind == "link" else path
                 label = {"folder": "thư mục", "image": "ảnh", "link": "link"}.get(kind, "tệp")
-                listed.append(f"- [{label}] {fence_data(_flat(name))}: {fence_data(_flat(where))}")
+                shown = fence_data(flat_line(name))
+                listed.append(f"- [{label}] {shown}: {fence_data(flat_line(where))}")
                 # Listed is enough: a work step can open an upload by its path, and a link or
                 # a picture is third-party too (review 4C).
                 untrusted = untrusted or bool(outside) or (bool(path) and is_untrusted(path + "/"))
                 if kind == "folder":
                     tree = self.tree(path)
                     if tree:
-                        loaded.append(
-                            f"\n\n## {fence_data(_flat(name))} (cây thư mục)\n" + "\n".join(tree)
-                        )
+                        loaded.append(f"\n\n## {shown} (cây thư mục)\n" + "\n".join(tree))
                 if not text or used >= TURN_CHARS:
                     continue
                 part = _clip(text, min(DOC_CHARS, TURN_CHARS - used))
@@ -392,7 +482,7 @@ class TeamDocs:
             untrusted = untrusted or is_untrusted(folder + "/")
             out += (
                 "\n\n# THƯ MỤC LÀM VIỆC CỦA TEAM\n"
-                f"Trưởng nhóm ghim thư mục: {fence_data(_flat(folder))}\n"
+                f"Trưởng nhóm ghim thư mục: {fence_data(flat_line(folder))}\n"
                 + (
                     "Lượt làm việc này đọc và ghi file trong thư mục đó bằng công cụ của Eve "
                     "khi bước của bạn cần.\n"
@@ -409,8 +499,10 @@ class TeamDocs:
 __all__ = [
     "MAX_DOCS",
     "UPLOAD_ROOT",
+    "AssetView",
     "DocView",
     "TeamDocError",
     "TeamDocs",
     "check_url",
+    "flat_line",
 ]

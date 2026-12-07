@@ -145,6 +145,28 @@ describe('TeamsPage', () => {
     expect(bodies(`POST /api/teams/${TID}/messages`)).toHaveLength(0);
   });
 
+  it('sends files with a message through the clip', async () => {
+    const extra = routedFetch({
+      [`POST /api/teams/${TID}/docs/upload-folder`]: () => jsonResponse(200, { path: `team-files/${TID}` }),
+      'POST /api/files/upload': () => jsonResponse(201, { path: `team-files/${TID}/bao-gia.pdf`, commit: 'abc' }),
+    });
+    const base = api.fn.getMockImplementation();
+    if (!base) throw new Error('no fake server');
+    api.fn.mockImplementation((input, init) =>
+      String(input).includes('/upload') ? extra.fn(input, init) : base(input, init),
+    );
+    const user = userEvent.setup();
+    page(`/teams?team=${TID}&tab=chat`);
+    await screen.findByLabelText('Nhắn cho team');
+    await user.upload(screen.getByTestId('team-clip'), new File(['%PDF'], 'bao-gia.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('bao-gia.pdf')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Gửi/ }));
+    await waitFor(() => expect(bodies(`POST /api/teams/${TID}/messages`)).toHaveLength(1));
+    const sent = bodies(`POST /api/teams/${TID}/messages`)[0] ?? {};
+    expect(sent.attachments).toEqual([`team-files/${TID}/bao-gia.pdf`]);
+    expect(sent.text).toBe('');
+  });
+
   it('decides an approval once with a click key', async () => {
     const user = userEvent.setup();
     page(`/teams?team=${TID}&tab=approvals`);
@@ -174,19 +196,28 @@ describe('TeamsPage', () => {
       [`GET /api/teams/${TID}/docs`]: () => jsonResponse(200, docs),
       [`POST /api/teams/${TID}/docs`]: () => jsonResponse(201, { ...docs.docs[0], id: 2 }),
       [`POST /api/teams/${TID}/docs/upload-folder`]: () => jsonResponse(200, { path: `team-files/${TID}` }),
+      [`GET /api/teams/${TID}/assets`]: () =>
+        jsonResponse(200, {
+          files: [{ kind: 'file', name: 'Báo cáo Q1', path: 'bao-cao/q1.md', url: '', exists: true, message_id: 4, at: '2026-12-07T01:00:00Z' }],
+          links: [{ kind: 'link', name: 'https://example.net/x', path: '', url: 'https://example.net/x', exists: true, message_id: 4, at: '2026-12-07T01:00:00Z' }],
+        }),
       'POST /api/files/upload': () => jsonResponse(201, { path: `team-files/${TID}/ke-hoach.md`, commit: 'abc' }),
     });
     const base = api.fn.getMockImplementation();
     if (!base) throw new Error('no fake server');
     api.fn.mockImplementation((input, init) => {
       const key = `${init?.method ?? 'GET'} ${String(input).split('?')[0]}`;
-      return key.includes('/docs') || key.includes('/files/upload') ? extra.fn(input, init) : base(input, init);
+      return key.includes('/docs') || key.includes('/assets') || key.includes('/files/upload')
+        ? extra.fn(input, init)
+        : base(input, init);
     });
     const user = userEvent.setup();
     page(`/teams?team=${TID}&tab=docs`);
     expect(await screen.findByText('brief.pdf')).toBeInTheDocument();
     expect(screen.getByText('nguồn ngoài')).toBeInTheDocument();
     expect(screen.getByText('du-an/marketing')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Báo cáo Q1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://example.net/x' })).toHaveAttribute('href', 'https://example.net/x');
 
     await user.upload(screen.getByTestId('team-doc-upload'), new File(['# Kế hoạch'], 'ke-hoach.md', { type: 'text/markdown' }));
     await waitFor(() =>

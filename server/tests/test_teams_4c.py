@@ -11,12 +11,15 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi.testclient import TestClient
 
 from eve.core.errors import EveError
 from eve.providers.base import ToolCall
 from eve.state import AppState
 from eve.teams.models import TeamDoc, TeamJob
 from eve.tools.brain import is_untrusted
+from tests.conftest import login
+from tests.test_agents import make_agent
 from tests.test_chat import owner_id
 from tests.test_teams import Play, block, brain, drain, team_with
 
@@ -197,3 +200,59 @@ def test_review_4c_archived_team_documents_are_frozen(brain: AppState) -> None:
     ):
         with pytest.raises(EveError):
             change()
+
+
+def test_clip_in_the_team_box_and_chat_assets(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """Table 5: files sent with a message join the team documents (F3); files the assistants
+    named and links sent in the chat are listed for the owner only (F4)."""
+    state.init_vault()
+    slug = make_agent(state, "Bán hàng")
+    h = {"X-CSRF-Token": login(client, owner_secret)}
+    tid = client.post("/api/teams", json={"name": "A", "members": [slug]}, headers=h).json()["id"]
+    folder = client.post(f"/api/teams/{tid}/docs/upload-folder", headers=h).json()["path"]
+    _write(state, f"{folder}/bao-gia.txt", "Báo giá")
+    sent = client.post(
+        f"/api/teams/{tid}/messages",
+        json={"client_msg_id": "abcdefgh", "attachments": [f"{folder}/bao-gia.txt"]},
+        headers=h,
+    )
+    assert sent.status_code == 200, sent.text
+    message = sent.json()["message"]
+    assert message["text"] == "Tệp đính kèm: bao-gia.txt"
+    assert message["meta"]["attachments"][0]["path"] == f"{folder}/bao-gia.txt"
+    docs = client.get(f"/api/teams/{tid}/docs", headers=h).json()["docs"]
+    assert [d["path"] for d in docs] == [f"{folder}/bao-gia.txt"]
+    bad = client.post(
+        f"/api/teams/{tid}/messages",
+        json={"text": "x", "attachments": ["../etc/passwd"]},
+        headers=h,
+    )
+    assert bad.status_code >= 400
+    assert (
+        client.post(
+            f"/api/teams/{tid}/messages", json={"text": "", "attachments": []}, headers=h
+        ).status_code
+        >= 400
+    )
+
+    _write(state, "bao-cao/q1.md", "# Q1")
+    with state.db.session() as session:
+        state.teams.add_message(
+            session,
+            tid,
+            f"agent:{slug}",
+            "Xong: [Báo cáo Q1](bao-cao/q1.md), bản cũ bao-cao/khong-co.md, "
+            "nguồn https://example.com/a. và [web](https://example.org/b) [x](../../etc/passwd)",
+        )
+        state.teams.add_message(session, tid, "owner", "xem docs/khong-tinh.md https://a.vn/c")
+    assets = client.get(f"/api/teams/{tid}/assets", headers=h).json()
+    assert [(f["path"], f["exists"], f["name"]) for f in assets["files"]] == [
+        ("bao-cao/q1.md", True, "Báo cáo Q1")
+    ]
+    assert {x["url"] for x in assets["links"]} == {
+        "https://a.vn/c",
+        "https://example.com/a",
+        "https://example.org/b",
+    }

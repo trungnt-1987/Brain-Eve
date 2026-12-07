@@ -15,6 +15,7 @@ from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
 from eve.core.errors import PermissionDeniedError, RateLimitedError
 from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
+    ATTACH_PER_MESSAGE,
     CAP_RANGES,
     OVERLOAD_AT,
     ApprovalView,
@@ -120,9 +121,14 @@ class MessagesOut(BaseModel):
 
 
 class PostIn(BaseModel):
-    text: str = Field(min_length=1, max_length=8000)
+    text: str = Field(default="", max_length=8000)
     client_msg_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
     as_job: bool = False
+    #: Brain paths sent with the message (the clip of the team box, table 5 F3): each joins
+    #: the team's documents.
+    attachments: list[Annotated[str, Field(min_length=1, max_length=600)]] = Field(
+        default_factory=list, max_length=ATTACH_PER_MESSAGE
+    )
 
 
 class StepOut(BaseModel):
@@ -332,12 +338,17 @@ def post_message(team_id: TeamPath, body: PostIn, state: StateDep, info: Session
     wait = state.chat_limiter.hit(f"chat:{info.user_id}")
     if wait:
         raise RateLimitedError("too many messages", retry_after=wait)
+    files = []
+    for path in dict.fromkeys(body.attachments):
+        doc = state.team_docs.add_path(team_id, path, actor=info.username)
+        files.append({"name": doc.name, "path": doc.path, "kind": doc.kind, "doc": doc.id})
     result = state.teams.post(
         team_id,
         body.text,
         client_msg_id=body.client_msg_id,
         as_job=body.as_job,
         actor=info.username,
+        attachments=files,
     )
     return PostOut(
         message=MessageOut.of(result.message),
@@ -483,6 +494,31 @@ def add_doc(team_id: TeamPath, body: DocIn, state: StateDep, info: SessionDep) -
         details={"kind": view.kind, "path": view.path, "url": view.url[:300]},
     )
     return DocOut(**view.__dict__)
+
+
+class AssetOut(BaseModel):
+    kind: str
+    name: str
+    path: str
+    url: str
+    exists: bool
+    message_id: int
+    at: datetime
+
+
+class AssetsOut(BaseModel):
+    files: list[AssetOut]
+    links: list[AssetOut]
+
+
+@router.get("/api/teams/{team_id}/assets")
+def team_assets(team_id: TeamPath, state: StateDep, info: SessionDep) -> AssetsOut:
+    """Files the assistants named and links sent in the team chat (shown only, F4)."""
+    files, links = state.team_docs.assets(team_id)
+    return AssetsOut(
+        files=[AssetOut(**f.__dict__) for f in files],
+        links=[AssetOut(**x.__dict__) for x in links],
+    )
 
 
 class UploadFolderOut(BaseModel):
