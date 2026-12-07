@@ -24,6 +24,7 @@ import json
 import os
 import subprocess  # nosec B404  # runs our own module with a fixed argument list
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -87,7 +88,9 @@ def convert(source: Path, out_base: Path) -> PreparedImage:
     """Child side: decode ``source`` and write the clean picture next to ``out_base``."""
     from PIL import Image, ImageOps
 
-    Image.MAX_IMAGE_PIXELS = MAX_PIXELS  # larger raises DecompressionBombError
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    # Pillow only warns between one and two times the limit: refuse those too.
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
     if source.stat().st_size > MAX_INPUT_BYTES:
         raise ImagePrepError("too_large")
     with source.open("rb") as handle:
@@ -188,9 +191,8 @@ def main(argv: list[str]) -> int:
     except MemoryError:
         payload = {"error": "too_large"}
     except Exception as exc:  # any decoder problem: report a code, never content
-        payload = {
-            "error": "too_large" if type(exc).__name__ == "DecompressionBombError" else "unreadable"
-        }
+        bomb = type(exc).__name__.startswith("DecompressionBomb")
+        payload = {"error": "too_large" if bomb else "unreadable"}
     sys.stdout.write(json.dumps(payload))
     return 0
 
