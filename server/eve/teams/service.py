@@ -43,6 +43,9 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.security.audit import AuditLog
+from eve.teams.acceptance import CHECKING as ACCEPT_CHECKING
+from eve.teams.acceptance import REVIEW as ACCEPT_REVIEW
+from eve.teams.acceptance import AcceptanceService
 from eve.teams.judge import TeamJudge
 from eve.teams.models import (
     Team,
@@ -362,6 +365,13 @@ def _phase(job: TeamJob) -> tuple[str, str, bool]:
             f"{job.blocked_note or '-'}",
             False,
         )
+    if job.blocked == ACCEPT_REVIEW:
+        return (
+            "needs_acceptance",
+            "Đang chờ Trưởng nhóm nghiệm thu sản phẩm trong trang Team (Eve không tự nghiệm thu "
+            "thay).",
+            False,
+        )
     return "blocked", f"Việc đang dừng ({job.blocked or '-'}): {job.blocked_note or '-'}", False
 
 
@@ -372,6 +382,7 @@ SHORT_PHASE = {
     "cancelled": "đã huỷ",
     "failed": "bị lỗi",
     "needs_owner": "đang chờ quyết ở nút Phê duyệt",
+    "needs_acceptance": "đang chờ nghiệm thu",
     "blocked": "đang dừng",
 }
 
@@ -428,6 +439,8 @@ class TeamService:
         agents.blockers.append(self.teams_of)
         #: Who speaks up by themselves, and the assistants' emoji (4D).
         self.judge = TeamJudge(db, clock=clock)
+        #: Acceptance of jobs (4E): criteria, check rounds, the owner's decisions.
+        self.acceptance = AcceptanceService(db, self, clock=clock)
         #: Department goals (4D), wired by the app; deleting a team forgets its goal.
         self.on_delete: list[Callable[[Any, str], None]] = []
 
@@ -838,6 +851,7 @@ class TeamService:
                 ).all()
             )
             self.judge.forget_team(session, team_id)
+            self.acceptance.forget_team(session, team_id)
             for hook in self.on_delete:
                 hook(session, team_id)
             for model in (
@@ -1469,6 +1483,8 @@ class TeamService:
                     raise ConflictError("only a stopped job can be tried again")
                 if job.blocked == "approval":
                     raise ConflictError("the job waits for a decision")
+                if job.blocked in (ACCEPT_CHECKING, ACCEPT_REVIEW):
+                    raise ConflictError("the product is being checked or waits for acceptance")
                 session.execute(
                     update(TeamStep)
                     .where(TeamStep.job_id == job.id, TeamStep.status.in_(("error", "blocked")))

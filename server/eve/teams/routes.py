@@ -12,7 +12,12 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
-from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
+from eve.core.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    RateLimitedError,
+)
 from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
     ATTACH_PER_MESSAGE,
@@ -812,3 +817,95 @@ def decide_opportunity(
 ) -> OpportunityOut:
     view = state.team_mandates.decide(team_id, opp_id, body.accept, by=info.username)
     return OpportunityOut(**view.__dict__)
+
+
+# -- acceptance (4E) --------------------------------------------------------------------------
+class CriterionIn(BaseModel):
+    kind: Literal["file_exists", "file_contains", "json_keys", "command_ok", "owner_confirm"]
+    label: str = Field(default="", max_length=200)
+    path: str = Field(default="", max_length=400)
+    min_chars: int = Field(default=0, ge=0, le=10_000_000)
+    must_contain: list[Annotated[str, Field(max_length=200)]] = Field(default=[], max_length=10)
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=20)
+    command: str = Field(default="", max_length=400)
+
+
+class AcceptanceIn(BaseModel):
+    criteria: list[CriterionIn] = Field(min_length=1, max_length=12)
+    fix_rounds: int = Field(default=2, ge=0, le=5)
+
+
+class AcceptanceDecideIn(BaseModel):
+    decision: Literal["accept", "reject"]
+    note: str = Field(default="", max_length=2000)
+    revision: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    round: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    decision_key: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+class AcceptanceOut(BaseModel):
+    acceptance: dict[str, Any] | None
+
+
+DECIDE_ERRORS = {
+    "not_found": "Việc này chưa có tiêu chí nghiệm thu",
+    "not_waiting": "Việc không ở bước chờ nghiệm thu",
+    "product_changed": "Sản phẩm đã đổi sau lần kiểm, cần kiểm lại",
+    "objective_failed": "Có tiêu chí chưa đạt nên không xác nhận đạt được",
+    "note_required": "Ghi điều cần sửa",
+    "stale_card": "Thẻ này đã cũ, xem thẻ nghiệm thu mới nhất",
+    "decision_key_conflict": "Quyết định này đã gửi với nội dung khác",
+    "no_member": "Team không còn ai để sửa",
+    "bad_decision": "Quyết định không hợp lệ",
+}
+
+
+@router.get("/api/teams/{team_id}/jobs/{job_id}/acceptance")
+def acceptance(
+    team_id: TeamPath, job_id: IdPath, state: StateDep, info: BackgroundSessionDep
+) -> AcceptanceOut:
+    return AcceptanceOut(acceptance=state.teams.acceptance.view(team_id, job_id))
+
+
+@router.put("/api/teams/{team_id}/jobs/{job_id}/acceptance")
+def put_acceptance(
+    team_id: TeamPath, job_id: IdPath, body: AcceptanceIn, state: StateDep, info: SessionDep
+) -> AcceptanceOut:
+    """Only the owner sets the criteria (a check command too, Đợt 4 S3); no team command or
+    chat line reaches this."""
+    view = state.teams.acceptance.set(
+        team_id,
+        job_id,
+        [c.model_dump() for c in body.criteria],
+        body.fix_rounds,
+        actor=info.username,
+    )
+    return AcceptanceOut(acceptance=view)
+
+
+@router.post("/api/teams/{team_id}/jobs/{job_id}/acceptance/decide")
+def decide_acceptance(
+    team_id: TeamPath,
+    job_id: IdPath,
+    body: AcceptanceDecideIn,
+    state: StateDep,
+    info: SessionDep,
+) -> AcceptanceOut:
+    """The owner's "Đạt" or "Chưa đạt" on the acceptance card, once per ``decision_key``."""
+    out = state.teams.acceptance.decide(
+        team_id,
+        job_id,
+        body.decision,
+        note=body.note,
+        revision=body.revision,
+        round_=body.round,
+        decision_key=body.decision_key,
+        actor=info.username,
+    )
+    if not out.get("ok"):
+        code = str(out.get("error") or "")
+        text = DECIDE_ERRORS.get(code, "Không quyết được")
+        if code == "not_found":
+            raise NotFoundError(text)
+        raise ConflictError(text, error=code, path=str(out.get("path") or ""))
+    return AcceptanceOut(acceptance=state.teams.acceptance.view(team_id, job_id))

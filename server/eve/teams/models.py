@@ -21,6 +21,9 @@
   team judge.
 * ``team_mandates`` and the rows that hang on them (4D): the team's department goal ("Mục tiêu
   phòng ban"), what it watches, what it saw and the opportunities it found.
+* ``team_acceptance`` (4E): the owner's acceptance criteria of a job ("Nghiệm thu"), every
+  check round in ``team_acceptance_checks`` and the owner's decisions, once per key, in
+  ``team_acceptance_decisions``, like ma_nguon-mau's team acceptance.
 """
 
 from __future__ import annotations
@@ -474,3 +477,68 @@ class TeamOpportunity(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamAcceptance(Base):
+    """The acceptance criteria the owner set on a job, and where its check stands (4E)."""
+
+    __tablename__ = "team_acceptance"
+    __table_args__ = (Index("ix_team_acceptance_team", "team_id", "status"),)
+
+    job_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    #: [{"kind", "label", "path", "min_chars", "must_contain", "keys", "command", "target"}]
+    criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    #: Fix rounds the team gets after a failed check (0..5, 2 by default).
+    fix_rounds: Mapped[int] = mapped_column(Integer, default=2)
+    rounds_used: Mapped[int] = mapped_column(Integer, default=0)
+    #: pending, checking, fixing, review, passed, accepted or failed.
+    status: Mapped[str] = mapped_column(String(12), default="pending")
+    #: The job revision ("Sửa yêu cầu") the last check was for.
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    #: The team's result message the check is about.
+    result_message_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: The "waits for your acceptance" card in the team chat.
+    card_message_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: What the last round checked: [{"target", "path", "sha256"}] (files, checker, message).
+    manifest: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    confirmed_by: Mapped[str] = mapped_column(String(40), default="")
+    confirmed_at: Mapped[datetime | None] = mapped_column(default=None)
+    #: path -> sha256 of the files as they were when the owner accepted.
+    confirmed_hashes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    set_by: Mapped[str] = mapped_column(String(40), default="")
+    set_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamAcceptanceCheck(Base):
+    """One criterion of one check round, with its evidence."""
+
+    __tablename__ = "team_acceptance_checks"
+    __table_args__ = (Index("ix_team_acceptance_checks", "job_id", "round", "idx"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_id: Mapped[int] = mapped_column(Integer)
+    team_id: Mapped[str] = mapped_column(String(32))
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    round: Mapped[int] = mapped_column(Integer, default=1)
+    idx: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(16))
+    #: pass, fail or unknown.
+    verdict: Mapped[str] = mapped_column(String(8))
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TeamAcceptanceDecision(Base):
+    """The owner's decision on an acceptance card, kept by its idempotency key: the same key
+    answers the same result again, and a different request under it is refused."""
+
+    __tablename__ = "team_acceptance_decisions"
+
+    job_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    decision_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(32))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(default=utcnow)

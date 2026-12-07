@@ -358,6 +358,7 @@ class TeamRunner:
         self.mandates: Any = None
         self._mandating: asyncio.Task[None] | None = None
         teams.kick = self.kick
+        teams.acceptance.kick = self.kick
 
     # ------------------------------------------------------------------ scheduling
     def kick(self) -> None:
@@ -412,6 +413,14 @@ class TeamRunner:
 
     async def tick(self) -> None:
         await self._housekeeping()
+        # 4E: products waiting for their acceptance check (also after a restart). A check
+        # needs no Model, so it runs while the Models rest too.
+        for job_id in await asyncio.to_thread(self.teams.acceptance.checking):
+            key = f"accept:{job_id}"
+            if key not in self._tasks:
+                task = asyncio.create_task(self.check_product(job_id), name=f"eve-team-{key}")
+                self._tasks[key] = task
+                task.add_done_callback(self._forget(key))
         if self.paused() or self.providers is None:
             return
         replies, jobs = await asyncio.to_thread(self._queues)
@@ -484,6 +493,24 @@ class TeamRunner:
                 await self.report()
         except Exception:
             logger.warning("team reports failed", exc_info=True)
+
+    async def check_product(self, job_id: int) -> None:
+        """One acceptance round of a job: files and check commands run in a worker thread
+        (a command can take minutes), and the round applies only if nothing changed."""
+        acceptance = self.teams.acceptance
+        try:
+            snap = await asyncio.to_thread(acceptance.snapshot, job_id)
+            if snap is None:
+                return
+            results = await asyncio.to_thread(acceptance.run, snap)
+            await asyncio.to_thread(acceptance.apply, snap, results)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("team acceptance check failed")
+            await asyncio.to_thread(
+                acceptance.give_up, job_id, "Kiểm sản phẩm bị lỗi; bấm Thử lại để kiểm lại."
+            )
 
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
         def done(_: asyncio.Task[None]) -> None:
@@ -1958,16 +1985,31 @@ class TeamRunner:
                     ],
                 ]
 
-    def _finish_job(self, job_id: int, result: str) -> None:
+    def _finish_job(self, job_id: int, result: str) -> str:
+        """Close a job with nothing left to run; one with acceptance criteria waits for its
+        check instead (4E), with the team's last result message as the product's text."""
         with self._db.session() as session:
             job = session.get(TeamJob, job_id)
             if job is None or job.status != "running":
-                return
+                return "gone"
+            last = session.scalar(
+                select(TeamMessage.id)
+                .where(
+                    TeamMessage.job_id == job_id,
+                    TeamMessage.kind == "result",
+                    TeamMessage.team_id == job.team_id,
+                )
+                .order_by(TeamMessage.id.desc())
+                .limit(1)
+            )
+            if self.teams.acceptance.start(session, job, int(last) if last else None):
+                return "blocked"
             job.status = "done"
             job.result = _clip(result, 20000)
             job.finished_at = job.updated_at = self._clock()
             team_id, title, untrusted = job.team_id, job.title, bool(job.untrusted)
         self.teams.notify(team_id, f'xong việc "{title}"', result[:600], untrusted=untrusted)
+        return "done"
 
     async def run_job(self, job_id: int) -> str:
         """Run a job step by step until it is done, waits or is stopped."""
@@ -1995,8 +2037,7 @@ class TeamRunner:
                         self._block, job_id, "no_member", "team chưa có thành viên."
                     )
                     return "blocked"
-                await asyncio.to_thread(self._finish_job, job_id, "")
-                return "done"
+                return await asyncio.to_thread(self._finish_job, job_id, "")
             begun = await asyncio.to_thread(self._begin_step_checked, step_id, job_id, state)
             if isinstance(begun, str):
                 return begun
@@ -2418,10 +2459,14 @@ class TeamRunner:
             row.finished_at = now
             job.updated_at = now
             if row.kind == "synthesize" and approval is None:
-                job.status = "done"
-                job.result = _clip(clean, 20000)
-                job.finished_at = now
-                result = "done"
+                if self.teams.acceptance.start(session, job, posted_id):
+                    # 4E: the product is checked first (in the background, outside this turn).
+                    result = "checking"
+                else:
+                    job.status = "done"
+                    job.result = _clip(clean, 20000)
+                    job.finished_at = now
+                    result = "done"
             self._finish_turn_in(session, turn_id, "done")
             title = job.title
             approval_title = approval.title if approval is not None else ""
