@@ -306,7 +306,9 @@ def test_assistant_emoji_command(brain: AppState) -> None:
         assert brain.teams.judge.react(session, tid, a, mine, "like")
     # Like ma_nguon-mau: no emoji on the owner's words while the team's react_k is 0.
     with brain.db.session() as session:
-        session.get(Team, tid).caps = {"react_k": 0}
+        row = session.get(Team, tid)
+        assert row is not None
+        row.caps = {"react_k": 0}
     with brain.db.session() as session:
         assert "tắt thả emoji" in brain.teams.judge.react(session, tid, a, owner.id, "like")
 
