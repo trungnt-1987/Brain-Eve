@@ -890,6 +890,14 @@ class ProjectService:
         self.brain.delete(path, actor=actor)
         self._audit.record("project.memory_delete", "success", actor=actor, target=project_id)
 
+    def learning_info(self, project_id: str) -> tuple[str, bool] | None:
+        """Name and "memory only" switch of a live project, for the learning loop (H2)."""
+        with self._db.session() as session:
+            row = session.get(Project, project_id)
+            if row is None or row.deleted_at is not None:
+                return None
+            return row.name, bool(row.memory_only)
+
     def remember(
         self, project_id: str, content: str, *, conversation_id: str, about_owner: bool
     ) -> RememberResult:

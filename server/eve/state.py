@@ -581,6 +581,10 @@ class AppState:
         # v0.0.3 Đợt 5, H20 (d), (f): the threshold notice, and wait while the Model rests.
         self.learning.notify = self._learning_notice
         self.learning.side_work_paused = self._learning_hold
+        self.learning.project_info = self.projects.learning_info
+        self.learning.project_remember = lambda pid, text, conv: (
+            self.projects.remember(pid, text, conversation_id=conv, about_owner=False).status
+        )
         self.learning.zone = lambda: self.jobs.tasks.tz
         self.projects.proposer = self.improvements.propose_learned
         self.projects.provider_check = self.chat.check_provider

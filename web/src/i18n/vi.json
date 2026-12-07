@@ -506,7 +506,8 @@
       "instruction": "Chỉ dẫn",
       "profile": "Về người dùng",
       "project": "Công việc",
-      "fact": "Công việc"
+      "fact": "Công việc",
+      "wiki": "Trang Wiki"
     },
     "action": {
       "write": "Ghi/sửa ghi chú",

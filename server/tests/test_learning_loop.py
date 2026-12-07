@@ -16,6 +16,7 @@ from eve.learning import extract
 from eve.learning.models import LearningRun
 from eve.learning.service import YIELD_NEED, LearningService
 from eve.state import AppState
+from tests.fakes import FakeProvider
 from tests.test_learning import _answer, _chat, _learner, _memory, _user_ids
 
 LATER = timedelta(minutes=16)
@@ -278,3 +279,138 @@ def test_undo_last_run_keeps_owner_edits(state: AppState, owner_id: int, brain: 
     out = learner.undo_last_run(actor="trung")
     assert out["kept"] == [path]
     assert brain.exists(path)
+
+
+# -- S4c: project chats, wiki pages, task results, the stronger Model (H2, H3, H20) ---------
+
+
+def _wire_projects(state: AppState, learner: LearningService) -> None:
+    learner.project_info = state.projects.learning_info
+    learner.project_remember = lambda pid, text, conv: (
+        state.projects.remember(pid, text, conversation_id=conv, about_owner=False).status
+    )
+
+
+def test_project_chat_learns_into_project_and_brain(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    cid = _chat(state, owner_id, "Dự án này dùng FortiGate 100F", "Tôi thích báo cáo ngắn")
+    project = state.projects.create(owner_id, name="Văn phòng Hà Nội", actor="trung")
+    state.chat.update(owner_id, cid, project_id=project.id)
+    first, second = _user_ids(state, owner_id, cid)[:2]
+    answer = _answer(
+        _memory("Tường lửa", "Văn phòng Hà Nội dùng FortiGate 100F.", [first],
+                category="business", scope="project"),
+        _memory("Báo cáo", "Người dùng thích báo cáo ngắn.", [second], scope="user"),
+    )  # fmt: skip
+    learner = _learner(state, answer)
+    assert cid not in learner.pending(now=utcnow() + LATER)  # no project hooks: not learned
+    _wire_projects(state, learner)
+    assert cid in learner.pending(now=utcnow() + LATER)
+    result = _sweep(learner)[0]
+    assert result.status == "ok"
+    assert f"project:{project.id}" in result.written
+    texts = [m.text for m in state.projects.memories(owner_id, project.id)]
+    assert texts == ["Văn phòng Hà Nội dùng FortiGate 100F."]
+    assert [m.title for m in learner.memories()] == ["Báo cáo"]
+
+
+def test_memory_only_project_keeps_everything_in_the_project(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    cid = _chat(state, owner_id, "Tôi thích báo cáo ngắn")
+    project = state.projects.create(owner_id, name="Riêng", actor="trung")
+    state.projects.update(owner_id, project.id, {"memory_only": True}, actor="trung")
+    state.chat.update(owner_id, cid, project_id=project.id)
+    first = _user_ids(state, owner_id, cid)[0]
+    learner = _learner(
+        state, _answer(_memory("Báo cáo", "Người dùng thích báo cáo ngắn.", [first]))
+    )
+    _wire_projects(state, learner)
+    assert _sweep(learner)[0].status == "ok"
+    assert learner.memories() == []
+    assert len(state.projects.memories(owner_id, project.id)) == 1
+
+
+def test_wiki_pages_are_written_once_and_undone(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    cid = _chat(state, owner_id, "VLAN 20 trên MikroTik cần bridge vlan-filtering=yes")
+    first = _user_ids(state, owner_id, cid)[0]
+    page = _memory(
+        "VLAN trên MikroTik", "Bật vlan-filtering trên bridge để VLAN 20 chạy.", [first],
+        category="wiki",
+    )  # fmt: skip
+    learner = _learner(state, _answer(page))
+    result = _sweep(learner)[0]
+    assert result.written == ["wiki/vlan-tren-mikrotik.md"]
+    text = (brain.root / "wiki" / "vlan-tren-mikrotik.md").read_text(encoding="utf-8")
+    assert "vlan-filtering" in text
+    assert "origin: eve-learned" in text
+    undone = learner.undo_last_run(actor="trung")
+    assert undone["undone"] == ["wiki/vlan-tren-mikrotik.md"]
+    assert not (brain.root / "wiki" / "vlan-tren-mikrotik.md").exists()
+
+
+def test_wiki_switch_off_keeps_wiki_out(state: AppState, owner_id: int, brain: BrainStore) -> None:
+    cid = _chat(state, owner_id, "VLAN 20 trên MikroTik cần bridge vlan-filtering=yes")
+    first = _user_ids(state, owner_id, cid)[0]
+    page = _memory("VLAN", "Bật vlan-filtering trên bridge.", [first], category="wiki")
+    learner = _learner(state, _answer(page))
+    learner.update_prefs({"kinds": {"wiki": False}}, actor="trung")
+    result = _sweep(learner)[0]
+    assert result.written == []
+    assert not (brain.root / "wiki" / "vlan.md").exists()
+
+
+def _task_run(state: AppState, output: str) -> int:
+    from eve.jobs.models import JobRun, ScheduledJob
+
+    long_ago = utcnow() - timedelta(hours=2)
+    with state.db.session() as session:
+        job = ScheduledJob(
+            id="job1", name="Kiểm tra máy chủ", schedule_kind="interval", interval_minutes=60,
+            timezone="Asia/Ho_Chi_Minh", action="prompt", payload="{}",
+        )  # fmt: skip
+        session.add(job)
+        session.flush()
+        run = JobRun(
+            job_id="job1", trigger="schedule", status="ok", started_at=long_ago,
+            finished_at=long_ago, output=output,
+        )  # fmt: skip
+        session.add(run)
+        session.flush()
+        return int(run.id)
+
+
+def test_task_results_only_go_to_review(state: AppState, owner_id: int, brain: BrainStore) -> None:
+    run_id = _task_run(state, "Máy chủ FILE01 chạy Windows Server 2022, ổ D còn 40 GB.")
+    answer = _answer(
+        _memory("FILE01", "FILE01 chạy Windows Server 2022.", [run_id], category="business")
+    )
+    learner = _learner(state, answer)
+    proposed: list[str] = []
+    learner.proposer = lambda conv, cand: proposed.append(cand.provenance) or "p1"
+    results = _sweep(learner)
+    assert [r.status for r in results] == ["ok"]
+    assert results[0].conversation_id == "tasks"
+    assert results[0].written == []
+    assert proposed == ["source"]
+    assert _sweep(learner) == []  # the watermark moved past the run
+
+
+def test_hoc_sai_runs_the_next_batch_on_the_stronger_model(
+    state: AppState, owner_id: int, brain: BrainStore
+) -> None:
+    learner = _learner(state, _answer())
+    learner.evidence.record("learning.wrong", "memory/learned/x.md", source="owner")
+    assert learner._wrong_pending()
+    cid = _one(state, owner_id)
+    good = _good(state, owner_id, cid)
+    learner.registry.override("learner", lambda: FakeProvider(chunks=[good]))
+    _sweep(learner)
+    with state.db.session() as session:
+        row = session.query(LearningRun).order_by(LearningRun.id.desc()).first()
+        assert row is not None
+        assert (row.details or {}).get("stronger") is True
+    assert not learner._wrong_pending()

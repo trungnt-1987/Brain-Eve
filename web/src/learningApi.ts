@@ -57,7 +57,7 @@ export type LearnMode = 'auto' | 'suggest' | 'dry_run';
 export type LearnKind = 'memory' | 'wiki' | 'skill' | 'agent' | 'workflow' | 'task';
 export const LEARN_KINDS: LearnKind[] = ['memory', 'wiki', 'skill', 'agent', 'workflow', 'task'];
 /** Kinds the loop can learn in this version; the others are shown switched off. */
-export const READY_KINDS: LearnKind[] = ['memory'];
+export const READY_KINDS: LearnKind[] = ['memory', 'wiki'];
 
 /** What this Brain's learning uses (H6): the owner's choice, else the server default. */
 export interface LearningSettings {

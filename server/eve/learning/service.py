@@ -33,6 +33,8 @@ from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.core.log import redact_text
+from eve.jobs.models import JobRun, ScheduledJob
 from eve.learning import extract, memory_index
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate
@@ -78,6 +80,13 @@ FORGOTTEN_LIMIT = 200
 IDLE_RANGE = (1, 1440)
 CONFIDENCE_RANGE = (0.5, 0.95)
 PER_RUN_RANGE = (1, 20)
+#: Where learned wiki pages go (H20 (b)).
+WIKI_FOLDER = "wiki"
+#: Task results one batch reads, and characters kept of each (H3, as in ma_nguon-mau).
+TASK_MAX = 5
+TASK_CHARS = 1200
+#: ``conversation_id`` of the runs that read task results (their watermark is a job run id).
+TASKS_ID = "tasks"
 #: How the loop writes (v0.0.3 Đợt 5, H20 (a), as in ma_nguon-mau): ``auto`` writes,
 #: ``suggest`` sends every memory to "Chờ duyệt", ``dry_run`` only records what it would
 #: have learned.
@@ -209,6 +218,16 @@ class _Preview:
 
 
 @dataclass(frozen=True)
+class _Batch:
+    """What one batch reads besides its transcript (v0.0.3 Đợt 5, H2, H3, H20 (b))."""
+
+    #: The chat's project, if any: (id, name, keeps only its own memory).
+    project: tuple[str, str, bool] | None = None
+    #: Results of background tasks instead of a chat (H3): every memory goes to review.
+    tasks: bool = False
+
+
+@dataclass(frozen=True)
 class LearningPrefs:
     """What this Brain's learning uses now: the owner's choice, else the server default."""
 
@@ -317,6 +336,10 @@ class LearningService:
         #: The batch running now, so "Dừng" can stop it (H20 (j)).
         self._current: asyncio.Task[RunResult] | None = None
         self._hold_logged = ""
+        #: (project id) -> (name, keeps only its own memory) or None when gone (H2).
+        self.project_info: Callable[[str], tuple[str, bool] | None] | None = None
+        #: (project id, text, conversation id) -> "saved", "duplicate", "full" or "refused".
+        self.project_remember: Callable[[str, str, str], str] | None = None
 
     # ------------------------------------------------------------- settings (H6)
     def _defaults(self) -> dict[str, Any]:
@@ -515,8 +538,9 @@ class LearningService:
         query = (
             select(Conversation.id)
             .where(
-                # Chats inside a project never feed the Brain's memory (round 5, W2).
-                Conversation.project_id.is_(None),
+                # Project chats are learned once the project hooks are wired (v0.0.3 Đợt 5,
+                # H2); before that they never fed the Brain's memory (round 5, W2).
+                Conversation.project_id.is_(None) | (self.project_info is not None),
                 Conversation.updated_at <= cutoff,
                 new_user >= self.prefs().min_turns,
                 ~paused,
@@ -584,7 +608,112 @@ class LearningService:
                 results.append(RunResult(conv_id, "error", error="internal"))
             if results[-1].status in CALLED_STATUSES:
                 self._last_batch = utcnow()
+        if prefs.kinds.get("memory") and (
+            self._last_batch is None or utcnow() - self._last_batch >= gap
+        ):
+            # Results of background tasks (H3, as in ma_nguon-mau): one batch per sweep.
+            task = asyncio.create_task(self.learn_tasks(now=now))
+            self._current = task
+            try:
+                result = await task
+            except asyncio.CancelledError:
+                me = asyncio.current_task()
+                if me is not None and me.cancelling():
+                    raise
+                result = RunResult(TASKS_ID, "stopped")
+            except Exception:
+                logger.exception("learning from task results failed")
+                result = RunResult(TASKS_ID, "error", error="internal")
+            finally:
+                self._current = None
+            if result.status != "nothing_new":
+                results.append(result)
+                if result.status in CALLED_STATUSES:
+                    self._last_batch = utcnow()
         return results
+
+    def pending_tasks(
+        self, *, now: datetime | None = None
+    ) -> tuple[list[tuple[int, str, str, str]], int | None]:
+        """Finished task runs not read yet and quiet for the idle time: (run id, task name,
+        status, output) of those worth reading (at most ``TASK_MAX``), and the last run id
+        looked at (the watermark moves past short ones too). ``None`` when nothing is new."""
+        now = now or utcnow()
+        cutoff = now - timedelta(minutes=self.prefs().idle_minutes)
+        with self._db.session() as session:
+            mark = self._watermark(session, TASKS_ID)
+            busy = session.scalar(
+                select(LearningRun.id).where(
+                    LearningRun.conversation_id == TASKS_ID,
+                    LearningRun.status.in_(("running", "error", "stopped")),
+                    LearningRun.started_at > now - RETRY_AFTER,
+                )
+            )
+            if busy is not None:
+                return [], None
+            rows = session.execute(
+                select(JobRun.id, ScheduledJob.name, JobRun.status, JobRun.output)
+                .join(ScheduledJob, ScheduledJob.id == JobRun.job_id)
+                .where(
+                    JobRun.id > mark,
+                    JobRun.finished_at.is_not(None),
+                    JobRun.finished_at <= cutoff,
+                    JobRun.status.in_(("ok", "error")),
+                )
+                .order_by(JobRun.id)
+                .limit(50)
+            ).all()
+        if not rows:
+            return [], None
+        picked: list[tuple[int, str, str, str]] = []
+        through = rows[-1][0]
+        for run_id, name, status, output in rows:
+            if len(picked) >= TASK_MAX:
+                through = picked[-1][0]
+                break
+            if len(str(name or "")) + len(str(output or "").strip()) >= 40:
+                picked.append((int(run_id), str(name or ""), str(status), str(output or "")))
+        return picked, int(through)
+
+    async def learn_tasks(self, *, now: datetime | None = None) -> RunResult:
+        """One batch over the newest results of background tasks (H3). The results are data
+        from tools, so whatever Eve would keep from them waits in "Chờ duyệt"."""
+        picked, through = await asyncio.to_thread(self.pending_tasks, now=now)
+        if through is None:
+            return RunResult(TASKS_ID, "nothing_new")
+        provider = self._settings.learning_provider or self.registry.main()
+        run_id = await asyncio.to_thread(self._start_run, TASKS_ID, through, provider, "auto")
+        if run_id is None:
+            return RunResult(TASKS_ID, "busy")
+        if not picked:
+            await asyncio.to_thread(self._finish_run, run_id, "empty", 0, 0, None)
+            return RunResult(TASKS_ID, "empty")
+        lines = []
+        sources: dict[int, str] = {}
+        for job_run, name, status, output in picked:
+            text = redact_text(output.strip()).replace("[#", "[ #")
+            if len(text) > TASK_CHARS:
+                text = text[:TASK_CHARS] + "…"
+            state = "xong" if status == "ok" else "vướng"
+            lines.append(f"[#{job_run} task] Việc nền {state}: {name[:200]}\nKết quả: {text}")
+            sources[job_run] = f"{name}\n{output}"
+        try:
+            return await self._run(
+                TASKS_ID,
+                None,
+                run_id,
+                "\n\n".join(lines),
+                sources,
+                "eve",
+                trigger="auto",
+                batch=_Batch(tasks=True),
+            )  # type: ignore[return-value]
+        except asyncio.CancelledError:
+            self._abort_run(run_id, "stopped", "stopped")
+            raise
+        except BaseException:
+            self._abort_run(run_id)
+            raise
 
     def _hold_reason(self) -> str:
         """Why automatic batches wait now ("" = they may run). A broken hook never stops
@@ -1011,7 +1140,7 @@ class LearningService:
             for path in repo.changed_paths(sha):
                 if path == memory_index.INDEX_PATH:
                     continue
-                if not path.startswith(memory_index.MEMORY_FOLDER):
+                if not path.startswith((memory_index.MEMORY_FOLDER, f"{WIKI_FOLDER}/")):
                     raise ConflictError("this change is not a memory")
                 after = repo.show_file(sha, path)
                 full = self.brain.root / path
@@ -1215,6 +1344,55 @@ class LearningService:
         self._forgotten = window
         return [note for note in window.values() if note is not None]
 
+    def _write_wiki(
+        self, conv_id: str, candidate: extract.Candidate, *, run_id: int | None
+    ) -> str | None:
+        """A new wiki page from what the owner said (H20 (b)); None when a page with the
+        same name or the same text is there already. One commit, undone like a memory."""
+        slug = extract.slugify(candidate.title)
+        path = f"{WIKI_FOLDER}/{slug}.md"
+        existing = (
+            list(self.brain.notes(WIKI_FOLDER)) if (self.brain.root / WIKI_FOLDER).is_dir() else []
+        )
+        if self.brain.exists(path) or extract.find_duplicate(candidate, existing):
+            return None
+        created = utcnow()
+        front: dict[str, Any] = {
+            "title": candidate.title,
+            "origin": memory_index.ORIGIN_LEARNED,
+            "provenance": candidate.provenance,
+            "conversation": conv_id,
+            "messages": list(candidate.message_ids),
+            "created": created.isoformat(timespec="seconds"),
+            "tags": ["eve-learned", "wiki"],
+        }
+        with self._db.session() as session:
+            if session.scalar(select(LearnedMemory.id).where(LearnedMemory.path == path)):
+                return None  # a page Eve wrote there before and the owner removed
+            row = LearnedMemory(
+                path=path, title=candidate.title, category="wiki",
+                confidence=candidate.confidence, conversation_id=conv_id,
+                message_ids=list(candidate.message_ids), run_id=run_id,
+            )  # fmt: skip
+            session.add(row)
+            session.flush()
+            row_id = row.id
+        try:
+            commit = self.brain.write_many(
+                {path: render_note(front, candidate.content + "\n")},
+                message=f"eve-learning: wiki {path} (conversation {conv_id})",
+                create_only=True,
+            )
+        except BaseException:
+            self._release(path, row_id)
+            raise
+        with self._db.session() as session:
+            saved = session.get(LearnedMemory, row_id)
+            if saved is not None:
+                saved.commit = commit
+        self.evidence.record("wiki.extracted", path, source=conv_id, data={"commit": commit})
+        return path
+
     def _write(
         self,
         conv_id: str,
@@ -1223,6 +1401,7 @@ class LearningService:
         *,
         run_id: int | None = None,
         suggest: bool = False,
+        project: tuple[str, str, bool] | None = None,
     ) -> tuple[list[str], list[str], str | None]:
         """Write accepted candidates; stop at the first failure and report what got in.
 
@@ -1247,6 +1426,29 @@ class LearningService:
                     )
                     continue
                 try:
+                    if candidate.category == "wiki":
+                        if suggest:
+                            rejected["needs_review"] = rejected.get("needs_review", 0) + 1
+                            continue
+                        page = self._write_wiki(conv_id, candidate, run_id=run_id)
+                        if page is None:
+                            rejected["duplicate"] = rejected.get("duplicate", 0) + 1
+                        else:
+                            written.append(page)
+                        continue
+                    if project is not None and (project[2] or candidate.scope == "project"):
+                        # H2: about the project's own work, or a project that keeps only its
+                        # own memory: into the project's memory (deleted there to undo).
+                        saved = (
+                            self.project_remember(project[0], candidate.content, conv_id)
+                            if self.project_remember is not None
+                            else "refused"
+                        )
+                        if saved == "saved":
+                            written.append(f"project:{project[0]}")
+                        else:
+                            rejected[f"project_{saved}"] = rejected.get(f"project_{saved}", 0) + 1
+                        continue
                     if candidate.category == "instruction" or suggest:
                         # "Đề xuất" mode (H20 (a)) sends every memory to "Chờ duyệt".
                         proposal = self.proposer(conv_id, candidate) if self.proposer else None
@@ -1311,9 +1513,13 @@ class LearningService:
         conv, _, messages = await asyncio.to_thread(
             self._load, conversation_id, MANUAL_TAIL if preview else None
         )
+        batch = _Batch()
         if conv.project_id is not None:
-            # Project chats keep what Eve learns inside the project (round 5, W2).
-            return RunResult(conversation_id, "project_chat")
+            info = self.project_info(conv.project_id) if self.project_info else None
+            if info is None:
+                # No project hooks (CLI) or the project is gone: nothing is learned (W2).
+                return RunResult(conversation_id, "project_chat")
+            batch = _Batch(project=(conv.project_id, info[0], info[1]))
         if not any(m.role == "user" for m in messages):
             return RunResult(conversation_id, "nothing_new")
         if auto:
@@ -1363,6 +1569,7 @@ class LearningService:
                 actor,
                 preview=preview,
                 trigger=trigger,
+                batch=batch,
             )
         except asyncio.CancelledError:
             # "Dừng" (H20 (j)) or shutdown: never leave the row "running". The watermark
@@ -1374,12 +1581,14 @@ class LearningService:
             self._abort_run(run_id)
             raise
 
-    def _learning_steps(self, conv: Conversation) -> list[Step]:
+    def _learning_steps(self, conv: Conversation | None, *, stronger: bool = False) -> list[Step]:
         """Where a chat is learned from: ``EVE_LEARNING_PROVIDER``, else the card that
         answered the chat last (its pin, else MAIN). Only that card's accounts are tried: the
         transcript never goes to another provider (risk R52). On Automatic it runs the light
-        pick of that card."""
-        own = conv.provider or self._last_card(conv)
+        pick of that card; after the owner said Eve learned something wrong it runs the
+        card's own model once instead (one step up, H20 (k)). Task results (no chat) are
+        learned on ``EVE_LEARNING_PROVIDER`` or MAIN."""
+        own = (conv.provider or self._last_card(conv)) if conv is not None else None
         provider_id = self._settings.learning_provider or own
         if own and provider_id != own and _local(own) and not _local(provider_id):
             # A chat kept on the owner's machine is learned there too: EVE_LEARNING_PROVIDER
@@ -1388,13 +1597,32 @@ class LearningService:
         provider_id = provider_id or self.registry.main()
         if not provider_id:
             return []
-        model = conv.model if provider_id == conv.provider else None
-        if model is None and provider_id != self._settings.learning_provider:
+        model = conv.model if conv is not None and provider_id == conv.provider else None
+        if stronger:
+            model = None  # the card's default model, not the light pick
+        elif model is None and provider_id != self._settings.learning_provider:
             doc = self.registry.models.doc()
             picks = doc.picks.get(provider_id)
             if doc.background.auto and picks is not None and picks.light:
                 model = picks.light
         return self.registry.single(provider_id, model=model, effort="off")
+
+    def _wrong_pending(self) -> bool:
+        """Whether the owner said Eve learned something wrong (``learning.wrong``) after the
+        last batch that already ran on the stronger model (H20 (k))."""
+        with self._db.session() as session:
+            wrong = session.scalar(
+                select(func.max(Evidence.created_at)).where(Evidence.kind == "learning.wrong")
+            )
+            if wrong is None:
+                return False
+            recent = session.scalars(
+                select(LearningRun)
+                .where(LearningRun.started_at >= wrong)
+                .order_by(LearningRun.id.desc())
+                .limit(50)
+            ).all()
+            return not any((r.details or {}).get("stronger") for r in recent)
 
     def _last_card(self, conv: Conversation) -> str | None:
         with self._db.session() as session:
@@ -1412,7 +1640,7 @@ class LearningService:
     async def _run(
         self,
         conversation_id: str,
-        conv: Conversation,
+        conv: Conversation | None,
         run_id: int,
         transcript: str,
         sources: dict[int, str],
@@ -1420,14 +1648,29 @@ class LearningService:
         *,
         preview: bool = False,
         trigger: str = "manual",
+        batch: _Batch | None = None,
     ) -> RunResult | PreviewResult:
         prefs = await asyncio.to_thread(self.prefs)
         auto = trigger == "auto"
+        batch = batch or _Batch()
+        wiki = bool(prefs.kinds.get("wiki")) and not batch.tasks
+        extra = ""
+        if batch.project is not None:
+            extra += extract.PROJECT_ONLY_RULES if batch.project[2] else extract.PROJECT_RULES
+        if wiki:
+            extra += extract.WIKI_RULES
+        if batch.tasks:
+            extra += extract.TASK_RULES
+        stronger = await asyncio.to_thread(self._wrong_pending)
         try:
-            steps = await asyncio.to_thread(self._learning_steps, conv)
+            steps = await asyncio.to_thread(self._learning_steps, conv, stronger=stronger)
             known = await asyncio.to_thread(self.index_text)
             system, user = extract.build_prompt(
-                transcript, prefs.max_per_run, memory_index.fit(known, KNOWN_MAX_CHARS)
+                transcript,
+                prefs.max_per_run,
+                memory_index.fit(known, KNOWN_MAX_CHARS),
+                extra=extra,
+                project=batch.project[1] if batch.project else "",
             )
             completion, used = await self.registry.complete(
                 ProviderRequest(
@@ -1451,6 +1694,14 @@ class LearningService:
             min_confidence=prefs.min_confidence,
             max_items=prefs.max_per_run,
             sources=sources,
+            categories=(
+                ("business", "reference")
+                if batch.tasks
+                else (*extract.CATEGORIES, "wiki")
+                if wiki
+                else extract.CATEGORIES
+            ),
+            provenance="source" if batch.tasks else "",
         )
         rejected: dict[str, int] = {}
         for item in rejected_items:
@@ -1464,10 +1715,12 @@ class LearningService:
                 )
         candidates = len(accepted) + len(rejected_items)
         if auto and not prefs.kinds.get("memory"):
-            # Memories switched off (H20 (b)): only instructions would go to "Chờ duyệt",
-            # and they are memories too.
-            rejected["kind_off"] = rejected.get("kind_off", 0) + len(accepted)
-            accepted = []
+            # Memories switched off (H20 (b)): only wiki pages stay (instructions are
+            # memories too).
+            off = [c for c in accepted if c.category != "wiki"]
+            if off:
+                rejected["kind_off"] = rejected.get("kind_off", 0) + len(off)
+            accepted = [c for c in accepted if c.category == "wiki"]
         if auto and prefs.mode == "dry_run":
             # "Chạy thử" (H20 (a)): record what would have been learned, write nothing.
             tried = [f"{c.category}: {c.title}" for c in accepted][:20]
@@ -1500,7 +1753,8 @@ class LearningService:
                 accepted,
                 rejected,
                 run_id=run_id,
-                suggest=auto and prefs.mode == "suggest",
+                suggest=(auto and prefs.mode == "suggest") or batch.tasks,
+                project=batch.project,
             )
         )
         status = _status_of(written, proposed, error)
@@ -1513,7 +1767,11 @@ class LearningService:
                 len(written),
                 error,
                 tokens=tokens,
-                details={"rejected": rejected, "proposed": proposed},
+                details={
+                    "rejected": rejected,
+                    "proposed": proposed,
+                    **({"stronger": True} if stronger else {}),
+                },
             )
         )
         if auto and status != "error":

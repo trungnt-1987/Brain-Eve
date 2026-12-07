@@ -506,7 +506,8 @@
       "instruction": "Instruction",
       "profile": "About the user",
       "project": "Work",
-      "fact": "Work"
+      "fact": "Work",
+      "wiki": "Wiki page"
     },
     "action": {
       "write": "Write or edit note",
