@@ -251,11 +251,11 @@ def test_runtime_marks_learned_and_skips_rejected(state: AppState, brain: BrainS
     evidence.record("memory.deleted", "memory/old.md")
     runtime = ContextRuntime(BrainContext(brain), evidence)
 
-    pack = runtime.build("sao lưu NAS")
+    pack = runtime.build("sao lưu NAS", can_load=False)
     assert pack.paths[0] == "memory/pin.md"
     assert "memory/learned/2026-11-18-nas.md" in pack.paths
     assert pack.skipped == ["memory/old.md"]
-    text = runtime.hook("sao lưu NAS")
+    text = runtime.hook_detailed("sao lưu NAS", can_load=False).text
     assert "chưa được chủ xác nhận" in text
     assert "- NAS: Anh dùng Synology" in text
     assert evidence.counts()["context.used"] == 2
@@ -304,7 +304,8 @@ def test_extract_writes_memories_and_is_idempotent(
     assert path.startswith("memory/learned/")
     assert path.endswith("-cong-cu-mikrotik.md")
     note = brain.read(path)
-    assert note.frontmatter["source"] == "eve-learning"
+    assert note.frontmatter["origin"] == "eve-learned"
+    assert note.frontmatter["type"] == "preference"
     assert note.frontmatter["messages"] == [first]
     assert "pinned" not in note.frontmatter
     assert brain.history(path)[0].message.startswith("eve-learning: remember")
@@ -860,7 +861,7 @@ def test_partial_write_keeps_what_was_written(
             _memory("FortiGate", "Văn phòng của anh dùng FortiGate 60F.", [ids[1]]),
         ),
     )
-    real_write = brain.write
+    real_write = brain.write_many
     calls = {"n": 0}
 
     def flaky(*args: Any, **kwargs: Any) -> Any:
@@ -869,7 +870,7 @@ def test_partial_write_keeps_what_was_written(
             raise GitError("commit failed")
         return real_write(*args, **kwargs)
 
-    monkeypatch.setattr(brain, "write", flaky)
+    monkeypatch.setattr(brain, "write_many", flaky)
     result = asyncio.run(learner.extract(cid))
     assert result.status == "partial"
     assert len(result.written) == 1

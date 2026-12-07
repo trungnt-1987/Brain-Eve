@@ -411,6 +411,8 @@ class Settings(BaseSettings):
     learning_max_per_run: int = Field(default=5, ge=1, le=20)
     learning_sweep_seconds: int = Field(default=60, ge=10, le=3600)
     learning_transcript_chars: int = Field(default=24000, ge=2000, le=200000)
+    #: Cap of the memory index read every chat turn (v0.0.3 Đợt 5, H14, as in ma_nguon-mau).
+    memory_index_max: int = Field(default=20000, ge=2000, le=200000)
 
     # Background work (EVE-037..040)
     timezone: str = Field(default="Asia/Ho_Chi_Minh", description="Default zone for reminders.")

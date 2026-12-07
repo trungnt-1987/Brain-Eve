@@ -148,7 +148,8 @@ def run_cases(store: BrainStore, cases: list[EvalCase]) -> list[CaseResult]:
     runtime = ContextRuntime(BrainContext(store))
     results = []
     for case in cases:
-        picked = set(runtime.build(case.query).paths)
+        # the memories a card without tools gets copied in (with tools only the index is read)
+        picked = set(runtime.build(case.query, can_load=False).paths)
         missing = [p for p in case.expect if p not in picked]
         unwanted = [p for p in case.forbid if p in picked]
         results.append(CaseResult(case.path, not missing and not unwanted, missing, unwanted))
@@ -335,14 +336,20 @@ class ImprovementService:
             target_path=path,
             action="write",
             body=candidate.content,
+            # N4: a standing instruction is kept as a "preference" once the owner approves it
             frontmatter={
                 "title": candidate.title,
+                "type": "preference",
+                "hook": candidate.hook or candidate.title,
+                "provenance": "user",
+                "origin": "eve-proposal",
+                "status": "active",
                 "source": "eve-proposal",
-                "category": candidate.category,
                 "conversation": conversation_id,
                 "messages": list(candidate.message_ids),
                 "created": created.isoformat(timespec="seconds"),
-                "tags": ["eve-proposal", candidate.category],
+                "updated": created.date().isoformat(),
+                "tags": ["eve-proposal", "preference"],
             },
             actor=LEARNING_ACTOR,
         )

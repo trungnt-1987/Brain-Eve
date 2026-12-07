@@ -68,6 +68,8 @@ export type ServerEvent =
     }
   /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
   | { type: 'receipt'; id: string; tool: string; label: string }
+  /** The answer claims a memory change that no tool made (v0.0.3 Đợt 5, L43). */
+  | { type: 'memory_claim'; text: string }
   | {
       type: 'sources';
       sources: { document_id: string; name: string; kind: 'file' | 'note'; parts: number[] }[];

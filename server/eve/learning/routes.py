@@ -147,6 +147,18 @@ def undo_memory(memory_id: int, state: StateDep, info: SessionDep) -> dict[str, 
     return {"commit": state.learning.undo(memory_id, actor=info.username)}
 
 
+@router.get("/migration")
+def migration(state: StateDep, _: SessionDep) -> dict[str, Any] | None:
+    """The move of Eve's memories to the new kinds (v0.0.3 Đợt 5, N4), if it happened."""
+    return state.learning.migration()
+
+
+@router.post("/migration/undo", status_code=204)
+def undo_migration(state: StateDep, info: SessionDep) -> None:
+    """Put Eve's memories back as they were before the move (one commit, N4)."""
+    state.learning.undo_migration(actor=info.username)
+
+
 @router.get("/runs")
 def runs(
     state: StateDep, _: SessionDep, limit: Annotated[int, Query(ge=1, le=200)] = 50

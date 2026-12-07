@@ -79,6 +79,11 @@ const vi = {
         cancel: 'Huỷ',
       },
     },
+    migration: {
+      done: 'Eve đã chuyển {{count}} ghi nhớ sang cách phân loại mới (Về người dùng, Sở thích, Công việc, Quyết định, Nơi tra cứu).',
+      undone: 'Đã hoàn tác việc chuyển ghi nhớ sang cách phân loại mới.',
+      undo: 'Hoàn tác',
+    },
     memories: {
       search: 'Tìm trong điều Eve đã nhớ',
       all: 'Tất cả',
@@ -89,6 +94,8 @@ const vi = {
       learned: 'Nhớ ngày {{when}}',
       confidence: { high: 'Tin cậy cao', mid: 'Tin cậy vừa', low: 'Tin cậy thấp' },
       edited: 'Đã sửa',
+      superseded: 'Đã được thay bằng điều mới',
+      fromChat: 'Nhớ khi được nhờ trong chat',
       missing: 'Tệp ghi chú không còn trong kho.',
       open: 'Mở: {{title}}',
     },
@@ -278,6 +285,11 @@ const en: typeof vi = {
         cancel: 'Cancel',
       },
     },
+    migration: {
+      done: 'Eve moved {{count}} memories to the new kinds (About the user, Preference, Work, Decision, Where to look).',
+      undone: 'The move to the new kinds was undone.',
+      undo: 'Undo',
+    },
     memories: {
       search: 'Search what Eve remembers',
       all: 'All',
@@ -288,6 +300,8 @@ const en: typeof vi = {
       learned: 'Remembered on {{when}}',
       confidence: { high: 'High confidence', mid: 'Medium confidence', low: 'Low confidence' },
       edited: 'Edited by you',
+      superseded: 'Replaced by a newer memory',
+      fromChat: 'Remembered when asked in a chat',
       missing: 'The note file is no longer in the vault.',
       open: 'Open: {{title}}',
     },

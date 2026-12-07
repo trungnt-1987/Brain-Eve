@@ -52,6 +52,8 @@ class User(Base):
     notify_state: Mapped[str | None] = mapped_column(Text, default=None)
     #: Name shown instead of the sign-in name (M12 D2-31); checked by ``eve.auth.avatar``.
     display_name: Mapped[str | None] = mapped_column(String(64), default=None)
+    #: The user profile every Brain reads (v0.0.3 Đợt 5, H16), encrypted with the master key.
+    about_enc: Mapped[str | None] = mapped_column(Text, default=None)
     #: File name of the profile picture in ``<data_dir>/avatars`` (M12 D2-31).
     avatar: Mapped[str | None] = mapped_column(String(40), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

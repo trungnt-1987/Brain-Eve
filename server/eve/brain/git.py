@@ -218,6 +218,20 @@ class GitRepo:
             return False
         return True
 
+    def parent(self, sha: str) -> str | None:
+        """The first parent of ``sha``, or None for the first commit."""
+        if not is_sha(sha):
+            raise EveError("invalid commit id")
+        out = self.run("rev-parse", "--verify", "--quiet", f"{sha}^", check=False).strip()
+        return out if is_sha(out) else None
+
+    def changed_paths(self, sha: str) -> list[str]:
+        """Files ``sha`` added, changed or removed (``-z``: names as they are)."""
+        if not is_sha(sha):
+            raise EveError("invalid commit id")
+        out = self.run("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", sha)
+        return [p for p in out.split("\0") if p]
+
     def show_file(self, sha: str, path: str, max_bytes: int | None = None) -> str | None:
         """The text of ``path`` as it was in commit ``sha``; ``None`` if it was not there.
 

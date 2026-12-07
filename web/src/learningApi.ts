@@ -31,7 +31,7 @@ export interface LearnedMemory {
   conversation_id: string | null;
   message_ids: number[];
   commit: string | null;
-  status: 'active' | 'edited' | 'deleted' | 'reverted' | 'missing';
+  status: 'active' | 'edited' | 'deleted' | 'reverted' | 'missing' | 'superseded';
   exists: boolean;
   body: string | null;
   content_hash: string | null;
@@ -40,6 +40,10 @@ export interface LearnedMemory {
   /** Title of the chat it was learned from ("Học từ: ...", H2): "" when untitled, null when
    * the chat no longer exists. */
   conversation_title: string | null;
+  /** The memory that replaced this one (v0.0.3 Đợt 5, H4). */
+  superseded_by?: string | null;
+  /** eve-learned (background learning) or eve-chat (asked in a chat). */
+  origin?: string | null;
 }
 
 /** What this Brain's learning uses (H6): the owner's choice, else the server default. */
@@ -132,6 +136,15 @@ export const listMemories = (conversationId?: string) =>
       ? `/api/learning/memories?conversation_id=${encodeURIComponent(conversationId)}`
       : '/api/learning/memories',
   );
+/** The move of Eve's memories to the new kinds (v0.0.3 Đợt 5, N4). */
+export interface Migration {
+  commit: string;
+  files: number;
+  at: string;
+  undone: boolean;
+}
+export const getMigration = () => request<Migration | null>('GET', '/api/learning/migration');
+export const undoMigration = () => request<void>('POST', '/api/learning/migration/undo');
 export const getSettings = () => request<LearningSettings>('GET', '/api/learning/settings');
 export const patchSettings = (change: SettingsChange) =>
   request<LearningSettings>('PATCH', '/api/learning/settings', change);

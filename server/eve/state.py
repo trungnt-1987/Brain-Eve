@@ -67,6 +67,8 @@ from eve.jobs.module import JobsModule
 from eve.jobs.presence import Presence
 from eve.jobs.push import PushMessage, PushService
 from eve.jobs.service import JobView
+from eve.learning.chat_memory import MEMORY_OFF_NOTE, ChatMemory, memory_tool
+from eve.learning.chat_memory import Wiring as MemoryWiring
 from eve.learning.evidence import EvidenceStore
 from eve.learning.runtime import ContextRuntime
 from eve.learning.sandbox import ImprovementService, ProposalView
@@ -727,7 +729,9 @@ class AppState:
         tooling.hub.register(WikiRecall(brain, paths.root / "wiki-index.db").tool())
         # Vault memory and skills for the system prompt (CHAT-02, EVE-032), ranked with
         # learning evidence (EVE-043).
-        runtime = ContextRuntime(brain_context, evidence, skills=finder)
+        runtime = ContextRuntime(
+            brain_context, evidence, skills=finder, index_max=settings.memory_index_max
+        )
         runtime.on_suggested = skill_tools.remember_suggested
         registry = ProviderRegistry(
             settings, secrets, workspace=paths.workspace, models=core.models
@@ -742,6 +746,8 @@ class AppState:
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.
         tooling.hub.register(NotifyTools(core.notify_policy).tool())
+        # The Brain's memory by talking (v0.0.3 Đợt 5, H1/H17): "nhớ giúp", "quên", profile.
+        learning = LearningService(db, brain, registry, evidence, audit, settings)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
         for tool in BrainTools(brain, jobs).tools():
             tooling.hub.register(tool)
@@ -752,6 +758,21 @@ class AppState:
         persona = PersonaService(db, agents, lessons, workflows)
         for tool in AgentTools(agents, workflows).tools():
             tooling.hub.register(tool)
+        tooling.hub.register(
+            memory_tool(
+                ChatMemory(
+                    learning,
+                    MemoryWiring(
+                        about_get=core.auth.about,
+                        about_set=lambda uid, text: core.auth.set_about(uid, text, via="chat"),
+                        lessons=lessons,
+                        agents=agents,
+                    ),
+                )
+            )
+        )
+        chat.about_of = core.auth.about
+        chat.memory_note = lambda: MEMORY_OFF_NOTE if learning.prefs().paused else ""
         runner = WorkflowRunner(
             db,
             persona,
@@ -884,7 +905,7 @@ class AppState:
             chat=chat,
             tooling=tooling,
             context_runtime=runtime,
-            learning=LearningService(db, brain, registry, evidence, audit, settings),
+            learning=learning,
             improvements=ImprovementService(db, brain, evidence, audit),
             jobs=jobs,
             channels=channels,

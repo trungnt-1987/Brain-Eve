@@ -26,16 +26,16 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from eve.brain.notes import Note
+from eve.brain.notes import Note, parse_note, render_note
 from eve.brain.store import BrainStore
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
-from eve.learning import extract
+from eve.learning import extract, memory_index
 from eve.learning.evidence import EvidenceStore
 from eve.learning.extract import Candidate
-from eve.learning.models import LearnedMemory, LearningRun, LearningSettings
+from eve.learning.models import Evidence, LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
 from eve.providers import catalog
 from eve.providers.base import Message, ProviderRequest, Role
@@ -45,6 +45,8 @@ from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.learning")
 
+#: How much of the memory index the extractor sees, to name a memory it replaces (H4).
+KNOWN_MAX_CHARS = 6000
 #: After a failed run, wait this long before the sweep tries the conversation again.
 RETRY_AFTER = timedelta(minutes=30)
 #: A run still marked ``running`` after this long belongs to a process that died.
@@ -218,6 +220,10 @@ class MemoryView:
     updated_at: datetime
     #: Title of the conversation it was learned from ("Học từ: ...", H2), if it still exists.
     conversation_title: str | None = None
+    #: The memory that replaced this one (H4), when ``status`` is ``superseded``.
+    superseded_by: str | None = None
+    #: ``eve-learned`` (background learning) or ``eve-chat`` (asked in a chat, N3).
+    origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -505,10 +511,17 @@ class LearningService:
     async def loop(self) -> None:
         """Background task started by the app lifespan."""
         last_prune: datetime | None = None
+        try:
+            # N4, H14: Eve's own memories move to the new layout once; the index lists all.
+            await asyncio.to_thread(self.migrate)
+            await asyncio.to_thread(self.sync_index)
+        except Exception:
+            logger.exception("memory index setup failed")
         while True:
             await asyncio.sleep(self._settings.learning_sweep_seconds)
             try:
                 await asyncio.to_thread(self.reset_stale_runs)
+                await asyncio.to_thread(self.sync_index)
                 if last_prune is None or utcnow() - last_prune >= PRUNE_EVERY:
                     removed = await asyncio.to_thread(self.evidence.prune)
                     last_prune = utcnow()
@@ -664,10 +677,20 @@ class LearningService:
             if used is None and not self.brain.exists(path):
                 return path
 
-    def _write_one(self, conv_id: str, candidate: extract.Candidate) -> str:
-        """Reserve a path (unique index, so two processes cannot both get it), then commit."""
+    def _write_one(
+        self,
+        conv_id: str,
+        candidate: extract.Candidate,
+        *,
+        origin: str = memory_index.ORIGIN_LEARNED,
+        actor: str = "eve-learning",
+    ) -> str:
+        """Reserve a path (unique index, so two processes cannot both get it), then write the
+        memory, the one it replaces (H4) and the index (H14) as one commit."""
         created = utcnow()
-        frontmatter, body = extract.note_for(candidate, conversation_id=conv_id, created=created)
+        frontmatter, body = extract.note_for(
+            candidate, conversation_id=conv_id, created=created, origin=origin
+        )
         for _ in range(5):
             try:
                 with self._db.session() as session:
@@ -675,7 +698,7 @@ class LearningService:
                     row = LearnedMemory(
                         path=path,
                         title=candidate.title,
-                        category=candidate.category,
+                        category=frontmatter["type"],
                         confidence=candidate.confidence,
                         conversation_id=conv_id,
                         message_ids=list(candidate.message_ids),
@@ -689,12 +712,11 @@ class LearningService:
         else:
             raise ConflictError("could not reserve a file name for the memory")
         try:
-            result = self.brain.write(
-                path,
-                body,
-                frontmatter,
-                actor="eve-learning",
-                message=f"eve-learning: remember {path} (conversation {conv_id})",
+            files, replaced = self.memory_files(path, frontmatter, body, candidate.supersedes)
+            commit = self.brain.write_many(
+                files,
+                message=f"{actor}: remember {path} (conversation {conv_id})",
+                create_only=False,
             )
         except BaseException:
             self._release(path, row_id)
@@ -702,7 +724,13 @@ class LearningService:
         with self._db.session() as session:
             saved = session.get(LearnedMemory, row_id)
             if saved is not None:
-                saved.commit = result.commit
+                saved.commit = commit
+            if replaced:
+                session.execute(
+                    update(LearnedMemory)
+                    .where(LearnedMemory.path == replaced, LearnedMemory.status != "deleted")
+                    .values(status="superseded", updated_at=utcnow())
+                )
         self.evidence.record(
             "memory.extracted",
             path,
@@ -710,10 +738,248 @@ class LearningService:
             data={
                 "messages": list(candidate.message_ids),
                 "confidence": candidate.confidence,
-                "commit": result.commit,
+                "commit": commit,
+                "origin": origin,
+                **({"supersedes": replaced} if replaced else {}),
             },
         )
         return path
+
+    # ------------------------------------------------------------- index (H14)
+    def index_text(self) -> str:
+        """``memory/MEMORY.md`` as it is on disk, or empty."""
+        try:
+            return (self.brain.root / memory_index.INDEX_PATH).read_text(
+                encoding="utf-8", errors="replace"
+            )
+        except OSError:
+            return ""
+
+    def index_after(self, added: list[Note], removed: list[str]) -> str | None:
+        """The index text after writing ``added`` and dropping ``removed``, or None when it
+        stays the same."""
+        notes = self.brain.notes("memory") if self.brain.root.is_dir() else []
+        current = next((n for n in notes if n.path == memory_index.INDEX_PATH), None)
+        secondary = [
+            n.body for n in notes if memory_index.is_index(n) and n.path != memory_index.INDEX_PATH
+        ]
+        raw = self.index_text() if current is not None else None
+        return memory_index.rebuild(
+            raw,
+            [n for n in notes if not memory_index.is_index(n)],
+            secondary=secondary,
+            added=added,
+            removed=removed,
+        )
+
+    def memory_files(
+        self, path: str, frontmatter: dict[str, Any], body: str, supersedes: str = ""
+    ) -> tuple[dict[str, str], str | None]:
+        """Rendered files for one commit: the memory, the one it replaces and the index."""
+        text = render_note(frontmatter, body)
+        files = {path: text}
+        removed: list[str] = []
+        replaced: str | None = None
+        if supersedes and supersedes != path and supersedes.startswith(LEARNED_PREFIX):
+            try:
+                old = self.brain.read(supersedes)
+            except EveError:
+                old = None
+            if old is not None and not memory_index.is_superseded(old):
+                today = utcnow().astimezone(self.zone()).date().isoformat()
+                front = dict(old.frontmatter)
+                front["superseded_by"] = path
+                front["status"] = "superseded"
+                front["updated"] = today
+                history = "" if "## Lịch sử" in old.body else "\n\n## Lịch sử"
+                stem = path.rsplit("/", 1)[-1].removesuffix(".md")
+                files[supersedes] = render_note(
+                    front, f"{old.body.rstrip()}{history}\n- [{today}] Được thay bằng [[{stem}]].\n"
+                )
+                removed.append(supersedes)
+                replaced = supersedes
+        index = self.index_after([parse_note(path, text)], removed)
+        if index is not None:
+            files[memory_index.INDEX_PATH] = index
+        return files, replaced
+
+    def remove_files(self, paths: list[str], *, actor: str) -> str | None:
+        """Delete memories and drop their index lines, as one commit."""
+        with self._write_lock:
+            files: dict[str, str | None] = dict.fromkeys(paths)
+            index = self.index_after([], list(paths))
+            if index is not None:
+                files[memory_index.INDEX_PATH] = index
+            return self.brain.apply(files, message=f"eve: forget {', '.join(paths)} ({actor})")
+
+    def undo_commit(self, sha: str, *, actor: str) -> str:
+        """Take back one memory commit: its files go back to how they were before it, and the
+        index is drawn again instead of reverted, so later memories never block an undo.
+
+        Refused (409) when a file of that commit changed since (the owner edited it)."""
+        repo = self.brain.repo
+        with self._write_lock:
+            parent = repo.parent(sha)
+            files: dict[str, str | None] = {}
+            for path in repo.changed_paths(sha):
+                if path == memory_index.INDEX_PATH:
+                    continue
+                if not path.startswith(memory_index.MEMORY_FOLDER):
+                    raise ConflictError("this change is not a memory")
+                after = repo.show_file(sha, path)
+                full = self.brain.root / path
+                now = full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
+                if now != after:
+                    raise ConflictError(
+                        "the memory changed after this; delete it instead", path=path
+                    )
+                files[path] = repo.show_file(parent, path) if parent else None
+            if not files:
+                raise ConflictError("nothing to undo")
+            added = [parse_note(p, t) for p, t in files.items() if t is not None]
+            index = self.index_after(added, [p for p, t in files.items() if t is None])
+            if index is not None:
+                files[memory_index.INDEX_PATH] = index
+            commit = self.brain.apply(
+                files, message=f"eve: undo memory change {sha[:12]} ({actor})"
+            )
+        if commit is None:
+            raise ConflictError("nothing to undo")
+        with self._db.session() as session:
+            for path, text in files.items():
+                if path == memory_index.INDEX_PATH or text is None:
+                    continue
+                # a memory this one had replaced is back in use
+                session.execute(
+                    update(LearnedMemory)
+                    .where(LearnedMemory.path == path, LearnedMemory.status == "superseded")
+                    .values(status="active", updated_at=utcnow())
+                )
+        return commit
+
+    def undo_chat(self, sha: str, *, actor: str) -> str:
+        """ "Hoàn tác" under an answer after ``eve_memory`` (v0.0.3 Đợt 5, H1): the change of
+        that commit is taken back and the learned memories it touched follow."""
+        paths = [p for p in self.brain.repo.changed_paths(sha) if p != memory_index.INDEX_PATH]
+        commit = self.undo_commit(sha, actor=actor)
+        now = utcnow()
+        with self._db.session() as session:
+            for row in session.scalars(select(LearnedMemory).where(LearnedMemory.path.in_(paths))):
+                if row.commit == sha:
+                    row.status = "reverted"  # written by that commit: as never learned
+                elif row.status == "deleted" and self.brain.exists(row.path):
+                    row.status = "active"  # a "quên" taken back
+                row.updated_at = now
+        self._audit.record("learning.memory.undo", "success", actor=actor, target=",".join(paths))
+        return commit
+
+    def sync_index(self, *, actor: str = "eve-learning") -> str | None:
+        """List every memory in the index and drop lines of gone ones; one commit if changed.
+
+        Runs at start and after each learning sweep, so a memory the owner wrote by hand is
+        listed too (N4: "chỉ mục tự đọc tiêu đề của chúng")."""
+        if not self.brain.root.is_dir() or not self.brain.is_git():
+            return None
+        with self._write_lock:
+            index = self.index_after([], [])
+            if index is None:
+                return None
+            return self.brain.write_many(
+                {memory_index.INDEX_PATH: index},
+                message=f"{actor}: update memory/MEMORY.md",
+                create_only=False,
+            )
+
+    def migrate(self, *, actor: str = "eve-learning") -> int:
+        """Move Eve's own memories to the new kinds and frontmatter (N4), once, as ONE commit
+        that the owner can take back (:meth:`undo_migration`). The owner's own files under
+        ``memory/`` are never changed. Returns how many files moved."""
+        if not self.brain.root.is_dir() or not self.brain.is_git() or self.migration() is not None:
+            return 0
+        today = utcnow().astimezone(self.zone()).date()
+        with self._write_lock:
+            files: dict[str, str] = {}
+            kinds: dict[str, str] = {}
+            for note in self.brain.notes("memory/learned"):
+                text = memory_index.migrated(note, today)
+                if text is not None:
+                    files[note.path] = text
+                    kinds[note.path] = parse_note(note.path, text).frontmatter["type"]
+            if not files:
+                return 0
+            notes = [parse_note(p, t) for p, t in files.items()]
+            index = self.index_after(notes, [])
+            if index is not None:
+                files[memory_index.INDEX_PATH] = index
+            commit = self.brain.write_many(
+                files,
+                message=f"{actor}: move learned memories to the new kinds ({len(kinds)} files)",
+                create_only=False,
+            )
+            with self._db.session() as session:
+                for path, kind in kinds.items():
+                    session.execute(
+                        update(LearnedMemory)
+                        .where(LearnedMemory.path == path)
+                        .values(category=kind)
+                    )
+        self.evidence.record(
+            "memory.migrated", "memory/learned", data={"commit": commit, "files": len(kinds)}
+        )
+        self._audit.record(
+            "learning.migrate",
+            "success",
+            actor=actor,
+            target="memory/learned",
+            details={"files": len(kinds)},
+        )
+        return len(kinds)
+
+    def migration(self) -> dict[str, Any] | None:
+        """The last move to the new kinds (N4): commit, files, when, and whether it was undone."""
+        with self._db.session() as session:
+            row = session.scalars(
+                select(Evidence)
+                .where(Evidence.kind.in_(("memory.migrated", "memory.migration_undone")))
+                .order_by(Evidence.id.desc())
+                .limit(1)
+            ).first()
+            if row is None or not row.data:
+                return None
+            return {
+                "commit": str(row.data.get("commit") or ""),
+                "files": int(row.data.get("files") or 0),
+                "at": row.created_at,
+                "undone": row.kind == "memory.migration_undone",
+            }
+
+    def undo_migration(self, *, actor: str) -> None:
+        """Take the move to the new kinds back (N4: "có Hoàn tác"). Learning stays on, so the
+        move runs once per Brain, so the files stay as they were; new memories still use the new
+        layout."""
+        last = self.migration()
+        if last is None or last["undone"] or not last["commit"]:
+            raise ConflictError("nothing to undo")
+        with self._write_lock:
+            try:
+                self.brain.revert(last["commit"])
+            except EveError as exc:
+                raise ConflictError("a memory changed after the move; undo it by hand") from exc
+            with self._db.session() as session:
+                for note in self.brain.notes("memory/learned"):
+                    old = note.frontmatter.get("category")
+                    if isinstance(old, str) and old:
+                        session.execute(
+                            update(LearnedMemory)
+                            .where(LearnedMemory.path == note.path)
+                            .values(category=old)
+                        )
+        self.evidence.record(
+            "memory.migration_undone",
+            "memory/learned",
+            data={"commit": last["commit"], "files": last["files"]},
+        )
+        self._audit.record("learning.migrate_undo", "success", actor=actor, target="memory/learned")
 
     def _release(self, path: str, row_id: int) -> None:
         """Undo a reservation whose write failed: no row, no uncommitted file left behind."""
@@ -775,7 +1041,7 @@ class LearningService:
         # Read before taking the lock: after a restart this can be many git reads.
         forgotten = self._forgotten_notes()
         with self._write_lock:
-            existing = self.brain.notes("memory")
+            existing = [n for n in self.brain.notes("memory") if memory_index.is_active(n)]
             for candidate in accepted:
                 if extract.find_duplicate(candidate, forgotten):
                     rejected["forgotten"] = rejected.get("forgotten", 0) + 1
@@ -926,7 +1192,10 @@ class LearningService:
         prefs = await asyncio.to_thread(self.prefs)
         try:
             steps = await asyncio.to_thread(self._learning_steps, conv)
-            system, user = extract.build_prompt(transcript, prefs.max_per_run)
+            known = await asyncio.to_thread(self.index_text)
+            system, user = extract.build_prompt(
+                transcript, prefs.max_per_run, memory_index.fit(known, KNOWN_MAX_CHARS)
+            )
             completion, used = await self.registry.complete(
                 ProviderRequest(
                     messages=[Message(Role.USER, user)],
@@ -1019,7 +1288,7 @@ class LearningService:
         """
         self._purge()
         forgotten = self._forgotten_notes()
-        existing = self.brain.notes("memory")
+        existing = [n for n in self.brain.notes("memory") if memory_index.is_active(n)]
         shown: list[Candidate] = []
         for candidate in accepted:
             if extract.find_duplicate(candidate, forgotten):
@@ -1274,6 +1543,12 @@ class LearningService:
             created_at=row.created_at,
             updated_at=row.updated_at,
             conversation_title=conversation_title,
+            superseded_by=(
+                str(note.frontmatter.get("superseded_by") or "") or None
+                if note is not None and status == "superseded"
+                else None
+            ),
+            origin=str(note.frontmatter.get("origin") or "") or None if note else None,
         )
 
     @staticmethod
@@ -1294,7 +1569,8 @@ class LearningService:
         with self._db.session() as session:
             query = select(LearnedMemory).order_by(LearnedMemory.id.desc())
             if not include_removed:
-                query = query.where(LearnedMemory.status.in_(("active", "edited")))
+                # H4: a replaced memory stays listed (marked) next to the one that replaced it
+                query = query.where(LearnedMemory.status.in_(("active", "edited", "superseded")))
             if conversation_id is not None:
                 query = query.where(LearnedMemory.conversation_id == conversation_id)
             rows = session.scalars(query).all()
@@ -1342,7 +1618,7 @@ class LearningService:
             if row.status in ("deleted", "reverted") and not self.brain.exists(row.path):
                 return  # already gone: no second negative signal
             if self.brain.exists(row.path):
-                self.brain.delete(row.path, actor=actor)
+                self.remove_files([row.path], actor=actor)
             row.status = "deleted"
             row.updated_at = utcnow()
             path = row.path
@@ -1357,7 +1633,7 @@ class LearningService:
                 raise ConflictError(
                     "only an unedited, active memory can be undone; delete it instead"
                 )
-            sha = self.brain.revert(row.commit)
+            sha = self.undo_commit(row.commit, actor=actor)
             row.status = "reverted"
             row.updated_at = utcnow()
             path = row.path

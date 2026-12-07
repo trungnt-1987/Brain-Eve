@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
+from eve.auth.about import ABOUT_MAX
 from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
 from eve.auth.avatar import InvalidAvatarError
 from eve.auth.devices import Kind
@@ -371,6 +372,29 @@ def save_profile(
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
     )
     return _fresh(request, state)
+
+
+class AboutBody(BaseModel):
+    """The user profile (H16): how to address the person, language, layout, detail."""
+
+    about: str = Field(default="", max_length=8000)
+
+
+@router.get("/about")
+def get_about(state: StateDep, info: SessionDep) -> dict[str, Any]:
+    """The user profile every Brain reads (Cài đặt > Tài khoản, v0.0.3 Đợt 5 H16)."""
+    return {"about": state.auth.about(info.user_id), "max": ABOUT_MAX}
+
+
+@router.put("/about")
+def save_about(
+    body: AboutBody, request: Request, state: StateDep, info: SessionDep
+) -> dict[str, Any]:
+    """Save the user profile; empty removes it (audited as ``account.about``, no text)."""
+    text = state.auth.set_about(
+        info.user_id, body.about, ip=client_ip(request.scope, state.settings.trusted_proxy_header)
+    )
+    return {"about": text, "max": ABOUT_MAX}
 
 
 @router.put("/avatar")

@@ -32,6 +32,7 @@ class EncryptedColumn:
 CORE_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("secrets", "name", "ciphertext"),
     EncryptedColumn("users", "id", "totp_secret_enc"),
+    EncryptedColumn("users", "id", "about_enc"),
 )
 #: Encrypted with the Brain's own key, in each ``brain.db``.
 BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (

@@ -404,7 +404,8 @@
       "compactDone": "Đã nén {{count}} tin cũ thành một bản tóm tắt ({{model}}). Giữ nguyên {{kept}} tin gần nhất; lượt sau gửi bản tóm tắt thay cho các tin đã nén.",
       "compactFailed": "Không nén được: {{error}}",
       "failed": "Lệnh không chạy được: {{error}}"
-    }
+    },
+    "memoryClaim": "Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng ghi nhớ của Brain này không đổi gì. Nhắn lại \"nhớ giúp: ...\" hoặc \"quên ...\" để Eve làm thật."
   },
   "tools": {
     "open": "Công cụ",
@@ -497,11 +498,15 @@
     "title": "Tự học",
     "open": "Tự học và cải tiến",
     "category": {
+      "user": "Về người dùng",
       "preference": "Sở thích",
-      "profile": "Hồ sơ",
-      "project": "Dự án",
-      "fact": "Dữ kiện",
-      "instruction": "Chỉ dẫn"
+      "business": "Công việc",
+      "decision": "Quyết định",
+      "reference": "Nơi tra cứu",
+      "instruction": "Chỉ dẫn",
+      "profile": "Về người dùng",
+      "project": "Công việc",
+      "fact": "Công việc"
     },
     "action": {
       "write": "Ghi/sửa ghi chú",
@@ -844,7 +849,12 @@
     "lockOn": "Đang bật",
     "lockOff": "Đang tắt",
     "lockOffSaved": "Đã tắt tự động khoá.",
-    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần."
+    "pinLeadMore": "PIN mở được phiên đã khoá trong {{count}} ngày kể từ lần đăng nhập đầy đủ; sau đó cần mật khẩu. Nhập sai nhiều lần thì phiên kết thúc. Đặt hoặc đổi PIN cần mã xác thực mới (khi chưa bật xác thực 2 lớp thì cần mật khẩu); tắt PIN thì không cần.",
+    "aboutTitle": "Hồ sơ người dùng",
+    "aboutLead": "Cách bạn muốn được xưng hô, ngôn ngữ, cách trình bày và mức chi tiết. Mọi Brain đọc phần này trước ghi nhớ riêng; ghi nhớ của Brain được ưu tiên khi hai bên khác nhau. Có thể sửa bằng cách nói trong chat.",
+    "aboutPlaceholder": "Ví dụ: Trả lời bằng tiếng Việt, ngắn gọn, dùng bảng khi so sánh.",
+    "aboutCount": "{{count}}/{{max}} ký tự",
+    "aboutSave": "Lưu hồ sơ"
   },
   "lock": {
     "title": "Eve đang khoá",

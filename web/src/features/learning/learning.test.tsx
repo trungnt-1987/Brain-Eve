@@ -289,7 +289,7 @@ describe('Tự học page', () => {
     page();
     expect(await screen.findByRole('tab', { name: /Eve đã nhớ/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { level: 3, name: /Sở thích/ })).toHaveTextContent('1');
-    expect(screen.getByRole('heading', { level: 3, name: /Dự án/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /Công việc/ })).toBeInTheDocument();
     expect(screen.getByText('Tin cậy cao')).toBeInTheDocument();
     expect(screen.getByText('Tin cậy thấp')).toBeInTheDocument();
     expect(screen.getByText('Học từ một cuộc trò chuyện đã xoá')).toBeInTheDocument();
@@ -303,7 +303,7 @@ describe('Tự học page', () => {
     expect(screen.queryByText('Winbox')).not.toBeInTheDocument();
     expect(screen.getByText('Dự án Eve')).toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox'));
-    await user.click(screen.getByRole('button', { name: /^Dự án/ }));
+    await user.click(screen.getByRole('button', { name: /^Công việc/ }));
     expect(screen.queryByText('Winbox')).not.toBeInTheDocument();
   });
 

@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from eve.auth import devices, passwords, totp
 from eve.auth import display as ui_display
 from eve.auth import layout as ui_layout
+from eve.auth.about import clean_about
 from eve.auth.avatar import AvatarStore, clean_name
 from eve.auth.models import AuthSession, User
 from eve.auth.throttle import LoginThrottle
@@ -1488,6 +1489,39 @@ class AuthService:
         self._audit.record(
             "account.display_name", "success", actor=actor, ip=ip, details={"set": name is not None}
         )
+
+    def about(self, user_id: int) -> str:
+        """The user profile every Brain reads (H16), or empty."""
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            token = user.about_enc if user is not None else None
+        if not token:
+            return ""
+        try:
+            return self._vault.decrypt(token)
+        except Exception:  # a key mix-up must never break a chat turn
+            logger.warning("could not read a user profile", exc_info=True)
+            return ""
+
+    def set_about(
+        self, user_id: int, text: str | None, *, ip: str | None = None, via: str = "settings"
+    ) -> str:
+        """Save the profile (at most :data:`ABOUT_MAX` characters); empty removes it."""
+        clean = clean_about(text)
+        with self._db.session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AuthenticationError("not signed in")
+            user.about_enc = self._vault.encrypt(clean) if clean else None
+            actor = user.username
+        self._audit.record(
+            "account.about",
+            "success",
+            actor=actor,
+            ip=ip,
+            details={"set": bool(clean), "chars": len(clean), "via": via},
+        )
+        return clean
 
     def set_avatar(self, user_id: int, data: bytes | None, *, ip: str | None = None) -> None:
         """Store a new profile picture (``None`` removes it) and delete the old file."""
