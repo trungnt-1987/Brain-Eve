@@ -1241,6 +1241,10 @@ class LearningService:
             index = self.index_after([], [])
             if index is None:
                 return None
+            if index.strip() == memory_index.SEED.strip() and not self.brain.exists(
+                memory_index.INDEX_PATH
+            ):
+                return None  # nothing remembered yet: no commit at every first start
             return self.brain.write_many(
                 {memory_index.INDEX_PATH: index},
                 message=f"{actor}: update memory/MEMORY.md",
