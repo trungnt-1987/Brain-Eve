@@ -81,7 +81,9 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
   Lệnh kiểm tra chạy trong hộp cát của Eve, không có mạng, tối đa 120 giây, trên **bản sao** của
   thư mục làm việc của team, các file trong tiêu chí và các file lệnh nhắc tới (tệp bí mật như
   `.env`, khoá không được gửi); lệnh sửa gì cũng chỉ sửa bản sao. Eve giữ mã thoát và 4.000 ký tự
-  cuối của đầu ra. File kiểm tra (vd `kiem-tra.py`) bị đổi trong lúc kiểm thì kết quả là "chưa rõ".
+  cuối của đầu ra. File kiểm tra (vd `kiem-tra.py`) khác với lúc bạn lưu tiêu chí, hay bị đổi trong
+  lúc kiểm, thì kết quả là "chưa rõ" (chờ bạn xem); tự sửa file kiểm tra thì lưu lại tiêu chí. Tiêu
+  chí trỏ vào tệp bí mật (kể cả qua đường dẫn tắt) là "chưa đạt", không được đọc.
   Bấm **Đạt** chỉ được khi sản phẩm còn đúng như lúc kiểm (so SHA-256); sản phẩm đã đổi thì Eve báo
   để kiểm lại. Thẻ cũ (yêu cầu đã sửa, đã có lần kiểm mới) không quyết được; bấm lại (mạng chậm)
   không quyết hai lần. File đổi sau khi đã nghiệm thu: mục Nghiệm thu báo "File đã đổi sau khi
