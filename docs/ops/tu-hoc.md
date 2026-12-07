@@ -1,10 +1,15 @@
 # Vận hành tự học (Mức 1) và cải tiến có duyệt
 
-Mốc M6, ADR [0008](../adr/0008-tu-hoc-muc-1-va-sandbox-cai-tien.md). Rủi ro R07, R50–R54.
+Mốc M6, ADR [0008](../adr/0008-tu-hoc-muc-1-va-sandbox-cai-tien.md) và
+[0023](../adr/0023-bo-nho-va-vong-tu-hoc.md) (v0.0.3 Đợt 5). Rủi ro R07, R50–R54, R162–R166.
+
+Từ v0.0.3 Đợt 5, mục lục bộ nhớ, ghi nhớ trong chat, chế độ học, công tắc theo loại và nguồn
+học mới được mô tả ở mục 7 và 8; các mục 1-6 vẫn đúng trừ chỗ mục 7 ghi khác.
 
 ## 1. Eve tự học những gì
 
-Sau khi một cuộc trò chuyện im lặng 10 phút và có ít nhất 2 tin mới của anh, Eve đọc đoạn mới
+Sau khi một cuộc trò chuyện im lặng 15 phút và có đủ số tin mới của người dùng (mặc định 1, tự
+chỉnh 1-4, mục 7), Eve đọc đoạn mới
 và rút ra tối đa 5 ký ức lâu dài: sở thích, hồ sơ, dự án đang làm. Mỗi ký ức là một tệp trong
 `memory/learned/` của vault và một commit git, ví dụ:
 
@@ -28,7 +33,7 @@ trợ lý nói hoặc không khớp với tin của anh mà model trích dẫn; 
 Eve hành xử, nên Eve **không tự ghi** mà tạo một **đề xuất cải tiến** (người tạo `eve-learning`)
 ở mục 4. Chỉ dẫn chỉ có hiệu lực sau khi anh chạy thử và duyệt.
 
-Cuộc trò chuyện dài hơn giới hạn (`EVE_LEARNING_TRANSCRIPT_CHARS`, mặc định 24000 ký tự) được
+Cuộc trò chuyện dài hơn giới hạn (`EVE_LEARNING_TRANSCRIPT_CHARS`, mặc định 48000 ký tự) được
 đọc thành nhiều lượt liên tiếp, từ cũ đến mới, nên không đoạn nào bị bỏ qua.
 
 ## 2. Xem, sửa, xoá, hoàn tác
@@ -62,7 +67,7 @@ lượt chạy ghi `rejected.forgotten`. Eve không bao giờ dùng lại đư�
 Trong **Trò chuyện**, cột phải có mục **Eve đã nhớ**: các điều học từ cuộc đang mở, mỗi điều có
 nút Hoàn tác (ký ức đã sửa thì nút này xoá), nút **Học thêm** màu vàng cam nằm cùng hàng tiêu đề
 (tên đầy đủ "Học thêm từ cuộc này" hiện khi rê chuột; chạy được cả khi đang tạm dừng) và lối sang
-trang Tự học. Trò chuyện trong dự án không dùng để tự học.
+trang Tự học. Từ v0.0.3 Đợt 5, trò chuyện trong dự án cũng được học (mục 8).
 
 **Học thêm có danh sách chọn** (bảng giữ/bỏ PR8b, ghi chú C1): bấm **Học thêm**, Eve
 đọc phần mới của cuộc trò chuyện rồi mở hộp **Eve gợi ý ghi nhớ**, **chưa ghi gì vào kho**. Mỗi
@@ -100,10 +105,15 @@ Biến môi trường là **giá trị mặc định** cho mọi Bộ não:
 |---|---|---|
 | `EVE_LEARNING_ENABLED` | `true` | Tắt toàn bộ Mức 1 (công tắc trên web khi đó không có tác dụng) |
 | `EVE_LEARNING_PROVIDER` | (trống) | Trống = nhà cung cấp của cuộc trò chuyện. `ollama` để dữ liệu ở trong LAN |
-| `EVE_LEARNING_IDLE_MINUTES` | `10` | Chờ cuộc trò chuyện im bao lâu |
-| `EVE_LEARNING_MIN_USER_MESSAGES` | `2` | Số tin mới tối thiểu của anh |
+| `EVE_LEARNING_IDLE_MINUTES` | `15` | Chờ cuộc trò chuyện im bao lâu |
+| `EVE_LEARNING_MIN_USER_MESSAGES` | `1` | Số tin mới tối thiểu ban đầu (vòng học tự chỉnh 1-4, mục 7) |
 | `EVE_LEARNING_MIN_CONFIDENCE` | `0.7` | Ngưỡng độ tin cậy |
 | `EVE_LEARNING_MAX_PER_RUN` | `5` | Tối đa ký ức mỗi lần |
+| `EVE_LEARNING_TRANSCRIPT_CHARS` | `48000` | Số ký tự tối đa mỗi mẻ |
+| `EVE_LEARNING_MESSAGE_CHARS` | `3000` | Mỗi tin của người dùng cắt còn bấy nhiêu ký tự (tin của trợ lý một nửa) |
+| `EVE_LEARNING_MIN_INTERVAL_SECONDS` | `90` | Khoảng cách ngắn nhất giữa hai mẻ tự động |
+| `EVE_MEMORY_INDEX_MAX` | `20000` | Độ dài tối đa của mục lục `memory/MEMORY.md` đưa cho Model |
+| `EVE_REPORT_REPO` | `trungnt-1987/Brain-Eve` | Kho GitHub mà link báo lỗi mở ra |
 
 Trên web, tab **Hoạt động** đổi riêng cho từng Bộ não (bảng `learning_settings`, migration Brain
 `0014_learning_settings`), chọn "Mặc định (X)" là quay về giá trị của biến môi trường:
@@ -192,3 +202,57 @@ không có ca nào thì sandbox chỉ kiểm tra tĩnh.
 | `partial` | Ghi được một phần rồi gặp lỗi; các tin đã đọc không đọc lại để tránh trùng |
 | `error` | Lỗi Model hoặc vault; tự thử lại sau 30 phút |
 | `running` | Đang chạy; quá 15 phút (tiến trình bị dừng giữa chừng) thì tự chuyển `error` |
+
+## 7. Vòng tự học (v0.0.3 Đợt 5)
+
+Tự học > **Hoạt động** có thẻ **Vòng tự học**:
+
+| Mục | Ý nghĩa |
+|---|---|
+| **Tự ghi** (mặc định) | Eve ghi ngay vào bộ nhớ; mỗi ghi nhớ hoàn tác được |
+| **Đề xuất** | Mọi điều học được vào **Chờ duyệt**, duyệt rồi mới ghi |
+| **Chạy thử** | Eve chỉ ghi vào nhật ký điều sẽ học, không ghi gì vào bộ nhớ |
+| Công tắc theo loại | **Ghi nhớ**, **Wiki** bật mặc định; Kỹ năng, Cộng sự, Quy trình, Việc có ở bản sau |
+| **Dừng** | Dừng mẻ đang chạy; các tin đã đọc dở sẽ được đọc lại ở lần sau |
+| **Hoàn tác lần học gần nhất** | Bỏ mọi ghi nhớ và trang Wiki của mẻ gần nhất còn giữ; điều người dùng đã sửa sau đó được giữ lại |
+
+Quy tắc của vòng học (như mẫu):
+
+- Lời chào, "ok", cảm ơn không được gửi đi học.
+- Ngưỡng số tin tự chỉnh, xét 6-12 mẻ tự động gần nhất: từ 3/4 số mẻ không học được gì thì Eve
+  chờ thêm một tin (tối đa 4); không quá 1/4 số mẻ trống thì bớt một tin (tối thiểu 1). Mỗi lần
+  đổi có thông báo loại Tự học và việc đếm bắt đầu lại.
+- Mỗi tin cắt còn `EVE_LEARNING_MESSAGE_CHARS` ký tự và che bí mật trước khi gửi Model; mỗi mẻ tối
+  đa `EVE_LEARNING_TRANSCRIPT_CHARS` ký tự.
+- Hai mẻ tự động cách nhau ít nhất `EVE_LEARNING_MIN_INTERVAL_SECONDS` giây; khi mọi tài khoản của
+  Model học đang nghỉ (hết lượt) thì vòng học chờ.
+- "Học thêm" trong chat đọc 12 tin gần nhất.
+- Sau khi người dùng nói Eve "học sai" (công cụ `eve_memory`), mẻ kế tiếp chạy trên Model chính
+  của thẻ thay vì Model nhẹ; nhật ký lượt học ghi `stronger`.
+
+Trạng thái mới của lượt chạy: `dry_run` (Chạy thử), `stopped` (bấm Dừng, thử lại sau 30 phút),
+`waiting` (chưa đủ số tin), `trivial` (chỉ có lời chào). API: `PATCH /api/learning/settings`
+nhận thêm `mode` (`auto`, `suggest`, `dry_run`) và `kinds`; `POST /api/learning/stop`,
+`POST /api/learning/runs/last/undo`, `GET /api/learning/metrics`, `GET /api/learning/commits`,
+`GET /api/learning/log`. Migration Brain `0030_learning_modes`; hạ migration thì mất chế độ,
+công tắc loại và nhật ký chi tiết, vòng học quay về Tự ghi.
+
+## 8. Nguồn học và nơi ghi
+
+| Nguồn | Ghi vào |
+|---|---|
+| Trò chuyện thường | `memory/learned/` (loại Về người dùng, Sở thích, Công việc, Quyết định, Nơi tra cứu); Chỉ dẫn vào Chờ duyệt |
+| Trò chuyện trong dự án | Điều về công việc của dự án vào **ghi nhớ của dự án**; điều về người dùng vào `memory/learned/`. Dự án bật "chỉ dùng ghi nhớ riêng" giữ mọi điều trong dự án |
+| Kết quả việc lặp | Luôn vào **Chờ duyệt** (là dữ liệu từ công cụ), tối đa 5 kết quả mỗi mẻ |
+| Kiến thức chung người dùng nói | Trang mới `wiki/<tên>.md` (chỉ tạo mới, không ghi đè trang có sẵn) |
+
+**Mục lục bộ nhớ** `memory/MEMORY.md` do Eve dựng lại sau mỗi lần ghi; không sửa tay tệp này
+(sửa ghi nhớ thì mục lục tự cập nhật). Model có công cụ chỉ nhận mục lục; Model không có công cụ
+nhận mục lục và 8 ghi nhớ khớp nhất.
+
+**Ghi nhớ trong chat** (`eve_memory`): người dùng dặn nhớ, sửa, quên, bật/tắt tự học, sửa hồ sơ
+người dùng ngay trong chat; mỗi lần ghi có nút Hoàn tác dưới câu trả lời. Công cụ bị chặn khi lượt
+đó đã đọc nguồn ngoài (web, tệp, tin kênh). **Sửa trợ lý, kỹ năng, quy trình** (`eve_improve`):
+mỗi lần sửa có mã `#N`, xem lại bằng "lịch sử sửa", hoàn tác bằng "hoàn tác #N"; sổ ghi ở
+`<thư mục Brain>/improve-changes.json` (giữ 300 mục).
+
