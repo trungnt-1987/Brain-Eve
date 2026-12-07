@@ -10,6 +10,7 @@ Eve thì luôn chờ duyệt.
 |---|---|
 | **Chờ duyệt** | Đề xuất ghi hoặc sửa ghi chú; mỗi đề xuất có nội dung mới, lý do và kết quả kiểm tra tự động |
 | **Eve đã nhớ** | Ký ức Eve đã lưu, theo nhóm Sở thích, Hồ sơ, Dự án, Dữ kiện, Chỉ dẫn; sửa hoặc bỏ từng ký ức |
+| **Bài học** | Bài học các Cộng sự đang dùng (tự rút ra, chủ dặn, đồng đội góp ý), ở chat riêng, trong Team hay với khách; lọc theo Cộng sự và nơi dùng, **Thu hồi** từng bài học |
 | **Hoạt động** | Những lần Eve đọc hội thoại và học, kèm kết quả |
 
 Công tắc Tự học bật/tắt việc tự học. Tắt thì Eve ngừng tự đọc và ghi nhớ; nút **Học thêm** trong
@@ -17,8 +18,25 @@ trò chuyện vẫn dùng được.
 
 Thẻ **Vòng tự học** ở tab Hoạt động chọn cách Eve ghi: **Tự ghi** (ghi ngay, hoàn tác được),
 **Đề xuất** (mọi điều học được chờ duyệt) hoặc **Chạy thử** (chỉ ghi nhật ký). Bên dưới có công
-tắc Ghi nhớ và Wiki, nút **Dừng** và **Hoàn tác lần học gần nhất**, các con số và nhật ký theo
-ngày.
+tắc theo loại, nút **Dừng** và **Hoàn tác lần học gần nhất**, các con số và nhật ký theo ngày.
+
+| Loại | Mặc định | Eve làm gì |
+|---|---|---|
+| **Ghi nhớ** | Bật | Ghi vào bộ nhớ theo chế độ ở trên |
+| **Wiki** | Bật | Ghi vào trang Wiki: gộp vào trang có sẵn cùng chủ đề, ghi nguồn "(chat <ngày>)", điều trái với trang vào mục **Mâu thuẫn**, điều chưa chắc vào `wiki/_open-questions.md`; trang mới có trong `wiki/index.md` |
+| **Kỹ năng**, **Cộng sự**, **Quy trình** | Tắt | Chỉ **đề xuất**: Eve chạy thử trên bản sao rồi đưa vào **Chờ duyệt**; không bao giờ ghi đè, không đụng kỹ năng hệ thống hay kỹ năng bạn đã tắt; Cộng sự chỉ được thêm luật |
+| **Việc** | Tắt | Thẻ ở cột **Chưa làm** của bảng Việc, gán cho bạn, nhãn "tự học" (tối đa 3 mỗi lần học); chỉ chạy khi bạn kéo thẻ |
+
+Muốn Eve không bao giờ sửa một kỹ năng, Cộng sự hay quy trình: thêm `learn_lock: true` vào
+frontmatter của tệp đó.
+
+Cũng ở tab Hoạt động:
+
+| Thẻ | Dùng để |
+|---|---|
+| **Hướng dẫn cho Eve khi học** | Tối đa 12 dòng, mỗi dòng một điều Eve nên học hoặc bỏ qua (vd "Không cần nhớ giờ họp hằng ngày") > **Lưu**. Câu có dạng ra lệnh cho máy bị từ chối |
+| **Curator (dọn dẹp định kỳ)** | Mặc định tắt. Bật **Tự chạy mỗi 24 giờ** để Eve sắp lại mục lục bộ nhớ và soát wiki (trang trùng, trang lẻ, liên kết hỏng, mâu thuẫn còn mở); tối đa 8 gợi ý hiện ngay trong thẻ và ở chuông. Curator không tự sửa gì. **Chạy ngay** chạy một lần cả khi đang tắt |
+| **Học từ lỗi** | Mặc định tắt. Bật cùng loại **Kỹ năng**, **Cộng sự** hoặc **Quy trình** ở trên: sau mỗi lượt có dùng loại đó, Model nền chấm "đúng / sai" dựa vào tin kế tiếp của bạn (tối đa 40 lần mỗi ngày). Sai đủ 3 lần thì Eve chạy thử bản sửa trên ca kiểm thử kín (tối đa 1 lần mỗi ngày); bản tốt hơn vào **Chờ duyệt**, không tự áp dụng. Ở chế độ **Chạy thử** Eve chỉ chấm |
 
 ## Dặn Eve ngay trong chat
 
@@ -40,4 +58,6 @@ ngày.
 
 - Đề xuất có dòng kiểm tra không đạt (nhất là "Không chứa bí mật", "Không có câu lệnh chèn") thì
   nên từ chối.
+- Curator, Học từ lỗi và Cải tiến kỹ năng tốn thêm lượt của Model nền; cả ba mặc định tắt.
+- Cải tiến một kỹ năng bằng ví dụ có đáp án: [09-ky-nang.md](09-ky-nang.md#cải-tiến-một-kỹ-năng).
 - Vận hành và giới hạn của tự học: [ops/tu-hoc.md](../ops/tu-hoc.md).
