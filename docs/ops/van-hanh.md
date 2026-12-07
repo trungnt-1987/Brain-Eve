@@ -205,12 +205,14 @@ image máy chủ.
 | Nơi lưu ảnh | Vault của từng bộ não `attachments/YYYY-MM/` (ngoài git, quyền 600, có trong bản sao lưu) |
 | Số ảnh đã tạo trong ngày | `<thư mục Brain>/image-usage.json` (theo ngày của máy chủ) |
 | Cài đặt | Cài đặt > **Tạo ảnh** (bản ghi `images` trong bảng `models_settings` của CSDL lõi) |
-| Biến `.env` | `EVE_IMAGE_MODEL` (mặc định `gpt-image-2`): Model ChatGPT dùng để vẽ |
+| Biến `.env` | `EVE_IMAGE_MODEL` (mặc định `gpt-image-2`): Model ChatGPT dùng để vẽ; `EVE_MEDIA_MAX_AGE_DAYS` (30) và `EVE_MEDIA_MAX_MB` (300): dọn ảnh chat như mẫu, 0 là tắt |
 | Nhật ký | `image.generate` (thành công/thất bại, khung, chất lượng, số ảnh mẫu, kích thước), `images.settings` |
 
 Ảnh chiếm chỗ trong bộ não: xem dung lượng bằng
 `sudo du -sh volumes/data/brains/*/vault/attachments/20*` (chạy trong `deploy/`). Muốn dọn thì xoá
-cuộc trò chuyện cũ trong giao diện (ảnh của nó bị xoá theo), không xoá tay trong thư mục.
+cuộc trò chuyện cũ trong giao diện (ảnh của nó bị xoá theo), không xoá tay trong thư mục. Eve tự
+dọn ảnh quá 30 ngày hoặc khi ảnh của một bộ não vượt 300 MB (tối đa 6 giờ một lần, khi có ảnh mới),
+trừ khi bật đồng bộ ảnh lên GitHub.
 
 ## 5. Cập nhật phiên bản và rollback
 
