@@ -390,9 +390,12 @@ class Procedures:
                     bundle = session.get(ImprovementPointer, row.bundle_id)
                     if bundle is None or bundle.state != "active":
                         return ""
-                if started_at is not None and surface == "dm":
-                    if _naive_utc(started_at) < _naive_utc(row.created_at):
-                        return ""  # a chat started before keeps its prompt (pinned session)
+                if (
+                    started_at is not None
+                    and surface == "dm"
+                    and _naive_utc(started_at) < _naive_utc(row.created_at)
+                ):
+                    return ""  # a chat started before keeps its prompt (pinned session)
                 if self._problem(row):
                     return ""
                 proc = session.get(ImprovementProcedure, row.ref_id)

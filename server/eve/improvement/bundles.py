@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError, NotFoundError, PermissionDeniedError
-from eve.improvement.core import Core, check_event_key, check_slug, generation, new_id
+from eve.improvement.core import Core, check_event_key, check_slug, generation, new_id, sub_key
 from eve.improvement.models import ImprovementPointer, ImprovementProcedure
 from eve.improvement.pointers import SkillPointers, pointer_view
 from eve.improvement.procedures import Procedures
@@ -120,7 +120,7 @@ class Bundles:
             skill = self.skills.apply(
                 candidate_id,
                 agent_slug,
-                event_key=f"{key}:skill"[:100],
+                event_key=sub_key(key, "skill"),
                 actor=actor,
                 bundle_id=bundle_id,
             )
@@ -130,7 +130,7 @@ class Bundles:
                 procedure_id,
                 ["dm"],
                 owner_confirmed=True,
-                event_key=f"{key}:procedure"[:100],
+                event_key=sub_key(key, "procedure"),
                 actor=actor,
                 bundle_id=bundle_id,
             )

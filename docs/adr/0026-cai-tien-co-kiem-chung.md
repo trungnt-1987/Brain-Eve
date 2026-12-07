@@ -40,7 +40,9 @@ máy chủ thật mọi bản sửa chỉ có bằng chứng "thử tay" (`manua
 5. **Áp dụng (M2E)**: chủ duyệt đúng cặp SHA-256 trước/sau; thu hồi là hết, không duyệt lại. Áp
    dụng tạo một con trỏ cho **một** Cộng sự: khi Cộng sự đó gọi `eve_use_skill` trong trò chuyện
    riêng của nó, Eve đưa bản sửa thay tệp. Tệp kỹ năng không đổi. Tệp đã đổi, kỹ năng tắt hay xoá,
-   duyệt bị thu hồi, so sánh loại bản sửa: con trỏ tạm dừng ngay và Eve đọc lại tệp.
+   duyệt bị thu hồi, so sánh loại bản sửa, thử nghiệm chốt bản khác, Cộng sự bị xoá: con trỏ tạm
+   dừng ngay, được ghi lại (sửa tệp về như cũ hay tạo Cộng sự mới cùng tên cũng không dùng lại) và
+   Eve đọc lại tệp.
 6. **M3 theo tỉ lệ**: chọn bản theo băm (muối, mã cuộc trò chuyện) nên một cuộc trò chuyện luôn
    cùng một bản; mỗi lần đọc ghi một dòng; chủ chấm Đạt/Không đạt; 2 cuộc trò chuyện bản mới bị chấm
    không đạt là tạm dừng; dùng cho mọi cuộc trò chuyện cần 7 ngày và 10 lần chấm. Quyền tự mở thử
@@ -51,7 +53,9 @@ máy chủ thật mọi bản sửa chỉ có bằng chứng "thử tay" (`manua
    đặt (model, quyền…) và câu bảo bỏ qua luật của chủ. Áp dụng cần chủ xác nhận đã đọc; chọn nơi
    dùng: trò chuyện riêng, Team, Quy trình nhiều bước. Sửa phần chủ viết của Cộng sự hay "Luật
    chủ dặn" là tạm dừng; cuộc trò chuyện bắt đầu trước khi áp dụng giữ lời nhắc cũ. Khi Cộng sự có
-   quy trình đang dùng, điều Tự học đề xuất thêm cho nó thành bản quy trình nháp.
+   quy trình đang dùng, điều Tự học đề xuất thêm cho nó thành bản quy trình nháp. Lượt nền của
+   Cộng sự trong chính trò chuyện riêng của nó (Auto, Mục tiêu) cũng nhận quy trình nơi "trò
+   chuyện riêng".
 9. **M6 gói**: một bản sửa kỹ năng và một quy trình cho cùng Cộng sự, tất cả hoặc không gì; phần
    tử không hoàn tác riêng được; kẹt quá 120 giây là hỏng và gỡ.
 10. **M7 Team**: chụp cấu hình Team (trưởng nhóm, chế độ duyệt, mức, thành viên, Model, băm tệp,

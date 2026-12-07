@@ -490,3 +490,65 @@ def test_app_wiring_for_teams_and_learning(imp: Improvement, state: AppState) ->
     ]
     assert learned
     assert learned[0]["status"] == "draft"
+
+
+# ------------------------------------------------------------- review fixes (5H)
+def _applied(imp: Improvement, pct: int | None = None) -> tuple[str, dict[str, Any]]:
+    target = _capture(imp)["target_id"]
+    _, cid = _candidate(imp, target)
+    _approve(imp, cid)
+    return target, imp.skills.apply(cid, "ban-hang", allocation_pct=pct, event_key=key(), actor="t")
+
+
+def test_a_stopped_version_never_comes_back(imp: Improvement, state: AppState) -> None:
+    target, _ = _applied(imp)
+    desc = "Soạn báo giá cho khách theo số lượng và đơn giá."
+    state.skills.save("bao-gia", name="Báo giá", description=desc, body=BODY + "x\n", actor="t")
+    assert imp.skills.effective("bao-gia", "ban-hang", "c" * 32) is None
+    state.skills.save("bao-gia", name="Báo giá", description=desc, body=BODY, actor="t")
+    assert imp.skills.effective("bao-gia", "ban-hang", "c" * 32) is None  # undo does not revive
+    assert imp.skills.listing(target)[0]["reason"] == "canonical_changed"
+
+
+def test_deleting_the_assistant_stops_its_versions(imp: Improvement, state: AppState) -> None:
+    target, _ = _applied(imp)
+    state.agents.delete("ban-hang", actor="t")
+    state.agents.save("ban-hang", name="Khác", role="", prompt="Khác hẳn.", skills=["bao-gia"],
+                      actor="t")  # fmt: skip
+    assert imp.skills.effective("bao-gia", "ban-hang", "c" * 32) is None
+    assert imp.skills.listing(target)[0]["reason"] == "agent_unavailable"
+
+
+def test_canary_counts_one_use_per_chat_and_ends(imp: Improvement) -> None:
+    _, pointer = _applied(imp, pct=99)
+    for _ in range(3):
+        imp.skills.effective("bao-gia", "ban-hang", "d" * 32)
+    exposures = imp.skills.exposures(pointer["pointer_id"])["exposures"]
+    assert len(exposures) == 1
+    imp.skills.revert(pointer["pointer_id"], expected_generation=1, event_key=key(), actor="t")
+    with pytest.raises(ConflictError):
+        imp.skills.verdict(exposures[0]["exposure_id"], "fail", actor="t")
+
+
+def test_private_text_is_not_kept_in_plain(imp: Improvement, state: AppState) -> None:
+    target = _capture(imp)["target_id"]
+    imp.cases.add(target, input_text="Gọi 0912345678 báo giá", contract=[{"kind": "contains",
+                  "value": "x"}], event_key=key(), actor="t")  # fmt: skip
+    exp = imp.experiments.create(target, title="t", failure="khách 0912345678 phàn nàn",
+                                 event_key=key(), actor="t")  # fmt: skip
+    assert imp.experiments.get(exp["experiment_id"])["failure"] == "khách 0912345678 phàn nàn"
+    with state.db.engine.connect() as conn:
+        dump = "\n".join(
+            str(row)
+            for table in ("improvement_cases", "improvement_experiments", "improvement_events")
+            for row in conn.exec_driver_sql(f"SELECT * FROM {table}").fetchall()  # noqa: S608
+        )
+    assert "0912345678" not in dump
+
+
+def test_long_event_keys_do_not_collide(imp: Improvement) -> None:
+    from eve.improvement.core import sub_key
+
+    long = "k" * 100
+    assert sub_key(long, "skill") != sub_key(long, "procedure")
+    assert len(sub_key(long, "skill")) <= 100

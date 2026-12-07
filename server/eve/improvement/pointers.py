@@ -48,6 +48,7 @@ from eve.improvement.core import (
     check_slug,
     generation,
     new_id,
+    sub_key,
 )
 from eve.improvement.experiments import Experiments
 from eve.improvement.models import (
@@ -158,12 +159,14 @@ class SkillPointers:
         self.experiments = experiments
         self.agent_exists = agent_exists
         self._cache: list[dict[str, Any]] | None = None
+        self._epoch = 0
         self._cache_lock = threading.Lock()
         core.on_change.append(self.drop_cache)
 
     def drop_cache(self) -> None:
         with self._cache_lock:
             self._cache = None
+            self._epoch += 1
 
     # ---------------------------------------------------------------- checks
     def _problem(self, session: Any, row: ImprovementPointer) -> str:
@@ -179,12 +182,36 @@ class SkillPointers:
         cand = session.get(ImprovementCandidate, row.ref_id)
         if cand is None or cand.authority != "active":
             return "authority_revoked"
+        exp = session.get(ImprovementExperiment, cand.experiment_id)
+        if exp is not None and exp.choice not in ("", cand.id):
+            return "choice_changed"
         reports = session.scalars(
             select(ImprovementReport).where(ImprovementReport.candidate_id == cand.id)
         ).all()
         if any(r.summary.get("mechanical_verdict") == "rejected" for r in reports):
             return "candidate_rejected"
         return ""
+
+    def _suspend_id(self, pointer_id: str, reason: str) -> None:
+        with self.core.write() as session:
+            row = session.get(ImprovementPointer, pointer_id)
+            if row is not None and row.state == "active":
+                self._suspend(row, reason)
+
+    def suspend_agent(self, agent_slug: str) -> list[str]:
+        """The assistant was deleted: every version applied to it stops for good (a new
+        assistant of the same name never inherits it)."""
+        out = []
+        with self.core.write() as session:
+            for row in session.scalars(
+                select(ImprovementPointer).where(
+                    ImprovementPointer.agent_slug == agent_slug,
+                    ImprovementPointer.state.in_(("active", "applying")),
+                )
+            ).all():
+                self._suspend(row, "agent_unavailable")
+                out.append(row.id)
+        return out
 
     def _suspend(self, row: ImprovementPointer, reason: str) -> None:
         row.state, row.reason = "suspended", reason
@@ -350,6 +377,7 @@ class SkillPointers:
         with self._cache_lock:
             if self._cache is not None:
                 return self._cache
+            epoch = self._epoch
         with self.core.read() as session:
             rows = session.scalars(
                 select(ImprovementPointer).where(
@@ -375,7 +403,8 @@ class SkillPointers:
                     }
                 )
         with self._cache_lock:
-            self._cache = out
+            if self._epoch == epoch:  # no change committed while reading
+                self._cache = out
         return out
 
     def effective(self, slug: str, agent_slug: str, conversation_id: str) -> str | None:
@@ -387,8 +416,14 @@ class SkillPointers:
                     continue
                 with self.core.read() as session:
                     row = session.get(ImprovementPointer, item["id"])
-                    if row is None or row.state != "active" or self._problem(session, row):
+                    if row is None or row.state != "active":
                         return None
+                    problem = self._problem(session, row)
+                if problem:
+                    # Written down at once: undoing the edit later never revives it.
+                    self._suspend_id(item["id"], problem)
+                    return None
+                with self.core.read() as session:
                     if item["bundle"]:
                         bundle = session.get(ImprovementPointer, item["bundle"])
                         if bundle is None or bundle.state != "active":
@@ -405,6 +440,14 @@ class SkillPointers:
 
     def _expose(self, pointer_id: str, conversation_id: str, chosen: str) -> None:
         with self.core.lock, self.core.db.session() as session:
+            seen = session.scalars(
+                select(ImprovementExposure.id).where(
+                    ImprovementExposure.pointer_id == pointer_id,
+                    ImprovementExposure.conversation_id == conversation_id[:32],
+                )
+            ).first()
+            if seen is not None:  # one row per conversation: its arm never changes
+                return
             session.add(
                 ImprovementExposure(
                     pointer_id=pointer_id, conversation_id=conversation_id[:32], arm=chosen
@@ -470,8 +513,10 @@ class SkillPointers:
             exp = session.get(ImprovementExposure, exposure_id)
             if exp is None:
                 raise NotFoundError("not found")
-            exp.verdict = verdict
             row = session.get(ImprovementPointer, exp.pointer_id)
+            if row is None or row.state != "active" or row.canary_state != "canary":
+                raise ConflictError("this version is no longer being tried")
+            exp.verdict = verdict
             suspended = False
             if row is not None and row.state == "active" and exp.arm == "new":
                 failed = session.scalars(
@@ -652,7 +697,7 @@ class SkillPointers:
                     cand_id,
                     agent_slug,
                     allocation_pct=min(pct, 99),
-                    event_key=f"auto-{report_id}-{agent_slug}"[:100],
+                    event_key=sub_key(f"auto:{report_id}", agent_slug),
                     actor="eve:auto_scope",
                 )
                 opened.append(row["pointer_id"])

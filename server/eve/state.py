@@ -1200,6 +1200,7 @@ class AppState:
             self.skill_tools.agent_of = self._conv_agent
             self.skill_tools.overlay = self.improvement.skill_text
         self.persona.procedure_block = self.improvement.procedure_block
+        self.agents.on_deleted.append(self.improvement.skills.suspend_agent)
         finder.main_descriptions = self.improvement.main_descriptions
         self.context_runtime.main_chat = self._main_chat
         writer = self.learning.capability_writer

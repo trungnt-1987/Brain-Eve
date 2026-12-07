@@ -33,6 +33,7 @@ from eve.improvement.core import (
     check_slug,
     digest,
     new_id,
+    sub_key,
 )
 from eve.improvement.models import (
     ImprovementProcedure,
@@ -290,7 +291,7 @@ class Transfers:
                 source="import",
                 status="untested",
                 origin={"transfer_from": procedure_id, "agent": origin_agent},
-                event_key=f"{key}:stage"[:100],
+                event_key=sub_key(key, "stage"),
                 actor=actor,
             )
         with self.core.write() as session:

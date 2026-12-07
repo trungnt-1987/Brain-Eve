@@ -246,6 +246,17 @@ class Experiments:
         self.after_report: Callable[[str], object] | None = None
 
     # ------------------------------------------------------------------ reading
+    def _failure(self, row: ImprovementExperiment) -> str:
+        if not row.failure:
+            return ""
+        try:
+            return self.core.vault.decrypt(row.failure)
+        except Exception:
+            return ""
+
+    def _view(self, row: ImprovementExperiment) -> dict[str, Any]:
+        return {**experiment_view(row), "failure": self._failure(row)}
+
     def _exp(self, session: Any, experiment_id: str) -> ImprovementExperiment:
         row: ImprovementExperiment | None = session.get(ImprovementExperiment, experiment_id)
         if row is None:
@@ -257,12 +268,12 @@ class Experiments:
             query = select(ImprovementExperiment).order_by(ImprovementExperiment.created_at.desc())
             if target_id:
                 query = query.where(ImprovementExperiment.target_id == target_id)
-            return [experiment_view(r) for r in session.scalars(query.limit(100)).all()]
+            return [self._view(r) for r in session.scalars(query.limit(100)).all()]
 
     def get(self, experiment_id: str) -> dict[str, Any]:
         with self.core.read() as session:
             row = self._exp(session, experiment_id)
-            view = experiment_view(row)
+            view = self._view(row)
             view["candidates"] = [
                 candidate_view(c)
                 for c in session.scalars(
@@ -373,7 +384,8 @@ class Experiments:
                 base_hash=target.source_hash,
                 base_generation=target.generation,
                 title=str(title or "")[:200],
-                failure=str(failure or "")[:4000],
+                # Often pasted from a chat: kept encrypted like the cases (Fernet, Brain key).
+                failure=self.core.vault.encrypt(str(failure)[:4000]) if failure else "",
             )
             session.add(row)
             result = {"experiment_id": row.id, "generation": 1}
@@ -522,6 +534,8 @@ class Experiments:
             row = self._exp(session, experiment_id)
             if row.generation != expected_generation:
                 raise ConflictError("the experiment changed in another tab")
+            if row.status == "running" or self._running == experiment_id:
+                raise ConflictError("a comparison is still running: stop it first")
             if choice != "keep_base":
                 cand = session.get(ImprovementCandidate, choice)
                 if cand is None or cand.experiment_id != row.id:
@@ -625,6 +639,14 @@ class Experiments:
     def stop(self) -> None:
         self._stop = True
 
+    def _reopen(self, experiment_id: str) -> None:
+        """Back to open after a comparison, unless the owner settled it meanwhile."""
+        with self.core.write() as session:
+            row = self._exp(session, experiment_id)
+            if row.status == "running":
+                row.status = "open"
+                row.updated_at = utcnow()
+
     def _set_status(self, experiment_id: str, status: str) -> None:
         with self.core.write() as session:
             row = self._exp(session, experiment_id)
@@ -661,7 +683,7 @@ class Experiments:
         finally:
             self._running = ""
             with contextlib.suppress(EveError):
-                self._set_status(experiment_id, "open")
+                self._reopen(experiment_id)
 
     async def _trial(
         self,
@@ -703,7 +725,8 @@ class Experiments:
                 steps,
             )
             answer = completion.text
-            verdict, rows = evaluate(contract, answer)
+            # Owner regex criteria run in a worker thread, never on the event loop.
+            verdict, rows = await asyncio.to_thread(evaluate, contract, answer)
         except EveError as exc:
             status, error = "failed", (exc.message or exc.code)[:200]
         with self.core.write() as session:
@@ -796,7 +819,7 @@ class Experiments:
             ).all()
             free = MAX_CANDIDATES - len(taken)
             used_angles = {c.angle for c in taken}
-            failure, region, target_id = row.failure, row.region, row.target_id
+            failure, region, target_id = self._failure(row), row.region, row.target_id
             base_answers = {
                 t.case_id: self.core.vault.decrypt(t.output_enc)
                 for t in session.scalars(
@@ -817,7 +840,9 @@ class Experiments:
         for case in self.cases.rows(target_id, "tuning")[:12]:
             text, contract = self.cases.decrypt(case)
             answer = base_answers.get(case.id, "")
-            verdict = evaluate(contract, answer)[0] if answer else "chưa chạy"
+            verdict = (
+                (await asyncio.to_thread(evaluate, contract, answer))[0] if answer else "chưa chạy"
+            )
             evidence.append(
                 f"<case>\n{text[:1500]}\n</case>\nTiêu chí: "
                 + json.dumps(

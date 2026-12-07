@@ -51,6 +51,7 @@ BRAIN_ENCRYPTED: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("improvement_cases", "id", "input_enc"),
     EncryptedColumn("improvement_cases", "id", "contract_enc"),
     EncryptedColumn("improvement_trials", "id", "output_enc"),
+    EncryptedColumn("improvement_experiments", "id", "failure"),
 )
 
 

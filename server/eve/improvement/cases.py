@@ -274,7 +274,8 @@ class Cases:
                     target_id=target_id,
                     split=chosen,
                     family=family or case_id,
-                    title=str(title or text.splitlines()[0])[:200],
+                    # Never derived from the (encrypted) task text.
+                    title=str(title or f"Ca {count + 1}")[:200],
                     input_enc=self.core.vault.encrypt(text),
                     contract_enc=self.core.vault.encrypt(json.dumps(criteria, ensure_ascii=False)),
                     synthetic=bool(synthetic),

@@ -37,7 +37,7 @@ from sqlalchemy import select
 
 from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
-from eve.improvement.core import Core, ImprovementError, check_event_key, digest
+from eve.improvement.core import Core, ImprovementError, check_event_key, digest, sub_key
 from eve.improvement.models import (
     ImprovementAutoScope,
     ImprovementPointer,
@@ -241,16 +241,17 @@ class Library:
         payload = {"ids": sorted(procedure_ids)}
         with self.core.write() as session:
             again = self.core.replay(session, key, "export", payload)
-            if again is not None:
-                return again
-            return self.core.record(
-                session,
-                key,
-                "export",
-                payload,
-                {"package_hash": package["package_hash"], "package": package},
-                actor,
-            )
+            if again is None:
+                # Only the hash is kept: the procedures themselves stay in their own rows.
+                self.core.record(
+                    session,
+                    key,
+                    "export",
+                    payload,
+                    {"package_hash": package["package_hash"]},
+                    actor,
+                )
+        return {"package_hash": package["package_hash"], "package": package}
 
     def import_(self, package: Any, *, event_key: str, actor: str) -> dict[str, Any]:
         key = check_event_key(event_key)
@@ -264,7 +265,7 @@ class Library:
                     source="import",
                     status="untested",
                     origin={"package_hash": package.get("package_hash", "")},
-                    event_key=f"{key}:{n}"[:100],
+                    event_key=sub_key(key, str(n)),
                     actor=actor,
                 )
                 staged.append(

@@ -18,6 +18,7 @@ current description and once with the new one; only the target skill's descripti
 
 from __future__ import annotations
 
+import hashlib
 import threading
 from typing import Any
 
@@ -94,6 +95,16 @@ def validate_cases(raw: Any, slugs: set[str], target: str) -> list[dict[str, Any
     return clean
 
 
+def _without_questions(report: dict[str, Any]) -> dict[str, Any]:
+    """The report as stored: question texts replaced by a short hash (the owner's test
+    questions may hold private details and this table is not encrypted)."""
+    rows = []
+    for row in report.get("cases") or []:
+        query = str(row.get("query") or "")
+        rows.append({**row, "query": "#" + hashlib.sha256(query.encode()).hexdigest()[:10]})
+    return {**report, "cases": rows}
+
+
 def evaluate(
     finder: SkillFinder, cases: list[dict[str, Any]], target: str, description: str
 ) -> dict[str, Any]:
@@ -152,12 +163,14 @@ class Routing:
         self.core = core
         self.finder = finder
         self._cache: dict[str, str] | None = None
+        self._epoch = 0
         self._lock = threading.Lock()
         core.on_change.append(self.drop_cache)
 
     def drop_cache(self) -> None:
         with self._lock:
             self._cache = None
+            self._epoch += 1
 
     def _target(self, session: Any, target_id: str) -> ImprovementTarget:
         row: ImprovementTarget | None = session.get(ImprovementTarget, target_id)
@@ -187,7 +200,7 @@ class Routing:
             raise ImprovementError("the same description as now")
         slugs = {s.slug for s in self.finder.store.enabled()}
         clean = validate_cases(cases, slugs, slug)
-        report = evaluate(self.finder, clean, slug, description)
+        report = _without_questions(evaluate(self.finder, clean, slug, description))
         payload = {"target_id": target_id, "description": description, "cases": clean}
         with self.core.write() as session:
             again = self.core.replay(session, key, "routing", payload)
@@ -329,6 +342,7 @@ class Routing:
         """slug -> applied description, for switched-on skills still at the tested bytes."""
         with self._lock:
             cached = self._cache
+            epoch = self._epoch
         if cached is None:
             cached = {}
             with self.core.read() as session:
@@ -343,7 +357,8 @@ class Routing:
                         continue
                     cached[f"{target.slug}\n{row.base_hash}"] = cand.description
             with self._lock:
-                self._cache = cached
+                if self._epoch == epoch:  # no change committed while reading
+                    self._cache = cached
         out = {}
         for key, description in cached.items():
             slug, base = key.split("\n", 1)
