@@ -43,6 +43,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level
 from eve.security.audit import AuditLog
+from eve.teams.judge import TeamJudge
 from eve.teams.models import (
     Team,
     TeamApproval,
@@ -64,6 +65,10 @@ CAP_RANGES: dict[str, tuple[int, int]] = {
     "help_depth": (0, 20),
     "mentions": (1, 20),
     "auto_jobs": (0, 50),
+    # 4D (M1, like ma_nguon-mau): judge batches a day, who may speak up per message, emoji.
+    "judge_daily": (1, 1000),
+    "volunteer_k": (0, 5),
+    "react_k": (0, 8),
 }
 #: New teams have no limit on work (owner 05/12 V1); a message calls at most three assistants.
 DEFAULT_CAPS: dict[str, int | None] = {
@@ -73,7 +78,12 @@ DEFAULT_CAPS: dict[str, int | None] = {
     "mentions": 3,
     #: Jobs the assistants may open from the chat each day (F7, like ma_nguon-mau); 0 = off.
     "auto_jobs": 5,
+    "judge_daily": 40,
+    "volunteer_k": 1,
+    "react_k": 2,
 }
+#: Limits that always need a number ("Không giới hạn" makes no sense for them).
+NUMBER_CAPS = ("mentions", "auto_jobs", "volunteer_k", "react_k")
 #: "Tự làm, báo tôi": a job the coordinator opens by itself stays within these (ma_nguon-mau).
 LEVEL2_CEILINGS = {"task_turns": 24, "task_steps": 12, "help_depth": 3}
 #: "Cho thêm lượt": each click lifts the limit that was hit by this much.
@@ -412,6 +422,10 @@ class TeamService:
         self._chat_job_lock = threading.RLock()
         # An assistant in a team cannot be deleted from Cộng sự (its turns would break).
         agents.blockers.append(self.teams_of)
+        #: Who speaks up by themselves, and the assistants' emoji (4D).
+        self.judge = TeamJudge(db, clock=clock)
+        #: Department goals (4D), wired by the app; deleting a team forgets its goal.
+        self.on_delete: list[Callable[[Any, str], None]] = []
 
     # ------------------------------------------------------------------ helpers
     def _team(self, session: Any, team_id: str) -> Team:
@@ -705,7 +719,7 @@ class TeamService:
                     if value is not None and not lo <= int(value) <= hi:
                         raise InvalidTeamError(f"{key} must be between {lo} and {hi}")
                     merged[key] = None if value is None else int(value)
-                if key_needed := [k for k in ("mentions", "auto_jobs") if merged.get(k) is None]:
+                if key_needed := [k for k in NUMBER_CAPS if merged.get(k) is None]:
                     raise InvalidTeamError(f"{key_needed[0]} needs a number")
                 changes["caps"] = merged
             if not changes:
@@ -782,6 +796,7 @@ class TeamService:
                 )
                 .values(status="cancelled", finished_at=self._clock())
             )
+            self.judge.forget_member(session, team_id, slug)
             self.add_message(
                 session, team_id, SYSTEM, f"{self._name(slug)} đã rời team.", kind="system"
             )
@@ -818,6 +833,9 @@ class TeamService:
                     )
                 ).all()
             )
+            self.judge.forget_team(session, team_id)
+            for hook in self.on_delete:
+                hook(session, team_id)
             for model in (
                 TeamDoc,
                 TeamDecision,
@@ -973,9 +991,42 @@ class TeamService:
                         **(msg.meta or {}),
                         "notes": [f"Mỗi tin gọi tối đa {cap} trợ lý, đã bỏ qua phần còn lại."],
                     }
+                self._judge_after_owner(session, team, members, msg, called)
             view = self._message_view(msg)
         self.kick()
         return PostResult(view, job, replies, created=True)
+
+    def _judge_after_owner(
+        self, session: Any, team: Team, members: list[str], msg: TeamMessage, called: list[str]
+    ) -> None:
+        """4D: waits this message unblocks are judged again; the members it did not call are
+        judged once, after the direct answers (the judge turn queues after them); a message
+        like "sao không trả lời?" points to the last silent decision."""
+        caps = _caps_of(team.caps)
+        self.judge.release(session, team.id, "owner_message", at=msg.created_at)
+        others = [m for m in members if m not in called]
+        if others and (caps.get("volunteer_k") or caps.get("react_k")):
+            session.add(
+                TeamTurn(
+                    team_id=team.id,
+                    agent="",
+                    role="judge",
+                    status="queued",
+                    message_id=msg.id,
+                    created_at=self._clock(),
+                )
+            )
+        hint = self.judge.hint(team.id, msg.text, called)
+        if hint is not None:
+            msg.meta = {
+                **(msg.meta or {}),
+                "judge_hint": {
+                    "decision": hint.id,
+                    "agent": hint.agent,
+                    "name": self._name(hint.agent),
+                    "code": hint.code,
+                },
+            }
 
     def stop_replies(self, team_id: str, *, actor: str) -> int:
         """ "Dừng": replies not started yet are dropped (a running one finishes)."""
@@ -1007,7 +1058,7 @@ class TeamService:
             return [
                 {
                     "agent": r.agent,
-                    "name": self._name(r.agent),
+                    "name": self._name(r.agent) if r.agent else "",
                     "role": r.role,
                     "status": r.status,
                     "job_id": r.job_id,
@@ -1230,6 +1281,37 @@ class TeamService:
                 view = _job_view(row)
             self.kick()
             return view, ""
+
+    def open_mandate_job(
+        self, session: Any, team: Team, title: str, brief: str, opp_id: str, *, ask: bool
+    ) -> tuple[int, int | None]:
+        """A job the department goal opens (4D). ``ask``: created stopped, with its approval
+        card, in the caller's transaction; the caller mirrors the card once committed."""
+        row = self._open_job(
+            session, team, brief, opened_by=f"mandate:{opp_id}", source=None, title=title
+        )
+        if not ask:
+            return int(row.id), None
+        row.status, row.blocked = "blocked", "approval"
+        row.blocked_note = f"Mục tiêu phòng ban xin mở việc: {title}"
+        card = TeamApproval(
+            team_id=team.id,
+            job_id=row.id,
+            step_id=None,
+            kind="plan",
+            title=_clip(f"Mục tiêu phòng ban xin mở việc: {title}", 300),
+            detail=_clip(brief, 4000),
+            held_ops=[],
+            job_rev=row.rev,
+            status="pending",
+            note="",
+            decided_by="",
+            results=[],
+            created_at=self._clock(),
+        )
+        session.add(card)
+        session.flush()
+        return int(row.id), int(card.id)
 
     def open_job(
         self,
@@ -1918,6 +2000,9 @@ class TeamService:
             job_id=job.id,
         )
         reopen = True
+        if row.kind == "plan" and step is None and action == "changes":
+            # A job the department goal asked to open: it runs with the owner's note.
+            job.brief = _clip(f"{job.brief}\n\nTrưởng nhóm dặn thêm: {note}", MESSAGE_CHARS)
         if row.kind == "plan":
             if action == "reject":
                 self._cancel_job(session, job, "Trưởng nhóm từ chối kế hoạch.")

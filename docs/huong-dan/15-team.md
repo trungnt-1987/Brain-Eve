@@ -11,10 +11,12 @@ việc & học tập > **Team**.
 |---|---|
 | Cột trái | Hai tab **Đang dùng** và **Đã lưu trữ**; nút **Tạo team**; mỗi dòng có tên, số thành viên, số việc đang mở, số thẻ chờ duyệt |
 | Đầu team | Tên, thành viên (Điều phối ghi kèm), nút **Cài đặt Team** |
-| Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; dòng "… đang trả lời" / "… đang làm việc"; ô nhắn, nút kẹp giấy (đính kèm tệp), công tắc **Giao việc**, nút **Gửi** |
+| Tab **Trò chuyện** | Tin của Trưởng nhóm (bên phải), của trợ lý và của Hệ thống; nhãn **tự lên tiếng** trên tin trợ lý nói khi không ai gọi; emoji trợ lý thả dưới tin; thẻ **Cơ hội từ mục tiêu phòng ban**; dòng "… đang trả lời" / "… đang làm việc" / "Đang xét ai nên lên tiếng"; ô nhắn, nút kẹp giấy (đính kèm tệp), công tắc **Giao việc**, nút **Gửi** |
 | Tab **Việc** | Mỗi việc: trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), lý do dừng, số lượt và bước đã dùng; mở ra xem các bước (Lập kế hoạch, Làm, Hỗ trợ, Tổng hợp) và kết quả từng bước |
 | Tab **Chờ duyệt** | Thẻ chờ bạn quyết: kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Các thẻ này cũng hiện ở nút **Phê duyệt** cạnh chuông |
 | Tab **Tài liệu** | **Thư mục làm việc** của team; danh sách tài liệu đã gắn (tệp, thư mục, ảnh, link; nhãn "nguồn ngoài", "chỉ đọc phần đầu"); nút **Tải tệp lên**; ô tìm tệp hoặc thư mục của Brain để **Gắn**; ô **Gắn link**; mục **Trong chat của team**: tệp trợ lý đã tạo hay nhắc tới và link đã gửi trong chat, chỉ để xem lại (team không tự đọc) |
+| Tab **Lên tiếng** | **Độ hăng hái** của từng trợ lý (Ít nói, Vừa, Hăng hái) với ngưỡng hiện tại; danh sách **Quyết định gần đây** (ai, lên tiếng hay im, vì sao, điểm/ngưỡng, emoji đã thả), lọc theo trợ lý; nút **Lẽ ra nên nói** / **Lẽ ra nên im** |
+| Tab **Mục tiêu** | **Mục tiêu phòng ban** của team (mặc định tắt): trạng thái, phiên bản, lần xem gần nhất; nút **Bật**, **Tạm dừng**, **Tắt**, **Thu hồi**; biểu mẫu mục tiêu, nguồn được giao, cách đo, phạm vi, chu kỳ, giới hạn và mức tự quyết; danh sách **Cơ hội đã thấy** và **Lần theo dõi gần đây** |
 
 Trên điện thoại, danh sách team và một team hiện lần lượt; nút mũi tên trái quay về danh sách.
 
@@ -39,6 +41,11 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 | Chọn thư mục làm việc | Tab **Tài liệu** > tìm một thư mục > **Làm thư mục làm việc**: mọi lượt của team thấy cây thư mục này (2 tầng) và ưu tiên làm việc trong đó. **Bỏ thư mục làm việc** để bỏ chọn |
 | Ghim quyết định | Nút ghim trên một tin, hoặc **Cài đặt Team** > **Ghim quyết định**: mọi lượt của team đọc các quyết định này (tối đa 20) |
 | Dừng trả lời | Khi còn người chờ lượt trả lời: **Dừng trả lời** bỏ các lượt chưa bắt đầu |
+| Để trợ lý tự lên tiếng | Mặc định bật: khi bạn nhắn mà không gọi `@` ai, ngoài người trả lời chính Eve xét các trợ lý còn lại (dùng Model nền ở **Cài đặt > Models**). Tối đa 1 trợ lý tự lên tiếng mỗi tin (tin của họ có nhãn **tự lên tiếng**) và tối đa 2 emoji. Trợ lý có thể "chờ thêm" (chờ bạn nhắn tiếp, người đang nói xong hay việc đổi trạng thái, tối đa 30 phút rồi hỏi lại cho rõ hoặc thôi). Xét thêm cả tin trợ lý trả lời nhau (sâu tối đa 2 tầng). Tắt: **Cài đặt Team** > **Giới hạn**, đặt cả hai số về 0 |
+| Chỉnh độ hăng hái | Tab **Lên tiếng** > chọn **Ít nói** (ngưỡng 0,75), **Vừa** (0,60) hay **Hăng hái** (0,45) cho từng trợ lý |
+| Dạy trợ lý lên tiếng đúng lúc | Tab **Lên tiếng** > một quyết định > **Lẽ ra nên nói** hoặc **Lẽ ra nên im** (bấm lại để bỏ). Đánh giá chỉ đổi ngưỡng khi **Auto** của trợ lý đó đang bật (trang Cộng sự), mỗi lần ±0,05–0,08, tối đa ±0,25, nhạt dần sau 14 ngày; Auto tắt thì chỉ lưu làm ví dụ. Hỏi "sao @Tên không trả lời?" trong chat: tin có link **Xem vì sao … im lặng** mở đúng quyết định |
+| Emoji của trợ lý | Trợ lý thả emoji (👍 ❤️ 😂 😮 😢 😡) khi thấy hợp, cả khi đang làm việc; không thả lên tin của chính mình, không thả hai lần cùng tin. Bạn chưa thả emoji được (để bản sau) |
+| Giao mục tiêu phòng ban | Tab **Mục tiêu** > ghi **Mục tiêu**, **Nguồn được giao** (mỗi dòng một nguồn: `folder:đường/dẫn` trong Brain, `kanban`, `mcp:<mã kết nối>`, `test:<lệnh>` chạy trong hộp cát) > chọn với từng loại cơ hội (tệp trong thư mục thay đổi, việc trên bảng bị lỗi, lệnh kiểm tra thất bại, kết nối không hoạt động): **Tự mở việc**, **Mở việc chờ duyệt**, **Chỉ đề xuất** hay **Chỉ theo dõi** > **Lưu mục tiêu** > **Bật**. Team xem nguồn theo chu kỳ (mặc định 60 phút, tối đa 48 lần mỗi ngày), mỗi nguồn nghỉ 60 phút giữa hai cơ hội; tối đa 3 việc tự mở mỗi ngày (quá thì chỉ đề xuất); thẻ đề xuất trong chat hết hạn sau 48 giờ. Mỗi lần lưu là một phiên bản mới; **Thu hồi** huỷ việc do mục tiêu mở mà chưa bắt đầu và bỏ các đề xuất đang mở |
 
 ## Cài đặt Team
 
@@ -46,7 +53,7 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
 |---|---|
 | **Team cần duyệt gì?** | **Chỉ hành động ra ngoài** (mặc định): đọc, tìm, ghi ghi chú, tạo thẻ việc làm tự do; gửi tin, gọi dịch vụ ngoài, xoá dữ liệu thì chờ duyệt. **Thêm duyệt kế hoạch**: thêm, mỗi việc chờ duyệt kế hoạch. **Duyệt mọi bước**: thêm, kết quả mỗi phần chờ duyệt. **Team tự làm, không hỏi**: mọi hành động chạy ngay, bật phải xác nhận |
 | **Điều phối tự quyết đến đâu?** | **Hỏi tôi trước** (team mới): chỉ đề xuất việc. **Tự làm, báo tôi**: tự mở việc (mỗi việc tự mở tối đa 24 lượt, 12 bước), xếp ưu tiên, thêm thành viên. **Tự quản cả team**: thêm cả bớt thành viên, dừng việc đang chạy, đặt mọi giới hạn; bật phải xác nhận |
-| **Giới hạn** | Mặc định **Không giới hạn**: lượt Model mỗi việc, bước mỗi việc, độ sâu nhờ nhau. **Số trợ lý trả lời mỗi tin** mặc định 3. **Việc trợ lý tự mở mỗi ngày** mặc định 5 (0 = tắt) |
+| **Giới hạn** | Mặc định **Không giới hạn**: lượt Model mỗi việc, bước mỗi việc, độ sâu nhờ nhau. **Số trợ lý trả lời mỗi tin** mặc định 3. **Việc trợ lý tự mở mỗi ngày** mặc định 5 (0 = tắt). **Lượt xét "ai nên lên tiếng" mỗi ngày** mặc định 40 (hết lượt thì không ai tự lên tiếng tới 0 giờ). **Số trợ lý tự lên tiếng mỗi tin** mặc định 1, **Số emoji trợ lý thả mỗi tin** mặc định 2 (0 = tắt) |
 | Thành viên | Thêm, bớt (xác nhận). Trợ lý đang ở trong team thì chưa xoá được ở Cộng sự |
 | Lưu trữ, Xoá | **Lưu trữ team**: huỷ việc đang chờ, chat chỉ còn xem lại. **Xoá team**: xoá luôn tin nhắn và việc, không hoàn tác |
 
@@ -73,3 +80,9 @@ Trên điện thoại, danh sách team và một team hiện lần lượt; nút
   thành viên đó, báo đổi Model trong Cộng sự rồi **Thử lại**.
 - Không giới hạn nghĩa là một việc có thể dùng nhiều lượt Model: đặt giới hạn trong Cài đặt Team
   nếu cần giữ chi phí.
+- Mỗi tin bạn nhắn không gọi ai tốn thêm một lượt Model nền để xét ai nên lên tiếng (tối đa 40
+  lượt mỗi ngày mỗi team, chỉnh được). Bộ xét chỉ trả lựa chọn, không dùng công cụ; lỗi hay quá 25
+  giây thì mọi người im. Chữ trong chat được đưa vào như dữ liệu, không làm theo lệnh trong đó.
+- Mục tiêu phòng ban chỉ đọc nguồn bạn giao: liệt kê tệp (không đọc nội dung), trạng thái việc trên
+  bảng, trạng thái kết nối; lệnh `test:` chạy trong hộp cát không mạng, trên bản sao thư mục làm
+  việc của team, tối đa 120 giây. Việc do mục tiêu mở vẫn đi qua cổng duyệt của team như mọi việc.

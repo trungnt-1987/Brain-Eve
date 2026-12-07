@@ -12,7 +12,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
-from eve.core.errors import PermissionDeniedError, RateLimitedError
+from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
 from eve.teams.docs import MAX_DOCS, TeamDocError
 from eve.teams.service import (
     ATTACH_PER_MESSAGE,
@@ -550,3 +550,265 @@ def set_folder(team_id: TeamPath, body: FolderIn, state: StateDep, info: Session
         "team.folder", "success", actor=info.username, target=team_id, details={"path": folder}
     )
     return _docs_out(state, team_id)
+
+
+# ---------------------------------------------------------------------- 4D: judge and emoji
+class JudgeMemberOut(BaseModel):
+    agent: str
+    name: str
+    eagerness: str
+    offset: float
+    threshold: float
+    #: Auto of the assistant is on: labels move its threshold (else they are only kept).
+    resonance: bool
+
+
+class JudgeDecisionOut(BaseModel):
+    id: int
+    agent: str
+    name: str
+    message_id: int
+    root_id: int
+    kind: str
+    verdict: str
+    score: float | None
+    threshold: float | None
+    reason: str
+    code: str
+    volunteer: bool
+    reply_id: int | None
+    ask_clarify: str
+    react: str
+    react_note: str
+    features: dict[str, Any]
+    excerpt: str
+    label: str
+    label_effect: str
+    created_at: datetime
+
+
+class JudgeOut(BaseModel):
+    members: list[JudgeMemberOut]
+    decisions: list[JudgeDecisionOut]
+
+
+class EagernessIn(BaseModel):
+    eagerness: Literal["low", "medium", "high"]
+
+
+class LabelIn(BaseModel):
+    label: Literal["should_speak", "should_silent", ""]
+
+
+class ReactionOut(BaseModel):
+    id: int
+    message_id: int
+    reactor: str
+    name: str
+    value: str
+    emoji: str
+    source: str
+
+
+def _decision_out(state: Any, view: Any) -> JudgeDecisionOut:
+    return JudgeDecisionOut(name=state.teams.author_name(f"agent:{view.agent}"), **view.__dict__)
+
+
+@router.get("/api/teams/{team_id}/judge")
+def judge(
+    team_id: TeamPath,
+    state: StateDep,
+    info: BackgroundSessionDep,
+    agent: Annotated[str | None, Query(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")] = None,
+    before: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> JudgeOut:
+    """ "Lên tiếng": each member's eagerness and threshold, and the decisions, newest first."""
+    team = state.teams.get(team_id)
+    slugs = [m.slug for m in team.members]
+    names = {m.slug: m.name for m in team.members}
+    return JudgeOut(
+        members=[
+            JudgeMemberOut(name=names.get(p["agent"], p["agent"]), **p)
+            for p in state.teams.judge.profiles(team_id, slugs)
+        ],
+        decisions=[
+            _decision_out(state, d)
+            for d in state.teams.judge.decisions(team_id, agent=agent, limit=limit, before=before)
+        ],
+    )
+
+
+@router.put("/api/teams/{team_id}/judge/members/{slug}")
+def set_eagerness(
+    team_id: TeamPath, slug: SlugPath, body: EagernessIn, state: StateDep, info: SessionDep
+) -> dict[str, str]:
+    """How readily an assistant speaks up by itself (all its teams, like ma_nguon-mau)."""
+    team = state.teams.get(team_id)
+    if slug not in {m.slug for m in team.members}:
+        raise NotFoundError("not a member")
+    value = state.teams.judge.set_eagerness(slug, body.eagerness, by=info.username)
+    state.audit.record(
+        "team.judge_eagerness",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"agent": slug, "eagerness": value},
+    )
+    return {"agent": slug, "eagerness": value}
+
+
+@router.post("/api/teams/{team_id}/judge/decisions/{decision_id}/label")
+def label_decision(
+    team_id: TeamPath, decision_id: IdPath, body: LabelIn, state: StateDep, info: SessionDep
+) -> JudgeDecisionOut:
+    """ "Đáng lẽ nên nói" / "Nên im (chen ngang)"; an empty label takes it back."""
+    state.teams.get(team_id)
+    view = state.teams.judge.label(team_id, decision_id, body.label, by=info.username)
+    state.audit.record(
+        "team.judge_label",
+        "success",
+        actor=info.username,
+        target=team_id,
+        details={"decision": decision_id, "label": body.label, "effect": view.label_effect},
+    )
+    return _decision_out(state, view)
+
+
+@router.get("/api/teams/{team_id}/reactions")
+def reactions(
+    team_id: TeamPath,
+    state: StateDep,
+    info: BackgroundSessionDep,
+    after: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+) -> list[ReactionOut]:
+    """Emoji the assistants put on messages, after a reaction id (the page polls this)."""
+    state.teams.get(team_id)
+    return [
+        ReactionOut(name=state.teams.author_name(r["reactor"]), **r)
+        for r in state.teams.judge.reactions(team_id, after=after)
+    ]
+
+
+# ---------------------------------------------------------------------- 4D: department goal
+class MandateIn(BaseModel):
+    outcome: str = Field(min_length=1, max_length=1000)
+    metrics: list[Annotated[str, Field(max_length=300)]] = Field(
+        default_factory=list, max_length=12
+    )
+    sources: list[Annotated[str, Field(max_length=420)]] = Field(min_length=1, max_length=20)
+    scope: str = Field(default="", max_length=1000)
+    budget: dict[str, int] = Field(default_factory=dict)
+    cadence_min: int = Field(default=60, ge=5, le=7 * 24 * 60)
+    autonomy: dict[Literal["act", "approve", "propose"], list[str]] = Field(default_factory=dict)
+    stop: dict[Literal["max_open_jobs"], int | None] = Field(default_factory=dict)
+
+
+class MandateOut(BaseModel):
+    team_id: str
+    version: int
+    status: str
+    outcome: str
+    metrics: list[str]
+    sources: list[str]
+    scope: str
+    budget: dict[str, int]
+    cadence_min: int
+    autonomy: dict[str, list[str]]
+    stop: dict[str, int]
+    updated_by: str
+    updated_at: datetime
+    observed_at: datetime | None
+
+
+class OpportunityOut(BaseModel):
+    id: str
+    version: int
+    source: str
+    ref: str
+    kind: str
+    reason: str
+    benefit: str
+    evidence: list[str]
+    decision: str
+    status: str
+    job_id: int | None
+    message_id: int | None
+    decided_by: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class ObservationOut(BaseModel):
+    id: int
+    source: str
+    ref: str
+    ok: bool
+    summary: dict[str, Any]
+    observed_at: datetime
+
+
+class MandatePage(BaseModel):
+    mandate: MandateOut | None
+    opportunities: list[OpportunityOut]
+    observations: list[ObservationOut]
+    versions: list[dict[str, Any]]
+
+
+class MandateStatusIn(BaseModel):
+    status: Literal["active", "paused", "off"]
+
+
+class OpportunityIn(BaseModel):
+    accept: bool
+
+
+def _mandate_page(state: Any, team_id: str) -> MandatePage:
+    goals = state.team_mandates
+    view = goals.get(team_id)
+    return MandatePage(
+        mandate=MandateOut(**view.__dict__) if view is not None else None,
+        opportunities=[OpportunityOut(**o.__dict__) for o in goals.opportunities(team_id)],
+        observations=[ObservationOut(**o.__dict__) for o in goals.observations(team_id)],
+        versions=goals.versions(team_id),
+    )
+
+
+@router.get("/api/teams/{team_id}/mandate")
+def mandate(team_id: TeamPath, state: StateDep, info: BackgroundSessionDep) -> MandatePage:
+    return _mandate_page(state, team_id)
+
+
+@router.put("/api/teams/{team_id}/mandate")
+def put_mandate(
+    team_id: TeamPath, body: MandateIn, state: StateDep, info: SessionDep
+) -> MandatePage:
+    """Only the owner writes the goal (a check command too, Đợt 4 S3); never a chat command."""
+    state.team_mandates.put(team_id, body.model_dump(), by=info.username)
+    return _mandate_page(state, team_id)
+
+
+@router.post("/api/teams/{team_id}/mandate/status")
+def mandate_status(
+    team_id: TeamPath, body: MandateStatusIn, state: StateDep, info: SessionDep
+) -> MandatePage:
+    state.team_mandates.set_status(team_id, body.status, by=info.username)
+    return _mandate_page(state, team_id)
+
+
+@router.post("/api/teams/{team_id}/mandate/revoke")
+def revoke_mandate(team_id: TeamPath, state: StateDep, info: SessionDep) -> MandatePage:
+    state.team_mandates.revoke(team_id, by=info.username)
+    return _mandate_page(state, team_id)
+
+
+@router.post("/api/teams/{team_id}/opportunities/{opp_id}")
+def decide_opportunity(
+    team_id: TeamPath,
+    opp_id: Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")],
+    body: OpportunityIn,
+    state: StateDep,
+    info: SessionDep,
+) -> OpportunityOut:
+    view = state.team_mandates.decide(team_id, opp_id, body.accept, by=info.username)
+    return OpportunityOut(**view.__dict__)
