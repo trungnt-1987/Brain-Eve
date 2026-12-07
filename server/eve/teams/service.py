@@ -58,6 +58,7 @@ from eve.teams.models import (
     TeamStep,
     TeamTurn,
 )
+from eve.teams.peers import PeerNotes
 from eve.teams.quality import QualityService
 
 APPROVAL_MODES = ("outside", "plan", "step", "auto")
@@ -862,6 +863,7 @@ class TeamService:
             self.judge.forget_team(session, team_id)
             self.acceptance.forget_team(session, team_id)
             self.quality.forget_team(session, team_id)
+            PeerNotes.forget_team(session, team_id)
             for hook in self.on_delete:
                 hook(session, team_id)
             for model in (

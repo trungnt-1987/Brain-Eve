@@ -36,6 +36,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
+from eve.agents.lessons import split_markers
 from eve.agents.persona import PersonaService
 from eve.agents.store import Agent
 from eve.core.db import utcnow
@@ -57,6 +58,14 @@ from eve.teams.judge import (
     DecisionView,
 )
 from eve.teams.models import Team, TeamApproval, TeamJob, TeamMessage, TeamStep, TeamTurn
+from eve.teams.peers import (
+    PEER_HINT,
+    PEER_OP,
+    PEERS_PER_TURN,
+    TEAM_LEARN_BLOCK,
+    PeerNotes,
+    team_scope,
+)
 from eve.teams.service import (
     LEVEL2_CEILINGS,
     OWNER,
@@ -93,8 +102,9 @@ OPS_BY_ROLE: dict[str, set[str]] = {
     "member_volunteer": set(),
 }
 #: Commands every turn may use, handled apart from the role's own (4D, like ma_nguon-mau):
-#: an emoji on a teammate's message, a teammate asked to look at this message.
-SOCIAL_OPS = frozenset({"react", "ask_peer"})
+#: an emoji on a teammate's message, a teammate asked to look at this message, and (5G) a
+#: written note on a teammate's message.
+SOCIAL_OPS = frozenset({"react", "ask_peer", PEER_OP})
 #: Reply turns of the chat (not judge batches).
 REPLY_ROLES = ("leader_reply", "member_reply", "member_volunteer")
 #: Judge batches at once in this Brain (ma_nguon-mau: 2 in the whole server).
@@ -357,6 +367,10 @@ class TeamRunner:
         #: Department goals (4D), wired by the app; observed in their own task.
         self.mandates: Any = None
         self._mandating: asyncio.Task[None] | None = None
+        #: Teammates' notes (5G): what each (team, assistant) turn was shown, marked as seen
+        #: once the turn's answer stands.
+        self.peers = PeerNotes(self._db, clock)
+        self._peer_shown: dict[tuple[str, str], list[int]] = {}
         teams.kick = self.kick
         teams.acceptance.kick = self.kick
 
@@ -704,7 +718,42 @@ class TeamRunner:
         persona = self.persona
         if persona is None:
             raise EveError("assistants are not available")
-        return await asyncio.to_thread(persona.agent_system, agent, f"team:{team_id}", learn=False)
+        text, untrusted = await asyncio.to_thread(
+            persona.agent_system, agent, team_scope(team_id), learn=False
+        )
+        # 5G (H6, like ma_nguon-mau): lessons of a team turn go to THIS team's scope only.
+        if persona._learning():
+            text += TEAM_LEARN_BLOCK
+        block, shown, peer_untrusted = await asyncio.to_thread(
+            self.peers.block, team_id, agent.slug, self._label
+        )
+        self._peer_shown[(team_id, agent.slug)] = shown
+        return text + block + "\n\n" + PEER_HINT, untrusted or peer_untrusted
+
+    @staticmethod
+    def _take_lessons(text: str) -> tuple[str, list[str]]:
+        """The answer without its ``EVE_LESSON``/``EVE_RULE`` lines, and those lines. No owner
+        talks to the assistant directly in a team: a rule is a lesson (ma_nguon-mau)."""
+        lessons, rules, clean = split_markers(text)
+        return clean, lessons + rules
+
+    def _keep_lessons(
+        self, team_id: str, slug: str, lessons: list[str], refs: list[str], untrusted: bool
+    ) -> None:
+        """Store a team turn's lessons in the team's scope, once its answer stands. Nothing is
+        learned from a turn that read third-party text (SR-01) or while learning is off."""
+        persona = self.persona
+        if not lessons or untrusted or persona is None or not persona._learning():
+            return
+        try:
+            persona.lessons.record_self(slug, team_scope(team_id), lessons, refs)
+        except Exception:  # a lesson never costs the turn its answer
+            logger.warning("team lesson not stored", exc_info=True)
+
+    def _peers_seen(self, team_id: str, slug: str, turn_id: int) -> None:
+        shown = self._peer_shown.pop((team_id, slug), [])
+        if shown:
+            self.peers.delivered(shown, f"turn:{turn_id}")
 
     # ------------------------------------------------------------------ Model calls
     def _slot(self, provider: str) -> asyncio.Semaphore:
@@ -987,6 +1036,7 @@ class TeamRunner:
             system += docs
             tainted = tainted or docs_untrusted
             text = await self._call(turn_id, team_id, agent, system, prompt)
+            text, lessons = self._take_lessons(text)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -1019,6 +1069,15 @@ class TeamRunner:
             logger.warning("team reply could not be stored", exc_info=True)
             await asyncio.to_thread(self._finish_turn, turn_id, "error", "lỗi khi lưu trả lời")
             return "error"
+        await asyncio.to_thread(
+            self._keep_lessons,
+            team_id,
+            agent.slug,
+            lessons,
+            [f"team-turn:{turn_id}"],
+            bool(untrusted or tainted),
+        )
+        await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
         if volunteer is not None:
             if posted is not None:
                 await asyncio.to_thread(self.teams.judge.note_message, volunteer.id, posted)
@@ -1061,7 +1120,17 @@ class TeamRunner:
         asks_owner = is_leader and bool(ASKS_OWNER_RE.search(clean))
         if not (clean or kept):
             if social:
-                await asyncio.to_thread(self._social, team_id, agent.slug, social, notes)
+                await asyncio.to_thread(
+                    functools.partial(
+                        self._social,
+                        team_id,
+                        agent.slug,
+                        social,
+                        notes,
+                        turn_id=turn.id,
+                        untrusted=untrusted,
+                    )
+                )
             return None
         meta: dict[str, Any] = {
             "reply_to": turn.message_id,
@@ -1091,7 +1160,17 @@ class TeamRunner:
                 msg_id,
                 untrusted,
             )
-        asked = await asyncio.to_thread(self._social, team_id, agent.slug, social, notes)
+        asked = await asyncio.to_thread(
+            functools.partial(
+                self._social,
+                team_id,
+                agent.slug,
+                social,
+                notes,
+                turn_id=turn.id,
+                untrusted=untrusted,
+            )
+        )
         if notes:
             await asyncio.to_thread(self._add_notes, msg_id, notes)
         if asks_owner:
@@ -1120,18 +1199,48 @@ class TeamRunner:
 
     # ------------------------------------------------------------------ 4D: judge
     def _social(
-        self, team_id: str, slug: str, ops: list[dict[str, Any]], notes: list[str]
+        self,
+        team_id: str,
+        slug: str,
+        ops: list[dict[str, Any]],
+        notes: list[str],
+        *,
+        turn_id: int = 0,
+        untrusted: bool = False,
     ) -> list[str]:
-        """Emoji (``react``, at most 5 a turn) and ``ask_peer`` (at most 2): returns the
-        teammates asked to look. An emoji from an assistant teaches nothing."""
+        """Emoji (``react``, at most 5 a turn), ``ask_peer`` (at most 2) and ``peer_feedback``
+        (at most 3, 5G): returns the teammates asked to look. An emoji from an assistant
+        teaches nothing."""
         asked: list[str] = []
         reacts = 0
+        peer_notes = 0
         if not ops:
             return asked
         with self._db.session() as session:
             members = self.teams._members(session, team_id)
+            team = session.get(Team, team_id)
+            leader = team.leader if team is not None else None
             for op in ops:
-                if op["op"] == "react":
+                if op["op"] == PEER_OP:
+                    if peer_notes >= PEERS_PER_TURN:
+                        notes.append(
+                            f"Mỗi lượt tối đa {PEERS_PER_TURN} góp ý cho đồng đội, đã bỏ phần thừa"
+                        )
+                        continue
+                    peer_notes += 1
+                    self._peer_note(
+                        session,
+                        team_id,
+                        slug,
+                        op,
+                        notes,
+                        members=members,
+                        role="leader" if slug == leader else "teammate",
+                        nonce=f"{team_id}:{turn_id}:{peer_notes}",
+                        turn_id=turn_id,
+                        untrusted=untrusted,
+                    )
+                elif op["op"] == "react":
                     if reacts >= REACTS_PER_TURN:
                         notes.append(f"Mỗi lượt tối đa {REACTS_PER_TURN} emoji, đã bỏ phần thừa")
                         continue
@@ -1158,6 +1267,55 @@ class TeamRunner:
                     if who not in asked:
                         asked.append(who)
         return asked
+
+    def _peer_note(
+        self,
+        session: Any,
+        team_id: str,
+        slug: str,
+        op: dict[str, Any],
+        notes: list[str],
+        *,
+        members: list[str],
+        role: str,
+        nonce: str,
+        turn_id: int,
+        untrusted: bool,
+    ) -> None:
+        """One ``peer_feedback`` command: Eve, not the assistant, says who wrote it and in
+        which role, and ties it to the message and its job (5G, like ma_nguon-mau)."""
+        try:
+            mid = _id(op.get("message_id"))
+        except (TypeError, ValueError, OverflowError):
+            notes.append("Lệnh 'peer_feedback' thiếu message_id hợp lệ, đã bỏ")
+            return
+        msg = session.get(TeamMessage, mid) if mid else None
+        author = msg.author if msg is not None and msg.team_id == team_id else ""
+        if not author.startswith("agent:") or author == f"agent:{slug}":
+            notes.append(
+                f"Lệnh 'peer_feedback' trỏ tới tin #{mid} không phải tin của đồng đội trong "
+                "nhóm này, đã bỏ"
+            )
+            return
+        note = op.get("note")
+        if not isinstance(note, str) or not note.strip():
+            notes.append("Lệnh 'peer_feedback' thiếu góp ý, đã bỏ")
+            return
+        receiver = author[len("agent:") :]
+        self.peers.record(
+            session,
+            team_id=team_id,
+            receiver=receiver,
+            author=slug,
+            author_role=role,
+            message_id=mid,
+            job_id=msg.job_id if msg is not None else None,
+            note=redact_text(note),
+            nonce=nonce,
+            turn_ref=f"turn:{turn_id}",
+            untrusted=untrusted,
+            evidence_reason="" if receiver in members else "receiver_left",
+        )
 
     def _after_agent_message(
         self,
@@ -2209,9 +2367,18 @@ class TeamRunner:
             )
         if untrusted and not state.get("untrusted"):
             await asyncio.to_thread(self._taint_job, job_id)
-        return await asyncio.to_thread(
+        text, lessons = self._take_lessons(text)
+        result = await asyncio.to_thread(
             self._after_step, step, turn_id, state, text, gate, untrusted
         )
+        if result not in ("stopped", "gone"):
+            # Only an answer that still stands teaches (a cancelled or edited job's does not).
+            refs = [f"team-turn:{turn_id}", f"team-job:{job_id}", f"team-step:{step.id}"]
+            await asyncio.to_thread(
+                self._keep_lessons, team_id, agent.slug, lessons, refs, untrusted
+            )
+            await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
+        return result
 
     def _taint_job(self, job_id: int) -> None:
         with self._db.session() as session:
@@ -2501,7 +2668,9 @@ class TeamRunner:
             session.flush()
             new_cards = [c.id for c in ([approval, *extra] if approval is not None else [])]
         # 4D: emoji and ask_peer of the step, then who may look at its message.
-        asked = self._social(team_id, row.agent, social, notes)
+        asked = self._social(
+            team_id, row.agent, social, notes, turn_id=turn_id, untrusted=untrusted
+        )
         if notes:
             self._add_notes(posted_id, notes)
         try:

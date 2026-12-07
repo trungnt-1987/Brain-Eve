@@ -321,6 +321,28 @@ class LessonStore:
         views.sort(key=lambda v: v.source != "owner")
         return views
 
+    def overview(
+        self, *, agent: str | None = None, where: str | None = None, limit: int = 300
+    ) -> list[LessonView]:
+        """Every lesson in use of every assistant, newest first: the "Bài học" table of the
+        Tự học page (K5). ``where``: all, dm, team or customers."""
+        with self._db.session() as session:
+            query = select(AgentLesson).where(AgentLesson.status == "active")
+            if agent:
+                query = query.where(AgentLesson.agent == agent)
+            if where == "all":
+                query = query.where(AgentLesson.scope == "*")
+            elif where == "customers":
+                query = query.where(AgentLesson.scope == CUSTOMER_SCOPE)
+            elif where == "team":
+                query = query.where(AgentLesson.scope.startswith("team:"))
+            elif where == "dm":
+                query = query.where(AgentLesson.scope.startswith("dm:"))
+            rows = session.scalars(
+                query.order_by(AgentLesson.id.desc()).limit(max(1, min(limit, 1000)))
+            ).all()
+            return [_view(r) for r in rows]
+
     def record_self(
         self, agent: str, context: str, lessons: list[str], refs: list[str]
     ) -> list[LessonView]:

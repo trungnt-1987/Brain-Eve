@@ -15,7 +15,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from eve.auth.routes import SessionDep, StateDep
-from eve.core.errors import ConflictError, NotFoundError
+from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning import harness
 from eve.learning.service import (
     CONFIDENCE_RANGE,
@@ -129,6 +129,46 @@ async def curator_run(state: StateDep, info: SessionDep) -> dict[str, Any]:
     if report.status == "busy":
         raise ConflictError("the Curator is running already")
     return asdict(report)
+
+
+@router.get("/lessons")
+def lessons(
+    state: StateDep,
+    _: SessionDep,
+    agent: Annotated[str | None, Query(max_length=80)] = None,
+    where: Annotated[str | None, Query(pattern="^(all|dm|team|customers)$")] = None,
+) -> list[dict[str, Any]]:
+    """The "Bài học" table (K5): every assistant's lessons in use, in DMs, teams and with
+    customers, with the assistant's and the team's names. Revoke goes through the assistant's
+    own lesson routes."""
+    names = {a.slug: a.name for a in state.agents.all()}
+    teams: dict[str, str] = {}
+    out = []
+    for view in state.lessons.overview(agent=agent, where=where):
+        team = ""
+        if view.scope.startswith("team:"):
+            tid = view.scope[len("team:") :]
+            if tid not in teams:
+                try:
+                    teams[tid] = state.teams.get(tid).name
+                except EveError:
+                    teams[tid] = ""
+            team = teams[tid]
+        out.append(
+            {
+                "id": view.id,
+                "agent": view.agent,
+                "agent_name": names.get(view.agent, view.agent),
+                "scope": view.scope,
+                "where": view.where,
+                "team_name": team,
+                "kind": view.kind,
+                "text": view.text,
+                "source": view.source,
+                "created_at": view.created_at.isoformat(),
+            }
+        )
+    return out
 
 
 @router.get("/memories")
