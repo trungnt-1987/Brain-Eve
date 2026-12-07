@@ -21,6 +21,7 @@ from eve.state import AppState
 from eve.teams import judge as judge_policy
 from eve.teams.mandate import MandateError, clean, parse_source
 from eve.teams.models import (
+    Team,
     TeamApproval,
     TeamJob,
     TeamJudgeCase,
@@ -291,6 +292,11 @@ def test_assistant_emoji_command(brain: AppState) -> None:
     with brain.db.session() as session:
         mine = agent_msgs(brain, tid)[-1].id
         assert brain.teams.judge.react(session, tid, a, mine, "like")
+    # Like ma_nguon-mau: no emoji on the owner's words while the team's react_k is 0.
+    with brain.db.session() as session:
+        session.get(Team, tid).caps = {"react_k": 0}
+    with brain.db.session() as session:
+        assert "tắt thả emoji" in brain.teams.judge.react(session, tid, a, owner.id, "like")
 
 
 def test_labels_move_the_threshold_only_with_auto_on(brain: AppState) -> None:

@@ -48,6 +48,7 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.teams.models import (
+    Team,
     TeamJob,
     TeamJudgeCase,
     TeamJudgeDecision,
@@ -1302,6 +1303,10 @@ class TeamJudge:
             return "không có tin này trong team"
         if msg.kind == "system" or not (msg.author == "owner" or msg.author.startswith("agent:")):
             return "không thả emoji lên dòng hệ thống"
+        if msg.author == "owner":  # like ma_nguon-mau: none on the owner's words while react_k is 0
+            team = session.get(Team, team_id)
+            if team is None or not int((team.caps or {}).get("react_k", DEFAULT_REACT_K) or 0):
+                return "team đang tắt thả emoji lên tin của Trưởng nhóm"
         reactor = f"agent:{agent}"
         if msg.author == reactor:
             return "không thả emoji lên tin của chính mình"
