@@ -509,9 +509,15 @@ class CodexRunner:
             argv += ["-c", value]
         argv.append("-")
         # The system prompt goes in on stdin with the transcript: never on the command line.
-        prompt = (
-            f"<instructions>\n{request.system or ''}\n</instructions>\n\n"
-            f"{render_transcript(request)}"
+        # (a prompt for the Model, never HTML: plain joining, no markup is rendered anywhere)
+        prompt = "\n".join(
+            [
+                "<instructions>",
+                request.system or "",
+                "</instructions>",
+                "",
+                render_transcript(request),
+            ]
         )
         try:
             proc = await asyncio.create_subprocess_exec(
