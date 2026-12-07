@@ -381,7 +381,7 @@ class RollbackBody(BaseModel):
     """ "Quay lại bản trước": the update to undo, and a fresh TOTP code."""
 
     update_id: str = ApplyId
-    code: str | None = Field(default=None, max_length=12)
+    code: str | None = Field(default=None, max_length=256)
 
 
 class ApplyAskedOut(BaseModel):
