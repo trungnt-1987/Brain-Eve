@@ -45,7 +45,11 @@ from eve.improvement.core import (
     generation,
     new_id,
 )
-from eve.improvement.models import ImprovementPointer, ImprovementProcedure
+from eve.improvement.models import (
+    ImprovementAgentOverlay,
+    ImprovementBundleActivation,
+    ImprovementProcedure,
+)
 from eve.improvement.pointers import pointer_view
 
 SURFACES = ("dm", "team", "workflow")
@@ -219,10 +223,9 @@ class Procedures:
         with self.core.read() as session:
             return (
                 session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "procedure",
-                        ImprovementPointer.agent_slug == agent_slug,
-                        ImprovementPointer.state == "active",
+                    select(ImprovementAgentOverlay).where(
+                        ImprovementAgentOverlay.agent_slug == agent_slug,
+                        ImprovementAgentOverlay.state == "active",
                     )
                 ).first()
                 is not None
@@ -270,16 +273,15 @@ class Procedures:
                 raise NotFoundError("assistant not found")
             if (
                 session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "procedure",
-                        ImprovementPointer.agent_slug == proc.agent_slug,
-                        ImprovementPointer.state == "active",
+                    select(ImprovementAgentOverlay).where(
+                        ImprovementAgentOverlay.agent_slug == proc.agent_slug,
+                        ImprovementAgentOverlay.state == "active",
                     )
                 ).first()
                 is not None
             ):
                 raise ConflictError("this assistant already uses a procedure: revert it first")
-            row = ImprovementPointer(
+            row = ImprovementAgentOverlay(
                 id=new_id("iao"),
                 kind="procedure",
                 ref_id=proc.id,
@@ -312,11 +314,11 @@ class Procedures:
             again = self.core.replay(session, key, "revert_procedure", payload)
             if again is not None:
                 return again
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementAgentOverlay, pointer_id)
             if row is None or row.kind != "procedure":
                 raise NotFoundError("not found")
             if row.bundle_id and not allow_bundle:
-                bundle = session.get(ImprovementPointer, row.bundle_id)
+                bundle = session.get(ImprovementBundleActivation, row.bundle_id)
                 if bundle is not None and bundle.state in ("active", "applying"):
                     raise ConflictError("part of a bundle: revert the bundle")
             if row.state != "active" or row.generation != expected_generation:
@@ -332,10 +334,10 @@ class Procedures:
         self.reconcile()
         with self.core.read() as session:
             query = select(ImprovementProcedure)
-            pq = select(ImprovementPointer).where(ImprovementPointer.kind == "procedure")
+            pq = select(ImprovementAgentOverlay)
             if agent_slug:
                 query = query.where(ImprovementProcedure.agent_slug == agent_slug)
-                pq = pq.where(ImprovementPointer.agent_slug == agent_slug)
+                pq = pq.where(ImprovementAgentOverlay.agent_slug == agent_slug)
             return {
                 "procedures": [
                     procedure_view(r)
@@ -346,12 +348,12 @@ class Procedures:
                 "overlays": [
                     pointer_view(r)
                     for r in session.scalars(
-                        pq.order_by(ImprovementPointer.created_at.desc())
+                        pq.order_by(ImprovementAgentOverlay.created_at.desc())
                     ).all()
                 ],
             }
 
-    def _problem(self, row: ImprovementPointer) -> str:
+    def _problem(self, row: ImprovementAgentOverlay) -> str:
         fingerprint = self._fingerprint(row.agent_slug)
         if fingerprint is None:
             return "agent_unavailable"
@@ -361,9 +363,7 @@ class Procedures:
         out = []
         with self.core.write() as session:
             for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "procedure", ImprovementPointer.state == "active"
-                )
+                select(ImprovementAgentOverlay).where(ImprovementAgentOverlay.state == "active")
             ).all():
                 problem = self._problem(row)
                 if problem:
@@ -378,16 +378,15 @@ class Procedures:
         try:
             with self.core.read() as session:
                 row = session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "procedure",
-                        ImprovementPointer.agent_slug == agent_slug,
-                        ImprovementPointer.state == "active",
+                    select(ImprovementAgentOverlay).where(
+                        ImprovementAgentOverlay.agent_slug == agent_slug,
+                        ImprovementAgentOverlay.state == "active",
                     )
                 ).first()
                 if row is None or surface not in (row.scope.get("surfaces") or []):
                     return ""
                 if row.bundle_id:
-                    bundle = session.get(ImprovementPointer, row.bundle_id)
+                    bundle = session.get(ImprovementBundleActivation, row.bundle_id)
                     if bundle is None or bundle.state != "active":
                         return ""
                 if (

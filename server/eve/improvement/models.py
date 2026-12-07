@@ -10,10 +10,11 @@ SHA-256 hashes and the bytes live encrypted under ``<brain data>/improvement/`` 
   ``improvement_events`` (every owner change, idempotent by ``event_key``).
 * M1 ``improvement_cases``, ``improvement_trials``.
 * M2 ``improvement_experiments``, ``improvement_candidates``, ``improvement_reports``.
-* M2E-M6 ``improvement_pointers``: every applied overlay (skill body for one assistant,
-  routing description for the main chat, assistant procedure, bundle), one table so that
-  "Tạm ngừng tất cả" sees them all. M3 canaries live on the skill pointer; exposures and the
-  owner's verdicts in ``improvement_exposures``; grants in ``improvement_auto_scopes``.
+* M2E-M6: one table per kind of applied overlay, like ma_nguon-mau:
+  ``improvement_activations`` (skill body for one assistant), ``improvement_routing_overlays``
+  (description for the main chat), ``improvement_agent_overlays`` (assistant procedure),
+  ``improvement_bundle_activations``. M3 canaries live on the skill activation; exposures and
+  the owner's verdicts in ``improvement_exposures``; grants in ``improvement_auto_scopes``.
 * M4 ``improvement_routing``, M5 ``improvement_procedures``.
 * M7 ``improvement_team_pins``, ``improvement_team_trials``, ``improvement_transfers``.
 * M8 ``improvement_refinements``; imported procedures are procedures with source "import".
@@ -103,8 +104,8 @@ class ImprovementCase(Base):
     target_id: Mapped[str] = mapped_column(String(28))
     #: tuning, qualification or regression.
     split: Mapped[str] = mapped_column(String(14))
-    #: Cases of one family are one statistical unit and stay on one side.
-    family: Mapped[str] = mapped_column(String(80), default="")
+    #: The owner's family key (where the case comes from): one case per family.
+    family: Mapped[str] = mapped_column(String(500), default="")
     title: Mapped[str] = mapped_column(String(200), default="")
     input_enc: Mapped[str] = mapped_column(Text)
     contract_enc: Mapped[str] = mapped_column(Text)
@@ -209,15 +210,15 @@ class ImprovementReport(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
-class ImprovementPointer(Base):
-    """One applied overlay. Read time serves it only while every condition still holds;
-    ``reconcile`` then records why it stopped. A pointer is never deleted."""
-
-    __tablename__ = "improvement_pointers"
-    __table_args__ = (Index("ix_improvement_pointers_state", "kind", "state"),)
+class PointerColumns:
+    """Columns every applied overlay has. Like ma_nguon-mau, each kind has its own table:
+    ``improvement_activations`` (skill, M2E/M3), ``improvement_routing_overlays`` (M4),
+    ``improvement_agent_overlays`` (procedure, M5) and ``improvement_bundle_activations``
+    (M6). Read time serves a row only while every condition still holds; ``reconcile`` then
+    records why it stopped. A row is never deleted."""
 
     id: Mapped[str] = mapped_column(String(28), primary_key=True)
-    #: skill (M2E/M3), routing (M4), procedure (M5) or bundle (M6).
+    #: skill, routing, procedure or bundle: always the kind of the table.
     kind: Mapped[str] = mapped_column(String(10))
     target_id: Mapped[str] = mapped_column(String(28), default="")
     #: The candidate, routing candidate or procedure served.
@@ -237,14 +238,72 @@ class ImprovementPointer(Base):
     state: Mapped[str] = mapped_column(String(10), default="active")
     reason: Mapped[str] = mapped_column(String(40), default="")
     generation: Mapped[int] = mapped_column(Integer, default=1)
-    #: M3 canary on a skill pointer: 1..99, None = every chat of the assistant.
+    #: M3 canary on a skill activation: 1..99, None = every chat of the assistant.
     allocation_pct: Mapped[int | None] = mapped_column(Integer, default=None)
     salt: Mapped[str] = mapped_column(String(32), default="")
     #: "", canary, promoted or ended.
     canary_state: Mapped[str] = mapped_column(String(10), default="")
+    #: Last sign of life of a bundle being applied (M6).
     heartbeat: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ImprovementActivation(PointerColumns, Base):
+    """A skill candidate applied to one assistant's own chats (M2E), maybe as a canary (M3)."""
+
+    __tablename__ = "improvement_activations"
+    __table_args__ = (Index("ix_improvement_activations_state", "state"),)
+
+
+class ImprovementRoutingOverlay(PointerColumns, Base):
+    """A new skill description used by the main chat's skill selector (M4)."""
+
+    __tablename__ = "improvement_routing_overlays"
+    __table_args__ = (Index("ix_improvement_routing_overlays_state", "state"),)
+
+
+class ImprovementAgentOverlay(PointerColumns, Base):
+    """An approved procedure added to one assistant's prompt on chosen surfaces (M5)."""
+
+    __tablename__ = "improvement_agent_overlays"
+    __table_args__ = (Index("ix_improvement_agent_overlays_state", "state"),)
+
+
+class ImprovementBundleActivation(PointerColumns, Base):
+    """A skill candidate and a procedure of one assistant, on and off together (M6)."""
+
+    __tablename__ = "improvement_bundle_activations"
+    __table_args__ = (Index("ix_improvement_bundle_activations_state", "state"),)
+
+
+#: The table of each kind, and the id prefix that names it.
+POINTER_MODELS: dict[str, Any] = {
+    "skill": ImprovementActivation,
+    "routing": ImprovementRoutingOverlay,
+    "procedure": ImprovementAgentOverlay,
+    "bundle": ImprovementBundleActivation,
+}
+POINTER_PREFIX: dict[str, str] = {
+    "iac": "skill",
+    "iro": "routing",
+    "iao": "procedure",
+    "ibd": "bundle",
+}
+
+
+def pointer_model(pointer_id: str) -> Any:
+    """The table of a pointer id (its prefix), or None for anything else."""
+    kind = POINTER_PREFIX.get(str(pointer_id or "").split("_", 1)[0])
+    return POINTER_MODELS.get(kind) if kind else None
+
+
+def get_pointer(session: Any, pointer_id: str) -> PointerColumns | None:
+    model = pointer_model(pointer_id)
+    if model is None:
+        return None
+    row: PointerColumns | None = session.get(model, pointer_id)
+    return row
 
 
 class ImprovementExposure(Base):

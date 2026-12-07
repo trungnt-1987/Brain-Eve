@@ -2,10 +2,13 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Encrypted, content-addressed bytes of revisions and candidates (5H, M0).
 
-Each blob is ``<brain data>/improvement/<sha256>.enc``: the exact bytes (CRLF kept), base64
-inside a Fernet token of the Brain's key. A reader decrypts and checks the SHA-256 again; a
-missing or damaged blob is "unavailable", never rebuilt from a live file that may have
-changed. These files are outside the vault (no git) and inside backups with the Brain's data.
+Like ma_nguon-mau (``state/improvement/<sha256(brain)>/<sha256>.enc``), every Brain's blobs
+sit in one server folder: ``<data>/improvement/<sha256(Brain id)>/<sha256>.enc``, the exact
+bytes (CRLF kept), base64 inside a Fernet token of the server key (the master key, like
+ma_nguon-mau's secrets store). A reader decrypts and checks the SHA-256 again; a missing or
+damaged blob is "unavailable", never rebuilt from a live file that may have changed. The
+folder is outside every vault (no git) and inside backups (``core/improvement/``);
+``eve keys rotate`` re-encrypts it with the master key.
 """
 
 from __future__ import annotations
@@ -34,9 +37,14 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def brain_folder(root: Path, brain_id: str) -> Path:
+    """The folder of one Brain's blobs under the shared ``improvement`` folder."""
+    return root / hashlib.sha256(brain_id.encode("utf-8")).hexdigest()
+
+
 class Blobs:
-    def __init__(self, folder: Path, vault: Vault) -> None:
-        self.folder = folder
+    def __init__(self, root: Path, brain_id: str, vault: Vault) -> None:
+        self.folder = brain_folder(root, brain_id)
         self.vault = vault
 
     def _path(self, digest: str) -> Path:
@@ -108,3 +116,16 @@ class Blobs:
                 raise
             done += 1
         return done
+
+
+def rotate_all(root: Path, transform: Callable[[str], str]) -> int:
+    """Re-encrypt every Brain's blobs under ``root`` (the master key changed)."""
+    if not root.is_dir() or root.is_symlink():
+        return 0
+    done = 0
+    for folder in sorted(root.iterdir()):
+        if folder.is_dir() and not folder.is_symlink() and _HASH.match(folder.name):
+            blobs = Blobs.__new__(Blobs)
+            blobs.folder = folder
+            done += blobs.rotate(transform)
+    return done

@@ -17,6 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import NotFoundError
 
+#: What this server can do (like ma_nguon-mau's improvement_api.CAPABILITIES; table 5H I1).
+CAPABILITIES = {"capture": True, "trial": False, "activation": False, "manual_apply": True}
+
 router = APIRouter(prefix="/api/improvement", tags=["improvement"])
 
 Id = Annotated[str, Path(pattern=r"^i[a-z]{2}_[0-9a-f]{24}$")]
@@ -49,8 +52,8 @@ class GenIn(Strict):
 class CaseIn(Strict):
     input: str = Field(min_length=1, max_length=8000)
     contract: list[dict[str, Any]] = Field(min_length=1, max_length=12)
-    split: Literal["auto", "tuning", "qualification", "regression"] = "auto"
-    family: str = Field(default="", max_length=80)
+    split: Literal["tuning", "qualification", "regression"]
+    family: str = Field(min_length=1, max_length=500)
     title: str = Field(default="", max_length=200)
     synthetic: bool = False
     event_key: EventKey
@@ -85,18 +88,8 @@ class AuthorityIn(Strict):
     event_key: EventKey
 
 
-class RunIn(Strict):
-    phase: Literal["tuning", "final"]
-
-
 class ChooseIn(GenIn):
     choice: str = Field(pattern=r"^(keep_base|imk_[0-9a-f]{24})$")
-
-
-class ConfirmIn(Strict):
-    criterion_id: str = Field(pattern=r"^k[0-9]{1,2}$")
-    verdict: Literal["pass", "fail"]
-    output_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class ApplySkillIn(Strict):
@@ -183,7 +176,8 @@ def _audit(state: Any, action: str, actor: str, target: str = "") -> None:
 # ------------------------------------------------------------------ M0 policy, targets
 @router.get("/policy")
 def policy(state: StateDep, _: SessionDep) -> dict[str, Any]:
-    return state.improvement.core.policy()
+    # Like ma_nguon-mau: no trial runner and no automatic activation on this server.
+    return {**state.improvement.core.policy(), "capabilities": dict(CAPABILITIES)}
 
 
 @router.put("/policy")
@@ -343,20 +337,6 @@ async def write(experiment_id: Id, state: StateDep, info: SessionDep) -> dict[st
     return {"items": out}
 
 
-@router.post("/experiments/{experiment_id}/run")
-async def run(experiment_id: Id, body: RunIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
-    out = state.improvement.experiments.start(experiment_id, body.phase, actor=info.username)
-    _audit(state, f"run_{body.phase}", info.username, experiment_id)
-    return out
-
-
-@router.post("/experiments/stop")
-def stop(state: StateDep, info: SessionDep) -> dict[str, Any]:
-    state.improvement.experiments.stop()
-    _audit(state, "stop", info.username)
-    return {"stopping": True}
-
-
 @router.post("/experiments/{experiment_id}/choose")
 def choose(experiment_id: Id, body: ChooseIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
     out = state.improvement.experiments.choose(
@@ -383,15 +363,6 @@ def authority(
         actor=info.username,
     )
     _audit(state, "authority" if body.grant else "authority_revoke", info.username, candidate_id)
-    return out
-
-
-@router.post("/trials/{trial_id}/confirm")
-def confirm(trial_id: Id, body: ConfirmIn, state: StateDep, info: SessionDep) -> dict[str, Any]:
-    out = state.improvement.experiments.confirm(
-        trial_id, body.criterion_id, body.verdict, body.output_hash, actor=info.username
-    )
-    _audit(state, "confirm", info.username, trial_id)
     return out
 
 

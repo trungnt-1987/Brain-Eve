@@ -52,13 +52,16 @@ from eve.improvement.core import (
 )
 from eve.improvement.experiments import Experiments
 from eve.improvement.models import (
+    POINTER_MODELS,
+    ImprovementActivation,
     ImprovementAutoScope,
+    ImprovementBundleActivation,
     ImprovementCandidate,
     ImprovementExperiment,
     ImprovementExposure,
-    ImprovementPointer,
     ImprovementReport,
     ImprovementTarget,
+    PointerColumns,
 )
 
 logger = logging.getLogger(__name__)
@@ -130,7 +133,7 @@ def apply_evidence(reports: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
     return level, {"reports": refs, "business_eligibility": "unverified"}
 
 
-def pointer_view(row: ImprovementPointer) -> dict[str, Any]:
+def pointer_view(row: PointerColumns) -> dict[str, Any]:
     return {
         "pointer_id": row.id,
         "kind": row.kind,
@@ -169,16 +172,16 @@ class SkillPointers:
             self._epoch += 1
 
     # ---------------------------------------------------------------- checks
-    def _problem(self, session: Any, row: ImprovementPointer) -> str:
+    def _problem(self, session: Any, row: ImprovementActivation) -> str:
         """Why an active skill pointer may not be served now, or ""."""
         target = session.get(ImprovementTarget, row.target_id)
         if target is None or target.status != "live":
             return "target_retired"
-        live = self.core.current_hash("skill", target.slug)
+        live = self.core.current("skill", target.slug)
         if live is None:
             return "source_unavailable"
-        if live != row.base_hash:
-            return "canonical_changed"
+        if live.content_hash != row.base_hash or live.identity != target.identity:
+            return "canonical_changed"  # other bytes, or another file (device + inode)
         cand = session.get(ImprovementCandidate, row.ref_id)
         if cand is None or cand.authority != "active":
             return "authority_revoked"
@@ -194,7 +197,7 @@ class SkillPointers:
 
     def _suspend_id(self, pointer_id: str, reason: str) -> None:
         with self.core.write() as session:
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementActivation, pointer_id)
             if row is not None and row.state == "active":
                 self._suspend(row, reason)
 
@@ -203,17 +206,19 @@ class SkillPointers:
         assistant of the same name never inherits it)."""
         out = []
         with self.core.write() as session:
-            for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.agent_slug == agent_slug,
-                    ImprovementPointer.state.in_(("active", "applying")),
-                )
-            ).all():
-                self._suspend(row, "agent_unavailable")
-                out.append(row.id)
+            for kind in ("bundle", "skill", "procedure"):
+                model = POINTER_MODELS[kind]
+                for row in session.scalars(
+                    select(model).where(
+                        model.agent_slug == agent_slug,
+                        model.state.in_(("active", "applying")),
+                    )
+                ).all():
+                    self._suspend(row, "agent_unavailable")
+                    out.append(row.id)
         return out
 
-    def _suspend(self, row: ImprovementPointer, reason: str) -> None:
+    def _suspend(self, row: PointerColumns, reason: str) -> None:
         row.state, row.reason = "suspended", reason
         row.generation += 1
         row.updated_at = utcnow()
@@ -225,9 +230,7 @@ class SkillPointers:
         changed: list[str] = []
         with self.core.write() as session:
             for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "skill", ImprovementPointer.state == "active"
-                )
+                select(ImprovementActivation).where(ImprovementActivation.state == "active")
             ).all():
                 problem = self._problem(session, row)
                 if problem:
@@ -246,9 +249,7 @@ class SkillPointers:
             ).all()
             ids = {t.id for t in targets}
             for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "skill", ImprovementPointer.state == "active"
-                )
+                select(ImprovementActivation).where(ImprovementActivation.state == "active")
             ).all():
                 if row.target_id in ids:
                     self._suspend(row, reason)
@@ -259,10 +260,10 @@ class SkillPointers:
     def listing(self, target_id: str | None = None) -> list[dict[str, Any]]:
         self.reconcile()
         with self.core.read() as session:
-            query = select(ImprovementPointer).where(ImprovementPointer.kind == "skill")
+            query = select(ImprovementActivation)
             if target_id:
-                query = query.where(ImprovementPointer.target_id == target_id)
-            rows = session.scalars(query.order_by(ImprovementPointer.created_at.desc())).all()
+                query = query.where(ImprovementActivation.target_id == target_id)
+            rows = session.scalars(query.order_by(ImprovementActivation.created_at.desc())).all()
             return [pointer_view(r) for r in rows]
 
     def apply(
@@ -305,21 +306,23 @@ class SkillPointers:
             target = session.get(ImprovementTarget, cand.target_id)
             if target is None or target.status != "live":
                 raise ConflictError("the skill is no longer tracked")
-            if self.core.current_hash("skill", target.slug) != cand.base_hash:
+            live = self.core.current("skill", target.slug)
+            if live is None or live.content_hash != cand.base_hash:
                 raise ConflictError("the skill changed since this candidate was made")
+            if live.identity != target.identity:
+                raise ConflictError("the skill file was replaced: capture it again")
             busy = session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "skill",
-                    ImprovementPointer.target_id == target.id,
-                    ImprovementPointer.agent_slug == agent_slug,
-                    ImprovementPointer.state == "active",
+                select(ImprovementActivation).where(
+                    ImprovementActivation.target_id == target.id,
+                    ImprovementActivation.agent_slug == agent_slug,
+                    ImprovementActivation.state == "active",
                 )
             ).first()
             if busy is not None:
                 raise ConflictError(
                     "this assistant already uses a version of this skill: revert it first"
                 )
-            row = ImprovementPointer(
+            row = ImprovementActivation(
                 id=new_id("iac"),
                 kind="skill",
                 target_id=target.id,
@@ -355,11 +358,11 @@ class SkillPointers:
             again = self.core.replay(session, key, "revert", payload)
             if again is not None:
                 return again
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementActivation, pointer_id)
             if row is None:
                 raise NotFoundError("not found")
             if row.bundle_id and not allow_bundle:
-                bundle = session.get(ImprovementPointer, row.bundle_id)
+                bundle = session.get(ImprovementBundleActivation, row.bundle_id)
                 if bundle is not None and bundle.state in ("active", "applying"):
                     raise ConflictError("part of a bundle: revert the bundle")
             if row.state != "active" or row.generation != expected_generation:
@@ -380,9 +383,7 @@ class SkillPointers:
             epoch = self._epoch
         with self.core.read() as session:
             rows = session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "skill", ImprovementPointer.state == "active"
-                )
+                select(ImprovementActivation).where(ImprovementActivation.state == "active")
             ).all()
             out = []
             for r in rows:
@@ -415,7 +416,7 @@ class SkillPointers:
                 if item["slug"] != slug or item["agent"] != agent_slug:
                     continue
                 with self.core.read() as session:
-                    row = session.get(ImprovementPointer, item["id"])
+                    row = session.get(ImprovementActivation, item["id"])
                     if row is None or row.state != "active":
                         return None
                     problem = self._problem(session, row)
@@ -425,7 +426,7 @@ class SkillPointers:
                     return None
                 with self.core.read() as session:
                     if item["bundle"]:
-                        bundle = session.get(ImprovementPointer, item["bundle"])
+                        bundle = session.get(ImprovementBundleActivation, item["bundle"])
                         if bundle is None or bundle.state != "active":
                             return None
                 chosen = arm(item["pct"], item["salt"], conversation_id)
@@ -457,7 +458,7 @@ class SkillPointers:
     # ----------------------------------------------------------------- canary
     def exposures(self, pointer_id: str) -> dict[str, Any]:
         with self.core.read() as session:
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementActivation, pointer_id)
             if row is None or row.kind != "skill":
                 raise NotFoundError("not found")
             items = session.scalars(
@@ -482,7 +483,7 @@ class SkillPointers:
                 "summary": self._observation(session, row),
             }
 
-    def _observation(self, session: Any, row: ImprovementPointer) -> dict[str, Any]:
+    def _observation(self, session: Any, row: ImprovementActivation) -> dict[str, Any]:
         items = session.scalars(
             select(ImprovementExposure).where(ImprovementExposure.pointer_id == row.id)
         ).all()
@@ -513,7 +514,7 @@ class SkillPointers:
             exp = session.get(ImprovementExposure, exposure_id)
             if exp is None:
                 raise NotFoundError("not found")
-            row = session.get(ImprovementPointer, exp.pointer_id)
+            row = session.get(ImprovementActivation, exp.pointer_id)
             if row is None or row.state != "active" or row.canary_state != "canary":
                 raise ConflictError("this version is no longer being tried")
             exp.verdict = verdict
@@ -546,7 +547,7 @@ class SkillPointers:
             again = self.core.replay(session, key, "promote", payload)
             if again is not None:
                 return again
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementActivation, pointer_id)
             if row is None or row.kind != "skill":
                 raise NotFoundError("not found")
             if row.state != "active" or row.generation != expected_generation:
@@ -713,11 +714,10 @@ class SkillPointers:
             return [
                 r.id
                 for r in session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "skill",
-                        ImprovementPointer.canary_state == "canary",
-                        ImprovementPointer.state == "active",
-                        ImprovementPointer.created_at <= cutoff,
+                    select(ImprovementActivation).where(
+                        ImprovementActivation.canary_state == "canary",
+                        ImprovementActivation.state == "active",
+                        ImprovementActivation.created_at <= cutoff,
                     )
                 ).all()
             ]

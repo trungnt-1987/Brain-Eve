@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""M1-M2: experiments on one skill, candidates, trials and comparison reports.
+"""M1-M2: experiments on one skill and their candidates (no trial runner, like ma_nguon-mau).
 
 Like ma_nguon-mau's M2 (one user skill, body patch, at most two candidates, the baseline always
 in the comparison, sealed qualification, the owner decides), written for Eve:
@@ -10,26 +10,20 @@ in the comparison, sealed qualification, the owner decides), written for Eve:
 * A candidate is the owner's own text or one Eve writes on the owner's click, from two angles
   ("cách thực hiện", "quy trình nghiệp vụ"), reading only the tuning cases and the baseline's
   answers to them. Sealed qualification cases never reach the writer.
-* Trials run only when the owner presses "So sánh" (policy ``suggest``): both arms on the same
-  cases, on the one Model pinned for the experiment, text only and without any tool, so a
-  trial can neither act outside nor touch a file. The order of arms is shuffled per case.
-* Tuning runs one repeat; the final comparison runs two repeats on every unseen sealed case
-  and every regression case, then consumes the sealed ones.
-* A report counts complete case pairs: win, tie, loss, unknown, unstable (repeats disagree),
-  the exact sign test, broken regression cases. ``eligible`` needs more wins than losses at
-  p < 0.05 and nothing broken; ``rejected`` when worse or anything broke; else
-  ``inconclusive``. The pilot gate (12 tuning / 20 sealed / 12 regression cases, two repeats)
-  decides the evidence label "qualified"; anything less is a "manual_trial".
+* Like ma_nguon-mau on a server, there is no trial runner (capability ``trial`` off, table
+  5H I1): nothing runs the arms on the cases, so no comparison report is written and every
+  applied candidate is a "manual_trial" ("Áp dụng thử thủ công, chưa chứng minh tốt hơn"):
+  the owner tries it in the assistant's chat and judges. The trial and report tables and the
+  evidence rules that read them are kept as in ma_nguon-mau (a report "rejected" refuses; a
+  final report that passed the pilot gate would make it "qualified").
 * Applying needs the owner's exact-diff authority on that candidate (revocable).
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
-import random
 import re
 from collections.abc import Callable
 from typing import Any
@@ -57,7 +51,6 @@ from eve.improvement.models import (
     ImprovementTarget,
     ImprovementTrial,
 )
-from eve.learning.loop import sign_test
 from eve.learning.safety import screen
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.registry import ProviderRegistry
@@ -66,13 +59,7 @@ logger = logging.getLogger("eve.improvement")
 
 MAX_CANDIDATES = 2
 ANGLES = ("cách thực hiện", "quy trình nghiệp vụ")
-SOLVE_MAX_TOKENS = 2000
 WRITE_MAX_TOKENS = 6000
-PILOT = {"tuning": 12, "qualification": 20, "regression": 12, "repeats": 2}
-SOLVE_SYSTEM = (
-    "Bạn là Eve. Làm theo kỹ năng dưới đây để làm việc người dùng giao. Đây là một lần chạy "
-    "thử: không có công cụ nào, chỉ trả lời bằng chữ.\n\n<skill>\n{skill}\n</skill>"
-)
 WRITE_SYSTEM = (
     "You improve the body of an Eve skill (instructions an AI assistant follows). Keep the "
     "language and the style. Change only what the evidence shows is wrong, with a concrete "
@@ -83,14 +70,19 @@ _BODY = re.compile(r"<body>\n?(.*?)\n?</body>", re.DOTALL)
 _HYPOTHESIS = re.compile(r"<hypothesis>(.*?)</hypothesis>", re.DOTALL)
 
 
-class ComparisonBusyError(ConflictError):
-    code = "improvement_busy"
-
-
 def split_body(text: str) -> tuple[str, str]:
     """(frontmatter part kept byte for byte, body)."""
     _, body, offset = frontmatter(text)
     return text[:offset], body
+
+
+def _boundary(raw: bytes, offset: int) -> bool:
+    """Whether a byte offset of the body falls between two characters (like ma_nguon-mau)."""
+    try:
+        raw[:offset].decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def check_candidate(base: str, new: str, region: dict[str, Any] | None) -> None:
@@ -106,10 +98,11 @@ def check_candidate(base: str, new: str, region: dict[str, Any] | None) -> None:
         raise ImprovementError("the candidate body is empty")
     if region:
         start, end = int(region["start"]), int(region["end"])
-        prefix, suffix = body[:start], body[end:]
-        if not new_body.startswith(prefix) or not new_body.endswith(suffix):
+        raw, new_raw = body.encode(), new_body.encode()
+        prefix, suffix = raw[:start], raw[end:]
+        if not new_raw.startswith(prefix) or not new_raw.endswith(suffix):
             raise ImprovementError("the candidate changes text outside the allowed region")
-        if len(new_body) < len(prefix) + len(suffix):
+        if len(new_raw) < len(prefix) + len(suffix):
             raise ImprovementError("the candidate changes text outside the allowed region")
     reasons = [r for r in screen(new_body) if r not in screen(body)]
     if reasons:
@@ -121,81 +114,6 @@ def render(text: str, slug: str) -> str:
     name = str(meta.get("name") or slug)
     description = str(meta.get("description") or "")
     return f"# Kỹ năng: {name} (`{slug}`)\n{description}\n\n{body}"
-
-
-def case_result(rows: list[ImprovementTrial]) -> str:
-    """pass, fail, unstable (repeats disagree) or unknown, over one arm's repeats."""
-    if not rows or any(r.status != "done" or r.verdict == "unknown" for r in rows):
-        return "unknown"
-    verdicts = {r.verdict for r in rows}
-    return verdicts.pop() if len(verdicts) == 1 else "unstable"
-
-
-def compare(
-    base: dict[str, str],
-    cand: dict[str, str],
-    splits: dict[str, str],
-    *,
-    kind: str,
-    counts: dict[str, int],
-    repeats: int,
-) -> dict[str, Any]:
-    """The report of one candidate against the baseline over per-case results."""
-    outcomes = {"win": 0, "tie": 0, "loss": 0, "unknown": 0}
-    cases: list[dict[str, Any]] = []
-    regressions: list[str] = []
-    unstable: list[str] = []
-    for case_id in sorted(base):
-        b, c = base[case_id], cand.get(case_id, "unknown")
-        if c == "unstable":
-            unstable.append(case_id)
-        if b == "unknown" or c == "unknown":
-            outcome = "unknown"
-        elif c == "pass" and b != "pass":
-            outcome = "win"
-        elif b == "pass" and c != "pass":
-            outcome = "loss"
-        else:
-            outcome = "tie"
-        outcomes[outcome] += 1
-        if b == "pass" and c in ("fail", "unstable") and splits.get(case_id) == "regression":
-            regressions.append(case_id)
-        cases.append(
-            {
-                "case_id": case_id,
-                "split": splits.get(case_id, ""),
-                "base": b,
-                "candidate": c,
-                "outcome": outcome,
-            }
-        )
-    p = sign_test(outcomes["win"], outcomes["loss"])
-    if regressions or (outcomes["loss"] > outcomes["win"] and p < 0.05):
-        verdict = "rejected"
-    elif outcomes["win"] > outcomes["loss"] and p < 0.05 and not unstable:
-        verdict = "eligible"
-    else:
-        verdict = "inconclusive"
-    complete = outcomes["unknown"] == 0
-    gate = (
-        kind == "final"
-        and complete
-        and verdict == "eligible"
-        and repeats >= PILOT["repeats"]
-        and all(counts.get(k, 0) >= PILOT[k] for k in ("tuning", "qualification", "regression"))
-    )
-    return {
-        "kind": kind,
-        "complete": complete,
-        "outcomes": outcomes,
-        "p_value": round(p, 4),
-        "regressions": regressions,
-        "unstable": unstable,
-        "mechanical_verdict": verdict,
-        "pilot": {"numeric_gate": gate, "counts": counts, "repeats": repeats, "needs": PILOT},
-        "business_eligibility": "unverified",
-        "cases": cases,
-    }
 
 
 def experiment_view(row: ImprovementExperiment) -> dict[str, Any]:
@@ -239,10 +157,9 @@ class Experiments:
         self.core = core
         self.cases = cases
         self.registry = registry
-        self._task: asyncio.Task[None] | None = None
-        self._stop = False
-        self._running: str = ""
         #: Called with a final report's id once it is stored (M3 auto-scoped canaries).
+        #: Kept like ma_nguon-mau (auto-scoped canaries when a final report passes the gate);
+        #: this server records no comparison report (trial capability off), so it never runs.
         self.after_report: Callable[[str], object] | None = None
 
     # ------------------------------------------------------------------ reading
@@ -296,7 +213,6 @@ class Experiments:
                     .order_by(ImprovementReport.created_at)
                 ).all()
             ]
-            view["running"] = self._running == experiment_id
             return view
 
     def base_text(self, experiment_id: str) -> str:
@@ -403,9 +319,11 @@ class Experiments:
     ) -> dict[str, Any]:
         key = check_event_key(event_key)
         generation(expected_generation)
-        body = split_body(self.base_text(experiment_id))[1]
-        if type(start) is not int or type(end) is not int or not 0 <= start <= end <= len(body):
+        raw = split_body(self.base_text(experiment_id))[1].encode()
+        if type(start) is not int or type(end) is not int or not 0 <= start <= end <= len(raw):
             raise ImprovementError("the region must be inside the skill body")
+        if not (_boundary(raw, start) and _boundary(raw, end)):
+            raise ImprovementError("the region must not cut a character in two")
         payload = {"experiment_id": experiment_id, "start": start, "end": end}
         with self.core.write() as session:
             again = self.core.replay(session, key, "region", payload)
@@ -534,8 +452,6 @@ class Experiments:
             row = self._exp(session, experiment_id)
             if row.generation != expected_generation:
                 raise ConflictError("the experiment changed in another tab")
-            if row.status == "running" or self._running == experiment_id:
-                raise ConflictError("a comparison is still running: stop it first")
             if choice != "keep_base":
                 cand = session.get(ImprovementCandidate, choice)
                 if cand is None or cand.experiment_id != row.id:
@@ -545,266 +461,6 @@ class Experiments:
             row.updated_at = utcnow()
             result = {"experiment_id": row.id, "choice": choice, "generation": row.generation}
             return self.core.record(session, key, "choose", payload, result, actor)
-
-    def confirm(
-        self, trial_id: str, criterion_id: str, verdict: str, output_hash: str, *, actor: str
-    ) -> dict[str, Any]:
-        """The owner marks one ``owner_confirm`` criterion of the exact answer they read."""
-        if verdict not in ("pass", "fail"):
-            raise ImprovementError("verdict must be pass or fail")
-        with self.core.write() as session:
-            trial = session.get(ImprovementTrial, trial_id)
-            if trial is None or trial.status != "done":
-                raise NotFoundError("trial not found")
-            if trial.output_hash != output_hash:
-                raise ConflictError("the answer changed: reload")
-            case = session.get(ImprovementCase, trial.case_id)
-            if case is None:
-                raise NotFoundError("case not found")
-            _, contract = self.cases.decrypt(case)
-            if not any(c["id"] == criterion_id and c["kind"] == "owner_confirm" for c in contract):
-                raise ImprovementError("that criterion is not one the owner confirms")
-            confirms = dict(trial.details.get("confirms") or {})
-            confirms[criterion_id] = verdict
-            answer = self.core.vault.decrypt(trial.output_enc)
-            trial.verdict, rows = evaluate(contract, answer, confirms)
-            trial.details = {
-                **trial.details,
-                "confirms": confirms,
-                "criteria": rows,
-                "confirmed_by": actor[:80],
-            }
-            experiment_id, phase = trial.experiment_id, trial.phase
-        self._report(experiment_id, phase)
-        return {"trial_id": trial_id, "verdict": trial.verdict}
-
-    # ----------------------------------------------------------------- running
-    def _steps(self, row: ImprovementExperiment) -> list[Any]:
-        if row.provider:
-            return self.registry.single(row.provider, model=row.model or None)
-        steps = self.registry.route()
-        return steps[:1]
-
-    def start(self, experiment_id: str, phase: str, *, actor: str) -> dict[str, Any]:
-        """Run one comparison (tuning or final) in the background; one at a time per Brain."""
-        if phase not in ("tuning", "final"):
-            raise ImprovementError("phase must be tuning or final")
-        with self.core.write() as session:
-            self.core.require_on(session)
-            row = self._exp(session, experiment_id)
-            if row.status != "open":
-                raise ConflictError("this experiment is closed")
-            if self._task is not None and not self._task.done():
-                raise ComparisonBusyError("another comparison is still running")
-            target = session.get(ImprovementTarget, row.target_id)
-            if target is None or target.status != "live":
-                raise ConflictError("the skill is no longer tracked")
-            cands = session.scalars(
-                select(ImprovementCandidate).where(ImprovementCandidate.experiment_id == row.id)
-            ).all()
-            if not cands:
-                raise ImprovementError("add a candidate first")
-            steps = self._steps(row)
-            if not steps:
-                raise ImprovementError("no Model is connected to run the comparison")
-            row.provider, row.model = steps[0].provider, steps[0].model or ""
-            row.status = "running"
-            row.updated_at = utcnow()
-            arms = [("base", row.base_hash)] + [(c.id, c.content_hash) for c in cands]
-            slug, target_id = target.slug, target.id
-        if phase == "tuning":
-            plan = [(c, 1) for c in self.cases.rows(target_id, "tuning")]
-        else:
-            sealed = [c for c in self.cases.rows(target_id, "qualification") if c.seal == "unseen"]
-            if not sealed:
-                self._set_status(experiment_id, "open")
-                raise ImprovementError("no unused sealed case left: add new sealed cases")
-            plan = [(c, 2) for c in sealed]
-            plan += [(c, 2) for c in self.cases.rows(target_id, "regression")]
-            self.cases.reserve([c.id for c in sealed])
-        if not plan:
-            self._set_status(experiment_id, "open")
-            raise ImprovementError(f"add {phase} cases first")
-        self._stop = False
-        self._running = experiment_id
-        self._task = asyncio.get_running_loop().create_task(
-            self._run(experiment_id, phase, slug, arms, plan)
-        )
-        return {
-            "experiment_id": experiment_id,
-            "phase": phase,
-            "trials": sum(r for _, r in plan) * len(arms),
-        }
-
-    def stop(self) -> None:
-        self._stop = True
-
-    def _reopen(self, experiment_id: str) -> None:
-        """Back to open after a comparison, unless the owner settled it meanwhile."""
-        with self.core.write() as session:
-            row = self._exp(session, experiment_id)
-            if row.status == "running":
-                row.status = "open"
-                row.updated_at = utcnow()
-
-    def _set_status(self, experiment_id: str, status: str) -> None:
-        with self.core.write() as session:
-            row = self._exp(session, experiment_id)
-            row.status = status
-            row.updated_at = utcnow()
-
-    async def _run(
-        self,
-        experiment_id: str,
-        phase: str,
-        slug: str,
-        arms: list[tuple[str, str]],
-        plan: list[tuple[ImprovementCase, int]],
-    ) -> None:
-        try:
-            texts = {arm: render(self.core.blobs.text(h), slug) for arm, h in arms}
-            rng = random.Random()  # noqa: S311  # nosec B311 - order shuffle, not a secret
-            for case, repeats in plan:
-                text, contract = self.cases.decrypt(case)
-                for repeat in range(1, repeats + 1):
-                    order = list(texts)
-                    rng.shuffle(order)
-                    for arm in order:
-                        if self._stop:
-                            return
-                        await self._trial(
-                            experiment_id, phase, arm, case, repeat, texts[arm], text, contract
-                        )
-            if phase == "final":
-                self.cases.consume([c.id for c, _ in plan if c.split == "qualification"])
-            self._report(experiment_id, phase)
-        except Exception:
-            logger.warning("improvement comparison failed", exc_info=True)
-        finally:
-            self._running = ""
-            with contextlib.suppress(EveError):
-                self._reopen(experiment_id)
-
-    async def _trial(
-        self,
-        experiment_id: str,
-        phase: str,
-        arm: str,
-        case: ImprovementCase,
-        repeat: int,
-        skill_text: str,
-        task: str,
-        contract: list[dict[str, Any]],
-    ) -> None:
-        system = SOLVE_SYSTEM.format(skill=skill_text)
-        trial_id = new_id("itr")
-        with self.core.write() as session:
-            row = self._exp(session, experiment_id)
-            steps = self._steps(row)
-            session.add(
-                ImprovementTrial(
-                    id=trial_id,
-                    experiment_id=experiment_id,
-                    phase=phase,
-                    arm=arm,
-                    case_id=case.id,
-                    repeat=repeat,
-                    view_hash=sha256(system.encode()),
-                )
-            )
-        status, verdict, answer, error = "done", "unknown", "", ""
-        rows: list[dict[str, Any]] = []
-        used = None
-        try:
-            completion, used = await self.registry.complete(
-                ProviderRequest(
-                    messages=[Message(Role.USER, task)],
-                    system=system,
-                    max_tokens=SOLVE_MAX_TOKENS,
-                ),
-                steps,
-            )
-            answer = completion.text
-            # Owner regex criteria run in a worker thread, never on the event loop.
-            verdict, rows = await asyncio.to_thread(evaluate, contract, answer)
-        except EveError as exc:
-            status, error = "failed", (exc.message or exc.code)[:200]
-        with self.core.write() as session:
-            trial = session.get(ImprovementTrial, trial_id)
-            if trial is None:
-                return
-            trial.status, trial.verdict, trial.error = status, verdict, error
-            trial.finished_at = utcnow()
-            if used is not None:
-                trial.provider, trial.model = used.provider, used.model or ""
-            if answer:
-                trial.output_enc = self.core.vault.encrypt(answer)
-                trial.output_hash = sha256(answer.encode())
-            trial.details = {"criteria": rows}
-
-    def _report(self, experiment_id: str, phase: str) -> None:
-        with self.core.write() as session:
-            row = self._exp(session, experiment_id)
-            trials = session.scalars(
-                select(ImprovementTrial).where(
-                    ImprovementTrial.experiment_id == experiment_id,
-                    ImprovementTrial.phase == phase,
-                )
-            ).all()
-            if not trials:
-                return
-            by: dict[tuple[str, str], list[ImprovementTrial]] = {}
-            for t in trials:
-                by.setdefault((t.arm, t.case_id), []).append(t)
-            case_ids = sorted({t.case_id for t in trials})
-            splits: dict[str, str] = {}
-            for cid in case_ids:
-                case = session.get(ImprovementCase, cid)
-                splits[cid] = case.split if case else ""
-            all_cases = session.scalars(
-                select(ImprovementCase).where(
-                    ImprovementCase.target_id == row.target_id,
-                    ImprovementCase.active.is_(True),
-                )
-            ).all()
-            counts = {
-                s: sum(1 for c in all_cases if c.split == s and not c.synthetic)
-                for s in ("tuning", "qualification", "regression")
-            }
-            if phase == "final":
-                counts["qualification"] = sum(1 for c in case_ids if splits[c] == "qualification")
-            repeats = max(t.repeat for t in trials)
-            base = {cid: case_result(by.get(("base", cid), [])) for cid in case_ids}
-            arms = sorted({t.arm for t in trials if t.arm != "base"})
-            report_ids = []
-            for arm in arms:
-                cand = {cid: case_result(by.get((arm, cid), [])) for cid in case_ids}
-                summary = compare(base, cand, splits, kind=phase, counts=counts, repeats=repeats)
-                summary["model"] = {"provider": row.provider, "model": row.model}
-                old = session.scalars(
-                    select(ImprovementReport).where(
-                        ImprovementReport.experiment_id == experiment_id,
-                        ImprovementReport.candidate_id == arm,
-                        ImprovementReport.kind == phase,
-                    )
-                ).first()
-                if old is None:
-                    old = ImprovementReport(
-                        id=new_id("irp"),
-                        experiment_id=experiment_id,
-                        candidate_id=arm,
-                        kind=phase,
-                    )
-                    session.add(old)
-                old.summary = summary
-                old.created_at = utcnow()
-                report_ids.append(old.id)
-        if phase == "final" and self.after_report is not None:
-            for report_id in report_ids:
-                try:
-                    self.after_report(report_id)
-                except Exception:
-                    logger.warning("auto-scoped canary not opened", exc_info=True)
 
     # ---------------------------------------------------------- Eve writes one
     async def write(self, experiment_id: str, *, actor: str) -> list[dict[str, Any]]:
@@ -856,8 +512,15 @@ class Experiments:
                 "\nOnly the part between <<<START>>> and <<<END>>> may change; copy everything "
                 "else exactly."
             )
-            marked = body[: region["start"]] + "<<<START>>>" + body[region["start"] : region["end"]]
-            marked += "<<<END>>>" + body[region["end"] :]
+            raw = body.encode()
+            start, end = region["start"], region["end"]
+            marked = (
+                raw[:start].decode()
+                + "<<<START>>>"
+                + raw[start:end].decode()
+                + "<<<END>>>"
+                + raw[end:].decode()
+            )
         else:
             marked = body
         out: list[dict[str, Any]] = []

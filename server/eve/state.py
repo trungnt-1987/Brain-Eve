@@ -70,6 +70,7 @@ from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.files.area import FileArea
+from eve.improvement.blobs import Blobs
 from eve.improvement.service import Improvement
 from eve.jobs.inbox import InboxKind, Level
 from eve.jobs.module import JobsModule
@@ -1183,7 +1184,8 @@ class AppState:
         self.improvement = Improvement(
             self.db,
             self.brain.root,
-            self.paths.root,
+            # Like ma_nguon-mau: one server folder, a sub-folder per Brain, the server key.
+            Blobs(self.core.settings.data_dir / "improvement", self.brain_id, self.core.vault),
             self.vault,
             self.chat.registry,
             finder,

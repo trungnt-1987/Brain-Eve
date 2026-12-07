@@ -34,7 +34,11 @@ from eve.improvement.core import (
     generation,
     new_id,
 )
-from eve.improvement.models import ImprovementPointer, ImprovementRouting, ImprovementTarget
+from eve.improvement.models import (
+    ImprovementRouting,
+    ImprovementRoutingOverlay,
+    ImprovementTarget,
+)
 from eve.improvement.pointers import pointer_view
 from eve.learning.loop import sign_test
 from eve.skills.finder import SkillFinder
@@ -237,7 +241,7 @@ class Routing:
                 ).all()
             ]
 
-    def _problem(self, session: Any, row: ImprovementPointer) -> str:
+    def _problem(self, session: Any, row: ImprovementRoutingOverlay) -> str:
         target = session.get(ImprovementTarget, row.target_id)
         if target is None or target.status != "live":
             return "target_retired"
@@ -250,9 +254,7 @@ class Routing:
         out = []
         with self.core.write() as session:
             for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "routing", ImprovementPointer.state == "active"
-                )
+                select(ImprovementRoutingOverlay).where(ImprovementRoutingOverlay.state == "active")
             ).all():
                 problem = self._problem(session, row)
                 if problem:
@@ -265,12 +267,14 @@ class Routing:
     def overlays(self, target_id: str | None = None) -> list[dict[str, Any]]:
         self.reconcile()
         with self.core.read() as session:
-            query = select(ImprovementPointer).where(ImprovementPointer.kind == "routing")
+            query = select(ImprovementRoutingOverlay)
             if target_id:
-                query = query.where(ImprovementPointer.target_id == target_id)
+                query = query.where(ImprovementRoutingOverlay.target_id == target_id)
             return [
                 pointer_view(r)
-                for r in session.scalars(query.order_by(ImprovementPointer.created_at.desc())).all()
+                for r in session.scalars(
+                    query.order_by(ImprovementRoutingOverlay.created_at.desc())
+                ).all()
             ]
 
     def apply(self, routing_id: str, *, event_key: str, actor: str) -> dict[str, Any]:
@@ -291,10 +295,9 @@ class Routing:
                 raise ConflictError("the skill changed since this description was tested")
             if (
                 session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "routing",
-                        ImprovementPointer.target_id == target.id,
-                        ImprovementPointer.state == "active",
+                    select(ImprovementRoutingOverlay).where(
+                        ImprovementRoutingOverlay.target_id == target.id,
+                        ImprovementRoutingOverlay.state == "active",
                     )
                 ).first()
                 is not None
@@ -302,7 +305,7 @@ class Routing:
                 raise ConflictError(
                     "this skill already uses an applied description: revert it first"
                 )
-            row = ImprovementPointer(
+            row = ImprovementRoutingOverlay(
                 id=new_id("iro"),
                 kind="routing",
                 target_id=target.id,
@@ -327,7 +330,7 @@ class Routing:
             again = self.core.replay(session, key, "revert_routing", payload)
             if again is not None:
                 return again
-            row = session.get(ImprovementPointer, pointer_id)
+            row = session.get(ImprovementRoutingOverlay, pointer_id)
             if row is None or row.kind != "routing":
                 raise NotFoundError("not found")
             if row.state != "active" or row.generation != expected_generation:
@@ -347,8 +350,8 @@ class Routing:
             cached = {}
             with self.core.read() as session:
                 for row in session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "routing", ImprovementPointer.state == "active"
+                    select(ImprovementRoutingOverlay).where(
+                        ImprovementRoutingOverlay.state == "active"
                     )
                 ).all():
                     target = session.get(ImprovementTarget, row.target_id)

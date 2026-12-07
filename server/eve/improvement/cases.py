@@ -14,7 +14,9 @@ checked against the answer text by code, never by counting words or by a Model's
 ``critical`` criteria decide the case; the others are reported. Splits: ``tuning`` (the
 writer of a candidate may read them and their answers), ``qualification`` (sealed: never
 shown to a writer; one final comparison consumes them) and ``regression`` (things the skill
-must keep doing). Cases of one family stay on one side. Inputs and contracts are encrypted.
+must keep doing). Like ma_nguon-mau, the owner gives each case its split and a family key
+(where the case comes from); a family key is used once, so no source is ever on two sides.
+Inputs and contracts are encrypted.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ KINDS = ("contains", "not_contains", "regex", "equals", "json_keys", "max_chars"
 MAX_CRITERIA = 12
 MAX_INPUT = 8000
 MAX_CASES = 120
+MAX_FAMILY = 500
 VERDICTS = ("pass", "fail", "unknown")
 
 
@@ -207,31 +210,14 @@ class Cases:
                 session.expunge(row)
             return list(rows)
 
-    def _auto_split(self, session: Any, target_id: str, family: str) -> str:
-        rows = session.scalars(
-            select(ImprovementCase).where(ImprovementCase.target_id == target_id)
-        ).all()
-        for row in rows:
-            if row.family == family and row.split in ("tuning", "qualification"):
-                return str(row.split)
-        families: dict[str, set[str]] = {"tuning": set(), "qualification": set()}
-        for row in rows:
-            if row.split in families:
-                families[row.split].add(row.family or row.id)
-        return (
-            "tuning"
-            if len(families["tuning"]) <= len(families["qualification"])
-            else ("qualification")
-        )
-
     def add(
         self,
         target_id: str,
         *,
         input_text: str,
         contract: Any,
-        split: str = "auto",
-        family: str = "",
+        split: str,
+        family: str,
         title: str = "",
         synthetic: bool = False,
         event_key: str,
@@ -242,9 +228,11 @@ class Cases:
         if not text or len(text) > MAX_INPUT:
             raise ImprovementError(f"the task text needs 1-{MAX_INPUT} characters")
         criteria = clean_contract(contract)
-        family = re.sub(r"\s+", " ", str(family or "")).strip()[:80]
-        if split not in (*SPLITS, "auto"):
-            raise ImprovementError("split must be tuning, qualification, regression or auto")
+        family = re.sub(r"\s+", " ", str(family or "")).strip()
+        if not family or len(family) > MAX_FAMILY:
+            raise ImprovementError(f"the family key needs 1-{MAX_FAMILY} characters")
+        if split not in SPLITS:
+            raise ImprovementError("split must be tuning, qualification or regression")
         payload = {
             "target_id": target_id,
             "input": digest(text),
@@ -266,14 +254,22 @@ class Cases:
             )
             if count >= MAX_CASES:
                 raise ImprovementError(f"at most {MAX_CASES} cases per skill")
+            taken = session.scalars(
+                select(ImprovementCase.id).where(
+                    ImprovementCase.target_id == target_id, ImprovementCase.family == family
+                )
+            ).first()
+            if taken is not None:
+                # Like ma_nguon-mau: one case per family, so no family is ever on two sides.
+                raise ImprovementError("another case already has this family key")
             case_id = new_id("imc")
-            chosen = self._auto_split(session, target_id, family) if split == "auto" else split
+            chosen = split
             session.add(
                 ImprovementCase(
                     id=case_id,
                     target_id=target_id,
                     split=chosen,
-                    family=family or case_id,
+                    family=family,
                     # Never derived from the (encrypted) task text.
                     title=str(title or f"Ca {count + 1}")[:200],
                     input_enc=self.core.vault.encrypt(text),

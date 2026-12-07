@@ -106,23 +106,6 @@ export interface Experiment {
   base_text?: string;
 }
 
-export interface Trial {
-  trial_id: string;
-  phase: string;
-  arm: string;
-  case_id: string;
-  case_title: string;
-  repeat: number;
-  status: string;
-  verdict: string;
-  provider: string;
-  model: string;
-  output_hash: string;
-  criteria: { id: string; kind: string; critical: boolean; verdict: string }[];
-  error: string;
-  output?: string;
-}
-
 export interface Pointer {
   pointer_id: string;
   kind: 'skill' | 'routing' | 'procedure' | 'bundle';
@@ -235,7 +218,6 @@ export const retireCase = (id: string) => request('POST', `${base}/cases/${enc(i
 export const listExperiments = (target: string) =>
   request<Experiment[]>('GET', `${base}/experiments?target_id=${enc(target)}`);
 export const getExperiment = (id: string) => request<Experiment>('GET', `${base}/experiments/${enc(id)}`);
-export const getTrials = (id: string) => request<Trial[]>('GET', `${base}/experiments/${enc(id)}/trials`);
 export const createExperiment = (target_id: string, title: string, failure: string) =>
   request<{ experiment_id: string }>('POST', `${base}/experiments`, { target_id, title, failure, event_key: eventKey() });
 export const setRegion = (id: string, start: number, end: number, expected_generation: number) =>
@@ -243,9 +225,6 @@ export const setRegion = (id: string, start: number, end: number, expected_gener
 export const stageCandidate = (id: string, text: string, hypothesis: string) =>
   request('POST', `${base}/experiments/${enc(id)}/candidates`, { text, hypothesis, event_key: eventKey() });
 export const eveWrites = (id: string) => request<{ items: unknown[] }>('POST', `${base}/experiments/${enc(id)}/write`);
-export const runComparison = (id: string, phase: 'tuning' | 'final') =>
-  request<{ trials: number }>('POST', `${base}/experiments/${enc(id)}/run`, { phase });
-export const stopComparison = () => request('POST', `${base}/experiments/stop`);
 export const chooseExperiment = (id: string, choice: string, expected_generation: number) =>
   request('POST', `${base}/experiments/${enc(id)}/choose`, { choice, expected_generation, event_key: eventKey() });
 export const authorize = (c: Candidate, grant: boolean) =>
@@ -255,8 +234,6 @@ export const authorize = (c: Candidate, grant: boolean) =>
     after_hash: c.content_hash,
     event_key: eventKey(),
   });
-export const confirmCriterion = (trial: Trial, criterion_id: string, verdict: 'pass' | 'fail') =>
-  request('POST', `${base}/trials/${enc(trial.trial_id)}/confirm`, { criterion_id, verdict, output_hash: trial.output_hash });
 
 // M2E / M3
 export const listSkillPointers = (target?: string) =>

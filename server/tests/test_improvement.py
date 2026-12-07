@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import itertools
 from collections.abc import AsyncGenerator
 from datetime import timedelta
@@ -19,7 +18,7 @@ from eve.improvement.bundles import attribution
 from eve.improvement.cases import clean_contract, evaluate
 from eve.improvement.core import ImprovementError, ImprovementOffError
 from eve.improvement.library import export_package, import_package, rank_needs
-from eve.improvement.models import ImprovementPointer
+from eve.improvement.models import ImprovementActivation
 from eve.improvement.pointers import arm, bucket, wilson
 from eve.improvement.procedures import HEADER, unsafe_reason
 from eve.improvement.service import Improvement
@@ -75,7 +74,7 @@ def _case(imp: Improvement, target: str, split: str, family: str = "") -> str:
         input_text=f"Báo giá 10 cái ({split} {family})",
         contract=[{"kind": "contains", "value": "ĐÚNG"}],
         split=split,
-        family=family,
+        family=family or key(),
         event_key=key(),
         actor="test",
     )
@@ -98,13 +97,6 @@ def _approve(imp: Improvement, candidate_id: str) -> None:
         candidate_id, grant=True, before_hash=row.base_hash, after_hash=row.content_hash,
         event_key=key(), actor="test",
     )  # fmt: skip
-
-
-async def _run(imp: Improvement, experiment_id: str, phase: str) -> None:
-    imp.experiments.start(experiment_id, phase, actor="test")
-    task = imp.experiments._task
-    assert task is not None
-    await task
 
 
 # ------------------------------------------------------------------------ M0
@@ -135,10 +127,14 @@ def test_capture_is_immutable_and_idempotent(imp: Improvement, state: AppState) 
     changed = imp.targets.capture(
         "skill", "bao-gia", event_key=key(), actor="t", expected_generation=1
     )
-    assert changed["generation"] == 2
-    revisions = imp.targets.revisions(first["target_id"])
-    assert len(revisions) == 2
+    # Like ma_nguon-mau: saving writes a new file (new inode), so it is a new target and the
+    # old one is retired with its history.
+    assert changed["target_id"] != first["target_id"]
+    assert changed["generation"] == 1
+    assert imp.targets.get(first["target_id"]).status == "retired"
+    assert len(imp.targets.revisions(first["target_id"])) == 1
     assert imp.targets.revision_bytes(first["revision_id"]).decode().endswith(BODY)
+    assert imp.targets.revision_bytes(changed["revision_id"]).decode().endswith("Thêm.\n")
     with pytest.raises(EveError):
         imp.targets.capture("skill", "bao-gia", event_key=k, actor="t", expected_generation=9)
 
@@ -170,19 +166,44 @@ def test_contract_is_checked_by_code() -> None:
         clean_contract([{"kind": "regex", "value": "("}])
 
 
-def test_cases_split_by_family_and_stay_sealed(imp: Improvement) -> None:
+def test_cases_owner_split_and_family_and_stay_sealed(imp: Improvement) -> None:
     target = _capture(imp)["target_id"]
-    a = imp.cases.add(target, input_text="x", contract=[{"kind": "contains", "value": "y"}],
-                      family="A", event_key=key(), actor="t")  # fmt: skip
-    b = imp.cases.add(target, input_text="z", contract=[{"kind": "contains", "value": "y"}],
-                      family="B", event_key=key(), actor="t")  # fmt: skip
-    a2 = imp.cases.add(target, input_text="w", contract=[{"kind": "contains", "value": "y"}],
-                       family="A", event_key=key(), actor="t")  # fmt: skip
-    assert {a["split"], b["split"]} == {"tuning", "qualification"}
-    assert a2["split"] == a["split"]  # one family never on both sides
+    crit = [{"kind": "contains", "value": "y"}]
+    a = imp.cases.add(target, input_text="x", contract=crit, split="tuning", family="đơn A",
+                      event_key=key(), actor="t")  # fmt: skip
+    b = imp.cases.add(target, input_text="z", contract=crit, split="qualification",
+                      family="đơn B", event_key=key(), actor="t")  # fmt: skip
+    assert (a["split"], b["split"]) == ("tuning", "qualification")
+    # Like ma_nguon-mau: the owner names the split and a family key used once.
+    with pytest.raises(ImprovementError, match="family"):
+        imp.cases.add(target, input_text="w", contract=crit, split="qualification",
+                      family="đơn A", event_key=key(), actor="t")  # fmt: skip
+    with pytest.raises(ImprovementError, match="family"):
+        imp.cases.add(target, input_text="w", contract=crit, split="tuning", family=" ",
+                      event_key=key(), actor="t")  # fmt: skip
+    with pytest.raises(ImprovementError, match="split"):
+        imp.cases.add(target, input_text="w", contract=crit, split="auto", family="đơn C",
+                      event_key=key(), actor="t")  # fmt: skip
     # The owner sees every case; a candidate writer reads tuning cases only.
     assert {c["split"] for c in imp.cases.listing(target)} == {"tuning", "qualification"}
     assert all(c.split == "tuning" for c in imp.cases.rows(target, "tuning"))
+
+
+def test_region_is_in_bytes_and_never_cuts_a_character(imp: Improvement) -> None:
+    from eve.improvement.experiments import split_body
+
+    target = _capture(imp)["target_id"]
+    eid = imp.experiments.create(target, title="t", failure="", event_key=key(), actor="t")[
+        "experiment_id"
+    ]
+    raw = split_body(imp.experiments.base_text(eid))[1].encode()
+    inside = next(i for i, b in enumerate(raw) if 0x80 <= b <= 0xBF)  # middle of a letter
+    with pytest.raises(ImprovementError, match="character"):
+        imp.experiments.set_region(eid, inside, len(raw), expected_generation=1,
+                                   event_key=key(), actor="t")  # fmt: skip
+    out = imp.experiments.set_region(eid, inside - 1, len(raw), expected_generation=1,
+                                     event_key=key(), actor="t")  # fmt: skip
+    assert out["region"] == {"start": inside - 1, "end": len(raw)}
 
 
 # ------------------------------------------------------------------------ M2
@@ -201,21 +222,33 @@ def test_candidate_host_checks(imp: Improvement) -> None:
         imp.experiments.stage(eid, base.replace("Bước 2", "Bước hai"), event_key=key(), actor="t")
 
 
-def test_comparison_reports_and_apply_to_one_assistant(imp: Improvement, state: AppState) -> None:
+def _report(imp: Improvement, eid: str, cid: str, kind: str, verdict: str, gate: bool) -> str:
+    """A comparison report as ma_nguon-mau's trial runner would write it (none runs here)."""
+    from eve.improvement.models import ImprovementReport
+
+    rid = "irp_" + key()[-6:].rjust(24, "0")
+    summary = {"mechanical_verdict": verdict, "complete": True, "pilot": {"numeric_gate": gate}}
+    with imp.core.write() as session:
+        session.add(ImprovementReport(id=rid, experiment_id=eid, candidate_id=cid, kind=kind,
+                                      summary=summary))  # fmt: skip
+    return rid
+
+
+def test_no_trial_runner_and_manual_apply_to_one_assistant(
+    imp: Improvement, state: AppState, client: Any, owner_secret: str
+) -> None:
+    from tests.conftest import ORIGIN, login
+
+    # Like ma_nguon-mau on a server: no trial runner, no automatic activation (table 5H I1).
+    login(client, owner_secret)
+    caps = client.get("/api/improvement/policy").json()["capabilities"]
+    assert caps == {"capture": True, "trial": False, "activation": False, "manual_apply": True}
+    headers = {"Origin": ORIGIN}
     target = _capture(imp)["target_id"]
-    for n in range(6):
-        _case(imp, target, "tuning", f"t{n}")
-        _case(imp, target, "qualification", f"q{n}")
     eid, cid = _candidate(imp, target)
-    asyncio.run(_run(imp, eid, "tuning"))
-    tuning = imp.experiments.reports_of(cid)
-    assert tuning[0]["summary"]["outcomes"]["win"] == 6
-    asyncio.run(_run(imp, eid, "final"))
-    final = next(r for r in imp.experiments.reports_of(cid) if r["kind"] == "final")["summary"]
-    assert final["mechanical_verdict"] == "eligible"
-    assert final["pilot"]["numeric_gate"] is False  # 6 sealed cases, the pilot needs 20
-    with pytest.raises(ImprovementError, match="sealed"):
-        imp.experiments.start(eid, "final", actor="t")  # sealed cases are used once
+    assert client.post(f"/api/improvement/experiments/{eid}/run", json={"phase": "tuning"},
+                       headers=headers).status_code in (403, 404, 405)  # fmt: skip
+    assert imp.experiments.reports_of(cid) == []
     # Applying needs the owner's approval of this exact change.
     with pytest.raises(PermissionDeniedError):
         imp.skills.apply(cid, "ban-hang", event_key=key(), actor="t")
@@ -239,6 +272,20 @@ def test_comparison_reports_and_apply_to_one_assistant(imp: Improvement, state: 
     )
     row = imp.skills.listing(target)[0]
     assert (row["state"], row["reason"]) == ("suspended", "canonical_changed")
+
+
+def test_report_evidence_rules_kept_like_the_sample(imp: Improvement) -> None:
+    target = _capture(imp)["target_id"]
+    eid, cid = _candidate(imp, target)
+    _approve(imp, cid)
+    imp.skills.grant(target, "ban-hang", 20, event_key=key(), actor="t")
+    rid = _report(imp, eid, cid, "final", "eligible", True)
+    opened = imp.skills.auto_apply_for_report(rid)
+    assert len(opened) == 1
+    live = imp.skills.listing(target)[0]
+    assert (live["evidence_level"], live["allocation_pct"]) == ("qualified", 20)
+    _report(imp, eid, cid, "tuning", "rejected", False)
+    assert imp.skills.listing(target)[0]["reason"] == "candidate_rejected"
 
 
 def test_revoked_approval_is_final_and_revert(imp: Improvement) -> None:
@@ -420,14 +467,42 @@ def test_needs_export_import_and_suspend_all(imp: Improvement) -> None:
 
 
 # --------------------------------------------------------------- storage, API
-def test_blobs_rotate_with_the_key(imp: Improvement, state: AppState) -> None:
+def test_blobs_shared_folder_and_master_key(imp: Improvement, state: AppState) -> None:
+    from eve.improvement.blobs import brain_folder, rotate_all
+    from eve.security.vault import VaultError
+
     _capture(imp)
-    files = list((state.paths.root / "improvement").glob("*.enc"))
+    # Like ma_nguon-mau: one server folder, a sub-folder per Brain, the server (master) key.
+    root = state.core.settings.data_dir / "improvement"
+    assert imp.core.blobs.folder == brain_folder(root, state.brain_id)
+    assert not (state.paths.root / "improvement").exists()
+    files = list(imp.core.blobs.folder.glob("*.enc"))
     assert files
     before = files[0].read_text()
-    assert imp.core.blobs.rotate(state.vault.rotate) == len(files)
+    with pytest.raises(VaultError):
+        state.vault.decrypt(before)  # not the Brain's key
+    assert rotate_all(root, state.core.vault.rotate) == len(files)
     assert files[0].read_text() != before
     assert imp.core.blobs.read(files[0].stem)
+
+
+def test_replaced_skill_file_suspends_applied_version(imp: Improvement, state: AppState) -> None:
+    target = _capture(imp)["target_id"]
+    _, cand = _candidate(imp, target)
+    _approve(imp, cand)
+    row = imp.skills.apply(cand, "ban-hang", event_key=key(), actor="t")
+    path = state.brain.root / "skills" / "bao-gia" / "SKILL.md"
+    other = path.with_name("SKILL.md.new")
+    other.write_bytes(path.read_bytes())
+    other.replace(path)  # same bytes, another file (new inode)
+    imp.core.on_change[0]()
+    live = imp.core.current("skill", "bao-gia")
+    assert live is not None
+    if live.identity == imp.targets.get(target).identity:
+        pytest.skip("this file system gave the same inode back")
+    assert imp.skills.effective("bao-gia", "ban-hang", "c" * 32) is None
+    assert imp.skills.listing(target)[0]["reason"] == "canonical_changed"
+    assert row["state"] == "active"
 
 
 def test_api_needs_login_and_works(client: Any, owner_secret: str, state: AppState) -> None:
@@ -462,7 +537,7 @@ def _ctx(conversation_id: str) -> ToolContext:
 
 def test_missing_pointer_never_breaks_a_chat(imp: Improvement) -> None:
     with imp.core.write() as session:
-        session.add(ImprovementPointer(id="iac_" + "0" * 24, kind="skill", target_id="imt_x",
+        session.add(ImprovementActivation(id="iac_" + "0" * 24, kind="skill", target_id="imt_x",
                                        ref_id="imk_x", agent_slug="ban-hang"))  # fmt: skip
     assert imp.skill_text("bao-gia", "ban-hang", "c" * 32) is None
     with pytest.raises(NotFoundError):
@@ -533,7 +608,8 @@ def test_canary_counts_one_use_per_chat_and_ends(imp: Improvement) -> None:
 def test_private_text_is_not_kept_in_plain(imp: Improvement, state: AppState) -> None:
     target = _capture(imp)["target_id"]
     imp.cases.add(target, input_text="Gọi 0912345678 báo giá", contract=[{"kind": "contains",
-                  "value": "x"}], event_key=key(), actor="t")  # fmt: skip
+                  "value": "x"}], split="tuning", family="f1", event_key=key(),
+                  actor="t")  # fmt: skip
     exp = imp.experiments.create(target, title="t", failure="khách 0912345678 phàn nàn",
                                  event_key=key(), actor="t")  # fmt: skip
     assert imp.experiments.get(exp["experiment_id"])["failure"] == "khách 0912345678 phàn nàn"
@@ -552,3 +628,12 @@ def test_long_event_keys_do_not_collide(imp: Improvement) -> None:
     long = "k" * 100
     assert sub_key(long, "skill") != sub_key(long, "procedure")
     assert len(sub_key(long, "skill")) <= 100
+
+
+def test_deleting_a_brain_removes_its_version_files(imp: Improvement, state: AppState) -> None:
+    _capture(imp)
+    folder = imp.core.blobs.folder
+    assert any(folder.glob("*.enc"))
+    state.core.brains.close()
+    state.core.brains.remove_files(state.paths)
+    assert not folder.exists()

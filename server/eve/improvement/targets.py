@@ -113,12 +113,19 @@ class Targets:
                 and old.generation != expected_generation
             ):
                 raise ConflictError("the target changed in another tab")
-            changed = old is not None and old.source_hash != source.content_hash
+            changed = old is not None and (
+                old.source_hash != source.content_hash or old.identity != source.identity
+            )
             if changed and expected_generation is None:
                 raise ConflictError("the file changed since it was captured")
             if old is None and expected_generation is not None:
                 raise ConflictError("this file is not tracked")
             now = utcnow()
+            if old is not None and old.identity != source.identity:
+                # Like ma_nguon-mau: another file (deleted and made again, or replaced) is
+                # a new target; the old one and its history are retired.
+                old.status, old.generation, old.updated_at = "retired", old.generation + 1, now
+                old = None
             digest = self.core.blobs.write(source.content)
             if old is None:
                 target = ImprovementTarget(

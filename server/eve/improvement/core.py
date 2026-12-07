@@ -139,7 +139,7 @@ class Core:
         self,
         db: Database,
         root: Path,
-        data_dir: Path,
+        blobs: Blobs,
         vault: Vault,
         *,
         is_system_skill: Callable[[str], bool] = lambda slug: False,
@@ -148,7 +148,7 @@ class Core:
         self.db = db
         self.root = root
         self.vault = vault
-        self.blobs = Blobs(data_dir / "improvement", vault)
+        self.blobs = blobs
         self.lock = threading.RLock()
         self.is_system_skill = is_system_skill
         self.skill_enabled = skill_enabled
@@ -259,6 +259,7 @@ class Core:
                 raise NotFoundError("source unavailable")
             fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
             with os.fdopen(fd, "rb") as handle:
+                info = os.fstat(handle.fileno())
                 content = handle.read(MAX_BYTES + 1)
         except FileNotFoundError as exc:
             raise NotFoundError("source unavailable", slug=slug) from exc
@@ -273,8 +274,18 @@ class Core:
         meta, _, _ = frontmatter(text)
         if _locked(meta):
             raise PermissionDeniedError("this file is locked against learning (learn_lock)")
-        identity = hashlib.sha256(f"{kind}:{ref}".encode()).hexdigest()
+        # Like ma_nguon-mau: the file itself (device + inode), so a file deleted and made
+        # again, or replaced by another file, is a new target even with the same bytes.
+        owner = slug if kind == "agent" else ""
+        identity = hashlib.sha256(f"{owner}:{info.st_dev}:{info.st_ino}".encode()).hexdigest()
         return Source(kind, slug, ref, content, identity)
+
+    def current(self, kind: str, slug: str) -> Source | None:
+        """The live file, or None when it is gone, off or unreadable."""
+        try:
+            return self.source(kind, slug)
+        except EveError:
+            return None
 
     def current_hash(self, kind: str, slug: str) -> str | None:
         """SHA-256 of the live file, or None when it is gone, off or unreadable."""

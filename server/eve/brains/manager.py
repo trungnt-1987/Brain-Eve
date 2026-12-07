@@ -28,6 +28,7 @@ from eve.core import migrate
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError, EveError
+from eve.improvement.blobs import brain_folder
 from eve.security.vault import Vault, init_master_key
 
 if TYPE_CHECKING:
@@ -385,7 +386,8 @@ class BrainManager:
         logger.info("brain deleted for good", extra={"brain": brain_id})
 
     def remove_files(self, paths: BrainPaths) -> None:
-        """Delete ``brains/<id>/`` and the Brain's key. Refuses anything else."""
+        """Delete ``brains/<id>/``, the Brain's key and its 5H version files. Refuses anything
+        else."""
         settings = self._core.settings
         if not valid_brain_id(paths.id):  # pragma: no cover - BrainPaths checks it too
             raise ValueError("invalid Brain id")
@@ -396,6 +398,12 @@ class BrainManager:
         elif root.exists():
             shutil.rmtree(root)
         key.unlink(missing_ok=True)
+        # The Brain's 5H version files in the shared server folder (like ma_nguon-mau).
+        blobs = brain_folder(settings.data_dir / "improvement", paths.id)
+        if blobs.is_symlink():
+            blobs.unlink()
+        elif blobs.is_dir():
+            shutil.rmtree(blobs)
 
     def purge_due(self, *, now: datetime | None = None) -> int:
         """Purge every Brain whose 30 days in the trash are over. Returns how many."""

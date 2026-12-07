@@ -25,7 +25,12 @@ from sqlalchemy import select
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from eve.improvement.core import Core, check_event_key, check_slug, generation, new_id, sub_key
-from eve.improvement.models import ImprovementPointer, ImprovementProcedure
+from eve.improvement.models import (
+    POINTER_MODELS,
+    ImprovementBundleActivation,
+    ImprovementProcedure,
+    get_pointer,
+)
 from eve.improvement.pointers import SkillPointers, pointer_view
 from eve.improvement.procedures import Procedures
 
@@ -61,12 +66,14 @@ class Bundles:
     def listing(self, agent_slug: str | None = None) -> list[dict[str, Any]]:
         self.reconcile()
         with self.core.read() as session:
-            query = select(ImprovementPointer).where(ImprovementPointer.kind == "bundle")
+            query = select(ImprovementBundleActivation)
             if agent_slug:
-                query = query.where(ImprovementPointer.agent_slug == agent_slug)
+                query = query.where(ImprovementBundleActivation.agent_slug == agent_slug)
             return [
                 pointer_view(r)
-                for r in session.scalars(query.order_by(ImprovementPointer.created_at.desc())).all()
+                for r in session.scalars(
+                    query.order_by(ImprovementBundleActivation.created_at.desc())
+                ).all()
             ]
 
     def apply(
@@ -94,16 +101,15 @@ class Bundles:
                 raise ConflictError("the procedure belongs to another assistant")
             if (
                 session.scalars(
-                    select(ImprovementPointer).where(
-                        ImprovementPointer.kind == "bundle",
-                        ImprovementPointer.agent_slug == agent_slug,
-                        ImprovementPointer.state.in_(("active", "applying")),
+                    select(ImprovementBundleActivation).where(
+                        ImprovementBundleActivation.agent_slug == agent_slug,
+                        ImprovementBundleActivation.state.in_(("active", "applying")),
                     )
                 ).first()
                 is not None
             ):
                 raise ConflictError("this assistant already has a bundle: revert it first")
-            bundle = ImprovementPointer(
+            bundle = ImprovementBundleActivation(
                 id=new_id("ibd"),
                 kind="bundle",
                 agent_slug=agent_slug,
@@ -139,7 +145,7 @@ class Bundles:
             self._unwind(bundle_id, members, "failed", "member_apply_failed", actor)
             raise
         with self.core.write() as session:
-            row = session.get(ImprovementPointer, bundle_id)
+            row = session.get(ImprovementBundleActivation, bundle_id)
             if row is None or row.state != "applying":
                 lost = True
             else:
@@ -156,7 +162,7 @@ class Bundles:
 
     def _beat(self, bundle_id: str) -> None:
         with self.core.write() as session:
-            row = session.get(ImprovementPointer, bundle_id)
+            row = session.get(ImprovementBundleActivation, bundle_id)
             if row is None or row.state != "applying":
                 raise ConflictError("the bundle was interrupted")
             row.heartbeat = time.time()
@@ -165,13 +171,13 @@ class Bundles:
         self, bundle_id: str, members: dict[str, str], state: str, reason: str, actor: str
     ) -> None:
         with self.core.write() as session:
-            row = session.get(ImprovementPointer, bundle_id)
+            row = session.get(ImprovementBundleActivation, bundle_id)
             if row is not None and row.state in ("applying", "active"):
                 row.state, row.reason = state, reason
                 row.generation += 1
                 row.updated_at = utcnow()
             for pointer_id in members.values():
-                member = session.get(ImprovementPointer, pointer_id)
+                member = get_pointer(session, pointer_id)
                 if member is not None and member.state == "active":
                     member.state, member.reason = "reverted", f"bundle_{reason}"
                     member.generation += 1
@@ -187,7 +193,7 @@ class Bundles:
             again = self.core.replay(session, key, "revert_bundle", payload)
             if again is not None:
                 return again
-            row = session.get(ImprovementPointer, bundle_id)
+            row = session.get(ImprovementBundleActivation, bundle_id)
             if row is None or row.kind != "bundle":
                 raise NotFoundError("not found")
             if row.state != "active" or row.generation != expected_generation:
@@ -197,7 +203,7 @@ class Bundles:
             row.generation += 1
             row.updated_at = utcnow()
             for pointer_id in members.values():
-                member = session.get(ImprovementPointer, pointer_id)
+                member = get_pointer(session, pointer_id)
                 if member is not None and member.state == "active":
                     member.state, member.reason = "reverted", "bundle_reverted"
                     member.generation += 1
@@ -213,23 +219,26 @@ class Bundles:
         now = time.time()
         with self.core.write() as session:
             for row in session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.kind == "bundle",
-                    ImprovementPointer.state.in_(("active", "applying")),
+                select(ImprovementBundleActivation).where(
+                    ImprovementBundleActivation.state.in_(("active", "applying")),
                 )
             ).all():
                 if row.state == "applying":
                     if now - row.heartbeat <= STUCK_SECONDS:
                         continue
                     state, reason = "failed", "interrupted"
-                    members = list(
-                        session.scalars(
-                            select(ImprovementPointer).where(ImprovementPointer.bundle_id == row.id)
+                    members = [
+                        member
+                        for kind in ("skill", "procedure")
+                        for member in session.scalars(
+                            select(POINTER_MODELS[kind]).where(
+                                POINTER_MODELS[kind].bundle_id == row.id
+                            )
                         ).all()
-                    )
+                    ]
                 else:
                     found = [
-                        session.get(ImprovementPointer, pid)
+                        get_pointer(session, pid)
                         for pid in (row.scope.get("members") or {}).values()
                     ]
                     members = [m for m in found if m is not None]

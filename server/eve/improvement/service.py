@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from eve.core.db import Database
+from eve.improvement.blobs import Blobs
 from eve.improvement.bundles import Bundles
 from eve.improvement.cases import Cases
 from eve.improvement.core import Core
@@ -37,7 +38,7 @@ class Improvement:
         self,
         db: Database,
         root: Path,
-        data_dir: Path,
+        blobs: Blobs,
         vault: Vault,
         registry: ProviderRegistry,
         finder: SkillFinder,
@@ -54,7 +55,7 @@ class Improvement:
         self.core = Core(
             db,
             root,
-            data_dir,
+            blobs,
             vault,
             is_system_skill=is_system_skill,
             skill_enabled=skill_enabled,

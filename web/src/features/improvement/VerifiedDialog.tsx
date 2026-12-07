@@ -17,7 +17,6 @@ import './improvement.css';
 
 type Tab = 'cases' | 'experiments' | 'live' | 'routing';
 const TABS: Tab[] = ['cases', 'experiments', 'live', 'routing'];
-const POLL_MS = 4000;
 
 export function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -162,7 +161,7 @@ function CasesTab({ target }: { target: api.Target }) {
   const [input, setInput] = useState('');
   const [title, setTitle] = useState('');
   const [family, setFamily] = useState('');
-  const [split, setSplit] = useState('auto');
+  const [split, setSplit] = useState('tuning');
   const [criteria, setCriteria] = useState([{ kind: 'contains' as api.Criterion['kind'], value: '', critical: true }]);
 
   useEffect(() => {
@@ -178,6 +177,7 @@ function CasesTab({ target }: { target: api.Target }) {
       await api.addCase(target.target_id, { input, title, family, split, contract: criteria.map(toCriterion) });
       setInput('');
       setTitle('');
+      setFamily('');
     }, t('imp.done'));
   }
 
@@ -188,7 +188,7 @@ function CasesTab({ target }: { target: api.Target }) {
         {cases.map((c) => (
           <li key={c.case_id} className={c.active ? undefined : 'imp-dim'}>
             <span className={`imp-badge imp-split-${c.split}`}>{t(`imp.split.${c.split}`)}</span> <strong>{c.title}</strong>
-            {c.family && c.family !== c.case_id && <small className="muted"> · {c.family}</small>}
+            {c.family && <small className="muted"> · {c.family}</small>}
             {c.seal === 'consumed' && <small className="muted"> · {t('imp.cases.consumed')}</small>}
             {c.active && (
               <button type="button" className="btn imp-small" disabled={busy} onClick={() => void act(() => api.retireCase(c.case_id), t('imp.done'))}>
@@ -212,12 +212,12 @@ function CasesTab({ target }: { target: api.Target }) {
             </label>
             <label>
               {t('imp.cases.family')}
-              <input value={family} maxLength={80} onChange={(e) => setFamily(e.target.value)} />
+              <input value={family} maxLength={500} required onChange={(e) => setFamily(e.target.value)} />
             </label>
             <label>
-              {t('imp.split.auto')}
+              {t('imp.cases.split')}
               <select value={split} onChange={(e) => setSplit(e.target.value)}>
-                {['auto', 'tuning', 'qualification', 'regression'].map((s) => (
+                {['tuning', 'qualification', 'regression'].map((s) => (
                   <option key={s} value={s}>
                     {t(`imp.split.${s}`)}
                   </option>
@@ -251,7 +251,7 @@ function CasesTab({ target }: { target: api.Target }) {
               {t('imp.cases.addCriterion')}
             </button>
           </fieldset>
-          <button type="button" className="btn primary" disabled={busy || !input.trim()} onClick={add}>
+          <button type="button" className="btn primary" disabled={busy || !input.trim() || !family.trim()} onClick={add}>
             {t('imp.cases.add')}
           </button>
         </div>
@@ -330,22 +330,20 @@ function Outcome({ summary }: { summary: api.ReportSummary }) {
 function ExperimentView({ id, target, onBack }: { id: string; target: api.Target; onBack: () => void }) {
   const { t } = useTranslation();
   const [exp, setExp] = useState<api.Experiment | null>(null);
-  const [trials, setTrials] = useState<api.Trial[]>([]);
   const [text, setText] = useState('');
   const [hypothesis, setHypothesis] = useState('');
   const [region, setRegion] = useState({ start: '', end: '' });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const { busy, note, act } = useAct(reload);
-  const running = exp?.running || exp?.status === 'running';
 
   useEffect(() => {
     let live = true;
-    Promise.all([api.getExperiment(id), api.getTrials(id)])
-      .then(([e, tr]) => {
+    api
+      .getExperiment(id)
+      .then((e) => {
         if (!live) return;
         setExp(e);
-        setTrials(tr);
         setText((old) => old || e.base_text || '');
       })
       .catch(() => undefined);
@@ -354,20 +352,9 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
     };
   }, [id, version]);
 
-  useEffect(() => {
-    if (!running) return undefined;
-    const timer = window.setTimeout(reload, POLL_MS);
-    return () => window.clearTimeout(timer);
-  }, [running, exp, reload]);
-
   if (!exp) return <p className="muted">{t('imp.loading')}</p>;
   const cands = exp.candidates ?? [];
   const open = exp.status !== 'closed';
-
-  function run(phase: 'tuning' | 'final') {
-    if (!window.confirm(t('imp.exp.runConfirm'))) return;
-    void act(() => api.runComparison(id, phase), t('imp.exp.started'));
-  }
 
   return (
     <div className="imp-pane">
@@ -423,21 +410,7 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
           </div>
         </details>
       )}
-      {open && cands.length > 0 && (
-        <div className="imp-row">
-          <button type="button" className="btn" disabled={busy || running} onClick={() => run('tuning')}>
-            {t('imp.exp.tuning')}
-          </button>
-          <button type="button" className="btn" disabled={busy || running} onClick={() => run('final')}>
-            {t('imp.exp.final')}
-          </button>
-          {running && (
-            <button type="button" className="btn" onClick={() => void act(() => api.stopComparison(), t('imp.done'))}>
-              {t('imp.exp.stop')}
-            </button>
-          )}
-        </div>
-      )}
+      {cands.length > 0 && <p className="muted">{t('imp.exp.noTrial')}</p>}
       {(exp.reports ?? []).length > 0 && (
         <>
           <h4>{t('imp.exp.reports')}</h4>
@@ -450,35 +423,8 @@ function ExperimentView({ id, target, onBack }: { id: string; target: api.Target
           </ul>
         </>
       )}
-      {trials.length > 0 && (
-        <details>
-          <summary>{t('imp.exp.trials')}</summary>
-          <ul className="imp-list">
-            {trials.map((tr) => (
-              <li key={tr.trial_id}>
-                <small>
-                  {tr.case_title} · {tr.arm === 'base' ? t('imp.exp.base') : `#${cands.find((c) => c.candidate_id === tr.arm)?.ordinal ?? '?'}`} · {tr.verdict}
-                </small>
-                {tr.output && <pre className="imp-text imp-text-small">{tr.output}</pre>}
-                {tr.criteria
-                  .filter((c) => c.kind === 'owner_confirm')
-                  .map((c) => (
-                    <span key={c.id} className="imp-row">
-                      <button type="button" className="btn imp-small" disabled={busy} onClick={() => void act(() => api.confirmCriterion(tr, c.id, 'pass'), t('imp.done'))}>
-                        {t('imp.exp.confirmPass')}
-                      </button>
-                      <button type="button" className="btn imp-small" disabled={busy} onClick={() => void act(() => api.confirmCriterion(tr, c.id, 'fail'), t('imp.done'))}>
-                        {t('imp.exp.confirmFail')}
-                      </button>
-                    </span>
-                  ))}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       {open && (
-        <button type="button" className="btn" disabled={busy || running} onClick={() => void act(() => api.chooseExperiment(id, 'keep_base', exp.generation), t('imp.done'))}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.chooseExperiment(id, 'keep_base', exp.generation), t('imp.done'))}>
           {t('imp.exp.keepBase')}
         </button>
       )}

@@ -39,10 +39,11 @@ from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
 from eve.improvement.core import Core, ImprovementError, check_event_key, digest, sub_key
 from eve.improvement.models import (
+    POINTER_MODELS,
     ImprovementAutoScope,
-    ImprovementPointer,
     ImprovementProcedure,
     ImprovementRefinement,
+    PointerColumns,
 )
 from eve.improvement.pointers import pointer_view
 from eve.improvement.procedures import Procedures, validate
@@ -150,6 +151,14 @@ def import_package(package: Any) -> list[dict[str, str]]:
         ):
             raise ImprovementError("invalid procedure in the package")
         out.append({"agent_slug": item["agent_slug"], "text": shareable(validate(item["text"]))})
+    return out
+
+
+def _live_rows(session: Any) -> list[PointerColumns]:
+    """Every overlay in use or being applied, all kinds."""
+    out: list[PointerColumns] = []
+    for model in POINTER_MODELS.values():
+        out.extend(session.scalars(select(model).where(model.state.in_(("active", "applying")))))
     return out
 
 
@@ -306,11 +315,7 @@ class Library:
     def live(self) -> dict[str, Any]:
         self.reconcile_all()
         with self.core.read() as session:
-            rows = session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.state.in_(("active", "applying"))
-                )
-            ).all()
+            rows = _live_rows(session)
             grants = session.scalars(
                 select(ImprovementAutoScope).where(ImprovementAutoScope.status == "active")
             ).all()
@@ -331,11 +336,7 @@ class Library:
             if again is not None:
                 return again
             now = utcnow()
-            rows = session.scalars(
-                select(ImprovementPointer).where(
-                    ImprovementPointer.state.in_(("active", "applying"))
-                )
-            ).all()
+            rows = _live_rows(session)
             count = 0
             for row in sorted(rows, key=lambda r: r.kind != "bundle"):
                 if row.state == "applying":

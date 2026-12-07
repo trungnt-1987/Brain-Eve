@@ -37,7 +37,10 @@ TABLES = (
     "improvement_candidates",
     "improvement_trials",
     "improvement_reports",
-    "improvement_pointers",
+    "improvement_activations",
+    "improvement_routing_overlays",
+    "improvement_agent_overlays",
+    "improvement_bundle_activations",
     "improvement_exposures",
     "improvement_auto_scopes",
     "improvement_routing",
@@ -47,6 +50,43 @@ TABLES = (
     "improvement_transfers",
     "improvement_refinements",
 )
+
+
+#: One table per kind of applied overlay, like ma_nguon-mau (same columns).
+POINTER_TABLES = (
+    "improvement_activations",
+    "improvement_routing_overlays",
+    "improvement_agent_overlays",
+    "improvement_bundle_activations",
+)
+
+
+def _pointer_table(name: str) -> None:
+    op.create_table(
+        name,
+        sa.Column("id", sa.String(length=28), nullable=False),
+        sa.Column("kind", sa.String(length=10), nullable=False),
+        sa.Column("target_id", sa.String(length=28), nullable=False),
+        sa.Column("ref_id", sa.String(length=28), nullable=False),
+        sa.Column("agent_slug", sa.String(length=80), nullable=False),
+        sa.Column("agent_hash", sa.String(length=64), nullable=False),
+        sa.Column("scope", sa.JSON(), nullable=False),
+        sa.Column("base_hash", sa.String(length=64), nullable=False),
+        sa.Column("content_hash", sa.String(length=64), nullable=False),
+        sa.Column("evidence_level", sa.String(length=14), nullable=False),
+        sa.Column("evidence", sa.JSON(), nullable=False),
+        sa.Column("bundle_id", sa.String(length=28), nullable=False),
+        sa.Column("state", sa.String(length=10), nullable=False),
+        sa.Column("reason", sa.String(length=40), nullable=False),
+        sa.Column("generation", sa.Integer(), nullable=False),
+        sa.Column("allocation_pct", sa.Integer(), nullable=True),
+        sa.Column("salt", sa.String(length=32), nullable=False),
+        sa.Column("canary_state", sa.String(length=10), nullable=False),
+        sa.Column("heartbeat", sa.Float(), nullable=False),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f(f"pk_{name}")),
+    )
 
 
 def upgrade() -> None:
@@ -100,7 +140,7 @@ def upgrade() -> None:
         sa.Column("id", sa.String(length=28), nullable=False),
         sa.Column("target_id", sa.String(length=28), nullable=False),
         sa.Column("split", sa.String(length=14), nullable=False),
-        sa.Column("family", sa.String(length=80), nullable=False),
+        sa.Column("family", sa.String(length=500), nullable=False),
         sa.Column("title", sa.String(length=200), nullable=False),
         sa.Column("input_enc", sa.Text(), nullable=False),
         sa.Column("contract_enc", sa.Text(), nullable=False),
@@ -177,31 +217,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_improvement_reports")),
     )
-    op.create_table(
-        "improvement_pointers",
-        sa.Column("id", sa.String(length=28), nullable=False),
-        sa.Column("kind", sa.String(length=10), nullable=False),
-        sa.Column("target_id", sa.String(length=28), nullable=False),
-        sa.Column("ref_id", sa.String(length=28), nullable=False),
-        sa.Column("agent_slug", sa.String(length=80), nullable=False),
-        sa.Column("agent_hash", sa.String(length=64), nullable=False),
-        sa.Column("scope", sa.JSON(), nullable=False),
-        sa.Column("base_hash", sa.String(length=64), nullable=False),
-        sa.Column("content_hash", sa.String(length=64), nullable=False),
-        sa.Column("evidence_level", sa.String(length=14), nullable=False),
-        sa.Column("evidence", sa.JSON(), nullable=False),
-        sa.Column("bundle_id", sa.String(length=28), nullable=False),
-        sa.Column("state", sa.String(length=10), nullable=False),
-        sa.Column("reason", sa.String(length=40), nullable=False),
-        sa.Column("generation", sa.Integer(), nullable=False),
-        sa.Column("allocation_pct", sa.Integer(), nullable=True),
-        sa.Column("salt", sa.String(length=32), nullable=False),
-        sa.Column("canary_state", sa.String(length=10), nullable=False),
-        sa.Column("heartbeat", sa.Float(), nullable=False),
-        sa.Column("created_at", sa.DateTime(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_improvement_pointers")),
-    )
+    for table in POINTER_TABLES:
+        _pointer_table(table)
     op.create_table(
         "improvement_exposures",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -327,9 +344,8 @@ def upgrade() -> None:
         ["experiment_id"],
         unique=False,
     )
-    op.create_index(
-        "ix_improvement_pointers_state", "improvement_pointers", ["kind", "state"], unique=False
-    )
+    for table in POINTER_TABLES:
+        op.create_index(f"ix_{table}_state", table, ["state"], unique=False)
     op.create_index(
         "ix_improvement_exposures_ptr",
         "improvement_exposures",
