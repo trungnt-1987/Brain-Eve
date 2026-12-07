@@ -74,7 +74,7 @@ BLOCKS = (CHECKING, REVIEW, FAILED)
 BRIEF_CHARS = 8000
 SYSTEM = "system"
 
-MARK = {"pass": "đạt", "fail": "chưa đạt", "unknown": "chưa rõ"}
+MARK = {"pass": "đạt", "fail": "chưa đạt", "unknown": "chưa rõ"}  # nosec B105 - verdict words
 
 
 class AcceptanceError(EveError):
