@@ -675,7 +675,7 @@ class JudgeService:
     async def ensure_profile(self, bot: JudgeBot, agent_text: str, doc_titles: list[str]) -> bool:
         """Write the role profile and about 12 seed cases from the bot's Cộng sự when it changed
         (the owner's own profile is kept)."""
-        digest = hashlib.sha1(
+        digest = hashlib.sha256(
             (agent_text + "\n" + "\n".join(doc_titles)).encode(), usedforsecurity=False
         ).hexdigest()[:16]
         current, old_hash, by_owner = await asyncio.to_thread(self.store.profile, bot.id)
