@@ -663,7 +663,7 @@ class Experiments:
     ) -> None:
         try:
             texts = {arm: render(self.core.blobs.text(h), slug) for arm, h in arms}
-            rng = random.Random()  # noqa: S311 - order shuffle, not a secret
+            rng = random.Random()  # noqa: S311  # nosec B311 - order shuffle, not a secret
             for case, repeats in plan:
                 text, contract = self.cases.decrypt(case)
                 for repeat in range(1, repeats + 1):
