@@ -8,7 +8,7 @@ code (v0.0.3 Đợt 1, D2). Three calls, no session:
 3. ``POST /finish`` checks the code again and the name and password rules, then creates the
    account and ends the setup code.
 
-Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B, ADR 0019): ``/finish`` without ``secret``
+Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B, ADR 0020): ``/finish`` without ``secret``
 makes a password-only account. With ``secret`` it also needs one code from the authenticator
 app, and answers with the recovery codes, shown once.
 

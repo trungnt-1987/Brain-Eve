@@ -276,6 +276,12 @@ def _owner_action(state: AppState, args: argparse.Namespace) -> None:
             actor="installer" if args.generated or args.password_stdin else "cli",
         )
         _print_enrollment(enrollment)
+    elif args.action == "exists":
+        # For the installer: exit 0 when an owner exists, 3 when not (nothing is changed).
+        if not state.auth.has_owner():
+            print("no owner account")
+            raise SystemExit(3)
+        print("owner account exists")
     elif args.action == "setup-code":
         from eve.auth.setup_code import OwnerSetup
 
@@ -559,7 +565,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     owner = sub.add_parser("owner", help="owner account management")
     owner.add_argument(
-        "action", choices=["create", "setup-code", "reset-password", "reset-totp", "unlock"]
+        "action",
+        choices=["create", "exists", "setup-code", "reset-password", "reset-totp", "unlock"],
     )
     owner.add_argument("username", nargs="?")
     owner.add_argument(
@@ -648,7 +655,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if (
         args.command == "owner"
-        and args.action not in ("create", "setup-code")
+        and args.action not in ("create", "exists", "setup-code")
         and not args.username
     ):
         parser.error("username is required")

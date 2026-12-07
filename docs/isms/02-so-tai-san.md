@@ -12,7 +12,7 @@ Phân loại (A.5.12): **Mật** (lộ gây hại lớn), **Nội bộ** (chỉ 
 | TS06 | Token kênh (Telegram, Zalo Bot/OA, Meta) | Bí mật | Kho bí mật Fernet | Chủ dự án | Mật | Mã hoá, xoay vòng khi lộ | 8.24 |
 | TS07 | Đăng nhập Zalo cá nhân (cookie, imei, user agent) | Bí mật | Tệp `credentials.enc` trong volume `zalo-personal` (AES-256-GCM, khoá dẫn xuất HKDF từ bí mật sidecar) | Chủ dự án | Mật | Mã hoá; chmod 600; xoá khi đăng xuất; dùng tài khoản phụ | 8.24 |
 | TS08 | Khoá chủ Fernet | Bí mật | Tệp `keys/master.key` (quyền 600), tách khỏi `data/` | Chủ dự án | Mật | Sao lưu riêng, ngoại tuyến; xoay khoá bằng `eve keys rotate` | 8.24 |
-| TS09 | Mật khẩu đăng nhập + bí mật TOTP | Bí mật | CSDL (băm argon2 / mã hoá) | Chủ dự án | Mật | Băm, khoá tài khoản | 8.5 |
+| TS09 | Mật khẩu đăng nhập + bí mật TOTP (tuỳ chọn từ v0.0.3 Đợt 5) + mã khôi phục | Bí mật | CSDL (băm argon2 / mã hoá / SHA-256 có muối cho mã khôi phục) | Chủ dự án | Mật | Băm, khoá tài khoản | 8.5 |
 | TS10 | Bản sao lưu | Dữ liệu | Synology, đám mây (rclone crypt) | Chủ dự án | Mật | Mã hoá trước khi đẩy | 8.13, 5.23 |
 | TS11 | VM thử nghiệm Ubuntu 26.04.1 | Hạ tầng | VMware Workstation, `E:\Setup\vm-Eve` | Chủ dự án | Nội bộ | Cập nhật, firewall | 8.31 |
 | TS12 | Tài khoản GitHub | Dịch vụ | github.com | Chủ dự án | Mật | 2FA, quyền tối thiểu cho app | 8.5, 5.18 |

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B; ADR 0019): password-only accounts,
+"""Two-factor sign-in is optional (v0.0.3 Đợt 5, 5B; ADR 0020): password-only accounts,
 turning it on and off, recovery codes, the welcome flag and the reminder."""
 
 from __future__ import annotations

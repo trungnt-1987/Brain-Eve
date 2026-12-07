@@ -147,10 +147,14 @@ def test_owner_create_from_installer(
 
     assert cli.main(["keys", "init"]) == 0
     assert cli.main(["db", "upgrade"]) == 0
+    with pytest.raises(SystemExit) as none:
+        cli.main(["owner", "exists"])
+    assert none.value.code == 3
     monkeypatch.setattr("sys.stdin", io.StringIO("a generated long password 42\n"))
     assert cli.main(["owner", "create", "admin", "--password-stdin", "--generated", "--2fa"]) == 0
     out = capsys.readouterr().out
     assert "otpauth://totp/Eve:admin" in out
     assert "a generated long password" not in out
+    assert cli.main(["owner", "exists"]) == 0
     assert cli.main(["owner", "reset-totp", "admin", "--off"]) == 0
     assert "two-factor sign-in is off" in capsys.readouterr().out

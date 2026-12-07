@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Two-factor sign-in becomes optional (v0.0.3 Đợt 5, 5B; ADR 0019).
+"""Two-factor sign-in becomes optional (v0.0.3 Đợt 5, 5B; ADR 0020).
 
 * ``users.totp_pending_enc`` / ``totp_pending_at``: a new TOTP secret waiting for its first
   code (Cài đặt > Tài khoản và bảo mật > "Bật xác thực 2 lớp"), encrypted like the live one,

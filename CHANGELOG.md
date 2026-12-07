@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### v0.0.3 Đợt 5, phần 5B: tài khoản ngay khi cài, xác thực 2 lớp tuỳ chọn, Chào mừng (07/12)
+
+- **Trình cài** hỏi cài để tự dùng hay cho người khác. Tự dùng: hỏi tên đăng nhập (mặc định `admin`) và mật khẩu; bấm Enter (hoặc `--tu-dong`) thì Eve tự tạo mật khẩu 20 ký tự và in ra **một lần** (không ghi nhật ký, không vào `.env`). Cho người khác (`--cho-nguoi-khac`): in mã thiết lập dùng một lần như trước.
+- **Xác thực 2 lớp không còn bắt buộc** (ADR 0020). Tài khoản chưa bật chỉ cần tên và mật khẩu; tài khoản đã bật thì trang đăng nhập hỏi thêm mã 6 số (hoặc mã khôi phục) sau khi mật khẩu đúng.
+- **Cài đặt > Tài khoản và bảo mật > Xác thực 2 lớp**: **Bật** (mật khẩu, quét mã QR, nhập một mã, nhận 10 **mã khôi phục** hiện một lần), **Tắt** (mật khẩu và mã hiện tại hoặc mã khôi phục), **Tạo bộ mã khôi phục mới**. Mọi thay đổi và mỗi lần đăng nhập bằng mã khôi phục đều báo lên chuông.
+- Khi chưa bật 2 lớp, các bước nhạy cảm (xoá dự án, Toàn quyền, quay lại bản cũ, đặt PIN, đăng xuất thiết bị mới hơn...) hỏi **mật khẩu hoặc PIN** thay cho mã 6 số.
+- Trang **Thiết lập lần đầu**: ô "Bật xác thực 2 lớp ngay" (mặc định không tích).
+- Sau lần đăng nhập đầu: hộp **Chào mừng** (tên hiển thị, Model chính, múi giờ; Bỏ qua được). Sau đó dải nhắc **Nên bật xác thực 2 lớp** (Để sau = 30 ngày) và nhắc đổi mật khẩu do trình cài tạo.
+- Dòng lệnh: `eve owner create --password-stdin [--2fa] [--generated]`, `eve owner exists`, `eve owner reset-totp <tên> --off` (tắt 2 lớp khi mất cả điện thoại và mã khôi phục).
+- CSDL lõi: migration `c0008_two_factor`. Sổ rủi ro R150-R152.
+
 ### v0.0.3 Đợt 5, phần 5A: sửa lỗi "Nguồn" trong chat dự án (07/12)
 
 - Sửa: câu trả lời lấy từ ghi nhớ của dự án vẫn ghi "Nguồn" là một tệp PDF. Danh sách dưới câu trả lời là mọi tài liệu đã đưa cho Eve, nên nay ghi đúng là **"Tài liệu đã đưa cho Eve tham khảo"**.
